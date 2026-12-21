@@ -54,6 +54,12 @@
       "types": "./dist/edge/peer.d.ts",
       "import": "./dist/edge/peer.js",
       "default": "./dist/edge/peer.js"
+    },
+    "./facet": {
+      "source": "./src/server-facet.ts",
+      "types": "./dist/server-facet.d.ts",
+      "import": "./dist/server-facet.js",
+      "default": "./dist/server-facet.js"
     }
   },
   "files": [

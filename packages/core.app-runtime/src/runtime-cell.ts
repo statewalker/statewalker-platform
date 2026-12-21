@@ -1805,6 +1805,18 @@ export class RuntimeCell {
       }
   }
 
+  /** The archive this runtime installed for fragment `fragmentId` from the host's store (its
+   * resolved section), with the store's scope (the runtime's owner); null when the fragment runs
+   * the host's compiled-in code, or when the runtime has no configuration. Internal: the fragment
+   * supervisor asks it on each call, so an
+   * upgrade reaches the instance's next call (statewalker/statewalker-root#981). */
+  resolvedOf(fragmentId: string): { owner: string; archive: string } | null {
+    // read as stored: a runtime not created (or purged) has installed nothing
+    const config = this.kv.get<RuntimeConfig>("config");
+    const archive = config?.resolved?.[fragmentId]?.archive;
+    return config && archive ? { owner: config.owner, archive } : null;
+  }
+
   /** A call back from a Durable Object class of fragment `fragmentId` (`bindings.objects`,
    * statewalker/statewalker-root#942): its runtime half's answer (`f.answer`), in the workspace
    * assembled now. Internal: only the Worker's own objects reach it. */

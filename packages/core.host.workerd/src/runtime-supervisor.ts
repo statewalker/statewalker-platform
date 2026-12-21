@@ -38,10 +38,10 @@ import {
   type StoredArchive,
 } from "@statewalker/core.app-runtime";
 import type { AnyFragment, Catalog } from "@statewalker/core.kernel";
+import { COMPATIBILITY_DATE, FacetSlot, type Facets, type ModulesMap } from "./supervision.js";
 import { type DurableObjectClass, runtimeWorker } from "./worker.js";
 
-/** A Worker Loader modules map: each module's source, by its name. */
-export type ModulesMap = Record<string, string | { js: string }>;
+export type { ModulesMap } from "./supervision.js";
 
 /** The host release's runtime modules: built once per release (the devkit's
  * `buildRuntimeRelease`), never per fragment. */
@@ -116,8 +116,6 @@ interface NamespaceStub {
   fetchOf(name: string, request: Request): Promise<Response>;
 }
 
-const COMPATIBILITY_DATE = "2026-11-01";
-
 /** The module name of an archive's runtime half in the runtime's code. */
 const moduleOf = (archive: StoredArchive) =>
   `${archive.manifest.id}@${archive.manifest.halves.runtime.hash}.js`;
@@ -154,10 +152,6 @@ interface Facet {
   call(method: string, args: unknown[]): Promise<unknown>;
   fetch(request: Request): Promise<Response>;
 }
-interface Facets {
-  get(name: string, start: () => Promise<{ class: unknown; id?: unknown }>): Facet;
-  abort(name: string, reason: unknown): void;
-}
 interface Loader {
   get(
     id: string,
@@ -177,7 +171,7 @@ interface SupervisorCtx {
     setAlarm(at: number): Promise<void>;
     deleteAlarm(): Promise<void>;
   };
-  facets: Facets;
+  facets: Facets<Facet>;
   exports: Record<string, Entrypoint>;
 }
 interface SupervisorEnv {
@@ -216,10 +210,8 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     get #ctx() {
       return this.ctx as unknown as SupervisorCtx;
     }
-    /** The code id the facet runs, and the code ids this object loaded since it woke. */
-    #running: string | undefined;
-    #workers = new Set<string>();
-    #starts = 0;
+    /** The facet, on the code of the runtime's repository. */
+    #slot = new FacetSlot(this.#ctx.facets, "runtime");
     /** A repository the runtime asked for during the call in progress (`reload`). */
     #requested: Repository | undefined;
 
@@ -235,15 +227,8 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     /** The facet on the code of the runtime's repository (started, or started again on new code). */
     async #facet(): Promise<Facet> {
       const id = await this.#codeId();
-      if (this.#running !== undefined && this.#running !== id) {
-        this.#ctx.facets.abort("runtime", new Error(`the runtime's code is now ${id}`));
-        this.#workers.delete(this.#running);
-      }
-      this.#running = id;
       const repository = this.#repository;
-      return this.#ctx.facets.get("runtime", async () => {
-        this.#starts++;
-        this.#workers.add(id);
+      return this.#slot.get(id, async () => {
         const worker = this.env.LOADER.get(id, async () => ({
           compatibilityDate: COMPATIBILITY_DATE,
           ...runtimeCode(release, await this.#archives(repository)),
@@ -355,12 +340,8 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
 
     /** What the facet runs, how often it started, and the dynamic workers this object holds. */
     async supervision() {
-      return {
-        supervised: true,
-        code: this.#running ?? (await this.#codeId()),
-        starts: this.#starts,
-        workers: [...this.#workers],
-      };
+      const stats = this.#slot.stats();
+      return { supervised: true, ...stats, code: stats.code ?? (await this.#codeId()) };
     }
   }
 

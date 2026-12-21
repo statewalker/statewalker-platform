@@ -36,6 +36,13 @@ import { bearer } from "@statewalker/core.app-runtime/access";
 import { edge } from "@statewalker/core.app-runtime/edge";
 import { type Catalog, objectBindings } from "@statewalker/core.kernel";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
+import {
+  fragmentSupervision,
+  loaderForwardClass,
+  type SupervisorEnv,
+  type SupervisorState,
+} from "./fragment-supervisor.js";
+import type { SharedModulesMap } from "./shared-modules.js";
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept(): void } };
 
@@ -119,6 +126,15 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
       },
       // its fragment's other instances (keyed fragment instances, statewalker-root#954)
       cellEnv(this.env).FRAGMENT,
+      // the server halves its app runtime installed from the archive store, each in a facet
+      // (statewalker/statewalker-root#981): with the host's shared modules only
+      options.shared
+        ? fragmentSupervision(
+            this.ctx as unknown as SupervisorState,
+            this.env as unknown as SupervisorEnv,
+            options.shared,
+          )
+        : undefined,
     );
 
     /** The Durable Object's alarm: the instance's own (`ctx.alarm`, fragment-cell.ts). */
@@ -169,6 +185,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     ProfileDO,
     ArchiveStoreDO,
     RuntimeEntrypoint,
+    LoaderForward: loaderForwardClass(),
     workflows,
     default: handler,
   };
@@ -194,6 +211,15 @@ export interface WorkerOptions {
    * calls the facet's `call("alarm")` (statewalker/statewalker-root#995).
    */
   alarms?: (object: AlarmContext) => AlarmPort;
+  /**
+   * The host release's shared modules (shared-modules.ts; @statewalker/devkit.app-shell.node's
+   * `buildSharedModules`, with `FACET_SPECIFIER` among them). Given, a fragment instance whose app
+   * runtime installed the fragment from the archive store runs that archive's server half in a
+   * facet, loaded at run time (fragment-supervisor.ts, statewalker/statewalker-root#981); the
+   * Worker then binds `STORE` and `LOADER`, and its entry exports `LoaderForward`. Without it,
+   * every instance runs the catalog's compiled-in server part.
+   */
+  shared?: SharedModulesMap;
   /**
    * The app runtime's port to the supervisor that loads its code per repository version
    * (runtime-supervisor.ts, statewalker/statewalker-root#982): what lets it install a fragment
@@ -233,6 +259,12 @@ export interface RuntimeWorker {
     ctx: never,
     env: never,
   ) => { call(name: string, method: string, args: unknown[]): Promise<unknown> };
+  /** The Worker Loader's forwarding entrypoint a loaded fragment that declares `bindings.loader`
+   * gets (fragment-supervisor.ts): an entry with `shared` exports it under this name. */
+  LoaderForward: new (
+    ctx: never,
+    env: never,
+  ) => object;
   /** The catalog's Workflows' entrypoint classes, by name (statewalker/statewalker-root#879): an
    * entry exports each under its name (an application's build generates those exports). */
   workflows: Record<string, FragmentWorkflowClass>;
