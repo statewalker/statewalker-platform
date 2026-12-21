@@ -99,9 +99,9 @@ jobs:
           - { app: template, host: browser }
           - { app: template, host: cloudflare }
           # Valibot and s.* schemas, for commands and stored state, on the Worker hosts (node: the `ci`
-          # job's vitest run of tests/standard-schema/; statewalker/statewalker-root#1031)
-          - { app: standard schema, host: workerd, dir: apps/template, package: "@statewalker/template.app", script: tests/standard-schema/run.ts }
-          - { app: standard schema, host: cloudflare, dir: apps/template, package: "@statewalker/template.app", script: tests/standard-schema/run.ts }
+          # job's vitest run of the devkit's tests/standard-schema/; statewalker/statewalker-root#1031)
+          - { app: standard schema, host: workerd, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/standard-schema/run.ts }
+          - { app: standard schema, host: cloudflare, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/standard-schema/run.ts }
           - { app: fsm-process conformance, host: node, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: workerd, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: cellb, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }

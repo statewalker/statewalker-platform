@@ -1,7 +1,7 @@
 // Standard Schema on the platform's hosts (statewalker/statewalker-root#1031), in the CI matrix
 // (.github/workflows/ci.yml, job `apps`):
 //
-//   node tests/standard-schema/run.ts node|workerd|cloudflare
+//   node tests/standard-schema/run.ts node|workerd|cloudflare   (in packages/devkit.app-shell.node)
 //
 // The test application (build.ts) runs on the host through @statewalker/devkit.app-shell.node/
 // hosts, and scenario.ts drives it through its commands.

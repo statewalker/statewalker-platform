@@ -59,10 +59,14 @@
   },
   "devDependencies": {
     "@types/node": "catalog:platform",
+    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "valibot": "catalog:",
+    "vitest": "catalog:",
+    "workerd": "catalog:",
+    "wrangler": "catalog:"
   },
   "sideEffects": false
 }
