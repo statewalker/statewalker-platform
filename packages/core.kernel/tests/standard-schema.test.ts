@@ -169,6 +169,20 @@ describe("command tokens keep each schema's own validate beside its JSON", () =>
     ]);
   });
 
+  test("an output side that says more than the input side is checked as its published JSON", () => {
+    // zod's z.object is closed on output (merge gate, #555 H1)
+    for (const output of [z.object({ a: z.string() }), s.from(z.object({ a: z.string() }))]) {
+      const Out = commandToken(`${ID}/out`, { title: "Out", output });
+      expect(Out.output?.additionalProperties).toBe(false);
+      expect(validate(Out.output as object, { a: "x" })).toEqual([]);
+      expect(validate(Out.output as object, { a: "x", b: 1 })).toEqual([
+        { at: "/b", message: "Not expected." },
+      ]);
+      const Declared = declare(ID).command("out", { title: "Out", output });
+      expect(validate(Declared.output as object, { a: "x", b: 1 }).length).toBe(1);
+    }
+  });
+
   test("a schema whose JSON can't be produced is still refused", () => {
     expect(() =>
       command("refined", {

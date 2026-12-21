@@ -168,12 +168,18 @@ export function commandToken(
 
 /** `schema`'s plain JSON Schema, carrying the schema's own `~standard` (not enumerable, so the
  * token stays plain JSON to `JSON.stringify` and to a clone): the runtime checks values with its
- * `~standard.validate` (amendment of 2026-12-21 "Standard Schema is the validation API",
+ * `~standard.validate`, except on an output side that differs from the input side, which is
+ * checked as its JSON (amendment of 2026-12-21 "Standard Schema is the validation API",
  * statewalker/statewalker-root#1031). Plain JSON Schema stays as it is, checked as `s.json`. */
 function contractOf(schema: Schema, io: "input" | "output" = "input"): JsonSchema {
   const json = jsonSchemaOf(schema, io);
   const standard = (schema as { "~standard"?: { validate?: unknown } })["~standard"];
   if (json === schema || typeof standard?.validate !== "function") return json;
+  // a schema's `validate` checks its input side: where its output side says more (zod's
+  // `z.object` is closed on output), a result or error data is checked as the published JSON,
+  // so what agents see is what is checked (merge gate, #555 H1)
+  if (io === "output" && JSON.stringify(json) !== JSON.stringify(jsonSchemaOf(schema, "input")))
+    return json;
   Object.defineProperty(json, "~standard", { value: standard });
   return json;
 }
