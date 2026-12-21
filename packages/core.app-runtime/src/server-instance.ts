@@ -11,7 +11,6 @@ import {
   type ServerContext,
   type ServerMethods,
   stateDeclarationOf,
-  validate,
 } from "@statewalker/core.kernel";
 
 /** An in-memory kv: JSON values by key, listed in key order. */
@@ -43,7 +42,7 @@ export function serverInstance<S extends ServerMethods>(
   const kv = memoryKv(stored);
   const events: unknown[] = [];
   const given: Partial<ServerContext<never>> = {
-    state: openState(kv, stateDeclarationOf(server), validate) as never,
+    state: openState(kv, stateDeclarationOf(server)) as never,
     appRuntime,
     ...(key !== undefined ? { key } : {}),
     envelope: { appRuntime },

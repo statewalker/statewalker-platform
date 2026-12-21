@@ -3,11 +3,18 @@
 // 2020-12 (what api.json, MCP, OpenAPI and agents read), typed for the compiler and carrying
 // Standard Schema's `~standard` (validate, StandardSchemaV1) and Standard JSON Schema's
 // (`jsonSchema`, StandardJSONSchemaV1), so a command token, another fragment or any Standard
-// Schema consumer takes it as it is. No schema library: values are checked by the kernel's one
-// validator (`validate`, @cfworker/json-schema). Only what JSON Schema says can be said, so what
+// Schema consumer takes it as it is. No schema library: their `~standard.validate` checks values
+// with @cfworker/json-schema (json-check.ts). Only what JSON Schema says can be said, so what
 // agents see is what is checked by construction (no refinements, no transforms); anything else
 // JSON Schema allows (`$ref`, `$defs`, `patternProperties`, formats) goes through `json<T>()`.
+//
+// Every check, of a command's input, output and errors' data and of a `state.put`, is the
+// schema's own `~standard.validate` (amendment of 2026-12-21 "Standard Schema is the validation
+// API", statewalker/statewalker-root#1031): a kernel schema checks with the checker above, a
+// Valibot schema with Valibot, a zod schema with zod. `validate` here is that call; plain JSON
+// Schema with no `~standard` is checked as `s.json(schema)`.
 
+import { checkJson } from "./json-check.js";
 import {
   type InputOf,
   type JsonSchema,
@@ -16,6 +23,10 @@ import {
   type Problem,
   type StandardJSONSchemaV1,
 } from "./json-schema.js";
+import { checkStandard, checkStandardAsync, hasValidate, type StandardSchema } from "./standard.js";
+
+export { isAsyncSchema, type StandardSchema } from "./standard.js";
+
 import {
   type CommandAccess,
   type CommandToken,
@@ -148,22 +159,6 @@ type NoDefault = { readonly default?: undefined };
 /** A builder's options, their `default` of the schema's type. */
 type Opts<T, O = Annotations> = O & { default?: T };
 
-// ---- the validator -------------------------------------------------------------------------------
-
-/** What checks a value against plain JSON Schema: the kernel's `validate`. */
-export type Validator = (schema: object, value: unknown) => Problem[];
-let check: Validator | undefined;
-
-/**
- * Installs the validator `~standard.validate` uses. The app runtime installs the kernel's
- * `validate` (@cfworker/json-schema) when it loads; nothing here imports it, so a bundle that
- * only declares schemas (a server part, ADR fragment-declaration-api point 9) carries no
- * validator. A server part that wants to check values installs it itself.
- */
-export function installValidator(validator: Validator): void {
-  check = validator;
-}
-
 // ---- making schemas ----------------------------------------------------------------------------
 
 const plain = (s: object): Record<string, unknown> => JSON.parse(JSON.stringify(s));
@@ -199,8 +194,7 @@ function make<T>(
     version: 1,
     vendor: "statewalker",
     validate(value: unknown): StandardResult<T> {
-      if (!check) throw new Error("No validator installed: values are checked in the app runtime");
-      const problems = check(plainCopy(), value);
+      const problems = checkJson(plainCopy(), value);
       return problems.length
         ? { issues: problems.map((p) => ({ message: p.message, path: at(p.at) })) }
         : { value: value as T };
@@ -262,17 +256,28 @@ const hasJsonSchema = (x: unknown): x is StandardJSONSchemaV1 =>
 function from<S extends StandardTyped>(schema: S, toJsonSchema?: ToJsonSchema): FromOf<S> {
   if (isKernel(schema)) return schema as never;
   const std = hasJsonSchema(schema) ? schema : toJsonSchema?.(schema);
-  if (!std || !hasJsonSchema(std))
-    throw new TypeError(
-      `A ${schema["~standard"].vendor} schema without ~standard.jsonSchema: pass its converter ` +
-        "(declare(ID, { toJsonSchema }) or s.from(schema, toJsonSchema))",
-    );
+  if (!std || !hasJsonSchema(std)) throw noJsonSchema(schema);
   const input = jsonSchemaOf(std, "input") as Record<string, unknown>;
   const output = jsonSchemaOf(std, "output") as Record<string, unknown>;
   const same = JSON.stringify(input) === JSON.stringify(output);
   // optional in an object when the library accepts `undefined` (`v.optional`, `.optional()`)
   return make(input, {}, optionalIn(schema), same ? undefined : output) as never;
 }
+
+/** A library's schema as a command's contract: itself when it carries `~standard.jsonSchema`,
+ * else what its converter makes of it (Valibot's `toStandardJsonSchema`, which keeps Valibot's
+ * `validate`). */
+function libraryContract(schema: StandardTyped, toJsonSchema?: ToJsonSchema): StandardJSONSchemaV1 {
+  const std = hasJsonSchema(schema) ? schema : toJsonSchema?.(schema);
+  if (!std || !hasJsonSchema(std)) throw noJsonSchema(schema);
+  return std;
+}
+
+const noJsonSchema = (schema: StandardTyped) =>
+  new TypeError(
+    `A ${schema["~standard"].vendor} schema without ~standard.jsonSchema: pass its converter ` +
+      "(declare(ID, { toJsonSchema }) or s.from(schema, toJsonSchema))",
+  );
 
 /** Any schema-like as a kernel schema; plain JSON Schema as `s.json`. */
 function kernelOf(x: SchemaLike | JsonSchema, toJsonSchema?: ToJsonSchema): Schema {
@@ -441,6 +446,34 @@ export const s = {
   from,
 };
 
+// ---- checking values: each schema's own `~standard.validate` (standard.ts) ----------------------
+
+/** Plain JSON Schema as a kernel schema (`s.json`), one per schema object. */
+const wrapped = new WeakMap<object, Schema>();
+const standardOf = (schema: object): StandardSchema => {
+  if (hasValidate(schema)) return schema;
+  let kernel = wrapped.get(schema);
+  if (!kernel) {
+    kernel = json(schema as JsonSchema);
+    wrapped.set(schema, kernel);
+  }
+  return kernel;
+};
+
+/**
+ * What is wrong with `value` against `schema`, none when it fits: the schema's own
+ * `~standard.validate` (Standard Schema V1, the kernel's `s.*` or a library's), its issues as
+ * problems (`at`, a JSON Pointer; `message`, the checker's words). Plain JSON Schema with no
+ * `~standard` is checked as `s.json(schema)`. Synchronous: a schema that answers a Promise (an
+ * async schema) throws here; `validateAsync` awaits it.
+ */
+export const validate = (schema: object, value: unknown): Problem[] =>
+  checkStandard(standardOf(schema), value);
+
+/** `validate`, awaiting a schema that answers a Promise (a command's checks may wait). */
+export const validateAsync = (schema: object, value: unknown): Promise<Problem[]> =>
+  checkStandardAsync(standardOf(schema), value);
+
 // ---- declaring commands with kernel schemas ----------------------------------------------------
 
 /** A command's input, output or error data: a schema (the kernel's or a library's), or a record
@@ -501,7 +534,10 @@ export interface DeclareOptions {
 
 export function declare(id: string, { toJsonSchema }: DeclareOptions = {}): SchemaDeclare {
   const keys = declareKeys(id);
-  const schemaOf_ = (x: SchemaShape) => schemaOf(x, toJsonSchema);
+  // a library's schema stays itself, so its own `validate` checks values (the token keeps it
+  // beside its JSON, tokens.ts); a record of schemas is a kernel strict object
+  const schemaOf_ = (x: SchemaShape) =>
+    isSchema(x) && !isKernel(x) ? libraryContract(x, toJsonSchema) : schemaOf(x, toJsonSchema);
   return {
     ...keys,
     command(local, { input, output, errors, ...meta }) {

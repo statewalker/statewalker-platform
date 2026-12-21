@@ -63,10 +63,12 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "ajv": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": [

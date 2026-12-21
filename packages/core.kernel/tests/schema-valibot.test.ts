@@ -3,10 +3,8 @@
 
 import { expect, test } from "vitest";
 import { validate } from "../src/index.js";
-import { installValidator, s } from "../src/schema.js";
+import { s } from "../src/schema.js";
 import { check, jsonOf, sv } from "./schema-valibot-impl.js";
-
-installValidator(validate);
 
 // biome-ignore lint/suspicious/noExplicitAny: both implementations
 const cases = (b: any) => {

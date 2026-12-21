@@ -71,7 +71,10 @@ host has a script of its own: `pnpm node`, `pnpm workerd`, `pnpm cloudflare`, `p
 - `tests/brand.test.ts`: `describe` gives the page the template's full brand, every file it
   names is in `web/assets/`, and its MCP server is named after the application, not the platform.
 - `tests/scenario.test.ts`: its part of the cross-host scenario, in process.
-- `tests/build.test.ts`: the build makes the Worker for each host and the page, with its assets.
+- `tests/build.test.ts`: the build makes the Worker for each host and the page, with its assets;
+  each fragment's Cloudflare Worker carries the checkers its own schemas need and no other (hello's
+  `s.*`: `@cfworker/json-schema`, no Valibot), since no host or cell installs a validator
+  (statewalker/statewalker-root#1031).
 
 The `tests/` files run on Node in the `ci` job. `node scripts/run.ts <host>` (the CI jobs
 `template (node)`, `template (workerd)`, `template (cellb)`, `template (bun)`,

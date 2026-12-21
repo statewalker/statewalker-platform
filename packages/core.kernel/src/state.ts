@@ -1,32 +1,36 @@
 // Typed stored state (ADR fragment-declaration-api, amendment of 2026-12-21 "typed stored state";
 // statewalker/statewalker-root#1027): a server part declares its key-value state once, with the
-// kernel's schemas (`defineServer(methods, { state: { count: s.integer({ default: 0 }) } })`), and
+// kernel's schemas (`defineServer(methods, { state: { count: s.integer({ default: 0 }) } })`) or
+// any synchronous Standard Schema (a Valibot schema, statewalker/statewalker-root#1031), and
 // its methods read and write it through `ctx.state`, typed: `get` (a key never written reads its
-// schema's `default`), `put` (checked against the schema, throws on a mismatch and stores
-// nothing), `delete`; a family of computed keys is `s.map(schema)`, reached as
+// schema's `default`), `put` (checked by the schema's own `~standard.validate`, throws on a
+// mismatch and stores nothing), `delete`; a family of computed keys is `s.map(schema)`, reached as
 // `state.map(name)` and stored as `<name>/<sub>`. Keys are stored under their declared names, with
 // plain JSON values, in the instance's key-value store (`Kv`), so a fragment moves to `state`
 // without migrating its data. Schema changes are additive; an incompatible one takes a new key.
 
-import type { Problem } from "./json-schema.js";
-import type { Infer, MapSchema, Schema } from "./schema.js";
+import type { Infer, MapSchema } from "./schema.js";
+import { checkStandard, isAsyncSchema, type StandardSchema } from "./standard.js";
 import type { Kv } from "./storage.js";
 
-/** A server part's stored state, declared: each key's schema (`s.*`), or a family of keys
- * (`s.map(schema)`). */
-export type StateDeclaration = Readonly<Record<string, Schema>>;
+/** A server part's stored state, declared: each key's schema (`s.*`, or a library's synchronous
+ * Standard Schema, as Valibot's), or a family of keys (`s.map(schema)`). */
+export type StateDeclaration = Readonly<Record<string, StandardSchema>>;
 
 /** The keys of `D` declared as families (`s.map`). */
 export type StateMapKeys<D> = {
-  [K in keyof D]: D[K] extends { readonly "~map": Schema } ? K : never;
+  [K in keyof D]: D[K] extends { readonly "~map": StandardSchema } ? K : never;
 }[keyof D] &
   string;
 /** The keys of `D` declared as single values. */
 export type StateKeys<D> = Exclude<keyof D & string, StateMapKeys<D>>;
 /** What reading a key of schema `S` answers: its value, its `default` when never written, or
  * `undefined` for a schema without one. */
-export type StateRead<S> = S extends { readonly default: unknown }
-  ? Infer<S>
+export type StateRead<S> = S extends { readonly default: infer V }
+  ? // a library's schema may carry `default: undefined` (Valibot's `v.nullable(x)`)
+    [V] extends [undefined]
+    ? Infer<S> | undefined
+    : Infer<S>
   : Infer<S> | undefined;
 type ItemOf<S> = S extends { readonly "~map": infer I } ? I : never;
 
@@ -61,64 +65,69 @@ export interface State<D = StateDeclaration> {
   map<K extends StateMapKeys<D>>(name: K): StateMap<ItemOf<D[K]>>;
 }
 
-/** What checks a value against plain JSON Schema (the kernel's `validate`). */
-export type StateValidator = (schema: object, value: unknown) => Problem[];
-
 /** A declared key's name: not empty, no `/` (a family's separator), not starting with `_` (the
  * instance's own keys). */
 const NAME = /^[^_/][^/]*$/;
 
-const isMap = (schema: Schema): schema is MapSchema =>
+const isMap = (schema: StandardSchema): schema is MapSchema =>
   Boolean((schema as Partial<MapSchema>)["~map"]);
 
-/** Checks a state declaration (`defineServer`): every name storable, every value a schema. */
+/** The value a key never written reads: its schema's `default` (a library's may be a function,
+ * as Valibot's), else undefined. */
+const defaultOf = (schema: StandardSchema): unknown => {
+  const value = (schema as { default?: unknown }).default;
+  return typeof value === "function" ? value() : structuredClone(value);
+};
+
+/** Checks a state declaration (`defineServer`): every name storable, every value a Standard
+ * Schema, and a synchronous one, since `put` is (probed with its default, or by its vendor's
+ * flag: Valibot's `async`). */
 export function checkStateDeclaration(declaration: StateDeclaration): void {
   for (const [name, schema] of Object.entries(declaration)) {
     if (!NAME.test(name))
       throw new Error(
         `State key "${name}": a declared key has no "/" and does not start with "_" (the instance's own)`,
       );
-    if (typeof (schema as Partial<Schema>)?.["~standard"] !== "object")
-      throw new Error(`State key "${name}": not a schema (declare it with s.*)`);
+    if (typeof (schema as Partial<StandardSchema>)?.["~standard"]?.validate !== "function")
+      throw new Error(
+        `State key "${name}": not a schema (declare it with s.* or a Standard Schema library)`,
+      );
+    for (const s of isMap(schema) ? [schema, schema["~map"]] : [schema])
+      if (isAsyncSchema(s, defaultOf(s)))
+        throw new Error(
+          `State key "${name}": an async schema (${s["~standard"].vendor}); state.put is synchronous, declare a synchronous one`,
+        );
   }
 }
 
 /**
- * The typed state over `kv`, as `declaration` describes it; `validate` checks each `put` (the
- * kernel's `validate`, given by the host, so a server part carries no validator). A key not
- * declared throws, read or written.
+ * The typed state over `kv`, as `declaration` describes it. Each `put` is checked by its schema's
+ * own `~standard.validate` (amendment of 2026-12-21 "Standard Schema is the validation API"): no
+ * host or cell carries a validator of its own. A schema that answers a Promise throws, and nothing
+ * is stored. A key not declared throws, read or written.
  */
 export function openState<D extends StateDeclaration>(
   kv: Kv,
   declaration: D | undefined,
-  validate: StateValidator,
 ): State<D> {
   const decl: StateDeclaration = declaration ?? {};
-  const plain = new Map<Schema, object>();
-  const jsonOf = (schema: Schema) => {
-    let json = plain.get(schema);
-    if (!json) {
-      json = JSON.parse(JSON.stringify(schema)) as object;
-      plain.set(schema, json);
-    }
-    return json;
-  };
-  const read = (schema: Schema, stored: unknown) =>
-    stored !== undefined
-      ? stored
-      : schema.default !== undefined
-        ? structuredClone(schema.default)
-        : undefined;
+  const read = (schema: StandardSchema, stored: unknown) =>
+    stored !== undefined ? stored : defaultOf(schema);
   /** The value as stored (JSON: an undefined property left out), checked by `schema`. */
-  const check = (what: string, schema: Schema, value: unknown) => {
+  const check = (what: string, schema: StandardSchema, value: unknown) => {
     const json = value === undefined ? undefined : JSON.parse(JSON.stringify(value));
-    const problems = validate(jsonOf(schema), json);
+    let problems: ReturnType<typeof checkStandard>;
+    try {
+      problems = checkStandard(schema, json);
+    } catch (e) {
+      throw new TypeError(`State ${what}: ${(e as Error).message}`);
+    }
     if (problems.length)
       throw new TypeError(
         `State ${what}: ${problems.map((p) => `${p.at} ${p.message}`.trim()).join("; ")}`,
       );
   };
-  const schemaOf = (key: string, family: boolean): Schema => {
+  const schemaOf = (key: string, family: boolean): StandardSchema => {
     const schema = Object.hasOwn(decl, key) ? decl[key] : undefined;
     if (!schema) throw new Error(`State key "${key}" is not declared (defineServer's state)`);
     if (isMap(schema) !== family)
@@ -129,12 +138,12 @@ export function openState<D extends StateDeclaration>(
       );
     return schema;
   };
-  const maps = new Map<string, StateMap<Schema>>();
+  const maps = new Map<string, StateMap<StandardSchema>>();
   const state: {
     get(key: string): unknown;
     put(key: string, value: unknown): void;
     delete(key: string): void;
-    map(name: string): StateMap<Schema>;
+    map(name: string): StateMap<StandardSchema>;
   } = {
     get: (key) => read(schemaOf(key, false), kv.get(key)) as never,
     put: (key, value) => {
