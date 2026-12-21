@@ -268,6 +268,36 @@ export interface AlarmPort {
   delete(): void;
 }
 
+/** What a runtime's code is made of when its supervisor loads it per repository version
+ * (statewalker/statewalker-root#982; ADR generic-fragment-do-and-run-time-loaded-code point 3):
+ * its owner, whose scope of the archive store holds its archives, and its resolved section. */
+export interface Repository {
+  owner: string;
+  resolved: Record<string, ResolvedFragment>;
+}
+
+/**
+ * A runtime's port to the supervisor that runs it (core.host.workerd `runtimeSupervisor`): the
+ * runtime's code holds the compiled-in catalog and the runtime halves of the archives it has
+ * installed, so a change of its repository version needs new code. `reload` names the new
+ * repository; the supervisor starts the runtime on its code once the call that changed it
+ * returns, and calls `settle`, which applies the change (`RuntimeCell.settle`). Without a port,
+ * the host runs only its compiled-in catalog.
+ */
+export interface RepositoryPort {
+  reload(repository: Repository): Promise<void>;
+}
+
+/** A change of configuration that waits for the runtime's next code (`RuntimeCell.settle`): its
+ * configuration, the archives to release once it applies, and those to release if it doesn't. */
+interface PendingChange {
+  config: RuntimeConfig;
+  /** Released once the change applies (an upgrade's previous archive). */
+  release: { id: string; archive: string }[];
+  /** Released if it doesn't (the archive an install or an upgrade marked used). */
+  revert: { id: string; archive: string }[];
+}
+
 /** Brings a stored document (a configuration, an export) to this platform's format. */
 function migrate<T extends { formatVersion?: number }>(doc: T, what: string): T {
   const version = doc.formatVersion ?? 0;
@@ -696,9 +726,19 @@ export class RuntimeCell {
     proposeInstall: async (ids, o) => this.proposeInstall(ids, o?.caller, o?.reason),
   };
 
-  constructor(storage: DoSqlStorage, env: Env, catalog: Catalog, alarms?: AlarmPort) {
+  /** The supervisor's port, when this runtime's code is loaded per repository version. */
+  #repository: RepositoryPort | undefined;
+
+  constructor(
+    storage: DoSqlStorage,
+    env: Env,
+    catalog: Catalog,
+    alarms?: AlarmPort,
+    repository?: RepositoryPort,
+  ) {
     this.#storage = storage;
     this.#alarms = alarms;
+    this.#repository = repository;
     this.kv = sqlKv(storage.sql);
     this.#env = env;
     this.#catalog = catalog;
@@ -755,6 +795,16 @@ export class RuntimeCell {
   fragmentIds(config: RuntimeConfig = this.config): string[] {
     const r = this.#resolve(config);
     return [...r.included, ...r.required.keys()];
+  }
+
+  /** The fragments of a stored configuration, none if there is none or it no longer resolves. */
+  #fragmentIdsOf(config: RuntimeConfig | undefined): string[] {
+    if (!config) return [];
+    try {
+      return this.fragmentIds(config);
+    } catch {
+      return [];
+    }
   }
 
   /** The application at the configuration's version (the newest, if the host dropped it). */
@@ -956,7 +1006,16 @@ export class RuntimeCell {
   /** Assemble, then save: a configuration that does not fit is never stored. */
   #commit(config: RuntimeConfig): void {
     const active = this.#assemble(config);
+    const previous = this.#fragmentIdsOf(this.kv.get<RuntimeConfig>("config"));
     this.kv.put("config", config);
+    // the fragments that left: their commands fail as removed (`run`); one back is no longer
+    const now = this.fragmentIds(config);
+    const left = [
+      ...(this.kv.get<string[]>("left") ?? []),
+      ...previous.filter((f) => !now.includes(f)),
+    ].filter((f, i, all) => !now.includes(f) && all.indexOf(f) === i);
+    if (left.length) this.kv.put("left", left);
+    else this.kv.delete("left");
     const before = this.#active;
     this.#active = active;
     this.#deactivate(before);
@@ -1305,7 +1364,10 @@ export class RuntimeCell {
     if (!instances.includes(fragmentId)) this.kv.put("instances", [...instances, fragmentId]);
   }
 
-  async install(id: string) {
+  /** Installs a fragment or a feature, or several fragments as one change (on a supervised host,
+   * those of the archive store need one new code: one repository version). */
+  async install(id: string | string[]) {
+    if (Array.isArray(id)) return this.#installAll(id);
     // the newest archive of `id` the owner uploaded to the host's store, if any
     // (statewalker-root#980); recorded as used before the configuration changes, and released
     // again if it doesn't. Every await comes first: the configuration is then read, changed and
@@ -1315,22 +1377,177 @@ export class RuntimeCell {
     const archived = store
       ? ((await store.call("latest", [owner, id])) as ArchiveEntry | undefined)
       : undefined;
-    if (archived && !this.#catalog.fragments.has(id) && !this.#catalog.features.has(id))
-      throw new Error(
-        `"${id}" is in the archive store, but this host runs only its compiled-in fragments: loading it needs the runtime supervisor (statewalker/statewalker-root#982)`,
-      );
+    if (archived && !this.#catalog.fragments.has(id) && !this.#catalog.features.has(id)) {
+      if (!this.#repository)
+        throw new Error(
+          `"${id}" is in the archive store, but this host runs only its compiled-in fragments: loading it needs a runtime supervisor (core.host.workerd runtimeSupervisor)`,
+        );
+      return this.#installLoaded([archived]);
+    }
     if (store && archived) await store.call("use", [owner, runtime, id, archived.hash]);
     let changed = false;
+    let result: string[];
     try {
       const { fragments, committed } = this.#installNow(id, archived);
       changed = committed;
-      return fragments;
+      result = fragments;
     } finally {
       // not recorded (refused, or already installed as it was): the use goes, unless it is the
       // archive the runtime already had
       if (store && archived && !changed && this.config.resolved?.[id]?.archive !== archived.hash)
         await store.call("release", [owner, runtime, id, archived.hash]);
     }
+    // a compiled-in fragment installed from an archive runs the archive's code from now on
+    if (changed && archived) await this.#reload();
+    return result;
+  }
+
+  /** Installs `ids`: those found only in the archive store as one change, the others one by one. */
+  async #installAll(ids: string[]) {
+    if (!ids.every((id) => typeof id === "string"))
+      throw new BadRequest("install: ids are strings");
+    const store = this.#store();
+    const { owner } = this.config;
+    const loaded: ArchiveEntry[] = [];
+    const others: string[] = [];
+    for (const id of new Set(ids)) {
+      const archived = store
+        ? ((await store.call("latest", [owner, id])) as ArchiveEntry | undefined)
+        : undefined;
+      if (archived && !this.#catalog.fragments.has(id) && !this.#catalog.features.has(id))
+        loaded.push(archived);
+      else others.push(id);
+    }
+    if (loaded.length && !this.#repository)
+      throw new Error(
+        `"${loaded.map((a) => a.id).join('", "')}" are in the archive store, but this host runs only its compiled-in fragments: loading them needs a runtime supervisor (core.host.workerd runtimeSupervisor)`,
+      );
+    let fragments = this.fragmentIds();
+    for (const id of others) fragments = await this.install(id);
+    return loaded.length ? this.#installLoaded(loaded) : fragments;
+  }
+
+  /** Installs fragments found only in the archive store, on a supervised host: their code is not
+   * in this runtime's yet, so the change waits for the next code (`settle`), which the supervisor
+   * starts once this call returns. Several are one change: one repository version. */
+  async #installLoaded(archives: ArchiveEntry[]) {
+    const store = this.#store();
+    const { owner, id: runtime } = this.config;
+    if (this.kv.get("pending"))
+      throw new Error(`${runtime}: a change of its fragments is applying`);
+    const blocked = (config: RuntimeConfig) =>
+      archives.filter((a) => config.consent?.[a.id] === "block");
+    const refuse = (config: RuntimeConfig) => {
+      const ids = blocked(config).map((a) => a.id);
+      if (ids.length) throw new AuthError(403, `"${ids.join('", "')}" is blocked in ${runtime}`);
+    };
+    refuse(this.config);
+    // those already installed as they are stay
+    const todo = archives.filter(
+      (a) => this.config.resolved?.[a.id]?.archive !== a.hash || !this.#includes(this.config, a.id),
+    );
+    if (!todo.length) return this.fragmentIds();
+    const used: { id: string; archive: string }[] = [];
+    try {
+      for (const a of todo) {
+        await store?.call("use", [owner, runtime, a.id, a.hash]);
+        used.push({ id: a.id, archive: a.hash });
+      }
+      // read again after the awaits, and written with none between (see install): another
+      // change may have started meanwhile
+      refuse(this.config);
+      if (this.kv.get("pending"))
+        throw new Error(`${runtime}: a change of its fragments is applying`);
+    } catch (e) {
+      await this.#releaseAll(owner, used);
+      throw e;
+    }
+    const config = structuredClone(this.config);
+    const release: PendingChange["release"] = [];
+    const revert: PendingChange["revert"] = [];
+    for (const a of todo) {
+      this.#dropProposal(a.id);
+      config.overlay.exclude = config.overlay.exclude.filter((x) => x !== a.id);
+      if (!config.overlay.add.includes(a.id)) config.overlay.add.push(a.id);
+      // the owner installing a fragment is the consent Ask waits for
+      config.consent = { ...config.consent, [a.id]: "allow" };
+      const previous = config.resolved?.[a.id]?.archive;
+      config.resolved = { ...config.resolved, [a.id]: { version: a.version, archive: a.hash } };
+      if (previous && previous !== a.hash) release.push({ id: a.id, archive: previous });
+      if (previous !== a.hash) revert.push({ id: a.id, archive: a.hash });
+    }
+    await this.#pend({ config, release, revert });
+    // its fragments once the new code applies the change (`settle`), which may add those they require
+    const now = this.fragmentIds();
+    return [...now, ...todo.map((a) => a.id).filter((id) => !now.includes(id))];
+  }
+
+  /** Records `change` to apply on the runtime's next code, and asks the supervisor for it. */
+  async #pend(change: PendingChange) {
+    this.kv.put("pending", change);
+    try {
+      await this.#repository?.reload({
+        owner: change.config.owner,
+        resolved: change.config.resolved ?? {},
+      });
+    } catch (e) {
+      this.kv.delete("pending");
+      await this.#releaseAll(change.config.owner, change.revert);
+      throw e;
+    }
+  }
+
+  /** Who loads this runtime's code: a supervised runtime's supervisor answers in its place
+   * (core.host.workerd `runtimeSupervisor`: the code id it runs, the dynamic workers it holds); an
+   * unsupervised one runs its host's compiled-in catalog. */
+  supervision(): { supervised: boolean } {
+    return { supervised: false };
+  }
+
+  /** The runtime's repository changed: on a supervised host, its code follows. */
+  async #reload() {
+    if (!this.#repository) return;
+    const { owner, resolved } = this.config;
+    await this.#repository.reload({ owner, resolved: resolved ?? {} });
+  }
+
+  async #releaseAll(owner: string, archives: { id: string; archive: string }[]) {
+    const store = this.#store();
+    for (const { id, archive } of archives)
+      await store?.call("release", [owner, this.config.id, id, archive]);
+  }
+
+  /**
+   * Applies the change that waited for this code (`#pend`), on a supervised host: the supervisor
+   * calls it once the runtime runs on the code of its new repository version (`running`, the
+   * repository that code holds; a change for another one is dropped). Answers the
+   * runtime's fragments, or undefined when nothing waited. When the configuration doesn't fit
+   * (a fragment's requirements), nothing changes: the archive's use is released, the supervisor
+   * is asked to go back to the code of the runtime's repository, and the error is thrown.
+   */
+  async settle(running?: Repository): Promise<string[] | undefined> {
+    const pending = this.kv.get<PendingChange>("pending");
+    if (!pending) return undefined;
+    this.kv.delete("pending");
+    // the supervisor runs other code than the change needs (its code did not load, and the
+    // supervisor went back): the change is dropped
+    if (
+      running &&
+      (await repositoryVersion(running.resolved)) !==
+        (await repositoryVersion(pending.config.resolved ?? {}))
+    ) {
+      await this.#releaseAll(pending.config.owner, pending.revert);
+      throw new Error(`${this.config.id}: its new code did not load; the change is not applied`);
+    }
+    try {
+      this.#commit(pending.config);
+    } catch (e) {
+      await this.#releaseAll(pending.config.owner, pending.revert);
+      await this.#reload();
+      throw e;
+    }
+    await this.#releaseAll(pending.config.owner, pending.release);
+    return this.fragmentIds();
   }
 
   /** `install`'s change of the configuration, with no await: `archived` is the store's archive
@@ -1387,6 +1604,19 @@ export class RuntimeCell {
       ...config.resolved,
       [id]: { version: target.version, archive: target.hash },
     };
+    // on a supervised host the new version's code must fit before it is the runtime's
+    if (this.#repository) {
+      if (this.kv.get("pending")) {
+        await store.call("release", [owner, runtime, id, target.hash]);
+        throw new Error(`${runtime}: a change of its fragments is applying`);
+      }
+      await this.#pend({
+        config,
+        release: [{ id, archive: current.archive }],
+        revert: [{ id, archive: target.hash }],
+      });
+      return config.resolved;
+    }
     // the same fragments: only the resolved section (and with it the repository version) changes
     this.kv.put("config", config);
     await store.call("release", [owner, runtime, id, current.archive]);
@@ -1467,6 +1697,8 @@ export class RuntimeCell {
     this.kv.put("config", { ...config, resolved });
     // after the write: a failed release leaves an archive marked used (removing it is refused),
     // never one in use unmarked
+    // the runtime's code follows its repository (a supervised host)
+    await this.#reload();
     const store = this.#store();
     for (const f of left)
       await store?.call("release", [
@@ -2600,7 +2832,18 @@ export class RuntimeCell {
   async run(command: string, args: unknown = {}, caller?: string) {
     await this.#ready();
     const c = this.#ws.registry.command(command);
-    if (!c) throw new Error(`No command "${command}"`);
+    if (!c) {
+      // a command of a fragment removed from this runtime (ADR app-runtimes-and-fragment-instances
+      // point 5): its own failure, not an unknown command
+      const from = (this.kv.get<string[]>("left") ?? []).find((f) => command.startsWith(`${f}/`));
+      if (from)
+        throw new CommandFailure(command, {
+          code: "contribution-removed",
+          message: `"${command}" was contributed by "${from}", which was removed from ${this.config.id}`,
+          data: { fragment: from },
+        });
+      throw new Error(`No command "${command}"`);
+    }
     return await c.run(args, caller);
   }
 

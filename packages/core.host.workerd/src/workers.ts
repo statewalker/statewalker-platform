@@ -4,4 +4,6 @@
 
 export * from "./fragment-supervisor.js";
 export * from "./fragment-worker.js";
+export * from "./runtime-supervisor.js";
+export * from "./supervision.js";
 export * from "./worker.js";

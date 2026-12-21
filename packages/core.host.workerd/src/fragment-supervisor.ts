@@ -33,12 +33,12 @@ import type {
 } from "@statewalker/core.app-runtime";
 import { STORE_OBJECT } from "@statewalker/core.app-runtime";
 import { FACET_SPECIFIER, type SharedModulesMap, sharedModulesFor } from "./shared-modules.js";
+import { COMPATIBILITY_DATE, FacetSlot, type Facets } from "./supervision.js";
 
 /** The facet's name in its supervisor. */
 const FACET = "server";
 /** The facet's class in the dynamic worker's main. */
 const FACET_CLASS = "ServerFacet";
-const COMPATIBILITY_DATE = "2026-11-01";
 
 type Call = { call(method: string, args: unknown[]): Promise<unknown> };
 type Namespace = { getByName(name: string): Call };
@@ -70,11 +70,7 @@ interface FacetStub {
 /** The part of a Durable Object's state the supervisor uses. */
 export interface SupervisorState {
   id: unknown;
-  facets: {
-    get(name: string, start: () => Promise<{ class: unknown; id?: unknown }>): unknown;
-    abort(name: string, reason: unknown): void;
-    delete(name: string): void;
-  };
+  facets: Facets;
   exports: Record<string, (options: { props: unknown }) => unknown>;
 }
 
@@ -176,11 +172,7 @@ export function fragmentSupervision(
   env: SupervisorEnv,
   shared: SharedModulesMap,
 ): LoadedServers {
-  /** The code id the facet runs, how many times it started, and the dynamic workers this object
-   * asked the loader for since it woke. */
-  let running: string | undefined;
-  let starts = 0;
-  const loaded = new Set<string>();
+  const slot = new FacetSlot(ctx.facets as Facets<FacetStub>, FACET);
   /** The manifests read, by `<owner>/<id>@<archive>`: an archive never changes under its hash. */
   const manifests = new Map<string, ArchiveManifest>();
 
@@ -209,16 +201,9 @@ export function fragmentSupervision(
         manifest = pending.manifest;
       }
       const codeId = codeIdOf(fragmentId, manifest);
-      if (running !== undefined && running !== codeId) {
-        ctx.facets.abort(FACET, new Error(`${fragmentId}: new code ${codeId}`));
-        loaded.delete(running);
-      }
-      running = codeId;
       const names = declared(manifest);
-      const facet = ctx.facets.get(FACET, async () => {
-        starts++;
+      const facet = slot.get(codeId, async () => {
         if (!env.LOADER) throw new Error("This host has no Worker Loader (LOADER)");
-        loaded.add(codeId);
         const worker = env.LOADER.get(codeId, async () => {
           const stored = pending ?? (await read(owner, fragmentId, archive));
           const facetEnv = names.includes("LOADER")
@@ -227,20 +212,15 @@ export function fragmentSupervision(
           return serverCode(stored, shared, facetEnv);
         });
         return { class: worker.getDurableObjectClass(FACET_CLASS), id: ctx.id };
-      }) as FacetStub;
+      });
       return {
         has: (method) => facet.has(method),
         run: (method, args, call, host) => facet.run(method, args, call, new CallHost(host)),
       };
     },
-    purge() {
-      // the facet's storage goes with it, whichever code it ran
-      if (running !== undefined) ctx.facets.abort(FACET, new Error("purged"));
-      ctx.facets.delete(FACET);
-      if (running !== undefined) loaded.delete(running);
-      running = undefined;
-    },
-    stats: () => ({ code: running ?? null, starts, workers: [...loaded] }),
+    // the facet's storage goes with it, whichever code it ran
+    purge: () => slot.delete(),
+    stats: () => slot.stats(),
   };
 }
 

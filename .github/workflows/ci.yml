@@ -133,6 +133,11 @@ jobs:
           - { app: chat agents, host: browser, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
           - { app: chat agents, host: cloudflare, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
           - { app: agents tools, host: bun, dir: fragments/system.agents, package: "@statewalker/system.agents", self: true, vitest: tests/tools.test.ts }
+          # the limits of the app runtime's supervisor (statewalker/statewalker-root#982, ADR
+          # generic-fragment-do-and-run-time-loaded-code point 9): 500 fragments from the archive
+          # store in one app runtime, against its memory and restart budgets (CellB in the
+          # browser once statewalker/cellb.dev#501 is fixed)
+          - { app: runtime supervisor limits, host: workerd, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/limits/runtime-fragments.ts }
     defaults:
       run:
         working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}
