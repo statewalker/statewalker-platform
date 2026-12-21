@@ -101,6 +101,35 @@ function CopyText({ props }: ComponentProps) {
 /** A2UI's Image, webrun-views-react's own (`max-w-full`), in a row box that keeps a Column from
  * stretching it to its width: a small image shows at its natural size at the top left, a large one
  * scales down to fit its panel (statewalker-platform#360). */
+/** A button that puts its `text` on the clipboard in the click (a browser allows a write only in
+ * a user gesture, so not through a command on the runtime) and says so for a moment. */
+function CopyButton({ props }: ComponentProps) {
+  const text = str(props.text);
+  const label = str(props.label) || "Copy";
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={!text}
+      onClick={() =>
+        void navigator.clipboard?.writeText(text).then(
+          () => setCopied(true),
+          () => undefined,
+        )
+      }
+    >
+      {copied ? <Icon name="check" /> : null}
+      {copied ? "Copied" : label}
+    </Button>
+  );
+}
+
 const BasicImage = basicComponents.Image as (p: ComponentProps) => ReturnType<typeof Heading>;
 function Image(p: ComponentProps) {
   return (
@@ -170,6 +199,12 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     CopyText: {
       render: CopyText,
       schema: schema("CopyText", { text: def("DynamicString"), label: def("DynamicString") }, [
+        "text",
+      ]),
+    },
+    CopyButton: {
+      render: CopyButton,
+      schema: schema("CopyButton", { text: def("DynamicString"), label: def("DynamicString") }, [
         "text",
       ]),
     },

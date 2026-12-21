@@ -57,6 +57,21 @@ interface Socket {
   addEventListener(type: string, listener: (e: { data: unknown }) => void): void;
 }
 
+/** Takes the Web Lock of `pool` for the rest of this worker's life (released when it ends);
+ * false if another worker still holds it after `ms`. Without Web Locks, true. */
+export function holdPool(pool: string, ms: number): Promise<boolean> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (!locks) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    locks
+      .request(`cellb-pool:${pool}`, { signal: AbortSignal.timeout(ms) }, () => {
+        resolve(true);
+        return new Promise<never>(() => {});
+      })
+      .catch(() => resolve(false));
+  });
+}
+
 /** Where an application's runtime keeps its cells and files in OPFS. */
 export function storageOf(name: string): { pool: string; filesDir: string } {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
@@ -87,6 +102,14 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       AUTH_SECRET_KEY: hex(keys.secretKey),
       AUTH_DEV: "1",
     };
+    // One worker of this application per origin holds its pool: a reload waits for the previous
+    // worker to let it go, another tab of the application is told so. Only a real worker (no
+    // `scope` given) takes the lock, which ends with it.
+    const wait = (options.attempts ?? 20) * 250;
+    if (!options.scope && !(await holdPool(pool, wait)))
+      throw new Error(
+        `${options.name} is already open in another tab of this browser: use that tab, or close it and reload this one`,
+      );
     const sqlite3 = await sqlite3InitModule();
     // The pool is exclusive per worker: a reload can find the previous worker still holding it.
     type Host = Awaited<ReturnType<typeof browserProjectRuntime>>;
