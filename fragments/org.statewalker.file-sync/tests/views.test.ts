@@ -4,7 +4,7 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { afterEach, expect, test } from "vitest";
-import { ShowSync, syncView } from "../src/api.js";
+import { ShareProject, ShowSync, syncView, Unshare } from "../src/api.js";
 import { mesh } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: components and models are any JSON
@@ -93,4 +93,33 @@ test("an editor's Share is refused, and the view says why; each member has their
   // Alice's own view is not served to Dave
   await alice.run(ShowSync);
   expect(tab.surfaces()).not.toContain(syncView("alice"));
+});
+
+test("the view reloads when the shares change, whoever changed them (SyncChanged)", async () => {
+  const m = await mesh();
+  stop = m.stop;
+  const { alice } = m;
+  await alice.write("resource://notes/shared/a.md", "one\n");
+  const tab = new Subscriber("tab-a", await alice.connect());
+  const { surfaceId } = (await alice.run(ShowSync)) as { surfaceId: string };
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).shares).toEqual([]);
+  // shared through the API, not the view: the view hears it
+  const { share } = (await alice.run(ShareProject, {
+    project: "resource://notes/shared",
+    peer: "peer-bob",
+    mode: "read",
+  })) as { share: { id: string } };
+  await tab.until(() => tab.model(surfaceId).shares?.length === 1);
+  expect(tab.model(surfaceId).shares[0]).toEqual({
+    id: share.id,
+    line: "resource://notes/shared → peer-bob (pulls only)",
+  });
+  await alice.run(Unshare, { id: share.id });
+  // the model comes in parts: wait for both
+  await tab.until(
+    () =>
+      tab.model(surfaceId).shares?.length === 0 &&
+      tab.model(surfaceId).noShares === "Nothing shared yet.",
+  );
 });

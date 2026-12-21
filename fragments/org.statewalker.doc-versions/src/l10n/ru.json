@@ -36,5 +36,15 @@
   "settings.keep.choices.10": "10",
   "settings.keep.choices.50": "50",
   "settings.keep.choices.100": "100",
-  "settings.keep.choices.500": "500"
+  "settings.keep.choices.500": "500",
+  "views.versions": "Версии",
+  "error.no-format": "Ни один формат документов не принимает {name}",
+  "error.no-file": "Нет файла {uri}",
+  "error.not-a-document": "{name} не удаётся разобрать: {reason}",
+  "error.unknown-version": "Нет версии «{id}» документа {name}",
+  "error.bad-target": "Цель — простой путь рядом с документом или URI в его собственном проекте (без `..`, `.`, `\\` и пустых сегментов): {to}",
+  "error.exists": "{uri} уже существует",
+  "error.unreadable": "{name} в нынешнем виде не удаётся разобрать, поэтому его нельзя сохранить перед восстановлением: сохраните копию, удалите его и восстановите",
+  "error.busy": "{name} всё время менялся во время восстановления: он оставлен как есть, попробуйте ещё раз",
+  "error.no-selection": "Сначала выберите документ"
 }

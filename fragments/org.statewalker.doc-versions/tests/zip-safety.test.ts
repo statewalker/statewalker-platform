@@ -81,7 +81,7 @@ test("a refused document records no version; the refusal names nothing of it", a
   const { ok, run, alice } = await start([onDisk(dir)]);
   const uri = "resource://p/report.docx";
   const r = await run(alice, SaveVersion, { uri });
-  expect(r.status).toBe(500);
+  expect([r.status, r.code]).toEqual([422, "not-a-document"]);
   expect(r.error).toMatch(/archive holds a part whose name is not a plain path/);
   expect(r.error).not.toMatch(/evil|styles/);
   expect((await ok<{ versions: Version[] }>(alice, ListVersions, { uri })).versions).toEqual([]);

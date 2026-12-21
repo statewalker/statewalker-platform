@@ -4,13 +4,14 @@
 // and this fragment's text editor takes any file, last. Which one opens a file: an association
 // (a setting), else for Markdown the setting "Markdown editor", else the best.
 
-import type { Provider, Resource, Workspace } from "@statewalker/core.kernel";
+import type { Ctx, Provider, Resource, Workspace } from "@statewalker/core.kernel";
 import { ResourceView, Settings, Views } from "@statewalker/core.kernel";
 import { Editor } from "@statewalker/core.kernel/a2ui";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID as FILES } from "./api.js";
+import { Refusal, resourceAt } from "./failures.js";
 import { RENDITION_VIEWER } from "./views.js";
 
 /** "*.md=system.files/text-editor, image/*=org.statewalker.image/viewer": the editor of each pattern. */
@@ -72,30 +73,38 @@ export async function defaultEditor(workspace: Workspace, resource: Resource) {
 
 /** Opens `uri` in `editor` (else its default) and brings it to the front; its surface id. One
  * not the default is its own object (`editor:<uri>#<editor>`), beside the default's. */
-export async function openEditor(workspace: Workspace, uri: string, editor?: string) {
-  const resource = workspace.resource(uri);
+export async function openEditor(ctx: Ctx, uri: string, editor?: string) {
+  const { workspace } = ctx;
+  const resource = resourceAt(workspace, uri);
   const chosen = editor ?? (await defaultEditor(workspace, resource));
-  if (!chosen || !editorsOf(resource).some((e) => e.id === chosen))
-    throw new Error(`No editor ${editor ?? ""} for ${uri} (${resource.mime})`.replace("  ", " "));
+  if (!chosen)
+    throw new Refusal("no-editor", { uri, mime: resource.mime }, "No editor for {uri} ({mime})");
+  if (!editorsOf(resource).some((e) => e.id === chosen))
+    throw new Refusal("not-its-editor", { uri, editor: chosen }, "{editor} does not open {uri}");
   const ref = await resource.view<ViewRef>(Editor).openWith(chosen);
   const isDefault = chosen === (await defaultEditor(workspace, resource));
-  const id = await workspace
-    .require(Views)
-    .open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
-  workspace.require(Workbench).focus(id); // open before: its tab comes to the front
+  const id = await ctx.get(Views).open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
+  ctx.get(Workbench).focus(id); // open before: its tab comes to the front
   return id;
 }
 
 /** Opens a view URI (`resource+<view>://…`) in the read-only rendition viewer, which reloads
  * when the view's file changes; its surface id, `editor:<view uri>`. */
-export async function openRendition(workspace: Workspace, uri: string) {
-  const view = workspace.resolve(uri);
-  if (!(view instanceof ResourceView)) throw new Error(`Not a view URI: ${uri}`);
-  const id = await workspace.require(Views).open({
+export async function openRendition(ctx: Ctx, uri: string) {
+  const { workspace } = ctx;
+  let view: unknown;
+  try {
+    view = workspace.resolve(uri);
+  } catch {
+    throw new Refusal("bad-uri", { uri }, "Not a resource URI of this workspace: {uri}");
+  }
+  if (!(view instanceof ResourceView))
+    throw new Refusal("not-a-view", { uri }, "Not a view URI: {uri}");
+  const id = await ctx.get(Views).open({
     id: `editor:${uri}`,
     type: RENDITION_VIEWER,
     params: { uri, source: view.resource.uri },
   });
-  workspace.require(Workbench).focus(id);
+  ctx.get(Workbench).focus(id);
   return id;
 }

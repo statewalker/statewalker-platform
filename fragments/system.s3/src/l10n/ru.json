@@ -19,7 +19,7 @@
   "note.mounted": "Хранилище S3 «{id}» подключено",
   "note.unavailable": "Хранилище S3 «{id}» недоступно: {error}",
   "edit.title": "Изменить {title}",
-  "error.secretAgain": "Для нового адреса, бакета, папки или ID ключа нужно снова ввести секретный ключ",
+  "error.secret-again": "Для нового адреса, бакета, папки или ID ключа нужно снова ввести секретный ключ",
   "note.saved": "Хранилище S3 «{id}» сохранено",
   "note.failed": "Хранилище S3 «{id}»: {error}",
   "remove.title": "Удалить {title}?",
@@ -34,5 +34,11 @@
   "storages.test": "Проверить соединение",
   "storages.edit": "Изменить…",
   "storages.remove": "Удалить",
-  "storages.empty": "Хранилищ S3 пока нет."
+  "storages.empty": "Хранилищ S3 пока нет.",
+  "error.not-found": "Нет хранилища S3 «{id}»",
+  "error.exists": "Хранилище S3 «{id}» уже существует",
+  "error.missing": "Хранилище S3: нужно поле {field}",
+  "error.not-endpoint": "Не URL адреса сервера: {endpoint}",
+  "views.storages": "Хранилища S3",
+  "error.vault": "Секретный ключ не сохранён: {reason}"
 }

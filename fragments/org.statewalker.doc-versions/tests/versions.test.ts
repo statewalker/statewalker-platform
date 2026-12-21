@@ -110,8 +110,8 @@ describe("versions", () => {
     expect(partsOf(get(dir, "report (v1).docx"))).toEqual(partsOf(docx("Hello\nWorld")));
     // a file there is not overwritten
     const again = await run(alice, ReconstructVersion, { uri: DOC, id: a.id });
-    expect(again.status).toBe(500);
-    expect(again.error).toMatch(/exists/);
+    expect([again.status, again.code]).toEqual([422, "exists"]);
+    expect(again.error).toBe("resource://p/report (v1).docx exists");
     await ok(alice, ReconstructVersion, { uri: DOC, id: a.id, to: "resource://p/old/first.docx" });
     expect(textOfDocx(get(dir, "old/first.docx"))).toBe("Hello\nWorld");
     const down = await ok<{ name: string; base64: string }>(alice, DownloadVersion, {
@@ -190,13 +190,24 @@ describe("versions", () => {
     put(dir, "report.docx", docx("x"));
     const { run, alice } = await start([onDisk(dir)]);
     const md = await run(alice, SaveVersion, { uri: "resource://p/notes.md" });
-    expect(md.error).toMatch(/No document format takes notes\.md/);
+    // declared errors (statewalker/statewalker-root#1009): their code, data and message
+    expect([md.status, md.code, md.data]).toEqual([422, "no-format", { name: "notes.md" }]);
+    expect(md.error).toBe("No document format takes notes.md");
     const fake = await run(alice, SaveVersion, { uri: "resource://p/fake.docx" });
-    expect(fake.error).toMatch(/not an? Office Open XML archive/);
+    expect(fake.code).toBe("not-a-document");
+    expect(fake.error).toMatch(
+      /^fake\.docx cannot be taken apart: .*not an? Office Open XML archive/,
+    );
     const none = await run(alice, SaveVersion, { uri: "resource://p/none.docx" });
+    expect([none.code, none.data]).toEqual(["no-file", { uri: "resource://p/none.docx" }]);
     expect(none.error).toMatch(/No file/);
-    const unknown = await run(alice, RestoreVersion, { uri: DOC, id: "0".repeat(40) });
+    const id = "0".repeat(40);
+    const unknown = await run(alice, RestoreVersion, { uri: DOC, id });
+    expect([unknown.code, unknown.data]).toEqual(["unknown-version", { id, name: "report.docx" }]);
     expect(unknown.error).toMatch(/No version/);
+    // the input's schema: a document's URI, and no other argument
+    const bad = await run(alice, SaveVersion, { uri: "report.docx" });
+    expect([bad.status, bad.code]).toEqual([400, "invalid-input"]);
     expect(existsSync(join(dir, ".git"))).toBe(false);
   });
 });
@@ -238,6 +249,8 @@ test("reconstruct writes only inside the document's project: `..`, absolute, `\\
   ]) {
     const r = await run(alice, ReconstructVersion, { uri, id, to });
     expect(r.status, to).not.toBe(200);
+    // refused before anything: the declared error, or a refusal of access
+    if (r.status === 422) expect([r.code, r.data], to).toEqual(["bad-target", { to }]);
   }
   expect(readdirSync(dir).sort()).toEqual(["docs"]);
   expect(readdirSync(join(dir, "docs"))).toEqual(["report.docx"]);
@@ -256,7 +269,7 @@ test("a restore over a file that cannot be taken apart is refused, and the file 
   const precious = new TextEncoder().encode("hours of work, not a zip");
   put(dir, "report.docx", precious);
   const r = await run(alice, RestoreVersion, { uri: DOC, id: a.id });
-  expect(r.status).toBe(500);
+  expect([r.status, r.code, r.data]).toEqual([422, "unreadable", { name: "report.docx" }]);
   expect(r.error).toMatch(/cannot be taken apart/);
   expect(get(dir, "report.docx")).toEqual(precious);
   expect((await list()).map((v) => v.message)).toEqual(["v1"]);

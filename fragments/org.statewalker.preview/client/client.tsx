@@ -28,7 +28,7 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { PREVIEW_PANEL, PREVIEW_VIEW_PREFIX } from "../src/api.js";
+import { PREVIEW_PANEL } from "../src/api.js";
 import { serveOutput } from "./serve.js";
 
 interface Model {
@@ -113,7 +113,11 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     }
     let live = true;
     sessionOf(surfaceId, m.session, m.output, opener)
-      .then((s) => live && (setUrl(s.url("/")), setFailure("")))
+      .then((s) => {
+        if (!live) return;
+        setUrl(s.url("/"));
+        setFailure("");
+      })
       .catch((e) => live && setFailure(String((e as Error)?.message ?? e)));
     return () => {
       live = false;
@@ -190,14 +194,10 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** Registers the preview view's panel. Its tab (title and icon) is the view type's, sent with
+ * its surface (ADR fragment-declaration-api, point 5). */
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(PREVIEW_PANEL, PreviewPanel);
-  renderer.surface?.({
-    match: (id) => id.startsWith(PREVIEW_VIEW_PREFIX),
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Preview"),
-    icon: "play",
-    zone: "main",
-  });
 }
 
 export function start(context: ClientContext): void {

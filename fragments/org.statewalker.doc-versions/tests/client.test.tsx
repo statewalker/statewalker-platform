@@ -8,7 +8,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, DocVersionsPanel } from "../client/client.js";
-import { VERSIONS_PANEL, versionsView } from "../src/api.js";
+import { VERSIONS_PANEL, VERSIONS_TYPE, versionsView } from "../src/api.js";
 import fragment from "../src/index.js";
 import { TEXTS } from "../src/texts.js";
 
@@ -55,15 +55,18 @@ const model = {
   error: "",
 };
 
-test("the fragment declares its panel; activate registers it and the tab", () => {
+test("the fragment declares its panel; activate registers it, the tab is the view type's", () => {
   expect(fragment.client?.components).toEqual([VERSIONS_PANEL]);
   const component = vi.fn();
   const surface = vi.fn();
   activate({ component, surface } as never);
   expect(component).toHaveBeenCalledWith(VERSIONS_PANEL, DocVersionsPanel);
-  const info = surface.mock.calls[0]?.[0];
-  expect(info.match(ID)).toBe(true);
-  expect(info.match("git-alice-p")).toBe(false);
+  // the tab's title and icon come with the view type (statewalker/statewalker-root#1007)
+  expect(surface).not.toHaveBeenCalled();
+  const type = (fragment.contributes?.({} as never) ?? []).find(
+    (c) => c.kind === "viewType" && c.type === VERSIONS_TYPE,
+  );
+  expect(type).toMatchObject({ title: "Versions", icon: "history" });
 });
 
 test("the panel draws the versions, the comparison and the diff in the labels' language", () => {

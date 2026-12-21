@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The client half in jsdom (statewalker/statewalker-root#858): it registers GitPanel and the
-// history views' tab; the panel draws the model's changes, history and checkpoints with the
+// The client half in jsdom (statewalker/statewalker-root#858): it registers GitPanel (the history
+// views' tab is the view type's); the panel draws the model's changes, history and checkpoints with the
 // labels it is given, and its buttons run the view's actions.
 
 import { ClientStub } from "@statewalker/webrun-views";
@@ -8,7 +8,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, GitPanel } from "../client/client.js";
-import { GIT_PANEL } from "../src/api.js";
+import { GIT_PANEL, HISTORY_TYPE } from "../src/api.js";
 import fragment from "../src/index.js";
 import { TEXTS } from "../src/texts.js";
 
@@ -57,15 +57,18 @@ const model = {
   error: "",
 };
 
-test("the fragment declares GitPanel; activate registers it and the tab", () => {
+test("the fragment declares GitPanel; activate registers it, the tab is the view type's", () => {
   expect(fragment.client?.components).toEqual([GIT_PANEL]);
   const component = vi.fn();
   const surface = vi.fn();
   activate({ component, surface } as never);
   expect(component).toHaveBeenCalledWith(GIT_PANEL, GitPanel);
-  const info = surface.mock.calls[0]?.[0];
-  expect(info.match("git-alice-p")).toBe(true);
-  expect(info.match("notes")).toBe(false);
+  // the tab's title and icon come with the view type (statewalker/statewalker-root#1007)
+  expect(surface).not.toHaveBeenCalled();
+  const type = fragment
+    .contributes?.({} as never)
+    .find((c) => c.kind === "viewType" && c.type === HISTORY_TYPE);
+  expect(type).toMatchObject({ title: "Git", icon: "git-branch" });
 });
 
 test("the panel draws the changes and the diff in the labels' language, and commits", () => {

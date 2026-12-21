@@ -19,7 +19,7 @@
   "note.mounted": "S3-Speicher „{id}“ eingehängt",
   "note.unavailable": "S3-Speicher „{id}“ ist nicht verfügbar: {error}",
   "edit.title": "{title} bearbeiten",
-  "error.secretAgain": "Ein neuer Endpunkt, Bucket, Ordner oder eine neue Schlüssel-ID braucht den geheimen Schlüssel erneut",
+  "error.secret-again": "Ein neuer Endpunkt, Bucket, Ordner oder eine neue Schlüssel-ID braucht den geheimen Schlüssel erneut",
   "note.saved": "S3-Speicher „{id}“ gespeichert",
   "note.failed": "S3-Speicher „{id}“: {error}",
   "remove.title": "{title} entfernen?",
@@ -34,5 +34,11 @@
   "storages.test": "Verbindung testen",
   "storages.edit": "Bearbeiten…",
   "storages.remove": "Entfernen",
-  "storages.empty": "Noch kein S3-Speicher."
+  "storages.empty": "Noch kein S3-Speicher.",
+  "error.not-found": "Kein S3-Speicher „{id}“",
+  "error.exists": "S3-Speicher „{id}“ existiert bereits",
+  "error.missing": "S3-Speicher: {field} wird benötigt",
+  "error.not-endpoint": "Keine Endpunkt-URL: {endpoint}",
+  "views.storages": "S3-Speicher",
+  "error.vault": "Der geheime Schlüssel wurde nicht gespeichert: {reason}"
 }

@@ -1,5 +1,4 @@
 {
-  "title": "Dateisynchronisation",
   "self": "Dieses Gerät:",
   "offline": "Dieses Gerät ist in keinem Mesh: nichts kann geteilt oder beigetreten werden.",
   "shares": "Mit Peers geteilt",
@@ -22,5 +21,15 @@
   "leave": "Verlassen",
   "synced": "Synchron.",
   "conflicts": "Zu lösende Konflikte:",
-  "menus.view.org.statewalker.file-sync/show": "Dateisynchronisation"
+  "menus.view.org.statewalker.file-sync/show": "Dateisynchronisation",
+  "views.sync": "Dateisynchronisation",
+  "error.no-mesh": "Dieser Host ist in keinem Mesh: sein Host-Einstieg tritt einem bei (./host)",
+  "error.unknown-project": "Kein Projekt „{project}“",
+  "error.not-found": "Keine Freigabe „{id}“",
+  "error.joined-already": "{project} ist bereits beigetreten",
+  "error.not-empty": "{project} ist kein leerer Ordner",
+  "error.pull-failed": "Das Abrufen von {project} ist fehlgeschlagen: {reason}",
+  "error.not-joined": "{project} ist nicht beigetreten",
+  "error.not-synced": "{project} ist weder geteilt noch beigetreten",
+  "error.push-refused": "Das Senden wurde abgelehnt: {reason}"
 }

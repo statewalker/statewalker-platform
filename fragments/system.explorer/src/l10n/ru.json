@@ -97,5 +97,20 @@
   "mounts.backend.node": "Папка на сервере",
   "mounts.backend.opfs": "Личное хранилище браузера (в этой вкладке)",
   "mounts.backend.pageOpfs": "Личное хранилище этого браузера",
-  "mounts.backend.pageLocal": "Папка на этом компьютере…"
+  "mounts.backend.pageLocal": "Папка на этом компьютере…",
+  "error.not-found": "«{uri}» не входит ни в одно подключение этого рабочего пространства",
+  "error.no-mount": "Нет подключённых хранилищ для показа",
+  "views.explorer": "Проводник",
+  "views.properties": "Свойства",
+  "views.panel": "Файловая панель",
+  "views.mounts": "Подключения",
+  "error.notFolder": "{uri} — не папка",
+  "error.bad-uri": "Не URI ресурса этого рабочего пространства: {uri}",
+  "error.storage-unavailable": "Это хранилище находится в браузере ({storage}): откройте приложение там",
+  "error.unavailable": "недоступно: нет страницы, чтобы спросить «{title}»",
+  "error.not-a-folder": "{uri} — не папка",
+  "error.move-root": "{uri} — корень проекта",
+  "error.into-itself": "Нельзя поместить {name} внутрь себя",
+  "error.cannot-move": "Не удаётся переместить {from} в {to}",
+  "error.cannot-copy": "Не удаётся скопировать {from} в {to}"
 }

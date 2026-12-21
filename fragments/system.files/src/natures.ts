@@ -19,6 +19,7 @@ import {
   ProjectFiles,
   type ProjectListing,
 } from "./api.js";
+import { refusing } from "./failures.js";
 import { locate, workspaceOf } from "./ops.js";
 import { type Describe, type SuggestNatures, switches } from "./projects.js";
 
@@ -145,13 +146,19 @@ export const natures = () => {
   };
 
   const contributions = [
-    command(Natures, async (scope, { uri }) => {
-      const { workspace, caller } = scope;
-      const natures = specs(workspace).map(({ id, title, source }) => ({ id, title, source }));
-      if (!uri) return { natures };
-      workspace.require(Access).assert(uri, "read", { caller });
-      return { natures, detected: await suggest(scope, uri) };
-    }),
+    command(
+      Natures,
+      refusing(Natures, async (ctx, { uri }) => {
+        const natures = specs(ctx.workspace).map(({ id, title, source }) => ({
+          id,
+          title,
+          source,
+        }));
+        if (!uri) return { natures };
+        ctx.get(Access).assert(uri, "read", ctx);
+        return { natures, detected: await suggest(ctx, uri) };
+      }),
+    ),
   ];
   return { describe, suggest, contributions };
 };

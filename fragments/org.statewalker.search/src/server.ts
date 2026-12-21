@@ -6,12 +6,7 @@
 // scan compares and a hit is read from. A search answers only what the caller may read
 // (`access.check`); the runtime drops a hidden URI again.
 
-import {
-  defineServer,
-  type FragmentLink,
-  type Kv,
-  type ServerContext,
-} from "@statewalker/core.kernel";
+import { defineServer, type Kv, type Remote, type ServerContext } from "@statewalker/core.kernel";
 import { newDoSqliteDb } from "@statewalker/db-sqlite-do";
 import type { DocumentPath, Index, Indexer } from "@statewalker/indexer-api";
 import { newFullTextAccess, setFullTextConfig } from "@statewalker/indexer-fulltext";
@@ -241,4 +236,5 @@ export const server = defineServer({
   },
 });
 
-export type Link = FragmentLink<typeof server>;
+/** The server part as the runtime half calls it (through the fragment's adapter, `SearchIndex`). */
+export type ServerPart = Remote<typeof server>;

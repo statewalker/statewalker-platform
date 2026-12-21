@@ -7,17 +7,17 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.file-sync/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `share` | File sync: Share | admin |  |
-| `unshare` | File sync: Unshare | admin |  |
-| `list` |  | read | agent, mcp |
-| `join` | File sync: Join | write |  |
-| `leave` | File sync: Leave | write |  |
-| `sync` | File sync: Sync | write |  |
-| `serve-read` |  | read |  |
-| `serve-write` |  | write |  |
-| `show` | File sync | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `share` | File sync: Share | admin |  | `no-mesh`, `unknown-project` |
+| `unshare` | File sync: Unshare | admin |  | `not-found` |
+| `list` | File sync: List | read | agent, mcp |  |
+| `join` | File sync: Join | write |  | `no-mesh`, `unknown-project`, `joined-already`, `not-empty`, `pull-failed` |
+| `leave` | File sync: Leave | write |  | `not-joined` |
+| `sync` | File sync: Sync | write |  | `not-synced`, `pull-failed`, `push-refused` |
+| `serve-read` | File sync: Serve a pull | read |  |  |
+| `serve-write` | File sync: Serve a push | write |  |  |
+| `show` | File sync | read |  |  |
 
 **View types**
 
@@ -31,12 +31,12 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.file-sync/store` | workspace | any |  |
 | `org.statewalker.git/mesh` | workspace | any |  |
 
 **Halves**
 
 - Server half (its fragment instance): `shares`, `putShare`, `removeShare`, `joins`, `putJoin`, `removeJoin`.
-- Client half (`client.ts`): no components of its own.
 
 **Requires**
 
@@ -54,7 +54,8 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 - **Access:** the project's `.git` must be the caller's to read (or write) under the path rules. A pack carries whole trees and their history, so per-path rules cannot hold inside one: a pull is answered only while the peer may read the whole project (`.git` aside), a push only while it may write the whole project, and every path a pushed commit changes is checked again before any ref moves (a path the peer may not write rejects the ref's update; the refs stay as they were). `ShareProject` checks the same as the owner, and every exchange checks again as the grant, since rules change. **The peer sees the shared project's full history, deleted files included**: hiding a path later does not take back what was already pulled.
 - The sharer's folder is a working copy: before answering, its changes are committed (by "File sync"), so the peer pulls what the folder holds now; after a push moved its current branch, its files follow the new commit (git's `updateInstead`) and the change stream hears the paths.
 - `GitMesh` (`org.statewalker.git`'s adapter, per workspace): each request of a push or a pull to `httpeers://<peer>/<user>/<runtime>/<share>` becomes one serve command on that runtime, over the host's mesh, with the grant the join keeps.
-- The Sync view, `syncView(user)` (served to that member alone): this device's peer id, the shares (Unshare), a Share form (folder, peer, mode) and the link it made, the joined projects (Sync, Leave), a Join form (link, folder), the outcome and a refusal's reason. Its actions run the commands as the member who acted. The client half gives its tab a title and an icon.
+- The Sync view, `syncView(user)` (served to that member alone): this device's peer id, the shares (Unshare), a Share form (folder, peer, mode) and the link it made, the joined projects (Sync, Leave), a Join form (link, folder), the outcome and a refusal's reason. Its actions run the commands as the member who acted. Its view type gives its tab a title and an icon (no client half), and it reloads when the shares or the joins change (`SyncChanged`, announced by the server part), whoever changed them.
+- **Errors:** what a caller can act on is a declared error (`code`, `data`, a message translated as `error.<code>`): `no-mesh`, `unknown-project`, `not-found` (Unshare), `joined-already`, `not-empty`, `not-joined`, `not-synced`, `pull-failed` and `push-refused` (its `reason` git's). A refusal of access (an agent, an editor's share, a serve command without its grant) stays a 401, 403 or 404.
 - `./host` (`@statewalker/core.edge-peers`' host mesh, one per realm): `joinMesh(link)` (a host's entry puts the host on a mesh: its peer id and a fetch reaching another peer's edge), `hostMesh()`, and `peersMeshLink(self, peersFetch)` over `system.peers`' `peersFetch`. `fileSync({ mesh })` makes the fragment over another mesh (several machines in one process); the default export uses the host's.
 
 ## Requires

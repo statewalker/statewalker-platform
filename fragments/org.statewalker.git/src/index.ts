@@ -7,7 +7,7 @@ import { Nature, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CHECKPOINTS, GIT_PANEL, ID } from "./api.js";
 import { checkpointCommands } from "./checkpoints.js";
-import { commands, menus } from "./commands.js";
+import { commands } from "./commands.js";
 import { remoteCommands } from "./remotes.js";
 import { type Settings, server } from "./server.js";
 import { views } from "./views.js";
@@ -28,11 +28,11 @@ export default defineFragment({
   ],
   settings: defaults,
   server,
-  // its client half: the history view's panel (client/client.tsx)
+  // its client half: the history view's panel (client/client.tsx); the view's tab, its title and
+  // icon, comes with the view type
   client: { source: "../client/client.tsx", components: [GIT_PANEL] },
   contributes: (f) => [
     ...commands(),
-    ...menus(),
     ...views(),
     ...remoteCommands(),
     ...checkpointCommands(f),
