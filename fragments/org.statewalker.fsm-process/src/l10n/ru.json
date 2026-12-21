@@ -52,5 +52,6 @@
   "notify.request": "{process} {run} спрашивает: {message}",
   "notify.open": "Открыть",
   "error.not-found": "{reason}",
-  "error.refused": "{reason}"
+  "error.refused": "{reason}",
+  "debug.title": "Отладчик"
 }
