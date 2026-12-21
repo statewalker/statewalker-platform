@@ -3,7 +3,7 @@
 //
 // Everything of an app runtime is under its one prefix, /runtimes/<user>/<name>/
 // (statewalker/statewalker-root#834):
-//   POST <prefix>/api/<method>  { args } -> { value } | { error }
+//   POST <prefix>/api/<method>  { args } -> { value } | { error: { code, message, data? } }
 //        the app runtime's public methods only (rpc.ts METHODS.runtime.public)
 //   GET  <prefix>/content?uri=<resource uri>   a resource's bytes, typed
 //   PUT  <prefix>/content?uri=…                body: its new bytes
@@ -39,6 +39,12 @@
 // authorizes the request (`entry`, `admit`) with its path rules: a 403 when the token's user may
 // not. Nothing else answers: the profile and the fragment instances have no route of their own,
 // only their app runtime calls them.
+//
+// Every failure is answered `{ error: { code, message, data? } }` (ADR fragment-declaration-api,
+// point 10; statewalker/statewalker-root#1006): a command's failure with its code and status
+// (`invalid-input` 400, a declared code 422, `internal` 500), a refusal with the code of its status
+// (`bad-request` 400, `unauthenticated` 401, `forbidden` 403, `not-found` 404,
+// `method-not-allowed` 405), and anything thrown `internal` (500).
 
 import { AuthError, bearer, issueToken, verifyToken } from "../access/index.js";
 import type { AnyStub, EntryReply, Env } from "../index.js";
@@ -52,8 +58,38 @@ const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE"> = {
   profile: "PROFILE",
 };
 
-const failed = (e: unknown, status = 500) =>
-  Response.json({ error: String((e as Error)?.message ?? e) }, { status });
+/** The code of a refusal by its status, when the refusal names none. */
+const CODES: Record<number, string> = {
+  400: "bad-request",
+  401: "unauthenticated",
+  403: "forbidden",
+  404: "not-found",
+  405: "method-not-allowed",
+  500: "internal",
+};
+
+/** A failure's response: `{ error: { code, message, data? } }`, the code its status's unless
+ * given. */
+const failed = (e: unknown, status = 500, code?: string, data?: unknown) =>
+  Response.json(
+    {
+      error: {
+        code: code ?? CODES[status] ?? "internal",
+        message: String((e as Error)?.message ?? e),
+        ...(data !== undefined ? { data } : {}),
+      },
+    },
+    { status },
+  );
+
+/** The response of a refused or failed reply of `entry`: its status, code and data. */
+const refused = (reply: Extract<EntryReply, { status: number }>) =>
+  failed(
+    reply.failure?.message ?? reply.error,
+    reply.status,
+    reply.failure?.code,
+    reply.failure?.data,
+  );
 
 const stub = (env: Env, kind: Kind, name: string) =>
   env[BINDINGS[kind]].getByName(name) as unknown as AnyStub;
@@ -93,7 +129,7 @@ async function api(
   if (!name) return failed(`${method}: name`, 400);
   try {
     const reply = await enter(env, caller, name, method, args);
-    if ("status" in reply) return failed(reply.error, reply.status);
+    if ("status" in reply) return refused(reply);
     return Response.json({ value: reply.value ?? null });
   } catch (e) {
     return failed(e);
@@ -116,7 +152,7 @@ async function httpCommand(request: Request, env: Env, caller: Caller, name: str
   }
   try {
     const reply = await enter(env, caller, name, "httpCommand", [id, args]);
-    if ("status" in reply) return failed(reply.error, reply.status);
+    if ("status" in reply) return refused(reply);
     return Response.json({ value: reply.value ?? null });
   } catch (e) {
     return failed(e);
@@ -147,7 +183,7 @@ async function httpRoute(
       route.path,
       args,
     ]);
-    if ("status" in reply) return failed(reply.error, reply.status);
+    if ("status" in reply) return refused(reply);
     return Response.json(reply.value ?? null);
   } catch (e) {
     return failed(e);
@@ -209,7 +245,7 @@ async function forward(
   };
   try {
     const reply = await enter(env, caller, route.name, "forward", [route.fragment, forwarded]);
-    if ("status" in reply) return failed(reply.error, reply.status);
+    if ("status" in reply) return refused(reply);
     const out = (reply.value ?? {}) as Forwarded;
     const headers = Object.fromEntries(
       Object.entries(out.headers ?? {}).filter(
@@ -248,7 +284,7 @@ async function content(
   try {
     if (request.method === "GET") {
       const reply = await enter(env, caller, name, "readContent", [uri]);
-      if ("status" in reply) return failed(reply.error, reply.status);
+      if ("status" in reply) return refused(reply);
       const found = reply.value as { bytes: Uint8Array; mime: string } | undefined;
       if (!found) return failed(`No content at ${uri}`, 404);
       return new Response(found.bytes as Uint8Array<ArrayBuffer>, {
@@ -258,7 +294,7 @@ async function content(
     if (request.method === "PUT") {
       const bytes = new Uint8Array(await request.arrayBuffer());
       const reply = await enter(env, caller, name, "writeContent", [uri, bytes]);
-      if ("status" in reply) return failed(reply.error, reply.status);
+      if ("status" in reply) return refused(reply);
       return new Response(null, { status: 204 });
     }
   } catch (e) {
@@ -474,7 +510,7 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
     case "openapi":
       try {
         const reply = await enter(env, caller, route.name, "openapi", []);
-        if ("status" in reply) return failed(reply.error, reply.status);
+        if ("status" in reply) return refused(reply);
         return Response.json(reply.value);
       } catch (e) {
         return failed(e);

@@ -87,6 +87,7 @@ import {
   type AskCaller,
   applicationBundles,
   applicationOf,
+  type Command,
   CommandFailure,
   Content,
   checkRequires,
@@ -400,7 +401,17 @@ function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
 /** A refusal that answers as if the app runtime did not exist (a removed one). */
 const notFound = (name: string) => ({ status: 404 as const, error: `No app runtime ${name}` });
 
-/** A call whose arguments are not what the command takes: a 400 at the entry. */
+/** A command's output as an MCP tool's `outputSchema`, which must be an object
+ * (statewalker/statewalker-root#1006): a non-object output is wrapped as `{ result }`
+ * (`wrapped`), and the call's result with it. */
+function outputSchemaOf(output: Command["output"]) {
+  if (!output) return undefined;
+  if ((output as { type?: unknown }).type === "object") return { schema: output, wrapped: false };
+  return {
+    schema: { type: "object", properties: { result: output }, required: ["result"] },
+    wrapped: true,
+  };
+}
 
 /** The tokens every app runtime provides itself (#runtimeAdapters). */
 const RUNTIME_PROVIDED = new Set([
@@ -447,7 +458,80 @@ const NEEDS: Record<string, Level> = {
 const API_LISTED = new Set(Object.keys(NEEDS));
 for (const m of ["readContent", "writeContent", "openapi", "card", "create", "importRuntime"])
   API_LISTED.delete(m);
-const OK = { "200": { description: "OK" } };
+/** The envelope of a failure answered with `code` (ADR fragment-declaration-api, point 10): its
+ * `data` as `data` says, if any; any code when `code` is undefined. */
+const errorEnvelope = (code?: string, data?: unknown) => ({
+  type: "object",
+  properties: {
+    error: {
+      type: "object",
+      properties: {
+        code: code === undefined ? { type: "string" } : { const: code },
+        message: { type: "string" },
+        ...(data !== undefined ? { data } : {}),
+      },
+      required: ["code", "message", ...(data !== undefined ? ["data"] : [])],
+    },
+  },
+  required: ["error"],
+});
+const json = (schema: unknown) => ({ content: { "application/json": { schema } } });
+/** The data of `invalid-input`: the problems, each where and what. */
+const INVALID_INPUT = {
+  type: "object",
+  properties: {
+    problems: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { at: { type: "string" }, message: { type: "string" } },
+        required: ["at", "message"],
+      },
+    },
+  },
+  required: ["problems"],
+};
+/** The failures every operation may answer: refused for access, or internal. */
+const REFUSED = {
+  "403": { description: "Not allowed to the caller", ...json(errorEnvelope("forbidden")) },
+  "500": { description: "An internal error", ...json(errorEnvelope("internal")) },
+};
+const OK = {
+  "200": { description: "OK" },
+  ...REFUSED,
+  default: { description: "A failure", ...json(errorEnvelope()) },
+};
+/** A command's responses (statewalker/statewalker-root#1006): `200` its output (`{ value }` on
+ * `<prefix>/commands/<id>`, as it is on a declared route), `400` `invalid-input` (or `bad-request`
+ * for a body the edge cannot read), `422` one of its
+ * declared errors' envelopes, `500` `internal` and `403` for access. */
+function commandResponses(c: Command, value: boolean) {
+  const output = c.output ?? {};
+  const declared = Object.entries(c.errors ?? {});
+  return {
+    "200": {
+      description: "Its result",
+      ...json(
+        value ? { type: "object", properties: { value: output }, required: ["value"] } : output,
+      ),
+    },
+    "400": {
+      description: "The arguments do not fit its input, or the body is not JSON",
+      ...json({
+        oneOf: [errorEnvelope("invalid-input", INVALID_INPUT), errorEnvelope("bad-request")],
+      }),
+    },
+    ...REFUSED,
+    ...(declared.length
+      ? {
+          "422": {
+            description: "One of its declared errors",
+            ...json({ oneOf: declared.map(([code, data]) => errorEnvelope(code, data)) }),
+          },
+        }
+      : {}),
+  };
+}
 const API_ARGS = { type: "object", properties: { args: { type: "array" } } };
 const URI_PARAM = { name: "uri", in: "query", required: true, schema: { type: "string" } };
 const PATH_PARAM = { name: "path", in: "path", required: true, schema: { type: "string" } };
@@ -829,6 +913,14 @@ export class RuntimeCell {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
       for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
+    });
+    // the one subscription to the workspace's typed changes (`changeToken`), whoever announces
+    // them (a command's adapter, an agent's call, a server part's Workflow): the hub reloads the
+    // objects whose types declare them, once per turn. A hub not reopened since a wake has
+    // nothing open to reload: it loads every object when it reopens.
+    workspace.onPublish((change, payload) => {
+      if (this.#active?.workspace !== workspace) return;
+      void this.#hub?.then((hub) => hub.changed(change, payload));
     });
     return { registry, workspace, listeners, answers, starts, stops: [] };
   }
@@ -2369,12 +2461,24 @@ export class RuntimeCell {
 
   /** The MCP tools, each with its arguments' schema. */
   tools() {
-    return this.#mcpCommands().map((c) => ({
-      name: toolName(c.id),
-      title: c.title,
-      description: c.title ?? c.id,
-      inputSchema: c.input ?? { type: "object" },
-    }));
+    return this.#mcpCommands().map((c) => {
+      // MCP has no field for the errors: the declared codes go into the description
+      const codes = Object.entries(c.errors ?? {}).map(([code, s]) => {
+        const said = (s as { description?: unknown }).description;
+        return typeof said === "string" ? `${code} (${said})` : code;
+      });
+      const output = outputSchemaOf(c.output);
+      return {
+        name: toolName(c.id),
+        ...(c.title ? { title: c.title } : {}),
+        description: [
+          c.title ?? c.id,
+          ...(codes.length ? [`Errors: ${codes.join(", ")}.`] : []),
+        ].join(" "),
+        inputSchema: c.input ?? { type: "object" },
+        ...(output ? { outputSchema: output.schema } : {}),
+      };
+    });
   }
 
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
@@ -2399,7 +2503,9 @@ export class RuntimeCell {
       await gate?.pass(scope, { id: command.id, access: command.access }, args);
       return await command.run(args, caller, ask);
     };
-    if (!input) return { result: await go() };
+    // a non-object result goes as `{ result }`, as its `outputSchema` says (tools())
+    const wrapped = outputSchemaOf(command.output)?.wrapped ? { wrapped: true as const } : {};
+    if (!input) return { result: await go(), ...wrapped };
     const { user, agent } = this.principal(caller);
     const binding = {
       user: user ?? "",
@@ -2433,7 +2539,7 @@ export class RuntimeCell {
       if (!Object.keys(asks).length) throw e;
     }
     // a question asked ends the run, even one whose command caught the stop
-    if (!Object.keys(asks).length) return { result };
+    if (!Object.keys(asks).length) return { result, ...wrapped };
     return { asks, state: await sealState(key, binding, answers, Object.keys(asks)) };
   }
 
@@ -2536,7 +2642,7 @@ export class RuntimeCell {
       this.#may(token, name, operation, needs, { command, peer });
     const paths: Record<string, Record<string, unknown>> = {};
     const add = (path: string, method: string, operation: Record<string, unknown>) => {
-      paths[path] = { ...paths[path], [method]: { ...operation, responses: OK } };
+      paths[path] = { ...paths[path], [method]: { responses: OK, ...operation } };
     };
     const body = (schema: unknown = { type: "object" }) => ({
       required: true,
@@ -2567,6 +2673,7 @@ export class RuntimeCell {
         operationId: c.id,
         ...summary,
         requestBody: body(c.input),
+        responses: commandResponses(c, true),
       });
       if (!c.http) continue;
       const params = c.http.path.split("/").filter((p) => p.startsWith(":"));
@@ -2576,6 +2683,7 @@ export class RuntimeCell {
         {
           operationId: `${c.id}@http`,
           ...summary,
+          responses: commandResponses(c, false),
           ...(params.length
             ? {
                 parameters: params.map((p) => ({

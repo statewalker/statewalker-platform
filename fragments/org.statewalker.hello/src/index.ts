@@ -1,7 +1,8 @@
 // The hello fragment (the template's, statewalker/statewalker-root#763), in the fragment
 // declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004): one adapter,
 // the only gateway to the server part, acting as each call's caller; one declaration per command
-// (its handler, its title and its menu item); one view, its tab's title and icon with it, reloaded
+// (its handler, its title and its menu item); one view, its tab's title and icon with it (so no
+// client half: the hub sends them with its surface, statewalker/statewalker-root#1007), reloaded
 // by the typed change the server part announces; a setting. Its texts in English here, other
 // languages in sidecars (`org.statewalker.hello.l10n`, as the notes fragment has).
 
@@ -38,8 +39,6 @@ const LATER = 10;
 export default defineFragment<typeof server, Settings>({
   id: ID,
   version: "1.0.0",
-  // its view's tab in the platform's page (src/client.ts, statewalker-platform#342)
-  client: { source: "client.ts", components: [] },
   title: "Hello",
   settings: { greeting: "Hello" },
   requires: [L10n, Views],

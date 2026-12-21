@@ -5,7 +5,12 @@
 // fragment's own tests use it to test it through its commands, red/green, without any
 // application of apps/.
 
-import { type AnyFragment, type Application, newCatalog } from "@statewalker/core.kernel";
+import {
+  type AnyFragment,
+  type Application,
+  failureOf,
+  newCatalog,
+} from "@statewalker/core.kernel";
 import { localHost } from "./local-host.js";
 
 export interface TestApplicationOptions {
@@ -38,7 +43,8 @@ export async function testApplication(
     debug: true,
   });
   const runtime = `${owner}/test`;
-  /** A runtime method through the edge, as `user` (signed in by the development issuer). */
+  /** A runtime method through the edge, as `user` (signed in by the development issuer). A
+   * failure throws a `CommandFailure` with its `code`, `data` and HTTP `status`. */
   const callAs = async (user: string, method: string, ...args: unknown[]) => {
     const token = await host.login(user);
     const res = await host.fetch(
@@ -49,8 +55,9 @@ export async function testApplication(
       }),
     );
     // biome-ignore lint/suspicious/noExplicitAny: answers are JSON
-    const body = (await res.json()) as { value?: any; error?: string };
-    if (res.status !== 200 || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+    const body = (await res.json()) as { value?: any; error?: unknown };
+    if (res.status !== 200 || body.error)
+      throw failureOf(body, res.status, method === "run" ? String(args[0]) : method);
     return body.value;
   };
   const call = (method: string, ...args: unknown[]) => callAs(owner, method, ...args);

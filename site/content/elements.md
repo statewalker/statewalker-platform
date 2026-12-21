@@ -94,11 +94,13 @@ A fragment has up to two halves besides its contributions:
   Durable Object, one per app runtime. `ctx` gives its storage (`kv`, SQL tables, `files(spec)`),
   an access check for URIs, an alarm, and events to its runtime. Arguments and results are
   cloned, as RPC requires. ([Architecture](/architecture/#three-kinds-of-object) shows hello's.)
-- its **client half** is a module the page loads from the runtime. It names its views' tabs, and
-  registers React components where a view needs more than A2UI's building blocks. Hello's is the
-  smallest there is:
+- its **client half** is a module the page loads from the runtime. It registers React components
+  where a view needs more than A2UI's building blocks, and may place its views or name their tabs.
+  A fragment whose views are all A2UI, as hello's are, has none: its view type names the tab
+  (`viewType({ title, icon })`), and the hub sends the title, translated, and the icon with each
+  surface. The PDF fragment's client half draws its viewer:
 
-```ts src="fragments/org.statewalker.hello/src/client.ts"
+```ts src="fragments/org.statewalker.pdf/src/client.ts"
 ```
 
 The contributions themselves (commands, adapters, view types, settings, menus) run in the app

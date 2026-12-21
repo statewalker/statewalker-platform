@@ -581,12 +581,6 @@ export interface CommandContribution {
 /** A kind of view object the runtime may publish (src/views/view-hub.ts). */
 export interface ViewTypeContribution extends ViewType {
   kind: "viewType";
-  /** Its tab's title in English, translated as `views.<the type's local name>` (ADR point 5). */
-  title?: string;
-  /** Its tab's icon: one the page draws by name, or "asset:<file>". */
-  icon?: string;
-  /** The ids of the typed changes that reload its open objects (`viewType({ on })`). */
-  on?: readonly string[];
 }
 
 /** A menu item: a command, shown in a menu (`file`, `edit`, `view`, `help`: the menu bar;
@@ -718,7 +712,7 @@ export const messages = (
 /** A view type as a fragment declares it: its `load` and actions get a `Ctx` (`load` none of a
  * caller, an action its connection's), its tab's `title` and `icon` (an A2UI-only fragment then
  * needs no client half), and the typed changes that reload its open objects (`on`). */
-export type ViewDeclaration = Omit<ViewType, "load" | "actions"> & {
+export type ViewDeclaration = Omit<ViewType, "load" | "actions" | "on"> & {
   /** Its tab's title in English, translated as `views.<the type's local name>`; the view's data
    * gets it as `title`. */
   title?: string;
@@ -1060,7 +1054,7 @@ export function contribute(
       },
     }),
     setting: (key) => workspace.require(Settings).get(`${fragment.id}/${key}`) as never,
-    publish: (change) => reloadOn(workspace, change.id),
+    publish: async (change, payload) => workspace.publish(change, payload),
   });
   if (fragment.assets?.length) {
     const namespace = fragment.sidecarOf ?? fragment.id;
@@ -1142,11 +1136,13 @@ export function contribute(
     }
   }
   const start = fragment.start;
-  // the typed changes its instance announces (`ctx.emit(changed(Token, payload))`) reload the
-  // open views that declare them, whichever fragment's they are
+  // the typed changes its instance announces (`ctx.emit(changed(Token, payload))`) go out on the
+  // workspace, as an adapter's do: the hub reloads the open views that declare them, whichever
+  // fragment's they are
   return () => {
     const stop = listen((event) => {
-      if (isChangeEvent(event)) void reloadOn(scope.workspace, event.change);
+      if (isChangeEvent(event))
+        scope.workspace.publish({ kind: "change", id: event.change }, event.payload);
     });
     const own = start?.(scope, f);
     return () => {
@@ -1193,7 +1189,10 @@ async function translatorOf(
     : (_key, english, params) => fillParams(english, params);
 }
 
-/** Reloads the open views whose type declares change `id` (`viewType({ on })`). */
+/** Reloads the open views whose type declares change `id` (`viewType({ on })`), all at once.
+ * @deprecated Announce the change instead (`Workspace.publish`, an adapter's `publish`, a server
+ * part's `ctx.emit(changed(Token, payload))`): the runtime's hub holds the one subscription and
+ * reloads each object once per turn (statewalker/statewalker-root#1007). */
 export async function reloadOn(workspace: Workspace, id: string): Promise<void> {
   const views = workspace.get(Views);
   if (!views) return;

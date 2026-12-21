@@ -6,7 +6,7 @@
 //                  answers the API and relays the runtime's WebSocket to a MessagePort
 //
 // The runtime's edge (@statewalker/core.app-runtime/edge): POST /api/runtime/<method> { name, args } -> { value } |
-// { error }; a resource's bytes by GET and PUT /api/runtime/content; with `?debug=1` (the
+// { error: { code, message, data? } } (thrown as a `CommandFailure`); a resource's bytes by GET and PUT /api/runtime/content; with `?debug=1` (the
 // scenario's run in a tab), the debug routes too. Every call carries a session token of the
 // runtime's user ("<user>/<name>"), from the development issuer (POST /auth/dev-login, Q1): a
 // header on requests, `?token=` on the WebSocket's URL.
@@ -19,7 +19,7 @@ import {
   type Port,
   socketPort,
 } from "@statewalker/core.app-runtime";
-import type { CommandToken } from "@statewalker/core.kernel";
+import { type CommandToken, failureOf } from "@statewalker/core.kernel";
 import { narrower } from "./narrow.js";
 import { workerUrl } from "./worker-url.js";
 
@@ -108,7 +108,7 @@ function tokenFor(name: string): Promise<string> {
     token = send("/auth/dev-login", { method: "POST", body: JSON.stringify({ user }) }).then(
       async (res) => {
         const reply = await res.json();
-        if (!reply.token) throw new Error(reply.error ?? "no token");
+        if (!reply.token) throw failureOf(reply, res.status);
         return reply.token as string;
       },
     );
@@ -134,7 +134,7 @@ async function callWith(
     body: JSON.stringify({ name, args }),
   });
   const reply = await res.json();
-  if (reply.error) throw Object.assign(new Error(reply.error), { status: res.status });
+  if (reply.error) throw failureOf(reply, res.status, method === "run" ? String(args[0]) : method);
   return reply.value ?? undefined;
 }
 
@@ -151,7 +151,7 @@ export const content = {
       headers: await auth(RUNTIME),
     });
     if (res.status === 404) return undefined;
-    if (!res.ok) throw new Error((await res.json()).error);
+    if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
     return new Uint8Array(await res.arrayBuffer());
   },
   async write(uri: string, bytes: Uint8Array): Promise<void> {
@@ -160,7 +160,7 @@ export const content = {
       body: bytes,
       headers: await auth(RUNTIME),
     });
-    if (!res.ok) throw new Error((await res.json()).error);
+    if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
   },
 };
 

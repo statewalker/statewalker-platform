@@ -15,6 +15,13 @@
 //   - connection views (webrun-views' `of` and `client`: one connection's state of a shared view,
 //     the explorer's window of rows) go when the last connection holding their client id ends
 //     (statewalker/statewalker-root#909);
+//   - typed changes (ADR fragment-declaration-api, point 12; statewalker/statewalker-root#1007): the
+//     open objects whose type declares a change (`ViewType.on`) reload once per turn, however
+//     many changes came, and once more for those that came during that reload (`changed`; the
+//     runtime cell hears them on its workspace);
+//   - a surface's tab: a type's `title` (as its `load` translated it into `data.title`) and `icon`
+//     go in each of its objects' data model at `/surface`, so a page names the tab with no client
+//     half (ADR point 5);
 //   - `socketPort`, a WebSocket as the hub's `Port`.
 
 import { type CommandScope, withCaller } from "@statewalker/core.kernel";
@@ -44,15 +51,38 @@ function identifiers(components: Component[]): Component[] {
   });
 }
 
+/** What a surface's tab shows when no client half describes it (`/surface` in its data model):
+ * its view type's title, translated, and icon. */
+export interface SurfaceTab {
+  title?: string;
+  icon?: string;
+}
+
 /** A fragment's view type as a declarative one: its actions get `scope`, its components valid
- * ids. Made once per type, so the hub sees one object per type. */
+ * ids, its objects their tab (`/surface`) when the type names one. Made once per type, so the
+ * hub sees one object per type. */
 const declared = new WeakMap<ViewType, DeclarativeType<CommandScope>>();
 function declarative(type: ViewType): DeclarativeType<CommandScope> {
   let out = declared.get(type);
   if (!out) {
     const actions = type.actions;
+    const { title, icon } = type;
+    const tab = title !== undefined || icon !== undefined;
     out = {
       ...type,
+      ...(tab
+        ? {
+            data: [...new Set([...type.data, "surface"])],
+            async load(view, scope) {
+              await type.load(view, scope);
+              const loaded = typeof view.data.title === "string" ? view.data.title : title;
+              view.data.surface = {
+                ...(loaded !== undefined ? { title: loaded } : {}),
+                ...(icon !== undefined ? { icon } : {}),
+              } satisfies SurfaceTab;
+            },
+          }
+        : {}),
       components: (view) => identifiers(type.components(view).flat()),
       actions:
         actions &&
@@ -111,6 +141,13 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The live connections under each client id, authenticated or not: its connection views go
    * with the last one. */
   readonly #clients = new Map<string, Set<object>>();
+  /** The fragments' view types, looked up live. */
+  readonly #types: (type: string) => ViewType | undefined;
+  /** The objects typed changes reload when this turn ends: one reload however many changes. */
+  #pending: Set<string> | undefined;
+  /** The objects a change's reload runs on now, and those a change came to meanwhile. */
+  readonly #reloading = new Set<string>();
+  readonly #again = new Set<string>();
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     const readOnly = new Set<string>();
@@ -128,6 +165,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     });
     this.#readOnly = readOnly;
     this.#tokens = tokens;
+    this.#types = types;
     // A member's view reaches only that member (and the runtime's own connections): it is never
     // sent to another member, and their writes and actions on it are refused as for a view that
     // does not exist (webrun-views' `canSee`; DeclarativeViews takes no option for it).
@@ -176,6 +214,48 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
 
   list(): string[] {
     return this.hub.list().map((o) => o.id);
+  }
+
+  /** A typed change was announced (`Workspace.publish`): every open object whose type declares
+   * it (`ViewType.on`) reloads once when this turn's synchronous work ends, however many changes
+   * came. Changes that arrive while its reload runs (a command's later awaited steps) reload it
+   * once more after that reload, not once each. Returns the ids it scheduled. */
+  changed(change: string, _payload?: unknown): string[] {
+    const hit = this.hub
+      .list()
+      .filter((o) => this.#types(o.type)?.on?.includes(change))
+      .map((o) => o.id);
+    if (!hit.length) return hit;
+    if (!this.#pending) {
+      const pending = new Set<string>();
+      this.#pending = pending;
+      // a microtask, not a timer: the reload starts while the object that heard the change is
+      // still running, never after its host closed it
+      queueMicrotask(() => {
+        this.#pending = undefined;
+        for (const id of pending) this.#reloadOnce(id);
+      });
+    }
+    for (const id of hit) this.#pending.add(id);
+    return hit;
+  }
+
+  /** Reloads `id` for a change, or, while a change's reload of it runs, once more after it. */
+  #reloadOnce(id: string): void {
+    if (this.#reloading.has(id)) {
+      this.#again.add(id);
+      return;
+    }
+    if (!this.hub.get(id)) return; // closed meanwhile: nothing to show
+    this.#reloading.add(id);
+    void this.reload(id)
+      .catch(() => {
+        // a failing load keeps what the object showed
+      })
+      .finally(() => {
+        this.#reloading.delete(id);
+        if (this.#again.delete(id)) this.#reloadOnce(id);
+      });
   }
 
   #forget(client: string, connection: object) {
