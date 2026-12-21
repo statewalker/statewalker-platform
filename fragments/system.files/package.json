@@ -89,12 +89,10 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/webrun-files-node": "catalog:",
     "@types/node": "catalog:",
-    "@valibot/to-json-schema": "catalog:",
     "jsdom": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": false
