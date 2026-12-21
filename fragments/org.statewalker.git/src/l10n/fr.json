@@ -45,5 +45,15 @@
   "menus.view.org.statewalker.git/show": "Git",
   "settingsGroups.git.title": "Git",
   "settings.checkpoints.title": "Points de reprise",
-  "settings.checkpoints.description": "Un point de reprise de chaque projet avant l'exécution d'un agent"
+  "settings.checkpoints.description": "Un point de reprise de chaque projet avant l'exécution d'un agent",
+  "views.history": "Git",
+  "error.unknown-project": "Aucun projet « {project} »",
+  "error.not-a-repository": "{project} n’est pas un dépôt (git init)",
+  "error.refused": "Git l’a refusé dans {project} : {reason}",
+  "error.unknown-remote": "Aucun dépôt distant « {remote} »",
+  "error.detached": "HEAD est détachée : nommez la branche",
+  "error.push-refused": "Le push a été refusé : {updates}",
+  "error.not-merged": "Le pull n’a pas fusionné : {status}",
+  "error.unknown-checkpoint": "Aucun point de contrôle « {id} » de {project}",
+  "error.no-project": "Aucun projet à afficher"
 }

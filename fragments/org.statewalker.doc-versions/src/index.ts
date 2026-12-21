@@ -24,7 +24,8 @@ export default defineFragment({
   requires: [L10n, ProjectFiles, Views],
   settings: defaults,
   server,
-  // its client half: the versions view's panel (client/client.tsx)
+  // its client half: the versions view's panel (client/client.tsx); the view's tab, its title and
+  // icon, comes with the view type
   client: { source: "../client/client.tsx", components: [VERSIONS_PANEL] },
   contributes: (f) => [
     ...commands(f),

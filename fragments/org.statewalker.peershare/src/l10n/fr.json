@@ -1,6 +1,8 @@
 {
   "sharer.title": "PeerShare",
   "guest.title": "Invitation PeerShare",
+  "views.sharer": "PeerShare",
+  "views.guest": "Invitation PeerShare",
   "sharer.name": "Votre nom",
   "sharer.name.hint": "Ce que voient vos invités.",
   "sharer.save": "Enregistrer",
@@ -95,6 +97,7 @@
   "refusal.local-needs-bridge": "Ce qui est sur cet ordinateur ou ce réseau se partage par le proxy local",
   "refusal.remote-is-direct": "Un site web avec un nom de domaine se partage comme un site web",
   "refusal.not-local": "Le proxy local n'atteint que cet ordinateur et son réseau",
+  "error.refused": "{message}",
   "menus.view.org.statewalker.peershare/show": "PeerShare",
   "menus.view.org.statewalker.peershare/guest": "Invitation PeerShare",
   "settingsGroups.peershare.title": "PeerShare",

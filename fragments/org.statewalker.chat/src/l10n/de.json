@@ -1,6 +1,6 @@
 {
   "error.empty": "Nichts zu senden",
-  "error.title": "Ein Titel darf nicht leer sein",
+  "error.no-title": "Ein Titel darf nicht leer sein",
   "session.agent": "Agent",
   "session.empty": "Beginnen Sie das Gespräch",
   "session.placeholder": "Fragen Sie etwas",
@@ -15,7 +15,9 @@
   "sessions.new": "Neuer Chat",
   "sessions.rename": "Umbenennen",
   "sessions.save": "Speichern",
-  "sessions.title": "Chats",
+  "views.sessions": "Chats",
   "menus.view.org.statewalker.chat/sessions": "Chats",
-  "menus.file.org.statewalker.chat/new": "Neuer Chat"
+  "menus.file.org.statewalker.chat/new": "Neuer Chat",
+  "error.not-found": "Keine Sitzung „{id}“",
+  "views.session": "Chat"
 }

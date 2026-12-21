@@ -88,7 +88,7 @@ Either way the view object is what an agent, a test and the page read: design it
 
    Done when step 2's test passes.
 
-5. **A client half**, only for a React component (or, until the hub sends a view type's title and icon to the page, to name a tab the A2UI title does not: hello's `src/client.ts`). `client/client.tsx` exports `activate(renderer)`:
+5. **A client half**, only for a React component (the hub sends a view type's title and icon with its surface, so an all-A2UI fragment has none, as hello). `client/client.tsx` exports `activate(renderer)`:
 
    ```ts
    export function activate(renderer: ClientRenderer): void {

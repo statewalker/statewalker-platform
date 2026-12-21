@@ -153,20 +153,31 @@ const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientS
     : surfaceId;
 };
 
-/** A tab's icon: what its client half says, else its file's type. */
-const iconOf = (surfaceId: string) =>
-  pageSurfaces.info(surfaceId)?.icon ?? fileIconName(surfaceId.replace(/#.*$/, ""));
+/** A tab's icon: what its client half says, else its view type's (sent with the surface), else
+ * its file's type. */
+const iconOf = (surfaceId: string, client?: ClientStub) =>
+  pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
+  fileIconName(surfaceId.replace(/#.*$/, ""));
 
 /** A panel's tab: DockView's default tab (its classes), with the surface's icon. */
 function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
   const [title, setTitle] = useState(api.title);
+  const [icon, setIcon] = useState(() => iconOf(params.surfaceId, pageClient));
   useEffect(() => {
     const off = api.onDidTitleChange((e) => setTitle(e.title));
     return () => off.dispose();
   }, [api]);
+  // the view type's icon comes with the surface's data model, perhaps after the tab
+  useEffect(
+    () =>
+      pageClient?.onChange((id) => {
+        if (id === params.surfaceId) setIcon(iconOf(id, pageClient));
+      }),
+    [params.surfaceId],
+  );
   return (
     <div className="dv-default-tab gap-1.5" title={title}>
-      <Icon name={iconOf(params.surfaceId)} className="size-3.5" />
+      <Icon name={icon} className="size-3.5" />
       <span className="dv-default-tab-content" dir="auto">
         {title}
       </span>
@@ -330,12 +341,17 @@ function Dock({
   useEffect(() => {
     for (const panel of api?.panels ?? []) panel.api.setTitle(titleOf(panel.id, t, client));
   }, [api, useContext(PageTexts)]);
-  // A title computed from the view's model (an explorer names its folder), known once it arrives.
+  // A title computed from the view's model (an explorer names its folder), or its view type's
+  // (sent with the surface), known once it arrives.
   useEffect(
     () =>
       client.onChange((id) => {
-        if (typeof pageSurfaces.info(id)?.title === "function")
-          api?.getPanel(id)?.api.setTitle(titleOf(id, t, client));
+        const title = pageSurfaces.info(id)?.title;
+        if (typeof title === "function" || !title) {
+          const panel = api?.getPanel(id);
+          const next = titleOf(id, t, client);
+          if (panel && panel.api.title !== next) panel.api.setTitle(next);
+        }
       }),
     [api, client, t],
   );

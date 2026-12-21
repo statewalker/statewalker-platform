@@ -1,7 +1,7 @@
-// The Sync view's texts, in English: the keys the L10n adapter translates.
+// The Sync view's texts, in English: the keys its `ctx.t` translates (its tab's title is its
+// type's, `views.sync`).
 
 export const TEXTS: Record<string, string> = {
-  title: "File sync",
   self: "This device:",
   offline: "This device is on no mesh: nothing can be shared or joined.",
   shares: "Shared with peers",

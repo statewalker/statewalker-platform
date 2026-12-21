@@ -3,11 +3,9 @@
 // open views follow); none knows a backend.
 
 import type { Workspace } from "@statewalker/core.kernel";
-import { Access, command, fromBase64, toBase64 } from "@statewalker/core.kernel";
-import { L10n } from "@statewalker/system.l10n/api";
+import { Access, command, fail, fromBase64, toBase64 } from "@statewalker/core.kernel";
 import {
   type Entry,
-  ID as FILES,
   FileContent,
   ListFiles,
   MimeType,
@@ -17,10 +15,11 @@ import {
   StatFile,
   WriteFile,
 } from "./api.js";
+import { refusing, resourceAt } from "./failures.js";
 
 /** The project and path a resource URI names ("" for a project's root). */
 const locate = (workspace: Workspace, uri: string) => {
-  const resource = workspace.resource(uri);
+  const resource = resourceAt(workspace, uri);
   return {
     resource,
     files: resource.mount.require(ProjectFiles).files,
@@ -28,25 +27,29 @@ const locate = (workspace: Workspace, uri: string) => {
   };
 };
 
+/** A file's size, MIME type and modification time, as an entry has them (none undefined). */
+const fileFields = (size: number, mimeType: string, mtime: number | undefined) => ({
+  size,
+  mimeType,
+  ...(mtime !== undefined ? { mtime } : {}),
+});
+
 export const commands = () => [
   command(
     SaveFile,
-    async ({ workspace, caller }, { uri, text }) => {
-      workspace.require(Access).assert(uri, "write", { caller });
-      await workspace.resource(uri).require(FileContent).write(text);
-      return (await workspace.require(L10n).translator(FILES))("editor.saved", "Saved {uri}", {
-        uri,
-      });
-    },
-    "Save",
+    refusing(SaveFile, async (ctx, { uri, text }) => {
+      ctx.get(Access).assert(uri, "write", ctx);
+      await resourceAt(ctx.workspace, uri).require(FileContent).write(text);
+      return ctx.t("editor.saved", "Saved {uri}", { uri });
+    }),
   ),
 
   command(
     ReadFile,
-    async ({ workspace }, { uri, encoding = "text" }) => {
+    refusing(ReadFile, async ({ workspace }, { uri, encoding = "text" }) => {
       const { resource, files, path } = locate(workspace, uri);
       const stats = await files.stats(path);
-      if (stats?.kind !== "file") throw new Error(`No file ${uri}`);
+      if (stats?.kind !== "file") return fail(ReadFile, "not-a-file", { uri });
       const content = resource.require(FileContent);
       return {
         ...(encoding === "base64"
@@ -56,25 +59,23 @@ export const commands = () => [
         size: stats.size,
         ...(stats.lastModified ? { mtime: stats.lastModified } : {}),
       };
-    },
-    "Read a file",
+    }),
   ),
 
   command(
     WriteFile,
-    async ({ workspace, caller }, { uri, text, base64 }) => {
-      if (text === undefined && base64 === undefined) throw new Error("write: text or base64");
-      workspace.require(Access).assert(uri, "write", { caller });
+    refusing(WriteFile, async (ctx, { uri, text, base64 }) => {
+      if (text === undefined && base64 === undefined) fail(WriteFile, "no-content", { uri });
+      ctx.get(Access).assert(uri, "write", ctx);
       const bytes = base64 !== undefined ? fromBase64(base64) : new TextEncoder().encode(text);
-      await workspace.resource(uri).require(FileContent).write(bytes);
+      await resourceAt(ctx.workspace, uri).require(FileContent).write(bytes);
       return { uri, size: bytes.length };
-    },
-    "Write a file",
+    }),
   ),
 
   command(
     StatFile,
-    async ({ workspace }, { uri }) => {
+    refusing(StatFile, async ({ workspace }, { uri }) => {
       const { resource, files, path } = locate(workspace, uri);
       const stats = await files.stats(path);
       if (!stats) return { uri, exists: false as const };
@@ -83,17 +84,14 @@ export const commands = () => [
         exists: true as const,
         name: resource.path.split("/").pop() || resource.mount.name,
         kind: stats.kind,
-        ...(stats.kind === "file"
-          ? { size: stats.size, mimeType: resource.mime, mtime: stats.lastModified }
-          : {}),
+        ...(stats.kind === "file" ? fileFields(stats.size, resource.mime, stats.lastModified) : {}),
       };
-    },
-    "What is at a URI",
+    }),
   ),
 
   command(
     ListFiles,
-    async ({ workspace }, { uri }) => {
+    refusing(ListFiles, async ({ workspace }, { uri }) => {
       if (!uri)
         return {
           entries: workspace
@@ -109,19 +107,17 @@ export const commands = () => [
           uri: `${base}/${e.name}`,
           name: e.name,
           kind: e.kind,
-          ...(e.kind === "file"
-            ? { size: e.size, mtime: e.lastModified, mimeType: child.mime }
-            : {}),
+          ...(e.kind === "file" ? fileFields(e.size, child.mime, e.lastModified) : {}),
         });
       }
       return { entries };
-    },
-    "List a folder",
+    }),
   ),
 
   command(
     MimeType,
-    async ({ workspace }, { uri }) => ({ mimeType: workspace.resource(uri).mime }),
-    "MIME type",
+    refusing(MimeType, async ({ workspace }, { uri }) => ({
+      mimeType: resourceAt(workspace, uri).mime,
+    })),
   ),
 ];

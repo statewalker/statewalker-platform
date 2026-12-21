@@ -74,7 +74,16 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
       if (!at) return new Response("expected /ws/<kind>/<runtime>", { status: 404 });
       // the edge checked the token; the runtime decides whether its user may connect
       const admitted = this.cell.admit(bearer(request) ?? "", at.name, at.kind);
-      if ("status" in admitted) return Response.json({ error: admitted.error }, admitted);
+      if ("status" in admitted)
+        return Response.json(
+          {
+            error: {
+              code: { 401: "unauthenticated", 403: "forbidden", 404: "not-found" }[admitted.status],
+              message: admitted.error,
+            },
+          },
+          admitted,
+        );
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
       server.accept();

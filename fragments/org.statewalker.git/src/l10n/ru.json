@@ -45,5 +45,15 @@
   "menus.view.org.statewalker.git/show": "Git",
   "settingsGroups.git.title": "Git",
   "settings.checkpoints.title": "Контрольные точки",
-  "settings.checkpoints.description": "Контрольная точка каждого проекта перед запуском агента"
+  "settings.checkpoints.description": "Контрольная точка каждого проекта перед запуском агента",
+  "views.history": "Git",
+  "error.unknown-project": "Нет проекта «{project}»",
+  "error.not-a-repository": "{project} — ещё не репозиторий (git init)",
+  "error.refused": "Git отказал в {project}: {reason}",
+  "error.unknown-remote": "Нет удалённого репозитория «{remote}»",
+  "error.detached": "HEAD отсоединён: укажите ветку",
+  "error.push-refused": "Push отклонён: {updates}",
+  "error.not-merged": "Pull не слит: {status}",
+  "error.unknown-checkpoint": "Нет контрольной точки «{id}» проекта {project}",
+  "error.no-project": "Нет проекта для показа"
 }

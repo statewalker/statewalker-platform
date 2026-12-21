@@ -13,12 +13,24 @@
 // One operation at a time per project: they share the index.
 
 import { AuthError } from "@statewalker/core.app-runtime/access";
-import { Access, type CommandScope, type Mount, type Workspace } from "@statewalker/core.kernel";
+import {
+  Access,
+  CommandFailure,
+  type CommandScope,
+  fail,
+  type Mount,
+  type Workspace,
+} from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Git, type GitOptions } from "@statewalker/vcs-commands";
 import { createGitFilesBackend, openGitLinkedWorktrees } from "@statewalker/vcs-store-files";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
+import { GetStatus } from "./api.js";
+
+// The declared errors these helpers end with (`unknown-project`, `not-a-repository`, `refused`):
+// every command on a project's repository declares them (api.ts), so `fail` names them through one
+// token of those; the runtime answers them as the command run's own.
 
 export const GIT_DIR = ".git";
 
@@ -67,10 +79,19 @@ export function serial<T>(workspace: Workspace, project: string, fn: () => Promi
   return run;
 }
 
-/** The project a command names, a mount's name or a folder's URI; an Error for an unknown one. */
+/** The project a command names, a mount's name or a folder's URI; the declared error
+ * `unknown-project` for an unknown one. */
 export function projectOf(at: { workspace: Workspace }, name: string): GitProject {
   if (typeof name !== "string" || !name) throw new Error("A project's name is needed");
-  const { workspace } = at;
+  try {
+    return projectIn(at.workspace, name);
+  } catch (e) {
+    if (e instanceof AuthError || e instanceof CommandFailure) throw e;
+    return fail(GetStatus, "unknown-project", { project: name });
+  }
+}
+
+function projectIn(workspace: Workspace, name: string): GitProject {
   if (!/^resource:\/\//.test(name)) {
     const mount = workspace.mount(name);
     return {
@@ -146,7 +167,7 @@ export async function openRepository(
   gitDir = GIT_DIR,
 ): Promise<Git> {
   if (!(await files.exists(`/${gitDir}/HEAD`)))
-    throw new Error(`${name} is not a repository (git init)`);
+    fail(GetStatus, "not-a-repository", { project: name });
   const { history } = await createGitFilesBackend({ files, gitDir });
   await history.initialize();
   // a git directory not named `.git` (the checkpoints') has the FilesApi's root as its working
@@ -181,10 +202,30 @@ export async function withRepo<T>(
     const git = await openRepository(files, project.name, options);
     try {
       return await fn({ git, files, project, visible: access.visible });
+    } catch (e) {
+      throw refusal(e, project.name);
     } finally {
       await git.close?.();
     }
   });
+}
+
+/** What git refused (a branch that exists, a conflict, an unknown ref) as the declared error
+ * `refused`, its reason git's message; a refusal of access, a declared error and a bug (a
+ * `TypeError`, …) as they are. */
+export function refusal(e: unknown, project: string): unknown {
+  const bug =
+    e instanceof TypeError ||
+    e instanceof ReferenceError ||
+    e instanceof RangeError ||
+    e instanceof SyntaxError;
+  if (!(e instanceof Error) || bug || e instanceof AuthError || e instanceof CommandFailure)
+    return e;
+  try {
+    return fail(GetStatus, "refused", { project, reason: e.message });
+  } catch (failure) {
+    return failure;
+  }
 }
 
 /** `git init` in the project (or reopening the one there): whether it was created. */

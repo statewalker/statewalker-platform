@@ -102,9 +102,9 @@ or a catalog built today, `withServer` does it. From `apps/template/catalog.ts`:
 const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
 ```
 
-hello still has a `client.ts`, which only names its view's tab. Now that `viewType` carries
-`title` and `icon`, a fragment whose views are all A2UI needs no client half; hello keeps its own
-until its next cleanup.
+hello has no `client.ts`: its `viewType` carries `title` and `icon`, which the hub sends with the
+surface (statewalker/statewalker-root#1007), so a fragment whose views are all A2UI needs no
+client half.
 
 ## Who may call whom
 

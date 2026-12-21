@@ -2,7 +2,8 @@
 // fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004): one
 // adapter, the only gateway to the server part, forwarding to it as each call's caller; one
 // declaration per command (its handler, its title and its menu item); one view, its tab's title
-// and icon with it, reloaded by the typed change the server part announces; a setting. Its
+// and icon with it (so no client half: the hub sends them with its surface,
+// statewalker/statewalker-root#1007), reloaded by the typed change the server part announces; a setting. Its
 // contributions are data (an array), read without running anything. It never imports the server
 // part (src/server.ts, the `./server` entry): the host pairs the two halves. Its texts in English here, other
 // languages in sidecars (`org.statewalker.hello.l10n`, as the notes fragment has).
@@ -37,8 +38,6 @@ const LATER = 10;
 
 export default defineFragment({
   id: ID,
-  // its view's tab in the platform's page (src/client.ts, statewalker-platform#342)
-  client: { source: "client.ts", components: [] },
   title: "Hello",
   settings: { greeting: "Hello" },
   requires: [L10n, Views],

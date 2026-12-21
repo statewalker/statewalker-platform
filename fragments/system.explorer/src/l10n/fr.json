@@ -95,5 +95,20 @@
   "mounts.backend.node": "Un dossier du serveur",
   "mounts.backend.opfs": "Le stockage privé du navigateur (dans cet onglet)",
   "mounts.backend.pageOpfs": "Le stockage privé de ce navigateur",
-  "mounts.backend.pageLocal": "Un dossier de cet ordinateur…"
+  "mounts.backend.pageLocal": "Un dossier de cet ordinateur…",
+  "error.not-found": "« {uri} » n'est dans aucun montage de cet espace de travail",
+  "error.no-mount": "Rien n'est monté à afficher",
+  "views.explorer": "Explorateur",
+  "views.properties": "Propriétés",
+  "views.panel": "Panneau de fichiers",
+  "views.mounts": "Montages",
+  "error.notFolder": "{uri} n'est pas un dossier",
+  "error.bad-uri": "Pas une URI de ressource de cet espace de travail : {uri}",
+  "error.storage-unavailable": "Ce stockage est tenu par un navigateur ({storage}) : ouvrez l'application là-bas",
+  "error.unavailable": "indisponible : aucune page pour demander « {title} »",
+  "error.not-a-folder": "{uri} n'est pas un dossier",
+  "error.move-root": "{uri} est la racine d'un projet",
+  "error.into-itself": "Impossible de placer {name} dans lui-même",
+  "error.cannot-move": "Impossible de déplacer {from} vers {to}",
+  "error.cannot-copy": "Impossible de copier {from} vers {to}"
 }

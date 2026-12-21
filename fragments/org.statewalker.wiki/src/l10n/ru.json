@@ -1,10 +1,13 @@
 {
   "ask.nothing": "В вики нет ничего по этому вопросу.",
-  "error.answer": "Это не ответ",
-  "error.query": "Нечего искать",
-  "error.question": "Нечего спросить",
-  "error.questions": "Отчёту нужен вопрос",
+  "error.no-query": "Нечего искать",
+  "error.no-question": "Нечего спросить",
+  "error.no-questions": "Отчёту нужен вопрос",
+  "error.no-snapshot": "Нет сохранённого ответа «{id}»",
+  "error.no-wiki": "Нет вики «{wiki}»",
+  "error.not-an-answer": "Это не ответ",
   "job.reindex": "Индексация вики: {wikis}",
+  "menus.view.org.statewalker.wiki/show": "Вики",
   "viewer.all": "Все вики",
   "viewer.answer": "Ответ",
   "viewer.answerKind": "Ответ",
@@ -25,6 +28,5 @@
   "viewer.saved": "Сохранённые",
   "viewer.show": "Показать",
   "viewer.sources": "Источники",
-  "viewer.title": "Вики",
-  "menus.view.org.statewalker.wiki/show": "Вики"
+  "views.viewer": "Вики"
 }

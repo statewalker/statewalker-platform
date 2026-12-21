@@ -22,10 +22,15 @@ A counter with a view: the count lives in the fragment's own instance and surviv
 
 - View: Tally (`show`)
 
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.tally/tally` | workspace | any |  |
+
 **Halves**
 
 - Server half (its fragment instance): `count`, `add`, `reset`.
-- Client half (`client.ts`): no components of its own.
 
 **Requires**
 
@@ -35,7 +40,7 @@ A counter with a view: the count lives in the fragment's own instance and surviv
 - `increment`, `reset` and `count` each answer `{ count }`; `show` opens the Tally view. None is exposed to agents or MCP: the tally is a person's.
 - The view object `tally` (one per runtime) shows the count with +1 and Reset; its buttons run `increment` and `reset`, and the view reloads after either command, from whatever caller.
 - The server half keeps the count in the fragment's instance, so it survives the runtime's sleep.
-- The client half names the Tally view's tab in the page by the view's title, with the `check` icon.
+- No client half: the Tally view's tab is its view type's (its title, translated as `views.tally`, and the `check` icon). The server part keeps the count and announces each change (`TallyChanged`), which reloads the view; the commands and the view reach it only through the `Tally` adapter.
 - Texts: English inline.
 
 ## Requires
@@ -63,9 +68,8 @@ An application includes it by listing `org.statewalker.tally` in its `Applicatio
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment's id is its api's `ID`, and its four commands are under it.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its four commands are under it with their title, output and descriptions, its tokens are plain data, its menu item is as before, and its tab is its view type's.
 - `tests/app.test.ts`, on its own test application (the fragment and `system.l10n`, Node): increment, the count across a sleep, and reset through its commands; the view's +1 is the `increment` command and the view follows a command run elsewhere; no tally command is an agent's tool.
-- `tests/client.test.ts`: the client half names the view's tab by its title, with its icon.
 - The tally also runs in `apps/assistant/tests/assistant.test.ts`.
 
 ## Layer

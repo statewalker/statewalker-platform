@@ -6,11 +6,10 @@
 // project, the last few kept.
 
 import { AuthError } from "@statewalker/core.app-runtime/access";
-import { Access, type CommandScope, Projects, type Workspace } from "@statewalker/core.kernel";
+import { Access, type Ctx, fail, Projects, type Workspace } from "@statewalker/core.kernel";
 import { FileContent, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
-import { L10n } from "@statewalker/system.l10n/api";
 import { tryReadText } from "@statewalker/webrun-files";
-import { ID } from "./api.js";
+import { Symbols } from "./api.js";
 import { hostLibs, loadLibs, typeScriptLibs } from "./libs.js";
 import { hideNode } from "./not-node.js";
 import type { TypeScriptProject } from "./service.js";
@@ -62,17 +61,18 @@ const stateOf = (workspace: Workspace): State => {
 };
 
 /** The project folder holding `uri` as the caller sees it, else the mount's root. */
-async function rootOf(scope: CommandScope, uri: string): Promise<string> {
-  const { workspace, caller } = scope;
-  const project = await workspace.require(Projects).of(uri, caller ? { caller } : {});
+async function rootOf(ctx: Ctx, uri: string): Promise<string> {
+  const { workspace, caller } = ctx;
+  const project = await ctx.get(Projects).of(uri, caller ? { caller } : {});
   return project?.uri ?? workspace.resource(uri).mount.root;
 }
 
 /** The project's code files as they are now: re-listed when the project changed, re-read only
  * where a file's size or time moved. Read as the runtime: callers get theirs filtered. */
-async function snapshotOf(workspace: Workspace, root: string): Promise<Snapshot> {
+async function snapshotOf(ctx: Ctx, root: string): Promise<Snapshot> {
+  const { workspace } = ctx;
   const state = stateOf(workspace);
-  const version = workspace.require(ProjectChanges).version(root);
+  const version = ctx.get(ProjectChanges).version(root);
   const kept = state.snapshots.get(root);
   const before = kept ? await kept.catch(() => undefined) : undefined;
   if (before && before.version === version) return before;
@@ -104,19 +104,13 @@ async function snapshotOf(workspace: Workspace, root: string): Promise<Snapshot>
   return next;
 }
 
-/** The libraries a project's options name, beyond those every service starts from. */
-async function librariesFor(workspace: Workspace, tsconfig: string | undefined) {
+/** The libraries a project's options name, beyond those every service starts from. Without
+ * them the host has no language service: `no-libs`, which every command declares (the runtime
+ * tells it in the caller's language, `error.no-libs`). */
+async function librariesFor(tsconfig: string | undefined) {
   const base = hostLibs();
   const loader = typeScriptLibs();
-  if (!base || !loader) {
-    const t = await workspace.require(L10n).translator(ID);
-    throw new Error(
-      t(
-        "error.no-libs",
-        "TypeScript's libraries are not set up on this host: there is no language service",
-      ),
-    );
-  }
+  if (!base || !loader) fail(Symbols, "no-libs", {});
   const libs = await base;
   const service = await typescript();
   // the libraries the options name, else the target's default (`libsOf`), beyond those loaded
@@ -127,35 +121,35 @@ async function librariesFor(workspace: Workspace, tsconfig: string | undefined) 
 }
 
 /** Who answers: the caller's principal (a member, an agent of one), or the runtime itself. */
-const whoOf = (scope: CommandScope) =>
-  scope.caller ? JSON.stringify(scope.runtime.principal({ caller: scope.caller })) : "";
+const whoOf = (ctx: Ctx) =>
+  ctx.caller ? JSON.stringify(ctx.runtime.principal({ caller: ctx.caller })) : "";
 
 /** The service for the file `uri`, as the caller sees its project, and the file's path in it.
  * A file the caller may not read is a 404 (403 for one they see but may not read), naming
  * nothing. `text`: the file as an editor has it, unsaved. */
 export async function serviceFor(
-  scope: CommandScope,
+  ctx: Ctx,
   uri: string,
   text?: string,
 ): Promise<{ service: TypeScriptProject; root: string; path: string }> {
-  const { workspace, caller } = scope;
-  const access = workspace.require(Access);
+  const { workspace, caller } = ctx;
+  const access = ctx.get(Access);
   if (caller) access.assert(uri, "read", { caller });
   // a file that is not there is refused as a hidden one is: neither tells the other apart
   if (!(await workspace.resource(uri).require(FileContent).exists()))
     throw new AuthError(404, `No ${uri}`);
-  const root = await rootOf(scope, uri);
+  const root = await rootOf(ctx, uri);
   const path = uri.slice(root.length).replace(/^\/+/, "");
-  const snapshot = await snapshotOf(workspace, root);
+  const snapshot = await snapshotOf(ctx, root);
   const may = caller ? access.of({ caller }) : undefined;
   const visible = new Map<string, string>();
   for (const [p, t] of snapshot.files) if (may?.(`${root}/${p}`) !== "hidden") visible.set(p, t);
 
   const state = stateOf(workspace);
-  const key = `${whoOf(scope)}\n${root}\n${visible.get("tsconfig.json") ?? ""}`;
+  const key = `${whoOf(ctx)}\n${root}\n${visible.get("tsconfig.json") ?? ""}`;
   let made = state.services.get(key);
   if (!made) {
-    made = librariesFor(workspace, visible.get("tsconfig.json")).then(async (libs) =>
+    made = librariesFor(visible.get("tsconfig.json")).then(async (libs) =>
       (await typescript()).createTypeScriptProject(libs),
     );
     made.catch(() => state.services.delete(key));

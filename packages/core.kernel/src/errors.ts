@@ -45,6 +45,37 @@ export class CommandFailure extends Error implements CommandError {
   }
 }
 
+/** How the wire answers a failure (ADR point 10; statewalker/statewalker-root#1006): the JSON API,
+ * a command's routes and the edge, with the status for its code (`invalid-input` 400, a declared
+ * code 422, `internal` 500; 401, 403 and 404 for a refusal). */
+export interface ErrorEnvelope {
+  error: CommandError;
+}
+
+/** The `CommandFailure` a client throws for a failed reply of the edge (`body`, with its HTTP
+ * `status`): the envelope's code, message and data. A body without an envelope (a proxy's page, an
+ * older edge's `{ error: <message> }`) is `internal`, its text the message. */
+export function failureOf(
+  body: unknown,
+  status: number,
+  command = "",
+): CommandFailure & { status: number } {
+  const error = (body as { error?: unknown } | null | undefined)?.error;
+  const envelope =
+    error && typeof error === "object" && typeof (error as CommandError).code === "string"
+      ? (error as CommandError)
+      : {
+          code: "internal",
+          message: typeof error === "string" && error ? error : `HTTP ${status}`,
+        };
+  const failure = new CommandFailure(command, {
+    code: envelope.code,
+    message: String(envelope.message ?? envelope.code),
+    ...(envelope.data !== undefined ? { data: envelope.data } : {}),
+  });
+  return Object.assign(failure, { status });
+}
+
 /** `text` with each `{name}` replaced by `params[name]` (a string as it is, else its JSON). */
 export function fillParams(text: string, params: unknown): string {
   const values = (params && typeof params === "object" ? params : {}) as Record<string, unknown>;

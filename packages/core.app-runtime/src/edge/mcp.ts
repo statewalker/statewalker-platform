@@ -22,8 +22,11 @@
 // runtime, which runs the call again with them. A client without elicitation is asked nothing in
 // band: the command asks on the page, as before.
 //
-// A refused or failed call is a tool result with `isError` (the agent reads why); an unknown tool,
-// a bad request state and a refused listing are JSON-RPC errors.
+// A result is `structuredContent` too (a non-object result as `{ result }` when the tool's
+// `outputSchema` wraps it). A refused or failed call is a tool result with `isError`: its message
+// as text and `structuredContent: { code, data }` (ADR fragment-declaration-api, point 10;
+// statewalker/statewalker-root#1006), the agent reads why and of what kind; an unknown tool, a bad
+// request state and a refused listing are JSON-RPC errors.
 
 import type { EntryReply } from "../index.js";
 
@@ -69,11 +72,21 @@ class RpcError extends Error {
 
 const isObject = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (value: unknown) => [{ type: "text", text: JSON.stringify(value ?? null) }];
-const failure = (message: string) => ({
+/** A failed call: its message as text, its code and data as `structuredContent`. */
+const failure = (message: string, code: string, data?: unknown) => ({
   resultType: "complete",
   content: [{ type: "text", text: message }],
+  structuredContent: { code, ...(data !== undefined ? { data } : {}) },
   isError: true,
 });
+
+/** The code of a refusal with no code of its own, by its status. */
+const CODES: Record<number, string> = {
+  400: "bad-request",
+  401: "unauthenticated",
+  403: "forbidden",
+  404: "not-found",
+};
 
 /** The server's name: its runtime's application (its id, title and version, from the runtime's
  * `card`), never the platform's (statewalker/statewalker-root#917). */
@@ -218,14 +231,17 @@ async function callTool(params: Json, capabilities: Json, enter: Enter): Promise
   try {
     reply = await enter("tool", args);
   } catch (e) {
-    return failure((e as Error).message);
+    return failure((e as Error).message, "internal");
   }
+  // a command's failure (its code: invalid-input, a declared one, internal) is the tool's result
+  if ("status" in reply && reply.failure)
+    return failure(reply.failure.message, reply.failure.code, reply.failure.data);
   if ("status" in reply && reply.status === 404) throw new RpcError(INVALID_PARAMS, reply.error);
-  // a refused request is invalid params; a command's refused input is its tool's failed result
-  if ("status" in reply && reply.status === 400 && !reply.failure)
+  // a refused request (a bad request state) is invalid params
+  if ("status" in reply && reply.status === 400)
     throw new RpcError(INVALID_PARAMS, `Invalid params: ${reply.error}`, 400);
-  if ("status" in reply) return failure(reply.error);
-  const out = reply.value as { result?: unknown; asks?: Json; state?: string };
+  if ("status" in reply) return failure(reply.error, CODES[reply.status] ?? "internal");
+  const out = reply.value as { result?: unknown; wrapped?: boolean; asks?: Json; state?: string };
   if (out.asks && typeof out.state === "string")
     return {
       resultType: "input_required",
@@ -235,10 +251,11 @@ async function callTool(params: Json, capabilities: Json, enter: Enter): Promise
       requestState: out.state,
     };
   const value = out.result;
+  const structured = out.wrapped ? { result: value ?? null } : value;
   return {
     resultType: "complete",
     content: text(value),
-    ...(isObject(value) ? { structuredContent: value } : {}),
+    ...(isObject(structured) ? { structuredContent: structured } : {}),
   };
 }
 

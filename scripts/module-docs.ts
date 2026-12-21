@@ -223,16 +223,24 @@ export function fragmentPart(fragment: AnyFragment): string {
   };
 
   const commands = cs.flatMap((c) => (c.kind === "command" ? [c] : []));
+  // each command's declared errors (`errors` on its token), in a column of their own when any
+  // command of the fragment declares one (statewalker/statewalker-root#1010)
+  const errorsOf = (c: (typeof commands)[number]) =>
+    Object.keys(c.errors ?? {})
+      .map(code)
+      .join(", ");
+  const withErrors = commands.some((c) => errorsOf(c));
   section(
     "Commands",
     commands.length
       ? [
-          "| Command | Title | Access | Exposed to |",
-          "| --- | --- | --- | --- |",
+          `| Command | Title | Access | Exposed to |${withErrors ? " Errors |" : ""}`,
+          `| --- | --- | --- | --- |${withErrors ? " --- |" : ""}`,
           ...commands.map((c) => {
             const also = [...(c.expose ?? [])];
             if (c.http) also.push(`HTTP ${c.http.method} ${c.http.path}`);
-            return `| ${code(local(c.id, id))} | ${cell(c.title)} | ${c.access ?? "write"} | ${cell(also.join(", "))} |`;
+            const errors = withErrors ? ` ${cell(errorsOf(c))} |` : "";
+            return `| ${code(local(c.id, id))} | ${cell(c.title)} | ${c.access ?? "write"} | ${cell(also.join(", "))} |${errors}`;
           }),
         ]
       : [],

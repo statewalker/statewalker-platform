@@ -2,12 +2,14 @@
 // platform. A member shares local HTTP services with Guests they invite, over an HTTPeers mesh whose
 // hub is the member's own page. The runtime keeps each member's Sharer (its name and Services); the
 // Sharer view and the Guest view are drawn by the client half, which runs the mesh in the page and
-// opens each shared Service in an isolated session origin of its own.
+// opens each shared Service in an isolated session origin of its own. In the fragment declaration
+// API (statewalker/statewalker-root#1012): its `Sharers` adapter is the only gateway to its server
+// part, and each view's tab is its view type's.
 
-import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
+import { adapter, defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, type Settings } from "./api.js";
-import { commands, menus } from "./commands.js";
+import { ID, type Settings, Sharers, type SharersApi } from "./api.js";
+import { commands } from "./commands.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 
@@ -32,7 +34,7 @@ const settings = () => [
   }),
 ];
 
-export default defineFragment({
+export default defineFragment<typeof server, Settings>({
   id: ID,
   version: "1.0.0",
   title: "PeerShare",
@@ -49,5 +51,19 @@ export default defineFragment({
     "shell/_shell/relay.js",
     "shell/_shell/ws-shim.js",
   ],
-  contributes: (f) => [...views(f), ...commands(f), ...menus(), ...settings()],
+  contributes: (f) => [
+    // each member's Sharer, as the caller
+    adapter<SharersApi, typeof server>(Sharers, ({ server }) => ({
+      sharer: (user) => server.sharer(user),
+      setName: (user, name) => server.setName(user, name),
+      add: (user, draft) => server.add(user, draft),
+      edit: (user, id, draft) => server.edit(user, id, draft),
+      remove: (user, id) => server.remove(user, id),
+      toggle: (user, id, enabled) => server.toggle(user, id, enabled),
+      setDefault: (user, id) => server.setDefault(user, id),
+    })),
+    ...views(f),
+    ...commands(),
+    ...settings(),
+  ],
 });

@@ -36,5 +36,15 @@
   "settings.keep.choices.10": "10",
   "settings.keep.choices.50": "50",
   "settings.keep.choices.100": "100",
-  "settings.keep.choices.500": "500"
+  "settings.keep.choices.500": "500",
+  "views.versions": "Versions",
+  "error.no-format": "Aucun format de document ne prend en charge {name}",
+  "error.no-file": "Aucun fichier {uri}",
+  "error.not-a-document": "{name} ne peut pas être décomposé : {reason}",
+  "error.unknown-version": "Aucune version « {id} » de {name}",
+  "error.bad-target": "Une cible est un chemin simple à côté du document ou une URI dans son propre projet (sans `..`, `.`, `\\` ni segment vide) : {to}",
+  "error.exists": "{uri} existe déjà",
+  "error.unreadable": "{name} ne peut pas être décomposé dans son état actuel, il ne peut donc pas être enregistré avant une restauration : gardez-en une copie, supprimez-le, puis restaurez",
+  "error.busy": "{name} n’a cessé de changer pendant la restauration : il est laissé tel quel, réessayez",
+  "error.no-selection": "Sélectionnez d’abord un document"
 }

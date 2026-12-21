@@ -4,6 +4,7 @@
 
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { apiPath, type Kind } from "@statewalker/core.app-runtime";
+import { failureOf } from "@statewalker/core.kernel";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the scenarios
 type Json = any;
@@ -48,8 +49,8 @@ export const viaFetch =
         body: JSON.stringify({ name, args }),
       }),
     );
-    const body = (await res.json()) as { value?: unknown; error?: string };
-    if (body.error) throw new Error(body.error);
+    const body = (await res.json()) as { value?: unknown; error?: unknown };
+    if (body.error) throw failureOf(body, res.status, method === "run" ? String(args[0]) : method);
     return body.value ?? undefined;
   };
 

@@ -2,11 +2,10 @@
 // fragment, through its api.ts) in the runtime's process, so the markdown instance wakes only for
 // its own data (the recent list).
 
-import type { Resource } from "@statewalker/core.kernel";
-import { provide } from "@statewalker/core.kernel";
+import { adapter, provide, type Resource } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { type Heading, ID, Outline, RecentNotes } from "./api.js";
-import type { Link } from "./server.js";
+import type { server } from "./server.js";
 
 export const outline = (resource: Resource) =>
   resource.memo(`${ID}/outline`, async () => {
@@ -18,7 +17,7 @@ export const outline = (resource: Resource) =>
     }));
   });
 
-export const adapters = (f: Link) => [
+export const adapters = () => [
   provide(Outline, {
     level: "resource",
     mime: ["text/markdown"],
@@ -27,11 +26,9 @@ export const adapters = (f: Link) => [
         (await outline(resource)).map(({ level, text }) => ({ level, text })),
     }),
   }),
-  provide(RecentNotes, {
-    level: "workspace",
-    create: () => ({
-      list: () => f.server.recent(),
-      opened: (uri) => f.server.opened(uri),
-    }),
-  }),
+  // the recent notes, as the caller: the server part checks the list for them
+  adapter<RecentNotes, typeof server>(RecentNotes, ({ server }) => ({
+    list: () => server.recent(),
+    opened: (uri) => server.opened(uri),
+  })),
 ];

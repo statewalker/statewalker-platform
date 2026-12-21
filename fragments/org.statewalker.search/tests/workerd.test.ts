@@ -106,8 +106,12 @@ async function call<T>(token: string, method: string, ...args: unknown[]) {
     headers: { authorization: `Bearer ${token}` },
     body: JSON.stringify({ name: RT, args }),
   });
-  const body = (await res.json()) as { value?: T; error?: string };
-  return { status: res.status, ...body };
+  const body = (await res.json()) as {
+    value?: T;
+    error?: { code: string; message: string; data?: unknown };
+  };
+  // the envelope's message (statewalker/statewalker-root#1006)
+  return { status: res.status, value: body.value, error: body.error?.message };
 }
 
 async function ok<T>(token: string, command: { id: string }, args: object): Promise<T> {

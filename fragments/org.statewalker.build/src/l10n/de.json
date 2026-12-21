@@ -7,6 +7,7 @@
   "builds.rebuild": "Alles neu bauen",
   "builds.state": "Status",
   "builds.title": "Builds",
+  "error.not-found": "Kein Projekt „{project}“",
   "job.title": "Build von {project} ({builder})",
   "menus.system.workbench/statusbar.org.statewalker.build/show": "Probleme",
   "menus.view.org.statewalker.build/show": "Probleme",
@@ -30,5 +31,6 @@
   "view.empty": "Keine Probleme.",
   "view.noprojects": "Kein Projekt hier hat einen Builder.",
   "view.refresh": "Aktualisieren",
-  "view.title": "Probleme"
+  "view.title": "Probleme",
+  "views.problems": "Probleme"
 }

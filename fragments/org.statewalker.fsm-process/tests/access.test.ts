@@ -45,8 +45,12 @@ async function processesRuntime() {
         body: JSON.stringify({ name: runtime, args: [command.id, args] }),
       }),
     );
-    const body = (await res.json()) as { value?: Json; error?: string };
-    if (res.status !== 200 || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+    const body = (await res.json()) as {
+      value?: Json;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    if (res.status !== 200 || body.error)
+      throw new Error(body.error?.message ?? `HTTP ${res.status}`);
     return body.value;
   };
   return {

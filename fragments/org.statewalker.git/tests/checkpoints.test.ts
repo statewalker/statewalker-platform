@@ -112,9 +112,13 @@ describe("checkpoints by command", () => {
     const dir = project();
     const { alice, run } = await start([onDisk(dir)]);
     await run(alice, TakeCheckpoint, { project: "p" });
-    const r = await run(alice, RestoreCheckpoint, { project: "p", id: "0".repeat(40) });
-    expect(r.status).toBe(500);
-    expect(r.error).toMatch(/No checkpoint/);
+    const id = "0".repeat(40);
+    const r = await run(alice, RestoreCheckpoint, { project: "p", id });
+    // a declared error: its code, its data and its message (statewalker/statewalker-root#1009)
+    expect(r.status).toBe(422);
+    expect(r.code).toBe("unknown-checkpoint");
+    expect(r.data).toEqual({ id, project: "p" });
+    expect(r.error).toBe(`No checkpoint "${id}" of p`);
   });
 });
 

@@ -19,7 +19,7 @@
   "note.mounted": "Stockage S3 « {id} » monté",
   "note.unavailable": "Le stockage S3 « {id} » est indisponible : {error}",
   "edit.title": "Modifier {title}",
-  "error.secretAgain": "Un nouveau point d'accès, bucket, dossier ou ID de clé demande à nouveau la clé secrète",
+  "error.secret-again": "Un nouveau point d'accès, bucket, dossier ou ID de clé demande à nouveau la clé secrète",
   "note.saved": "Stockage S3 « {id} » enregistré",
   "note.failed": "Stockage S3 « {id} » : {error}",
   "remove.title": "Retirer {title} ?",
@@ -34,5 +34,11 @@
   "storages.test": "Tester la connexion",
   "storages.edit": "Modifier…",
   "storages.remove": "Retirer",
-  "storages.empty": "Aucun stockage S3 pour l'instant."
+  "storages.empty": "Aucun stockage S3 pour l'instant.",
+  "error.not-found": "Aucun stockage S3 « {id} »",
+  "error.exists": "Le stockage S3 « {id} » existe déjà",
+  "error.missing": "Stockage S3 : {field} est nécessaire",
+  "error.not-endpoint": "Pas une URL de point d'accès : {endpoint}",
+  "views.storages": "Stockages S3",
+  "error.vault": "La clé secrète n'a pas été enregistrée : {reason}"
 }

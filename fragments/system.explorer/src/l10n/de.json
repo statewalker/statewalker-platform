@@ -95,5 +95,20 @@
   "mounts.backend.node": "Ein Ordner des Servers",
   "mounts.backend.opfs": "Der private Speicher des Browsers (in diesem Tab)",
   "mounts.backend.pageOpfs": "Der private Speicher dieses Browsers",
-  "mounts.backend.pageLocal": "Ein Ordner dieses Computers…"
+  "mounts.backend.pageLocal": "Ein Ordner dieses Computers…",
+  "error.not-found": "„{uri}“ liegt in keiner Einhängung dieses Arbeitsbereichs",
+  "error.no-mount": "Es ist nichts eingehängt, das angezeigt werden kann",
+  "views.explorer": "Explorer",
+  "views.properties": "Eigenschaften",
+  "views.panel": "Dateifenster",
+  "views.mounts": "Einhängungen",
+  "error.notFolder": "{uri} ist kein Ordner",
+  "error.bad-uri": "Keine Ressourcen-URI dieses Arbeitsbereichs: {uri}",
+  "error.storage-unavailable": "Dieser Speicher wird von einem Browser gehalten ({storage}): Öffnen Sie die App dort",
+  "error.unavailable": "nicht verfügbar: keine Seite, um „{title}“ zu fragen",
+  "error.not-a-folder": "{uri} ist kein Ordner",
+  "error.move-root": "{uri} ist die Wurzel eines Projekts",
+  "error.into-itself": "{name} kann nicht in sich selbst abgelegt werden",
+  "error.cannot-move": "{from} kann nicht nach {to} verschoben werden",
+  "error.cannot-copy": "{from} kann nicht nach {to} kopiert werden"
 }

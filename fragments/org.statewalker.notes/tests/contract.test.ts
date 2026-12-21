@@ -1,6 +1,8 @@
-// The fragment's contract as a package: its id is its api's ID, and every command it names is
-// under that id.
+// The fragment's contract as a package: its id is its api's ID, every command it names is under
+// that id with its title, output and descriptions, its tokens are plain data, and New Note keeps
+// apps/notes' key.
 
+import { contractProblems, type MenuContribution } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -15,12 +17,30 @@ test("every command the api names is under the fragment's id", () => {
     .map((v) => v as { kind?: unknown; id?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command")
     .map((v) => v.id);
-  expect(keys.length).toBeGreaterThan(0);
+  expect(keys.length).toBe(6);
   for (const key of keys) expect(String(key).startsWith(`${api.ID}/`), String(key)).toBe(true);
 });
 
-test("New Note has apps/notes' key, Ctrl+Alt+N (N3a)", async () => {
-  const { menus } = await import("../src/commands.js");
-  const item = menus().find((m) => m.command === api.NewNote.id);
-  expect(item?.key).toBe("Ctrl+Alt+N");
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1012)", () => {
+  expect(contractProblems(api)).toEqual([]);
+});
+
+test("its tokens are plain data: api.json is them as JSON", () => {
+  for (const [name, value] of Object.entries(api))
+    expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+});
+
+test("New Note has apps/notes' key, Ctrl+Alt+N (N3a), and its menu items as before", () => {
+  const menus = (fragment.contributes?.({} as never) ?? []).flatMap(
+    (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
+  );
+  const items = menus.map((m) => `${m.menu}: ${m.title} (${m.command.split("/")[1]})`);
+  expect(items).toEqual([
+    "file: New Note… (new-note)",
+    "system.workbench/statusbar: New Note (new-note)",
+    "view: Notes (show)",
+    "system.workbench/statusbar: Notes view (show)",
+    "system.workbench/activitybar: Notes (show)",
+  ]);
+  expect(menus.find((m) => m.command === api.NewNote.id)?.key).toBe("Ctrl+Alt+N");
 });

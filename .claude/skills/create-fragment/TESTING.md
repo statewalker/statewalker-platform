@@ -82,7 +82,14 @@ const res = await app.host.fetch(new Request("http://local/api/runtime/run", {
 expect(res.status).toBe(403);
 ```
 
-The answer's JSON is `{ value }` on 200 and `{ error }` otherwise.
+The answer's JSON is `{ value }` on 200 and `{ error: { code, message, data? } }` otherwise: `invalid-input` 400, a declared code 422, `internal` 500, `forbidden` 403. `app.run` throws a `CommandFailure` with the same `code`, `data` and `status`:
+
+```ts
+await expect(app.run(RemoveTodo, { text: "tea" })).rejects.toMatchObject({
+  code: "not-found",
+  data: { text: "tea" },
+});
+```
 
 ## When the fragment needs projects
 

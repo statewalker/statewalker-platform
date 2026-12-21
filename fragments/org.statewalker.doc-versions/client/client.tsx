@@ -36,7 +36,7 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
-import { type PartChange, VERSIONS_PANEL, VERSIONS_VIEW_PREFIX, type Version } from "../src/api.js";
+import { type PartChange, VERSIONS_PANEL, type Version } from "../src/api.js";
 
 interface Model {
   labels?: Record<string, string>;
@@ -281,12 +281,7 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
 }
 
 export function activate(renderer: ClientRenderer): void {
+  // the tab (its title, already in the interface language, and its icon) comes with the view
+  // type: no surface to register
   renderer.component?.(VERSIONS_PANEL, DocVersionsPanel);
-  // the tab says the view's own title, already in the interface language
-  renderer.surface?.({
-    match: (id) => id.startsWith(VERSIONS_VIEW_PREFIX),
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Versions"),
-    icon: "history",
-    zone: "main",
-  });
 }

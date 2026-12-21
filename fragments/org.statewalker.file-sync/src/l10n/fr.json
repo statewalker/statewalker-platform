@@ -1,5 +1,4 @@
 {
-  "title": "Synchronisation de fichiers",
   "self": "Cet appareil :",
   "offline": "Cet appareil n'est sur aucun maillage : rien ne peut être partagé ni rejoint.",
   "shares": "Partagé avec des pairs",
@@ -22,5 +21,15 @@
   "leave": "Quitter",
   "synced": "Synchronisé.",
   "conflicts": "Conflits à résoudre :",
-  "menus.view.org.statewalker.file-sync/show": "Synchronisation de fichiers"
+  "menus.view.org.statewalker.file-sync/show": "Synchronisation de fichiers",
+  "views.sync": "Synchronisation de fichiers",
+  "error.no-mesh": "Cet hôte n’est sur aucun maillage : son point d’entrée en rejoint un (./host)",
+  "error.unknown-project": "Aucun projet « {project} »",
+  "error.not-found": "Aucun partage « {id} »",
+  "error.joined-already": "{project} est déjà rejoint",
+  "error.not-empty": "{project} n’est pas un dossier vide",
+  "error.pull-failed": "La récupération de {project} a échoué : {reason}",
+  "error.not-joined": "{project} n’est pas rejoint",
+  "error.not-synced": "{project} n’est ni partagé ni rejoint",
+  "error.push-refused": "L’envoi a été refusé : {reason}"
 }

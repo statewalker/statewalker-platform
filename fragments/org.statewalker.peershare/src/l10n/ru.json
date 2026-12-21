@@ -1,6 +1,8 @@
 {
   "sharer.title": "PeerShare",
   "guest.title": "Приглашение PeerShare",
+  "views.sharer": "PeerShare",
+  "views.guest": "Приглашение PeerShare",
   "sharer.name": "Ваше имя",
   "sharer.name.hint": "Его видят ваши гости.",
   "sharer.save": "Сохранить",
@@ -95,6 +97,7 @@
   "refusal.local-needs-bridge": "То, что на этом компьютере или в этой сети, открывается через локальный прокси",
   "refusal.remote-is-direct": "Сайт с доменным именем открывается как сайт",
   "refusal.not-local": "Локальный прокси достаёт только до этого компьютера и его сети",
+  "error.refused": "{message}",
   "menus.view.org.statewalker.peershare/show": "PeerShare",
   "menus.view.org.statewalker.peershare/guest": "Приглашение PeerShare",
   "settingsGroups.peershare.title": "PeerShare",

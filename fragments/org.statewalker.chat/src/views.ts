@@ -4,13 +4,17 @@
 // object's whole data model; its actions run the chat's commands, and a failure shows as `status`.
 // A turn streams into the session's view while it runs: `busy`, and `current`, the turn's events
 // so far (the agent's text growing), written whole about every 100 ms; `events` is written once,
-// when the turn ends (statewalker/statewalker-root#908).
+// when the turn ends (statewalker/statewalker-root#908). Both reload when the server part
+// announces a change of the sessions (`on: [ChatsChanged]`). Their tabs' titles and icons are their
+// view types' (the client half places the Sessions view in the aside column).
 
 import { viewType } from "@statewalker/core.kernel";
 import { streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
+  Chats,
+  ChatsChanged,
   DeleteSession,
   NewSession,
   OpenSession,
@@ -19,53 +23,54 @@ import {
   SESSIONS_TYPE,
   SendMessage,
 } from "./api.js";
-import { textsOf, whose } from "./commands.js";
-import type { Link } from "./server.js";
+import { whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
-export const views = (f: Link) => [
+export const views = () => [
   viewType({
     type: SESSIONS_TYPE,
-    data: ["title", "sessions", "labels", "status"],
-    async load(object, { workspace }) {
-      const t = await textsOf(workspace);
-      object.data.title = t("sessions.title", "Chats");
+    title: "Chats",
+    icon: "messages-square",
+    on: [ChatsChanged],
+    data: ["sessions", "labels", "status"],
+    async load(object, ctx) {
       const user = String((object.params as { user?: string })?.user ?? "");
-      object.data.sessions = (await f.server.list(user)).map((s) => ({
+      const untitled = await ctx.t("session.untitled", "New chat");
+      object.data.sessions = (await ctx.get(Chats).list(user)).map((s) => ({
         ...s,
-        title: s.title || t("session.untitled", "New chat"),
+        title: s.title || untitled,
       }));
       object.data.labels = {
-        new: t("sessions.new", "New chat"),
-        empty: t("sessions.empty", "No chats yet"),
-        rename: t("sessions.rename", "Rename"),
-        delete: t("sessions.delete", "Delete"),
-        save: t("sessions.save", "Save"),
-        cancel: t("sessions.cancel", "Cancel"),
+        new: await ctx.t("sessions.new", "New chat"),
+        empty: await ctx.t("sessions.empty", "No chats yet"),
+        rename: await ctx.t("sessions.rename", "Rename"),
+        delete: await ctx.t("sessions.delete", "Delete"),
+        save: await ctx.t("sessions.save", "Save"),
+        cancel: await ctx.t("sessions.cancel", "Cancel"),
       };
       object.data.status ??= "";
     },
     components: () => [{ id: "root", component: CHAT_SESSIONS }],
     actions: {
-      async new({ object, scope }) {
+      async new({ object, ctx }) {
         try {
-          await scope.runtime.run(NewSession, {});
+          await ctx.runtime.run(NewSession, {});
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);
         }
       },
-      async open({ object, input, scope }) {
+      async open({ object, input, ctx }) {
         try {
-          await scope.runtime.run(OpenSession, { id: String(input.id) });
+          await ctx.runtime.run(OpenSession, { id: String(input.id) });
         } catch (e) {
           object.data.status = failure(e);
         }
       },
-      async rename({ object, input, scope }) {
+      async rename({ object, input, ctx }) {
         try {
-          await scope.runtime.run(RenameSession, {
+          await ctx.runtime.run(RenameSession, {
             id: String(input.id),
             title: String(input.title ?? ""),
           });
@@ -74,9 +79,9 @@ export const views = (f: Link) => [
           object.data.status = failure(e);
         }
       },
-      async delete({ object, input, scope }) {
+      async delete({ object, input, ctx }) {
         try {
-          await scope.runtime.run(DeleteSession, { id: String(input.id) });
+          await ctx.runtime.run(DeleteSession, { id: String(input.id) });
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);
@@ -86,24 +91,29 @@ export const views = (f: Link) => [
   }),
   viewType({
     type: SESSION_TYPE,
-    data: ["title", "session", "events", "current", "labels", "status", "busy"],
-    async load(object, { workspace }) {
-      const t = await textsOf(workspace);
+    title: "Chat",
+    icon: "messages-square",
+    on: [ChatsChanged],
+    data: ["session", "events", "current", "labels", "status", "busy"],
+    async load(object, ctx) {
       const params = object.params as { user?: string; session?: string };
       const user = String(params?.user ?? "");
       const id = String(params?.session ?? "");
-      const session = await f.server.get(user, id);
+      const chats = ctx.get(Chats);
+      const session = await chats.find(user, id);
+      if (!session) throw new Error(`No chat "${id}"`);
       object.data.session = id;
-      object.data.title = session.title || t("session.untitled", "New chat");
-      object.data.events = await f.server.events(user, id);
+      // its tab says the session's title (the view type's, translated, until it has one)
+      object.data.title = session.title || (await ctx.t("session.untitled", "New chat"));
+      object.data.events = await chats.events(user, id);
       object.data.labels = {
-        placeholder: t("session.placeholder", "Ask anything"),
-        send: t("session.send", "Send"),
-        empty: t("session.empty", "Start the conversation"),
-        thinking: t("session.thinking", "Thinking…"),
-        you: t("session.you", "You"),
-        agent: t("session.agent", "Agent"),
-        tool: t("session.tool", "Tool"),
+        placeholder: await ctx.t("session.placeholder", "Ask anything"),
+        send: await ctx.t("session.send", "Send"),
+        empty: await ctx.t("session.empty", "Start the conversation"),
+        thinking: await ctx.t("session.thinking", "Thinking…"),
+        you: await ctx.t("session.you", "You"),
+        agent: await ctx.t("session.agent", "Agent"),
+        tool: await ctx.t("session.tool", "Tool"),
       };
       object.data.status ??= "";
       object.data.busy ??= false;
@@ -111,13 +121,12 @@ export const views = (f: Link) => [
     },
     components: () => [{ id: "root", component: CHAT_SESSION }],
     actions: {
-      async send({ object, input, scope, flush }) {
+      async send({ object, input, ctx, flush }) {
         const id = String(object.data.session ?? "");
-        const ws = scope.workspace;
         const stream = streamKey();
         const shown = throttled(flush);
-        const stop = ws.registry.has(TurnStreams.id)
-          ? ws.require(TurnStreams).listen(stream, whose(scope), (events) => {
+        const stop = ctx.workspace.registry.has(TurnStreams.id)
+          ? ctx.get(TurnStreams).listen(stream, whose(ctx), (events) => {
               object.data.current = events;
               shown.push();
             })
@@ -125,7 +134,7 @@ export const views = (f: Link) => [
         object.data.busy = true;
         await flush();
         try {
-          await scope.runtime.run(SendMessage, { id, text: String(input.text ?? ""), stream });
+          await ctx.runtime.run(SendMessage, { id, text: String(input.text ?? ""), stream });
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);

@@ -1,10 +1,19 @@
 // The file-sync commands (statewalker/statewalker-root#861). Share and unshare are the owner's;
 // join, leave and sync an editor's, run through org.statewalker.git's commands as the caller (the
 // scope's `runtime.run` acts for it, so its access holds); the serve commands answer a share's
-// peer. Only the list is an agent's: it holds no grant.
+// peer. Only the list is an agent's: it holds no grant. In the fragment declaration API (ADR
+// fragment-declaration-api): each command reaches the server part through the fragment's store
+// (`ctx.get(SyncStore)`), ends with a declared error where its caller can act (`fail`), and the
+// Sync view's menu item is its command's.
 
 import { AuthError, attenuate } from "@statewalker/core.app-runtime/access";
-import { type CommandScope, command, menu } from "@statewalker/core.kernel";
+import {
+  CommandFailure,
+  type CommandScope,
+  type Ctx,
+  command,
+  fail,
+} from "@statewalker/core.kernel";
 import {
   AddRemote,
   GetStatus,
@@ -34,33 +43,27 @@ import {
   type SyncResult,
   Unshare,
 } from "./api.js";
-import { randomId, sha256 } from "./bytes.js";
+import { randomId } from "./bytes.js";
 import { parseRemote } from "./mesh.js";
 import { assertWholeProject, serve } from "./serve.js";
-import type { Link, StoredJoin, StoredShare } from "./server.js";
+import { SyncStore } from "./store.js";
 import { showSync } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
 export const whose = (scope: CommandScope) =>
   scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
 
-const shareOf = ({ grant: _, ...share }: StoredShare): Share => share;
-const joinedOf = ({ grant: _, ...joined }: StoredJoin): Joined => joined;
-
-function meshOf(mesh: () => MeshLink | undefined): MeshLink {
-  const link = mesh();
-  if (!link) throw new Error("This host is on no mesh: its host entry joins one (./host)");
-  return link;
+/** What a failure of git's says: a refused push's ref updates (`refs/heads/main rejected`), a
+ * command's message, or the error's. */
+function reasonOf(e: unknown): string {
+  if (e instanceof CommandFailure) {
+    const updates = (e.data as { updates?: unknown } | undefined)?.updates;
+    return e.code === "push-refused" && typeof updates === "string" ? updates : e.message;
+  }
+  return String((e as Error)?.message ?? e);
 }
 
-function peerOf(value: unknown): string {
-  const peer = typeof value === "string" ? value.trim() : "";
-  if (!peer || !/^[A-Za-z0-9._-]+$/.test(peer))
-    throw new Error(`Not a peer id: "${String(value)}"`);
-  return peer;
-}
-
-/** A share's link: its remote and its grant. */
+/** A share's link: its remote and its grant (the input schema of `Join` checks its form). */
 export function parseLink(link: unknown) {
   const [url = "", grant = ""] = String(link ?? "")
     .trim()
@@ -85,7 +88,7 @@ const conflicting = (s: Status) =>
 
 /** Syncs a joined project: commit, pull (a merge), push; a refused push (the sharer moved on
  * since the pull) is pulled and pushed once more. */
-async function syncJoined(scope: CommandScope, join: StoredJoin): Promise<SyncResult> {
+async function syncJoined(scope: CommandScope, join: Joined): Promise<SyncResult> {
   const { project } = join;
   const run = scope.runtime.run;
   const root = projectOf(scope, project).root;
@@ -112,180 +115,141 @@ async function syncJoined(scope: CommandScope, join: StoredJoin): Promise<SyncRe
       return true;
     } catch (e) {
       const conflicts = conflicting(await run(GetStatus, { project }));
-      if (!conflicts.length) throw e;
+      if (!conflicts.length) fail(Sync, "pull-failed", { project, reason: reasonOf(e) });
       result.conflicts = conflicts;
       return false;
     }
   };
   if (!(await pull())) return result;
-  const push = async () => {
-    try {
-      await run(Push, { project, remote: REMOTE });
-    } catch (e) {
-      const message = String((e as Error)?.message ?? e);
-      // a read share, or an ended one: the changes stay here, committed
-      if (/\b403\b|\b404\b|may not/.test(message))
-        throw new Error(`The push was refused: ${message}`);
-      throw e;
-    }
-  };
+  // a read share, an ended one, a path the peer may not write: the changes stay here, committed
+  const refused = (e: unknown) => fail(Sync, "push-refused", { project, reason: reasonOf(e) });
   try {
-    await push();
+    await run(Push, { project, remote: REMOTE });
   } catch (e) {
-    if (!/non-fast-forward|fetch first|rejected/i.test(String((e as Error).message))) throw e;
+    const reason = reasonOf(e);
+    // the sharer moved on since the pull: pulled and pushed once more
+    if (
+      /\b403\b|\b404\b|may not/.test(reason) ||
+      !/non-fast-forward|fetch first|rejected/i.test(reason)
+    )
+      refused(e);
     if (!(await pull())) return result;
-    await push();
+    await run(Push, { project, remote: REMOTE }).catch(refused);
   }
   result.pushed = true;
   const head = (await run(GetStatus, { project })).head;
   return { ...result, ...(head ? { head } : {}) };
 }
 
-export const commands = (f: Link, mesh: () => MeshLink | undefined) => [
-  command(
-    ShareProject,
-    async (scope, { project, peer, mode = "write" }) => {
-      const link = meshOf(mesh);
-      const to = peerOf(peer);
-      if (mode !== "read" && mode !== "write") throw new Error(`Not a mode: "${String(mode)}"`);
-      if (!scope.caller) throw new AuthError(401, "Sharing needs the owner's token");
-      if (scope.runtime.principal({ caller: scope.caller }).agent !== undefined)
+export const commands = (mesh: () => MeshLink | undefined) => {
+  /** The host's mesh; a command that needs it fails with `no-mesh` without one. */
+  const meshOf = (token: typeof ShareProject | typeof Join): MeshLink =>
+    mesh() ?? fail(token, "no-mesh", {});
+  return [
+    command(ShareProject, async (ctx, { project, peer, mode = "write" }) => {
+      const link = meshOf(ShareProject);
+      if (!ctx.caller) throw new AuthError(401, "Sharing needs the owner's token");
+      if (ctx.runtime.principal({ caller: ctx.caller }).agent !== undefined)
         throw new AuthError(403, "An agent shares nothing");
-      const name = String(project);
       // the grant is the caller's token narrowed: the whole folder must be theirs to send
-      await assertWholeProject(scope, projectOf(scope, name), mode);
-      await scope.runtime.run(Init, { project: name });
-      await scope.runtime.run(Expose, { peer: to });
+      await assertWholeProject(ctx, projectOf(ctx, project), mode);
+      await ctx.runtime.run(Init, { project });
+      await ctx.runtime.run(Expose, { peer });
       const allowed = mode === "write" ? [ServeRead.id, ServeWrite.id] : [ServeRead.id];
       const grant = attenuate(
-        scope.caller,
+        ctx.caller,
         `check if peer({peer}); check if operation("run"), command($c), ${JSON.stringify(allowed)}.contains($c);`,
-        { peer: to },
+        { peer },
       );
-      const id = randomId();
-      const share: StoredShare = {
-        id,
-        project: name,
-        peer: to,
-        mode,
-        at: Date.now(),
-        grant: await sha256(grant),
-      };
-      await f.server.putShare(share);
+      const share: Share = { id: randomId(), project, peer, mode, at: Date.now() };
+      await ctx.get(SyncStore).addShare(share, grant);
       return {
-        share: shareOf(share),
-        link: `httpeers://${link.self}/${scope.workspace.id}/${id}#${grant}`,
+        share,
+        link: `httpeers://${link.self}/${ctx.workspace.id}/${share.id}#${grant}`,
       };
-    },
-    "File sync: Share",
-  ),
-  command(
-    Unshare,
-    async (scope, { id }) => {
-      const share = (await f.server.shares()).find((s) => s.id === id);
-      if (!share) throw new Error(`No share "${String(id)}"`);
-      const rest = await f.server.removeShare(share.id);
+    }),
+    command(Unshare, async (ctx, { id }) => {
+      const store = ctx.get(SyncStore);
+      const share = (await store.shares()).find((s) => s.id === id);
+      if (!share) return fail(Unshare, "not-found", { id });
+      const rest = await store.removeShare(share.id);
       if (!rest.some((s) => s.peer === share.peer))
-        await scope.runtime.run(Unexpose, { peer: share.peer });
-      return { shares: rest.map(shareOf) };
-    },
-    "File sync: Unshare",
-  ),
-  command(ListSync, async () => {
-    const self = mesh()?.self;
-    return {
-      ...(self ? { self } : {}),
-      shares: (await f.server.shares()).map(shareOf),
-      joined: (await f.server.joins()).map(joinedOf),
-    };
-  }),
-  command(
-    Join,
-    async (scope, { link, project }) => {
-      meshOf(mesh);
-      const parsed = parseLink(link);
-      const name = String(project);
-      const { files } = projectOf(scope, name);
-      if ((await f.server.joins()).some((j) => j.project === name))
-        throw new Error(`${name} is joined already`);
-      for await (const _ of files.list("/")) throw new Error(`${name} is not an empty folder`);
-      await scope.runtime.run(Init, { project: name });
-      await scope.runtime.run(AddRemote, { project: name, name: REMOTE, url: parsed.url });
-      const join: StoredJoin = {
-        project: name,
-        url: parsed.url,
-        peer: parsed.peer,
-        at: Date.now(),
-        grant: parsed.grant,
-      };
-      await f.server.putJoin(join);
-      try {
-        await scope.runtime.run(Pull, { project: name, remote: REMOTE });
-      } catch (e) {
-        await f.server.removeJoin(name);
-        await scope.runtime.run(RemoveRemote, { project: name, name: REMOTE }).catch(() => {});
-        throw e;
-      }
-      const head = (await scope.runtime.run(GetStatus, { project: name })).head;
+        await ctx.runtime.run(Unexpose, { peer: share.peer });
+      return { shares: rest };
+    }),
+    command(ListSync, async (ctx) => {
+      const self = mesh()?.self;
+      const store = ctx.get(SyncStore);
       return {
-        project: name,
+        ...(self ? { self } : {}),
+        shares: await store.shares(),
+        joined: await store.joined(),
+      };
+    }),
+    command(Join, async (ctx, { link, project }) => {
+      meshOf(Join);
+      const parsed = parseLink(link);
+      const store = ctx.get(SyncStore);
+      const { files } = projectOf(ctx, project);
+      if ((await store.joined()).some((j) => j.project === project))
+        return fail(Join, "joined-already", { project });
+      for await (const _ of files.list("/")) return fail(Join, "not-empty", { project });
+      await ctx.runtime.run(Init, { project });
+      await ctx.runtime.run(AddRemote, { project, name: REMOTE, url: parsed.url });
+      const join: Joined = { project, url: parsed.url, peer: parsed.peer, at: Date.now() };
+      await store.addJoin(join, parsed.grant);
+      try {
+        await ctx.runtime.run(Pull, { project, remote: REMOTE });
+      } catch (e) {
+        await store.removeJoin(project);
+        await ctx.runtime.run(RemoveRemote, { project, name: REMOTE }).catch(() => {});
+        return fail(Join, "pull-failed", { project, reason: reasonOf(e) });
+      }
+      const head = (await ctx.runtime.run(GetStatus, { project })).head;
+      return {
+        project,
         committed: false,
         pulled: true,
         pushed: false,
         conflicts: [],
         ...(head ? { head } : {}),
       };
-    },
-    "File sync: Join",
-  ),
-  command(
-    Leave,
-    async (scope, { project }) => {
-      const name = String(project);
-      if (!(await f.server.joins()).some((j) => j.project === name))
-        throw new Error(`${name} is not joined`);
-      const rest = await f.server.removeJoin(name);
-      await scope.runtime.run(RemoveRemote, { project: name, name: REMOTE }).catch(() => {});
-      return { joined: rest.map(joinedOf) };
-    },
-    "File sync: Leave",
-  ),
-  command(
-    Sync,
-    async (scope, { project }) => {
-      const name = String(project);
-      const join = (await f.server.joins()).find((j) => j.project === name);
-      if (join) return syncJoined(scope, join);
-      if (!(await f.server.shares()).some((s) => s.project === name))
-        throw new Error(`${name} is neither shared nor joined`);
+    }),
+    command(Leave, async (ctx, { project }) => {
+      const store = ctx.get(SyncStore);
+      if (!(await store.joined()).some((j) => j.project === project))
+        return fail(Leave, "not-joined", { project });
+      const rest = await store.removeJoin(project);
+      await ctx.runtime.run(RemoveRemote, { project, name: REMOTE }).catch(() => {});
+      return { joined: rest };
+    }),
+    command(Sync, async (ctx, { project }) => {
+      const store = ctx.get(SyncStore);
+      const join = (await store.joined()).find((j) => j.project === project);
+      if (join) return syncJoined(ctx, join);
+      if (!(await store.shares()).some((s) => s.project === project))
+        return fail(Sync, "not-synced", { project });
       // the sharer's side: its changes committed, for the history and the peers' next pull
-      const status = await scope.runtime.run(GetStatus, { project: name });
+      const status = await ctx.runtime.run(GetStatus, { project });
       if (!status.clean)
-        await scope.runtime.run(GitCommit, {
-          project: name,
-          message: `Sync by ${whose(scope) || "the runtime"}`,
+        await ctx.runtime.run(GitCommit, {
+          project,
+          message: `Sync by ${whose(ctx) || "the runtime"}`,
         });
-      const head = (await scope.runtime.run(GetStatus, { project: name })).head;
+      const head = (await ctx.runtime.run(GetStatus, { project })).head;
       return {
-        project: name,
+        project,
         committed: !status.clean,
         pulled: false,
         pushed: false,
         conflicts: [],
         ...(head ? { head } : {}),
       };
-    },
-    "File sync: Sync",
-  ),
-  command(ServeRead, async (scope, request) => serve(f, scope, request, false)),
-  command(ServeWrite, async (scope, request) => serve(f, scope, request, true)),
-  command(
-    ShowSync,
-    async (scope) => ({ surfaceId: await showSync(f, mesh, scope, whose(scope)) }),
-    "File sync",
-  ),
-];
-
-export const menus = () => [
-  menu(ShowSync, { menu: "view", title: "File sync", group: "5", icon: "refresh-cw" }),
-];
+    }),
+    command(ServeRead, async (ctx, request) => serve(ctx, request, false)),
+    command(ServeWrite, async (ctx, request) => serve(ctx, request, true)),
+    command(ShowSync, async (ctx: Ctx) => ({ surfaceId: await showSync(ctx, whose(ctx)) }), {
+      menu: { menu: "view", group: "5", icon: "refresh-cw" },
+    }),
+  ];
+};

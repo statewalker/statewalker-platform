@@ -27,7 +27,6 @@ import {
 } from "@statewalker/core.kernel/a2ui";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { L10n } from "@statewalker/system.l10n/api";
 import { ID as IMAGE, IMAGE_VIEWER, type ImageMeta, MetaView, ThumbView } from "./api.js";
 import { decodePng, encodeJpeg, scale } from "./codec.js";
 
@@ -118,33 +117,32 @@ export const views = () => [
   viewType({
     type: VIEWER,
     data: ["title", "info", "uri", "mime", "rev", "thumb", "labels"],
-    async load(object, { workspace }) {
-      const resource = workspace.resource(object.params.uri);
+    async load(object, ctx) {
+      const resource = ctx.workspace.resource(object.params.uri);
       const m = await meta(resource);
       const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
       const real = formatOf(bytes);
       object.data.title = resource.path;
-      const t = await workspace.require(L10n).translator(IMAGE);
       // the sizes as strings: a pixel count is not grouped ("1024", never "1,024")
       object.data.info = m.width
-        ? t("viewer.infoSized", "{format} image, {width} × {height}", {
+        ? await ctx.t("viewer.infoSized", "{format} image, {width} × {height}", {
             format: m.format,
             width: String(m.width),
             height: String(m.height),
           })
-        : t("viewer.info", "{format} image", { format: m.format });
+        : await ctx.t("viewer.info", "{format} image", { format: m.format });
       // by reference: the page reads the bytes through the content route
       object.data.uri = real ? resource.uri : "";
       object.data.mime = real ? resource.mime : "";
       // the bytes' revision: a new one makes the page read them again (the uri stays the same)
       object.data.rev = real ? revisionOf(bytes) : "";
       object.data.labels = {
-        "viewer.loading": t("viewer.loading", "Loading the image…"),
-        "viewer.failed": t("viewer.failed", "The image could not be read."),
+        "viewer.loading": await ctx.t("viewer.loading", "Loading the image…"),
+        "viewer.failed": await ctx.t("viewer.failed", "The image could not be read."),
       };
       object.data.thumb = real
         ? ""
-        : t("viewer.thumbnail", "Thumbnail: {thumb}", {
+        : await ctx.t("viewer.thumbnail", "Thumbnail: {thumb}", {
             thumb: (await resource.view(ThumbView, { w: "256" }).open()).body,
           });
     },

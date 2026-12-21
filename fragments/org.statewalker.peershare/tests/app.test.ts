@@ -77,7 +77,11 @@ test("a target a kind cannot share is refused, and says why", async () => {
   await expect(
     run(AddService, { name: " ", kind: "bridged", target: "http://localhost:3000" }),
   ).rejects.toThrow("A Service needs a name");
-  await expect(run(RemoveService, { id: "nope" })).rejects.toThrow("No such Service");
+  await expect(run(RemoveService, { id: "nope" })).rejects.toMatchObject({
+    code: "refused",
+    message: "No such Service",
+    data: { reason: "unknown-service", message: "No such Service" },
+  });
 });
 
 test("no command is an agent's tool", async () => {

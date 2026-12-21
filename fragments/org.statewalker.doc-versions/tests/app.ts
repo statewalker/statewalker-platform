@@ -35,6 +35,9 @@ export interface Reply<T> {
   status: number;
   value?: T;
   error?: string;
+  /** The failure's code (a declared one, `invalid-input`, `internal`). */
+  code?: string;
+  data?: unknown;
 }
 
 /** A folder of the machine for a project's files. */
@@ -92,8 +95,18 @@ export async function start(
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const body = (await res.json()) as { value?: T; error?: string };
-    return { status: res.status, ...body };
+    const body = (await res.json()) as {
+      value?: T;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return {
+      status: res.status,
+      value: body.value,
+      error: body.error?.message,
+      code: body.error?.code,
+      data: body.error?.data,
+    };
   };
   /** Runs a command as `token`'s holder: its reply (status, value or error). */
   const run = <T>(token: string, command: { id: string }, args: object) =>

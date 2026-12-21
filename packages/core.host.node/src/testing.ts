@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import {
   type AnyFragment,
   type Application,
+  failureOf,
   newCatalog,
   withServer,
 } from "@statewalker/core.kernel";
@@ -70,7 +71,8 @@ export async function testApplication(
     debug: true,
   });
   const runtime = `${owner}/test`;
-  /** A runtime method through the edge, as `user` (signed in by the development issuer). */
+  /** A runtime method through the edge, as `user` (signed in by the development issuer). A
+   * failure throws a `CommandFailure` with its `code`, `data` and HTTP `status`. */
   const callAs = async (user: string, method: string, ...args: unknown[]) => {
     const token = await host.login(user);
     const res = await host.fetch(
@@ -81,8 +83,9 @@ export async function testApplication(
       }),
     );
     // biome-ignore lint/suspicious/noExplicitAny: answers are JSON
-    const body = (await res.json()) as { value?: any; error?: string };
-    if (res.status !== 200 || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+    const body = (await res.json()) as { value?: any; error?: unknown };
+    if (res.status !== 200 || body.error)
+      throw failureOf(body, res.status, method === "run" ? String(args[0]) : method);
     return body.value;
   };
   const call = (method: string, ...args: unknown[]) => callAs(owner, method, ...args);

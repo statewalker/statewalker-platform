@@ -7,7 +7,7 @@
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
 import { AuthError } from "@statewalker/core.app-runtime/access";
-import type { CommandScope, Resource, ResourceAccess } from "@statewalker/core.kernel";
+import type { CommandScope, Ctx, Resource, ResourceAccess } from "@statewalker/core.kernel";
 import {
   Access,
   childUri,
@@ -18,11 +18,11 @@ import {
   within,
 } from "@statewalker/core.kernel";
 import { Editor } from "@statewalker/core.kernel/a2ui";
-import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
-import { ID as FILES, type OnClash, ProjectFiles } from "./api.js";
+import { type OnClash, ProjectFiles } from "./api.js";
+import { Refusal, resourceAt } from "./failures.js";
 
 export { childUri, nameOf, parentUri, within };
 
@@ -164,11 +164,27 @@ export function callerFiles(
   );
 }
 
+/** Asks the caller's person (the workbench's dialog); refused (`unavailable`) when no page can
+ * show it: a caller with no page passes the answer as an argument. */
+export async function ask(ctx: Ctx, spec: DialogSpec) {
+  try {
+    return await ctx.get(Workbench).ask(spec);
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("unavailable"))
+      throw new Refusal(
+        "unavailable",
+        { title: spec.title },
+        'unavailable: no page to ask "{title}"',
+      );
+    throw e;
+  }
+}
+
 /** A resource URI's project, FilesApi and path. A trailing slash is dropped. Given a command's
  * scope with a caller, the FilesApi is the caller's (`guard`). */
 export function locate(at: Acting, uri: string): Located {
   const workspace = workspaceOf(at);
-  const resource = workspace.resource(uri.replace(/\/+$/, ""));
+  const resource = resourceAt(workspace, uri.replace(/\/+$/, ""));
   const files = resource.mount.require(ProjectFiles).files;
   const caller = at instanceof Workspace ? undefined : at.caller;
   return {
@@ -240,7 +256,11 @@ async function* walk(files: FilesApi, path: string) {
 async function copyEntry(from: Located, to: Located, kind: "file" | "directory") {
   if (from.files === to.files) {
     if (!(await from.files.copy(from.path, to.path)))
-      throw new Error(`Cannot copy ${from.uri} to ${to.uri}`);
+      throw new Refusal(
+        "cannot-copy",
+        { from: from.uri, to: to.uri },
+        "Cannot copy {from} to {to}",
+      );
     return;
   }
   if (kind === "file") {
@@ -261,28 +281,27 @@ async function copyEntry(from: Located, to: Located, kind: "file" | "directory")
  * into its own folder does nothing; a folder never goes into itself.
  */
 export async function transfer(
-  at: Acting,
+  at: Ctx,
   sources: string[],
   to: string,
   move: boolean,
   onClash?: OnClash,
 ): Promise<string[]> {
-  const workspace = workspaceOf(at);
-  const t = await workspace.require(L10n).translator(FILES);
+  const { workspace } = at;
+  const t = at.t;
   const folder = locate(at, to);
   if ((await kindOf(folder)) !== "directory")
-    throw new Error(t("error.notFolder", "{uri} is not a folder", { uri: to }));
+    throw new Refusal("not-a-folder", { uri: to }, "{uri} is not a folder");
   const done: string[] = [];
   for (const uri of sources) {
     const from = locate(at, uri);
-    if (isRoot(from)) throw new Error(`${from.uri} is a project's root`);
+    if (isRoot(from))
+      throw new Refusal("move-root", { uri: from.uri }, "{uri} is a project's root");
     const kind = await kindOf(from);
-    if (!kind) throw new Error(`No ${from.uri}`);
+    if (!kind) throw new Refusal("not-found", { uri: from.uri }, "No {uri}");
     const sameProject = from.resource.mount === folder.resource.mount;
     if (kind === "directory" && sameProject && `${folder.path}/`.startsWith(`${from.path}/`))
-      throw new Error(
-        t("error.intoItself", "Cannot put {name} inside itself", { name: from.name }),
-      );
+      throw new Refusal("into-itself", { name: from.name }, "Cannot put {name} inside itself");
     // across projects a move is a copy, then a remove: refused before the copy writes anything
     if (move && !sameProject) await assertRemovable(from);
     let name = from.name;
@@ -295,17 +314,21 @@ export async function transfer(
       const choice =
         onClash ??
         ((
-          await workspace.require(Workbench).ask({
-            title: t("clash.title", '"{name}" exists', { name }),
-            message: t(
+          await ask(at, {
+            title: await t("clash.title", '"{name}" exists', { name }),
+            message: await t(
               "clash.message",
               '{folder} already has "{name}". Replace it, keep both, or skip {uri}?',
               { folder: folder.uri, name, uri: from.uri },
             ),
             choices: [
-              { id: "replace", label: t("clash.replace", "Replace"), variant: "destructive" },
-              { id: "keep", label: t("clash.keep", "Keep Both"), variant: "primary" },
-              { id: "skip", label: t("clash.skip", "Skip") },
+              {
+                id: "replace",
+                label: await t("clash.replace", "Replace"),
+                variant: "destructive",
+              },
+              { id: "keep", label: await t("clash.keep", "Keep Both"), variant: "primary" },
+              { id: "skip", label: await t("clash.skip", "Skip") },
             ],
           })
         ).choice as OnClash | "cancel");
@@ -319,7 +342,11 @@ export async function transfer(
     }
     if (move && sameProject) {
       if (!(await from.files.move(from.path, target.path)))
-        throw new Error(`Cannot move ${from.uri} to ${target.uri}`);
+        throw new Refusal(
+          "cannot-move",
+          { from: from.uri, to: target.uri },
+          "Cannot move {from} to {to}",
+        );
     } else {
       await copyEntry(from, target, kind);
       if (move) await from.files.remove(from.path);

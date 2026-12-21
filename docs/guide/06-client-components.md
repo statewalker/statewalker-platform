@@ -30,24 +30,14 @@ and resources' bytes.
 | --- | --- | --- |
 | text, fields, buttons, lists, images | no: base A2UI components | hello, system.l10n, image |
 | a component the basics lack (an editor, a table, a tree, a chart) | yes: `renderer.component` (React) or `renderer.define` (DOM) | notes' `NoteEditor`, fsm-process's panels, markdown's editor |
-| its tab's title, icon, zone or width | today yes: `renderer.surface`; **planned** no: from `viewType({ title, icon })` | hello, notes |
+| its tab's title and icon | no: from `viewType({ title, icon })`, sent by the hub with the surface | hello |
+| its tab's zone or width | yes: `renderer.surface` | notes |
 | a menu item that needs a user gesture in the page (a folder picker) | yes: `renderer.pageItems` | system.explorer |
 | an adapter on the page's workspace | yes: `contributes(link)` | markdown's `Outline` |
 
-**Status: planned.** ADR *fragment-declaration-api* (point 5 and its amendment) has the hub send
-a view type's `title` and `icon` with its surface. Once the page reads them, a fragment whose views
-are all A2UI drops its client half. Until then hello keeps one for its tab alone, from
-`fragments/org.statewalker.hello/src/client.ts`:
-
-```ts
-export function activate(renderer: ClientRenderer): void {
-  renderer.surface?.({
-    match: HELLO_VIEW,
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Hello"),
-    icon: "info",
-  });
-}
-```
+**Status: today** (statewalker/statewalker-root#1007). ADR *fragment-declaration-api* (point 5) has the hub send
+a view type's `title` and `icon` with its surface, and the page reads them: a fragment whose views
+are all A2UI, as hello, has no client half.
 
 ## Declaring the client half
 

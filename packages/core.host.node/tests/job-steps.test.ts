@@ -253,8 +253,11 @@ async function runAs(h: ReturnType<typeof localHost>, user: string, id: string, 
       body: JSON.stringify({ name: RT, args: [id, args] }),
     }),
   );
-  const body = (await res.json()) as { value?: Json; error?: string };
-  if (res.status !== 200) throw new Error(`${res.status} ${body.error}`);
+  const body = (await res.json()) as {
+    value?: Json;
+    error?: { code: string; message: string; data?: unknown };
+  };
+  if (res.status !== 200) throw new Error(`${res.status} ${body.error?.message}`);
   return body.value;
 }
 

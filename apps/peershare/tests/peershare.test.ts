@@ -191,6 +191,9 @@ test("every text PeerShare shows is in each of its languages", async () => {
   const keys = [
     ...Object.keys(TEXTS),
     ...Object.keys(REFUSALS).map((r) => `refusal.${r}`),
+    "views.sharer",
+    "views.guest",
+    "error.refused",
     "menus.view.org.statewalker.peershare/show",
     "menus.view.org.statewalker.peershare/guest",
     "settingsGroups.peershare.title",

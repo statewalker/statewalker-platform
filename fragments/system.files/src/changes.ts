@@ -8,7 +8,7 @@
 
 import type { Mount, Workspace } from "@statewalker/core.kernel";
 import { Access, command, isPageBackend, provide, Vault } from "@statewalker/core.kernel";
-import { storageOf } from "./adapters.js";
+import { Storage, storageOf } from "./adapters.js";
 import {
   type ChangeBatch,
   Changes,
@@ -17,6 +17,7 @@ import {
   ProjectFiles,
   WatchFiles,
 } from "./api.js";
+import { refusing, resourceAt } from "./failures.js";
 import { scanner } from "./scan.js";
 import type { Link, OutsideChange } from "./server.js";
 
@@ -189,8 +190,10 @@ class Stream implements ProjectChangesApi {
       poll = async () => ({ watching: "scan", paths: await scan.next() });
     } else {
       const vault = project.workspace.require(Vault);
-      poll = async () => this.#f.server.poll(await vault.fill(spec), key);
-      stop = () => void this.#f.server.unwatch(spec).catch(() => {});
+      // the runtime's own watch, whoever opened it
+      const storage = project.workspace.require(Storage);
+      poll = async () => storage.poll(await vault.fill(spec), key);
+      stop = () => void storage.unwatch(spec).catch(() => {});
     }
     const first = await poll();
     let busy = false;
@@ -236,16 +239,20 @@ export const changes = (f: Link) => {
     command(Changes, async ({ workspace, caller }, { since }) =>
       streamOf(workspace).since(since ?? 0, { caller }),
     ),
-    command(WatchFiles, async ({ workspace, caller }, { uri, open = true }) => {
-      workspace.require(Access).assert(uri, "read", { caller });
-      const name = workspace.resource(uri).mount.name;
-      if (!open) {
-        for (const close of opened.get(name)?.splice(0) ?? []) close();
-        return { watching: "none" as const };
-      }
-      const w = await streamOf(workspace).open(uri);
-      opened.set(name, [...(opened.get(name) ?? []), w.close]);
-      return { watching: w.watching };
-    }),
+    command(
+      WatchFiles,
+      refusing(WatchFiles, async (ctx, { uri, open = true }) => {
+        const { workspace } = ctx;
+        ctx.get(Access).assert(uri, "read", ctx);
+        const name = resourceAt(workspace, uri).mount.name;
+        if (!open) {
+          for (const close of opened.get(name)?.splice(0) ?? []) close();
+          return { watching: "none" as const };
+        }
+        const w = await streamOf(workspace).open(uri);
+        opened.set(name, [...(opened.get(name) ?? []), w.close]);
+        return { watching: w.watching };
+      }),
+    ),
   ];
 };

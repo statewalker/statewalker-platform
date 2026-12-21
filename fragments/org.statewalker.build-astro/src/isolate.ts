@@ -14,20 +14,12 @@ import { defineServer, type ServerContext } from "@statewalker/core.kernel";
 import { esbuild } from "@statewalker/fragment.build-bundle/esbuild";
 import { chainPackages, nodeModulesPackages, npmPackages } from "@statewalker/webrun-bundler";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import type { IsolatedBuild, IsolatedFailure } from "./api.js";
 import { astroInLoader, type WorkerLoader } from "./vendor/astro-builder/loader.js";
 import { projectPeers } from "./vendor/platform-core/peers.js";
 import { unzip, zip } from "./vendor/platform-core/util.js";
 
-/** A build's failure, as it crosses the instance's RPC: esbuild's messages kept. */
-export interface IsolatedFailure {
-  message: string;
-  errors?: { text: string; location?: { file?: string; line?: number; column?: number } | null }[];
-}
-
-/** What a build in the isolate answers: the output (a ZIP) and its routes, or why it failed. */
-export type IsolatedBuild =
-  | { ok: true; files: Uint8Array; routes: number }
-  | { ok: false; error: IsolatedFailure };
+export type { IsolatedBuild, IsolatedFailure } from "./api.js";
 
 export const isolateServer = defineServer({
   /** Whether this host gives the fragment a Worker Loader. */

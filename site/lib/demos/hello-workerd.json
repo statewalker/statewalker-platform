@@ -75,7 +75,18 @@
       "answer": {
         "status": 400,
         "json": {
-          "error": "Invalid arguments: name: Who to greet (1 to 100 characters)"
+          "error": {
+            "code": "invalid-input",
+            "message": "Invalid arguments: name: Who to greet (1 to 100 characters)",
+            "data": {
+              "problems": [
+                {
+                  "at": "/name",
+                  "message": "String does not match pattern."
+                }
+              ]
+            }
+          }
         }
       }
     },
@@ -286,6 +297,19 @@
                   },
                   "required": ["name"],
                   "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": ["message", "count"]
                 }
               },
               {
@@ -297,6 +321,26 @@
                   "properties": {},
                   "required": [],
                   "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "last": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["count", "last"]
                 }
               },
               {
@@ -321,12 +365,22 @@
                   },
                   "required": ["name", "seconds"],
                   "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string",
+                      "description": "The job's id"
+                    }
+                  },
+                  "required": ["job"]
                 }
               },
               {
                 "name": "org_statewalker_hello__greeting-job",
                 "title": "Greeting job",
-                "description": "Greeting job",
+                "description": "Greeting job Errors: not-found (No greeting job \"{job}\").",
                 "inputSchema": {
                   "type": "object",
                   "properties": {
@@ -337,6 +391,29 @@
                   },
                   "required": ["job"],
                   "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "output": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": ["message", "count"]
+                    },
+                    "error": {}
+                  },
+                  "required": ["status"]
                 }
               }
             ],

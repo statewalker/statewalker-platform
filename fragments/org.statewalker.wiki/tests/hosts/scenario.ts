@@ -94,8 +94,11 @@ export async function wikiScenario(
         body: JSON.stringify({ name: RT, args: [command.id, args] }),
       }),
     );
-    const body = (await res.json()) as { value?: Json; error?: string };
-    if (res.status !== 200) throw new Error(`${command.id}: ${res.status} ${body.error}`);
+    const body = (await res.json()) as {
+      value?: Json;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    if (res.status !== 200) throw new Error(`${command.id}: ${res.status} ${body.error?.message}`);
     return body.value;
   };
   const wikis = (r: Json) => (r.results as Json[]).map((h) => h.wiki).sort();

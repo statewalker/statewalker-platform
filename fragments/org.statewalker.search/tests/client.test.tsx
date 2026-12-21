@@ -9,7 +9,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, SearchPanel } from "../client/client.js";
-import { SEARCH_PANEL, searchView } from "../src/api.js";
+import { SEARCH_PANEL, SEARCH_TYPE, searchView } from "../src/api.js";
 import fragment from "../src/index.js";
 
 const VIEW = searchView("alice");
@@ -49,17 +49,18 @@ const hit = {
   snippet: "The vector index persists embeddings to disk.",
 };
 
-it("is the client half the fragment declares; registers SearchPanel and the tab", () => {
+it("is the client half the fragment declares; registers SearchPanel, the view type its tab", () => {
   expect(fragment.client?.source).toBe("../client/client.tsx");
   expect(existsSync(join(import.meta.dirname, "../src", fragment.client?.source ?? ""))).toBe(true);
   const component = vi.fn();
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(SEARCH_PANEL, SearchPanel);
-  const info = surface.mock.calls[0]?.[0];
-  expect(info).toMatchObject({ icon: "search", zone: "main" });
-  expect(info.match(VIEW)).toBe(true);
-  expect(info.match("wiki-alice")).toBe(false);
+  expect(surface).not.toHaveBeenCalled();
+  const type = fragment
+    .contributes?.({} as never)
+    .find((c) => c.kind === "viewType" && c.type === SEARCH_TYPE);
+  expect(type).toMatchObject({ title: "Search", icon: "search" });
 });
 
 it("searches the words typed, under the folder typed", () => {
