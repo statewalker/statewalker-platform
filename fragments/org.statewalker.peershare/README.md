@@ -27,6 +27,12 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 
 - View: PeerShare (`show`); PeerShare Invite (`guest`)
 
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.peershare/sharers` | workspace | any |  |
+
 **Settings**
 
 | Setting | Default | In the settings dialog |
@@ -52,7 +58,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 
   A refusal says why in the interface language (`refusal.<reason>`). There is exactly one Default while there is any Service: the first one, then whichever is made Default; a removed or switched-off Default passes to the first one left.
 - Each member has their own Sharer. A command works on its caller's Sharer, so another member of the runtime neither reads nor changes it. The view objects are per member: `peershare-sharer-<user>` (type `org.statewalker.peershare/sharer`) and `peershare-guest-<user>` (type `org.statewalker.peershare/guest`), with `params.user`.
-- Each view's data model gives the page what it needs to run the mesh: `services`, `mesh.relayAddrs` and `mesh.invitePage`. It also carries every text of the client half (`labels`, `src/texts.ts`) in the interface language.
+- Each view's data model gives the page what it needs to run the mesh: `services`, `mesh.relayAddrs` and `mesh.invitePage`. It also carries every text of the client half (`labels`, `src/texts.ts`) in the interface language. Each view's tab title and icon are its view type's, and the Sharer view reloads whenever a Sharer changes (the server part announces `SharerChanged`); the server part is reached only through the `Sharers` adapter, which acts as each call's caller.
 - Settings (group PeerShare):
   - `relay`: the relay's multiaddrs, comma separated;
   - `invite-page`: the page invite links open; empty means this page as anyone opens it, without the `runtime` it names, so a Guest opens the application in a runtime of their own.
@@ -104,13 +110,13 @@ await app.run(AddService, { name: "Dev server", kind: "bridged", target: "http:/
 await app.run(GetSharer); // { name: "Dirk", services: [{ id: "dev-server", enabled: true, isDefault: true, … }] }
 ```
 
-A target its kind cannot share is refused with the reason (`direct` with `http://example.org`: "A website must use https://"). An application includes it by listing `org.statewalker.peershare` in its `Application.fragments`, as the PeerShare application (`apps/peershare/application.ts`) does. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
+A target its kind cannot share fails `refused`, with its reason and why in the interface language (`direct` with `http://example.org`: `{ reason: "needs-https", message: "A website must use https://" }`). An application includes it by listing `org.statewalker.peershare` in its `Application.fragments`, as the PeerShare application (`apps/peershare/application.ts`) does. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it and none is an agent's, its settings are empty by default, and each member's views have ids of their own.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it and none is an agent's with their title, output and descriptions, its tokens are plain data, its menu items are as before, its settings are empty by default, and each member's views have ids of their own.
 - `tests/services.test.ts`: which targets each kind may share, ids made from names, and the one Default handed on.
-- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): a Sharer's name and Services kept across a sleep; a target a kind cannot share refused, saying why; no agent tool; the Sharer view gives the page the Services, the relay and the Invite page, and its actions change them; the Guest view is the member's own; each member has their own Sharer.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): a Sharer's name and Services kept across a sleep; a target a kind cannot share refused with code `refused`, saying why; no agent tool; the Sharer view gives the page the Services, the relay and the Invite page, and its actions change them; the Guest view is the member's own; each member has their own Sharer.
 - `tests/mesh.test.ts`: Dirk shares and Claudia joins on a real mesh on Node (`tests/support/mesh.ts`: a relay, nodes over TCP, WebSockets, circuits and WebRTC), with a real local proxy and an app with a WebSocket: the probe; join, the catalog and a request; a spent invite; revoke and its notice; resume after a closed tab; Close session; live connections ended by revoke; the Sharer going offline and coming back with something new.
 - `tests/page.test.ts`: the Sharer page and the Guest page on a real mesh: nothing starts without a relay, and a Service's session is answered over the mesh through the local proxy.
 - `tests/session.test.ts`: where sessions live, session names, the shell's rules, and the WebSocket shim.

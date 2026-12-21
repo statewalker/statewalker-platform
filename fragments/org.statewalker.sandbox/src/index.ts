@@ -4,15 +4,17 @@
 // selected commands, proxied network) that is empty by default and shown on the page. Its instance
 // holds the grant; its client half holds the iframe and the broker, whose commands go to the app
 // runtime under the page's token narrowed to the grant. statewalker-platform's old apps/sandbox
-// demo rebuilt on the platform (ADR 2026-11-19-code-kinds-and-trust).
+// demo rebuilt on the platform (ADR 2026-11-19-code-kinds-and-trust), in the fragment declaration
+// API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its `Grants` adapter is the
+// only gateway to its server part; the view's tab is its view type's.
 
-import { defineFragment, Views } from "@statewalker/core.kernel";
-import { ID } from "./api.js";
-import { commands, menus } from "./commands.js";
+import { adapter, defineFragment, Views } from "@statewalker/core.kernel";
+import { Grants, type GrantsApi, ID } from "./api.js";
+import { commands } from "./commands.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 
-export default defineFragment({
+export default defineFragment<typeof server>({
   id: ID,
   version: "1.0.0",
   title: "Sandbox",
@@ -27,5 +29,13 @@ export default defineFragment({
   },
   // the iframe's page (its CSP, its script)
   assets: ["frame.html"],
-  contributes: (f) => [...views(f), ...commands(f), ...menus()],
+  contributes: () => [
+    // the grant, as the caller
+    adapter<GrantsApi, typeof server>(Grants, ({ server }) => ({
+      grant: () => server.grant(),
+      setGrant: (grant) => server.setGrant(grant),
+    })),
+    ...views(),
+    ...commands(),
+  ],
 });

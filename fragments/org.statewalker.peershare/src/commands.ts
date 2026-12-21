@@ -1,29 +1,34 @@
-// PeerShare's commands, for the views, the menus and the JSON API. None is exposed to agents.
-// A refused Service says why in the interface language (`refusal.<reason>`).
+// PeerShare's commands, for the views, the menus and the JSON API, each one declaration with its
+// menu item. None is exposed to agents. A refused Service fails `refused`, its reason with why in
+// the interface language (`refusal.<reason>`).
 
-import { type CommandScope, command, menu, Views, type Workspace } from "@statewalker/core.kernel";
-import { L10n } from "@statewalker/system.l10n/api";
+import {
+  type CommandScope,
+  type CommandToken,
+  type Ctx,
+  command,
+  fail,
+  Views,
+} from "@statewalker/core.kernel";
 import {
   AddService,
   EditService,
   GetSharer,
   GUEST_TYPE,
   guestView,
-  ID,
+  REFUSAL_REASONS,
+  type Refusal,
   RemoveService,
   type ServiceDraft,
   SetDefault,
   SetName,
   SHARER_TYPE,
+  Sharers,
   ShowGuest,
   ShowSharer,
   sharerView,
   ToggleService,
 } from "./api.js";
-import type { Link } from "./server.js";
-import type { Refusal } from "./services.js";
-
-export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
 
 /** The English of each refusal; the sidecar translates `refusal.<reason>`. */
 export const REFUSALS: Record<Refusal, string> = {
@@ -44,105 +49,73 @@ export const REFUSALS: Record<Refusal, string> = {
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
 
-/** A refusal from the server half, in the interface language; any other error as it is. */
-async function said<T>(workspace: Workspace, call: () => Promise<T>): Promise<T> {
+/** A command that fails `refused`, whatever its arguments and result. */
+// biome-ignore lint/suspicious/noExplicitAny: any arguments and result
+type Refusable = CommandToken<any, any, { refused: { reason: Refusal; message: string } }>;
+
+/** Runs a change of the caller's Sharer: a refusal from the server part fails `refused`, with
+ * why in the interface language; any other error as it is. */
+async function changing<T>(ctx: Ctx, token: Refusable, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (e) {
     const message = String((e as Error)?.message ?? e);
-    const reason = Object.keys(REFUSALS).find((r) => message.includes(r)) as Refusal | undefined;
+    const reason = REFUSAL_REASONS.find((r) => message.includes(r));
     if (!reason) throw e;
-    const t = await textsOf(workspace);
-    throw new Error(t(`refusal.${reason}`, REFUSALS[reason]));
+    return fail(token, "refused", {
+      reason,
+      message: await ctx.t(`refusal.${reason}`, REFUSALS[reason]),
+    });
   }
 }
 
-/** After a change: the member's Sharer view reads again, if open. */
-export async function refresh(workspace: Workspace, user: string) {
-  const views = workspace.require(Views);
-  if ((await views.list()).includes(sharerView(user)))
-    views.reload(sharerView(user)).catch(() => {
-      // closed meanwhile
-    });
-}
-
 const draftOf = (input: ServiceDraft): ServiceDraft => ({
-  name: String(input.name ?? ""),
-  kind: String(input.kind ?? "") as ServiceDraft["kind"],
-  target: String(input.target ?? ""),
-  ...(input.isDefault === undefined ? {} : { isDefault: Boolean(input.isDefault) }),
+  name: input.name,
+  kind: input.kind,
+  target: input.target,
+  ...(input.isDefault === undefined ? {} : { isDefault: input.isDefault }),
 });
 
-export const commands = (f: Link) => {
-  /** Runs a change of the caller's Sharer, then redraws the caller's Sharer view. */
-  const change =
-    <A, R>(fn: (user: string, args: A) => Promise<R>) =>
-    async (scope: CommandScope, args: A) => {
-      const user = whose(scope);
-      const result = await said(scope.workspace, () => fn(user, args));
-      await refresh(scope.workspace, user);
-      return result;
-    };
-  return [
-    command(GetSharer, async (scope) => f.server.sharer(whose(scope)), "PeerShare"),
-    command(
-      SetName,
-      change((user, { name }) => f.server.setName(user, String(name ?? ""))),
-      "Set the Sharer's Name",
-    ),
-    command(
-      AddService,
-      change((user, args) => f.server.add(user, draftOf(args))),
-      "Add a Shared Service",
-    ),
-    command(
-      EditService,
-      change((user, args) => f.server.edit(user, String(args.id), draftOf(args))),
-      "Edit a Shared Service",
-    ),
-    command(
-      RemoveService,
-      change((user, { id }) => f.server.remove(user, String(id))),
-      "Remove a Shared Service",
-    ),
-    command(
-      ToggleService,
-      change((user, { id, enabled }) => f.server.toggle(user, String(id), Boolean(enabled))),
-      "Show or Hide a Shared Service",
-    ),
-    command(
-      SetDefault,
-      change((user, { id }) => f.server.setDefault(user, String(id))),
-      "Make a Service the Default",
-    ),
-    command(
-      ShowSharer,
-      async (scope) => {
-        const user = whose(scope);
-        return {
-          surfaceId: await scope.workspace
-            .require(Views)
-            .open({ id: sharerView(user), type: SHARER_TYPE, params: { user } }),
-        };
-      },
-      "PeerShare",
-    ),
-    command(
-      ShowGuest,
-      async (scope) => {
-        const user = whose(scope);
-        return {
-          surfaceId: await scope.workspace
-            .require(Views)
-            .open({ id: guestView(user), type: GUEST_TYPE, params: { user } }),
-        };
-      },
-      "PeerShare Invite",
-    ),
-  ];
-};
-
-export const menus = () => [
-  menu(ShowSharer, { menu: "view", title: "PeerShare", group: "5", icon: "share-2" }),
-  menu(ShowGuest, { menu: "view", title: "PeerShare Invite", group: "5", icon: "link" }),
+export const commands = () => [
+  command(GetSharer, async (ctx) => ctx.get(Sharers).sharer(whose(ctx))),
+  command(SetName, async (ctx, { name }) => ctx.get(Sharers).setName(whose(ctx), name)),
+  command(AddService, async (ctx, args) =>
+    changing(ctx, AddService, () => ctx.get(Sharers).add(whose(ctx), draftOf(args))),
+  ),
+  command(EditService, async (ctx, args) =>
+    changing(ctx, EditService, () => ctx.get(Sharers).edit(whose(ctx), args.id, draftOf(args))),
+  ),
+  command(RemoveService, async (ctx, { id }) =>
+    changing(ctx, RemoveService, () => ctx.get(Sharers).remove(whose(ctx), id)),
+  ),
+  command(ToggleService, async (ctx, { id, enabled }) =>
+    changing(ctx, ToggleService, () => ctx.get(Sharers).toggle(whose(ctx), id, enabled)),
+  ),
+  command(SetDefault, async (ctx, { id }) =>
+    changing(ctx, SetDefault, () => ctx.get(Sharers).setDefault(whose(ctx), id)),
+  ),
+  command(
+    ShowSharer,
+    async (ctx) => {
+      const user = whose(ctx);
+      return {
+        surfaceId: await ctx
+          .get(Views)
+          .open({ id: sharerView(user), type: SHARER_TYPE, params: { user } }),
+      };
+    },
+    { menu: { menu: "view", group: "5", icon: "share-2" } },
+  ),
+  command(
+    ShowGuest,
+    async (ctx) => {
+      const user = whose(ctx);
+      return {
+        surfaceId: await ctx
+          .get(Views)
+          .open({ id: guestView(user), type: GUEST_TYPE, params: { user } }),
+      };
+    },
+    { menu: { menu: "view", group: "5", icon: "link" } },
+  ),
 ];

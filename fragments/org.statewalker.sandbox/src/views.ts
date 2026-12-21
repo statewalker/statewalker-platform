@@ -1,20 +1,22 @@
 // The sandbox view: one object per runtime. Its grant panel (the client half's SandboxGrant) shows
 // the grant, "none" for each empty part, and the commands a sandbox may be offered, unchecked until
 // granted; its script panel (SandboxScript) runs a script in the sandbox's iframe, under the grant.
+// Its tab's title and icon are the view type's; it reloads when the grant changes.
 
 import { viewType } from "@statewalker/core.kernel";
 import { bind, column, text } from "@statewalker/core.kernel/a2ui";
-import { SANDBOX_TYPE, SetGrant } from "./api.js";
+import { GrantChanged, SANDBOX_TYPE, SetGrant } from "./api.js";
 import { grantState } from "./commands.js";
-import type { Link } from "./server.js";
 
-export const views = (f: Link) => [
+export const views = () => [
   viewType({
     type: SANDBOX_TYPE,
-    data: ["title", "grant", "revision", "offered", "status"],
-    async load(object, { workspace }) {
-      const { grant, revision, offered } = await grantState(f, workspace);
-      object.data.title = "Sandbox";
+    title: "Sandbox",
+    icon: "app-window",
+    on: [GrantChanged],
+    data: ["grant", "revision", "offered", "status"],
+    async load(object, ctx) {
+      const { grant, revision, offered } = await grantState(ctx);
       object.data.grant = grant;
       object.data.revision = revision;
       object.data.offered = offered;
@@ -30,9 +32,9 @@ export const views = (f: Link) => [
     ],
     actions: {
       /** A new grant from the grant panel; a refused one says why in the status. */
-      async grant({ object, input, scope }) {
+      async grant({ object, input, ctx }) {
         try {
-          await scope.runtime.run(SetGrant, {
+          await ctx.runtime.run(SetGrant, {
             ...(typeof input.folder === "string" && input.folder ? { folder: input.folder } : {}),
             commands: Array.isArray(input.commands) ? input.commands.map(String) : [],
             network: Array.isArray(input.network) ? input.network.map(String) : [],

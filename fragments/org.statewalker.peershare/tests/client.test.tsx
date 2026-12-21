@@ -75,17 +75,20 @@ it("is the client half the fragment declares, with the shell as its assets", () 
   expect(fragment.assets).toContain("shell/relay-sw.js");
 });
 
-it("registers its components and says the tabs", () => {
+it("registers its components, and leaves the tabs to its view types", () => {
   const component = vi.fn();
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(PEERSHARE_SHARER, PeerShareSharer);
   expect(component).toHaveBeenCalledWith(PEERSHARE_GUEST, PeerShareGuest);
-  const [sharer, guest] = surface.mock.calls.map((c) => c[0]);
-  expect(sharer.match(sharerView("alice"))).toBe(true);
-  expect(sharer.match(guestView("alice"))).toBe(false);
-  expect(guest.match(guestView("alice"))).toBe(true);
-  expect(sharer.title("x", { title: "PeerShare" })).toBe("PeerShare");
+  expect(surface).not.toHaveBeenCalled();
+  const types = (fragment.contributes?.({} as never) ?? []).filter((c) => c.kind === "viewType");
+  expect(
+    types.map((t) => [(t as { title?: string }).title, (t as { icon?: string }).icon]),
+  ).toEqual([
+    ["PeerShare", "globe"],
+    ["PeerShare Invite", "link"],
+  ]);
 });
 
 it("the Sharer draws the Services; without a relay it cannot start; its forms run the actions", async () => {
