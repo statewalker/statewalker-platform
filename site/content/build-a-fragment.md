@@ -14,6 +14,12 @@ an agent given only those skills and the repository builds a fragment, puts it i
 and runs it on Node, workerd and in the browser. The [last section](#the-same-steps-as-agent-skills)
 lists them.
 
+:::note
+This page builds with the API on `main`. The [fragment guide](/guide/) explains every part of a
+fragment, with diagrams, on the declaration API as amended on 2026-12-21 (prototyped, not yet on
+`main`), and [For agents](/guide/10-for-agents/) gives its rules, file templates and checklist.
+:::
+
 ## 1. Copy the template's fragment
 
 [`org.statewalker.hello`](/modules/fragments/org.statewalker.hello/) is the fragment to copy. Its

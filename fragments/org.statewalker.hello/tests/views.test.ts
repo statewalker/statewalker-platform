@@ -4,14 +4,16 @@
 // command, an agent over MCP, or the server part's Workflow, across a sleep of the runtime.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { toolName } from "@statewalker/core.kernel";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { Greet, GreetLater, ShowHello } from "../src/api.js";
-import hello from "../src/index.js";
+
+// its halves paired by its entries (`.` and `./server`), as the host pairs them
+const hello = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

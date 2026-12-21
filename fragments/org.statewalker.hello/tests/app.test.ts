@@ -6,7 +6,7 @@
 // MCP reach greet and the count, not the view; a stranger is refused.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { defineFragment, messages } from "@statewalker/core.kernel";
 import jobs from "@statewalker/system.jobs";
 import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
@@ -22,7 +22,9 @@ import {
   HELLO_VIEW,
   ShowHello,
 } from "../src/api.js";
-import hello from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const hello = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

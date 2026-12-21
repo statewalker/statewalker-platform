@@ -4,6 +4,7 @@
 
 export * from "./adaptable.js";
 export * from "./base64.js";
+export * from "./calls.js";
 export * from "./catalog.js";
 export * from "./client.js";
 export * from "./contract.js";

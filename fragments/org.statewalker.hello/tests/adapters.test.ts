@@ -5,7 +5,7 @@
 // - a fragment not migrated yet reaches it with `workspace.require(Greeter)`, which acts as the
 //   runtime: it keeps working, and the job it starts is the runtime's own.
 
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { adapterToken, command, commandToken, defineFragment } from "@statewalker/core.kernel";
 import jobs from "@statewalker/system.jobs";
 import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
@@ -13,7 +13,9 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { Greeter } from "../src/api.js";
-import hello from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const hello = await fragmentPackage(new URL("..", import.meta.url));
 
 const params = { name: "Lin", seconds: 600, greeting: "Hello" };
 

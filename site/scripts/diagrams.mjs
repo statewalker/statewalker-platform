@@ -5,108 +5,26 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  arrow,
+  box,
+  esc,
+  group,
+  INK,
+  KINDS,
+  line,
+  MUTED,
+  svgDoc,
+  tag,
+  WIRE,
+} from "./diagram-kit.mjs";
 
 const out = join(dirname(fileURLToPath(import.meta.url)), "../../docs/diagrams");
 
-// ---- the look ---------------------------------------------------------------------------------
+// ---- the look: the diagram kit's (site/scripts/diagram-kit.mjs) ------------------------------
 
-/** One colour pair (fill, stroke) per kind of part, the same in every diagram. */
-const KINDS = {
-  client: { fill: "#e8f0fe", stroke: "#3367d6", label: "#1d4fb8" },
-  edge: { fill: "#eef0f3", stroke: "#6b7280", label: "#374151" },
-  runtime: { fill: "#f3effd", stroke: "#6d4fd1", label: "#5236b8" },
-  adapter: { fill: "#e3f5ef", stroke: "#1a8263", label: "#11664c" },
-  server: { fill: "#fff3df", stroke: "#b86e0b", label: "#8f5306" },
-  engine: { fill: "#fdebef", stroke: "#bb3b63", label: "#982c4e" },
-  contract: { fill: "#f4f4f5", stroke: "#52525b", label: "#3f3f46" },
-};
-const INK = "#1f2430";
-/** Lines and arrowheads: gray, so they don't compete with the parts. */
-const WIRE = "#9aa1ab";
-const MUTED = "#4b5563";
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-const MONO = "ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace";
-
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/** A line of text; `` `code` `` spans are set in the monospace font. */
-function line(x, y, s, { size = 12.5, weight = 400, fill = INK, anchor = "start" } = {}) {
-  const parts = String(s).split("`");
-  const spans = parts
-    .map((p, i) =>
-      i % 2 ? `<tspan font-family="${MONO}" font-size="${size - 1}">${esc(p)}</tspan>` : esc(p),
-    )
-    .join("");
-  return `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${spans}</text>`;
-}
-
-/** A part: a rounded box with a title and lines under it. */
-function box(x, y, w, h, kind, title, lines = [], { dashed = false, center = false } = {}) {
-  const k = KINDS[kind];
-  const tx = center ? x + w / 2 : x + 14;
-  const anchor = center ? "middle" : "start";
-  const body = lines.map((l, i) => line(tx, y + 44 + i * 18, l, { fill: MUTED, anchor })).join("");
-  return (
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${k.fill}" stroke="${k.stroke}" stroke-width="1.5"${dashed ? ' stroke-dasharray="6 4"' : ""}/>` +
-    line(tx, y + 24, title, { size: 14, weight: 650, fill: k.label, anchor }) +
-    body
-  );
-}
-
-/** A container of parts: a lighter frame with its label in the top-left corner. */
-function group(x, y, w, h, kind, label, sub, { bottom = false } = {}) {
-  const k = KINDS[kind];
-  const ty = bottom ? y + h - (sub ? 36 : 16) : y + 24;
-  return (
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="#ffffff" stroke="${k.stroke}" stroke-width="1.5" stroke-dasharray="7 5"/>` +
-    line(x + 16, ty, label, { size: 14.5, weight: 700, fill: k.label }) +
-    (sub ? line(x + 16, ty + 19, sub, { size: 12, fill: MUTED }) : "")
-  );
-}
-
-/** An arrow along `points`; a label at `at` ([x, y]) on a white background. */
-function arrow(
-  points,
-  { label, at, anchor = "middle", dashed = false, both = false, color = WIRE } = {},
-) {
-  const d = points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
-  const id = "a";
-  let s = `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.3"${dashed ? ' stroke-dasharray="5 4"' : ""} marker-end="url(#${id})"${both ? ` marker-start="url(#${id}s)"` : ""}/>`;
-  if (label) s += tag(at[0], at[1], label, anchor);
-  return s;
-}
-
-/** A label on a white background, so it reads over the lines it crosses. */
-function tag(x, y, label, anchor = "middle") {
-  const lines = Array.isArray(label) ? label : [label];
-  const w = Math.max(...lines.map((l) => l.replace(/`/g, "").length)) * 6.6 + 12;
-  const h = lines.length * 16 + 6;
-  const rx = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x;
-  const tx = anchor === "middle" ? x : anchor === "end" ? x - 6 : x + 6;
-  return (
-    `<rect x="${rx}" y="${y - 14}" width="${w}" height="${h}" rx="4" fill="#ffffff" fill-opacity="0.94"/>` +
-    lines.map((l, i) => line(tx, y + i * 16, l, { size: 12, fill: INK, anchor })).join("")
-  );
-}
-
-function svg(name, w, h, title, desc, content) {
-  const colors = [WIRE];
-  const markers = colors
-    .map(
-      (c) =>
-        `<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="${c}"/></marker>` +
-        `<marker id="as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="${c}"/></marker>`,
-    )
-    .join("");
-  const doc =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="t d" font-family="${FONT}">` +
-    `<title id="t">${esc(title)}</title><desc id="d">${esc(desc)}</desc>` +
-    `<defs>${markers}</defs>` +
-    `<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="16" fill="#ffffff" stroke="#d4d8de"/>` +
-    content +
-    `</svg>\n`;
-  writeFileSync(join(out, `${name}.svg`), doc.replace(/></g, ">\n<"));
-}
+const svg = (name, w, h, title, desc, content) =>
+  writeFileSync(join(out, `${name}.svg`), svgDoc(w, h, title, desc, content));
 
 mkdirSync(out, { recursive: true });
 

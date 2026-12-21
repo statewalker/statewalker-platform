@@ -42,6 +42,21 @@ test("a fragment builds alone into an archive: id, version, a module and a hash 
   expect(JSON.parse(readFileSync(join(dir, "fragment.json"), "utf8"))).toEqual(manifest);
 });
 
+test("halves built alone: the ./server entry is its own module, the version comes from package.json", async () => {
+  const dir = join(tmp, "split");
+  cpSync(join(import.meta.dirname, "fixtures", "archive-split"), dir, { recursive: true });
+  const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: SHARED });
+  expect(manifest).toMatchObject({ id: "org.example.split", version: "2.0.1" });
+  const { runtime, server } = manifest.halves;
+  expect(server?.file).toBe(`server.${server?.hash}.js`);
+  expect(server?.hash).not.toBe(runtime?.hash);
+  const runtimeCode = readFileSync(join(out, runtime?.file ?? ""), "utf8");
+  const serverCode = readFileSync(join(out, server?.file ?? ""), "utf8");
+  expect(runtimeCode).not.toContain("hello from the server part");
+  expect(serverCode).toContain("hello from the server part");
+  expect(server?.imports).toEqual(["@statewalker/core.kernel"]);
+});
+
 test("the same source gives the same hashes; one changed byte, a new hash for its half only", async () => {
   const a = (await buildFragmentArchive(copy("b1"), { shared: SHARED })).manifest.halves;
   const b = (await buildFragmentArchive(copy("b2"), { shared: SHARED })).manifest.halves;

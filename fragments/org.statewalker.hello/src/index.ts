@@ -1,19 +1,22 @@
-// The hello fragment (the template's, statewalker/statewalker-root#763), in the fragment
-// declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004): one adapter,
-// the only gateway to the server part, acting as each call's caller; one declaration per command
-// (its handler, its title and its menu item); one view, its tab's title and icon with it (so no
-// client half: the hub sends them with its surface, statewalker/statewalker-root#1007), reloaded
-// by the typed change the server part announces; a setting. Its texts in English here, other
+// The hello fragment's runtime half (the template's, statewalker/statewalker-root#763), in the
+// fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004): one
+// adapter, the only gateway to the server part, forwarding to it as each call's caller; one
+// declaration per command (its handler, its title and its menu item); one view, its tab's title
+// and icon with it (so no client half: the hub sends them with its surface,
+// statewalker/statewalker-root#1007), reloaded by the typed change the server part announces; a setting. Its
+// contributions are data (an array), read without running anything. It never imports the server
+// part (src/server.ts, the `./server` entry): the host pairs the two halves. Its texts in English here, other
 // languages in sidecars (`org.statewalker.hello.l10n`, as the notes fragment has).
 
 import {
   adapter,
   command,
   defineFragment,
-  fail,
+  forward,
   setting,
   settingsGroup,
   Views,
+  via,
   viewType,
 } from "@statewalker/core.kernel";
 import { act, bind, column, field, row, text } from "@statewalker/core.kernel/a2ui";
@@ -22,67 +25,50 @@ import {
   CountGreetings,
   Greet,
   Greeter,
-  type GreeterApi,
   GreetingJob,
   GreetingsChanged,
   GreetLater,
-  HELLO_TYPE,
-  HELLO_VIEW,
+  Hello,
   ID,
   ShowHello,
 } from "./api.js";
-import { type Settings, server } from "./server.js";
 
 /** How long the view's Greet later waits, in seconds. */
 const LATER = 10;
 
-export default defineFragment<typeof server, Settings>({
+export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Hello",
   settings: { greeting: "Hello" },
   requires: [L10n, Views],
-  server,
-  contributes: (f) => [
+  contributes: [
     // the greetings, as the caller: a greeting later is the caller's job
-    adapter<GreeterApi, typeof server>(Greeter, ({ server }) => ({
-      greetings: () => server.greetings(),
-      greet: (name) => server.greet(name),
-      greetLater: (title, params) => server.greetLater(title, params),
-      greetingJob: (job) => server.greetingJob(job),
-    })),
+    adapter(Greeter, forward("greetings", "greet", "greetLater", "greetingJob")),
 
     command(Greet, async (ctx, { name }) => {
       const who = name.trim();
       const count = await ctx.get(Greeter).greet(who);
-      return { message: `${await f.setting(ctx.workspace, "greeting")}, ${who}!`, count };
+      return { message: `${await ctx.setting("greeting")}, ${who}!`, count };
     }),
-    command(CountGreetings, async (ctx) => ctx.get(Greeter).greetings()),
+    // pure forwards: no handler; still run here, through the adapter, as the caller
+    command(CountGreetings, via(Greeter, "greetings")),
     command(GreetLater, async (ctx, { name, seconds }) => {
       const who = name.trim();
-      const greeting = await f.setting(ctx.workspace, "greeting");
+      const greeting = await ctx.setting<string>("greeting");
       const title = await ctx.t("job.title", "Greet {name}", { name: who });
       // a job of the caller's: theirs to follow and cancel (system.jobs)
       return { job: await ctx.get(Greeter).greetLater(title, { name: who, seconds, greeting }) };
     }),
-    command(
-      GreetingJob,
-      async (ctx, { job }) =>
-        (await ctx.get(Greeter).greetingJob(job)) ?? fail(GreetingJob, "not-found", { job }),
-    ),
-    command(
-      ShowHello,
-      async (ctx) => ({
-        surfaceId: await ctx.get(Views).open({ id: HELLO_VIEW, type: HELLO_TYPE }),
-      }),
-      { menu: { menu: "view", group: "5", icon: "info" } },
-    ),
+    command(GreetingJob, via(Greeter, "greetingJob"), { args: ({ job }) => [job] }),
+    command(ShowHello, async (ctx) => ({ surfaceId: await ctx.get(Views).open(Hello) }), {
+      menu: { menu: "view", group: "5", icon: "info" },
+    }),
 
     // the Hello view: one object per runtime, every connection sees it. A name typed in its field
     // (a field subscribers write) and Greet run the `greet` command; it shows the greeting and the
     // count, and reloads when the greetings change, whoever greets
     viewType({
-      type: HELLO_TYPE,
+      type: Hello.type,
       title: "Hello",
       icon: "info",
       on: [GreetingsChanged],
@@ -112,11 +98,8 @@ export default defineFragment<typeof server, Settings>({
       actions: {
         /** Greets the name in the field; a refused name shows why. */
         async greet({ object, ctx }) {
-          const name = String(object.fields.name);
-          object.data.message = await ctx.runtime.run(Greet, { name }).then(
-            (r) => r.message,
-            (e: Error) => e.message,
-          );
+          const r = await ctx.command(Greet).settle({ name: String(object.fields.name) });
+          object.data.message = "value" in r ? r.value.message : r.error.message;
         },
         /** Greets the name in the field in 10 seconds, as a job of the member's (system.jobs
          * shows it); a refused name shows why. */
@@ -135,7 +118,7 @@ export default defineFragment<typeof server, Settings>({
     }),
 
     settingsGroup({ id: `${ID}/hello`, title: "Hello", order: 30 }),
-    setting<Settings>({
+    setting({
       key: "greeting",
       group: `${ID}/hello`,
       title: "Greeting",

@@ -12,7 +12,7 @@
 // Who may do what (point 5): the engine owns no users or roles; the policy grants by the caller's
 // level on the app runtime, which each call names (`Principal`).
 
-import type { Kv, Principal, ServerContext } from "@statewalker/core.kernel";
+import { instancesOf, type Kv, type Principal, type ServerContext } from "@statewalker/core.kernel";
 import {
   type AccessPolicy,
   type Act,
@@ -51,6 +51,7 @@ import { ID } from "./api.js";
 import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
 import { instanceFiles, instanceLoader } from "./ports.js";
+import type { RunMethods } from "./runs.js";
 
 export type { Actor };
 
@@ -216,10 +217,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   const { kv } = ctx;
   // a run's own instance (statewalker-root#793) runs its main instance's library set and agents
   if (ctx.key !== undefined && kv.get(LIBRARY_KEY) === undefined) {
-    const main = ctx.instances.main as unknown as {
-      settings(): Promise<{ library: string; agents?: string }>;
-    };
-    const { library, agents } = await main.settings();
+    const { library, agents } = await instancesOf<RunMethods>(ctx).main.settings();
     kv.put(LIBRARY_KEY, library);
     if (agents !== undefined) kv.put(AGENTS_KEY, agents);
   }

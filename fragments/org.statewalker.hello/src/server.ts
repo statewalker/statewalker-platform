@@ -1,10 +1,16 @@
-// The hello fragment's server part (its Durable Object, one per app runtime): the count of
-// greetings and the last name, which survive its sleep, and its Workflow, a greeting later (ADR
+// The hello fragment's server part (its Durable Object, one per app runtime), its package's
+// `./server` entry, built and loaded apart from the runtime half: the count of greetings and the
+// last name, which survive its sleep, and its Workflow, a greeting later (ADR
 // fragment-declaration-api, point 4: Workflows only here). It knows no view: it announces each
 // greeting as the typed change `GreetingsChanged`, and the views that declare it reload.
 
-import { changed, defineServer, type ServerMethods, workflow } from "@statewalker/core.kernel";
-import { type GreetingJobStatus, type Greetings, GreetingsChanged } from "./api.js";
+import { changed, defineServer, failed, type ServerOf, workflow } from "@statewalker/core.kernel";
+import {
+  type GreeterApi,
+  type GreetingJobStatus,
+  type Greetings,
+  GreetingsChanged,
+} from "./api.js";
 
 export interface GreetLaterParams {
   name: string;
@@ -29,20 +35,21 @@ const methods = {
     if (!jobs) throw new Error("This host runs no Workflows");
     return jobs.start("greet-later", { title, params });
   },
-  /** A greeting job's status; undefined for no such job. */
-  greetingJob: async ({ workflows }, job: string): Promise<GreetingJobStatus | undefined> => {
+  /** A greeting job's status; the declared error "not-found", as data, for no such job. */
+  greetingJob: async ({ workflows }, job: string) => {
     const flow = workflows?.["greet-later"];
     if (!flow) throw new Error("This host runs no Workflows");
     const instance = await flow.get(job).catch(() => undefined);
-    if (!instance) return undefined;
+    if (!instance) return failed("not-found", { job });
     const { status, output, error } = await instance.status();
-    return {
+    const answer: GreetingJobStatus = {
       status,
       ...(output != null ? { output: output as GreetingJobStatus["output"] } : {}),
       ...(error ? { error } : {}),
     };
+    return answer;
   },
-} satisfies ServerMethods;
+} satisfies ServerOf<GreeterApi>; // the gateway's methods, each with its context
 
 /** A greeting later: it sleeps, then greets once in a step. A host that restarts while it sleeps
  * runs it again from its last completed step, so the greeting is counted once. Its step logs a
@@ -61,5 +68,3 @@ const greetLater = workflow<GreetLaterParams, typeof methods>(
 );
 
 export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
-
-export type Settings = { greeting: string };

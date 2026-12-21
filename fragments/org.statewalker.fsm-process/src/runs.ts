@@ -12,10 +12,10 @@
 
 import {
   checkInstanceKey,
+  instancesOf,
   type Principal,
   type Remote,
   type ServerContext,
-  type ServerMethods,
 } from "@statewalker/core.kernel";
 import {
   type Actor,
@@ -27,6 +27,10 @@ import {
   type RunInfo,
 } from "@statewalker/fsm.process";
 import { type EngineHost, HOST } from "./engine.js";
+import type { server } from "./server.js";
+
+/** The server methods of every instance of the fragment: its main one and each run's own. */
+export type RunMethods = typeof server;
 
 const PLACED = "run-object/";
 
@@ -45,19 +49,23 @@ export const placedRuns = (ctx: ServerContext): string[] =>
   ctx.kv.list(PLACED).map(([k]) => k.slice(PLACED.length));
 
 /** The server methods of `run`'s own instance. */
-export const runInstance = (ctx: ServerContext, run: string): Remote<ServerMethods> =>
-  ctx.instances.get(run);
+export const runInstance = (ctx: ServerContext, run: string): Remote<RunMethods> =>
+  instancesOf<RunMethods>(ctx).get(run);
+
+/** The server methods of the fragment's main instance (the run directory). */
+export const mainInstance = (ctx: ServerContext): Remote<RunMethods> =>
+  instancesOf<RunMethods>(ctx).main;
 
 /** Asks every placed run's instance (`ask`) and joins the answers; an instance that fails is
  * left out and logged. */
 export async function eachRun<T>(
   ctx: ServerContext,
-  ask: (server: Remote<ServerMethods>) => Promise<unknown>,
+  ask: (server: Remote<RunMethods>) => Promise<T>,
 ): Promise<T[]> {
   const answers = await Promise.all(
     placedRuns(ctx).map((run) =>
       ask(runInstance(ctx, run)).then(
-        (answer) => answer as T,
+        (answer): T | undefined => answer,
         (e) => {
           console.error(`org.statewalker.fsm-process: run ${run} did not answer:`, e);
           return undefined;
@@ -85,7 +93,7 @@ export function remoteApi(ctx: ServerContext, host: EngineHost, run: string): En
   return new Proxy({} as EngineApi, {
     get: (_, method) => {
       if (typeof method !== "string" || !WIRED_METHODS.includes(method)) return undefined;
-      return (actor: Actor, ...args: unknown[]) => server.engine?.(wire(host, actor), method, args);
+      return (actor: Actor, ...args: unknown[]) => server.engine(wire(host, actor), method, args);
     },
   });
 }
@@ -159,7 +167,7 @@ export function debuggerApi(ctx: ServerContext, host: EngineHost): EngineApi {
       runOf: () => own,
       newRunId: freshRunId,
       restart: async (actor, run, request) =>
-        (await ctx.instances.main.restartRun?.(wire(host, actor), run, request)) as RunInfo,
+        mainInstance(ctx).restartRun(wire(host, actor), run, request),
     });
   return federatedEngineApi({
     directory: own,
@@ -182,7 +190,7 @@ export async function restartRun(
 ): Promise<RunInfo> {
   if (ctx.key !== undefined) throw new Error("Only the run directory places a run");
   placeRun(ctx, request.runId);
-  return (await runInstance(ctx, request.runId).restartHere?.(who, run, request)) as RunInfo;
+  return runInstance(ctx, request.runId).restartHere(who, run, request);
 }
 
 export { HOST };

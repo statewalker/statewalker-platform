@@ -118,3 +118,59 @@ export const changed = <T>(token: ChangeToken<T>, payload: T): ChangeEvent => ({
 export const isChangeEvent = (e: unknown): e is ChangeEvent =>
   typeof (e as ChangeEvent | undefined)?.change === "string" &&
   Object.keys(e as object).every((k) => k === "change" || k === "payload");
+
+// ---- declared errors as data, and told by type (prototype P5) -------------------------------------
+
+const FAILED = "~failed";
+
+/** A declared error answered as data (prototype P5): what a server method returns for a command's
+ * declared error, since an error crossing RPC keeps neither its class nor its fields. A command
+ * declared with `via` fails with it (`fail(Token, code, data)`); a hand-written handler tells it
+ * with `isFailed`. Plain, cloneable. */
+export interface Failed<C extends string = string, D = unknown> {
+  readonly [FAILED]: { readonly code: C; readonly data: D };
+}
+
+/** A declared error as data (`return failed("not-found", { job })` in a server method). */
+export const failed = <const C extends string, D>(code: C, data: D): Failed<C, D> =>
+  ({ [FAILED]: { code, data } }) as Failed<C, D>;
+
+/** Whether `value` is a declared error answered as data (`failed(…)`). */
+export const isFailed = (value: unknown): value is Failed =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as Partial<Failed>)[FAILED]?.code === "string";
+
+/** The codes every command may fail with besides its declared ones (the runtime's). */
+export type RuntimeCodes = "invalid-input" | "internal";
+
+/** A failure of `token` with `code`, typed: a declared code's `data` is its schema's type. */
+export type FailureOf<E, C> = CommandFailure & {
+  readonly code: C;
+  readonly data: C extends keyof E
+    ? E[C]
+    : C extends "invalid-input"
+      ? { problems: { at: string; message: string }[] }
+      : undefined;
+};
+
+/** Whether `e` is `token`'s failure (with `code`, when given): a `CommandFailure` its command
+ * threw, told by its shape, so one another copy of the kernel made counts too. Narrows `e.code`
+ * and `e.data` to the token's declared errors (`invalid-input`, `internal` too). */
+export function isFail<
+  E extends object,
+  C extends (keyof E & string) | RuntimeCodes = (keyof E & string) | RuntimeCodes,
+>(
+  e: unknown,
+  token: CommandToken<never, unknown, E> | CommandToken<unknown, unknown, E>,
+  code?: C,
+): e is FailureOf<E, C> {
+  const f = e as Partial<CommandFailure> | undefined;
+  return (
+    e instanceof Error &&
+    f?.name === "CommandFailure" &&
+    f.command === token.id &&
+    typeof f.code === "string" &&
+    (code === undefined || f.code === code)
+  );
+}

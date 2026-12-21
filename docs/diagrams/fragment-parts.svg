@@ -2,6 +2,54 @@
 <title id="t">A fragment, part by part, by where each part runs</title>
 <desc id="d">One fragment package has parts in four places. In the page: React components for its custom view parts, only when the basic A2UI components are not enough. In the app runtime: view types, commands, adapters, menus, settings and texts. In its server part: server methods, storage, caches, the alarm, HTTP routes, keyed instances and its own Durable Object classes. In the host's engine: its Workflows. Its contract, api.ts, holds the tokens and types that every other part and every other fragment imports.</desc>
 <defs>
+<marker id="a-a2ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/>
+</marker>
+<marker id="as-a2ui" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#0e7490"/>
+</marker>
+<marker id="a-http" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#3367d6"/>
+</marker>
+<marker id="as-http" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#3367d6"/>
+</marker>
+<marker id="a-call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+</marker>
+<marker id="as-call" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#4b5563"/>
+</marker>
+<marker id="a-lookup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#8a6d00"/>
+</marker>
+<marker id="as-lookup" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#8a6d00"/>
+</marker>
+<marker id="a-rpc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#b86e0b"/>
+</marker>
+<marker id="as-rpc" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#b86e0b"/>
+</marker>
+<marker id="a-emit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#6d4fd1"/>
+</marker>
+<marker id="as-emit" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#6d4fd1"/>
+</marker>
+<marker id="a-workflow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#bb3b63"/>
+</marker>
+<marker id="as-workflow" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#bb3b63"/>
+</marker>
+<marker id="a-load" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#7c5a2e"/>
+</marker>
+<marker id="as-load" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#7c5a2e"/>
+</marker>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
 <path d="M0 0 L10 5 L0 10 z" fill="#9aa1ab"/>
 </marker>

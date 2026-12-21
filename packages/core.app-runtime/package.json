@@ -91,6 +91,8 @@
     "./src/files-backends.ts",
     "./src/index.ts",
     "./dist/files-backends.js",
-    "./dist/index.js"
+    "./dist/index.js",
+    "./src/command-checks.ts",
+    "./dist/command-checks.js"
   ]
 }

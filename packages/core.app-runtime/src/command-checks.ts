@@ -31,7 +31,13 @@ import {
   validate,
   type Workspace,
 } from "@statewalker/core.kernel";
+import { installValidator } from "@statewalker/core.kernel/schema";
 import { AuthError } from "./access/index.js";
+
+// The kernel schemas' Standard Schema `validate` checks with the kernel's validator, installed
+// here, where the runtime checks commands (research 08; ADR fragment-declaration-api, point 9):
+// a server part's Worker does not bundle this module, so it carries no validator.
+installValidator(validate);
 
 /** The namespace of the runtime's own texts. */
 export const RUNTIME_TEXTS = "runtime";

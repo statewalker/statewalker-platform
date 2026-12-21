@@ -9,8 +9,9 @@
 // `<half>.<hash>.js`, the hash being the first 16 hex digits of the module's SHA-256:
 //
 //   runtime  src/index.ts, the fragment's definition: commands, views, adapters and its server part
-//   server   the same module, when the fragment has a server part: the FragmentDO runs
-//            `fragmentWorker(definition)`, so a separate server module would be the same code
+//   server   src/server.ts built alone when the package has a `./server` entry (its export
+//            `server`, paired with the runtime half by the loader); otherwise the runtime module
+//            itself, whose definition carries the server part (`fragmentWorker(definition)`)
 //   client   the definition's `client.source`, for the page, when it declares one
 //
 // Which bare imports stay imports: the platform's own modules (the `@statewalker/core.*` packages
@@ -153,17 +154,28 @@ export async function buildFragmentArchive(
   const root = resolve(folder);
   const dir = resolve(options.out ?? join(root, "dist", "archive"));
   mkdirSync(dir, { recursive: true });
-  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { name: string };
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+    name: string;
+    version?: string;
+    exports?: Record<string, unknown>;
+  };
   const shared = new Set(options.shared);
 
-  // the runtime half: platform modules stay imports; the fragment's own libraries are bundled
+  // the runtime half and the server part: platform modules stay imports; the fragment's own
+  // libraries are bundled
   const missing = new Set<string>();
-  const runtime = await bundle(root, join(root, "src", "index.ts"), "neutral", (id) => {
+  const external = (id: string) => {
     if (isBuiltin(id)) return true;
     if (!isBare(id) || !isHostSpecifier(id)) return false;
     if (!shared.has(id)) missing.add(id);
     return true;
-  });
+  };
+  const runtime = await bundle(root, join(root, "src", "index.ts"), "neutral", external);
+  // a `./server` entry: the server part built alone (ADR fragment-declaration-api, amendment of
+  // 2026-12-21); without one, the definition carries it
+  const serverPart = pkg.exports?.["./server"]
+    ? await bundle(root, join(root, "src", "server.ts"), "neutral", external)
+    : undefined;
   if (missing.size)
     throw new Error(
       `${pkg.name}: imports ${[...missing].map((s) => `"${s}"`).join(", ")}, which the shared modules don't provide`,
@@ -183,7 +195,8 @@ export async function buildFragmentArchive(
   if (!definition?.id) throw new Error(`${pkg.name}: src/index.ts exports no fragment definition`);
   // the id names the archive; a rebuilt definition must keep it
   const halves: ArchiveManifest["halves"] = { runtime: runtimeHalf };
-  if (definition.server) halves.server = runtimeHalf;
+  if (serverPart) halves.server = write(dir, "server", serverPart);
+  else if (definition.server) halves.server = runtimeHalf;
   if (definition.client) {
     const client = await bundle(
       root,
@@ -195,7 +208,8 @@ export async function buildFragmentArchive(
   }
   const manifest: ArchiveManifest = {
     id: definition.id,
-    version: definition.version,
+    // the version is the package's (amendment of 2026-12-21); an older definition still names one
+    version: definition.version ?? pkg.version ?? "0.0.0",
     package: pkg.name,
     halves,
   };

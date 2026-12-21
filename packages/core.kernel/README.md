@@ -50,6 +50,8 @@ The platform's model, which every fragment, runtime, host and page builds on: ho
 - `./views`: the view object types `View`, `ViewType`, `ActionContext`, `ViewRef`. It is its own entry because its `View` (a view object) is not the main entry's `View` (an adapter that opens).
 - `./a2ui`: how a fragment describes its views. The A2UI messages its surfaces are built with (`text`, `row`, `column`, `divider`, `list`, `field`, `button`, `image`, `act`, `bind`) over webrun-views' `ui`, their types (`Component`, `Binding`, `Bound`, `A2uiMessage`, `ActionMessage`), and the shared views: `Editor` (the view every editing fragment provides), `editorRef`, `editorHead`, `watchesOwn`. It renders nothing.
 - `./client`: the contract of a fragment's client half: `ClientModule`, `ClientRenderer` (components, surfaces, page items), `ClientContext` and `InstanceContext` (what the page gives it: `run`, resources' bytes, and `narrow`, a `NarrowedLink` under the page's token narrowed by a Biscuit block), `ClientElement`, `SurfaceInfo`, `PageItem`, `PageTranslate`, and `draftText` (a text bound to a view object's draft field).
+- `./schema` (prototype, research 08 and 10): the kernel's schema builders `s.*`, whose results are plain JSON Schema 2020-12 and Standard (JSON) Schema objects typed by `Infer`, and `declare(ID, { toJsonSchema? })` whose commands take them or a record of them (a strict object). A library's schema (zod 4, ArkType, Valibot through its converter) goes wherever a kernel schema goes, or through `s.from(schema, toJsonSchema?)`: plain JSON from then on, typed by the library, which the kernel never imports.
+- The main entry's `declare(ID)` builds every key from the id written once (`key`, `command`, `adapter`, `change`, `view`, `viewObject`); `forward(...names)` is a fragment's gateway forwarding to its server part as the caller, with no `then`; `ServerOf<Api>` checks a server part against it; `defineFragment` takes `contributes` as an array (`declaredContributions`) and no version; `withServer(fragment, server, { version })` pairs a runtime half with its server part built apart.
 
 For one release the old names still read: `ProjectDeclaration` (a `MountDeclaration`), a Workspace's `projects` option (its mounts), `project://<mount>` with no project of that name (the mount), and `RuntimeApi.addProject` / `updateProject` / `removeProject` (the mount methods).
 
@@ -57,7 +59,7 @@ For one release the old names still read: `ProjectDeclaration` (a `MountDeclarat
 
 - `@statewalker/webrun-files`: the `FilesApi` type behind a mount's storage.
 - `@statewalker/webrun-views`: the declarative view types `./views` builds on, and the `ui` builders behind `./a2ui`.
-- `@cfworker/json-schema`: the validator behind `validate` (JSON Schema 2020-12, in every runtime, workerd included). No schema library: a fragment that writes its contracts in Valibot (or another Standard JSON Schema library) has it as a peer dependency.
+- `@cfworker/json-schema`: the validator behind `validate` (JSON Schema 2020-12, in every runtime, workerd included). No schema library: a fragment that writes its contracts in Valibot (or another Standard JSON Schema library) has it as its own dependency.
 - Any JavaScript runtime: no host API.
 
 ## Use

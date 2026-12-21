@@ -169,8 +169,18 @@ export function layerPart(m: Module, all: Module[]): string {
 
 // ---- a fragment's provides ----------------------------------------------------------------------
 
-/** A fragment's contributions, read without running it: its instance is never called. */
+/** Where the kernel's `defineFragment` keeps contributions given as data (`contributes: [...]`). */
+const DECLARED = Symbol.for("statewalker.core.kernel.contributions");
+/** Where the kernel's `defineServer` keeps a server part's Workflows. */
+const WORKFLOWS = Symbol.for("statewalker.core.kernel.workflows");
+
+/** A fragment's contributions, read without running it: its instance is never called. Given as
+ * data (`contributes: [...]`), they are read as they are, with no link. */
 export function contributionsOf(fragment: AnyFragment): Contribution[] {
+  const declared = (fragment.contributes as { [DECLARED]?: Contribution[] } | undefined)?.[
+    DECLARED
+  ];
+  if (declared) return [...declared];
   const unused = () => Promise.reject(new Error("module-docs: no instance"));
   const server = new Proxy({}, { get: () => unused });
   const f = {
@@ -415,7 +425,7 @@ export async function partsOf(
     const setup = join(root, m.dir, "tests/setup.ts");
     if (existsSync(setup)) await (await import(pathToFileURL(setup).href)).default?.();
     const mod = await import(pathToFileURL(join(root, m.dir, "src/index.ts")).href);
-    parts.set("provides", fragmentPart(mod.default as AnyFragment));
+    parts.set("provides", fragmentPart(await withServerPart(root, m, mod.default as AnyFragment)));
   }
   if (m.kind === "app") {
     const apps = await applicationsOf(root, m);
@@ -428,6 +438,30 @@ export async function partsOf(
   }
   parts.set("layer", layerPart(m, all));
   return parts;
+}
+
+/** A runtime half built apart from its server part (its package's `./server` entry, which the
+ * runtime half never imports) paired with it, as the kernel's `withServer` pairs them: its server
+ * methods and the Workflows they declare. */
+async function withServerPart(root: string, m: Module, fragment: AnyFragment) {
+  const pkg = json(join(root, m.dir, "package.json"));
+  const source = pkg.exports?.["./server"]?.source;
+  if (fragment.server || !source) return fragment;
+  const server = (await import(pathToFileURL(join(root, m.dir, source)).href)).server as
+    | Record<string | symbol, unknown>
+    | undefined;
+  if (!server) return fragment;
+  const flows = Object.keys((server[WORKFLOWS] as Record<string, unknown> | undefined) ?? {});
+  const named = (fragment.bindings?.workflows as { name: string }[] | undefined) ?? [];
+  const workflows = [
+    ...named,
+    ...flows.filter((name) => !named.some((w) => w.name === name)).map((name) => ({ name })),
+  ];
+  return {
+    ...fragment,
+    server: server as Record<string, unknown>,
+    ...(workflows.length ? { bindings: { ...fragment.bindings, workflows } } : {}),
+  };
 }
 
 /** Every module's README as it should be: path -> { now, want }. */
