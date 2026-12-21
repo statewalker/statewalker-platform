@@ -42,6 +42,12 @@
       "types": "./dist/client.d.ts",
       "import": "./dist/client.js",
       "default": "./dist/client.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
     }
   },
   "files": [
@@ -68,11 +74,17 @@
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files-s3": "catalog:"
   },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
+    "valibot": "catalog:peers"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": [

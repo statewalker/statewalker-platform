@@ -4,7 +4,7 @@
 // call names and drops hidden ones from what it answers (replies and view frames); an instance
 // holding derived data checks its URIs with `access/check`; consent is per app runtime.
 
-import { issueToken } from "@statewalker/core.access";
+import { issueToken } from "@statewalker/core.app-runtime/access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
@@ -331,7 +331,7 @@ test("consent is per app runtime: allowed in one, blocked in another", async () 
   expect((await call(alice, "install", notes, LEAKY)).status).toBe(200);
   const refused = await call(alice, "install", research, LEAKY);
   expect(refused.status).toBe(403);
-  expect(refused.error).toMatch(/blocked/);
+  expect(refused.error.message).toMatch(/blocked/);
   expect((await call(alice, "describe", notes)).value.consent).toEqual({ [LEAKY]: "allow" });
   expect((await call(alice, "describe", research)).value.consent).toEqual({ [LEAKY]: "block" });
   expect((await call(alice, "describe", research)).value.fragments).not.toContain(LEAKY);

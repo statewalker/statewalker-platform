@@ -3,7 +3,7 @@
 // user across their runtimes; the runtime writes every view object, menu and dialog in it.
 //
 // A fragment's languages are its sidecar: `defineSidecar({ of, locales, assets })`, the fragment
-// `<id>.l10n` in its own folder with a <locale>.json each (fragments/system.explorer.l10n/), loaded
+// `<id>.l10n` with a <locale>.json each, its package's ./l10n entry (fragments/system.explorer/src/l10n/), loaded
 // by any runtime that has the main fragment; one language can also ship alone (`<id>.l10n-<locale>`). A fragment may also contribute bundles itself with
 // `messages(locale, texts)`, or translate another's (a language pack: `messages(locale, texts,
 // namespace)`, which only fills what the owner and its sidecars leave). English is the inline

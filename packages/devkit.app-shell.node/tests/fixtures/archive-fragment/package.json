@@ -1,0 +1,7 @@
+{
+  "name": "@statewalker/fragment.archive-example",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A fragment for tests/archive.test.ts: a server part, a command and a client half."
+}

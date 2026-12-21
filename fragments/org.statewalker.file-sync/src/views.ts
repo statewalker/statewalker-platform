@@ -3,64 +3,63 @@
 // shares and the joined projects, and offers Share (the owner's), Join, Sync, Leave and Unshare.
 // Its actions run the commands as the member who acted (their access holds); a refusal shows as
 // its status. A share's link (its grant) is shown once, in the view of the member who made it.
+// Its tab's title and icon are its type's (no client half), and it reloads when the shares or the
+// joins change (`SyncChanged`), whoever changed them.
 
-import { type CommandScope, Views, viewType, type Workspace } from "@statewalker/core.kernel";
+import { type Ctx, Views, viewType } from "@statewalker/core.kernel";
 import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
-import { L10n } from "@statewalker/system.l10n/api";
 import {
-  ID,
   Join,
   Leave,
   type MeshLink,
   ShareProject,
   SYNC_TYPE,
   Sync,
+  SyncChanged,
   syncView,
   Unshare,
 } from "./api.js";
-import type { Link } from "./server.js";
+import { SyncStore } from "./store.js";
 import { TEXTS } from "./texts.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
-export async function labelsOf(workspace: Workspace): Promise<Record<string, string>> {
-  const t = await workspace.require(L10n).translator(ID);
-  return Object.fromEntries(Object.entries(TEXTS).map(([k, english]) => [k, t(k, english)]));
+/** The view's texts, in the interface language. */
+export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
+  const entries = Object.entries(TEXTS);
+  const texts = await Promise.all(entries.map(([k, english]) => ctx.t(k, english)));
+  return Object.fromEntries(entries.map(([k], i) => [k, texts[i] as string]));
 }
 
-export async function showSync(
-  _f: Link,
-  _mesh: () => MeshLink | undefined,
-  scope: CommandScope,
-  user: string,
-) {
-  const views = scope.workspace.require(Views);
+/** Opens (or brings back) `user`'s Sync view. */
+export async function showSync(ctx: Ctx, user: string) {
+  const views = ctx.get(Views);
   const id = syncView(user);
   await views.open({ id, type: SYNC_TYPE, params: user ? { user } : {} });
   return id;
 }
 
-export const views = (f: Link, mesh: () => MeshLink | undefined) => {
+export const views = (mesh: () => MeshLink | undefined) => {
   /** Runs an action as the member; its outcome (or refusal) is the status line beside the action
    * that made it (#371): the shares' (`shareStatus`, `shareError`) or the joins' (`status`,
    * `error`). */
   const acting =
     (
       fn: (
-        scope: CommandScope,
+        ctx: Ctx,
         fields: Record<string, unknown>,
         input: Record<string, unknown>,
       ) => Promise<string>,
       line: "share" | "join" = "join",
     ) =>
-    async ({ object, input, scope }: ActionContext) => {
+    async ({ object, input, ctx }: ActionContext) => {
       const [status, error] =
         line === "share" ? ["shareStatus", "shareError"] : ["status", "error"];
       try {
         object.data[status] = await fn(
-          scope,
+          ctx,
           object.fields as Record<string, unknown>,
           (input ?? {}) as Record<string, unknown>,
         );
@@ -75,9 +74,11 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
   return [
     viewType({
       type: SYNC_TYPE,
+      title: "File sync",
+      icon: "refresh-cw",
+      on: [SyncChanged],
       fields: ["project", "peer", "mode", "link", "folder"],
       data: [
-        "title",
         "labels",
         "self",
         "shares",
@@ -90,11 +91,12 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
         "status",
         "error",
       ],
-      async load(object, { workspace }) {
-        const labels = await labelsOf(workspace);
-        const shares = await f.server.shares();
-        const joined = await f.server.joins();
-        object.data.title = labels.title;
+      async load(object, ctx) {
+        // one view object per member, loaded as the runtime: no grant reaches it
+        const labels = await labelsOf(ctx);
+        const store = ctx.get(SyncStore);
+        const shares = await store.shares();
+        const joined = await store.joined();
         object.data.labels = labels;
         object.data.self = mesh()?.self ? `${labels.self} ${mesh()?.self}` : (labels.offline ?? "");
         object.data.shares = shares.map((s) => ({
@@ -179,43 +181,43 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
         text("error", bind("/error"), "caption"),
       ],
       actions: {
-        share: async (ctx) => {
-          await acting(async (scope, fields) => {
+        share: async (context) => {
+          await acting(async (ctx, fields) => {
             const mode = modeOf(fields.mode);
-            const made = await scope.runtime.run(ShareProject, {
+            const made = await ctx.runtime.run(ShareProject, {
               project: str(fields.project),
               peer: str(fields.peer),
               mode,
             });
-            ctx.object.data.made = made.link;
-            ctx.object.fields.project = "";
-            ctx.object.fields.peer = "";
+            context.object.data.made = made.link;
+            context.object.fields.project = "";
+            context.object.fields.peer = "";
             return `${made.share.project} → ${made.share.peer}`;
-          }, "share")(ctx);
+          }, "share")(context);
         },
-        unshare: acting(async (scope, _fields, input) => {
-          await scope.runtime.run(Unshare, { id: str(input.id) });
+        unshare: acting(async (ctx, _fields, input) => {
+          await ctx.runtime.run(Unshare, { id: str(input.id) });
           return "";
         }, "share"),
-        join: async (ctx) => {
-          await acting(async (scope, fields) => {
-            const r = await scope.runtime.run(Join, {
+        join: async (context) => {
+          await acting(async (ctx, fields) => {
+            const r = await ctx.runtime.run(Join, {
               link: str(fields.link),
               project: str(fields.folder),
             });
-            ctx.object.fields.link = "";
-            ctx.object.fields.folder = "";
+            context.object.fields.link = "";
+            context.object.fields.folder = "";
             return r.project;
-          })(ctx);
+          })(context);
         },
-        sync: acting(async (scope, _fields, input) => {
-          const r = await scope.runtime.run(Sync, { project: str(input.project) });
-          const labels = await labelsOf(scope.workspace);
-          if (r.conflicts.length) return `${labels.conflicts} ${r.conflicts.join(", ")}`;
-          return labels.synced ?? "";
+        sync: acting(async (ctx, _fields, input) => {
+          const r = await ctx.runtime.run(Sync, { project: str(input.project) });
+          if (r.conflicts.length)
+            return `${await ctx.t("conflicts", TEXTS.conflicts as string)} ${r.conflicts.join(", ")}`;
+          return ctx.t("synced", TEXTS.synced as string);
         }),
-        leave: acting(async (scope, _fields, input) => {
-          await scope.runtime.run(Leave, { project: str(input.project) });
+        leave: acting(async (ctx, _fields, input) => {
+          await ctx.runtime.run(Leave, { project: str(input.project) });
           return "";
         }),
       },

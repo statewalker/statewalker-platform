@@ -55,7 +55,7 @@
 //   - the access list: users and teams (a token names its user's teams) by role, owner "admin",
 //     editor "write", viewer "read"; a team may own the runtime;
 //   - path rules (`rules`, and each project declaration's own, relative to its root): hidden or
-//     read-only paths, compiled once per caller (@statewalker/core.access's `pathAccess`);
+//     read-only paths, compiled once per caller (@statewalker/core.app-runtime/access's `pathAccess`);
 //   - at the entry, a hidden URI in a call's arguments answers 404 (as a missing one), and every
 //     reply is redacted for the caller (`redact`: the safety net over what fragments return);
 //   - in the storage: the files commands reach a project's FilesApi for their caller through
@@ -67,6 +67,71 @@
 //     batched `access/check`;
 //   - consent (Allow / Ask / Block) per fragment, stored in this runtime only.
 
+import type {
+  AccessApi,
+  Adaptable,
+  Application,
+  Catalog,
+  CommandError,
+  DeclaredProject,
+  Envelope,
+  Feature,
+  ForwardedRequest,
+  ForwardedResponse,
+  InstallProposal,
+  ResourceAccess,
+} from "@statewalker/core.kernel";
+import {
+  Access,
+  AgentGate,
+  type AskCaller,
+  applicationBundles,
+  applicationOf,
+  type Command,
+  CommandFailure,
+  Content,
+  checkRequires,
+  commandOfTool,
+  compareVersions,
+  contribute,
+  type FilesSpec,
+  fillParams,
+  instanceName,
+  isVaultRef,
+  Jobs,
+  type JobsApi,
+  type Kv,
+  type MountDeclaration,
+  matchHttpPath,
+  mountPointOf,
+  PageFiles,
+  Peers,
+  type Principal,
+  providedIds,
+  type Question,
+  type QuestionAnswer,
+  type Registry,
+  ResourceView,
+  type RuntimeApi,
+  type RuntimeEvent,
+  type Sealed,
+  Settings,
+  type SettingsApi,
+  snapshotOf,
+  Texts,
+  toolName,
+  Vault,
+  type VaultAnswer,
+  type VaultApi,
+  type VaultHeader,
+  Views,
+  vaultRef,
+  Workspace,
+  withCaller,
+} from "@statewalker/core.kernel";
+import type { ViewRef } from "@statewalker/core.kernel/views";
+import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
+import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import {
   AuthError,
   authorized,
@@ -86,68 +151,15 @@ import {
   type Subject,
   urisIn,
   verifyToken,
-} from "@statewalker/core.access";
-import type {
-  AccessApi,
-  Adaptable,
-  Application,
-  Catalog,
-  DeclaredProject,
-  Envelope,
-  Feature,
-  ForwardedRequest,
-  ForwardedResponse,
-  InstallProposal,
-  ResourceAccess,
-} from "@statewalker/core.kernel";
+} from "./access/index.js";
 import {
-  Access,
-  AgentGate,
-  type AskCaller,
-  applicationBundles,
-  applicationOf,
-  Content,
-  checkRequires,
-  commandOfTool,
-  compareVersions,
-  contribute,
-  type FilesSpec,
-  instanceName,
-  isVaultRef,
-  Jobs,
-  type JobsApi,
-  type Kv,
-  type MountDeclaration,
-  matchHttpPath,
-  mountPointOf,
-  PageFiles,
-  Peers,
-  type Principal,
-  providedIds,
-  type Question,
-  type QuestionAnswer,
-  Registry,
-  ResourceView,
-  type RuntimeApi,
-  type RuntimeEvent,
-  type Sealed,
-  Settings,
-  type SettingsApi,
-  snapshotOf,
-  toolName,
-  Vault,
-  type VaultAnswer,
-  type VaultApi,
-  type VaultHeader,
-  Views,
-  validate,
-  vaultRef,
-  Workspace,
-  withCaller,
-} from "@statewalker/core.kernel";
-import type { ViewRef } from "@statewalker/core.kernel/views";
-import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
+  AnswerAwaited,
+  BadRequest,
+  CheckedRegistry,
+  inputFailure,
+  RUNTIME_MESSAGES,
+  RUNTIME_TEXTS,
+} from "./command-checks.js";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
@@ -389,8 +401,17 @@ function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
 /** A refusal that answers as if the app runtime did not exist (a removed one). */
 const notFound = (name: string) => ({ status: 404 as const, error: `No app runtime ${name}` });
 
-/** A call whose arguments are not what the command takes: a 400 at the entry. */
-class BadRequest extends Error {}
+/** A command's output as an MCP tool's `outputSchema`, which must be an object
+ * (statewalker/statewalker-root#1006): a non-object output is wrapped as `{ result }`
+ * (`wrapped`), and the call's result with it. */
+function outputSchemaOf(output: Command["output"]) {
+  if (!output) return undefined;
+  if ((output as { type?: unknown }).type === "object") return { schema: output, wrapped: false };
+  return {
+    schema: { type: "object", properties: { result: output }, required: ["result"] },
+    wrapped: true,
+  };
+}
 
 /** The tokens every app runtime provides itself (#runtimeAdapters). */
 const RUNTIME_PROVIDED = new Set([
@@ -408,7 +429,7 @@ export type Consent = "allow" | "ask" | "block";
 const CONSENTS: readonly Consent[] = ["allow", "ask", "block"];
 const MODES = ["hidden", "read", "write"];
 
-/** What a public method needs (@statewalker/core.access): its operation's name and level. */
+/** What a public method needs (@statewalker/core.app-runtime/access): its operation's name and level. */
 const NEEDS: Record<string, Level> = {
   attach: "read",
   card: "read",
@@ -437,7 +458,80 @@ const NEEDS: Record<string, Level> = {
 const API_LISTED = new Set(Object.keys(NEEDS));
 for (const m of ["readContent", "writeContent", "openapi", "card", "create", "importRuntime"])
   API_LISTED.delete(m);
-const OK = { "200": { description: "OK" } };
+/** The envelope of a failure answered with `code` (ADR fragment-declaration-api, point 10): its
+ * `data` as `data` says, if any; any code when `code` is undefined. */
+const errorEnvelope = (code?: string, data?: unknown) => ({
+  type: "object",
+  properties: {
+    error: {
+      type: "object",
+      properties: {
+        code: code === undefined ? { type: "string" } : { const: code },
+        message: { type: "string" },
+        ...(data !== undefined ? { data } : {}),
+      },
+      required: ["code", "message", ...(data !== undefined ? ["data"] : [])],
+    },
+  },
+  required: ["error"],
+});
+const json = (schema: unknown) => ({ content: { "application/json": { schema } } });
+/** The data of `invalid-input`: the problems, each where and what. */
+const INVALID_INPUT = {
+  type: "object",
+  properties: {
+    problems: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { at: { type: "string" }, message: { type: "string" } },
+        required: ["at", "message"],
+      },
+    },
+  },
+  required: ["problems"],
+};
+/** The failures every operation may answer: refused for access, or internal. */
+const REFUSED = {
+  "403": { description: "Not allowed to the caller", ...json(errorEnvelope("forbidden")) },
+  "500": { description: "An internal error", ...json(errorEnvelope("internal")) },
+};
+const OK = {
+  "200": { description: "OK" },
+  ...REFUSED,
+  default: { description: "A failure", ...json(errorEnvelope()) },
+};
+/** A command's responses (statewalker/statewalker-root#1006): `200` its output (`{ value }` on
+ * `<prefix>/commands/<id>`, as it is on a declared route), `400` `invalid-input` (or `bad-request`
+ * for a body the edge cannot read), `422` one of its
+ * declared errors' envelopes, `500` `internal` and `403` for access. */
+function commandResponses(c: Command, value: boolean) {
+  const output = c.output ?? {};
+  const declared = Object.entries(c.errors ?? {});
+  return {
+    "200": {
+      description: "Its result",
+      ...json(
+        value ? { type: "object", properties: { value: output }, required: ["value"] } : output,
+      ),
+    },
+    "400": {
+      description: "The arguments do not fit its input, or the body is not JSON",
+      ...json({
+        oneOf: [errorEnvelope("invalid-input", INVALID_INPUT), errorEnvelope("bad-request")],
+      }),
+    },
+    ...REFUSED,
+    ...(declared.length
+      ? {
+          "422": {
+            description: "One of its declared errors",
+            ...json({ oneOf: declared.map(([code, data]) => errorEnvelope(code, data)) }),
+          },
+        }
+      : {}),
+  };
+}
 const API_ARGS = { type: "object", properties: { args: { type: "array" } } };
 const URI_PARAM = { name: "uri", in: "query", required: true, schema: { type: "string" } };
 const PATH_PARAM = { name: "path", in: "path", required: true, schema: { type: "string" } };
@@ -475,7 +569,19 @@ export interface AuditLine {
 }
 
 /** What `entry` answers: the method's value, or why it was refused (404: no such tool). */
-export type EntryReply = { value: unknown } | { status: 400 | 401 | 403 | 404; error: string };
+export type EntryReply =
+  | { value: unknown }
+  | {
+      status: 400 | 401 | 403 | 404 | 422 | 500;
+      error: string;
+      /** A command's failure as its caller is answered (command-checks.ts). */
+      failure?: CommandError;
+    };
+
+/** The status a command's failure is answered with: 400 for a refused input, 500 for `internal`,
+ * 422 for a declared error. */
+export const failureStatus = (code: string): 400 | 422 | 500 =>
+  code === "invalid-input" ? 400 : code === "internal" ? 500 : 422;
 
 export interface CreateOptions {
   id: string;
@@ -758,8 +864,9 @@ export class RuntimeCell {
 
   /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
   #assemble(config: RuntimeConfig): Active {
-    const registry = new Registry();
-    const workspace = new Workspace({
+    // its commands run with their input, result and failures checked (command-checks.ts)
+    const registry = new CheckedRegistry(() => workspace);
+    const workspace: Workspace = new Workspace({
       id: config.id,
       registry,
       mounts: [...config.mounts, ...this.#userMounts(config)],
@@ -806,6 +913,14 @@ export class RuntimeCell {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
       for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
+    });
+    // the one subscription to the workspace's typed changes (`changeToken`), whoever announces
+    // them (a command's adapter, an agent's call, a server part's Workflow): the hub reloads the
+    // objects whose types declare them, once per turn. A hub not reopened since a wake has
+    // nothing open to reload: it loads every object when it reopens.
+    workspace.onPublish((change, payload) => {
+      if (this.#active?.workspace !== workspace) return;
+      void this.#hub?.then((hub) => hub.changed(change, payload));
     });
     return { registry, workspace, listeners, answers, starts, stops: [] };
   }
@@ -1846,7 +1961,7 @@ export class RuntimeCell {
     if (this.#audit.length > 500) this.#audit.shift();
   }
 
-  /** The public API's one entry (core.edge): authorizes `method` for the token's user,
+  /** The public API's one entry (./edge): authorizes `method` for the token's user,
    * then runs it. A refusal is a reply, not an error: it keeps its status over RPC. */
   async entry(
     token: string,
@@ -1961,6 +2076,9 @@ export class RuntimeCell {
       // a refusal from inside the call (a protected operation) keeps its status too
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       if (e instanceof BadRequest) return { status: 400, error: e.message };
+      // a command's failure (command-checks.ts): its status, its message, and the failure itself
+      if (e instanceof CommandFailure)
+        return { status: failureStatus(e.code), error: e.message, failure: e.toJSON() };
       throw e;
     }
   }
@@ -2042,7 +2160,7 @@ export class RuntimeCell {
   }
 
   /** The default path rules of this runtime's fragments (`Fragment.rules`,
-   * statewalker/statewalker-root#858): under the owner's, only narrowing (core.access
+   * statewalker/statewalker-root#858): under the owner's, only narrowing (./access
    * `pathAccess`). */
   #defaults(config: RuntimeConfig = this.config): PathRule[] {
     return this.fragmentIds(config).flatMap((id) =>
@@ -2291,7 +2409,7 @@ export class RuntimeCell {
     return view.open();
   }
 
-  /** A resource's bytes and MIME type, for the content route (core.edge); undefined when
+  /** A resource's bytes and MIME type, for the content route (./edge); undefined when
    * it has none. */
   async readContent(uri: string) {
     await this.#ready();
@@ -2305,6 +2423,13 @@ export class RuntimeCell {
     await this.#ready();
     await this.#ws.resource(uri).require(Content).write(bytes);
   }
+
+  /** `key`'s text of `namespace` in the interface language (`Texts`), `english` without one. */
+  #t = async (namespace: string, key: string, english: string, params?: object) => {
+    const texts = this.#ws.get(Texts);
+    if (!texts) return fillParams(english, params);
+    return (await texts.translator(namespace))(key, english, params as Record<string, unknown>);
+  };
 
   /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
   async run(command: string, args: unknown = {}, caller?: string) {
@@ -2336,12 +2461,24 @@ export class RuntimeCell {
 
   /** The MCP tools, each with its arguments' schema. */
   tools() {
-    return this.#mcpCommands().map((c) => ({
-      name: toolName(c.id),
-      title: c.title,
-      description: c.title ?? c.id,
-      inputSchema: c.input ?? { type: "object" },
-    }));
+    return this.#mcpCommands().map((c) => {
+      // MCP has no field for the errors: the declared codes go into the description
+      const codes = Object.entries(c.errors ?? {}).map(([code, s]) => {
+        const said = (s as { description?: unknown }).description;
+        return typeof said === "string" ? `${code} (${said})` : code;
+      });
+      const output = outputSchemaOf(c.output);
+      return {
+        name: toolName(c.id),
+        ...(c.title ? { title: c.title } : {}),
+        description: [
+          c.title ?? c.id,
+          ...(codes.length ? [`Errors: ${codes.join(", ")}.`] : []),
+        ].join(" "),
+        inputSchema: c.input ?? { type: "object" },
+        ...(output ? { outputSchema: output.schema } : {}),
+      };
+    });
   }
 
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
@@ -2357,15 +2494,18 @@ export class RuntimeCell {
     await this.#ready();
     const command = this.#tool(name);
     if (!command) throw new Error(`Unknown tool "${name}"`);
-    const errors = command.input ? validate(command.input, args) : [];
-    if (errors.length) throw new Error(`Invalid arguments: ${errors.join("; ")}`);
+    // refused before the gate asks anyone to approve it
+    const refused = await inputFailure(command, args, this.#t);
+    if (refused) throw refused;
     const gate = this.#ws.registry.has(AgentGate.id) ? this.#ws.require(AgentGate) : undefined;
     const go = async (ask?: AskCaller) => {
       const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller, ask);
       await gate?.pass(scope, { id: command.id, access: command.access }, args);
       return await command.run(args, caller, ask);
     };
-    if (!input) return { result: await go() };
+    // a non-object result goes as `{ result }`, as its `outputSchema` says (tools())
+    const wrapped = outputSchemaOf(command.output)?.wrapped ? { wrapped: true as const } : {};
+    if (!input) return { result: await go(), ...wrapped };
     const { user, agent } = this.principal(caller);
     const binding = {
       user: user ?? "",
@@ -2390,7 +2530,7 @@ export class RuntimeCell {
       const answer = answers[k];
       if (answer) return answer;
       asks[k] = question;
-      throw new Error(`Waiting for an answer to "${question.title}"`);
+      throw new AnswerAwaited(`Waiting for an answer to "${question.title}"`);
     };
     let result: unknown;
     try {
@@ -2399,7 +2539,7 @@ export class RuntimeCell {
       if (!Object.keys(asks).length) throw e;
     }
     // a question asked ends the run, even one whose command caught the stop
-    if (!Object.keys(asks).length) return { result };
+    if (!Object.keys(asks).length) return { result, ...wrapped };
     return { asks, state: await sealState(key, binding, answers, Object.keys(asks)) };
   }
 
@@ -2447,13 +2587,11 @@ export class RuntimeCell {
 
   /** Runs an http-exposed command (`<prefix>/commands/<id>`, or a declared route,
    * `<prefix>/http/<fragment>/<path>`, which the entry turns into its command): the arguments
-   * are checked against its schema before `run`. */
+   * are checked against its schema when it runs (command-checks.ts). */
   async httpCommand(id: string, args: unknown = {}, caller?: string) {
     await this.#ready();
     const command = this.#httpCommand(id);
     if (!command) throw new Error(`No command "${id}" over HTTP`);
-    const errors = command.input ? validate(command.input, args) : [];
-    if (errors.length) throw new BadRequest(`Invalid arguments: ${errors.join("; ")}`);
     return await command.run(args, caller);
   }
 
@@ -2504,7 +2642,7 @@ export class RuntimeCell {
       this.#may(token, name, operation, needs, { command, peer });
     const paths: Record<string, Record<string, unknown>> = {};
     const add = (path: string, method: string, operation: Record<string, unknown>) => {
-      paths[path] = { ...paths[path], [method]: { ...operation, responses: OK } };
+      paths[path] = { ...paths[path], [method]: { responses: OK, ...operation } };
     };
     const body = (schema: unknown = { type: "object" }) => ({
       required: true,
@@ -2535,6 +2673,7 @@ export class RuntimeCell {
         operationId: c.id,
         ...summary,
         requestBody: body(c.input),
+        responses: commandResponses(c, true),
       });
       if (!c.http) continue;
       const params = c.http.path.split("/").filter((p) => p.startsWith(":"));
@@ -2544,6 +2683,7 @@ export class RuntimeCell {
         {
           operationId: `${c.id}@http`,
           ...summary,
+          responses: commandResponses(c, false),
           ...(params.length
             ? {
                 parameters: params.map((p) => ({
@@ -2696,6 +2836,14 @@ export class RuntimeCell {
   #runtimeAdapters(registry: Registry, config: RuntimeConfig): void {
     const kv = this.kv;
     const catalog = this.#catalog;
+    // the runtime's own texts, in English (command-checks.ts): packs translate them
+    registry.addMessages({
+      locale: "en",
+      namespace: RUNTIME_TEXTS,
+      source: "runtime",
+      owner: true,
+      messages: RUNTIME_MESSAGES,
+    });
     const profile = () => this.#env.PROFILE.getByName(config.owner);
     const profileWrite = (caller: string | undefined) => this.#profileWrite(caller);
     const resolved = this.#resolve(config);
@@ -2704,6 +2852,14 @@ export class RuntimeCell {
 
     // Settings, by precedence: (a project's, system.files) > mount > workspace (this runtime) > user profile > application
     // > its features (in the order they are included) > fragment default. Keys are "<fragment-id>/<key>". `resolve` tells where a value came from.
+    // a setting set here: any open view may read it (the explorer's hidden files, the default
+    // editor, the language, the theme), so every one reloads, as after a change of the
+    // configuration; a view type need not declare it (`on`)
+    const reloadViews = () => {
+      void this.#hub?.then(async (hub) => {
+        for (const id of await hub.list()) void hub.reload(id);
+      });
+    };
     const fragmentDefault = (key: string) => {
       const slash = key.indexOf("/");
       return catalog.fragments.get(key.slice(0, slash))?.settings?.[key.slice(slash + 1)];
@@ -2753,10 +2909,12 @@ export class RuntimeCell {
         if (scope === "user") {
           // the owner's profile: only under the owner's own token (#185)
           profileWrite(options?.caller);
-          return setUser(key, value);
+          await setUser(key, value);
+          return reloadViews();
         }
         if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a ${scope}`);
         put("settings/workspace/", key, value);
+        reloadViews();
       },
       async inspect(key) {
         return {
@@ -2790,9 +2948,10 @@ export class RuntimeCell {
           get: async (key) => (await settings.resolve(key)).value,
           async set(key, value, scope = "mount", options) {
             // "project" on a mount: its own settings, as before; removed after the next release
-            if (scope === "mount" || scope === "project")
+            if (scope === "mount" || scope === "project") {
               put(`settings/mount/${name}/`, key, value);
-            else await workspaceSettings.set(key, value, scope, options);
+              reloadViews();
+            } else await workspaceSettings.set(key, value, scope, options);
           },
           async inspect(key) {
             return {

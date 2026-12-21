@@ -4,9 +4,18 @@ packages:
   - "fragments/*"
   - "apps/*"
   - "experiments/*"
+  # the create-fragment skill's reference fragment, so CI typechecks, builds and tests it
+  - ".claude/skills/create-fragment/template"
 
 catalog:
   "@changesets/cli": "^3.2.0"
+  # The fragment declaration API (statewalker/statewalker-root#1004): contracts written in Valibot (or
+  # any Standard JSON Schema library), turned into plain JSON Schema 2020-12, checked by
+  # @cfworker/json-schema behind core.kernel's `validate`.
+  "@cfworker/json-schema": ^4.1.9
+  "@valibot/to-json-schema": ^1.8.1
+  valibot: ^1.6.0
+  zod: ^4.6.6
   # React packages (packages-react/ only; packages/ stays React-free: scripts/check-no-react.mjs).
   "@radix-ui/react-alert-dialog": "^1.1.23"
   "@radix-ui/react-dialog": "^1.1.23"
@@ -175,6 +184,9 @@ catalogs:
   peers:
     "react": ">=18"
     "react-dom": ">=18"
+    # the schema library a fragment writes its contracts in (statewalker-root#1004, S1)
+    "@valibot/to-json-schema": ^1.8.1
+    valibot: ^1.6.0
   # The platform's versions where they differ from the default catalog (statewalker-root#759):
   # CellB (0.29.0 at cellb.dev 7ab9010, not on npm: the root package.json's `pnpm.overrides` takes
   # it from vendor/cellb/, its README) and webrun-biscuit 0.3 are what it runs on; the default

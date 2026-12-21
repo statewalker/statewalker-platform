@@ -181,6 +181,33 @@ test("on Cloudflare, a fragment's Worker gives its LOADER to its fragment", asyn
   expect(await instance.call("invoke", ["alice/b", builder.id, "loaded", []])).toBe("loaded");
 });
 
+test("fragmentWorker's alarm port takes an instance's alarm instead of its storage (statewalker-root#995)", async () => {
+  const timer = defineFragment({
+    id: "org.example.timer",
+    version: "1.0.0",
+    server: { arm: (ctx: { alarm: { set(at: number): void } }, at: number) => ctx.alarm.set(at) },
+  });
+  const sent: unknown[] = [];
+  const own: number[] = [];
+  const ctx = doCtx();
+  ctx.storage.setAlarm = ((at: number) => void own.push(at)) as never;
+  const { FragmentDO } = fragmentWorker(timer, {
+    alarms: ({ ctx: c, kind }) => ({
+      set: (at) => void sent.push({ name: c.id.name, kind, at }),
+      delete: () => void sent.push({ name: c.id.name, kind, deleted: true }),
+    }),
+  });
+  const instance = new (
+    FragmentDO as unknown as new (
+      ctx: unknown,
+      env: unknown,
+    ) => { call(method: string, args: unknown[]): Promise<unknown> }
+  )({ ...ctx, id: { name: "alice/t/org.example.timer" } }, {});
+  await instance.call("invoke", ["alice/t", timer.id, "arm", [42]]);
+  expect(sent).toEqual([{ name: "alice/t/org.example.timer", kind: "fragment", at: 42 }]);
+  expect(own).toEqual([]);
+});
+
 test("the Cloudflare configuration binds a Worker Loader only on the Worker of a fragment that declares it", () => {
   const server = { ping: () => "pong" };
   const plain = defineFragment({ id: "org.example.plain", version: "1.0.0", server });

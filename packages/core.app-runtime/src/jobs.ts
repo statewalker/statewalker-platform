@@ -16,7 +16,6 @@
 // jobs are not its Workflows (an FSM process run) provides them to the `Jobs` adapter as a
 // `JobSource`; the adapter lists, reads and cancels them beside the index's, by the same rules.
 
-import { AuthError } from "@statewalker/core.access";
 import {
   JobCancelled,
   type JobDetail,
@@ -34,6 +33,7 @@ import {
   type WorkflowStep,
   type WorkflowStepConfig,
 } from "@statewalker/core.kernel";
+import { AuthError } from "./access/index.js";
 
 interface Sql {
   exec(query: string, ...bindings: unknown[]): { toArray(): Record<string, unknown>[] };

@@ -66,7 +66,10 @@ export interface Provider {
   needs?: readonly string[];
   /** A view whose result depends only on its resource: cached per (params, version, revision). */
   cache?: boolean;
-  create: (handle: Adaptable) => unknown;
+  /** Created for each caller (`adapter(Token, …)`, `Adaptable.getFor`): `create` gets the
+   * caller, and the handle caches only the runtime's. */
+  perCaller?: boolean;
+  create: (handle: Adaptable, o?: { caller?: string }) => unknown;
 }
 
 export interface Command {
@@ -76,6 +79,10 @@ export interface Command {
   access: CommandAccess;
   expose: readonly string[];
   input?: JsonSchema;
+  /** Its result's JSON Schema, when its token declares one. */
+  output?: JsonSchema;
+  /** Its declared errors' data schemas, by code. */
+  errors?: Readonly<Record<string, JsonSchema>>;
   /** The route it answers at, under its fragment (`source`). */
   http?: HttpRoute;
   /** `caller`: the caller's token (`CommandScope.caller`), server-side only; `ask`: how the call

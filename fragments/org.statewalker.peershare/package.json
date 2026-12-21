@@ -36,6 +36,12 @@
       "types": "./dist/session.d.ts",
       "import": "./dist/session.js",
       "default": "./dist/session.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
     }
   },
   "files": [
@@ -88,6 +94,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/ws": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "jsdom": "catalog:",
     "libp2p": "catalog:",
     "react": "catalog:",
@@ -96,12 +103,15 @@
     "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:",
     "ws": "catalog:"
   },
   "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
     "react": "catalog:peers",
-    "react-dom": "catalog:peers"
+    "react-dom": "catalog:peers",
+    "valibot": "catalog:peers"
   },
   "sideEffects": false
 }

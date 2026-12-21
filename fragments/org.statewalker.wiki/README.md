@@ -7,18 +7,18 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.wiki/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `wikis` | Wikis | read | agent, mcp |
-| `search` | Search the Wikis | read | agent, mcp |
-| `reindex` | Index the Wikis | read |  |
-| `ask` | Ask the Wikis | read | agent, mcp |
-| `save-answer` | Save the Answer | write |  |
-| `run-report` | Run a Report | write |  |
-| `snapshots` | Answers and Reports | read |  |
-| `snapshot` |  | read |  |
-| `delete-snapshot` | Delete | write |  |
-| `show` | Wiki | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `wikis` | Wikis | read | agent, mcp |  |
+| `search` | Search the Wikis | read | agent, mcp | `no-wiki`, `no-query` |
+| `reindex` | Index the Wikis | read |  | `no-wiki` |
+| `ask` | Ask the Wikis | read | agent, mcp | `no-wiki`, `no-question` |
+| `save-answer` | Save the Answer | write |  | `not-an-answer` |
+| `run-report` | Run a Report | write |  | `no-wiki`, `no-questions` |
+| `snapshots` | Answers and Reports | read |  |  |
+| `snapshot` | Answer or Report | read |  | `no-snapshot` |
+| `delete-snapshot` | Delete | write |  | `no-snapshot` |
+| `show` | Wiki | read |  |  |
 
 **View types**
 
@@ -32,6 +32,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.wiki/store` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
 
 **Halves**

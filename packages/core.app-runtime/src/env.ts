@@ -28,9 +28,9 @@ export interface Env {
   /** The host's Worker Loader (`worker_loaders`, statewalker-platform#413), given to the
    * fragments that declare `bindings: { loader: true }`; absent where the host has none. */
   LOADER?: WorkerLoader;
-  /** "1": the edge serves the debug routes (core.edge). */
+  /** "1": the edge serves the debug routes (./edge). */
   DEBUG_API?: string;
-  /** The gateway's root key pair (hex), which signs and checks tokens (@statewalker/core.access). */
+  /** The gateway's root key pair (hex), which signs and checks tokens (@statewalker/core.app-runtime/access). */
   AUTH_PUBLIC_KEY: string;
   AUTH_SECRET_KEY?: string;
   /** "1": POST /auth/dev-login { user } signs anyone in (the development issuer, Q1). */

@@ -47,6 +47,6 @@ export const footer: { title: string; text?: string; links?: { label: string; li
 
 /** The home page's hero: the pill above the headline and its second, gradient line. */
 export const hero = {
-  eyebrow: "Durable Objects · every host · MIT",
-  subtitle: "where the work already is",
+  eyebrow: "Isomorphic · people and AI agents · MIT",
+  subtitle: "features come to your context",
 };

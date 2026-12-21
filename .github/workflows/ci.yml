@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+# A pull request's newer push cancels its older runs: only the latest commit's checks gate a merge,
+# and the runners are shared by every open pull request. A push to main is never cancelled: each
+# merge keeps its own run (its group is the commit), and so does the publish job below.
+concurrency:
+  group: ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   ci:
     uses: statewalker/statewalker-ci/.github/workflows/ci.yml@main

@@ -3,7 +3,7 @@
 // a command whose `expose` does not name "agent" is refused (403) to a token narrowed for an agent,
 // whatever its user may run. Its user runs it as before.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import {
   type Application,
   command,
@@ -52,7 +52,11 @@ async function setUp() {
         body: JSON.stringify({ name: RT, args: [id, args] }),
       }),
     );
-    return { status: res.status, ...((await res.json()) as { value?: unknown; error?: string }) };
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   return { alice, agent: asAgent(alice, "assistant"), run };
 }

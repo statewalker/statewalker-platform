@@ -41,7 +41,7 @@ async function as(host: Host, user: string) {
       }),
     );
     const body = (await res.json()) as Json;
-    if (res.status !== 200) throw new Error(`${res.status} ${body.error}`);
+    if (res.status !== 200) throw new Error(`${res.status} ${body.error?.message}`);
     return body.value;
   };
   return {

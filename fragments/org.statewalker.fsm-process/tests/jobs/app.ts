@@ -4,7 +4,7 @@
 // Node host, driven through the runtime's command API at the edge, as a page or an agent calls it.
 // alice owns the runtime (an admin); bob and carol write.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { type Application, newCatalog } from "@statewalker/core.kernel";
 import jobs from "@statewalker/system.jobs";
@@ -46,8 +46,16 @@ export async function start() {
         body: JSON.stringify({ name: RT, args: [cmd.id, args] }),
       }),
     );
-    const body = (await res.json()) as { value?: T; error?: string };
-    return { status: res.status, ...body } as Reply<T>;
+    const body = (await res.json()) as {
+      value?: T;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return {
+      status: res.status,
+      ...body,
+      ...(body.error ? { error: body.error.message } : {}),
+    } as Reply<T>;
   };
   /** Runs a command as `token`'s holder; its value, or throws with the error. */
   const ok = async <T>(token: string, cmd: { id: string }, args: object = {}): Promise<T> => {

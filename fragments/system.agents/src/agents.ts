@@ -5,7 +5,7 @@
 // instance (server.ts): their current session (a new one when they have none or it is gone), the
 // message, and the turn followed to its end, its items read as they come.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { isVaultRef, Settings, Vault, vaultRef, type Workspace } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -22,7 +22,7 @@ import {
   VAULT_KEY,
 } from "./api.js";
 import { type HarnessRole, type MemberGrant, mint, registry, workspaceOf } from "./host.js";
-import type { HarnessAnswer, HarnessCall, Link } from "./server.js";
+import type { HarnessAnswer, HarnessCall, Server } from "./server.js";
 
 /** What the owner's provider kinds speak, and their defaults. */
 const PROVIDERS = {
@@ -116,9 +116,33 @@ function eventOf(item: Item, at: number): AgentEvent | undefined {
 const eventsOf = (items: Item[], at: number) =>
   items.map((i) => eventOf(i, at)).filter((e): e is AgentEvent => !!e);
 
-export function agents(workspace: Workspace, f: Link): AgentsApi {
+/** What a runtime's agents keep while it is awake, whichever caller its adapter is made for. */
+interface AgentsState {
+  /** Scratch projects, per member. */
+  scratch: Map<string, FilesApi>;
+  /** The turn each member's agent runs now. */
+  turns: Map<string, string>;
+  /** A message being posted: its turn id once the harness accepts it, so that a stop asked while
+   * the post is on its way (the model may already run) still finds the turn. */
+  posting: Map<string, Promise<string | undefined>>;
+}
+const states = new WeakMap<Workspace, AgentsState>();
+const stateOf = (workspace: Workspace): AgentsState => {
+  let state = states.get(workspace);
+  if (!state) {
+    state = { scratch: new Map(), turns: new Map(), posting: new Map() };
+    states.set(workspace, state);
+  }
+  return state;
+};
+
+/** The `Agents` adapter of `workspace`, reaching the fragment's instance through `server`. Its
+ * turns and scratch projects are the workspace's, kept while it is awake: every adapter made for
+ * it (one per caller) shares them. */
+export function agents(workspace: Workspace, server: Server): AgentsApi {
+  const { scratch, turns, posting } = stateOf(workspace);
   const call = async (c: HarnessCall): Promise<HarnessAnswer & { status: number }> => {
-    const answer = await f.server.harness(c);
+    const answer = await server.harness(c);
     if (answer.status === 0) throw new Error("unavailable: this host does not run agents");
     return answer;
   };
@@ -135,9 +159,6 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     }
     return answer.body as T;
   };
-
-  /** Scratch projects, per member, while the runtime is awake. */
-  const scratch = new Map<string, FilesApi>();
 
   /** Puts the member's grant in the registry: their projects as their agent may reach them and
    * their role, with the owner's model and key when given (a turn's). Their workspace's token and
@@ -168,7 +189,7 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       files.mount(`/${SCRATCH}`, own);
       projects.push(SCRATCH);
     }
-    const ws = workspaceOf(await f.server.runtime(), member.user);
+    const ws = workspaceOf(await server.runtime(), member.user);
     // without a model (a read of the history), a turn running now keeps its model and key
     const running = model ? undefined : registry().grants.get(ws);
     const entry: MemberGrant = {
@@ -203,21 +224,14 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       token,
       body: { project },
     });
-    await f.server.setSession(user, session.id, thread);
+    await server.setSession(user, session.id, thread);
     return session.id;
   }
-
-  /** The turn each member's agent runs now, while the runtime is awake. */
-  const turns = new Map<string, string>();
-  /** A message being posted: its turn id once the harness accepts it, so that a stop asked while
-   * the post is on its way (the model may already run) still finds the turn. */
-  const posting = new Map<string, Promise<string | undefined>>();
 
   /** The member's grant for a turn: the harness runs, the owner's model and key, the mode. */
   async function ready(member: AgentMember, host?: AgentTurnHost) {
     if (!member.user) throw new Error("An agent session is a member's: no caller");
-    if (!(await f.server.available()))
-      throw new Error("unavailable: this host does not run agents");
+    if (!(await server.available())) throw new Error("unavailable: this host does not run agents");
     const model = await ownerModel(workspace);
     if (!model) throw new Error("The owner has not chosen a model provider");
     const granted = await grant(member, model, host);
@@ -337,7 +351,7 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
 
   return {
     async status(): Promise<AgentsStatus> {
-      const available = await f.server.available();
+      const available = await server.available();
       const configured = !!(await ownerModel(workspace));
       return {
         available,
@@ -355,7 +369,7 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       const at = Date.now();
       const mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
-      let session = await f.server.session(member.user, thread);
+      let session = await server.session(member.user, thread);
       const post = (id: string) =>
         call({
           method: "POST",
@@ -389,7 +403,7 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     },
 
     async approvals(member) {
-      if (!(await f.server.available())) return [];
+      if (!(await server.available())) return [];
       const { token } = await grant(member);
       return pendingOf(token);
     },
@@ -401,12 +415,12 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     },
 
     async stop(member) {
-      if (!member.user || !(await f.server.available())) return false;
+      if (!member.user || !(await server.available())) return false;
       const { token } = await grant(member);
       // the turn this runtime follows, else the session's last one: the harness keeps it, so a
       // stop finds the turn even when the send was followed elsewhere (another wake, another call)
       let current = (await posting.get(member.user)) ?? turns.get(member.user);
-      const session = await f.server.session(member.user);
+      const session = await server.session(member.user);
       if (!current && session) {
         const last = await call({
           method: "GET",
@@ -433,8 +447,8 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     },
 
     async history(member, thread) {
-      const session = await f.server.session(member.user, thread);
-      if (!session || !(await f.server.available())) return [];
+      const session = await server.session(member.user, thread);
+      if (!session || !(await server.available())) return [];
       const { token } = await grant(member);
       const page = await ok<{ items: Item[] }>({
         method: "GET",
@@ -445,11 +459,11 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     },
 
     async hasThread(user, thread) {
-      return !!(await f.server.session(user, thread));
+      return !!(await server.session(user, thread));
     },
 
     async clear(user, thread) {
-      await f.server.setSession(user, undefined, thread);
+      await server.setSession(user, undefined, thread);
     },
   };
 }

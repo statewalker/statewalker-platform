@@ -5,7 +5,7 @@
 // (`AccessApi.ofMember`). A level changed since is the new one; a team's grant counts; one who
 // is no longer a member is refused.
 
-import { issueToken } from "@statewalker/core.access";
+import { issueToken } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type Application,
@@ -55,8 +55,12 @@ async function setUp() {
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const body = (await res.json()) as { value?: unknown; error?: string };
-    return { status: res.status, ...body };
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   const memberOf = async (user: string, uri = "fsm-example://a/b") =>
     call(alice, "run", [MemberOf.id, { user, uri }]);

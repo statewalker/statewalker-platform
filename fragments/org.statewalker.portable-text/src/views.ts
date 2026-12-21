@@ -18,7 +18,6 @@ import {
 } from "@statewalker/core.kernel/a2ui";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { L10n } from "@statewalker/system.l10n/api";
 import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
 
 const EDITOR = `${PORTABLE_TEXT}/editor`;
@@ -38,19 +37,18 @@ export const views = () => [
     type: EDITOR,
     fields: ["text"],
     data: ["title", "status", "labels"],
-    async load(object, { workspace }) {
-      const t = await workspace.require(L10n).translator(PORTABLE_TEXT);
+    async load(object, ctx) {
       object.data.labels = {
-        save: t("editor.save", "Save"),
-        placeholder: t("editor.placeholder", "Start writing…"),
-        conflict: t(
+        save: await ctx.t("editor.save", "Save"),
+        placeholder: await ctx.t("editor.placeholder", "Start writing…"),
+        conflict: await ctx.t(
           "editor.conflict",
           "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
         ),
-        keepMine: t("editor.keepMine", "Keep mine"),
-        takeTheirs: t("editor.takeTheirs", "Take theirs"),
+        keepMine: await ctx.t("editor.keepMine", "Keep mine"),
+        takeTheirs: await ctx.t("editor.takeTheirs", "Take theirs"),
       };
-      const resource = workspace.resource(object.params.uri);
+      const resource = ctx.workspace.resource(object.params.uri);
       object.data.title = resource.path;
       object.data.status ??= "";
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
@@ -73,14 +71,13 @@ export const views = () => [
       text("status", bind("/status"), "caption"),
     ],
     actions: {
-      async save({ object, scope }) {
-        scope.workspace.require(Access).assert(object.params.uri, "write", scope);
-        await scope.workspace
+      async save({ object, ctx }) {
+        ctx.get(Access).assert(object.params.uri, "write", ctx);
+        await ctx.workspace
           .resource(object.params.uri)
           .require(FileContent)
           .write(object.fields.text);
-        const t = await scope.workspace.require(L10n).translator(PORTABLE_TEXT);
-        object.data.status = t("editor.saved", "Saved {uri}", { uri: object.params.uri });
+        object.data.status = await ctx.t("editor.saved", "Saved {uri}", { uri: object.params.uri });
       },
     },
   }),

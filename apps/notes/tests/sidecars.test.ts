@@ -1,4 +1,5 @@
-// Sidecars: a fragment's languages shipped as a fragment of its own (`<id>.l10n`, every locale). Their texts
+// Sidecars: a fragment's languages as a fragment of its own (`<id>.l10n`, every locale), shipped
+// as its package's `./l10n` entry (statewalker/statewalker-root#951). Their texts
 // count as the main fragment's (a language pack only fills gaps), and a runtime loads the
 // sidecars of its fragments without naming them, dropping one when the overlay excludes it.
 
@@ -15,6 +16,7 @@ import {
 } from "@statewalker/core.kernel";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as EXPLORER } from "@statewalker/system.explorer/api";
+import explorerTexts from "@statewalker/system.explorer/l10n";
 import { beforeEach, expect, test } from "vitest";
 import { notesApp } from "../application.ts";
 import { catalog } from "../catalog.ts";
@@ -61,6 +63,19 @@ test("a runtime has the sidecars of its fragments, and drops or takes one back",
   expect(((await rt("describe")) as { fragments: string[] }).fragments).not.toContain(
     `${EXPLORER}.l10n`,
   );
+});
+
+test("a sidecar from its host package's ./l10n entry is installed and removed on its own", async () => {
+  // the entry's default export is the sidecar the catalog lists, under its own fragment id
+  expect(explorerTexts.id).toBe(`${EXPLORER}.l10n`);
+  expect(catalog.fragments.get(explorerTexts.id)).toBe(explorerTexts);
+
+  await rt("remove", explorerTexts.id);
+  expect(await sidecars()).not.toContain(explorerTexts.id);
+  // its host stays: only the language pack left
+  expect(((await rt("describe")) as { fragments: string[] }).fragments).toContain(EXPLORER);
+  await rt("install", explorerTexts.id);
+  expect(await sidecars()).toContain(explorerTexts.id);
 });
 
 test("two sidecars of one kind for the same host and locale are refused", () => {

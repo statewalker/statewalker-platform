@@ -4,7 +4,7 @@
 // level, a narrowed token's own checks), every URI its arguments name readable, and its reply
 // without what the caller may not read.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import {
   type Application,
   command,
@@ -73,7 +73,11 @@ async function setUp() {
       }),
       peer,
     );
-    return { status: res.status, ...((await res.json()) as { value?: unknown; error?: string }) };
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   return { alice, bob, via };
 }

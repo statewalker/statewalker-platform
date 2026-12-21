@@ -89,8 +89,11 @@ const as =
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const body = (await res.json()) as { value?: unknown; error?: string };
-    if (body.error) throw new Error(body.error);
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    if (body.error) throw new Error(body.error.message);
     return body.value;
   };
 

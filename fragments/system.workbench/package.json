@@ -30,6 +30,12 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
     }
   },
   "files": [
@@ -50,13 +56,19 @@
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/system.l10n": "workspace:^"
   },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
+    "valibot": "catalog:peers"
+  },
   "devDependencies": {
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": false

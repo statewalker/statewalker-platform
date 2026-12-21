@@ -57,7 +57,7 @@
     "@flue/runtime": "catalog:",
     "@statewalker/ai-environment": "catalog:",
     "@statewalker/ai-host-do": "catalog:",
-    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
@@ -65,8 +65,11 @@
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:"
   },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
+    "valibot": "catalog:peers"
+  },
   "devDependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/core.page.browser": "workspace:^",
@@ -75,9 +78,11 @@
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": [

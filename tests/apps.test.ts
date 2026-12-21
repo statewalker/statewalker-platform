@@ -114,8 +114,10 @@ describe("every application is a folder of configuration, hosts and tests", () =
 
   test.each(apps)("apps/%s's catalog names fragments of fragments/, by their package", (app) => {
     const catalog = readFileSync(join(APPS, app, "catalog.ts"), "utf8");
+    // a fragment's default sidecar is its package's ./l10n entry (statewalker-root#951)
     const named = [...catalog.matchAll(/from "(@statewalker\/(?:fragment|system)\.[^"]+)"/g)].map(
-      (m) => m[1] ?? "",
+      // its server part, `./server`, and its manifest, `./package.json` (prototype P1)
+      (m) => (m[1] ?? "").replace(/\/(l10n|server|package\.json)$/, ""),
     );
     expect(named.length).toBeGreaterThan(1);
     expect(named.filter((pkg) => !idOfPackage.has(pkg))).toEqual([]);
@@ -201,7 +203,7 @@ describe("every application is a folder of configuration, hosts and tests", () =
 describe("the import rules between fragments", () => {
   test("every fragment is the package fragments/<id>, named by its id", () => {
     const offences = fragmentIds
-      .filter((id) => !/\.l10n$/.test(id))
+      .filter((id) => !/\.l10n-[a-z0-9-]+$/.test(id))
       .filter((id) => manifests.get(id)?.name !== packageOf(id))
       .map((id) => `${id}: package ${manifests.get(id)?.name}, not ${packageOf(id)}`);
     expect(offences).toEqual([]);
@@ -241,7 +243,9 @@ describe("the import rules between fragments", () => {
     .filter((f) => existsSync(f) && statSync(f).isFile());
 
   test("an api.ts imports only the platform's types and tokens and other fragments' api", () => {
-    const allowed = /^@statewalker\/(core\.kernel|core\.a2ui|core\.runtime-storage)$|\/api$/;
+    // and the schema library its contracts are written in (ADR fragment-declaration-api, 11)
+    const allowed =
+      /^@statewalker\/(core\.kernel|core\.kernel\/schema|core\.a2ui|core\.runtime-storage)$|\/api$|^valibot$|^@valibot\/to-json-schema$/;
     const offences: string[] = [];
     // any package for its types; for values, only the model and other fragments' api
     for (const file of apis)
@@ -266,6 +270,10 @@ describe("the import rules between fragments", () => {
       ...exported("storage.ts"),
       // the jobs' data types (JobInfo, JobDetail, …: statewalker/statewalker-root#880)
       ...exported("jobs.ts"),
+      // the kernel's own schema API (research 08), its builders `s` included
+      ...exported("schema.ts"),
+      // a server method's declared error across RPC (failed(), research 09; the ADR's amendment)
+      "Failed",
     ]);
     expect(allowed.has("commandToken")).toBe(true);
     expect(apis.length).toBeGreaterThan(5);
@@ -276,7 +284,7 @@ describe("the import rules between fragments", () => {
         ),
       ]
         .flatMap((m) =>
-          m[2]
+          m[2] && m[2] !== "/schema"
             ? [`@statewalker/core.kernel${m[2]}`]
             : (m[1] ?? "")
                 .split(",")

@@ -1,18 +1,24 @@
 // The S3 storages page: one view object, listing each connection with its state (one listing of
 // its bucket at each load), and Add, Test, Edit, Remove. Each button runs its command detached:
-// the command may ask a dialog, answered by the workbench object. Source: statewalker-platform
+// the command may ask a dialog, answered by the workbench object. Its tab's title and icon are its
+// view type's; it reloads when the storages change (`StoragesChanged`). Source: statewalker-platform
 // apps/files fragments/system.s3/client/view.tsx (the Storages category of the settings).
 
-import type { CommandToken } from "@statewalker/core.kernel";
-import { type CommandScope, viewType } from "@statewalker/core.kernel";
+import { type CommandToken, type Ctx, viewType } from "@statewalker/core.kernel";
 import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { AddConnection, EditConnection, RemoveConnection, TestConnection } from "./api.js";
-import { infoOf, STORAGES_TYPE, s3Projects, test, textsOf } from "./commands.js";
+import {
+  AddConnection,
+  EditConnection,
+  RemoveConnection,
+  StoragesChanged,
+  TestConnection,
+} from "./api.js";
+import { infoOf, STORAGES_TYPE, s3Projects, test } from "./commands.js";
 
-function detach<A>(scope: CommandScope, token: CommandToken<A, unknown>, args: A) {
-  const workbench = scope.workspace.require(Workbench);
-  void scope.runtime
+function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A) {
+  const workbench = ctx.get(Workbench);
+  void ctx.runtime
     .run(token, args)
     .catch((e) => workbench.notify("error", String((e as Error)?.message ?? e)));
 }
@@ -20,40 +26,45 @@ function detach<A>(scope: CommandScope, token: CommandToken<A, unknown>, args: A
 export const views = () => [
   viewType({
     type: STORAGES_TYPE,
+    // its tab (no client half: the hub sends it with the surface)
+    title: "S3 Storages",
+    icon: "cloud",
+    on: [StoragesChanged],
     data: ["connections", "empty", "labels"],
-    async load(object, { workspace }) {
-      const t = await textsOf(workspace);
+    async load(object, ctx) {
       object.data.labels = {
-        title: t("storages.title", "S3 Storages"),
-        add: t("storages.add", "Add S3 Storage…"),
+        title: await ctx.t("storages.title", "S3 Storages"),
+        add: await ctx.t("storages.add", "Add S3 Storage…"),
       };
       object.data.connections = await Promise.all(
-        s3Projects(workspace).map(async (p) => {
+        s3Projects(ctx.workspace).map(async (p) => {
           const info = infoOf(p);
           const status = await test(p);
           return {
             id: info.id,
             title: `${info.title}  (${info.project})`,
-            where: t("storages.where", "{where} @ {endpoint}, key {key}", {
+            where: await ctx.t("storages.where", "{where} @ {endpoint}, key {key}", {
               where: `${info.bucket}${info.prefix ? `/${info.prefix}` : ""}`,
               endpoint: info.endpoint,
               key: info.accessKeyId,
             }),
             status: status.ok
-              ? t("storages.mounted", "Mounted")
-              : t("storages.unavailable", "Unavailable: {error}", { error: status.error }),
+              ? await ctx.t("storages.mounted", "Mounted")
+              : await ctx.t("storages.unavailable", "Unavailable: {error}", {
+                  error: status.error,
+                }),
             // a list item's buttons: their labels with each item
             labels: {
-              test: t("storages.test", "Test Connection"),
-              edit: t("storages.edit", "Edit…"),
-              remove: t("storages.remove", "Remove"),
+              test: await ctx.t("storages.test", "Test Connection"),
+              edit: await ctx.t("storages.edit", "Edit…"),
+              remove: await ctx.t("storages.remove", "Remove"),
             },
           };
         }),
       );
       object.data.empty = object.data.connections.length
         ? ""
-        : t("storages.empty", "No S3 storage yet.");
+        : await ctx.t("storages.empty", "No S3 storage yet.");
     },
     components: () => [
       column("root", ["head", "empty", "list"]),
@@ -73,17 +84,17 @@ export const views = () => [
       ...act("item.remove", bind("labels/remove"), "remove", { id: bind("id") }, "borderless"),
     ],
     actions: {
-      async add({ scope }) {
-        detach(scope, AddConnection, {});
+      async add({ ctx }) {
+        detach(ctx, AddConnection, {});
       },
-      async test({ input, scope }) {
-        detach(scope, TestConnection, { id: String(input.id) });
+      async test({ input, ctx }) {
+        detach(ctx, TestConnection, { id: String(input.id) });
       },
-      async edit({ input, scope }) {
-        detach(scope, EditConnection, { id: String(input.id) });
+      async edit({ input, ctx }) {
+        detach(ctx, EditConnection, { id: String(input.id) });
       },
-      async remove({ input, scope }) {
-        detach(scope, RemoveConnection, { id: String(input.id) });
+      async remove({ input, ctx }) {
+        detach(ctx, RemoveConnection, { id: String(input.id) });
       },
     },
   }),

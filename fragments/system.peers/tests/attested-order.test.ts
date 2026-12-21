@@ -3,8 +3,8 @@
 // a test application with this fragment, reached as a Worker host reaches it: its edge without a
 // peer argument, the peer attested in the request with the host's gateway key.
 
-import { attenuate } from "@statewalker/core.access";
-import { attestPeer } from "@statewalker/core.edge/peer";
+import { attenuate } from "@statewalker/core.app-runtime/access";
+import { attestPeer } from "@statewalker/core.app-runtime/edge/peer";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { expect, test } from "vitest";
 import { Expose, ListPeers } from "../src/api.js";

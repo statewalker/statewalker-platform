@@ -7,16 +7,16 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.doc-versions/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `save` | Versions: Save a Version | write | agent, mcp |
-| `versions` | Versions: List | read | agent, mcp |
-| `parts` | Versions: Parts | read | agent, mcp |
-| `compare` | Versions: Compare | read | agent, mcp |
-| `reconstruct` | Versions: Reconstruct | write | agent, mcp |
-| `download` | Versions: Download | read |  |
-| `restore` | Versions: Restore | write | agent, mcp |
-| `show` | Versions… | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `save` | Versions: Save a Version | write | agent, mcp | `no-format`, `no-file`, `not-a-document` |
+| `versions` | Versions: List | read | agent, mcp | `no-format` |
+| `parts` | Versions: Parts | read | agent, mcp | `no-format`, `no-file`, `not-a-document`, `unknown-version` |
+| `compare` | Versions: Compare | read | agent, mcp | `no-format`, `no-file`, `not-a-document`, `unknown-version` |
+| `reconstruct` | Versions: Reconstruct | write | agent, mcp | `no-format`, `unknown-version`, `bad-target`, `exists` |
+| `download` | Versions: Download | read |  | `no-format`, `unknown-version` |
+| `restore` | Versions: Restore | write | agent, mcp | `no-format`, `unknown-version`, `unreadable`, `busy` |
+| `show` | Versions… | read |  | `no-format`, `no-selection` |
 
 **View types**
 
@@ -30,6 +30,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.doc-versions/storage` | workspace | any |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.openxmlformats-officedocument.presentationml.presentation, ..docx, ..xlsx, ..pptx, ..docm, ..xlsm, ..pptm |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.oasis.opendocument.text, application/vnd.oasis.opendocument.spreadsheet, application/vnd.oasis.opendocument.presentation, application/vnd.oasis.opendocument.graphics, ..odt, ..ods, ..odp, ..odg |  |
 
@@ -64,13 +65,13 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 - Versions from `ProjectChanges`: a document that has versions gets a new one ("Changed") once a burst of changes to its file is over (500 ms after the last), unless the setting `org.statewalker.doc-versions/auto` is off. The fragment's own writes (a restore, a reconstruct) take none, so nothing loops; nor does a change that leaves the parts as the newest version has them. The stream is followed from the first time the fragment is used in a workspace while its runtime is awake; a change made before that is what `versions` reports as `changed`.
 - Access, per caller: every command is decided at the document's URI (read for `versions`, `parts`, `compare`, `download`; write for `save`, `restore`; `reconstruct` reads the document and writes at `to`), so a hidden document answers 404 and names nothing. A part is decided at `<document URI>/<part path>`, so a path rule can hide one (`resource://p/report.docx/word/media`): hidden parts are left out of `parts`, `compare` and `changed`, their diff is a 404, and a version holding one is never rebuilt for that caller (`reconstruct`, `download`, `restore`: 403, naming no part). An agent gets its user's access narrowed by the rules for agents, never more. A member who may read a document sees all of its kept versions, including those from before they were given access: access is the document's now, not each version's then.
 - The versions view: `show` (`{ uri? }`, the explorer's selection by default; Versions… in the explorer's context menu) opens the caller's own view of a document, `versionsView(user, uri)`, served to that member alone. Its data (the versions, `changed`, a comparison, one part's diff) is read as the member through the commands, by `show` and by every action (refresh, save, compare, part, reconstruct, restore); a refusal shows as `error`. When the change stream touches its document, the view is marked `stale` and the panel reads it again as its member.
-- The client half draws the panel (`DocVersionsPanel`, with the shadcn kit; a restore is confirmed first) and the views' tab. Its texts, menu item and settings are translated by the sidecar `org.statewalker.doc-versions.l10n` (de, fr, ru).
+- The client half draws the panel (`DocVersionsPanel`, with the shadcn kit; a restore is confirmed first); the views' tab (title "Versions: <name>", icon `history`) is the view type's. Each command declares its output and its errors (`no-format`, `no-file`, `not-a-document`, `unknown-version`, `bad-target`, `exists`, `unreadable`, `busy`, `no-selection`; statewalker/statewalker-root#1009). Its texts, menu item and settings are translated by the sidecar `org.statewalker.doc-versions.l10n` (de, fr, ru).
 - No resource view of the parts: a view has no caller, so a rendition could not leave out a part hidden from the one who opens it. The decomposition is an adapter.
 
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`, `FileContent`, `ProjectChanges`, `FileSelection`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
-- `@statewalker/core.kernel`, `@statewalker/core.access` (`AuthError`), `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-core`, `@statewalker/vcs-store-files`, `@statewalker/vcs-commands` for its `DiffFormatter`, `@statewalker/vcs-utils` for SHA-1 where WebCrypto is missing), `fflate`.
+- `@statewalker/core.kernel`, `@statewalker/core.app-runtime/access` (`AuthError`), `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-core`, `@statewalker/vcs-store-files`, `@statewalker/vcs-commands` for its `DiffFormatter`, `@statewalker/vcs-utils` for SHA-1 where WebCrypto is missing), `fflate`.
 - For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
 
 ## Use
@@ -108,7 +109,7 @@ An application includes it by listing `org.statewalker.doc-versions` in `Applica
 - `tests/access.test.ts`: a viewer reads and may not write, an editor restores, a hidden document a 404 for every command, a hidden part left out and its versions never rebuilt, agents no more than their user.
 - `tests/auto.test.ts`: one version for a burst of changes, none for a document without versions, none for the fragment's own restore and reconstruct, none with the setting off; `keep`: the newest kept with their ids and numbers, the older gone.
 - `tests/views.test.ts`: a member's view, theirs alone, filled as them (a hidden part missing), its actions as them, going stale when the document changes, a viewer's write actions refused.
-- `tests/client.test.tsx` (jsdom): the panel and the tab; the versions, the comparison and the diff drawn with the labels given; a restore asks first.
+- `tests/client.test.tsx` (jsdom): the panel (the tab is the view type's); the versions, the comparison and the diff drawn with the labels given; a restore asks first.
 - `tests/workerd.test.ts`: the test application bundled as a Worker under `workerd serve`, Durable Objects on disk: versions saved, one by the change stream, compared and downloaded, kept across a restart, one restored, and an agent's 404.
 - `tests/browser.test.ts`: the versions' code in a headless Chromium page over an in-memory FilesApi; the git CLI reads the same versions (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own.
 - `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment, its api and its formats.
@@ -120,6 +121,6 @@ An application includes it by listing `org.statewalker.doc-versions` in `Applica
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
 - Used by: nothing.
 <!-- layer:end -->

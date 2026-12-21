@@ -1,5 +1,5 @@
 // Every translated fragment's sidecar holds every text it asks for: each literal `t("key", …)` in
-// the fragment's folder is in its fr, de and ru messages (`<id>.l10n`'s `<locale>.json`), and the three agree on their keys
+// the fragment's folder is in its fr, de and ru messages (its `<id>.l10n` sidecar's `<locale>.json`, in its package's `./l10n` entry, `src/l10n/`), and the three agree on their keys
 // (apps/files' l10n-bundles and s3-l10n tests, statewalker-root#827). Every fragment of the
 // repository's fragments/ with a sidecar, whichever applications run it (moved from
 // apps/platform-model, statewalker-platform#338).
@@ -9,14 +9,15 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 const FRAGMENTS = join(import.meta.dirname, "..", "fragments");
-/** The folder holding a fragment's (or a sidecar's) sources. */
+/** The folder holding a fragment's sources. */
 const fragmentFolder = (id: string) => join(FRAGMENTS, id, "src");
+/** The folder of a fragment's default sidecar (`<id>.l10n`): its package's `./l10n` entry
+ * (statewalker/statewalker-root#951). */
+const sidecarFolder = (host: string) => join(fragmentFolder(host), "l10n");
 const ids = readdirSync(FRAGMENTS).filter((d) => existsSync(fragmentFolder(d)));
 const LOCALES = ["fr", "de", "ru"];
-const hosts = ids.filter(
-  (d) =>
-    ids.includes(`${d}.l10n`) &&
-    LOCALES.every((l) => existsSync(join(fragmentFolder(`${d}.l10n`), `${l}.json`))),
+const hosts = ids.filter((d) =>
+  LOCALES.every((l) => existsSync(join(sidecarFolder(d), `${l}.json`))),
 );
 
 function keysAsked(dir: string): Set<string> {
@@ -36,7 +37,7 @@ const has = (have: Record<string, string>, key: string) => key in have || `${key
 const base = (keys: string[]) => [...new Set(keys.map((k) => k.replace(PLURAL, "")))].sort();
 
 const messages = (host: string, locale: string): Record<string, string> =>
-  JSON.parse(readFileSync(join(fragmentFolder(`${host}.l10n`), `${locale}.json`), "utf8"));
+  JSON.parse(readFileSync(join(sidecarFolder(host), `${locale}.json`), "utf8"));
 
 test("the translated fragments are found", () => {
   expect(hosts).toEqual(
@@ -71,14 +72,14 @@ test("system.workbench's Arabic, the right-to-left fixture, has every text it as
   const missing = [...keysAsked(fragmentFolder("system.workbench"))].filter((k) => !has(ar, k));
   expect(missing).toEqual([]);
   expect(base(Object.keys(ar))).toEqual(base(Object.keys(messages("system.workbench", "fr"))));
-  const sidecar = readFileSync(join(fragmentFolder("system.workbench.l10n"), "index.ts"), "utf8");
+  const sidecar = readFileSync(join(sidecarFolder("system.workbench"), "index.ts"), "utf8");
   expect(sidecar).toMatch(/locales: \{[^}]*\bar\b/);
 });
 
 // No platform name on screen (statewalker/statewalker-root#917): the page's texts, in every
 // language the chrome ships, name no platform ("in this tab", not "CellB in this tab").
 test("the page's texts name no platform, in any language", () => {
-  const dir = fragmentFolder("system.workbench.l10n");
+  const dir = sidecarFolder("system.workbench");
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
     const texts = JSON.parse(readFileSync(join(dir, file), "utf8")) as Record<string, string>;
     const named = Object.entries(texts).filter(

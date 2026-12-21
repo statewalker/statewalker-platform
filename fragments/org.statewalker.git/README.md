@@ -7,27 +7,27 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.git/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `show` | Git | read |  |
-| `init` | Git: Init | write | agent, mcp |
-| `status` | Git: Status | read | agent, mcp |
-| `diff` | Git: Diff | read | agent, mcp |
-| `commit` | Git: Commit | write | agent, mcp |
-| `log` | Git: Log | read | agent, mcp |
-| `branches` | Git: Branches | read | agent, mcp |
-| `branch-create` | Git: New Branch | write | agent, mcp |
-| `branch-delete` | Git: Delete Branch | write | agent, mcp |
-| `switch` | Git: Switch Branch | write | agent, mcp |
-| `restore` | Git: Restore | write | agent, mcp |
-| `remotes` | Git: Remotes | read | agent, mcp |
-| `remote-add` | Git: Add Remote | write | agent, mcp |
-| `remote-remove` | Git: Remove Remote | write | agent, mcp |
-| `push` | Git: Push | write | agent, mcp |
-| `pull` | Git: Pull | write | agent, mcp |
-| `checkpoints` | Git: Checkpoints | read |  |
-| `checkpoint` | Git: Take a Checkpoint | write |  |
-| `checkpoint-restore` | Git: Restore a Checkpoint | write |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `show` | Git | read |  | `unknown-project`, `no-project` |
+| `init` | Git: Init | write | agent, mcp | `unknown-project` |
+| `status` | Git: Status | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `diff` | Git: Diff | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `commit` | Git: Commit | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `log` | Git: Log | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `branches` | Git: Branches | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `branch-create` | Git: New Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `branch-delete` | Git: Delete Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `switch` | Git: Switch Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `restore` | Git: Restore | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `remotes` | Git: Remotes | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `remote-add` | Git: Add Remote | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `remote-remove` | Git: Remove Remote | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `push` | Git: Push | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `detached`, `push-refused` |
+| `pull` | Git: Pull | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `detached`, `not-merged` |
+| `checkpoints` | Git: Checkpoints | read |  | `unknown-project` |
+| `checkpoint` | Git: Take a Checkpoint | write |  | `unknown-project` |
+| `checkpoint-restore` | Git: Restore a Checkpoint | write |  | `unknown-project`, `unknown-checkpoint` |
 
 **View types**
 
@@ -41,6 +41,7 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.git/checkpoint-storage` | workspace | any |  |
 | `org.statewalker.assistant/run-hook` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 
@@ -75,13 +76,13 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 - Before an agent's run (the assistant's `AgentRunHooks`): a checkpoint of every Mount, as the runtime's own work, its message naming the user and not the prompt, unless the setting `org.statewalker.git/checkpoints` is off.
 - The history view: `show` (`{ project? }`, the first project by default; View › Git) opens the caller's own view of a project, `historyView(user, project)`, served to that member alone. It offers every Mount and project folder the member sees. Its data (the changes, the selected file's diff, the history, branches, remotes and checkpoints) is read as the member through the commands, by `show` and by every action (refresh, select, commit, restore, switch, branch, push, pull, init, checkpoint, restore a checkpoint, project); a refusal shows as `error`. When `ProjectChanges` touches its project's files, the view is marked `stale` and the panel reads it again as its member.
 - `./repo`: a project's repository as a caller reaches it (`projectOf`, `accessOf`, `serial`, `openRepository`, `withRepo`), for fragments that serve or sync it (`org.statewalker.file-sync`).
-- The client half draws the panel (`GitPanel`, with the shadcn kit; a restore is confirmed first) and the views' tab. Its texts, menu and settings are translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru).
+- The client half draws the panel (`GitPanel`, with the shadcn kit; a restore is confirmed first); the views' tab (title "Git: <project>", icon `git-branch`) is the view type's. Each command declares its output and its errors (`unknown-project`, `not-a-repository`, `refused` with git's reason, `unknown-remote`, `detached`, `push-refused`, `not-merged`, `unknown-checkpoint`, `no-project`; statewalker/statewalker-root#1009). Its texts, menu and settings are translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru).
 
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`: each Mount's FilesApi; `ProjectChanges`, `Nature`), `@statewalker/core.kernel` (`Projects`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
 - Optionally `GitMesh`, for HTTPeers remotes; `@statewalker/fragment.assistant/api` (`AgentRunHooks`) for the checkpoints before agent runs, which hold with any fragment that runs them.
-- `@statewalker/core.access` (`AuthError`), `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`, `@statewalker/vcs-transport-httpeers`).
+- `@statewalker/core.app-runtime/access` (`AuthError`), `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`, `@statewalker/vcs-transport-httpeers`).
 - For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
 
 ## Use
@@ -115,7 +116,7 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 - `tests/checkpoints.test.ts`: checkpoints taken, listed and restored (files made since removed, ignored files kept, the restore undone), the project's `.git` untouched as the CLI sees it; an agent's run through the assistant preceded by a checkpoint whose restore undoes what the agent wrote, none with the setting off; an agent reaching neither `.git` nor the checkpoints, directly or through its tools.
 - `tests/projects.test.ts`: a project folder inside a Mount, by its URI (its own `.git`, commit and log, a checkpoint of the folder only); the git nature; the history view listing the folders and going stale when its project's files change.
 - `tests/views.test.ts`: a member's history view, theirs alone, filled as them, its actions run as them (bob's commit refused, alice's seen by the CLI); a project with no repository (a checkpoint, then init).
-- `tests/client.test.tsx` (jsdom): `GitPanel` and the tab; the changes, the diff and the labels drawn; its buttons run the view's actions.
+- `tests/client.test.tsx` (jsdom): `GitPanel` (the tab is the view type's); the changes, the diff and the labels drawn; its buttons run the view's actions.
 - `tests/workerd.test.ts`: the test application bundled as a Worker under `workerd serve`, Durable Objects on disk: a repository in a project the runtime stores, its history and branches, checkpoints, a push through workerd's fetch to the git CLI's server, an agent's 404.
 - `tests/browser.test.ts`: the repository code in a headless Chromium page over an in-memory FilesApi, with a checkpoints repository beside it; the git CLI reads the page's `.git` (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own.
 - `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment and its api, its default rules, `./repo`.
@@ -127,6 +128,6 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
 - Used by: [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
 <!-- layer:end -->

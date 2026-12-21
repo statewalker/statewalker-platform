@@ -1,8 +1,11 @@
-// The explorer's menu items: the menu bar's File, Edit and View, the explorer's toolbar
+// The explorer's menu items for the files fragment's commands (its own commands' items are in
+// their declarations, commands.ts): the menu bar's File and Edit, the explorer's toolbar
 // (`system.explorer/title`) and the context menu of its rows and of the file panels' rows
-// (`system.explorer/context`, `when` the entry is a file, a folder or a project's root). The keys run on
-// the selection of the view last used. Source: statewalker-platform apps/files
-// fragments/system.files/fragment.client.jsonc (menus, keybindings).
+// (`system.explorer/context`, `when` the entry is a file, a folder or a project's root). The keys
+// run on the selection of the view last used. A command of another fragment has no declaration
+// here to put them in, so they stay `menu(...)` items: `menus()` before the explorer's commands,
+// `laterMenus()` after them, which keeps each group's order. Source: statewalker-platform
+// apps/files fragments/system.files/fragment.client.jsonc (menus, keybindings).
 
 import { menu } from "@statewalker/core.kernel";
 import {
@@ -23,17 +26,7 @@ import {
   Unmount,
   Upload,
 } from "@statewalker/system.files/api";
-import {
-  CONTEXT_MENU,
-  CollapseAll,
-  NewExplorer,
-  NewPanel,
-  OpenPanel,
-  Properties,
-  Refresh,
-  ShowExplorer,
-  TITLE_MENU,
-} from "./api.js";
+import { CONTEXT_MENU, TITLE_MENU } from "./api.js";
 
 const FILE = ["file"];
 const FOLDERS = ["directory", "mount"];
@@ -76,9 +69,6 @@ export const menus = () => [
     icon: "download",
     page: "download",
   }),
-  menu(NewExplorer, { menu: "file", title: "New Explorer", group: "3", icon: "folder-tree" }),
-  menu(NewPanel, { menu: "file", title: "New File Panel", group: "3", icon: "columns-2" }),
-  menu(Refresh, { menu: "file", title: "Refresh", group: "8", icon: "refresh-cw" }),
 
   menu(Cut, { menu: "edit", title: "Cut", group: "1", key: "Ctrl+X", icon: "scissors" }),
   menu(Copy, { menu: "edit", title: "Copy", group: "1", key: "Ctrl+C", icon: "copy" }),
@@ -108,22 +98,10 @@ export const menus = () => [
     page: "copy",
   }),
 
-  menu(ShowExplorer, { menu: "view", title: "Explorer", group: "1", key: "Alt+E", icon: "files" }),
-  menu(Properties, {
-    menu: "view",
-    title: "File Properties",
-    group: "1",
-    key: "Alt+Enter",
-    icon: "info",
-  }),
-  menu(CollapseAll, { menu: "view", title: "Collapse All", group: "2", icon: "chevrons-down-up" }),
-
   menu(NewFile, { menu: TITLE_MENU, title: "New File…", icon: "asset:new-file.svg" }),
   menu(NewFolder, { menu: TITLE_MENU, title: "New Folder…", icon: "asset:new-folder.svg" }),
   menu(Upload, { menu: TITLE_MENU, title: "Upload Files…", icon: "upload", page: "upload" }),
   menu(Download, { menu: TITLE_MENU, title: "Download", icon: "download", page: "download" }),
-  menu(Refresh, { menu: TITLE_MENU, title: "Refresh", icon: "asset:refresh.svg" }),
-  menu(CollapseAll, { menu: TITLE_MENU, title: "Collapse All", icon: "asset:collapse.svg" }),
 
   menu(OpenResource, {
     menu: CONTEXT_MENU,
@@ -138,20 +116,6 @@ export const menus = () => [
     group: "1",
     when: FILE,
     icon: "file-pen",
-  }),
-  menu(OpenPanel, {
-    menu: CONTEXT_MENU,
-    title: "Open in File Panel",
-    group: "1",
-    when: FOLDERS,
-    icon: "columns-2",
-  }),
-  menu(NewExplorer, {
-    menu: CONTEXT_MENU,
-    title: "Open in New Explorer",
-    group: "1",
-    when: FOLDERS,
-    icon: "folder-tree",
   }),
   menu(NewFile, { menu: CONTEXT_MENU, title: "New File…", group: "2", when: FOLDERS }),
   menu(NewFolder, { menu: CONTEXT_MENU, title: "New Folder…", group: "2", when: FOLDERS }),
@@ -227,13 +191,10 @@ export const menus = () => [
     icon: "link",
     page: "copy",
   }),
-  menu(Properties, {
-    menu: CONTEXT_MENU,
-    title: "Properties",
-    group: "5",
-    when: ANY,
-    icon: "info",
-  }),
+];
+
+/** The context menu's items after the explorer's own (Properties). */
+export const laterMenus = () => [
   menu(ConfigureDefaultEditor, {
     menu: CONTEXT_MENU,
     title: "Configure Default Editor…",

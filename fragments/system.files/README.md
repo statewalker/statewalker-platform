@@ -7,43 +7,43 @@ The files of every application: reading and writing the storage behind each Moun
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`system.files/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `changes` |  | read | agent, mcp |
-| `watch` |  | read |  |
-| `projects` |  | read | agent, mcp |
-| `project-of` |  | read | agent, mcp |
-| `open-as-project` |  | write | agent, mcp |
-| `natures` |  | read | agent, mcp |
-| `save` | Save | write |  |
-| `read` | Read a file | read | agent, mcp |
-| `write` | Write a file | write | agent, mcp |
-| `stat` | What is at a URI | read | agent, mcp |
-| `list` | List a folder | read | agent, mcp |
-| `mime-type` | MIME type | read | agent, mcp |
-| `open` | Open | write |  |
-| `open-with` | Open With… | write |  |
-| `open-file` | Open File… | write |  |
-| `views-of` | Views of a file | read | agent, mcp |
-| `editors-for` | Editors for a file | read |  |
-| `configure-default-editor` | Configure Default Editor… | write |  |
-| `new-file` | New File… | write | agent, mcp |
-| `new-folder` | New Folder… | write | agent, mcp |
-| `rename` | Rename… | write | agent, mcp |
-| `move` | Move | write | agent, mcp |
-| `delete` | Delete | write | agent, mcp |
-| `duplicate` | Duplicate | write | agent, mcp |
-| `copy` | Copy | write |  |
-| `cut` | Cut | write |  |
-| `paste` | Paste | write |  |
-| `copy-to` | Copy to a folder | write | agent, mcp |
-| `move-to` | Move to a folder | write | agent, mcp |
-| `upload` | Upload Files… | write |  |
-| `download` | Download | read |  |
-| `copy-path` | Copy Path | write |  |
-| `mount` | Mount a project | write |  |
-| `edit-mount` | Edit Mount | write |  |
-| `unmount` | Unmount | write |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `changes` | Changes | read | agent, mcp |  |
+| `watch` | Watch files | read |  | `bad-uri`, `storage-unavailable` |
+| `projects` | Projects | read | agent, mcp |  |
+| `project-of` | Project of a resource | read | agent, mcp | `bad-uri` |
+| `open-as-project` | Open as Project… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-folder`, `not-a-folder`, `already-a-project`, `inside-a-project`, `holds-a-project`, `not-here` |
+| `natures` | Natures | read | agent, mcp | `bad-uri`, `storage-unavailable` |
+| `save` | Save | write |  | `bad-uri`, `storage-unavailable` |
+| `read` | Read a file | read | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-file` |
+| `write` | Write a file | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-content` |
+| `stat` | What is at a URI | read | agent, mcp | `bad-uri`, `storage-unavailable` |
+| `list` | List a folder | read | agent, mcp | `bad-uri`, `storage-unavailable` |
+| `mime-type` | MIME type | read | agent, mcp | `bad-uri` |
+| `open` | Open | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-found`, `not-a-view`, `no-editor`, `not-its-editor` |
+| `open-with` | Open With… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-found`, `not-a-view`, `no-editor`, `not-its-editor` |
+| `open-file` | Open File… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-found`, `not-a-view`, `no-editor`, `not-its-editor` |
+| `views-of` | Views of a file | read | agent, mcp | `bad-uri` |
+| `editors-for` | Editors for a file | read |  | `bad-uri` |
+| `configure-default-editor` | Configure Default Editor… | write |  | `unavailable`, `bad-uri`, `no-selection`, `not-its-editor` |
+| `new-file` | New File… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-project`, `not-a-name`, `exists`, `no-editor`, `not-its-editor` |
+| `new-folder` | New Folder… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-project`, `not-a-name`, `exists` |
+| `rename` | Rename… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-a-name`, `exists`, `cannot-move`, `rename-root` |
+| `move` | Move | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `exists`, `not-moved` |
+| `delete` | Delete | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `delete-root`, `not-deleted` |
+| `duplicate` | Duplicate | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-selection`, `not-duplicated` |
+| `copy` | Copy | write |  | `no-selection` |
+| `cut` | Cut | write |  | `no-selection` |
+| `paste` | Paste | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-project`, `nothing-to-paste` |
+| `copy-to` | Copy to a folder | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
+| `move-to` | Move to a folder | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
+| `upload` | Upload Files… | write |  | `bad-uri`, `storage-unavailable`, `no-project` |
+| `download` | Download | read |  | `bad-uri`, `storage-unavailable`, `no-selection`, `not-a-file` |
+| `copy-path` | Copy Path | write |  | `no-selection` |
+| `mount` | Mount a project | write |  | `mounted`, `not-a-mount-point`, `mount-point-taken` |
+| `edit-mount` | Edit Mount | write |  | `no-mount`, `not-a-mount-point`, `mount-point-taken` |
+| `unmount` | Unmount | write |  | `unavailable`, `bad-uri`, `no-mount` |
 
 **View types**
 
@@ -57,6 +57,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.files/storage` | workspace | any |  |
 | `system.files/project` | mount | any |  |
 | `system.files/content` | resource | any |  |
 | `runtime/content` | resource | any |  |
@@ -97,7 +98,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 ## Requires
 
-- `@statewalker/core.kernel` (`./a2ui`: surfaces; `./client`: `draftText`), `@statewalker/core.access` (path access).
+- `@statewalker/core.kernel` (`./a2ui`: surfaces; `./client`: `draftText`), `@statewalker/core.app-runtime/access` (path access).
 - `@statewalker/system.l10n` (`L10n`) and `@statewalker/system.workbench` (`Workbench`, for its dialogs); the runtime's `Settings` and `Views`.
 - `@statewalker/webrun-files`, `webrun-files-composite`, `webrun-files-rpc` (the storage, served from its instance); `@codemirror/*` and `@lezer/highlight` for the editor.
 - The storage backends come from the hosts (`node`, `opfs`, `local`) and from `system.s3`.
@@ -139,6 +140,6 @@ The operations in a whole application run in `apps/files/tests` (`editors.test.t
 <!-- layer:begin (pnpm run docs) -->
 **Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.image`](../org.statewalker.image), [`org.statewalker.javascript`](../org.statewalker.javascript), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.portable-text`](../org.statewalker.portable-text), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.agents`](../system.agents), [`system.explorer`](../system.explorer), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/sandbox`](../../apps/sandbox).
 <!-- layer:end -->

@@ -64,7 +64,7 @@
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/fragment.notes": "workspace:^",
     "@statewalker/system.files": "workspace:^",
@@ -74,17 +74,21 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "jsdom": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
     "react": "catalog:peers",
-    "react-dom": "catalog:peers"
+    "react-dom": "catalog:peers",
+    "valibot": "catalog:peers"
   },
   "sideEffects": false
 }

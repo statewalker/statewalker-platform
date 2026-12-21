@@ -2,15 +2,25 @@
 // and the JSON API: save, versions, parts, compare, reconstruct, download and restore. Each runs
 // for its caller (src/documents.ts): what it reports leaves out the parts they may not see.
 
-import { AuthError } from "@statewalker/core.access";
-import { Access, type CommandScope, command, toBase64 } from "@statewalker/core.kernel";
+import { AuthError } from "@statewalker/core.app-runtime/access";
+import {
+  Access,
+  adapter,
+  type CommandScope,
+  type Ctx,
+  command,
+  fail,
+  toBase64,
+} from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import {
   CompareVersions,
   DownloadVersion,
   ListParts,
+  ListParts as ListPartsToken,
   ListVersions,
+  MAX_VERSIONS,
   type PartInfo,
   type Parts,
   ReconstructVersion,
@@ -27,9 +37,10 @@ import {
   documentOf as docFor,
   keepOf,
   storageOf,
+  VersionStorage,
   withStore,
 } from "./documents.js";
-import type { Link } from "./server.js";
+import type { Link, server } from "./server.js";
 import {
   AUTO,
   type Author,
@@ -42,9 +53,6 @@ import {
   saveVersion,
   versionsOf,
 } from "./store.js";
-
-/** The most versions listed. */
-const MAX_VERSIONS = 1000;
 
 /** Who saves a version: the caller's user (an address of no mailbox); the runtime's own work is
  * `auto` (the change stream). */
@@ -71,11 +79,11 @@ const listOf = (parts: Map<string, Stored>): PartInfo[] =>
     .map(([path, p]) => ({ path, size: p.size, id: p.id }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
-/** The version `id` of the document: its number (1 the first); an Error for an unknown one. */
+/** The version `id` of the document: its number (1 the first); the declared error
+ * `unknown-version` for an unknown one (every command naming a version declares it). */
 async function numberOf(store: Store | undefined, doc: Doc, id: string): Promise<number> {
   const found = store && (await versionsOf(store)).find((v) => v.id === String(id));
-  if (!found) throw new Error(`No version "${id}" of ${doc.name}`);
-  return found.number;
+  return found?.number ?? fail(ListPartsToken, "unknown-version", { id, name: doc.name });
 }
 
 /** Where `reconstruct` writes: `to`, a path beside the document ("old/first.docx") or a URI in
@@ -86,16 +94,16 @@ export function targetOf(doc: Doc, to: unknown, n: number): string {
   if (to === undefined || to === null || to === "") return `${dir}/${versionName(doc.name, n)}`;
   const given = String(to);
   const root = doc.resource.mount.root;
+  const refused = () => fail(ReconstructVersion, "bad-target", { to: given });
   let uri: string;
   if (given.startsWith("resource://")) uri = given;
-  else if (given.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(given))
-    throw new Error("A target is a path beside the document or a URI in its project");
+  else if (given.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(given)) return refused();
   else uri = `${dir}/${given}`;
-  if (!uri.startsWith(`${root}/`))
-    throw new Error("A version is reconstructed in the document's own project");
+  // in the document's own project, a plain path
+  if (!uri.startsWith(`${root}/`)) return refused();
   const path = uri.slice(root.length + 1);
   if (path.includes("\\") || path.split("/").some((x) => x === "" || x === "." || x === ".."))
-    throw new Error("A target is a plain path (no `..`, `.`, `\\` or empty segment)");
+    return refused();
   return uri;
 }
 
@@ -106,168 +114,140 @@ const versionName = (name: string, n: number) => {
 };
 
 export const commands = (f: Link) => {
-  const storage = storageOf(f);
-  /** The document for the caller; from now on the workspace's change stream is followed. */
-  const documentOf = (scope: CommandScope, uri: unknown, need: "read" | "write") => {
-    follow(scope.workspace, f, storage);
-    return docFor(scope, uri, need);
+  /** The document for the caller and the versions' storage; from now on the workspace's change
+   * stream is followed. */
+  const documentOf = (ctx: Ctx, uri: unknown, need: "read" | "write") => {
+    const storage = ctx.get(VersionStorage);
+    follow(ctx.workspace, f, storage);
+    return { doc: docFor(ctx, uri, need), storage };
   };
   return [
-    command(
-      SaveVersion,
-      async (scope, { uri, message }) => {
-        const doc = documentOf(scope, uri, "write");
-        const parts = await currentParts(doc);
-        const keep = await keepOf(f, scope.workspace);
-        return withStore(storage, doc, true, (store) =>
-          saveVersion(store as Store, parts, String(message ?? ""), authorOf(scope), { keep }),
-        );
-      },
-      "Versions: Save a Version",
-    ),
-    command(
-      ListVersions,
-      async (scope, { uri, max }) => {
-        const doc = documentOf(scope, uri, "read");
-        const n = Math.max(1, Math.min(Number(max) || 100, MAX_VERSIONS));
-        const now = await currentParts(doc).catch(() => undefined);
-        return withStore(storage, doc, false, async (store) => {
-          if (!store) return { versions: [] as Version[], changed: now !== undefined };
-          const all = await versionsOf(store);
-          const versions: Version[] = [];
-          for (const { id, number } of all.slice(0, n)) {
-            const c = await store.history.commits.load(id);
-            if (!c) continue;
-            versions.push({
-              id,
-              number,
-              message: c.message.trim(),
-              author: c.author.name,
-              at: c.author.timestamp * 1000,
-            });
-          }
-          const head = all[0]?.id;
-          const changed =
-            !!now &&
-            (!head ||
-              compareParts(visibleOf(doc, await partsOfVersion(store, head)), await infos(doc, now))
-                .length > 0);
-          return { versions, changed };
-        });
-      },
-      "Versions: List",
-    ),
-    command(
-      ListParts,
-      async (scope, { uri, id }) => {
-        const doc = documentOf(scope, uri, "read");
-        if (!id) return { parts: listOf(await infos(doc, await currentParts(doc))) };
-        return withStore(storage, doc, false, async (store) => {
-          await numberOf(store, doc, id);
-          return { parts: listOf(visibleOf(doc, await partsOfVersion(store as Store, id))) };
-        });
-      },
-      "Versions: Parts",
-    ),
-    command(
-      CompareVersions,
-      async (scope, { uri, from, to, path }) => {
-        const doc = documentOf(scope, uri, "read");
-        const now = to ? undefined : await currentParts(doc);
-        return withStore(storage, doc, false, async (s) => {
-          await numberOf(s, doc, from);
-          if (to) await numberOf(s, doc, to);
-          const store = s as Store;
-          const older = visibleOf(doc, await partsOfVersion(store, from));
-          const newer = now
-            ? await infos(doc, now)
-            : visibleOf(doc, await partsOfVersion(store, to as string));
-          const changes = compareParts(older, newer);
-          if (!path) return { changes };
-          const part = String(path);
-          const a = older.get(part);
-          const b = newer.get(part);
-          if (!a && !b) throw new AuthError(404, `No part "${part}" in ${doc.name}`);
-          const bytes = async (p: Stored | undefined, fromNow: boolean) =>
-            !p ? undefined : fromNow && now ? now[part] : bytesOf(store, p.id);
-          const diff =
-            a?.id === b?.id
-              ? ""
-              : await partDiff(
-                  store.history.blobs,
-                  part,
-                  await bytes(a, false),
-                  await bytes(b, true),
-                );
-          return { changes, diff };
-        });
-      },
-      "Versions: Compare",
-    ),
-    command(
-      ReconstructVersion,
-      async (scope, { uri, id, to }) => {
-        const doc = documentOf(scope, uri, "read");
-        const { parts, n } = await withStore(storage, doc, false, async (store) => {
-          const n = await numberOf(store, doc, id);
-          const parts = await readVersion(store as Store, id);
-          assertWhole(doc, Object.keys(parts));
-          return { parts, n };
-        });
-        const target = targetOf(doc, to, n);
-        if (scope.caller)
-          scope.workspace.require(Access).assert(target, "write", { caller: scope.caller });
-        const content = scope.workspace.resource(target).require(FileContent);
-        if (await content.exists()) throw new Error(`${target} exists`);
-        const bytes = await doc.format.reconstruct(parts);
-        await ownWrite(scope.workspace, target, bytes);
-        await content.write(bytes);
-        return { uri: target };
-      },
-      "Versions: Reconstruct",
-    ),
-    command(
-      DownloadVersion,
-      async (scope, { uri, id }) => {
-        const doc = documentOf(scope, uri, "read");
-        return withStore(storage, doc, false, async (store) => {
-          const n = await numberOf(store, doc, id);
-          const parts = await readVersion(store as Store, id);
-          assertWhole(doc, Object.keys(parts));
-          return {
-            name: versionName(doc.name, n),
-            base64: toBase64(await doc.format.reconstruct(parts)),
-          };
-        });
-      },
-      "Versions: Download",
-    ),
-    command(
-      RestoreVersion,
-      async (scope, { uri, id }) => {
-        const doc = documentOf(scope, uri, "write");
-        const author = authorOf(scope);
-        const keep = await keepOf(f, scope.workspace);
-        // the present state is saved first, and the restored one written only while the file is
-        // still what was saved: a write from outside in between (it takes no lock) is saved too,
-        // never overwritten unsaved (#379). A file that keeps changing is left as it is.
-        // the version to restore, read once: a retry's save of the present state may prune it
-        const target = await withStore(storage, doc, false, async (s) => {
-          const n = await numberOf(s, doc, id);
-          const parts = await readVersion(s as Store, id);
-          assertWhole(doc, Object.keys(parts));
-          return { n, parts };
-        });
-        for (let attempt = 0; attempt < RESTORE_ATTEMPTS; attempt++) {
-          const done = await restoreOnce(storage, doc, target, author, keep);
-          if (done) return done;
+    adapter<FilesApi, typeof server>(VersionStorage, (link) => storageOf(link.asRuntime().server)),
+    command(SaveVersion, async (scope, { uri, message }) => {
+      const { doc, storage } = documentOf(scope, uri, "write");
+      const parts = await currentParts(doc);
+      const keep = await keepOf(f, scope.workspace);
+      return withStore(storage, doc, true, (store) =>
+        saveVersion(store as Store, parts, message ?? "", authorOf(scope), { keep }),
+      );
+    }),
+    command(ListVersions, async (scope, { uri, max }) => {
+      const { doc, storage } = documentOf(scope, uri, "read");
+      // 1 to MAX_VERSIONS: the input's schema says so
+      const n = Math.min(max ?? 100, MAX_VERSIONS);
+      const now = await currentParts(doc).catch(() => undefined);
+      return withStore(storage, doc, false, async (store) => {
+        if (!store) return { versions: [] as Version[], changed: now !== undefined };
+        const all = await versionsOf(store);
+        const versions: Version[] = [];
+        for (const { id, number } of all.slice(0, n)) {
+          const c = await store.history.commits.load(id);
+          if (!c) continue;
+          versions.push({
+            id,
+            number,
+            message: c.message.trim(),
+            author: c.author.name,
+            at: c.author.timestamp * 1000,
+          });
         }
-        throw new Error(
-          `${doc.name} kept changing while it was restored: it is left as it is, try again`,
-        );
-      },
-      "Versions: Restore",
-    ),
+        const head = all[0]?.id;
+        const changed =
+          !!now &&
+          (!head ||
+            compareParts(visibleOf(doc, await partsOfVersion(store, head)), await infos(doc, now))
+              .length > 0);
+        return { versions, changed };
+      });
+    }),
+    command(ListParts, async (scope, { uri, id }) => {
+      const { doc, storage } = documentOf(scope, uri, "read");
+      if (!id) return { parts: listOf(await infos(doc, await currentParts(doc))) };
+      return withStore(storage, doc, false, async (store) => {
+        await numberOf(store, doc, id);
+        return { parts: listOf(visibleOf(doc, await partsOfVersion(store as Store, id))) };
+      });
+    }),
+    command(CompareVersions, async (scope, { uri, from, to, path }) => {
+      const { doc, storage } = documentOf(scope, uri, "read");
+      const now = to ? undefined : await currentParts(doc);
+      return withStore(storage, doc, false, async (s) => {
+        await numberOf(s, doc, from);
+        if (to) await numberOf(s, doc, to);
+        const store = s as Store;
+        const older = visibleOf(doc, await partsOfVersion(store, from));
+        const newer = now
+          ? await infos(doc, now)
+          : visibleOf(doc, await partsOfVersion(store, to as string));
+        const changes = compareParts(older, newer);
+        if (!path) return { changes };
+        const part = String(path);
+        const a = older.get(part);
+        const b = newer.get(part);
+        if (!a && !b) throw new AuthError(404, `No part "${part}" in ${doc.name}`);
+        const bytes = async (p: Stored | undefined, fromNow: boolean) =>
+          !p ? undefined : fromNow && now ? now[part] : bytesOf(store, p.id);
+        const diff =
+          a?.id === b?.id
+            ? ""
+            : await partDiff(
+                store.history.blobs,
+                part,
+                await bytes(a, false),
+                await bytes(b, true),
+              );
+        return { changes, diff };
+      });
+    }),
+    command(ReconstructVersion, async (scope, { uri, id, to }) => {
+      const { doc, storage } = documentOf(scope, uri, "read");
+      const { parts, n } = await withStore(storage, doc, false, async (store) => {
+        const n = await numberOf(store, doc, id);
+        const parts = await readVersion(store as Store, id);
+        assertWhole(doc, Object.keys(parts));
+        return { parts, n };
+      });
+      const target = targetOf(doc, to, n);
+      if (scope.caller) scope.get(Access).assert(target, "write", { caller: scope.caller });
+      const content = scope.workspace.resource(target).require(FileContent);
+      if (await content.exists()) fail(ReconstructVersion, "exists", { uri: target });
+      const bytes = await doc.format.reconstruct(parts);
+      await ownWrite(scope.workspace, target, bytes);
+      await content.write(bytes);
+      return { uri: target };
+    }),
+    command(DownloadVersion, async (scope, { uri, id }) => {
+      const { doc, storage } = documentOf(scope, uri, "read");
+      return withStore(storage, doc, false, async (store) => {
+        const n = await numberOf(store, doc, id);
+        const parts = await readVersion(store as Store, id);
+        assertWhole(doc, Object.keys(parts));
+        return {
+          name: versionName(doc.name, n),
+          base64: toBase64(await doc.format.reconstruct(parts)),
+        };
+      });
+    }),
+    command(RestoreVersion, async (scope, { uri, id }) => {
+      const { doc, storage } = documentOf(scope, uri, "write");
+      const author = authorOf(scope);
+      const keep = await keepOf(f, scope.workspace);
+      // the present state is saved first, and the restored one written only while the file is
+      // still what was saved: a write from outside in between (it takes no lock) is saved too,
+      // never overwritten unsaved (#379). A file that keeps changing is left as it is.
+      // the version to restore, read once: a retry's save of the present state may prune it
+      const target = await withStore(storage, doc, false, async (s) => {
+        const n = await numberOf(s, doc, id);
+        const parts = await readVersion(s as Store, id);
+        assertWhole(doc, Object.keys(parts));
+        return { n, parts };
+      });
+      for (let attempt = 0; attempt < RESTORE_ATTEMPTS; attempt++) {
+        const done = await restoreOnce(storage, doc, target, author, keep);
+        if (done) return done;
+      }
+      return fail(RestoreVersion, "busy", { name: doc.name });
+    }),
   ];
 };
 
@@ -292,11 +272,9 @@ async function restoreOnce(
   const { files, path } = doc.resource.require(FileContent);
   const present = await tryReadFile(files, path);
   const now = present
-    ? await doc.format.decompose(present).catch(() => {
-        throw new Error(
-          `${doc.name} as it is now cannot be taken apart, so it cannot be saved before a restore: keep a copy of it, then remove it, and restore`,
-        );
-      })
+    ? await doc.format
+        .decompose(present)
+        .catch(() => fail(RestoreVersion, "unreadable", { name: doc.name }))
     : undefined;
   return withStore(storage, doc, false, async (s) => {
     const store = s as Store;

@@ -14,7 +14,7 @@ import type { Workspace } from "@statewalker/core.kernel";
 import { adapterToken, Views } from "@statewalker/core.kernel";
 import type { FileSelectionApi } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { EXPLORER_VIEW, ID, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW } from "./api.js";
+import { EXPLORER_VIEW, FilesRefreshed, ID, isExplorerId, ShownChanged } from "./api.js";
 import { kindOf, locate, parentUri, within } from "./paths.js";
 
 export const EXPLORER_TYPE = `${ID}/explorer`;
@@ -53,7 +53,7 @@ export class FilesState implements FileSelectionApi {
       if (!view || !(file || isExplorerId(id) || view.type === PANEL_TYPE)) return;
       this.active = id;
       if (!file) this.lastView = id;
-      void views.reload(PROPERTIES_VIEW);
+      workspace.publish(ShownChanged, { view: id });
     });
   }
 
@@ -166,17 +166,11 @@ export class FilesState implements FileSelectionApi {
     }
   }
 
-  /** Reloads the explorers, the panels, File Properties and the mounts. */
+  /** Lists the files again: the cached trees are stale, and the explorers, the panels, File
+   * Properties and the mounts reload (their types declare `FilesRefreshed`). */
   async refresh(): Promise<void> {
-    const views = this.#workspace.require(Views);
-    for (const id of await views.list())
-      if (
-        isExplorerId(id) ||
-        id === PROPERTIES_VIEW ||
-        id === MOUNTS_VIEW ||
-        id.startsWith("panel-")
-      )
-        void views.reload(id);
+    this.generation++;
+    this.#workspace.publish(FilesRefreshed, {});
   }
 }
 

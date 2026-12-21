@@ -1,6 +1,8 @@
 // The explorer's client half (statewalker/statewalker-root#836: its views leave the platform's
 // page): the React components that draw its view objects in the page's registry (FilesTree,
-// FilePanel, MountsTable), where the page places its surfaces and what their tabs say, the menu
+// FilePanel, MountsTable), where the page places its surfaces (zones, widths, the home view) and
+// what their tabs say where a view type's title and icon cannot (a title per id or per model,
+// a short title, an icon other than the type's; statewalker/statewalker-root#1007), the menu
 // items only a page runs (mount a folder the person picks or a directory of this browser's
 // storage, grant access again), and opening the explorer once the page runs.
 
@@ -47,7 +49,8 @@ export function activate(renderer: ClientRenderer): void {
     zone: "aside",
     width: 300,
   });
-  renderer.surface?.({ match: MOUNTS_VIEW, icon: "hard-drive", zone: "settings" });
+  // its icon is its view type's; only where it goes is the page's to know
+  renderer.surface?.({ match: MOUNTS_VIEW, zone: "settings" });
   renderer.surface?.({
     match: (id) => /^panel-\d+$/.test(id),
     title: (id, _model, t) => t("panel.files", "Panel {n}", { n: Number(id.slice(6)) }),

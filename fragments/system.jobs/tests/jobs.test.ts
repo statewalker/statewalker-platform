@@ -5,7 +5,7 @@
 // and no step starts after it; a failed step errors the job. A job and its log are seen by their
 // starter and admins only; an agent's job is marked with it, and an agent cancels only its own.
 
-import { issueToken } from "@statewalker/core.access";
+import { issueToken } from "@statewalker/core.app-runtime/access";
 import { afterEach, expect, test } from "vitest";
 import { CancelJob, GetJob, type JobDetail, type JobInfo, ListJobs } from "../src/api.js";
 import { start, until } from "./app.js";

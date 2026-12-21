@@ -1,6 +1,7 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id, and its default rules hide `.git` and the checkpoints from agents only.
 
+import { contractProblems } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -34,4 +35,23 @@ test("./repo opens a project's repository for other fragments (file-sync, statew
   const repo = await import("../src/repo.js");
   for (const name of ["projectOf", "accessOf", "serial", "openRepository", "withRepo"])
     expect(typeof (repo as Record<string, unknown>)[name], name).toBe("function");
+});
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1009)", () => {
+  expect(contractProblems(api)).toEqual([]);
+});
+
+test("its tokens are plain data: api.json is them as JSON", () => {
+  for (const [name, value] of Object.entries(api))
+    if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+});
+
+test("its menu item is the Show command's own: Git, in the view menu", () => {
+  const show = fragment
+    .contributes?.({} as never)
+    .find((c) => c.kind === "command" && c.id === api.ShowHistory.id);
+  expect(show).toMatchObject({
+    title: "Git",
+    menus: [{ menu: "view", group: "5", icon: "git-branch", title: "Git" }],
+  });
 });

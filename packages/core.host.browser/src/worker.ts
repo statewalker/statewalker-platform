@@ -7,7 +7,7 @@
 //   serveBrowserHost({ name: "template" });
 //
 // The page (@statewalker/core.page.browser) talks to it over the worker's messages:
-//   { id, path, method, body, headers }  a request to the edge (@statewalker/core.edge); the reply
+//   { id, path, method, body, headers }  a request to the edge (@statewalker/core.app-runtime/edge); the reply
 //                                         is { id, status, type, headers, body } (the response's
 //                                         bytes); a request that throws is a 500
 //   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
@@ -21,7 +21,7 @@
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime } from "@statewalker/cellb/browser";
-import { hex } from "@statewalker/core.access";
+import { hex } from "@statewalker/core.app-runtime/access";
 import { connectionPath } from "@statewalker/core.app-runtime/page";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 
@@ -154,8 +154,12 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       try {
         res = await runtime.fetch(new Request(`http://browser${path}`, { method, body, headers }));
       } catch (e) {
-        // every request is answered: a failure is a 500, never a page left waiting
-        res = Response.json({ error: String((e as Error)?.message ?? e) }, { status: 500 });
+        // every request is answered: a failure is a 500, never a page left waiting, in the
+        // platform's envelope `{ error: { code, message } }` (statewalker/statewalker-root#1006)
+        res = Response.json(
+          { error: { code: "internal", message: String((e as Error)?.message ?? e) } },
+          { status: 500 },
+        );
       }
       const bytes = await res.arrayBuffer();
       const replyHeaders: Record<string, string> = {};

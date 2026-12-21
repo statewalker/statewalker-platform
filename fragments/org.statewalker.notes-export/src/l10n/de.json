@@ -1,0 +1,12 @@
+{
+  "exported": "{count} Notizen exportiert",
+  "job.title": "{count} Notizen exportieren",
+  "job.batch": "Notizen {from} bis {to} von {total}",
+  "job.done": "{count} Notizen exportiert",
+  "views.exports": "Exporte",
+  "view.exportNow": "Jetzt exportieren",
+  "view.exportJob": "Als Auftrag exportieren",
+  "view.empty": "Noch keine Exporte",
+  "view.summary": "{count} Notizen, Version {version}, {at}",
+  "menus.view.org.statewalker.notes-export/show": "Exporte"
+}

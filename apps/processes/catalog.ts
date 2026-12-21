@@ -4,13 +4,13 @@
 
 import { newCatalog } from "@statewalker/core.kernel";
 import fsmProcess from "@statewalker/fragment.fsm-process";
-import fsmProcessTexts from "@statewalker/fragment.fsm-process.l10n";
+import fsmProcessTexts from "@statewalker/fragment.fsm-process/l10n";
 import jobs from "@statewalker/system.jobs";
-import jobsTexts from "@statewalker/system.jobs.l10n";
+import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { processExamplesApp, processesApp } from "./application.ts";
 
 export const catalog = newCatalog(

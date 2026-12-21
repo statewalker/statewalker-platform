@@ -1,0 +1,465 @@
+// The kernel's own schema API (`@statewalker/core.kernel/schema`; research
+// fragment-declaration-alternatives/08, a prototype): builders whose result IS plain JSON Schema
+// 2020-12 (what api.json, MCP, OpenAPI and agents read), typed for the compiler and carrying
+// Standard Schema's `~standard` (validate, StandardSchemaV1) and Standard JSON Schema's
+// (`jsonSchema`, StandardJSONSchemaV1), so a command token, another fragment or any Standard
+// Schema consumer takes it as it is. No schema library: values are checked by the kernel's one
+// validator (`validate`, @cfworker/json-schema). Only what JSON Schema says can be said, so what
+// agents see is what is checked by construction (no refinements, no transforms); anything else
+// JSON Schema allows (`$ref`, `$defs`, `patternProperties`, formats) goes through `json<T>()`.
+
+import {
+  type InputOf,
+  type JsonSchema,
+  jsonSchemaOf,
+  type OutputOf,
+  type Problem,
+  type StandardJSONSchemaV1,
+} from "./json-schema.js";
+import {
+  type CommandAccess,
+  type CommandToken,
+  type Declare,
+  declare as declareKeys,
+  type HttpRoute,
+  type NoErrors,
+} from "./tokens.js";
+
+// ---- Standard Schema V1 (https://standardschema.dev), its interfaces copied as the spec says ----
+
+/** A Standard Schema issue: what is wrong, and where. */
+export interface StandardIssue {
+  readonly message: string;
+  readonly path?: ReadonlyArray<PropertyKey> | undefined;
+}
+
+/** The result of a Standard Schema `validate`: the value, or what is wrong with it. */
+export type StandardResult<Output> =
+  | { readonly value: Output; readonly issues?: undefined }
+  | { readonly issues: ReadonlyArray<StandardIssue> };
+
+/** A kernel schema: plain JSON Schema (its enumerable keys), a Standard Schema and a Standard
+ * JSON Schema (its `~standard`, not enumerable, so `JSON.stringify` gives the JSON Schema). */
+export type Schema<Output = unknown, Input = Output> = JsonSchema & {
+  readonly "~standard": {
+    readonly version: 1;
+    readonly vendor: "statewalker";
+    readonly types?: { readonly input: Input; readonly output: Output } | undefined;
+    readonly validate: (value: unknown) => StandardResult<Output>;
+    readonly jsonSchema: {
+      readonly input: (options: { readonly target: string }) => Record<string, unknown>;
+      readonly output: (options: { readonly target: string }) => Record<string, unknown>;
+    };
+  };
+};
+
+/** A schema marked optional: an object leaves its property out of `required`. */
+export type Optional<S extends Schema> = S & { readonly "~optional": true };
+
+// ---- library schemas (research 10): any Standard Schema, the kernel's or a library's --------
+
+/** What the compiler reads of a library's schema: Standard Schema's typed props
+ * (StandardSchemaV1: Valibot, zod 4, ArkType, …). Structural: the kernel imports no library. */
+export interface StandardTyped<Input = unknown, Output = Input> {
+  readonly "~standard": {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly types?: { readonly input: Input; readonly output: Output } | undefined;
+  };
+}
+
+/** A schema the kernel takes wherever it takes its own: a kernel schema, or a library's
+ * Standard Schema object. Its JSON Schema comes from its `~standard.jsonSchema`
+ * (StandardJSONSchemaV1: zod 4, ArkType, Valibot through `toStandardJsonSchema`), or from the
+ * converter given to `declare(ID, { toJsonSchema })` / `s.from(x, toJsonSchema)`. */
+export type SchemaLike = Schema | StandardTyped;
+
+/** Turns a library schema into a Standard JSON Schema object (Valibot's
+ * `toStandardJsonSchema`): for libraries whose schemas don't carry `~standard.jsonSchema`. */
+// biome-ignore lint/suspicious/noExplicitAny: a converter of any library's schemas
+export type ToJsonSchema = (schema: any) => StandardJSONSchemaV1;
+
+/** The type a value has once `S` checked it (its output side). */
+export type Infer<S> = S extends StandardTyped ? OutputOf<S> : never;
+/** The type a value must have for `S` to accept it (its input side: what a command's handler
+ * gets, since nothing parses with the library at run time). */
+export type InferInput<S> = S extends StandardTyped ? InputOf<S> : never;
+
+/** A property may be any schema, the kernel's or a library's, optional or not. */
+type Shape = Readonly<Record<string, SchemaLike>>;
+type Simplify<T> = { [K in keyof T]: T[K] } & {};
+/** Optional: a kernel schema marked so, or a library schema that accepts `undefined`. */
+type OptionalKeys<P extends Shape> = {
+  [K in keyof P]: P[K] extends { readonly "~optional": true }
+    ? K
+    : P[K] extends Schema
+      ? never
+      : undefined extends InferInput<P[K]>
+        ? K
+        : never;
+}[keyof P];
+/** The object a shape describes: optional properties may be missing or undefined. */
+export type ObjectOf<P extends Shape> = Simplify<
+  { -readonly [K in Exclude<keyof P, OptionalKeys<P>>]: Infer<P[K]> } & {
+    -readonly [K in OptionalKeys<P>]?: Infer<P[K]> | undefined;
+  }
+>;
+/** The same object on the input side. */
+export type ObjectInputOf<P extends Shape> = Simplify<
+  { -readonly [K in Exclude<keyof P, OptionalKeys<P>>]: InferInput<P[K]> } & {
+    -readonly [K in OptionalKeys<P>]?: InferInput<P[K]> | undefined;
+  }
+>;
+/** A library schema as a kernel schema: optional (in an object) when it accepts `undefined`, as
+ * at run time. */
+export type FromOf<S extends StandardTyped> =
+  undefined extends InputOf<S>
+    ? Optional<Schema<OutputOf<S>, InputOf<S>>>
+    : Schema<OutputOf<S>, InputOf<S>>;
+/** The kernel schema a schema-like stands for. */
+export type KernelOf<S> = S extends Schema ? S : Schema<Infer<S>, InferInput<S>>;
+
+/** Annotations every builder takes. `examples`/`default` are annotations only: nothing is
+ * filled in. */
+export interface Annotations {
+  description?: string;
+  title?: string;
+  examples?: readonly unknown[];
+  default?: unknown;
+}
+
+// ---- the validator -------------------------------------------------------------------------------
+
+/** What checks a value against plain JSON Schema: the kernel's `validate`. */
+export type Validator = (schema: object, value: unknown) => Problem[];
+let check: Validator | undefined;
+
+/**
+ * Installs the validator `~standard.validate` uses. The app runtime installs the kernel's
+ * `validate` (@cfworker/json-schema) when it loads; nothing here imports it, so a bundle that
+ * only declares schemas (a server part, ADR fragment-declaration-api point 9) carries no
+ * validator. A server part that wants to check values installs it itself.
+ */
+export function installValidator(validator: Validator): void {
+  check = validator;
+}
+
+// ---- making schemas ----------------------------------------------------------------------------
+
+const plain = (s: object): Record<string, unknown> => JSON.parse(JSON.stringify(s));
+
+const at = (pointer: string): PropertyKey[] =>
+  pointer === "/"
+    ? []
+    : pointer
+        .slice(1)
+        .split("/")
+        .map((p) => p.replaceAll("~1", "/").replaceAll("~0", "~"))
+        .map((p) => (/^\d+$/.test(p) ? Number(p) : p));
+
+/** `json` as a kernel schema of type `T`: its keys in the order given, annotations last. */
+function make<T>(
+  json: Record<string, unknown>,
+  annotations: Annotations = {},
+  optional = false,
+  // a library schema's output side, when it differs (zod's `z.object` is closed on output)
+  outputJson?: Record<string, unknown>,
+): Schema<T> {
+  const schema: Record<string, unknown> = { ...json };
+  for (const [k, v] of Object.entries(annotations)) if (v !== undefined) schema[k] = v;
+  // one plain copy for the validator and for jsonSchema, made at the first use
+  let copy: Record<string, unknown> | undefined;
+  const plainCopy = () => {
+    copy ??= plain(schema);
+    return copy;
+  };
+  const standard = {
+    version: 1,
+    vendor: "statewalker",
+    validate(value: unknown): StandardResult<T> {
+      if (!check) throw new Error("No validator installed: values are checked in the app runtime");
+      const problems = check(plainCopy(), value);
+      return problems.length
+        ? { issues: problems.map((p) => ({ message: p.message, path: at(p.at) })) }
+        : { value: value as T };
+    },
+    jsonSchema: {
+      input: () => plain(schema),
+      output: () => (outputJson ? plain(outputJson) : plain(schema)),
+    },
+  };
+  Object.defineProperty(schema, "~standard", { value: Object.freeze(standard) });
+  if (optional) Object.defineProperty(schema, "~optional", { value: true });
+  return Object.freeze(schema) as Schema<T>;
+}
+
+function split<O extends Annotations>(o: O | undefined): [Record<string, unknown>, Annotations] {
+  const { description, title, examples, default: dflt, ...rest } = o ?? ({} as O);
+  return [rest as Record<string, unknown>, { description, title, examples, default: dflt }];
+}
+const defined = (o: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+export interface StringOptions extends Annotations {
+  minLength?: number;
+  maxLength?: number;
+  /** An ECMA-262 pattern, as JSON Schema reads it (unanchored). */
+  pattern?: RegExp | string;
+  /** A JSON Schema format (`date-time`, `email`, `uri`, `uuid`, …), checked by the validator. */
+  format?: string;
+}
+export interface NumberOptions extends Annotations {
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
+  multipleOf?: number;
+}
+export interface ArrayOptions extends Annotations {
+  minItems?: number;
+  maxItems?: number;
+  uniqueItems?: boolean;
+}
+export interface ObjectOptions extends Annotations {
+  /** No properties but those declared (`additionalProperties: false`). Default: open. */
+  strict?: boolean;
+}
+
+const isKernel = (x: unknown): x is Schema =>
+  (x as { "~standard"?: { vendor?: unknown } })?.["~standard"]?.vendor === "statewalker";
+const hasJsonSchema = (x: unknown): x is StandardJSONSchemaV1 =>
+  typeof (x as StandardJSONSchemaV1)?.["~standard"]?.jsonSchema?.input === "function";
+
+/**
+ * A library's schema as a kernel schema: its JSON Schema 2020-12 taken once (input side as the
+ * schema, output side kept for results), its types the library's. From then on it is plain JSON,
+ * checked by the kernel's validator; the library is not asked again. A schema JSON Schema can't
+ * say (a transform, a refinement) makes the library's converter throw (ADR point 8).
+ */
+function from<S extends StandardTyped>(schema: S, toJsonSchema?: ToJsonSchema): FromOf<S> {
+  if (isKernel(schema)) return schema as never;
+  const std = hasJsonSchema(schema) ? schema : toJsonSchema?.(schema);
+  if (!std || !hasJsonSchema(std))
+    throw new TypeError(
+      `A ${schema["~standard"].vendor} schema without ~standard.jsonSchema: pass its converter ` +
+        "(declare(ID, { toJsonSchema }) or s.from(schema, toJsonSchema))",
+    );
+  const input = jsonSchemaOf(std, "input") as Record<string, unknown>;
+  const output = jsonSchemaOf(std, "output") as Record<string, unknown>;
+  const same = JSON.stringify(input) === JSON.stringify(output);
+  // optional in an object when the library accepts `undefined` (`v.optional`, `.optional()`)
+  return make(input, {}, optionalIn(schema), same ? undefined : output) as never;
+}
+
+/** Any schema-like as a kernel schema; plain JSON Schema as `s.json`. */
+function kernelOf(x: SchemaLike | JsonSchema, toJsonSchema?: ToJsonSchema): Schema {
+  if (isKernel(x)) return x;
+  if ((x as StandardTyped)["~standard"]) return from(x as StandardTyped, toJsonSchema);
+  return make(plain(x));
+}
+
+/** A library schema is optional in an object when it accepts `undefined` (its own validate,
+ * asked once at declaration; an async answer counts as required). */
+function optionalIn(x: SchemaLike): boolean {
+  if (isKernel(x)) return Boolean((x as Partial<Optional<Schema>>)["~optional"]);
+  const validate = (x["~standard"] as { validate?: (v: unknown) => unknown }).validate;
+  const r = validate?.(undefined) as { issues?: unknown; then?: unknown } | undefined;
+  return !!r && typeof r.then !== "function" && !r.issues;
+}
+
+function string(o?: StringOptions): Schema<string> {
+  const [rest, a] = split(o);
+  // the options' order is the JSON's, as a Valibot pipe's; a RegExp is its source
+  const json = Object.entries(rest).map(([k, v]) => {
+    if (!(v instanceof RegExp)) return [k, v];
+    // a JSON Schema pattern has no flags: refuse one rather than check a different pattern
+    if (v.flags && v.flags !== "u")
+      throw new Error(`s.string: ${k} /${v.source}/${v.flags} has flags JSON Schema cannot carry`);
+    return [k, v.source];
+  });
+  return make({ type: "string", ...defined(Object.fromEntries(json)) }, a);
+}
+const numeric =
+  (type: "number" | "integer") =>
+  (o?: NumberOptions): Schema<number> => {
+    const [rest, a] = split(o);
+    return make({ type, ...defined(rest) }, a);
+  };
+
+function object<P extends Shape>(
+  properties: P,
+  o?: ObjectOptions,
+  toJsonSchema?: ToJsonSchema,
+): Schema<ObjectOf<P>, ObjectInputOf<P>> {
+  const [{ strict }, a] = split(o);
+  const required = Object.keys(properties).filter((k) => !optionalIn(properties[k] as SchemaLike));
+  const kernel = Object.fromEntries(
+    Object.entries(properties).map(([k, x]) => [k, kernelOf(x, toJsonSchema)]),
+  );
+  return make(
+    {
+      type: "object",
+      properties: kernel,
+      required,
+      ...(strict ? { additionalProperties: false } : {}),
+    },
+    a,
+  ) as never;
+}
+
+export const s = {
+  string,
+  number: numeric("number"),
+  integer: numeric("integer"),
+  boolean: (a?: Annotations): Schema<boolean> => make({ type: "boolean" }, a),
+  null: (a?: Annotations): Schema<null> => make({ type: "null" }, a),
+  /** Any value (`{}`). */
+  unknown: (a?: Annotations): Schema<unknown> => make({}, a),
+  literal: <const V extends string | number | boolean | null>(
+    value: V,
+    a?: Annotations,
+  ): Schema<V> => make({ const: value }, a),
+  enum: <const V extends readonly (string | number)[]>(
+    values: V,
+    a?: Annotations,
+  ): Schema<V[number]> => {
+    // `type` as well when the values are of one, as Valibot's picklist writes it
+    const types = new Set(values.map((x) => typeof x));
+    const [only] = types;
+    return make({ enum: values, ...(types.size === 1 ? { type: only } : {}) }, a);
+  },
+  array: <S extends SchemaLike>(
+    items: S,
+    o?: ArrayOptions,
+  ): Schema<Infer<S>[], InferInput<S>[]> => {
+    const [rest, a] = split(o);
+    return make({ type: "array", items: kernelOf(items), ...defined(rest) }, a) as never;
+  },
+  object,
+  /** `object(properties, { strict: true })`: what a command's input usually is. */
+  strict: <P extends Shape>(
+    properties: P,
+    a?: Annotations,
+  ): Schema<ObjectOf<P>, ObjectInputOf<P>> => object(properties, { ...a, strict: true }),
+  /** A map of string keys to values of one schema. */
+  record: <S extends SchemaLike>(values: S, a?: Annotations): Schema<Record<string, Infer<S>>> =>
+    make(
+      { type: "object", propertyNames: { type: "string" }, additionalProperties: kernelOf(values) },
+      a,
+    ),
+  union: <const S extends readonly SchemaLike[]>(
+    of: S,
+    a?: Annotations,
+  ): Schema<Infer<S[number]>> => make({ anyOf: of.map((x) => kernelOf(x)) }, a),
+  nullable: <S extends SchemaLike>(of: S, a?: Annotations): Schema<Infer<S> | null> =>
+    make({ anyOf: [kernelOf(of), { type: "null" }] }, a),
+  /** The property may be missing (in an object). */
+  optional: <S extends SchemaLike>(of: S): Optional<KernelOf<S>> =>
+    make(plain(kernelOf(of)), {}, true) as never,
+  /** `schema` with its description (or other annotations) set. */
+  describe: <S extends Schema>(schema: S, a: Annotations | string): S => {
+    const ann = typeof a === "string" ? { description: a } : a;
+    const json = plain(schema);
+    // keep what `plain` drops: the optional mark, and a library schema's own output side
+    const output = (
+      schema as unknown as { "~standard"?: { jsonSchema?: { output?: () => object } } }
+    )["~standard"]?.jsonSchema?.output?.();
+    const outputJson =
+      output && JSON.stringify(output) !== JSON.stringify(json)
+        ? { ...(output as Record<string, unknown>), ...defined(ann as Record<string, unknown>) }
+        : undefined;
+    return make(
+      json,
+      ann,
+      Boolean((schema as Partial<Optional<Schema>>)["~optional"]),
+      outputJson,
+    ) as unknown as S;
+  },
+  /** Plain JSON Schema the builders do not write (`$ref`/`$defs`, `patternProperties`,
+   * `oneOf`, …), typed `T` by its author: the escape hatch, checked by the same validator. */
+  json: <T = unknown>(schema: JsonSchema): Schema<T> => make(plain(schema)),
+  /** A library's schema (Valibot, zod 4, ArkType, …) as a kernel schema: plain JSON from now on,
+   * typed by the library. `toJsonSchema` for a library whose schemas carry no
+   * `~standard.jsonSchema` (Valibot's `toStandardJsonSchema`). */
+  from,
+};
+
+// ---- declaring commands with kernel schemas ----------------------------------------------------
+
+/** A command's input, output or error data: a schema (the kernel's or a library's), or a record
+ * of them (a strict object). */
+export type SchemaShape = SchemaLike | Shape;
+/** The schema a shape stands for. */
+export type SchemaOfShape<S> = S extends StandardTyped
+  ? KernelOf<S>
+  : S extends Shape
+    ? Schema<ObjectOf<S>, ObjectInputOf<S>>
+    : never;
+
+const isSchema = (x: SchemaShape): x is SchemaLike =>
+  typeof (x as { "~standard"?: unknown })["~standard"] === "object";
+/** A shape as a kernel schema: a library schema converted (`s.from`), a record
+ * `s.strict(record)`. */
+export const schemaOf = (shape: SchemaShape, toJsonSchema?: ToJsonSchema): Schema =>
+  isSchema(shape)
+    ? kernelOf(shape, toJsonSchema)
+    : object(shape as Shape, { strict: true }, toJsonSchema);
+
+/** A command's declaration with kernel schemas (`declare(ID).command(local, …)`). */
+export interface SchemaCommandDeclaration<
+  I extends SchemaShape | undefined,
+  O extends SchemaShape | undefined,
+  E extends Readonly<Record<string, SchemaShape>>,
+> {
+  title: string;
+  access?: CommandAccess;
+  expose?: readonly string[];
+  http?: HttpRoute;
+  input?: I;
+  output?: O;
+  errors?: E;
+}
+type In<S> = S extends undefined ? Record<string, unknown> : InferInput<SchemaOfShape<S>>;
+type Out<S> = S extends undefined ? unknown : Infer<SchemaOfShape<S>>;
+
+/** The token constructors of fragment `id`, its commands' schemas the kernel's. */
+export interface SchemaDeclare extends Omit<Declare, "command"> {
+  command<
+    I extends SchemaShape | undefined = undefined,
+    O extends SchemaShape | undefined = undefined,
+    E extends Readonly<Record<string, SchemaShape>> = NoErrors,
+  >(
+    local: string,
+    declaration: SchemaCommandDeclaration<I, O, E>,
+  ): CommandToken<In<I>, Out<O>, { [K in keyof E]: Out<E[K]> }>;
+}
+
+/** The token constructors of fragment `id` (`const { command, adapter, change } = declare(ID)`),
+ * a record of schemas a strict object. The tokens are the kernel's (`declare`), plain JSON. */
+export interface DeclareOptions {
+  /** The converter of a library whose schemas carry no `~standard.jsonSchema` (Valibot's
+   * `toStandardJsonSchema`), applied to each such schema the commands are given. */
+  toJsonSchema?: ToJsonSchema;
+}
+
+export function declare(id: string, { toJsonSchema }: DeclareOptions = {}): SchemaDeclare {
+  const keys = declareKeys(id);
+  const schemaOf_ = (x: SchemaShape) => schemaOf(x, toJsonSchema);
+  return {
+    ...keys,
+    command(local, { input, output, errors, ...meta }) {
+      return keys.command(local, {
+        ...meta,
+        ...(input ? { input: schemaOf_(input) } : {}),
+        ...(output ? { output: schemaOf_(output) } : {}),
+        ...(errors
+          ? {
+              errors: Object.fromEntries(
+                Object.entries(errors).map(([code, x]) => [code, schemaOf_(x)]),
+              ),
+            }
+          : {}),
+      }) as never;
+    },
+  };
+}

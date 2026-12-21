@@ -94,11 +94,13 @@ A fragment has up to two halves besides its contributions:
   Durable Object, one per app runtime. `ctx` gives its storage (`kv`, SQL tables, `files(spec)`),
   an access check for URIs, an alarm, and events to its runtime. Arguments and results are
   cloned, as RPC requires. ([Architecture](/architecture/#three-kinds-of-object) shows hello's.)
-- its **client half** is a module the page loads from the runtime. It names its views' tabs, and
-  registers React components where a view needs more than A2UI's building blocks. Hello's is the
-  smallest there is:
+- its **client half** is a module the page loads from the runtime. It registers React components
+  where a view needs more than A2UI's building blocks, and may place its views or name their tabs.
+  A fragment whose views are all A2UI, as hello's are, has none: its view type names the tab
+  (`viewType({ title, icon })`), and the hub sends the title, translated, and the icon with each
+  surface. The PDF fragment's client half draws its viewer:
 
-```ts src="fragments/org.statewalker.hello/src/client.ts"
+```ts src="fragments/org.statewalker.pdf/src/client.ts"
 ```
 
 The contributions themselves (commands, adapters, view types, settings, menus) run in the app
@@ -164,8 +166,9 @@ its data, and actions. Its fragment describes it once, as A2UI components (text,
 bound to its data), the declarative UI format agents and pages both read. Every connection to the runtime gets the same surface: two
 tabs, a phone, a test, an agent. A field typed in one shows in the others.
 
-```ts src="fragments/org.statewalker.hello/src/views.ts"
-```
+The hello fragment's view is the `viewType` of its fragment above: its fields and data, its
+`load`, its A2UI components and its actions, its tab's title and icon, and the typed change that
+reloads it (`on: [GreetingsChanged]`), which its server half announces with each greeting.
 
 Below, that view runs in this tab, on CellB, drawn twice by the platform's own renderer: two panes,
 each a connection of its own to the runtime's view hub, as two tabs or two devices would hold one.

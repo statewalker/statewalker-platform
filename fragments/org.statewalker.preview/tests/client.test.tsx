@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The client half in jsdom (statewalker/statewalker-root#859): it registers PreviewPanel and the
-// preview views' tab; the panel opens the view's session origin (a stand-in opener here: the
+// The client half in jsdom (statewalker/statewalker-root#859): it registers PreviewPanel (the
+// preview views' tab is the view type's); the panel opens the view's session origin (a stand-in opener here: the
 // shell needs a real browser) and frames it, its handler serving the output as the page's member;
 // a new version reloads the frame; a page with no session origins says so; its buttons run the
 // view's actions.
@@ -47,13 +47,18 @@ const model = (session: string) => ({
   error: "",
 });
 
-test("the fragment declares PreviewPanel; activate registers it and the tab", () => {
+test("the fragment declares PreviewPanel; activate registers it, the view type gives the tab", () => {
   expect(fragment.client?.components).toEqual([PREVIEW_PANEL]);
   const component = vi.fn();
   const surface = vi.fn();
   activate({ component, surface } as never);
   expect(component).toHaveBeenCalledWith(PREVIEW_PANEL, PreviewPanel);
-  expect(surface.mock.calls[0]?.[0].match("preview-alice")).toBe(true);
+  // the tab's title and icon are the view type's (ADR fragment-declaration-api, point 5)
+  expect(surface).not.toHaveBeenCalled();
+  const type = fragment.contributes?.({} as never).find((c) => c.kind === "viewType") as
+    | { title?: string; icon?: string }
+    | undefined;
+  expect(type).toMatchObject({ title: "Preview", icon: "play" });
 });
 
 test("the panel frames the session origin, whose handler serves the output as the page reads it", async () => {

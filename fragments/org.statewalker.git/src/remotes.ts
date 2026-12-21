@@ -4,14 +4,8 @@
 // only `http(s)://`, `httpeers://` and `httpeers+git://` (never a path or `file://`, which would
 // reach the host's own files, nor ssh). A `vault:<key>` token is the owner's vault's secret.
 
-import { AuthError } from "@statewalker/core.access";
-import {
-  type CommandScope,
-  command,
-  isVaultRef,
-  Vault,
-  type Workspace,
-} from "@statewalker/core.kernel";
+import { AuthError } from "@statewalker/core.app-runtime/access";
+import { type Ctx, command, fail, isVaultRef, Vault } from "@statewalker/core.kernel";
 import { type Git, isPushSuccessful } from "@statewalker/vcs-commands";
 import { createDefaultTransports, type GitTransportRegistry } from "@statewalker/vcs-transport";
 import { createHttpeersConnector } from "@statewalker/vcs-transport-httpeers";
@@ -41,10 +35,10 @@ export function assertRemoteUrl(url: string): string {
 }
 
 /** The transports for a call: smart HTTP, and HTTPeers when the workspace has a mesh. */
-export function transportsOf(workspace: Workspace): GitTransportRegistry {
+export function transportsOf(ctx: Ctx): GitTransportRegistry {
   const transports = createDefaultTransports();
-  if (workspace.registry.has(GitMesh.id)) {
-    const mesh = workspace.require(GitMesh) as GitMeshApi;
+  if (ctx.workspace.registry.has(GitMesh.id)) {
+    const mesh = ctx.get(GitMesh) as GitMeshApi;
     transports.register(
       createHttpeersConnector({
         fetchImpl: (request: Request) => mesh.fetch(request),
@@ -66,14 +60,14 @@ async function remotesOf(git: Git): Promise<Remote[]> {
  * anyone who writes the project's files. */
 async function checkedRemote(git: Git, name: string): Promise<void> {
   const config = (await git.remoteList().call()).find((r) => r.name === name);
-  if (!config) throw new Error(`No remote "${name}"`);
+  if (!config) fail(Push, "unknown-remote", { remote: name });
   for (const url of [...config.urls, ...config.pushUrls]) assertRemoteUrl(url);
 }
 
 /** A token as transport credentials. A `vault:<key>` one is the owner's vault's secret, which the
  * vault hands to whoever asks: only the owner themselves (not their agent) may name one, else any
  * member could send the owner's secrets to a server of theirs (gate of #344). */
-async function credentialsOf(scope: CommandScope, token?: string) {
+async function credentialsOf(scope: Ctx, token?: string) {
   if (!token) return undefined;
   if (!isVaultRef(token)) return { token };
   if (scope.caller) {
@@ -81,112 +75,92 @@ async function credentialsOf(scope: CommandScope, token?: string) {
     if (who.level !== "admin" || who.agent !== undefined)
       throw new AuthError(403, "Only the runtime's owner names a vault secret as a token");
   }
-  return { token: String(await scope.workspace.require(Vault).fill(token)) };
+  return { token: String(await scope.get(Vault).fill(token)) };
 }
 
-async function currentBranch(git: Git): Promise<string> {
+async function currentBranch(git: Git, project: string): Promise<string> {
   const branch = (await git.workingCopy.getCurrentBranch())?.replace(/^refs\/heads\//, "");
-  if (!branch) throw new Error("HEAD is detached: name the branch");
-  return branch;
+  return branch || fail(Push, "detached", { project });
 }
 
 const withRemote = <T>(
-  scope: CommandScope,
+  scope: Ctx,
   project: string,
   need: "read" | "write" | "tree",
   fn: (repo: Repo) => Promise<T>,
-) => withRepo(scope, project, need, fn, { transports: transportsOf(scope.workspace) });
+) => withRepo(scope, project, need, fn, { transports: transportsOf(scope) });
 
 export const remoteCommands = () => [
-  command(
-    ListRemotes,
-    async (scope, { project }) =>
-      withRepo(scope, project, "read", async ({ git }) => ({ remotes: await remotesOf(git) })),
-    "Git: Remotes",
+  command(ListRemotes, async (scope, { project }) =>
+    withRepo(scope, project, "read", async ({ git }) => ({ remotes: await remotesOf(git) })),
   ),
-  command(
-    AddRemote,
-    async (scope, { project, name, url }) =>
-      withRepo(scope, project, "write", async ({ git }) => {
-        await git.remoteAdd().setName(String(name)).setUri(assertRemoteUrl(url)).call();
-        return { name: String(name), url };
-      }),
-    "Git: Add Remote",
+  command(AddRemote, async (scope, { project, name, url }) =>
+    withRepo(scope, project, "write", async ({ git }) => {
+      await git.remoteAdd().setName(String(name)).setUri(assertRemoteUrl(url)).call();
+      return { name: String(name), url };
+    }),
   ),
-  command(
-    RemoveRemote,
-    async (scope, { project, name }) =>
-      withRepo(scope, project, "write", async ({ git }) => {
-        await git.remoteRemove().setRemoteName(String(name)).call();
-        return { name: String(name) };
-      }),
-    "Git: Remove Remote",
+  command(RemoveRemote, async (scope, { project, name }) =>
+    withRepo(scope, project, "write", async ({ git }) => {
+      await git.remoteRemove().setRemoteName(String(name)).call();
+      return { name: String(name) };
+    }),
   ),
-  command(
-    Push,
-    async (scope, { project, remote = "origin", branch, force, token }) =>
-      withRemote(scope, project, "write", async ({ git }) => {
-        await checkedRemote(git, String(remote));
-        const name = branch ? String(branch) : await currentBranch(git);
-        const push = git
-          .push()
-          .setRemote(String(remote))
-          .setRefSpecs(`refs/heads/${name}:refs/heads/${name}`);
-        if (force) push.setForce(true);
-        const credentials = await credentialsOf(scope, token);
-        if (credentials) push.setCredentials(credentials);
-        const result = await push.call();
-        const updates = result.remoteUpdates.map((u) => ({
-          ref: u.remoteName,
-          status: String(u.status),
-        }));
-        if (!isPushSuccessful(result))
-          throw new Error(
-            `The push was refused: ${updates.map((u) => `${u.ref} ${u.status}`).join(", ")}`,
-          );
-        return { updates };
-      }),
-    "Git: Push",
+  command(Push, async (scope, { project, remote = "origin", branch, force, token }) =>
+    withRemote(scope, project, "write", async ({ git }) => {
+      await checkedRemote(git, String(remote));
+      const name = branch ? String(branch) : await currentBranch(git, project);
+      const push = git
+        .push()
+        .setRemote(String(remote))
+        .setRefSpecs(`refs/heads/${name}:refs/heads/${name}`);
+      if (force) push.setForce(true);
+      const credentials = await credentialsOf(scope, token);
+      if (credentials) push.setCredentials(credentials);
+      const result = await push.call();
+      const updates = result.remoteUpdates.map((u) => ({
+        ref: u.remoteName,
+        status: String(u.status),
+      }));
+      if (!isPushSuccessful(result))
+        fail(Push, "push-refused", {
+          updates: updates.map((u) => `${u.ref} ${u.status}`).join(", "),
+        });
+      return { updates };
+    }),
   ),
-  command(
-    Pull,
-    async (scope, { project, remote = "origin", branch, token }) =>
-      withRemote(scope, project, "tree", async (repo) => {
-        const { git } = repo;
-        await checkedRemote(git, String(remote));
-        const name = branch ? String(branch) : await currentBranch(git);
-        const before = await git.workingCopy.getHead();
-        // fetch and merge: diverged branches are merged (git's `--no-rebase`), never refused
-        const pull = git
-          .pull()
-          .setRemote(String(remote))
-          .setRemoteBranchName(name)
-          .setRebase(false);
-        const credentials = await credentialsOf(scope, token);
-        if (credentials) pull.setCredentials(credentials);
-        const result = await pull.call();
-        const status = String(result.mergeResult?.status ?? result.rebaseResult?.status ?? "");
-        if (!result.successful) throw new Error(`The pull did not merge: ${status}`);
-        const head = await git.workingCopy.getHead();
-        if (before && head && before !== head) {
-          const entries = await git.diff().setOldTree(before).setNewTree(head).call();
-          changed(
-            repo,
-            entries.flatMap((e) =>
-              [e.oldPath, e.newPath].filter((p): p is string => !!p && p !== "/dev/null"),
-            ),
-          );
-        } else if (!before && head) {
-          // the first pull into a new repository: every file it brought is news
-          const paths: string[] = [];
-          for await (const e of repo.files.list("/", { recursive: true })) {
-            const path = e.path.replace(/^\/+/, "");
-            if (e.kind === "file" && path !== ".git" && !path.startsWith(".git/")) paths.push(path);
-          }
-          changed(repo, paths);
+  command(Pull, async (scope, { project, remote = "origin", branch, token }) =>
+    withRemote(scope, project, "tree", async (repo) => {
+      const { git } = repo;
+      await checkedRemote(git, String(remote));
+      const name = branch ? String(branch) : await currentBranch(git, project);
+      const before = await git.workingCopy.getHead();
+      // fetch and merge: diverged branches are merged (git's `--no-rebase`), never refused
+      const pull = git.pull().setRemote(String(remote)).setRemoteBranchName(name).setRebase(false);
+      const credentials = await credentialsOf(scope, token);
+      if (credentials) pull.setCredentials(credentials);
+      const result = await pull.call();
+      const status = String(result.mergeResult?.status ?? result.rebaseResult?.status ?? "");
+      if (!result.successful) fail(Pull, "not-merged", { status });
+      const head = await git.workingCopy.getHead();
+      if (before && head && before !== head) {
+        const entries = await git.diff().setOldTree(before).setNewTree(head).call();
+        changed(
+          repo,
+          entries.flatMap((e) =>
+            [e.oldPath, e.newPath].filter((p): p is string => !!p && p !== "/dev/null"),
+          ),
+        );
+      } else if (!before && head) {
+        // the first pull into a new repository: every file it brought is news
+        const paths: string[] = [];
+        for await (const e of repo.files.list("/", { recursive: true })) {
+          const path = e.path.replace(/^\/+/, "");
+          if (e.kind === "file" && path !== ".git" && !path.startsWith(".git/")) paths.push(path);
         }
-        return { ...(head ? { head } : {}), status };
-      }),
-    "Git: Pull",
+        changed(repo, paths);
+      }
+      return { ...(head ? { head } : {}), status };
+    }),
   ),
 ];

@@ -2,7 +2,7 @@
 // runtime and /.well-known/host.json per host, both filtered to what the caller may see: the
 // runtime lists only what the caller's token and role let them call there.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import {
   command,

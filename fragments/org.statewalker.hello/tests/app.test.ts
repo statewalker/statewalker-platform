@@ -6,7 +6,8 @@
 // MCP reach greet and the count, not the view; a stranger is refused.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { defineFragment, messages } from "@statewalker/core.kernel";
 import jobs from "@statewalker/system.jobs";
 import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
@@ -21,7 +22,9 @@ import {
   HELLO_VIEW,
   ShowHello,
 } from "../src/api.js";
-import hello from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const hello = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -56,6 +59,18 @@ test("the Hello view greets the name typed in it, and shows the count", async ()
   await tab.until(() => tab.model(surfaceId).count === "Greetings so far: 1");
 }, 60_000);
 
+// The view reloads on the typed change its type declares (`on: [GreetingsChanged]`), which the
+// server part announces with each greeting: a greeting run by anyone, not only by the view.
+test("the open Hello view shows a greeting run elsewhere, and its tab's title", async () => {
+  const { app, run } = await helloRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(ShowHello);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).title).toBe("Hello");
+  await run(Greet, { name: "Ada" });
+  await tab.until(() => tab.model(surfaceId).count === "Greetings so far: 1");
+}, 60_000);
+
 test("agents and MCP reach greet and the count, not the view; a stranger is refused", async () => {
   const { app } = await helloRuntime();
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
@@ -86,7 +101,32 @@ test("greet-later starts a job that waits, then greets once; its status follows 
   expect(await run(CountGreetings)).toEqual({ count: 1, last: "Lin" });
   await expect(run(GreetLater, { name: " ", seconds: 1 })).rejects.toThrow(/1 to 100/);
   await expect(run(GreetLater, { name: "Lin", seconds: 0 })).rejects.toThrow(/1 to 3600/);
-  await expect(run(GreetingJob, { job: "nobody" })).rejects.toThrow(/not_found/);
+  // a declared error (`fail(GreetingJob, "not-found", { job })`), its message its description
+  await expect(run(GreetingJob, { job: "nobody" })).rejects.toThrow(/No greeting job "nobody"/);
+}, 60_000);
+
+// A failure's message in the interface language (statewalker/statewalker-root#1005), through
+// system.l10n: a declared error's from the fragment's `error.<code>` text, a refused input's from
+// the runtime's `error.invalid-input` (namespace `runtime`), here both from a French pack.
+test("a refused input and a declared error are told in the interface language", async () => {
+  const french = defineFragment({
+    id: "org.example.hello-fr",
+    version: "1.0.0",
+    contributes: () => [
+      messages("fr", { "error.not-found": "Aucune salutation « {job} »" }, "org.statewalker.hello"),
+      messages("fr", { "error.invalid-input": "Arguments refusés : {problems}" }, "runtime"),
+    ],
+  });
+  const app = await testApplication([l10n, workbench, hello, french], {
+    owner: "alice",
+    settings: { "system.l10n/locale": "fr" },
+  });
+  await expect(app.run(GreetingJob, { job: "nobody" })).rejects.toThrow(
+    "Aucune salutation « nobody »",
+  );
+  await expect(app.run(Greet, { name: "" })).rejects.toThrow(
+    "Arguments refusés : name: Who to greet (1 to 100 characters)",
+  );
 }, 60_000);
 
 // The greeting later is a job of its caller's (statewalker/statewalker-root#880): system.jobs lists

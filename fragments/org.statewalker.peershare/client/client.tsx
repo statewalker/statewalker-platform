@@ -45,12 +45,10 @@ import {
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
-  GUEST_VIEW_PREFIX,
   ID,
   PEERSHARE_GUEST,
   PEERSHARE_SHARER,
   type ServiceKind,
-  SHARER_VIEW_PREFIX,
   type SharedService,
   ShowGuest,
 } from "../src/api.js";
@@ -750,19 +748,7 @@ const entered = new Set<string>();
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(PEERSHARE_SHARER, PeerShareSharer);
   renderer.component?.(PEERSHARE_GUEST, PeerShareGuest);
-  renderer.surface?.({
-    match: (id) => id.startsWith(SHARER_VIEW_PREFIX),
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "PeerShare"),
-    icon: "globe",
-    zone: "main",
-  });
-  renderer.surface?.({
-    match: (id) => id.startsWith(GUEST_VIEW_PREFIX),
-    title: (_id, model) =>
-      String((model as { title?: string } | undefined)?.title ?? "PeerShare Invite"),
-    icon: "link",
-    zone: "main",
-  });
+  // each view's tab is its view type's (title and icon)
 }
 
 /** A page opened on an Invite (`#join=…`) opens the Guest view, which joins it. */

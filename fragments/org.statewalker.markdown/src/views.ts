@@ -27,7 +27,6 @@ import {
 } from "@statewalker/core.kernel/a2ui";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { L10n } from "@statewalker/system.l10n/api";
 import { outline } from "./adapters.js";
 import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.js";
 import { createRenderer } from "./render.js";
@@ -70,23 +69,22 @@ export const views = (f: Link) => [
     type: EDITOR,
     fields: ["text"],
     data: ["uri", "title", "status", "outline", "labels"],
-    async load(object, { workspace }) {
-      const t = await workspace.require(L10n).translator(MARKDOWN);
+    async load(object, ctx) {
       object.data.labels = {
-        save: t("editor.save", "Save"),
-        outline: t("editor.outline", "Outline"),
-        edit: t("editor.edit", "Edit"),
-        split: t("editor.split", "Split"),
-        preview: t("editor.preview", "Preview"),
-        conflict: t(
+        save: await ctx.t("editor.save", "Save"),
+        outline: await ctx.t("editor.outline", "Outline"),
+        edit: await ctx.t("editor.edit", "Edit"),
+        split: await ctx.t("editor.split", "Split"),
+        preview: await ctx.t("editor.preview", "Preview"),
+        conflict: await ctx.t(
           "editor.conflict",
           "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
         ),
-        keepMine: t("editor.keepMine", "Keep mine"),
-        takeTheirs: t("editor.takeTheirs", "Take theirs"),
+        keepMine: await ctx.t("editor.keepMine", "Keep mine"),
+        takeTheirs: await ctx.t("editor.takeTheirs", "Take theirs"),
       };
-      const resource = workspace.resource(object.params.uri);
-      if (!object.data.uri) await workspace.require(RecentNotes).opened(resource.uri);
+      const resource = ctx.workspace.resource(object.params.uri);
+      if (!object.data.uri) await ctx.get(RecentNotes).opened(resource.uri);
       object.data.uri = resource.uri;
       object.data.title = resource.path;
       object.data.status ??= "";
@@ -126,13 +124,12 @@ export const views = (f: Link) => [
       text("heading", bind("label")),
     ],
     actions: {
-      async save({ object, scope }) {
-        scope.workspace.require(Access).assert(object.params.uri, "write", scope);
-        const resource = scope.workspace.resource(object.params.uri);
+      async save({ object, ctx }) {
+        ctx.get(Access).assert(object.params.uri, "write", ctx);
+        const resource = ctx.workspace.resource(object.params.uri);
         await resource.require(FileContent).write(object.fields.text);
         object.data.outline = await outline(resource);
-        const t = await scope.workspace.require(L10n).translator(MARKDOWN);
-        object.data.status = t("editor.saved", "Saved {uri}", { uri: resource.uri });
+        object.data.status = await ctx.t("editor.saved", "Saved {uri}", { uri: resource.uri });
       },
     },
   }),

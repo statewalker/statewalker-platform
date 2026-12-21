@@ -3,13 +3,15 @@
 // app runtime calls it, so the caller it names (`who`) is the one the runtime authorized; the
 // policy grants by that caller's level (point 5). What the views show comes from the engine's own
 // projection (`readRun`, `readRuns`, `openRequests`, statewalker-root#784). An act returns once
-// what it changed is written, so the views read again see it.
+// what it changed is written, so the views read again see it: its adapter (link.ts) announces
+// `RunsChanged` after it, and the alarm announces what a timer moved.
 
 import {
+  changed,
   defineServer,
-  type FragmentLink,
   type Kv,
   type Principal,
+  type Remote,
   type ServerContext,
 } from "@statewalker/core.kernel";
 import {
@@ -45,7 +47,7 @@ import {
   webrunVcs,
 } from "@statewalker/fsm.process";
 import { AGENTS_KEY, type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
-import type { LibraryProcess } from "./api.js";
+import { type LibraryProcess, RunsChanged } from "./api.js";
 import {
   addressedTo,
   type EngineHost,
@@ -64,7 +66,9 @@ import {
   eachRun,
   fromWire,
   inOwnInstance,
+  mainInstance,
   placeRun,
+  type RunMethods,
   restartRun,
   runInstance,
   toWire,
@@ -72,10 +76,6 @@ import {
   type WireCopy,
   wire,
 } from "./runs.js";
-
-/** The event the instance sends its app runtime (`ctx.emit`) when its runs moved by themselves
- * (a timer): the runtime half reads them again. */
-export const RUNS_MOVED = { type: "runs-moved" } as const;
 
 /** A run as the Jobs views list it (jobs.ts). */
 export type RunJob = {
@@ -317,10 +317,10 @@ async function respond(
 function away<T>(
   ctx: ServerContext,
   run: unknown,
-  call: (server: ReturnType<typeof runInstance>) => Promise<unknown> | undefined,
+  call: (server: Remote<RunMethods>) => Promise<T>,
 ): Promise<T> | undefined {
   if (!inOwnInstance(ctx, run)) return undefined;
-  return call(runInstance(ctx, run)) as Promise<T>;
+  return call(runInstance(ctx, run));
 }
 
 /** The hashes of the process bundles a store holds (`/bundles/<hash>/`, as `importRun` writes). */
@@ -340,6 +340,48 @@ const ownRun = (ctx: ServerContext, run: string) => ctx.key === undefined || run
 const newest = (a: { startedAt?: number; run: string }, b: { startedAt?: number; run: string }) =>
   (b.startedAt ?? 0) - (a.startedAt ?? 0) || (a.run < b.run ? 1 : a.run > b.run ? -1 : 0);
 
+/** One run as its view shows it, read in this instance (`run`). */
+async function runHere(ctx: ServerContext, who: Principal, run: string) {
+  const api = (await engineOf(ctx)).as(who);
+  const model = await readRun(api, run);
+  const items = model.run.live ? await api.stateData(run).catch(() => []) : [];
+  const forms = new Map(
+    items.flatMap(({ instance, record }) =>
+      record.type === "request"
+        ? [
+            [
+              `${instance}/${record.key}`,
+              {
+                schema: record.request.schema,
+                ...(record.request.options ? { options: record.request.options } : {}),
+                ...(record.request.files ? { files: record.request.files } : {}),
+              },
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+  const shown = items.flatMap(({ instance, record }) =>
+    record.type === "view"
+      ? record.blocks.flatMap((b) =>
+          b.kind === "file"
+            ? [{ instance, key: record.key, path: b.path, label: b.label ?? b.path }]
+            : [],
+        )
+      : [],
+  );
+  return {
+    ...model,
+    requests: addressedTo(who, model.run.owner.id)
+      ? model.requests.map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) }))
+      : [],
+    shown,
+  };
+}
+
+/** A run as `runs` lists it. */
+type ListedRun = Awaited<ReturnType<typeof readRuns>>["model"]["runs"][number];
+
 export const server = defineServer({
   /** Runs the library set `set` (the app runtime's `library` setting, told once per workspace by
    * link.ts). */
@@ -349,7 +391,7 @@ export const server = defineServer({
   useAgents: async (ctx, name: string) => {
     useAgents(ctx, name);
     // the runs in their own instances run on it too
-    await eachRun(ctx, (run) => run.useAgents?.(name) as Promise<unknown>);
+    await eachRun(ctx, (run) => run.useAgents(name));
   },
   /** The main instance's library set and agents, as a run's own instance takes them when it
    * makes its engine (engine.ts). */
@@ -361,8 +403,8 @@ export const server = defineServer({
   }),
   /** The runtime half's answer to an agent's step (agents.ts, model.ts): true when a call was
    * waiting for it. */
-  agentStep: async (ctx, id: string, answer: AgentStepAnswer, run?: string) =>
-    (await away<boolean>(ctx, run, (r) => r.agentStep?.(id, answer, run))) ??
+  agentStep: async (ctx, id: string, answer: AgentStepAnswer, run?: string): Promise<boolean> =>
+    (await away<boolean>(ctx, run, (r) => r.agentStep(id, answer, run))) ??
     answerStep(ctx, id, answer),
   processes: async (ctx, who: Principal) => {
     const host = await engineOf(ctx);
@@ -395,7 +437,7 @@ export const server = defineServer({
     if (ctx.key === undefined) {
       const run = host.nextRun();
       placeRun(ctx, run);
-      return (await runInstance(ctx, run).start?.(who, process, params, run)) as RunInfo;
+      return runInstance(ctx, run).start(who, process, params, run);
     }
     const started = await api.start({ process: found.hash, parameters, runId: ctx.key });
     // the agent that started it for its user, when one did: its mark as a job (jobs.ts)
@@ -414,13 +456,13 @@ export const server = defineServer({
     const here = await Promise.all(
       runs.map(async (r) => runJob(ctx.kv, r, await openCount(own, r))),
     );
-    const placed = await eachRun<RunJob[]>(ctx, (r) => r.jobRuns?.(who) as Promise<unknown>);
+    const placed = await eachRun<RunJob[]>(ctx, (r) => r.jobRuns(who));
     return [...here, ...placed.flat()].sort(newest);
   },
   /** One run as a job, as `who` reads it (`run.read`): with its log, the run's history entries
    * after the `since`-th, each one line as the debugger's History panel lists it. */
   jobRun: async (ctx, who: Principal, run: string, since = 0): Promise<RunJob & JobLog> => {
-    const there = away<RunJob & JobLog>(ctx, run, (r) => r.jobRun?.(who, run, since));
+    const there = away<RunJob & JobLog>(ctx, run, (r) => r.jobRun(who, run, since));
     if (there) return there;
     const host = await engineOf(ctx);
     const api = host.as(who);
@@ -471,10 +513,7 @@ export const server = defineServer({
       open.map((q) => toldKey(q)),
     );
     // each run in its own instance tells its own requests once
-    for (const placed of await eachRun<{ open: AddressedRequest[]; fresh: AddressedRequest[] }>(
-      ctx,
-      (r) => r.requests?.() as Promise<unknown>,
-    )) {
+    for (const placed of await eachRun(ctx, (r) => r.requests())) {
       open.push(...placed.open);
       fresh.push(...placed.fresh);
     }
@@ -483,64 +522,24 @@ export const server = defineServer({
   /** The process `run` is of (undefined: no such run): the runtime half names a run by it for
    * the runtime's path rules (members.ts). */
   processOf: async (ctx, run: string): Promise<string | undefined> =>
-    (await away<string | undefined>(ctx, run, (r) => r.processOf?.(run))) ??
+    (await away<string | undefined>(ctx, run, (r) => r.processOf(run))) ??
     (await (await engineOf(ctx)).api.run(HOST, run).catch(() => undefined))?.process,
   /** The runs `who` reads, each with the open requests addressed to them (none of another
    * member's, but for an admin). */
-  runs: async (ctx, who: Principal) => {
+  runs: async (ctx, who: Principal): Promise<ListedRun[]> => {
     const here = (
       await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })
     ).model.runs
       .filter((r) => ownRun(ctx, r.run))
       .map((r) => (addressedTo(who, r.owner.id) ? r : { ...r, requests: [] }));
-    type Listed = (typeof here)[number];
-    const placed = await eachRun<Listed[]>(ctx, (r) => r.runs?.(who) as Promise<unknown>);
+    const placed = await eachRun<ListedRun[]>(ctx, (r) => r.runs(who));
     return [...here, ...placed.flat()].sort(newest);
   },
   /** One run as its view shows it: the engine's projection, each open request with what its form
    * needs (its answer's schema, a choice's options, a files request's limits), and the files its
    * states show (`ctx.show`), to preview. */
-  run: async (ctx, who: Principal, run: string) => {
-    const there = away<Awaited<ReturnType<typeof readRun>> & { shown: unknown[] }>(ctx, run, (r) =>
-      r.run?.(who, run),
-    );
-    if (there) return there;
-    const api = (await engineOf(ctx)).as(who);
-    const model = await readRun(api, run);
-    const items = model.run.live ? await api.stateData(run).catch(() => []) : [];
-    const forms = new Map(
-      items.flatMap(({ instance, record }) =>
-        record.type === "request"
-          ? [
-              [
-                `${instance}/${record.key}`,
-                {
-                  schema: record.request.schema,
-                  ...(record.request.options ? { options: record.request.options } : {}),
-                  ...(record.request.files ? { files: record.request.files } : {}),
-                },
-              ] as const,
-            ]
-          : [],
-      ),
-    );
-    const shown = items.flatMap(({ instance, record }) =>
-      record.type === "view"
-        ? record.blocks.flatMap((b) =>
-            b.kind === "file"
-              ? [{ instance, key: record.key, path: b.path, label: b.label ?? b.path }]
-              : [],
-          )
-        : [],
-    );
-    return {
-      ...model,
-      requests: addressedTo(who, model.run.owner.id)
-        ? model.requests.map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) }))
-        : [],
-      shown,
-    };
-  },
+  run: async (ctx, who: Principal, run: string): ReturnType<typeof runHere> =>
+    away(ctx, run, (r) => r.run(who, run)) ?? runHere(ctx, who, run),
   /** Answers the open request `key` (of `instance`, when several instances ask it). */
   answer: async (
     ctx,
@@ -550,7 +549,7 @@ export const server = defineServer({
     value: unknown,
     instance?: string,
   ): Promise<RunInfo> => {
-    const there = away<RunInfo>(ctx, run, (r) => r.answer?.(who, run, key, value, instance));
+    const there = away<RunInfo>(ctx, run, (r) => r.answer(who, run, key, value, instance));
     if (there) return there;
     const host = await engineOf(ctx);
     const api = host.as(who);
@@ -566,7 +565,7 @@ export const server = defineServer({
     reason: string,
     instance?: string,
   ): Promise<RunInfo> => {
-    const there = away<RunInfo>(ctx, run, (r) => r.decline?.(who, run, key, reason, instance));
+    const there = away<RunInfo>(ctx, run, (r) => r.decline(who, run, key, reason, instance));
     if (there) return there;
     const host = await engineOf(ctx);
     const api = host.as(who);
@@ -594,7 +593,7 @@ export const server = defineServer({
     of?: string,
   ): Promise<Awaited<ReturnType<EngineHost["engine"]["uploadFile"]>>> => {
     const there = away<Awaited<ReturnType<EngineHost["engine"]["uploadFile"]>>>(ctx, run, (r) =>
-      r.upload?.(who, run, key, file, of),
+      r.upload(who, run, key, file, of),
     );
     if (there) return there;
     const host = await engineOf(ctx);
@@ -632,7 +631,7 @@ export const server = defineServer({
     at?: string,
   ): Promise<{ name: string; type: string; data: string }> => {
     const there = away<{ name: string; type: string; data: string }>(ctx, run, (r) =>
-      r.archive?.(who, run, instance, format, at),
+      r.archive(who, run, instance, format, at),
     );
     if (there) return there;
     const host = await engineOf(ctx);
@@ -697,7 +696,7 @@ export const server = defineServer({
   },
   /** The paths of an instance's files (`run.read`). */
   files: async (ctx, who: Principal, run: string, instance: string): Promise<string[]> =>
-    (await away<string[]>(ctx, run, (r) => r.files?.(who, run, instance))) ??
+    (await away<string[]>(ctx, run, (r) => r.files(who, run, instance))) ??
     (await engineOf(ctx)).as(who).files(run, instance),
   /** An instance's file as text, now or at a history entry (`run.read`). */
   readFile: async (
@@ -709,13 +708,13 @@ export const server = defineServer({
     at?: string,
   ): Promise<string | undefined> => {
     const there = away<string | undefined>(ctx, run, (r) =>
-      r.readFile?.(who, run, instance, path, at),
+      r.readFile(who, run, instance, path, at),
     );
     if (there) return there;
     return (await engineOf(ctx)).as(who).readFile(run, instance, path, at ? { at } : {});
   },
   terminate: async (ctx, who: Principal, run: string): Promise<RunInfo> => {
-    const there = away<RunInfo>(ctx, run, (r) => r.terminate?.(who, run));
+    const there = away<RunInfo>(ctx, run, (r) => r.terminate(who, run));
     if (there) return there;
     const host = await engineOf(ctx);
     const api = host.as(who);
@@ -724,7 +723,7 @@ export const server = defineServer({
     return api.run(run);
   },
   cancel: async (ctx, who: Principal, run: string): Promise<RunInfo> => {
-    const there = away<RunInfo>(ctx, run, (r) => r.cancel?.(who, run));
+    const there = away<RunInfo>(ctx, run, (r) => r.cancel(who, run));
     if (there) return there;
     const host = await engineOf(ctx);
     const api = host.as(who);
@@ -741,7 +740,7 @@ export const server = defineServer({
   ): Promise<DebuggerPanelRead> => {
     needDebug(who);
     const there = away<DebuggerPanelRead>(ctx, "run" in target ? target.run : undefined, (r) =>
-      r.debugRead?.(who, target, panel),
+      r.debugRead(who, target, panel),
     );
     if (there) return there;
     const host = await engineOf(ctx);
@@ -776,7 +775,7 @@ export const server = defineServer({
     const there = away<{ started: string | null }>(
       ctx,
       "run" in target ? target.run : undefined,
-      (r) => r.debugAct?.(who, target, panel, action, input),
+      (r) => r.debugAct(who, target, panel, action, input),
     );
     if (there) return there;
     const host = await engineOf(ctx);
@@ -795,9 +794,9 @@ export const server = defineServer({
     // a Start or a Restart from here made its run in an instance of its own
     if (effect.started)
       await (inOwnInstance(ctx, effect.started)
-        ? runInstance(ctx, effect.started).settle?.(effect.started)
+        ? runInstance(ctx, effect.started).settle(effect.started)
         : ctx.key !== undefined && effect.started !== ctx.key
-          ? ctx.instances.main.settle?.(effect.started)
+          ? mainInstance(ctx).settle(effect.started)
           : host.settle(effect.started));
     return { started: effect.started ?? null };
   },
@@ -818,13 +817,13 @@ export const server = defineServer({
   },
   /** Resolves once `run` rests and its history is written (engine.ts `settle`). */
   settle: async (ctx, run: string): Promise<void> => {
-    const there = away<void>(ctx, run, (r) => r.settle?.(run));
+    const there = away<void>(ctx, run, (r) => r.settle(run));
     if (there) return there;
     await (await engineOf(ctx)).settle(run);
   },
   /** `run` copied for Restart from here elsewhere (`run.restore`, checked where it lives). */
   runCopy: async (ctx, who: Principal | null, run: string): Promise<WireCopy> => {
-    const there = away<WireCopy>(ctx, run, (r) => r.runCopy?.(who, run));
+    const there = away<WireCopy>(ctx, run, (r) => r.runCopy(who, run));
     if (there) return there;
     const host = await engineOf(ctx);
     const actor = who ? host.actor(who) : HOST;
@@ -835,7 +834,7 @@ export const server = defineServer({
   /** `run`'s entry in the run index, as its own store holds it: a Restart from here in another
    * instance reads the original there (`restartFromBundle`). */
   runIndexEntry: async (ctx, run: string): Promise<Uint8Array[] | undefined> => {
-    const there = away<Uint8Array[] | undefined>(ctx, run, (r) => r.runIndexEntry?.(run));
+    const there = away<Uint8Array[] | undefined>(ctx, run, (r) => r.runIndexEntry(run));
     if (there) return there;
     if (!isRunId(run)) throw new RangeError(`${JSON.stringify(run)} is not a run id`);
     const { files } = await engineOf(ctx);
@@ -851,7 +850,7 @@ export const server = defineServer({
     have: string[],
   ): Promise<Record<string, Record<string, string>>> => {
     const there = away<Record<string, Record<string, string>>>(ctx, run, (r) =>
-      r.runBundles?.(run, have),
+      r.runBundles(run, have),
     );
     if (there) return there;
     const { files } = await engineOf(ctx);
@@ -887,10 +886,10 @@ export const server = defineServer({
     // (`ownRunsOnly`, engine.ts)
     const path = `/${runIndexPath(run)}`;
     if (isRunId(run) && !(await host.files.exists(path))) {
-      const entry = (await ctx.instances.main.runIndexEntry?.(run)) as Uint8Array[] | undefined;
+      const entry = await mainInstance(ctx).runIndexEntry(run);
       if (entry) await host.files.write(path, entry);
     }
-    const missing = await ctx.instances.main.runBundles?.(run, await bundleHashes(host.files));
+    const missing = await mainInstance(ctx).runBundles(run, await bundleHashes(host.files));
     const encoder = new TextEncoder();
     for (const [hash, bundle] of Object.entries(
       (missing ?? {}) as Record<string, Record<string, string>>,
@@ -901,8 +900,7 @@ export const server = defineServer({
       { engine: host.engine, vcs: webrunVcs({ reflog: false }), api: host.api },
       actor,
       run,
-      async (a, original) =>
-        fromWire((await ctx.instances.main.runCopy?.(wire(host, a), original)) as WireCopy),
+      async (a, original) => fromWire(await mainInstance(ctx).runCopy(wire(host, a), original)),
       request,
     );
     await host.settle(info.run);
@@ -913,8 +911,6 @@ export const server = defineServer({
    * runtime half reads the runs again (requests.ts, jobs.ts; statewalker-platform#454). */
   alarm: async (ctx) => {
     await (await engineOf(ctx)).wake();
-    ctx.emit(RUNS_MOVED);
+    ctx.emit(changed(RunsChanged, {}));
   },
 });
-
-export type Link = FragmentLink<typeof server>;

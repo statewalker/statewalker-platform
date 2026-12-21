@@ -31,4 +31,13 @@ export type ActionContext = Omit<DeclarativeActionContext<CommandScope>, "contex
  * (only the app writes them), `load`, `components`, `actions`, `watches`, `autosave`. */
 export type ViewType = Omit<DeclarativeType<CommandScope>, "actions"> & {
   actions?: Readonly<Record<string, (context: ActionContext) => Promise<void>>>;
+  /** Its tab's title in English, translated as `views.<the type's local name>` into the view's
+   * `data.title` (ADR fragment-declaration-api, point 5). The hub sends it, as loaded, with the
+   * type's `icon` in each surface's `/surface`, so a page names the tab with no client half. */
+  title?: string;
+  /** Its tab's icon: one the page draws by name, or "asset:<file>". */
+  icon?: string;
+  /** The ids of the typed changes that reload its open objects (`viewType({ on })`): the hub
+   * hears them on the workspace (`Workspace.publish`) and reloads each once per turn. */
+  on?: readonly string[];
 };

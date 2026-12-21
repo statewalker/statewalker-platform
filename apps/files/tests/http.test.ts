@@ -4,7 +4,7 @@
 // the runtime's authorizer (the command's access and its exposure), the caller's path rules, the
 // reply redacted.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.kernel";
 import { WriteFile } from "@statewalker/system.files/api";
@@ -95,7 +95,11 @@ test("commands/<id>: an http-exposed command runs with its JSON body as its argu
   // its arguments are checked against its schema
   const bad = await post(alice, `commands/${Echo.id}`, { x: "one" });
   expect(bad.status).toBe(400);
-  expect(bad.body.error).toMatch(/Invalid arguments/);
+  expect(bad.body.error).toMatchObject({
+    code: "invalid-input",
+    message: expect.stringMatching(/Invalid arguments/),
+    data: { problems: [expect.any(Object)] },
+  });
 });
 
 test("commands/<id>: a command not exposed to http is not there", async () => {

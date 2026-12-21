@@ -2,7 +2,7 @@
 // through the runtime's command API at the edge, as a page or an agent calls it. `alice` owns the
 // runtime (mount `notes`), `bob` is a viewer, `agent` is alice's token narrowed for an agent.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { newCatalog } from "@statewalker/core.kernel";
 import { fragments, wikiTestApp } from "./app-catalog.js";
@@ -37,8 +37,12 @@ export async function start() {
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const body = (await res.json()) as { value?: Json; error?: string };
-    return { status: res.status, ...body };
+    const body = (await res.json()) as {
+      value?: Json;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   /** Runs a command as `token`'s holder: its reply (status, value or error). */
   const run = (token: string, command: { id: string }, args: object = {}) =>

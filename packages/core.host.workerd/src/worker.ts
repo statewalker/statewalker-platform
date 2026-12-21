@@ -7,7 +7,7 @@
 // Simplified against kernel-legacy.core (docs/platform-notes.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
 // "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
-// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.edge):
+// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.app-runtime/edge):
 // the runtime's public methods, the content route and the WebSocket upgrades; the debug routes
 // only with DEBUG_API = "1".
 //
@@ -18,8 +18,7 @@
 // stays in memory while someone watches; hibernatable sockets are not tried here (docs/platform-notes.md §11).
 
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
-import { bearer } from "@statewalker/core.access";
-import type { Env } from "@statewalker/core.app-runtime";
+import type { AlarmPort, Env } from "@statewalker/core.app-runtime";
 import {
   connectionOf,
   dispatch,
@@ -32,7 +31,8 @@ import {
   socketPort,
   workflowBindings,
 } from "@statewalker/core.app-runtime";
-import { edge } from "@statewalker/core.edge";
+import { bearer } from "@statewalker/core.app-runtime/access";
+import { edge } from "@statewalker/core.app-runtime/edge";
 import { type Catalog, objectBindings } from "@statewalker/core.kernel";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 
@@ -41,10 +41,15 @@ declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept()
 /** The app runtime's Worker for `catalog`: its three Durable Object classes and its fetch (the
  * edge). An application's entry binds its catalog and exports these under their names, as
  * workerd and wrangler expect (`export const { AppRuntimeDO, … } = runtimeWorker(catalog)`). */
-export function runtimeWorker(catalog: Catalog): RuntimeWorker {
+export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): RuntimeWorker {
   abstract class Cell extends DurableObject<Env> {
     abstract cell: object;
     abstract kind: Kind;
+
+    /** Where this object's alarm goes: the `alarms` option's port, else its own storage's. */
+    protected alarmPort(kind: "runtime" | "fragment"): AlarmPort {
+      return alarmPortOf(this.ctx, this.env, kind, options);
+    }
 
     call(method: string, args: unknown[] = []) {
       return dispatch(this.kind, this.cell, method, args);
@@ -53,10 +58,7 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
 
   class AppRuntimeDO extends Cell {
     kind = "runtime" as const;
-    cell = new RuntimeCell(this.ctx.storage, cellEnv(this.env), catalog, {
-      set: (at) => void this.ctx.storage.setAlarm(at),
-      delete: () => void this.ctx.storage.deleteAlarm(),
-    });
+    cell = new RuntimeCell(this.ctx.storage, cellEnv(this.env), catalog, this.alarmPort("runtime"));
 
     /** The Durable Object's alarm: a removed runtime's window closing (runtime-cell.ts). */
     alarm() {
@@ -72,7 +74,16 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
       if (!at) return new Response("expected /ws/<kind>/<runtime>", { status: 404 });
       // the edge checked the token; the runtime decides whether its user may connect
       const admitted = this.cell.admit(bearer(request) ?? "", at.name, at.kind);
-      if ("status" in admitted) return Response.json({ error: admitted.error }, admitted);
+      if ("status" in admitted)
+        return Response.json(
+          {
+            error: {
+              code: { 401: "unauthenticated", 403: "forbidden", 404: "not-found" }[admitted.status],
+              message: admitted.error,
+            },
+          },
+          admitted,
+        );
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
       server.accept();
@@ -91,10 +102,7 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
       this.ctx.storage,
       catalog,
       this.env.RUNTIME,
-      {
-        set: (at) => void this.ctx.storage.setAlarm(at),
-        delete: () => void this.ctx.storage.deleteAlarm(),
-      },
+      this.alarmPort("fragment"),
       // the Worker's Worker Loader, Workflows and Durable Object classes, for the fragments that
       // declare them (statewalker-platform#413, statewalker/statewalker-root#879, #940)
       {
@@ -149,6 +157,43 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
     workflows,
     default: handler,
   };
+}
+
+/** What a Durable Object's alarm port is made from: its state, its env and its kind. */
+export interface AlarmContext {
+  ctx: {
+    id: { name?: string };
+    storage: { setAlarm(at: number): Promise<void>; deleteAlarm(): Promise<void> };
+  };
+  env: unknown;
+  kind: "runtime" | "fragment";
+}
+
+/** Options of `runtimeWorker` and `fragmentWorker`. */
+export interface WorkerOptions {
+  /**
+   * The alarm port of each app runtime and fragment instance: where a removed runtime's window
+   * and an instance's `ctx.alarm` are set and cleared. By default an object's own alarm
+   * (`ctx.storage.setAlarm`). A Durable Object facet cannot set alarms, so the supervisor that
+   * runs these classes in a facet passes a port that reaches the supervisor, whose own alarm then
+   * calls the facet's `call("alarm")` (statewalker/statewalker-root#995).
+   */
+  alarms?: (object: AlarmContext) => AlarmPort;
+}
+
+/** The alarm port of the object `ctx`, by `options` (worker.ts, fragment-worker.ts). */
+export function alarmPortOf(
+  ctx: AlarmContext["ctx"],
+  env: unknown,
+  kind: AlarmContext["kind"],
+  options: WorkerOptions,
+): AlarmPort {
+  return (
+    options.alarms?.({ ctx, env, kind }) ?? {
+      set: (at) => void ctx.storage.setAlarm(at),
+      delete: () => void ctx.storage.deleteAlarm(),
+    }
+  );
 }
 
 /** A Durable Object class as workerd and wrangler construct it. */

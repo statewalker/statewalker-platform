@@ -9,9 +9,9 @@ import tally from "@statewalker/fragment.tally";
 import todos from "@statewalker/fragment.todos";
 import agents from "@statewalker/system.agents";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { assistantApp } from "./application.ts";
 
 export const catalog = newCatalog(

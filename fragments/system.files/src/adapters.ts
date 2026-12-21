@@ -4,13 +4,22 @@
 // A storage spec may name secrets as `vault:<key>` (an S3 key): the user's vault fills them in for
 // each call, so the stored spec never holds one.
 
-import type { Mount } from "@statewalker/core.kernel";
-import { Content, isPageBackend, PageFiles, provide, Vault } from "@statewalker/core.kernel";
+import type { Mount, Remote } from "@statewalker/core.kernel";
+import {
+  adapter,
+  adapterToken,
+  Content,
+  isPageBackend,
+  PageFiles,
+  provide,
+  Vault,
+} from "@statewalker/core.kernel";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.js";
+import { Refusal } from "./failures.js";
 import { callerFiles } from "./ops.js";
-import type { Link } from "./server.js";
+import type { server } from "./server.js";
 
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 
@@ -18,7 +27,30 @@ const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500
 export const storageOf = (project: Mount): FilesSpec =>
   (project.options.files as FilesSpec | undefined) ?? { backend: "sqlite", root: project.name };
 
-export const adapters = (f: Link) => [
+/** The fragment's own gateway to its server part (its instance), the storages it serves: the
+ * runtime's own work (an envelope naming no principal), whoever's call reaches a storage, as the
+ * runtime half has always called it; the callers' path rules hold here, in `ProjectFiles.as`
+ * and the guarded FilesApi of a command (ops.ts). */
+export type StorageApi = Pick<Remote<typeof server>, "rpc" | "poll" | "unwatch">;
+export const Storage = adapterToken<StorageApi>(`${ID}/storage`);
+
+/** Whether the page that keeps a storage is connected, where `PageFiles` says (unknown:
+ * assumed). */
+const connected = (page: unknown) => (page as { connected?: boolean }).connected !== false;
+/** The app runtime's answer when no page keeps the storage (core.app-runtime's page-files.ts),
+ * until its `PageFiles` says whether one is connected. */
+const NO_PAGE = "This storage is kept by a browser";
+
+export const adapters = () => [
+  adapter<StorageApi, typeof server>(Storage, (f) => {
+    const { server } = f.asRuntime();
+    return {
+      rpc: (spec, method, args) => server.rpc(spec, method, args),
+      poll: (spec, key) => server.poll(spec, key),
+      unwatch: (spec) => server.unwatch(spec),
+    };
+  }),
+
   provide(ProjectFiles, {
     level: "mount",
     create: (project) => {
@@ -27,13 +59,25 @@ export const adapters = (f: Link) => [
       // fragment's instance
       const page = isPageBackend(spec.backend) ? project.workspace.require(PageFiles) : undefined;
       const vault = project.workspace.require(Vault);
+      const storage = project.workspace.require(Storage);
+      const where = `${spec.backend}: ${spec.root ?? spec.handle}`;
       const rpc = new Proxy({} as FilesRpc, {
         get:
           (_, method) =>
-          async (...args: unknown[]) =>
-            page
-              ? page.call(spec, method as string, args)
-              : f.server.rpc(await vault.fill(spec), method as keyof FilesRpc, args),
+          async (...args: unknown[]) => {
+            if (!page) return storage.rpc(await vault.fill(spec), method as keyof FilesRpc, args);
+            // no page to call: a failure the caller can act on (`storage-unavailable`)
+            const unavailable = () =>
+              new Refusal(
+                "storage-unavailable",
+                { storage: where },
+                `${NO_PAGE} ({storage}): open the app there`,
+              );
+            if (!connected(page)) throw unavailable();
+            return page.call(spec, method as string, args).catch((e: unknown) => {
+              throw e instanceof Error && e.message.startsWith(NO_PAGE) ? unavailable() : e;
+            });
+          },
       });
       const files = newFilesRpcClient({ rpc });
       return {

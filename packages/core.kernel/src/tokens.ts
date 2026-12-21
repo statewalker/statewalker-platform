@@ -9,12 +9,21 @@
 // (statewalker-root subjects/platform/research/porcelain-walkthrough.md). Kept: the string id of
 // shared-adapters; the phantom type of the walkthrough.
 
-import type { JsonSchema } from "./json-schema.js";
+import {
+  type InputOf,
+  type JsonSchema,
+  jsonSchemaOf,
+  type OutputOf,
+  type Schema,
+} from "./json-schema.js";
+import { isId, splitKey } from "./keys.js";
 
 /** Phantom fields: never set, only read by the compiler. */
 declare const ADAPTER: unique symbol;
 declare const COMMAND_ARGS: unique symbol;
 declare const COMMAND_RESULT: unique symbol;
+declare const COMMAND_ERRORS: unique symbol;
+declare const CHANGE_PAYLOAD: unique symbol;
 declare const VIEW_RESULT: unique symbol;
 
 /** An adapter id with the type of the object its providers return. */
@@ -31,22 +40,36 @@ export interface HttpRoute {
   readonly path: string;
 }
 
-/** A command id with the types of its arguments and its reply (both JSON). */
-export interface CommandToken<A, R> {
+/** No declared errors. */
+// biome-ignore lint/complexity/noBannedTypes: the empty record of codes
+export type NoErrors = {};
+
+/** A command id with the types of its arguments, its reply (both JSON) and its declared errors'
+ * data, by code: its contract (ADR fragment-declaration-api, point 6). Plain data. */
+export interface CommandToken<A, R, E extends object = NoErrors> {
   readonly kind: "command";
   readonly id: string;
-  /** What running it needs (the authorizer's `class`, @statewalker/core.access): "write" when absent. */
+  /** What agents, `api.json` and the page call it (ADR point 1, the human's answer of
+   * 2026-12-20): an MCP tool's title. The page's wording may differ (`command(…, { title })`). */
+  readonly title?: string;
+  /** What running it needs (the authorizer's `class`, @statewalker/core.app-runtime/access): "write" when absent. */
   readonly access?: CommandAccess;
   /** Who may run it besides a person's page (ADR commands-exposures-and-agents): "agent",
    * "mcp", "http". */
   readonly expose?: readonly string[];
   /** Its arguments' JSON Schema: an MCP tool's `inputSchema`, checked before `run`. */
   readonly input?: JsonSchema;
+  /** Its result's JSON Schema: an MCP tool's `outputSchema`, an OpenAPI `200`. */
+  readonly output?: JsonSchema;
+  /** Its declared errors, by code: each one's `data` schema, its `description` the English
+   * message (`{field}` the data's fields), translated as `error.<code>` (ADR point 10). */
+  readonly errors?: { readonly [K in keyof E]: JsonSchema };
   /** The route it also answers at, its arguments the route's parameters, the query's and the
    * body's (a JSON object); declaring one exposes it to "http". */
   readonly http?: HttpRoute;
   readonly [COMMAND_ARGS]?: A;
   readonly [COMMAND_RESULT]?: R;
+  readonly [COMMAND_ERRORS]?: E;
 }
 
 /** A view name ("editor", "html") with the type `open()` resolves to. */
@@ -56,21 +79,92 @@ export interface ViewToken<R> {
   readonly [VIEW_RESULT]?: R;
 }
 
-export type Token = AdapterToken<unknown> | CommandToken<unknown, unknown> | ViewToken<unknown>;
+export type Token =
+  | AdapterToken<unknown>
+  | CommandToken<unknown, unknown, object>
+  | ViewToken<unknown>;
 
 export const adapterToken = <T>(id: string): AdapterToken<T> => ({ kind: "adapter", id });
 
 export type CommandAccess = "read" | "write" | "admin";
 
-export const commandToken = <A, R>(
+/** A command token's declaration (ADR fragment-declaration-api): each schema is plain JSON Schema
+ * or a Standard JSON Schema object (Valibot's `toStandardJsonSchema`, zod 4, TypeBox, ArkType). */
+export interface CommandDeclaration<
+  I extends Schema | undefined,
+  O extends Schema | undefined,
+  E extends Readonly<Record<string, Schema>>,
+> {
+  title: string;
+  access?: CommandAccess;
+  expose?: readonly string[];
+  http?: HttpRoute;
+  input?: I;
+  output?: O;
+  errors?: E;
+}
+
+/** The arguments' type of a token whose input is `I`: inferred from a Standard schema; any object
+ * for plain JSON Schema or none. */
+export type ArgsFrom<I> = I extends { readonly "~standard": unknown }
+  ? InputOf<I>
+  : Record<string, unknown>;
+
+/**
+ * A command token: its contract (ADR fragment-declaration-api, point 6). Its schemas are
+ * converted to plain JSON Schema 2020-12 here, once; the token keeps them only, so it stays plain
+ * data. Its arguments' and result's types are inferred from `input` and `output`, its errors'
+ * data from `errors`: no type parameters to keep in step. A refinement JSON Schema cannot say
+ * throws.
+ */
+export function commandToken<
+  I extends Schema | undefined = undefined,
+  O extends Schema | undefined = undefined,
+  E extends Readonly<Record<string, Schema>> = NoErrors,
+>(
   id: string,
-  meta: {
+  declaration: CommandDeclaration<I, O, E>,
+): CommandToken<ArgsFrom<I>, OutputOf<O>, { [K in keyof E]: OutputOf<E[K]> }>;
+/** @deprecated Give the token its `title` (and `output`, `errors`) and let its schemas type it
+ * (ADR fragment-declaration-api): this form goes once every fragment has moved. */
+export function commandToken<A, R>(
+  id: string,
+  meta?: {
+    title?: undefined;
     access?: CommandAccess;
     expose?: readonly string[];
     input?: JsonSchema;
     http?: HttpRoute;
+  },
+): CommandToken<A, R>;
+export function commandToken(
+  id: string,
+  o: {
+    title?: string;
+    access?: CommandAccess;
+    expose?: readonly string[];
+    http?: HttpRoute;
+    input?: Schema;
+    output?: Schema;
+    errors?: Readonly<Record<string, Schema>>;
   } = {},
-): CommandToken<A, R> => ({ kind: "command", id, ...meta });
+): CommandToken<unknown, unknown, object> {
+  const { input, output, errors, ...meta } = o;
+  return {
+    kind: "command",
+    id,
+    ...meta,
+    ...(input ? { input: jsonSchemaOf(input) } : {}),
+    ...(output ? { output: jsonSchemaOf(output, "output") } : {}),
+    ...(errors
+      ? {
+          errors: Object.fromEntries(
+            Object.entries(errors).map(([code, s]) => [code, jsonSchemaOf(s, "output")]),
+          ),
+        }
+      : {}),
+  };
+}
 
 export const viewToken = <R>(id: string): ViewToken<R> => ({ kind: "view", id });
 
@@ -87,11 +181,79 @@ export interface ViewContext {
 }
 
 export type AdapterOf<K> = K extends AdapterToken<infer T> ? T : never;
-export type ArgsOf<K> = K extends CommandToken<infer A, unknown> ? A : never;
-export type ResultOf<K> = K extends CommandToken<unknown, infer R> ? R : never;
+// biome-ignore lint/suspicious/noExplicitAny: any errors
+export type ArgsOf<K> = K extends CommandToken<infer A, unknown, any> ? A : never;
+// biome-ignore lint/suspicious/noExplicitAny: any errors
+export type ResultOf<K> = K extends CommandToken<unknown, infer R, any> ? R : never;
+/** A token's declared errors' data types, by code. */
+export type ErrorsOf<K> = K extends CommandToken<unknown, unknown, infer E> ? E : never;
+
+/** A typed change (ADR fragment-declaration-api, point 12; statewalker/statewalker-platform#497):
+ * an adapter or a server part announces it, and the open views whose type declares it
+ * (`viewType({ on })`) reload. A type only, no schema: its payload must be cloneable. */
+export interface ChangeToken<T> {
+  readonly kind: "change";
+  readonly id: string;
+  readonly [CHANGE_PAYLOAD]?: T;
+}
+
+export const changeToken = <T = Record<string, never>>(id: string): ChangeToken<T> => ({
+  kind: "change",
+  id,
+});
 
 /** What a content view (html, thumb, meta) opens to: a body and its MIME type. */
 export interface Rendition {
   mime: string;
   body: unknown;
+}
+
+// ---- keys from the id written once (prototype P1, H1) -------------------------------------------
+
+/** A view object a fragment opens by name (`Views.open`): its id and its type, `<id>/<local>`. */
+export interface ViewObjectRef {
+  readonly id: string;
+  readonly type: string;
+}
+
+/** The token constructors of one fragment, bound to its id: every key is `<id>/<local key>`, the
+ * id written once (`const { command, adapter, change } = declare(ID)`). The tokens equal those
+ * spelled by hand (`commandToken(\`${ID}/greet\`, …)`): plain data, byte for byte. */
+export interface Declare {
+  readonly id: string;
+  /** `<id>/<local>`; throws when `local` is not `[a-z0-9-]` parts. */
+  key(local: string): string;
+  command<
+    I extends Schema | undefined = undefined,
+    O extends Schema | undefined = undefined,
+    E extends Readonly<Record<string, Schema>> = NoErrors,
+  >(
+    local: string,
+    declaration: CommandDeclaration<I, O, E>,
+  ): CommandToken<ArgsFrom<I>, OutputOf<O>, { [K in keyof E]: OutputOf<E[K]> }>;
+  adapter<T>(local: string): AdapterToken<T>;
+  change<T = Record<string, never>>(local: string): ChangeToken<T>;
+  view<R>(local: string): ViewToken<R>;
+  /** A view object of the fragment's: its object's id `local`, its type `<id>/<local>`. */
+  viewObject(local: string): ViewObjectRef;
+}
+
+/** The token constructors of fragment `id` (`declare(ID)`). */
+export function declare(id: string): Declare {
+  if (!isId(id)) throw new Error(`declare: "${id}" is not a well-formed fragment id`);
+  const key = (local: string) => {
+    const full = `${id}/${local}`;
+    if (splitKey(full)?.owner !== id)
+      throw new Error(`declare(${id}): "${local}" is not a local key ([a-z0-9-] parts)`);
+    return full;
+  };
+  return {
+    id,
+    key,
+    command: (local, declaration) => commandToken(key(local), declaration),
+    adapter: (local) => adapterToken(key(local)),
+    change: (local) => changeToken(key(local)),
+    view: (local) => viewToken(`${id}.${local}`),
+    viewObject: (local) => ({ id: local, type: key(local) }),
+  };
 }

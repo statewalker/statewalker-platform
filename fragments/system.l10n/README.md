@@ -10,6 +10,7 @@ The interface language of an application and the texts in it: the user picks a l
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `system.l10n/api` | workspace | any |  |
+| `runtime/texts` | workspace | any |  |
 
 **Settings**
 

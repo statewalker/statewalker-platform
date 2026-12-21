@@ -1,8 +1,13 @@
-// The workbench fragment's public contract: dialogs and notifications for other fragments'
-// commands (the `Workbench` adapter), and its commands. Menus are not here: a fragment adds its
-// items with `menu()` (`@statewalker/core.kernel`), the workbench shows them.
+// The workbench fragment's public contract, in the fragment declaration API (ADR
+// fragment-declaration-api): dialogs and notifications for other fragments' commands (the
+// `Workbench` adapter), its commands with their title, input, output and errors (written in
+// Valibot, plain JSON Schema at run time), and the typed changes that reload its views. Menus are
+// not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
+// `@statewalker/core.kernel`), the workbench shows them.
 
-import { adapterToken, commandToken } from "@statewalker/core.kernel";
+import { adapterToken, changeToken, commandToken } from "@statewalker/core.kernel";
+import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
+import * as v from "valibot";
 
 export const ID = "system.workbench";
 /** The page's theme, "light" or "dark": a setting, set in the User scope (the profile). */
@@ -59,7 +64,9 @@ export interface DialogAnswer {
   values: Record<string, string | boolean>;
 }
 
-export type Level = "info" | "success" | "warning" | "error";
+/** A notification's level. */
+export const LEVELS = ["info", "success", "warning", "error"] as const;
+export type Level = (typeof LEVELS)[number];
 
 /** A button on a notification: clicking it runs `command` with `args`, as a menu item does
  * (an Undo, say), and closes the notification. */
@@ -105,32 +112,107 @@ export interface WorkbenchApi {
 
 export const Workbench = adapterToken<WorkbenchApi>(`${ID}/api`);
 
-type Shown = { surfaceId: string };
+/** The longest notification a caller sends, in characters. */
+export const MAX_MESSAGE = 2000;
+/** The longest language tag, in characters (BCP 47's longest useful tags are shorter). */
+export const MAX_LOCALE = 35;
+
+const Shown = v.object({ surfaceId: v.pipe(v.string(), v.description("The view's id")) });
+const Scope = v.picklist(["user", "workspace"]);
 
 /** Publishes the workbench (menus, dialogs, notifications) or finds it open. */
-export const ShowWorkbench = commandToken<Record<string, never>, Shown>(`${ID}/show`);
+export const ShowWorkbench = commandToken(`${ID}/show`, {
+  title: "Show the workbench",
+  input: json(v.strictObject({})),
+  output: json(Shown),
+});
 /** Opens the settings dialog (the settings every fragment registered, by group). */
-export const ShowSettings = commandToken<Record<string, never>, Shown>(`${ID}/settings`);
+export const ShowSettings = commandToken(`${ID}/settings`, {
+  title: "Settings",
+  input: json(v.strictObject({})),
+  output: json(Shown),
+});
 /**
  * Sets a setting: `key` is "<fragment-id>/<key>"; `scope` "workspace" (this runtime, the default)
- * or "user" (the profile, every runtime of the user's). A `value` of null resets it there.
+ * or "user" (the profile, every runtime of the user's). A `value` of null resets it there. Every
+ * open view reloads (the runtime's `Settings`): any of them may read it.
  */
-export const SetSetting = commandToken<
-  { key: string; value: unknown; scope?: "user" | "workspace" },
-  { key: string }
->(`${ID}/set-setting`);
+export const SetSetting = commandToken(`${ID}/set-setting`, {
+  title: "Set a setting",
+  input: json(
+    v.strictObject({
+      key: v.pipe(
+        v.string(),
+        v.regex(/^[^/]+\/[^/]+$/),
+        v.description('The setting, "<fragment id>/<key>"'),
+      ),
+      value: v.pipe(v.unknown(), v.description("Its value; null resets it in the scope")),
+      scope: v.optional(
+        v.pipe(
+          Scope,
+          v.description('"workspace" (this runtime, the default) or "user" (the profile)'),
+        ),
+      ),
+    }),
+  ),
+  output: json(v.object({ key: v.string() })),
+});
 /** Sets the interface language (the User scope unless told), or asks it in a dialog. */
-export const SetLanguage = commandToken<
-  { locale?: string; scope?: "user" | "workspace" },
-  { locale: string }
->(`${ID}/set-language`);
+export const SetLanguage = commandToken(`${ID}/set-language`, {
+  title: "Set the display language",
+  input: json(
+    v.strictObject({
+      locale: v.optional(
+        v.pipe(
+          v.string(),
+          v.maxLength(MAX_LOCALE),
+          v.description('A BCP 47 language tag ("fr", "pt-BR"); asked in a dialog when absent'),
+        ),
+      ),
+      scope: v.optional(
+        v.pipe(Scope, v.description('"user" (the profile, the default) or "workspace"')),
+      ),
+    }),
+  ),
+  output: json(v.object({ locale: v.pipe(v.string(), v.description("The language set")) })),
+  errors: {
+    "not-a-language": json(
+      v.pipe(v.object({ locale: v.string() }), v.description('Not a language tag: "{locale}"')),
+    ),
+    "no-page": json(
+      v.pipe(
+        v.object({}),
+        v.description("No page is open to ask the language on: give the locale"),
+      ),
+    ),
+  },
+});
 /** Switches the theme between light and dark, for the user (the User scope). */
-export const ToggleTheme = commandToken<Record<string, never>, { theme: string }>(
-  `${ID}/toggle-theme`,
-);
-/** A notification, from anyone (an agent, say). */
-/** No actions here: a button runs a command as whoever clicks it, so only a fragment's own code
- * (the `Workbench` adapter) adds them, never a caller of this command (an agent). */
-export const Notify = commandToken<{ level?: Level; message: string }, { ok: true }>(
-  `${ID}/notify`,
-);
+export const ToggleTheme = commandToken(`${ID}/toggle-theme`, {
+  title: "Toggle dark mode",
+  input: json(v.strictObject({})),
+  output: json(v.object({ theme: v.picklist(["light", "dark"]) })),
+});
+/** A notification, from anyone (an agent, say). No actions here: a button runs a command as
+ * whoever clicks it, so only a fragment's own code (the `Workbench` adapter) adds them, never a
+ * caller of this command (an agent). */
+export const Notify = commandToken(`${ID}/notify`, {
+  title: "Notify",
+  input: json(
+    v.strictObject({
+      level: v.optional(v.pipe(v.picklist(LEVELS), v.description("How it shows: info by default"))),
+      message: v.pipe(
+        v.string(),
+        v.regex(/\S/),
+        v.maxLength(MAX_MESSAGE),
+        v.description(`What it says (1 to ${MAX_MESSAGE} characters)`),
+      ),
+    }),
+  ),
+  output: json(v.object({ ok: v.literal(true) })),
+});
+
+/** The workbench view object changed (a notification, a dialog, a focus): it reloads. */
+export const WorkbenchChanged = changeToken<Record<string, never>>(`${ID}/workbench-changed`);
+/** A member's dialogs or notifications changed: the members' dialogs views reload. */
+export const DialogsChanged = changeToken<{ user: string }>(`${ID}/dialogs-changed`);
