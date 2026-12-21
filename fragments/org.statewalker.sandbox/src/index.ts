@@ -9,8 +9,10 @@
 // only gateway to its server part; the view's tab is its view type's.
 
 import { adapter, defineFragment, Views } from "@statewalker/core.kernel";
-import { Grants, type GrantsApi, ID } from "./api.js";
-import { commands } from "./commands.js";
+import { ID } from "./api.js";
+import { commands, offeredCommands } from "./commands.js";
+import { checkGrant } from "./grant.js";
+import { Grants, type GrantsApi } from "./grants.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 
@@ -31,9 +33,16 @@ export default defineFragment<typeof server>({
   assets: ["frame.html"],
   contributes: () => [
     // the grant, as the caller
-    adapter<GrantsApi, typeof server>(Grants, ({ server }) => ({
+    adapter<GrantsApi, typeof server>(Grants, ({ server, workspace }) => ({
       grant: () => server.grant(),
-      setGrant: (grant) => server.setGrant(grant),
+      // checked here too: a grant this refuses is never kept, whoever asks
+      setGrant: async (grant) =>
+        server.setGrant(
+          checkGrant(
+            grant,
+            offeredCommands(workspace).map((c) => c.id),
+          ),
+        ),
     })),
     ...views(),
     ...commands(),

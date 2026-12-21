@@ -14,7 +14,6 @@ import { ACTIVITYBAR } from "@statewalker/system.workbench/api";
 import {
   GetGrant,
   type GrantState,
-  Grants,
   type OfferedCommand,
   SANDBOX_TYPE,
   SANDBOX_VIEW,
@@ -22,6 +21,7 @@ import {
   ShowSandbox,
 } from "./api.js";
 import { checkGrant, isGrantable, SandboxGrantError } from "./grant.js";
+import { Grants } from "./grants.js";
 
 /** The commands a sandbox may be granted on this runtime. */
 export function offeredCommands(workspace: Workspace): OfferedCommand[] {

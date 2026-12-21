@@ -1,10 +1,11 @@
 // The sandbox fragment's public contract (statewalker/statewalker-root#848), in the fragment
 // declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its id, its
 // grant, its commands with their title, input, output and errors (in Valibot, plain JSON Schema at
-// run time), its adapter (the only gateway to its server part), its typed change and its view.
+// run time), its typed change and its view. Its adapter, the only gateway to its server part,
+// is its own (src/grants.ts): no other fragment writes the grant.
 // statewalker-platform's old apps/sandbox demo rebuilt on the platform.
 
-import { adapterToken, changeToken, commandToken } from "@statewalker/core.kernel";
+import { changeToken, commandToken } from "@statewalker/core.kernel";
 import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import type { SandboxGrant } from "./grant.js";
@@ -30,15 +31,6 @@ export interface GrantState {
 /** The sandbox view's object (one per runtime). */
 export const SANDBOX_VIEW = "sandbox";
 export const SANDBOX_TYPE = `${ID}/sandbox`;
-
-/** The grant and its revision, as the server part keeps them: for the fragment's commands and
- * view. It acts as its caller. */
-export interface GrantsApi {
-  grant(): Promise<{ grant: SandboxGrant; revision: number }>;
-  /** Keeps a checked grant; its new revision. */
-  setGrant(grant: SandboxGrant): Promise<number>;
-}
-export const Grants = adapterToken<GrantsApi>(`${ID}/grants`);
 
 /** The grant changed: its new revision. */
 export const GrantChanged = changeToken<{ revision: number }>(`${ID}/grant-changed`);
