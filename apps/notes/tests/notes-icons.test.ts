@@ -5,7 +5,6 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import notes from "@statewalker/fragment.notes";
 import notesExport from "@statewalker/fragment.notes-export";
 import { expect, test } from "vitest";
@@ -19,11 +18,20 @@ const map = source.slice(
 const known = new Set([...map.matchAll(/^\s*"?([a-z][a-z0-9-]*)"?:/gm)].map((m) => m[1]));
 
 // biome-ignore lint/suspicious/noExplicitAny: contributions are plain data
-const iconsOf = async (fragment: any) => {
+const iconsOf = (fragment: any): unknown[] => {
   // biome-ignore lint/suspicious/noExplicitAny: a link the contributions only close over
-  const contributions = fragment.contributes({} as any) as { kind: string; icon?: string }[];
-  const icons = contributions.filter((c) => c.kind === "menu" && c.icon).map((c) => c.icon);
-  return { icons };
+  const contributions = fragment.contributes({} as any) as {
+    kind: string;
+    icon?: string;
+    menus?: { icon?: string }[];
+  }[];
+  // its menu items (a command's own, or apart) and its view types' tabs
+  return contributions.flatMap((c) =>
+    [
+      ...(c.kind === "menu" || c.kind === "viewType" ? [c.icon] : []),
+      ...(c.menus ?? []).map((m) => m.icon),
+    ].filter(Boolean),
+  );
 };
 
 test("the icon map is read", () => {
@@ -34,21 +42,8 @@ test("the icon map is read", () => {
 test.each([
   ["org.statewalker.notes", notes],
   ["org.statewalker.notes-export", notesExport],
-])("%s names only icons the page draws", async (_id, fragment) => {
-  const { icons } = await iconsOf(fragment);
-  // biome-ignore lint/suspicious/noExplicitAny: a recording renderer
-  const surfaces: any[] = [];
-  // the client half the fragment declares (src/client.ts, or client/*.tsx for a React one)
-  const file = join(
-    import.meta.dirname,
-    "../../../fragments",
-    fragment.id,
-    "src",
-    String(fragment.client?.source),
-  );
-  const client = await import(pathToFileURL(file).href);
-  client.activate({ define: () => {}, surface: (s: unknown) => surfaces.push(s) });
-  const all = [...icons, ...surfaces.map((s) => s.icon)];
+])("%s names only icons the page draws", (_id, fragment) => {
+  const all = iconsOf(fragment);
   expect(all.length).toBeGreaterThan(0);
   expect(all.filter((i) => !known.has(String(i)))).toEqual([]);
 });

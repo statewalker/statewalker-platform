@@ -1,11 +1,9 @@
 {
   "exported": "Экспортировано заметок: {count}",
-  "error.batch": "Пакет от 1 до {max} заметок",
-  "error.delay": "Пауза от 0 до {max} мс",
   "job.title": "Экспорт заметок: {count}",
   "job.batch": "Заметки с {from} по {to} из {total}",
   "job.done": "Экспортировано заметок: {count}",
-  "view.title": "Экспорты",
+  "views.exports": "Экспорты",
   "view.exportNow": "Экспортировать сейчас",
   "view.exportJob": "Экспортировать как задание",
   "view.empty": "Экспортов пока нет",
