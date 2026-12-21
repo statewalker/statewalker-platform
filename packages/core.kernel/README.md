@@ -65,7 +65,8 @@ For one release the old names still read: `ProjectDeclaration` (a `MountDeclarat
 ## Use
 
 ```ts
-import { adapter, adapterToken, command, commandToken, defineFragment, defineServer, fail } from "@statewalker/core.kernel";
+import { adapter, adapterToken, command, commandToken, defineFragment, defineServer, fail, type ServerContext } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
@@ -80,7 +81,12 @@ export const Greet = commandToken(`${ID}/greet`, {
 });
 export const Greeter = adapterToken<{ greet(name: string): Promise<number> }>(`${ID}/greeter`);
 
-const server = defineServer({ greet: ({ kv }, _name: string) => kv.get<number>("n") ?? 0 });
+// its stored state, declared with the kernel's schemas
+const state = { n: s.integer({ default: 0 }) };
+const server = defineServer(
+  { greet: ({ state }: ServerContext<typeof state>, _name: string) => state.get("n") },
+  { state },
+);
 
 export default defineFragment({
   id: ID,
