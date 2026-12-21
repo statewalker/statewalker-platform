@@ -96,12 +96,12 @@ export const commands = () => [
         .get(Workbench)
         .ask({
           title,
-        message: await ctx.t("drop.message", "Into {folder}", { folder: target }),
-        choices: [
-          { id: "copy", label: await ctx.t("drop.copy", "Copy"), variant: "primary" },
-          { id: "move", label: await ctx.t("drop.move", "Move") },
-          { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
-        ],
+          message: await ctx.t("drop.message", "Into {folder}", { folder: target }),
+          choices: [
+            { id: "copy", label: await ctx.t("drop.copy", "Copy"), variant: "primary" },
+            { id: "move", label: await ctx.t("drop.move", "Move") },
+            { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
+          ],
         })
         .catch((e: unknown) => {
           // no page to ask (the workbench's "unavailable"): the caller passes `op` instead
