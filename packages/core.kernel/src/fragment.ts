@@ -1145,7 +1145,13 @@ export function contribute(
       if (isChangeEvent(event))
         scope.workspace.publish({ kind: "change", id: event.change }, event.payload);
     });
-    const own = start?.(ctxOf(scope), f);
+    // the context lives as long as the workspace: its texts are read in the interface language
+    // of each call (a language set later counts), not memoised as one call's are
+    const ctx = ctxOf(scope);
+    const own = start?.(
+      { ...ctx, t: (key, english, params) => ctxOf(scope).t(key, english, params) },
+      f,
+    );
     return () => {
       stop();
       own?.();

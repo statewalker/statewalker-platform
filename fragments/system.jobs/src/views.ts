@@ -115,19 +115,29 @@ export const views = () => {
         const shown = object.data.job as JobDetail | undefined;
         // the job's title once read as the member (its tab's), the view type's until then
         if (shown?.title) object.data.title = shown.title;
-        // its own job moved on (as the runtime sees it: only when it changed, nothing of it is
-        // sent): its panel reads it again as the member
+        // its own job moved on (as the runtime sees it: only whether it changed, nothing of it
+        // is sent): its panel reads it again as the member. A fingerprint, not `updated` alone:
+        // a fragment's own jobs (a `JobSource`) may change their wait or status and keep it
         const job = String(object.params?.job ?? "");
-        const updated = await ctx
+        const seen = await ctx
           .get(Jobs)
           .get(job, { since: Number.MAX_SAFE_INTEGER })
           .then(
-            (j) => j.updated,
+            (j) =>
+              JSON.stringify([
+                j.status,
+                j.waitsOn ?? null,
+                j.cancelling ?? false,
+                j.progress ?? null,
+                j.stamp,
+                j.updated,
+                j.ended ?? null,
+              ]),
             () => undefined,
           );
-        if (updated !== undefined && updated !== object.data.seen) {
+        if (seen !== undefined && seen !== object.data.seen) {
           if (object.data.seen !== undefined) mark(object);
-          object.data.seen = updated;
+          object.data.seen = seen;
         }
       },
       components: () => [{ id: "root", component: JOB_PANEL }],
