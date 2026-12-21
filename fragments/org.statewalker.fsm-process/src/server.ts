@@ -9,10 +9,8 @@
 import {
   changed,
   defineServer,
-  type Kv,
   type Principal,
   type Remote,
-  type ServerContext,
   type ServerOf,
 } from "@statewalker/core.kernel";
 import {
@@ -45,7 +43,7 @@ import {
   startForm,
   webrunVcs,
 } from "@statewalker/fsm.process";
-import { AGENTS_KEY, type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
+import { type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
 import {
   type AddressedRequest,
   type DebuggerPanelRead,
@@ -68,7 +66,6 @@ import {
   grants,
   HOST,
   type Level,
-  LIBRARY_KEY,
   type LibrarySet,
   useLibrary,
 } from "./engine.js";
@@ -89,17 +86,14 @@ import {
   type WireCopy,
   wire,
 } from "./runs.js";
+import { type FsmContext, state } from "./stored.js";
 
-/** The open requests already told to their addressees, in the instance's kv: each told once,
+/** The open requests already told to their addressees, in its stored state: each told once,
  * whenever the runtime half first hears of it (an act, or this instance's alarm). */
-const TOLD = "requests-told";
 const toldKey = (q: AddressedRequest) => `${q.run}/${q.instance}/${q.key}/${q.visit}`;
 
-/** Where the agent that started a run is kept, in the instance's kv. */
-const agentKey = (run: string) => `job-agent/${run}`;
-
-const runJob = (kv: Kv, r: RunInfo, requests = 0): RunJob => {
-  const agent = kv.get<string>(agentKey(r.run));
+const runJob = (ctx: FsmContext, r: RunInfo, requests = 0): RunJob => {
+  const agent = ctx.state.map("job-agent").get(r.run);
   return {
     run: r.run,
     process: r.process,
@@ -277,7 +271,7 @@ async function respond(
 /** Where a call naming `run` is answered: in the run's own instance (its answer), or here
  * (undefined). */
 function away<T>(
-  ctx: ServerContext,
+  ctx: FsmContext,
   run: unknown,
   call: (server: Remote<RunMethods>) => Promise<T>,
 ): Promise<T> | undefined {
@@ -295,7 +289,7 @@ async function bundleHashes(files: EngineHost["files"]): Promise<string[]> {
 
 /** Whether `run` is listed here: a run's own instance lists that run alone (the original a
  * Restart from here copied there is read, never listed: its own instance lists it). */
-const ownRun = (ctx: ServerContext, run: string) => ctx.key === undefined || run === ctx.key;
+const ownRun = (ctx: FsmContext, run: string) => ctx.key === undefined || run === ctx.key;
 
 /** The runs placed in their own instance, joined with this instance's own (`local`), newest
  * first. */
@@ -303,7 +297,7 @@ const newest = (a: { startedAt?: number; run: string }, b: { startedAt?: number;
   (b.startedAt ?? 0) - (a.startedAt ?? 0) || (a.run < b.run ? 1 : a.run > b.run ? -1 : 0);
 
 /** One run as its view shows it, read in this instance (`run`). */
-async function runHere(ctx: ServerContext, who: Principal, run: string) {
+async function runHere(ctx: FsmContext, who: Principal, run: string) {
   const api = (await engineOf(ctx)).as(who);
   const model = await readRun(api, run);
   const items = model.run.live ? await api.stateData(run).catch(() => []) : [];
@@ -355,10 +349,8 @@ const methods = {
   /** The main instance's library set and agents, as a run's own instance takes them when it
    * makes its engine (engine.ts). */
   settings: (ctx) => ({
-    library: ctx.kv.get<string>(LIBRARY_KEY) ?? "apps",
-    ...(ctx.kv.get<string>(AGENTS_KEY) !== undefined
-      ? { agents: ctx.kv.get<string>(AGENTS_KEY) }
-      : {}),
+    library: ctx.state.get("library") ?? "apps",
+    ...(ctx.state.get("agents") !== undefined ? { agents: ctx.state.get("agents") } : {}),
   }),
   /** The runtime half's answer to an agent's step (agents.ts, model.ts): true when a call was
    * waiting for it. */
@@ -400,7 +392,7 @@ const methods = {
     }
     const started = await api.start({ process: found.hash, parameters, runId: ctx.key });
     // the agent that started it for its user, when one did: its mark as a job (jobs.ts)
-    if (who.agent) ctx.kv.put(agentKey(started.run), String(who.agent));
+    if (who.agent) ctx.state.map("job-agent").put(started.run, String(who.agent));
     await host.settle(started.run);
     return api.run(started.run);
   },
@@ -412,9 +404,7 @@ const methods = {
       ownRun(ctx, r.run),
     );
     const own = bindActor(host.api, HOST);
-    const here = await Promise.all(
-      runs.map(async (r) => runJob(ctx.kv, r, await openCount(own, r))),
-    );
+    const here = await Promise.all(runs.map(async (r) => runJob(ctx, r, await openCount(own, r))));
     const placed = await eachRun<RunJob[]>(ctx, (r) => r.jobRuns(who));
     return [...here, ...placed.flat()].sort(newest);
   },
@@ -435,7 +425,7 @@ const methods = {
     }
     const from = Math.max(0, Number(since) || 0);
     return {
-      ...runJob(ctx.kv, info, await openCount(bindActor(host.api, HOST), info)),
+      ...runJob(ctx, info, await openCount(bindActor(host.api, HOST), info)),
       log: entries.slice(from).map((e, i) => ({
         stamp: from + i + 1,
         at: stampTime(e.stamp) ?? info.startedAt ?? 0,
@@ -464,11 +454,11 @@ const methods = {
           message: q.message,
         });
     }
-    const told = new Set(ctx.kv.get<string[]>(TOLD) ?? []);
+    const told = new Set(ctx.state.get("requests-told"));
     const fresh = open.filter((q) => !told.has(toldKey(q)));
     // kept for the open ones alone: an answered request is not told again
-    ctx.kv.put(
-      TOLD,
+    ctx.state.put(
+      "requests-told",
       open.map((q) => toldKey(q)),
     );
     // each run in its own instance tells its own requests once
@@ -868,6 +858,6 @@ const methods = {
     await (await engineOf(ctx)).wake();
     ctx.emit(changed(RunsChanged, {}));
   },
-} satisfies ServerOf<EngineApi>; // the gateway's methods (api.ts), each with its context
+} satisfies ServerOf<EngineApi, typeof state>; // the gateway's methods (api.ts), each with its context
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

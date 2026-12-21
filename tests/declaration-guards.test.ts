@@ -12,8 +12,8 @@
 //   `workflowOf(ctx, Flow)`), and its contract test records the names its server part declares
 //   (statewalker/statewalker-root#1026);
 // - its server part keeps its data in its declared `state`, never the raw kv (typed stored state,
-//   statewalker/statewalker-root#1027: checked for the fragments in ON_STATE until the last of
-//   its pull requests removes `kv` from the server context and checks them all).
+//   statewalker/statewalker-root#1027: `kv` is no longer in the server context), checked for
+//   every fragment.
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -79,39 +79,13 @@ describe("the amended declaration API's guards", () => {
   });
 });
 
-/** The fragments on typed stored state (statewalker/statewalker-root#1027), one per line. */
-// biome-ignore format: one entry per line, so parallel additions merge
-const ON_STATE = [
-  "org.statewalker.assistant",
-  "org.statewalker.build",
-  "org.statewalker.chat",
-  "org.statewalker.file-sync",
-  "org.statewalker.hello",
-  "org.statewalker.markdown",
-  "org.statewalker.notes",
-  "org.statewalker.notes-export",
-  "org.statewalker.peershare",
-  "org.statewalker.sandbox",
-  "org.statewalker.search",
-  "org.statewalker.tally",
-  "org.statewalker.todos",
-  "org.statewalker.wiki",
-  "system.agents",
-  "system.peers",
-];
-
-describe("typed stored state's guard", () => {
-  for (const name of ON_STATE)
+describe("typed stored state's guard (statewalker/statewalker-root#1027)", () => {
+  // every fragment: `kv` left the server context, so `state` is the only stored state
+  const all = readdirSync(FRAGMENTS, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name);
+  for (const name of all)
     test(`${name} reaches no raw kv`, () => {
       expect(rawKvUses(name)).toEqual([]);
     });
-
-  // a fragment still on the raw kv, while there is one: the guard sees it
-  const onKv = readdirSync(FRAGMENTS, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !ON_STATE.includes(e.name))
-    .map((e) => e.name)
-    .find((name) => rawKvUses(name).length > 0);
-  test.skipIf(!onKv)(`it catches a fragment still on the raw kv (${onKv})`, () => {
-    expect(rawKvUses(onKv as string).length).toBeGreaterThan(0);
-  });
 });

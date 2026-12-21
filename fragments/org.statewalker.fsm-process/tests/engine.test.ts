@@ -96,7 +96,6 @@ function instance(d = disk(), key?: string, main?: Disk) {
   };
   const ctx: ServerContext = {
     state: openState(kv, stateDeclarationOf(server), validate),
-    kv,
     // the engine keeps nothing in SQL tables of its own
     storage: {
       sql: {

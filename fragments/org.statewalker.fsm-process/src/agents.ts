@@ -20,7 +20,7 @@
 // Which adapter an agent state runs on is the application's setting `agents` (`scripted`, the
 // bundles' stand-ins, by default; `model`), unless its chart or its run binds one.
 
-import type { Kv, ServerContext } from "@statewalker/core.kernel";
+import type { State } from "@statewalker/core.kernel";
 import {
   type AgentAdapter,
   type AgentCall,
@@ -36,15 +36,13 @@ import type {
   ModelStepAnswer as StepAnswer,
 } from "@statewalker/system.agents/api";
 import type { AgentStepAnswer } from "./api.js";
+import type { FsmContext, state } from "./stored.js";
 
 /** The adapters an application picks the default of (the setting `agents`). */
 export const AGENT_ADAPTERS = ["scripted", "model"] as const;
 export type AgentDefault = (typeof AGENT_ADAPTERS)[number];
 export const isAgentDefault = (name: string): name is AgentDefault =>
   (AGENT_ADAPTERS as readonly string[]).includes(name);
-
-/** The key in the instance's kv naming the default adapter (`useAgents`). */
-export const AGENTS_KEY = "agents";
 
 /** What the server half asks the runtime half: one step of the model for a run's agent. */
 export type AgentStepRequest = {
@@ -71,21 +69,21 @@ export const MAX_STEPS = 24;
 /** The tool that ends a call with its outputs. */
 export const FINISH = "finish";
 
-/** The steps waiting for their answers, per awake instance (its kv). */
-const waiting = new WeakMap<Kv, Map<string, (answer: AgentStepAnswer) => void>>();
-const waitingOf = (kv: Kv) => {
-  let map = waiting.get(kv);
+/** The steps waiting for their answers, per awake instance (its stored state). */
+const waiting = new WeakMap<object, Map<string, (answer: AgentStepAnswer) => void>>();
+const waitingOf = (instance: object) => {
+  let map = waiting.get(instance);
   if (!map) {
     map = new Map();
-    waiting.set(kv, map);
+    waiting.set(instance, map);
   }
   return map;
 };
 
 /** The runtime half's answer to step `id` (a server method). An answer nobody waits for (it timed
  * out, the instance slept since) is dropped. */
-export function answerStep(ctx: ServerContext, id: string, answer: AgentStepAnswer): boolean {
-  const resolve = waitingOf(ctx.kv).get(String(id));
+export function answerStep(ctx: FsmContext, id: string, answer: AgentStepAnswer): boolean {
+  const resolve = waitingOf(ctx.state).get(String(id));
   if (!resolve) return false;
   resolve(answer);
   return true;
@@ -93,14 +91,14 @@ export function answerStep(ctx: ServerContext, id: string, answer: AgentStepAnsw
 
 /** One step of the model, through the runtime half: its answer, or throws why there is none. */
 async function requestStep(
-  ctx: ServerContext,
+  ctx: FsmContext,
   request: Omit<AgentStepRequest, "type" | "id">,
   signal: AbortSignal,
   timeout: number,
 ): Promise<StepAnswer> {
   signal.throwIfAborted();
   const id = crypto.randomUUID();
-  const map = waitingOf(ctx.kv);
+  const map = waitingOf(ctx.state);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let onAbort = () => {};
   try {
@@ -207,7 +205,7 @@ function transcriptMessages(
 
 /** The adapter of agent states on the application's model provider. */
 export function modelAdapter(
-  ctx: ServerContext,
+  ctx: FsmContext,
   owner: (run: string) => Promise<string | undefined>,
   options: { timeout?: number; maxSteps?: number } = {},
 ): AgentAdapter {
@@ -287,9 +285,12 @@ export function modelAdapter(
 
 /** The adapter agent states run on when nothing binds one: the application's choice (`agents`,
  * kept in the instance's kv), read at each call. */
-export function defaultAdapter(kv: Kv, adapters: Record<AgentDefault, AgentAdapter>): AgentAdapter {
+export function defaultAdapter(
+  stored: State<typeof state>,
+  adapters: Record<AgentDefault, AgentAdapter>,
+): AgentAdapter {
   const pick = () => {
-    const name = kv.get<string>(AGENTS_KEY) ?? "scripted";
+    const name = stored.get("agents") ?? "scripted";
     return adapters[isAgentDefault(name) ? name : "scripted"];
   };
   return {
@@ -302,7 +303,7 @@ export function defaultAdapter(kv: Kv, adapters: Record<AgentDefault, AgentAdapt
 
 /** Makes the instance's agent states run on `name` by default (the app runtime's `agents`
  * setting). */
-export function useAgents(ctx: ServerContext, name: string) {
+export function useAgents(ctx: FsmContext, name: string) {
   if (!isAgentDefault(name)) throw new RangeError(`No agent adapter ${name}`);
-  ctx.kv.put(AGENTS_KEY, name);
+  ctx.state.put("agents", name);
 }

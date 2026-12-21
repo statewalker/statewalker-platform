@@ -51,7 +51,7 @@ import {
   Views,
 } from "./runtime-api.js";
 import { checkStateDeclaration, type State, type StateDeclaration } from "./state.js";
-import type { FilesSpec, Kv } from "./storage.js";
+import type { FilesSpec } from "./storage.js";
 import type {
   AdapterToken,
   ArgsOf,
@@ -242,11 +242,10 @@ export interface ServerContext<D = {}> {
    * state.ts): `get`, `put` (checked), `delete`, `map(name)` for a family of keys. The same
    * declaration holds for the main instance and every keyed one, each with its own values. */
   state: State<D>;
-  kv: Kv;
-  /** The SQLite storage `kv` lives in, for tables of the fragment's own (a search index,
+  /** The instance's SQLite storage, for tables of the fragment's own (a search index,
    * statewalker/statewalker-root#862). Its tables are the instance's: they survive its sleep, and
-   * its purge drops them with its kv. The `kv` table and those of `sqlite` files storages are
-   * not the fragment's to touch. */
+   * its purge drops them with its stored state. The `kv` table (where `state` lives) and those of
+   * `sqlite` files storages are not the fragment's to touch. */
   storage: SqlStorage;
   /** The app runtime that called. */
   appRuntime: string;

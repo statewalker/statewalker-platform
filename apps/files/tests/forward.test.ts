@@ -13,7 +13,9 @@ import {
   type ForwardedRequest,
   type ForwardedResponse,
   newCatalog,
+  type ServerContext,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog as base } from "../catalog.ts";
@@ -22,27 +24,34 @@ const RT = "alice/files";
 const SITE = "org.statewalker.site";
 const PLAIN = "org.statewalker.plain";
 
-const server = defineServer({
-  fetch: async ({ kv, envelope }, request: ForwardedRequest): Promise<ForwardedResponse> => {
-    if (request.path === "count" && request.method === "POST") {
-      const n = (kv.get<number>("count") ?? 0) + 1;
-      kv.put("count", n);
-      return { status: 201, body: String(n) };
-    }
-    if (request.path === "missing") return { status: 404, body: "no such page" };
-    return {
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        principal: envelope.principal ?? null,
-        role: envelope.role ?? null,
-        path: request.path,
-        query: request.query,
-        authorization: request.headers.authorization ?? null,
-        body: request.body ? new TextDecoder().decode(request.body) : null,
-      }),
-    };
+const state = { count: s.integer({ default: 0 }) };
+const server = defineServer(
+  {
+    fetch: async (
+      { state, envelope }: ServerContext<typeof state>,
+      request: ForwardedRequest,
+    ): Promise<ForwardedResponse> => {
+      if (request.path === "count" && request.method === "POST") {
+        const n = state.get("count") + 1;
+        state.put("count", n);
+        return { status: 201, body: String(n) };
+      }
+      if (request.path === "missing") return { status: 404, body: "no such page" };
+      return {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          principal: envelope.principal ?? null,
+          role: envelope.role ?? null,
+          path: request.path,
+          query: request.query,
+          authorization: request.headers.authorization ?? null,
+          body: request.body ? new TextDecoder().decode(request.body) : null,
+        }),
+      };
+    },
   },
-});
+  { state },
+);
 const site = defineFragment({ id: SITE, version: "1.0.0", server });
 const plain = defineFragment({
   id: PLAIN,

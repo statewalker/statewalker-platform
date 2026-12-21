@@ -12,7 +12,9 @@ import {
   defineServer,
   type FragmentLink,
   newCatalog,
+  type ServerContext,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 import { localHost } from "../src/index.js";
@@ -60,14 +62,19 @@ test("./backends registers the node backend; the host registers no fragment's ba
 // method `alarm`.
 const Wake = commandToken<{ at: number }, null>("org.example.sleeper/wake-at");
 const Woken = commandToken<Record<string, never>, number>("org.example.sleeper/woken");
-const sleeperServer = defineServer({
-  wakeAt: (ctx, at: number) => {
-    ctx.alarm.set(at);
-    return null;
+const sleeperState = { woken: s.integer({ default: 0 }) };
+type SleeperCtx = ServerContext<typeof sleeperState>;
+const sleeperServer = defineServer(
+  {
+    wakeAt: (ctx: SleeperCtx, at: number) => {
+      ctx.alarm.set(at);
+      return null;
+    },
+    woken: ({ state }: SleeperCtx) => state.get("woken"),
+    alarm: ({ state }: SleeperCtx) => state.put("woken", state.get("woken") + 1),
   },
-  woken: ({ kv }) => kv.get<number>("woken") ?? 0,
-  alarm: ({ kv }) => kv.put("woken", (kv.get<number>("woken") ?? 0) + 1),
-});
+  { state: sleeperState },
+);
 const sleeper = defineFragment({
   id: "org.example.sleeper",
   version: "1.0.0",
