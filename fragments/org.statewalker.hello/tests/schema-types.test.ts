@@ -16,6 +16,7 @@ import type {
 test("the tokens' argument, result and error types", () => {
   expectTypeOf<ArgsOf<typeof Greet>>().toEqualTypeOf<{ name: string }>();
   expectTypeOf<ResultOf<typeof Greet>>().toEqualTypeOf<{ message: string; count: number }>();
+  // biome-ignore lint/complexity/noBannedTypes: an empty strict object is `{}`, as with Valibot
   expectTypeOf<ArgsOf<typeof CountGreetings>>().toEqualTypeOf<{}>();
   expectTypeOf<ResultOf<typeof CountGreetings>>().toEqualTypeOf<{
     count: number;
