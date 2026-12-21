@@ -16,6 +16,7 @@ import {
   type OutputOf,
   type Schema,
 } from "./json-schema.js";
+import { isId, splitKey } from "./keys.js";
 
 /** Phantom fields: never set, only read by the compiler. */
 declare const ADAPTER: unique symbol;
@@ -205,4 +206,54 @@ export const changeToken = <T = Record<string, never>>(id: string): ChangeToken<
 export interface Rendition {
   mime: string;
   body: unknown;
+}
+
+// ---- keys from the id written once (prototype P1, H1) -------------------------------------------
+
+/** A view object a fragment opens by name (`Views.open`): its id and its type, `<id>/<local>`. */
+export interface ViewObjectRef {
+  readonly id: string;
+  readonly type: string;
+}
+
+/** The token constructors of one fragment, bound to its id: every key is `<id>/<local key>`, the
+ * id written once (`const { command, adapter, change } = declare(ID)`). The tokens equal those
+ * spelled by hand (`commandToken(\`${ID}/greet\`, …)`): plain data, byte for byte. */
+export interface Declare {
+  readonly id: string;
+  /** `<id>/<local>`; throws when `local` is not `[a-z0-9-]` parts. */
+  key(local: string): string;
+  command<
+    I extends Schema | undefined = undefined,
+    O extends Schema | undefined = undefined,
+    E extends Readonly<Record<string, Schema>> = NoErrors,
+  >(
+    local: string,
+    declaration: CommandDeclaration<I, O, E>,
+  ): CommandToken<ArgsFrom<I>, OutputOf<O>, { [K in keyof E]: OutputOf<E[K]> }>;
+  adapter<T>(local: string): AdapterToken<T>;
+  change<T = Record<string, never>>(local: string): ChangeToken<T>;
+  view<R>(local: string): ViewToken<R>;
+  /** A view object of the fragment's: its object's id `local`, its type `<id>/<local>`. */
+  viewObject(local: string): ViewObjectRef;
+}
+
+/** The token constructors of fragment `id` (`declare(ID)`). */
+export function declare(id: string): Declare {
+  if (!isId(id)) throw new Error(`declare: "${id}" is not a well-formed fragment id`);
+  const key = (local: string) => {
+    const full = `${id}/${local}`;
+    if (splitKey(full)?.owner !== id)
+      throw new Error(`declare(${id}): "${local}" is not a local key ([a-z0-9-] parts)`);
+    return full;
+  };
+  return {
+    id,
+    key,
+    command: (local, declaration) => commandToken(key(local), declaration),
+    adapter: (local) => adapterToken(key(local)),
+    change: (local) => changeToken(key(local)),
+    view: (local) => viewToken(`${id}.${local}`),
+    viewObject: (local) => ({ id: local, type: key(local) }),
+  };
 }

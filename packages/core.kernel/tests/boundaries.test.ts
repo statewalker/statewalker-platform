@@ -7,7 +7,8 @@ import { expect, test } from "vitest";
 
 const src = resolve(import.meta.dirname, "../src");
 const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"));
-const declared = new Set(Object.keys(pkg.dependencies ?? {}));
+// optional peer dependencies count: only the entry that needs them imports them (./valibot)
+const declared = new Set(Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies }));
 
 test("src imports only its own modules and its declared dependencies", () => {
   const offences: string[] = [];

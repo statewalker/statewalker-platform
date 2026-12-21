@@ -295,6 +295,20 @@ export type Remote<S> = {
     : never;
 };
 
+/** The server methods that give gateway interface `Api` (prototype P1, H4): each of `Api`'s
+ * methods with the server context first, answering its result or a promise of it; other methods
+ * (`alarm`, `fetch`, keyed instances') allowed. `methods satisfies ServerOf<GreeterApi>` checks
+ * the server part against the contract in `api.ts`, which imports nothing from it. */
+export type ServerOf<Api> = ServerMethods & {
+  [K in keyof Api]: Api[K] extends (...args: infer A) => Promise<infer R>
+    ? (ctx: ServerContext, ...args: A) => R | Promise<R>
+    : never;
+};
+
+/** A property no remote answers: `then` (so awaiting a remote calls nothing) and symbols. */
+const isNoMethod = (method: string | symbol): boolean =>
+  typeof method === "symbol" || method === "then";
+
 /**
  * A request forwarded to a fragment's server half (statewalker/statewalker-root#834; #813): the
  * edge serves `/runtimes/<user>/<name>/fragments/<id>/<path>` by calling server method `fetch`
@@ -362,10 +376,10 @@ export function workflow<P, S extends ServerMethods = ServerMethods, R = unknown
     async run(event: WorkflowEvent<P>, step: WorkflowStep): Promise<R> {
       const env = this.env;
       const server = new Proxy({} as Remote<S>, {
-        get:
-          (_, method) =>
-          (...args: unknown[]) =>
-            env.server(String(method), ...args),
+        get: (_, method) =>
+          isNoMethod(method)
+            ? undefined
+            : (...args: unknown[]) => env.server(String(method), ...args),
       });
       return run({ payload: event.payload, step, server, job: env.job, event });
     }
@@ -474,6 +488,9 @@ export interface Ctx extends CommandScope {
   /** The fragment's text `key` in the interface language (system.l10n), `english` by default,
    * `{name}` filled from `params`. */
   t(key: string, english: string, params?: Record<string, unknown>): Promise<string>;
+  /** A setting of this fragment (`<id>/<key>`), through the workspace's scope chain (prototype
+   * P1): what `f.setting(handle, key)` read, with no link. */
+  setting<T = unknown>(key: string): Promise<T>;
 }
 
 /** What an adapter's factory gets (`adapter(Token, (f) => impl)`): the fragment's server part,
@@ -860,6 +877,19 @@ export function command<A, R, E extends object>(
 export function adapter<T, S = ServerMethods, St extends SettingValues = SettingValues>(
   token: AdapterToken<T>,
   factory: (f: AdapterLink<S, St>) => NoInfer<T>,
+): AdapterContribution;
+/** The fragment's own adapter as a plain forward to its server part (`forward("greet", …)`): the
+ * names must be exactly the interface's methods. */
+export function adapter<T, N extends keyof T & string>(
+  token: AdapterToken<T>,
+  forwarding: Forwarding<N>,
+  ...exhaustive: [Exclude<keyof T, N>] extends [never]
+    ? []
+    : [missing: { methods: Exclude<keyof T, N> }]
+): AdapterContribution;
+export function adapter(
+  token: AdapterToken<unknown>,
+  factory: ((f: AdapterLink) => unknown) | Forwarding<string>,
 ): AdapterContribution {
   return {
     kind: "adapter",
@@ -870,6 +900,32 @@ export function adapter<T, S = ServerMethods, St extends SettingValues = Setting
   };
 }
 
+/** What `forward` makes: an adapter's factory and the names it forwards. */
+export type Forwarding<N extends string> = ((f: AdapterLink) => unknown) & {
+  readonly forwards: readonly N[];
+};
+
+/**
+ * A gateway that forwards each of `names` to the server part's method of that name, as the
+ * caller the adapter was created for (prototype P1, H3): `adapter(Greeter, forward("greet", …))`.
+ * The adapter is a frozen object with those methods only: no `then` (awaiting it calls nothing),
+ * no other name (a name outside the interface is no method, refused before any call). Acting as
+ * the runtime stays an adapter written by hand (`f.asRuntime()`).
+ */
+export function forward<const N extends string>(...names: N[]): Forwarding<N> {
+  for (const name of names)
+    if (isNoMethod(name)) throw new Error(`forward: "${name}" cannot be forwarded`);
+  const factory = (f: AdapterLink) => {
+    const server = f.server as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const gateway: Record<string, unknown> = {};
+    for (const name of names)
+      gateway[name] = (...args: unknown[]) =>
+        (server[name] as (...a: unknown[]) => unknown)(...args);
+    return Object.freeze(gateway);
+  };
+  return Object.assign(factory, { forwards: Object.freeze([...names]) });
+}
+
 // ---- the fragment ---------------------------------------------------------------------------------
 
 export interface Fragment<
@@ -877,7 +933,9 @@ export interface Fragment<
   St extends SettingValues = SettingValues,
 > {
   id: string;
-  version: string;
+  /** Its package's version (ADR point 11: `package.json` alone): set where its halves are paired
+   * (`withServer`, the host's loader), never in its source. */
+  version?: string;
   title?: string;
   /** A sidecar's main fragment: its texts count as that fragment's own, and a runtime with the
    * main fragment loads it too (unless excluded). See `defineSidecar`. */
@@ -980,12 +1038,63 @@ export function defineSidecar(o: {
   };
 }
 
+/** Where `defineFragment` keeps contributions given as data (`contributes: [...]`). */
+const DECLARED = Symbol.for("statewalker.core.kernel.contributions");
+
+/** A fragment as its runtime half declares it: `contributes` may be the contributions as data
+ * (prototype P1, H6), read with no link; the function form stays. */
+export type FragmentDeclaration<
+  S extends ServerMethods = ServerMethods,
+  St extends SettingValues = SettingValues,
+> = Omit<Fragment<S, St>, "contributes"> & {
+  contributes?: readonly Contribution[] | ((f: FragmentLink<S, St>) => Contribution[]);
+};
+
+/** The contributions a fragment declared as data (`contributes: [...]`), read without running
+ * anything: undefined for the function form (read only by running it against a link). */
+export function declaredContributions(fragment: {
+  contributes?: unknown;
+}): readonly Contribution[] | undefined {
+  return (fragment.contributes as { [DECLARED]?: readonly Contribution[] } | undefined)?.[DECLARED];
+}
+
 /** A fragment. Its `bindings.workflows` are derived from its server part's Workflows
- * (`defineServer(methods, { workflows })`), after those it names itself (deprecated). */
+ * (`defineServer(methods, { workflows })`), after those it names itself (deprecated). A runtime
+ * half built apart from its server part has none: `withServer` pairs them. */
 export function defineFragment<
   S extends ServerMethods = ServerMethods,
   St extends SettingValues = SettingValues,
->(fragment: Fragment<S, St>): Fragment<S, St> {
+>(declaration: FragmentDeclaration<S, St>): Fragment<S, St> {
+  const { contributes } = declaration;
+  let fragment = declaration as Fragment<S, St>;
+  if (Array.isArray(contributes)) {
+    const list = [...contributes] as Contribution[];
+    const read = Object.assign(() => [...list], { [DECLARED]: Object.freeze([...list]) });
+    fragment = { ...declaration, contributes: read } as Fragment<S, St>;
+  }
+  return withWorkflows(fragment);
+}
+
+/**
+ * A runtime half paired with its server part, each built and loaded alone (prototype P1, H5;
+ * loading ADR point 5): the server module's `server` (`defineServer`) as the fragment's, its
+ * Workflows derived; `version` its package's (`package.json`). Returns a new fragment.
+ */
+export function withServer<S extends ServerMethods, St extends SettingValues>(
+  fragment: Fragment<ServerMethods, St> | Fragment<S, St>,
+  server: S | undefined,
+  o: { version?: string } = {},
+): Fragment<S, St> {
+  return withWorkflows({
+    ...(fragment as Fragment<S, St>),
+    ...(server ? { server } : {}),
+    ...(o.version !== undefined ? { version: o.version } : {}),
+  });
+}
+
+function withWorkflows<S extends ServerMethods, St extends SettingValues>(
+  fragment: Fragment<S, St>,
+): Fragment<S, St> {
   const declared = (
     fragment.server as { [WORKFLOWS]?: Readonly<Record<string, WorkflowClass>> } | undefined
   )?.[WORKFLOWS];
@@ -1017,12 +1126,14 @@ export function contribute(
 ): (() => (() => void) | undefined) | undefined {
   const remote = (caller?: string, key?: string) =>
     new Proxy({} as Remote<ServerMethods>, {
-      get:
-        (_, method) =>
-        (...args: unknown[]) =>
-          key === undefined
-            ? link(String(method), args, caller)
-            : link(String(method), args, caller, key),
+      // no `then`: an adapter that returns this remote as is may be awaited
+      get: (_, method) =>
+        isNoMethod(method)
+          ? undefined
+          : (...args: unknown[]) =>
+              key === undefined
+                ? link(String(method), args, caller)
+                : link(String(method), args, caller, key),
     });
   const server = remote();
   const f: FragmentLink = {
@@ -1041,7 +1152,7 @@ export function contribute(
   const contributions = fragment.contributes?.(f) ?? [];
   const namespace = fragment.sidecarOf ?? fragment.id;
   /** The context of a call: the scope, adapters as its caller, the fragment's texts. */
-  const ctxOf = (s: CommandScope): Ctx => contextOf(s, namespace);
+  const ctxOf = (s: CommandScope): Ctx => contextOf(s, namespace, fragment.id);
   /** What an adapter's factory gets, acting as `caller` (none: the runtime). */
   const adapterLink = (workspace: Workspace, caller: string | undefined): AdapterLink => ({
     id: fragment.id,
@@ -1158,7 +1269,7 @@ export function contribute(
 
 /** `scope` as a call's context (`Ctx`): its adapters as its caller, kept for the call, and the
  * texts of `namespace`. */
-function contextOf(scope: CommandScope, namespace: string): Ctx {
+function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
   const bound = new Map<string, unknown>();
   let texts: Promise<(key: string, english: string, params?: object) => string> | undefined;
   return {
@@ -1175,6 +1286,7 @@ function contextOf(scope: CommandScope, namespace: string): Ctx {
       texts ??= translatorOf(scope.workspace, namespace);
       return (await texts)(key, english, params);
     },
+    setting: (key) => scope.workspace.require(Settings).get(`${id}/${key}`) as never,
   };
 }
 
