@@ -50,9 +50,12 @@ Builds an Astro site from a Project's sources into what Astro's Cloudflare build
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import build from "@statewalker/fragment.build";
+import { withServer } from "@statewalker/core.kernel";
+import buildRuntime from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
-import astro from "@statewalker/fragment.build-astro";
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import astroRuntime from "@statewalker/fragment.build-astro";
+import { server as astroServer } from "@statewalker/fragment.build-astro/server";
 import { trustProjectCode } from "@statewalker/fragment.build-astro/trust";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
@@ -60,6 +63,9 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
 trustProjectCode(); // the host's entry: every writer of its projects is trusted
+// each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
+const build = withServer(buildRuntime, buildServer);
+const astro = withServer(astroRuntime, astroServer);
 const app = await testApplication([l10n, workbench, files, build, astro]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/site/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "site" }));

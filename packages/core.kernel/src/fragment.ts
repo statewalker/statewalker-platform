@@ -599,6 +599,9 @@ export interface AdapterContribution {
   needs?: readonly string[];
   /** A view whose result depends only on its resource: the kernel caches it. */
   cache?: boolean;
+  /** What the provider is, as data (`provide(Token, { facts })`): read with no link and nothing
+   * created. */
+  facts?: Readonly<Record<string, unknown>>;
   create: (handle: Adaptable) => unknown;
   /** The fragment's own gateway (`adapter(Token, factory)`): created for each caller, its link
    * acting as them. `create` is unused then. */
@@ -794,6 +797,10 @@ export interface ProvideOptions<T, L extends Level> {
   /** Only for views whose result depends on the resource alone (not on settings, the time, the
    * caller): the kernel keeps one result per (params, resource version, registry revision). */
   cache?: boolean;
+  /** What the provider is, as plain JSON data (a nature's or a builder's id, title, the fragments
+   * it proposes): kept on the contribution, so a catalog reads it with no import side effect and
+   * no `create` run (`declaredContributions`). `create` still answers the whole adapter. */
+  facts?: Readonly<Record<string, unknown>>;
   /** The adapter for this handle, or `undefined` to decline. */
   create: (handle: HandleOf<L>) => T | undefined;
 }
@@ -814,6 +821,7 @@ export function provide<T, L extends Level>(
     view: o.view?.id,
     ...(o.needs ? { needs: o.needs.map((n) => (typeof n === "string" ? n : n.id)) } : {}),
     ...(o.cache ? { cache: true } : {}),
+    ...(o.facts ? { facts: o.facts } : {}),
     create: o.create as (handle: Adaptable) => unknown,
   };
 }

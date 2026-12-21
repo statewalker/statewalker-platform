@@ -5,12 +5,22 @@ import { newCatalog, withServer } from "@statewalker/core.kernel";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
-import build from "@statewalker/fragment.build";
+import buildRuntime from "@statewalker/fragment.build";
 import buildTexts from "@statewalker/fragment.build/l10n";
-import buildBundle from "@statewalker/fragment.build-bundle";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import buildBundleRuntime from "@statewalker/fragment.build-bundle";
 import buildBundleTexts from "@statewalker/fragment.build-bundle/l10n";
-import buildModules from "@statewalker/fragment.build-modules";
+import buildBundlePackage from "@statewalker/fragment.build-bundle/package.json" with {
+  type: "json",
+};
+import { server as buildBundleServer } from "@statewalker/fragment.build-bundle/server";
+import buildModulesRuntime from "@statewalker/fragment.build-modules";
 import buildModulesTexts from "@statewalker/fragment.build-modules/l10n";
+import buildModulesPackage from "@statewalker/fragment.build-modules/package.json" with {
+  type: "json",
+};
+import { server as buildModulesServer } from "@statewalker/fragment.build-modules/server";
 import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
@@ -52,6 +62,14 @@ const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version 
 // PeerShare's halves are built apart: its runtime half, its server part, its version
 const peershare = withServer(peershareRuntime, peershareServer, {
   version: peersharePackage.version,
+});
+// the builders' halves are built apart: each runtime half, its server part, its version
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
+  version: buildBundlePackage.version,
+});
+const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
+  version: buildModulesPackage.version,
 });
 
 export const catalog = newCatalog(
