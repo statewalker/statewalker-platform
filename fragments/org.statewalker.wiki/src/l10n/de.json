@@ -1,10 +1,13 @@
 {
   "ask.nothing": "Nichts in den Wikis passt zu dieser Frage.",
-  "error.answer": "Keine Antwort",
-  "error.query": "Nichts zu suchen",
-  "error.question": "Nichts zu fragen",
-  "error.questions": "Ein Bericht braucht eine Frage",
+  "error.no-query": "Nichts zu suchen",
+  "error.no-question": "Nichts zu fragen",
+  "error.no-questions": "Ein Bericht braucht eine Frage",
+  "error.no-snapshot": "Keine gespeicherte Antwort „{id}“",
+  "error.no-wiki": "Kein Wiki „{wiki}“",
+  "error.not-an-answer": "Keine Antwort",
   "job.reindex": "Wikis indizieren: {wikis}",
+  "menus.view.org.statewalker.wiki/show": "Wiki",
   "viewer.all": "Alle Wikis",
   "viewer.answer": "Antwort",
   "viewer.answerKind": "Antwort",
@@ -25,6 +28,5 @@
   "viewer.saved": "Gespeichert",
   "viewer.show": "Zeigen",
   "viewer.sources": "Quellen",
-  "viewer.title": "Wiki",
-  "menus.view.org.statewalker.wiki/show": "Wiki"
+  "views.viewer": "Wiki"
 }

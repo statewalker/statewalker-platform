@@ -34,6 +34,8 @@ export interface Reply<T> {
   status: number;
   value?: T;
   error?: string;
+  /** The failure's code (`invalid-input`, a declared one, `internal`). */
+  code?: string;
 }
 
 /** A runtime of the test application, owned by alice, with the mount `notes`; `bob` a viewer. */
@@ -65,7 +67,7 @@ export async function start() {
     return {
       status: res.status,
       ...body,
-      ...(body.error ? { error: body.error.message } : {}),
+      ...(body.error ? { error: body.error.message, code: body.error.code } : {}),
     } as Reply<T>;
   };
   /** Runs a command as `token`'s holder: its reply (status, value or error). */
