@@ -13,11 +13,17 @@
 // only the token, which is data in the other fragment's `api.ts`: never its code.
 
 import type { CommandError, CommandFailure } from "./errors.js";
-import type { RuntimeApi } from "./runtime-api.js";
 import type { ArgsOf, CommandToken, ErrorsOf, ResultOf } from "./tokens.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a token of any contract
 type AnyCommandToken = CommandToken<any, any, any>;
+
+/** What runs a command: the runtime (`RuntimeApi`, a command's `ctx.runtime`) or a test
+ * application (`app.run`, `{ run: (t, a) => app.runAs("bob", t, a) }`). */
+export interface CommandRunner {
+  // biome-ignore lint/suspicious/noExplicitAny: the token's arguments, typed by `callOf`
+  run(command: AnyCommandToken, args: any): Promise<unknown>;
+}
 
 /** A command's failure as `settle` answers it: one of its declared errors, typed, or the
  * runtime's own. */
@@ -62,10 +68,7 @@ const isCommandToken = (value: unknown): value is AnyCommandToken =>
   typeof (value as { id?: unknown }).id === "string";
 
 /** `token` as a function over `runtime.run`: the same path as any call of it. */
-export function callOf<K extends AnyCommandToken>(
-  runtime: Pick<RuntimeApi, "run">,
-  token: K,
-): Call<K> {
+export function callOf<K extends AnyCommandToken>(runtime: CommandRunner, token: K): Call<K> {
   const call = (input?: unknown) =>
     runtime.run(token, (input ?? {}) as never) as Promise<ResultOf<K>>;
   const settle = async (input?: unknown): Promise<Settled<K>> => {
@@ -89,10 +92,7 @@ export function callOf<K extends AnyCommandToken>(
 /** The command tokens among `api`'s values (an `api.ts` module: `import * as Hello from
  * "…/api"`), each as a function (`callOf`), by its export name with a lower-case first letter.
  * A frozen object with those names only: no `then`, no other export. */
-export function commandsOf<Api extends object>(
-  runtime: Pick<RuntimeApi, "run">,
-  api: Api,
-): Calls<Api> {
+export function commandsOf<Api extends object>(runtime: CommandRunner, api: Api): Calls<Api> {
   const out: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(api)) {
     if (!isCommandToken(value)) continue;

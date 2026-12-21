@@ -6,6 +6,7 @@
 // imports only the kernel's declaration and schema API, so a build can evaluate it
 // into `api.json`.
 
+import type { Failed } from "@statewalker/core.kernel";
 import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.hello";
@@ -104,8 +105,9 @@ export interface GreeterApi {
     title: string,
     params: { name: string; seconds: number; greeting: string },
   ): Promise<string>;
-  /** A greeting job's status; undefined for no such job. */
-  greetingJob(job: string): Promise<GreetingJobStatus | undefined>;
+  /** A greeting job's status; `GreetingJob`'s declared error "not-found", as data, for no such
+   * job (an error crossing RPC keeps none of its fields). */
+  greetingJob(job: string): Promise<GreetingJobStatus | Failed<"not-found", { job: string }>>;
 }
 export const Greeter = adapter<GreeterApi>("greeter");
 
