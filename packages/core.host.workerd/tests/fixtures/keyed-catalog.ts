@@ -13,29 +13,37 @@ import {
   type ServerContext,
   type ServerInstances,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 
 export const KEYED = "org.example.keyed";
 
-type Put = (ctx: ServerContext, name: string, value: unknown) => string | null;
+/** What each instance stores: values by name (`v/<name>`). */
+const state = { v: s.map(s.unknown()) };
+type Ctx = ServerContext<typeof state>;
 
-const server = defineServer({
-  put: ((ctx, name, value) => {
-    ctx.kv.put(`v/${name}`, value);
-    return ctx.key ?? null;
-  }) as Put,
-  get: (ctx, name: string) => ctx.kv.get(`v/${name}`) ?? null,
-  relay: (ctx, target: string | null, name: string, value: unknown) => {
-    const instances = ctx.instances as ServerInstances<{ put: Put }>;
-    return target === null
-      ? instances.main.put(name, value)
-      : instances.get(target).put(name, value);
+type Put = (ctx: Ctx, name: string, value: unknown) => string | null;
+
+const server = defineServer(
+  {
+    put: ((ctx, name, value) => {
+      ctx.state.map("v").put(name, value);
+      return ctx.key ?? null;
+    }) as Put,
+    get: (ctx: Ctx, name: string) => ctx.state.map("v").get(name) ?? null,
+    relay: (ctx: Ctx, target: string | null, name: string, value: unknown) => {
+      const instances = ctx.instances as ServerInstances<{ put: Put }>;
+      return target === null
+        ? instances.main.put(name, value)
+        : instances.get(target).put(name, value);
+    },
+    keys: (ctx: Ctx) => ctx.instances.keys(),
+    arm: (ctx: Ctx, at: number) => ctx.alarm.set(at),
+    alarm: (ctx: Ctx) => {
+      ctx.state.map("v").put("fired", ctx.key ?? "main");
+    },
   },
-  keys: (ctx) => ctx.instances.keys(),
-  arm: (ctx, at: number) => ctx.alarm.set(at),
-  alarm: (ctx) => {
-    ctx.kv.put("v/fired", ctx.key ?? "main");
-  },
-});
+  { state },
+);
 
 type Args = { key?: string };
 export const keyedTokens = {

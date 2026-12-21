@@ -15,7 +15,6 @@ import {
   instancesOf,
   type Principal,
   type Remote,
-  type ServerContext,
 } from "@statewalker/core.kernel";
 import {
   type Actor,
@@ -28,38 +27,42 @@ import {
 } from "@statewalker/fsm.process";
 import { type EngineHost, HOST } from "./engine.js";
 import type { server } from "./server.js";
+import type { FsmContext } from "./stored.js";
 
 /** The server methods of every instance of the fragment: its main one and each run's own. */
 export type RunMethods = typeof server;
 
-const PLACED = "run-object/";
+/** The runs placed in instances of their own: `run-object/<run>` (stored.ts). */
+const placed = (ctx: FsmContext) => ctx.state.map("run-object");
 
 /** Records that `run` lives in its own instance (before its first call reaches it). */
-export function placeRun(ctx: ServerContext, run: string): void {
+export function placeRun(ctx: FsmContext, run: string): void {
   checkInstanceKey(run);
-  ctx.kv.put(`${PLACED}${run}`, true);
+  placed(ctx).put(run, true);
 }
 
 /** Whether this is the main instance and `run` lives in an instance of its own. */
-export const inOwnInstance = (ctx: ServerContext, run: unknown): run is string =>
-  ctx.key === undefined && typeof run === "string" && ctx.kv.get(`${PLACED}${run}`) === true;
+export const inOwnInstance = (ctx: FsmContext, run: unknown): run is string =>
+  ctx.key === undefined && typeof run === "string" && placed(ctx).get(run) === true;
 
 /** The runs the main instance placed in instances of their own. */
-export const placedRuns = (ctx: ServerContext): string[] =>
-  ctx.kv.list(PLACED).map(([k]) => k.slice(PLACED.length));
+export const placedRuns = (ctx: FsmContext): string[] =>
+  placed(ctx)
+    .list()
+    .map(([run]) => run);
 
 /** The server methods of `run`'s own instance. */
-export const runInstance = (ctx: ServerContext, run: string): Remote<RunMethods> =>
+export const runInstance = (ctx: FsmContext, run: string): Remote<RunMethods> =>
   instancesOf<RunMethods>(ctx).get(run);
 
 /** The server methods of the fragment's main instance (the run directory). */
-export const mainInstance = (ctx: ServerContext): Remote<RunMethods> =>
+export const mainInstance = (ctx: FsmContext): Remote<RunMethods> =>
   instancesOf<RunMethods>(ctx).main;
 
 /** Asks every placed run's instance (`ask`) and joins the answers; an instance that fails is
  * left out and logged. */
 export async function eachRun<T>(
-  ctx: ServerContext,
+  ctx: FsmContext,
   ask: (server: Remote<RunMethods>) => Promise<T>,
 ): Promise<T[]> {
   const answers = await Promise.all(
@@ -88,7 +91,7 @@ export function wire(host: EngineHost, actor: Actor): Principal | null {
 export const WIRED_METHODS: readonly string[] = ENGINE_API_METHODS.filter((m) => m !== "watch");
 
 /** The engine API of `run`'s own instance, each call as the actor's principal. */
-export function remoteApi(ctx: ServerContext, host: EngineHost, run: string): EngineApi {
+export function remoteApi(ctx: FsmContext, host: EngineHost, run: string): EngineApi {
   const server = runInstance(ctx, run);
   return new Proxy({} as EngineApi, {
     get: (_, method) => {
@@ -159,7 +162,7 @@ export const freshRunId = () => `r-${crypto.randomUUID().slice(0, 13)}`;
  * instance. In a run's own instance: its run is its own, and Restart from here asks the main
  * instance for the alternative's instance (`restartRun`).
  */
-export function debuggerApi(ctx: ServerContext, host: EngineHost): EngineApi {
+export function debuggerApi(ctx: FsmContext, host: EngineHost): EngineApi {
   const own = host.api;
   if (ctx.key !== undefined)
     return federatedEngineApi({
@@ -183,7 +186,7 @@ export function debuggerApi(ctx: ServerContext, host: EngineHost): EngineApi {
 
 /** Restart from here into the alternative's own instance (the main instance places it). */
 export async function restartRun(
-  ctx: ServerContext,
+  ctx: FsmContext,
   who: Principal | null,
   run: string,
   request: RestartRequest & { runId: string },

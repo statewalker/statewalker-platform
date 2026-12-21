@@ -16,6 +16,7 @@ import {
   type Remote,
   type ServerContext,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { type Bundler, CI_SCALE, filesRunStore } from "@statewalker/fsm.process";
 import { runScenario, type ScenarioHost, scenarios } from "@statewalker/fsm.process/conformance";
 import { instanceFiles, instanceLoader } from "../../src/ports.ts";
@@ -34,17 +35,17 @@ export function httpBundler(url: string): Bundler {
   };
 }
 
-/** The key in the instance's kv counting the run stores made: each in a root of its own, across
+/** What the instance stores: the count of the run stores made, each in a root of its own, across
  * the instance's sleeps. */
-const STORES = "stores";
+const state = { stores: s.integer({ default: 0 }) };
 
 /** What the scenarios are given in this instance. */
-function scenarioHost(ctx: ServerContext, bundler: string): ScenarioHost {
+function scenarioHost(ctx: ServerContext<typeof state>, bundler: string): ScenarioHost {
   return {
     bundler: httpBundler(bundler),
     async runStore() {
-      const n = (ctx.kv.get<number>(STORES) ?? 0) + 1;
-      ctx.kv.put(STORES, n);
+      const n = ctx.state.get("stores") + 1;
+      ctx.state.put("stores", n);
       return filesRunStore(await instanceFiles(ctx, `conformance/${n}`));
     },
     loader: (bundles) => instanceLoader(ctx, async (hash) => bundles.get(hash)),
@@ -52,17 +53,20 @@ function scenarioHost(ctx: ServerContext, bundler: string): ScenarioHost {
   };
 }
 
-const server = defineServer({
-  scenarios: () => scenarios.map((s) => ({ name: s.name, replay: s.replay === true })),
-  async run(ctx, name: string, replay: boolean, bundler: string): Promise<ScenarioRun> {
-    const scenario = scenarios.find((s) => s.name === name);
-    if (!scenario) throw new Error(`No scenario "${name}"`);
-    if (replay && !scenario.replay) throw new Error(`"${name}" does not run in the replay mode`);
-    const start = Date.now();
-    await runScenario(scenario, scenarioHost(ctx, bundler), { replay });
-    return { scenario: name, replay, ms: Date.now() - start };
+const server = defineServer(
+  {
+    scenarios: () => scenarios.map((s) => ({ name: s.name, replay: s.replay === true })),
+    async run(ctx, name: string, replay: boolean, bundler: string): Promise<ScenarioRun> {
+      const scenario = scenarios.find((s) => s.name === name);
+      if (!scenario) throw new Error(`No scenario "${name}"`);
+      if (replay && !scenario.replay) throw new Error(`"${name}" does not run in the replay mode`);
+      const start = Date.now();
+      await runScenario(scenario, scenarioHost(ctx, bundler), { replay });
+      return { scenario: name, replay, ms: Date.now() - start };
+    },
   },
-});
+  { state },
+);
 
 /** The fragment's gateway to its server part. */
 const Scenarios = adapterToken<Remote<typeof server>>(`${ID}/scenarios`);

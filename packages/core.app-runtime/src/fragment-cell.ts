@@ -1,5 +1,6 @@
 // PROTOTYPE: the fragment instance: one per (app runtime, fragment), hosting the fragment's
-// `server` methods. Their context: `state` (its declared stored state, core.kernel state.ts), `kv` (its own storage), `storage` (the SQLite it lives in, for
+// `server` methods. Their context: `state` (its declared stored state, core.kernel state.ts, over
+// the instance's kv), `storage` (the SQLite it lives in, for
 // tables of the fragment's own), `appRuntime` (who called), `files(spec)`
 // (a FilesApi from the host's backends, files-backends.ts; opened once per spec while the
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
@@ -139,7 +140,6 @@ export class FragmentCell {
         : {}),
       // its declared state, over the same kv; checked by the kernel's validator here, in the host
       state: this.#stateOf(fragmentId, fragment?.server),
-      kv: this.kv,
       storage: this.#storage,
       appRuntime,
       ...(key !== undefined ? { key } : {}),

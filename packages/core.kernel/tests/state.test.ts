@@ -195,4 +195,12 @@ describe("defineServer's state", () => {
     };
     expect(fn).toBeTypeOf("function");
   });
+
+  test("the server context has no raw kv: stored state is `state` alone", () => {
+    const fn = (ctx: ServerContext) => {
+      // @ts-expect-error `kv` left the server context (statewalker/statewalker-root#1027)
+      void ctx.kv;
+    };
+    expect(fn).toBeTypeOf("function");
+  });
 });

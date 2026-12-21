@@ -10,11 +10,13 @@ import {
   defineFragment,
   defineServer,
   type FragmentLink,
+  type ServerContext,
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep,
   workflowOf,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 
 /** A step, a sleep, a step, an event; each step counted in the fragment's own instance. */
 class Count extends WorkflowEntrypoint<{ nap: string }> {
@@ -38,6 +40,10 @@ export const flowsTokens = (id: string) => ({
   Counts: commandToken<{ id: string }, Record<string, number>>(`${id}/counts`),
 });
 
+/** What a flows fragment stores: the hits of each instance's steps (`hits/<instance>/<step>`). */
+const flowsState = { hits: s.map(s.integer({ default: 0 })) };
+type FlowsContext = ServerContext<typeof flowsState>;
+
 /** A fragment with a Workflow "count", and commands that drive it by value (`workflowOf`). */
 export function flowsFragment(id: string) {
   const server = defineServer(
@@ -57,18 +63,18 @@ export function flowsFragment(id: string) {
         await (await workflowOf(ctx, Count).get(instance)).terminate();
         return null;
       },
-      hit: ({ kv }, instance: string, name: string) => {
-        const key = `hits/${instance}/${name}`;
-        const n = (kv.get<number>(key) ?? 0) + 1;
-        kv.put(key, n);
+      hit: ({ state }: FlowsContext, instance: string, name: string) => {
+        const hits = state.map("hits");
+        const n = hits.get(`${instance}/${name}`) + 1;
+        hits.put(`${instance}/${name}`, n);
         return n;
       },
-      counts: ({ kv }, instance: string) => ({
-        one: kv.get<number>(`hits/${instance}/one`) ?? 0,
-        two: kv.get<number>(`hits/${instance}/two`) ?? 0,
+      counts: ({ state }: FlowsContext, instance: string) => ({
+        one: state.map("hits").get(`${instance}/one`),
+        two: state.map("hits").get(`${instance}/two`),
       }),
     },
-    { workflows: { count: Count } },
+    { state: flowsState, workflows: { count: Count } },
   );
   const t = flowsTokens(id);
   return defineFragment({

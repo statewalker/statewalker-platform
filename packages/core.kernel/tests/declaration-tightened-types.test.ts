@@ -76,9 +76,9 @@ test("forward lists exactly the interface's methods", () => {
 
 test("ServerOf checks the server part against the gateway's interface", () => {
   const ok = {
-    greet: ({ kv }, name) => {
+    greet: ({ state }, name) => {
       expectTypeOf(name).toEqualTypeOf<string>();
-      void kv;
+      void state;
       return 1;
     },
     greetings: async () => ({ count: 1 }),

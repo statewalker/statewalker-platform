@@ -91,7 +91,7 @@ priority, then its parent's: a resource's parent is its mount, and a mount's is 
 A fragment has up to two halves besides its contributions:
 
 - its **server half**, `defineServer({ method(ctx, ...args) })`, runs in the fragment's own
-  Durable Object, one per app runtime. `ctx` gives its storage (`kv`, SQL tables, `files(spec)`),
+  Durable Object, one per app runtime. `ctx` gives its storage (`state`, SQL tables, `files(spec)`),
   an access check for URIs, an alarm, and events to its runtime. Arguments and results are
   cloned, as RPC requires. ([Architecture](/architecture/#three-kinds-of-object) shows hello's.)
 - its **client half** is a module the page loads from the runtime. It registers React components
@@ -204,7 +204,7 @@ belongs in a fragment's `client/` or in `packages-react/`.
 | an action for people, agents or HTTP | a command token (`expose`, `input`, `http`) and its `command(...)` |
 | a capability other fragments use | an adapter token and a `provide(...)` at its level |
 | a use of another fragment's feature | its token in `requires`, and `workspace.require(Token)` |
-| data kept per runtime | server half methods over `ctx.kv` or SQL tables |
+| data kept per runtime | server half methods over their declared `ctx.state` or SQL tables |
 | something on screen | a view type (A2UI) and a command that opens it; a client half for its tab |
 | a component A2UI cannot draw | a React component in `client/`, on `ui.view.shadcn` |
 | texts in other languages | a `<id>.l10n` sidecar |

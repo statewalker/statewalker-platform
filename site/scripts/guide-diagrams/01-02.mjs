@@ -128,11 +128,11 @@ const changeRoute = (label, dim = false) =>
     registry(false, "`Greeter`, `Greet`, the Hello view type: found by typed token"),
     // the server part
     part(S.x, 100, S.w, 110, "server", "hello's server part", [
-      "`greet({ kv, emit }, name)`",
+      "`greet({ state, emit }, name)`",
       "count + 1, the last name",
       "`emit(changed(…))`",
     ]),
-    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.kv`", ["count · last"]),
+    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.state`", ["count · last"]),
     part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", ["none in hello"], {
       dim: true,
     }),
@@ -276,7 +276,7 @@ const changeRoute = (label, dim = false) =>
       "call",
       40,
       580,
-      'The server part counts in its own storage: `kv.put("count", count)`.',
+      'The server part counts in its own storage: `state.put("count", count)`.',
     ),
     step(
       6,
@@ -379,7 +379,7 @@ const changeRoute = (label, dim = false) =>
       "`defineServer(methods)`",
       "caches while awake",
     ]),
-    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.kv` · `ctx.storage`", [
+    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.state` · `ctx.storage`", [
       "key-value; SQLite tables",
     ]),
     part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", [
@@ -387,7 +387,7 @@ const changeRoute = (label, dim = false) =>
       "`<…>/<fragment>:<key>`",
     ]),
     part(S.x, 400, S.w, 176, "server", "`ctx`: what a method gets", [
-      "`kv` · `storage` · `files` · `watch`",
+      "`state` · `storage` · `files` · `watch`",
       "`envelope` · `access.check`",
       "`emit` · `ask`: its runtime",
       "`alarm.set(at)` · `key`",
@@ -466,7 +466,7 @@ const changeRoute = (label, dim = false) =>
     W,
     h,
     "The server part, zoomed: its instance, storage, keyed instances, context and reserved methods",
-    "The server parts lane in detail; the other lanes are dimmed in their places. The fragment instance, named <user>/<app>/<fragment>, runs the methods of defineServer and keeps caches while it is awake. Under it: its storage, ctx.kv and ctx.storage (key-value and SQLite tables of its own), and its keyed instances, reached with ctx.instances.get(key). Below: what each method gets as ctx (kv, storage, files, watch; the envelope and access.check; emit and ask towards its runtime; alarm.set and key; instances; jobs.start and workflows; the declared loader and objects), the reserved methods alarm, fetch, export and import, and the FragmentDO supervisor, planned to run the fragment's code in a facet. Its gateway in the runtime calls it over RPC as the caller and hears its events; it starts Workflows in the host lane; its code, the ./server entry, loads from the archive store. A note says the runtime half reaches its server part only through its gateway and imports server.ts as a type only.",
+    "The server parts lane in detail; the other lanes are dimmed in their places. The fragment instance, named <user>/<app>/<fragment>, runs the methods of defineServer and keeps caches while it is awake. Under it: its storage, ctx.state and ctx.storage (its declared stored state and SQLite tables of its own), and its keyed instances, reached with ctx.instances.get(key). Below: what each method gets as ctx (state, storage, files, watch; the envelope and access.check; emit and ask towards its runtime; alarm.set and key; instances; jobs.start and workflows; the declared loader and objects), the reserved methods alarm, fetch, export and import, and the FragmentDO supervisor, planned to run the fragment's code in a facet. Its gateway in the runtime calls it over RPC as the caller and hears its events; it starts Workflows in the host lane; its code, the ./server entry, loads from the archive store. A note says the runtime half reaches its server part only through its gateway and imports server.ts as a type only.",
     content,
   );
 }
@@ -621,7 +621,7 @@ const changeRoute = (label, dim = false) =>
       "`greet`: count + 1",
       "`greetingJob`: its status",
     ]),
-    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.kv`", ["count · job reports"]),
+    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.state`", ["count · job reports"]),
     part(
       S.x + 20,
       PLACES.keyed,
@@ -783,7 +783,7 @@ const changeRoute = (label, dim = false) =>
     W,
     h,
     "A Workflow of the server part: hello's greet-later, started as a job",
-    "Numbered steps in the canonical lanes. 1: the Hello view's action runs the command Greet later. 2: its handler calls greetLater on the Greeter adapter. 3: the gateway forwards it to hello's server part over RPC as the caller. 4: the server method calls ctx.jobs.start for the Workflow greet-later, run by the host's engine, and answers the job's id at once. 5: the Workflow sleeps with step.sleep. 6: its step greet calls server.greet on the main instance. 7: greet counts in ctx.kv and announces GreetingsChanged, so the Hello view reloads. 8: the step's job.log and job.progress reach the Jobs view of system.jobs. The app runtime records the job in its job index; a host that restarts while the Workflow sleeps runs it again from its last completed step, so the greeting is counted once.",
+    "Numbered steps in the canonical lanes. 1: the Hello view's action runs the command Greet later. 2: its handler calls greetLater on the Greeter adapter. 3: the gateway forwards it to hello's server part over RPC as the caller. 4: the server method calls ctx.jobs.start for the Workflow greet-later, run by the host's engine, and answers the job's id at once. 5: the Workflow sleeps with step.sleep. 6: its step greet calls server.greet on the main instance. 7: greet counts in ctx.state and announces GreetingsChanged, so the Hello view reloads. 8: the step's job.log and job.progress reach the Jobs view of system.jobs. The app runtime records the job in its job index; a host that restarts while the Workflow sleeps runs it again from its last completed step, so the greeting is counted once.",
     content,
   );
 }
