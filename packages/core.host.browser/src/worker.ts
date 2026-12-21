@@ -154,8 +154,12 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       try {
         res = await runtime.fetch(new Request(`http://browser${path}`, { method, body, headers }));
       } catch (e) {
-        // every request is answered: a failure is a 500, never a page left waiting
-        res = Response.json({ error: String((e as Error)?.message ?? e) }, { status: 500 });
+        // every request is answered: a failure is a 500, never a page left waiting, in the
+        // platform's envelope `{ error: { code, message } }` (statewalker/statewalker-root#1006)
+        res = Response.json(
+          { error: { code: "internal", message: String((e as Error)?.message ?? e) } },
+          { status: 500 },
+        );
       }
       const bytes = await res.arrayBuffer();
       const replyHeaders: Record<string, string> = {};
