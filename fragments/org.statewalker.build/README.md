@@ -7,13 +7,13 @@ Builds Projects as their files change: builder fragments (a server bundle, clien
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.build/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `build` | Build: Build a Project | write | agent, mcp |
-| `status` | Build: Status | read | agent, mcp |
-| `problems` | Build: Problems | read | agent, mcp |
-| `clean` | Build: Clean | write | agent, mcp |
-| `show` | Problems | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `build` | Build: Build a Project | write | agent, mcp | `not-found` |
+| `status` | Build: Status | read | agent, mcp | `not-found` |
+| `problems` | Build: Problems | read | agent, mcp | `not-found` |
+| `clean` | Build: Clean | write | agent, mcp | `not-found` |
+| `show` | Problems | read |  |  |
 
 **View types**
 
