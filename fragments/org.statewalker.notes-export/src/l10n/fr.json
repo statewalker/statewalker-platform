@@ -1,11 +1,9 @@
 {
   "exported": "{count} notes exportées",
-  "error.batch": "Un lot de 1 à {max} notes",
-  "error.delay": "Une pause de 0 à {max} ms",
   "job.title": "Exporter {count} notes",
   "job.batch": "Notes {from} à {to} sur {total}",
   "job.done": "{count} notes exportées",
-  "view.title": "Exports",
+  "views.exports": "Exports",
   "view.exportNow": "Exporter maintenant",
   "view.exportJob": "Exporter comme tâche",
   "view.empty": "Aucun export pour l'instant",

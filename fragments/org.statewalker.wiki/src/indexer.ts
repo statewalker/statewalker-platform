@@ -3,10 +3,10 @@
 // project, fed by the change stream, filtered per caller; a wiki is searched, counted and indexed
 // again as the files under its folder.
 
-import type { CommandScope, Workspace } from "@statewalker/core.kernel";
+import { type CommandScope, fail, type Workspace } from "@statewalker/core.kernel";
 import { Reindex, Status } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
-import type { IndexReport } from "./api.js";
+import { type IndexReport, SearchWiki } from "./api.js";
 
 export interface WikiRef {
   /** `<project>/<folder>`. */
@@ -42,7 +42,8 @@ export async function pick(workspace: Workspace, wiki?: string): Promise<WikiRef
   if (!wiki) return all;
   const id = wiki.replace(/^resource:\/\//, "").replace(/\/$/, "");
   const found = all.filter((w) => w.id === id);
-  if (!found.length) throw new Error(`No wiki "${wiki}"`);
+  // each command that names a wiki declares "no-wiki" alike
+  if (!found.length) fail(SearchWiki, "no-wiki", { wiki });
   return found;
 }
 

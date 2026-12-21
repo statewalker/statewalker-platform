@@ -83,13 +83,19 @@
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "jsdom": "catalog:",
     "rimraf": "catalog:",
     "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:",
     "workerd": "catalog:"
+  },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
+    "valibot": "catalog:peers"
   },
   "sideEffects": false
 }

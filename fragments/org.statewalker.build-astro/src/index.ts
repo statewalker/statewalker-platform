@@ -4,11 +4,11 @@
 // its own instance. Its server half also builds in a Worker its host's Worker Loader loads, where
 // the host gives one (`bindings: { loader: true }`, src/isolate.ts; statewalker-platform#413).
 
-import { defineFragment, provide } from "@statewalker/core.kernel";
+import { adapter, defineFragment, provide } from "@statewalker/core.kernel";
 import { Build, Builder } from "@statewalker/fragment.build/api";
 import { instanceStorage, stateServer } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
-import { ASTRO_CONFIGS, ID } from "./api.js";
+import { ASTRO_CONFIGS, AstroServer, type AstroServerApi, ID } from "./api.js";
 import { pipeline } from "./astro.js";
 import { isolateServer } from "./isolate.js";
 
@@ -21,20 +21,28 @@ export default defineFragment({
   requires: [Nature, Build],
   bindings: { loader: true },
   server,
-  contributes: (f) => [
+  contributes: () => [
+    // its server part, as the runtime: a build is the runtime's own work
+    adapter<AstroServerApi, typeof server>(AstroServer, (f) => {
+      const runtime = f.asRuntime();
+      return {
+        storage: instanceStorage(runtime),
+        isolated: () => runtime.server.isolated(),
+        build: (project, npm) => runtime.server.build(project, npm),
+      };
+    }),
     provide(Builder, {
       level: "workspace",
-      create: () => ({
-        id: ID,
-        title: "Astro site",
-        version: "1",
-        storage: instanceStorage(f),
-        pipeline: (target) =>
-          pipeline(target, {
-            isolated: () => f.server.isolated(),
-            build: (project, npm) => f.server.build(project, npm),
-          }),
-      }),
+      create: (workspace) => {
+        const astro = workspace.require(AstroServer);
+        return {
+          id: ID,
+          title: "Astro site",
+          version: "1",
+          storage: astro.storage,
+          pipeline: (target) => pipeline(target, astro),
+        };
+      },
     }),
     provide(Nature, {
       level: "workspace",

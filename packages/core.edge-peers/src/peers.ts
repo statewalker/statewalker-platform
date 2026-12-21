@@ -25,6 +25,38 @@ import {
 } from "@statewalker/httpeers-bridge";
 import { ANONYMOUS, lookupPeer, MESH_TOKEN_HEADER } from "@statewalker/httpeers-core";
 
+/** The code of a refusal by its status, as the platform's edge answers it (`core.app-runtime/edge`,
+ * statewalker/statewalker-root#1006). */
+const CODES: Record<number, string> = {
+  400: "bad-request",
+  401: "unauthenticated",
+  403: "forbidden",
+  404: "not-found",
+  405: "method-not-allowed",
+};
+
+/** A refusal in the platform's envelope: `{ error: { code, message, data? } }`. */
+const refusal = (status: number, message: string, data?: unknown) =>
+  Response.json(
+    {
+      error: {
+        code: CODES[status] ?? "internal",
+        message,
+        ...(data !== undefined ? { data } : {}),
+      },
+    },
+    { status },
+  );
+
+/** HTTPeers' own refusal (`{ error: <string>, reason? }`) in the platform's envelope, its reason
+ * as `data.reason`. */
+async function enveloped(response: Response): Promise<Response> {
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown; reason?: unknown };
+  const message = typeof body.error === "string" ? body.error : response.statusText;
+  const data = typeof body.reason === "string" ? { reason: body.reason } : undefined;
+  return refusal(response.status, message, data);
+}
+
 /** The mesh's members may call the platform; everything else is the platform's to decide. */
 const RULES = ruleSet({
   version: 1,
@@ -42,15 +74,22 @@ export function platformDispatch({
   issuer: string;
   edge: (request: Request, peer: string) => Promise<Response>;
 }): (request: Request) => Promise<Response> {
-  return withAccess({
+  // what got past the membership check answers itself; anything else is HTTPeers' refusal
+  const passed = new WeakSet<Response>();
+  const guarded = withAccess({
     issuer,
     rules: RULES,
     provenPeer: (request) => lookupPeer(request) ?? ANONYMOUS,
   })(async (request) => {
     const peer = lookupPeer(request);
-    if (typeof peer !== "string") return Response.json({ error: "No peer" }, { status: 401 });
-    return edge(request, peer);
+    const response = typeof peer === "string" ? await edge(request, peer) : refusal(401, "No peer");
+    passed.add(response);
+    return response;
   });
+  return async (request) => {
+    const response = await guarded(request);
+    return passed.has(response) || response.ok ? response : enveloped(response);
+  };
 }
 
 /** Serves `edge` to the peers on `link` whose mesh (`issuer`, the hub's peer id) admits them.
@@ -80,8 +119,7 @@ export function peerCallFetch({
   return async (request) => {
     const url = new URL(request.url);
     const [, root, peerId, ...rest] = url.pathname.split("/");
-    if (root !== "peers" || !peerId)
-      return Response.json({ error: `No route ${url.pathname}` }, { status: 404 });
+    if (root !== "peers" || !peerId) return refusal(404, `No route ${url.pathname}`);
     const headers = new Headers(request.headers);
     if (membership) headers.set(MESH_TOKEN_HEADER, membership);
     const body = request.method === "GET" ? undefined : await request.arrayBuffer();

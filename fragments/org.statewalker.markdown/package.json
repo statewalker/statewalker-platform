@@ -69,10 +69,16 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
+    "valibot": "catalog:peers"
   },
   "sideEffects": false
 }

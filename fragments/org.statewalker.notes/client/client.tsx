@@ -1,6 +1,6 @@
 // The notes fragment's client half (statewalker/statewalker-root#831, N11; apps/notes' `surfaces`
 // demo): a component of its own, NoteEditor (CodeMirror, from system.files/code-editor), which the
-// notes view places to write a note, and what the notes view's tab says.
+// notes view places to write a note. The view's tab is its view type's (title and icon).
 
 import type { ClientRenderer } from "@statewalker/core.kernel/client";
 import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
@@ -12,7 +12,6 @@ import {
 import { Button } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { NOTES_VIEW } from "../src/api.js";
 
 /** A note being written, in Markdown: its button (or Mod-S) runs the view's `add` with the text,
  * then it empties. Its labels are the view's (`/labels`), in the interface language. */
@@ -60,11 +59,4 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("NoteEditor", NoteEditor);
-  // the tab says the view's own title, already in the interface language
-  renderer.surface?.({
-    match: NOTES_VIEW,
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Notes"),
-    icon: "notebook-pen",
-    zone: "main",
-  });
 }

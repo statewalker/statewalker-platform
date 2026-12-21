@@ -1,6 +1,6 @@
 {
   "error.empty": "Rien à envoyer",
-  "error.title": "Un titre ne peut pas être vide",
+  "error.no-title": "Un titre ne peut pas être vide",
   "session.agent": "Agent",
   "session.empty": "Commencez la conversation",
   "session.placeholder": "Posez une question",
@@ -15,7 +15,9 @@
   "sessions.new": "Nouvelle discussion",
   "sessions.rename": "Renommer",
   "sessions.save": "Enregistrer",
-  "sessions.title": "Discussions",
+  "views.sessions": "Discussions",
   "menus.view.org.statewalker.chat/sessions": "Discussions",
-  "menus.file.org.statewalker.chat/new": "Nouvelle discussion"
+  "menus.file.org.statewalker.chat/new": "Nouvelle discussion",
+  "error.not-found": "Pas de session « {id} »",
+  "views.session": "Discussion"
 }

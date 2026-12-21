@@ -4,6 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { contractProblems } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -47,4 +48,8 @@ test("the fragment's code is host-free: only ./node reads Node's files", () => {
     "libs.ts",
   ])
     expect(readFileSync(join(src, file), "utf8"), file).not.toMatch(/from "node:/);
+});
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1010)", () => {
+  expect(contractProblems(api)).toEqual([]);
 });

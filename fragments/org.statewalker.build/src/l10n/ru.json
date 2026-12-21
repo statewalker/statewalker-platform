@@ -7,6 +7,7 @@
   "builds.rebuild": "Пересобрать всё",
   "builds.state": "Состояние",
   "builds.title": "Сборки",
+  "error.not-found": "Нет проекта «{project}»",
   "job.title": "Сборка {project} ({builder})",
   "menus.system.workbench/statusbar.org.statewalker.build/show": "Проблемы",
   "menus.view.org.statewalker.build/show": "Проблемы",
@@ -32,5 +33,6 @@
   "view.empty": "Проблем нет.",
   "view.noprojects": "Ни у одного проекта здесь нет сборщика.",
   "view.refresh": "Обновить",
-  "view.title": "Проблемы"
+  "view.title": "Проблемы",
+  "views.problems": "Проблемы"
 }
