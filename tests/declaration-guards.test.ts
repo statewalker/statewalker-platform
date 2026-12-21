@@ -18,6 +18,11 @@ import { FRAGMENTS, offences } from "./declaration-guards-support.js";
  * statewalker/statewalker-root#1019–#1023 add theirs in parallel). */
 // biome-ignore format: one entry per line, so parallel additions merge
 const MIGRATED = [
+  "org.statewalker.build",
+  "org.statewalker.build-astro",
+  "org.statewalker.build-bundle",
+  "org.statewalker.build-modules",
+  "org.statewalker.build-notebooks",
   "org.statewalker.hello",
 ];
 
