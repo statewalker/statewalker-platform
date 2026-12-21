@@ -17,7 +17,8 @@
 //     (statewalker/statewalker-root#909);
 //   - typed changes (ADR fragment-declaration-api, point 12; statewalker/statewalker-root#1007): the
 //     open objects whose type declares a change (`ViewType.on`) reload once per turn, however
-//     many changes came (`changed`; the runtime cell hears them on its workspace);
+//     many changes came, and once more for those that came during that reload (`changed`; the
+//     runtime cell hears them on its workspace);
 //   - a surface's tab: a type's `title` (as its `load` translated it into `data.title`) and `icon`
 //     go in each of its objects' data model at `/surface`, so a page names the tab with no client
 //     half (ADR point 5);
@@ -144,6 +145,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   readonly #types: (type: string) => ViewType | undefined;
   /** The objects typed changes reload when this turn ends: one reload however many changes. */
   #pending: Set<string> | undefined;
+  /** The objects a change's reload runs on now, and those a change came to meanwhile. */
+  readonly #reloading = new Set<string>();
+  readonly #again = new Set<string>();
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     const readOnly = new Set<string>();
@@ -213,9 +217,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   }
 
   /** A typed change was announced (`Workspace.publish`): every open object whose type declares
-   * it (`ViewType.on`) reloads when this turn ends (a macrotask: a command's awaited steps are
-   * one turn), once however many changes came. A change during that reload reloads it again.
-   * Returns the ids it scheduled. */
+   * it (`ViewType.on`) reloads once when this turn's synchronous work ends, however many changes
+   * came. Changes that arrive while its reload runs (a command's later awaited steps) reload it
+   * once more after that reload, not once each. Returns the ids it scheduled. */
   changed(change: string, _payload?: unknown): string[] {
     const hit = this.hub
       .list()
@@ -225,17 +229,33 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     if (!this.#pending) {
       const pending = new Set<string>();
       this.#pending = pending;
-      setTimeout(() => {
+      // a microtask, not a timer: the reload starts while the object that heard the change is
+      // still running, never after its host closed it
+      queueMicrotask(() => {
         this.#pending = undefined;
-        for (const id of pending)
-          if (this.hub.get(id))
-            this.reload(id).catch(() => {
-              // closed meanwhile: nothing to show
-            });
-      }, 0);
+        for (const id of pending) this.#reloadOnce(id);
+      });
     }
     for (const id of hit) this.#pending.add(id);
     return hit;
+  }
+
+  /** Reloads `id` for a change, or, while a change's reload of it runs, once more after it. */
+  #reloadOnce(id: string): void {
+    if (this.#reloading.has(id)) {
+      this.#again.add(id);
+      return;
+    }
+    if (!this.hub.get(id)) return; // closed meanwhile: nothing to show
+    this.#reloading.add(id);
+    void this.reload(id)
+      .catch(() => {
+        // a failing load keeps what the object showed
+      })
+      .finally(() => {
+        this.#reloading.delete(id);
+        if (this.#again.delete(id)) this.#reloadOnce(id);
+      });
   }
 
   #forget(client: string, connection: object) {

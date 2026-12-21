@@ -15,7 +15,7 @@ import { Subscriber } from "../src/testing.js";
 const TodoChanged = changeToken<{ list: string }>("test/todo-changed");
 const Unrelated = changeToken("test/unrelated");
 
-function setup() {
+function setup(loadMs = 0) {
   const loads = new Map<string, number>();
   const Todos: ViewType = {
     type: "test/todos",
@@ -25,6 +25,7 @@ function setup() {
     data: ["title", "n"],
     async load(view) {
       loads.set(view.id, (loads.get(view.id) ?? 0) + 1);
+      if (loadMs) await new Promise((r) => setTimeout(r, loadMs));
       view.data.title = "Tâches"; // what the kernel puts there: the title, translated
       view.data.n = loads.get(view.id);
     },
@@ -42,7 +43,7 @@ function setup() {
   const types: Record<string, ViewType> = { [Todos.type]: Todos, [Plain.type]: Plain };
   const views = new RuntimeViews((t) => types[t], {} as never);
   /** Lets the turn end and the reloads it scheduled run. */
-  const settle = () => new Promise((r) => setTimeout(r, 30));
+  const settle = () => new Promise((r) => setTimeout(r, 60));
   return { views, loads, settle };
 }
 
@@ -57,20 +58,28 @@ test("a change reloads only the open objects whose type declares it", async () =
   expect(Object.fromEntries(loads)).toEqual({ home: 2, work: 2, p: 1 });
 });
 
-test("several changes in one turn reload each object once, awaited ones included", async () => {
+test("many changes in one turn reload each object once", async () => {
   const { views, loads, settle } = setup();
   await views.open({ id: "home", type: "test/todos" });
   for (let i = 0; i < 100; i++) views.changed(TodoChanged.id, { list: "home" });
-  // a command that announces a change after each of its awaited steps
-  for (let i = 0; i < 10; i++) {
-    await Promise.resolve();
-    views.changed(TodoChanged.id, { list: "home" });
-  }
   await settle();
   expect(loads.get("home")).toBe(2);
   // a later turn reloads again
   views.changed(TodoChanged.id, { list: "home" });
   await settle();
+  expect(loads.get("home")).toBe(3);
+});
+
+test("changes that come while a reload runs reload once more after it, not once each", async () => {
+  const { views, loads } = setup(50); // a load that waits, as one reading its server part
+  await views.open({ id: "home", type: "test/todos" });
+  views.changed(TodoChanged.id, { list: "home" });
+  // a command that announces a change after each of its awaited steps, while the reload runs
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+    views.changed(TodoChanged.id, { list: "home" });
+  }
+  await new Promise((r) => setTimeout(r, 200));
   expect(loads.get("home")).toBe(3);
 });
 
