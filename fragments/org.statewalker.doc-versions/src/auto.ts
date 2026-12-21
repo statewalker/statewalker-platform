@@ -18,8 +18,7 @@ import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { DocumentFormat } from "./api.js";
 import { blobId } from "./diff.js";
-import { documentOf, keepOf, withStore } from "./documents.js";
-import type { Link } from "./server.js";
+import { documentOf, keepOf, type VersionStore, withStore } from "./documents.js";
 import { AUTO, hasVersions, saveVersion } from "./store.js";
 
 /** How long a burst of changes is waited out (ms). */
@@ -43,7 +42,7 @@ export function ownWriteDropped(workspace: Workspace, uri: string) {
 const followed = new WeakSet<Workspace>();
 
 /** Follows the workspace's change stream, once. */
-export function follow(workspace: Workspace, f: Link, storage: FilesApi) {
+export function follow(workspace: Workspace, store: VersionStore) {
   if (followed.has(workspace) || !workspace.registry.has(ProjectChanges.id)) return;
   followed.add(workspace);
   const pending = new Set<string>();
@@ -52,9 +51,9 @@ export function follow(workspace: Workspace, f: Link, storage: FilesApi) {
   const flush = async () => {
     const uris = [...pending];
     pending.clear();
-    if ((await f.setting(workspace, "auto")) === false) return;
-    const keep = await keepOf(f, workspace);
-    for (const uri of uris) await take(workspace, storage, uri, keep).catch(() => undefined);
+    if ((await store.setting("auto")) === false) return;
+    const keep = await keepOf(store);
+    for (const uri of uris) await take(workspace, store.files, uri, keep).catch(() => undefined);
   };
   workspace.require(ProjectChanges).subscribe((batch) => {
     // only what some format takes (a cheap, synchronous look) is read further

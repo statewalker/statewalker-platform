@@ -91,7 +91,7 @@ export const natures = () => {
   type Detection = { version: number; revision: number; ids: string[] };
   /** project URI -> its detection over all its files (the runtime's own view), for a change
    * version and a registry revision */
-  const detected = new Map<string, Detection>();
+  const detections = new WeakMap<Workspace, Map<string, Detection>>();
   /** per caller's compiled rules (the runtime keeps one per subject): their own detections, over
    * what they see (a hidden file shows no nature) */
   const callers = new WeakMap<(uri: string) => unknown, Map<string, Detection>>();
@@ -101,7 +101,11 @@ export const natures = () => {
     const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
     const version = ws.require(ProjectChanges).version(uri);
     const revision = ws.registry.revision;
-    let cache = detected;
+    let cache = detections.get(ws);
+    if (!cache) {
+      cache = new Map();
+      detections.set(ws, cache);
+    }
     if (caller) {
       const rules = ws.require(Access).of({ caller });
       cache = callers.get(rules) ?? new Map();

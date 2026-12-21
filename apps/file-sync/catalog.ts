@@ -7,6 +7,8 @@
 import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.kernel";
 import fileSync from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
+import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
+import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
 import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
@@ -30,11 +32,13 @@ import { fileSyncApp } from "./application.ts";
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 
+/** The catalog with file-sync's runtime half `sync` (`fileSync({ mesh })`), paired with its
+ * server part. */
 export const catalogWith = (sync: AnyFragment) =>
   newCatalog(
     [fileSyncApp],
     [
-      sync,
+      withServer(sync, fileSyncServer, { version: fileSyncPackage.version }),
       git,
       peershare,
       peers,

@@ -26,12 +26,12 @@ import {
   type S3ConnectionInfo,
   type S3ConnectionInput,
   ShowStorages,
+  STORAGES_TYPE,
   STORAGES_VIEW,
   StoragesChanged,
   TestConnection,
 } from "./api.js";
 
-export const STORAGES_TYPE = `${S3}/storages`;
 const PREFIX = "s3-";
 /** Changing one of these needs the secret key again. */
 const KEY_FIELDS = ["endpoint", "bucket", "prefix", "accessKeyId"] as const;
@@ -345,4 +345,4 @@ export const commands = () => [
   ),
 ];
 
-export { s3Projects };
+export { STORAGES_TYPE, s3Projects };

@@ -2,19 +2,20 @@
 // Types and tokens only; no implementation (test/architecture.test.ts holds every fragment to it).
 // Its commands are declared in the fragment declaration API (ADR fragment-declaration-api,
 // statewalker/statewalker-root#1009): each token says its title, its input, its output and the
-// errors a caller can act on, in Valibot (plain JSON Schema at run time). An error's description
+// errors a caller can act on, in the kernel's schema builders (`s.*`, plain JSON Schema as they
+// are; statewalker/statewalker-root#1020), every key `<id>/<local>` built by `declare(ID)`. An error's description
 // is its English message, `{field}` filled from its data; other languages say it as
 // `error.<code>` (the `./l10n` sidecar). One code means one message across every command.
 
 import type { CommandToken, FilesSpec, ProjectData } from "@statewalker/core.kernel";
-import { adapterToken, commandToken, type Rendition, viewToken } from "@statewalker/core.kernel";
+import { type Rendition, viewToken } from "@statewalker/core.kernel";
+import { declare, type Schema, type SchemaLike, s } from "@statewalker/core.kernel/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
 
 export type { FilesSpec };
 
 export const ID = "system.files";
+const { command, adapter } = declare(ID);
 
 /** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
  * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
@@ -51,70 +52,70 @@ export interface FileContent {
   exists(): Promise<boolean>;
 }
 
-export const ProjectFiles = adapterToken<ProjectFiles>(`${ID}/project`);
+export const ProjectFiles = adapter<ProjectFiles>("project");
 
 /** resource+text://… : a text file's content as a string, typed by the file's MIME type. Views
  * and editors that work on text read it, not the bytes: a fragment that gives another kind of
  * file a text view makes it readable by all of them (statewalker-root#705). */
 export const Text = viewToken<Rendition & { body: string }>("text");
-export const FileContent = adapterToken<FileContent>(`${ID}/content`);
+export const FileContent = adapter<FileContent>("content");
 
 // ---- the schemas the tokens share -----------------------------------------------------------
 
-const described = <S extends v.GenericSchema>(schema: S, description: string) =>
-  v.pipe(schema, v.description(description));
+const described = <S extends Schema>(schema: S, description: string) =>
+  s.describe(schema, description);
 
 /** A resource's URI, as a command's argument. */
-const Uri = described(v.string(), "A resource URI: resource://<project>/<path>");
-const Uris = described(v.array(v.string()), "Resource URIs: resource://<project>/<path>");
-const Count = v.pipe(v.number(), v.integer(), v.minValue(0));
-const Shown = v.object({ surfaceId: v.string() });
-const Cancelled = v.object({ cancelled: v.literal(true) });
-const Done = v.object({ done: v.array(v.string()) });
-const Clipboard = v.object({ clipboard: v.array(v.string()) });
-const AtUri = v.object({ uri: v.string() });
-const Names = v.object({ projects: v.array(v.string()) });
+const Uri = described(s.string(), "A resource URI: resource://<project>/<path>");
+const Uris = described(s.array(s.string()), "Resource URIs: resource://<project>/<path>");
+const Count = s.integer({ minimum: 0 });
+const Shown = s.object({ surfaceId: s.string() });
+const Cancelled = s.object({ cancelled: s.literal(true) });
+const Done = s.object({ done: s.array(s.string()) });
+const Clipboard = s.object({ clipboard: s.array(s.string()) });
+const AtUri = s.object({ uri: s.string() });
+const Names = s.object({ projects: s.array(s.string()) });
 /** An optional argument, described. */
-const optional = <S extends v.GenericSchema>(schema: S, description: string) =>
-  v.optional(described(schema, description));
+const optional = <S extends Schema>(schema: S, description: string) =>
+  s.optional(described(schema, description));
 /** The entry a command acts on; the selection's when absent. */
 const Target = (what = "The file or folder; the selection's when absent") =>
-  optional(v.string(), what);
+  optional(s.string(), what);
 
 /** An error's data and its English message. */
-const error = <S extends v.ObjectEntries>(entries: S, message: string) =>
-  json(described(v.object(entries), message));
+const error = <P extends Readonly<Record<string, SchemaLike>>>(entries: P, message: string) =>
+  s.object(entries, { description: message });
 
 // the errors, by code: each code one message wherever it is declared
-const BadUri = error({ uri: v.string() }, "Not a resource URI of this workspace: {uri}");
+const BadUri = error({ uri: s.string() }, "Not a resource URI of this workspace: {uri}");
 const StorageUnavailable = error(
-  { storage: v.string() },
+  { storage: s.string() },
   "This storage is kept by a browser ({storage}): open the app there",
 );
 /** A dialog with no page to show it (the workbench's "unavailable"): a caller with no page passes
  * the answer as an argument. */
-const Unavailable = error({ title: v.string() }, 'unavailable: no page to ask "{title}"');
-const NotFound = error({ uri: v.string() }, "No {uri}");
-const NotAFile = error({ uri: v.string() }, "Not a file: {uri}");
-const NotAFolder = error({ uri: v.string() }, "{uri} is not a folder");
+const Unavailable = error({ title: s.string() }, 'unavailable: no page to ask "{title}"');
+const NotFound = error({ uri: s.string() }, "No {uri}");
+const NotAFile = error({ uri: s.string() }, "Not a file: {uri}");
+const NotAFolder = error({ uri: s.string() }, "{uri} is not a folder");
 const NoSelection = error({}, "Select a file or folder first");
 const NoProject = error({}, "No project to create in");
-const NotAName = error({ name: v.string() }, 'Not a name: "{name}"');
-const Exists = error({ uri: v.string() }, "{uri} exists");
-const NotAView = error({ uri: v.string() }, "Not a view URI: {uri}");
-const NoEditor = error({ uri: v.string(), mime: v.string() }, "No editor for {uri} ({mime})");
-const NotItsEditor = error({ uri: v.string(), editor: v.string() }, "{editor} does not open {uri}");
-const MoveRoot = error({ uri: v.string() }, "{uri} is a project's root");
-const IntoItself = error({ name: v.string() }, "Cannot put {name} inside itself");
-const CannotMove = error({ from: v.string(), to: v.string() }, "Cannot move {from} to {to}");
-const CannotCopy = error({ from: v.string(), to: v.string() }, "Cannot copy {from} to {to}");
-const NoMount = error({ name: v.string() }, 'No project "{name}"');
+const NotAName = error({ name: s.string() }, 'Not a name: "{name}"');
+const Exists = error({ uri: s.string() }, "{uri} exists");
+const NotAView = error({ uri: s.string() }, "Not a view URI: {uri}");
+const NoEditor = error({ uri: s.string(), mime: s.string() }, "No editor for {uri} ({mime})");
+const NotItsEditor = error({ uri: s.string(), editor: s.string() }, "{editor} does not open {uri}");
+const MoveRoot = error({ uri: s.string() }, "{uri} is a project's root");
+const IntoItself = error({ name: s.string() }, "Cannot put {name} inside itself");
+const CannotMove = error({ from: s.string(), to: s.string() }, "Cannot move {from} to {to}");
+const CannotCopy = error({ from: s.string(), to: s.string() }, "Cannot copy {from} to {to}");
+const NoMount = error({ name: s.string() }, 'No project "{name}"');
 const NotAMountPoint = error(
-  { mountPoint: v.string() },
+  { mountPoint: s.string() },
   'Not a mount point: "{mountPoint}" (segments like "notes" or "cloud/team"; the first in lower case, digits and "-")',
 );
 const MountPointTaken = error(
-  { mountPoint: v.string(), title: v.string() },
+  { mountPoint: s.string(), title: s.string() },
   '"{mountPoint}" is the mount point of {title}',
 );
 
@@ -151,10 +152,10 @@ const resultOf =
   <A, O, E extends object>(token: CommandToken<A, O, E>) =>
     token as unknown as CommandToken<A, R extends O ? R : never, E>;
 
-export const SaveFile = commandToken(`${ID}/save`, {
+export const SaveFile = command("save", {
   title: "Save",
-  input: json(v.strictObject({ uri: Uri, text: described(v.string(), "The file's new text") })),
-  output: json(described(v.string(), "What was saved, in words")),
+  input: s.strict({ uri: Uri, text: described(s.string(), "The file's new text") }),
+  output: described(s.string(), "What was saved, in words"),
   errors: storage,
 });
 
@@ -170,87 +171,77 @@ export interface Entry {
   mtime?: number;
   mimeType?: string;
 }
-const EntrySchema = v.object({
-  uri: v.string(),
-  name: v.string(),
-  kind: v.picklist(["file", "directory"]),
-  size: v.optional(Count),
-  mtime: v.optional(v.number()),
-  mimeType: v.optional(v.string()),
-}) satisfies v.GenericSchema<Entry>;
+const EntryFields = {
+  uri: s.string(),
+  name: s.string(),
+  kind: s.enum(["file", "directory"]),
+  size: s.optional(Count),
+  mtime: s.optional(s.number()),
+  mimeType: s.optional(s.string()),
+};
+const EntrySchema = s.object(EntryFields) satisfies Schema<Entry>;
 
-export const ReadFile = commandToken(`${ID}/read`, {
+export const ReadFile = command("read", {
   title: "Read a file",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({
-      uri: Uri,
-      encoding: optional(
-        v.picklist(["text", "base64"]),
-        "text (the default), or the bytes as base64",
-      ),
-    }),
-  ),
-  output: json(
-    v.object({
-      text: v.optional(v.string()),
-      base64: v.optional(v.string()),
-      mimeType: v.string(),
-      size: Count,
-      mtime: v.optional(v.number()),
-    }),
-  ),
+  input: s.strict({
+    uri: Uri,
+    encoding: optional(s.enum(["text", "base64"]), "text (the default), or the bytes as base64"),
+  }),
+  output: s.object({
+    text: s.optional(s.string()),
+    base64: s.optional(s.string()),
+    mimeType: s.string(),
+    size: Count,
+    mtime: s.optional(s.number()),
+  }),
   errors: { ...storage, "not-a-file": NotAFile },
 });
 /** Writes a file (creating its folders): `text`, or bytes as `base64`. */
-export const WriteFile = commandToken(`${ID}/write`, {
+export const WriteFile = command("write", {
   title: "Write a file",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({
-      uri: Uri,
-      text: optional(v.string(), "The file's text"),
-      base64: optional(v.string(), "The file's bytes, as base64 (instead of text)"),
-    }),
-  ),
-  output: json(v.object({ uri: v.string(), size: Count })),
+  input: s.strict({
+    uri: Uri,
+    text: optional(s.string(), "The file's text"),
+    base64: optional(s.string(), "The file's bytes, as base64 (instead of text)"),
+  }),
+  output: s.object({ uri: s.string(), size: Count }),
   errors: {
     ...storage,
     "no-content": error(
-      { uri: v.string() },
+      { uri: s.string() },
       "Give the text or the bytes (base64) to write to {uri}",
     ),
   },
 });
-export const StatFile = commandToken(`${ID}/stat`, {
+export const StatFile = command("stat", {
   title: "What is at a URI",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({ uri: Uri })),
-  output: json(
-    v.union([
-      v.object({ ...EntrySchema.entries, exists: v.literal(true) }),
-      v.object({ uri: v.string(), exists: v.literal(false) }),
-    ]),
-  ),
+  input: s.strict({ uri: Uri }),
+  output: s.union([
+    s.object({ ...EntryFields, exists: s.literal(true) }),
+    s.object({ uri: s.string(), exists: s.literal(false) }),
+  ]),
   errors: storage,
 });
 /** A folder's entries; with no `uri`, the projects (each a root folder). */
-export const ListFiles = commandToken(`${ID}/list`, {
+export const ListFiles = command("list", {
   title: "List a folder",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({ uri: optional(v.string(), "A folder; the projects when absent") })),
-  output: json(v.object({ entries: v.array(EntrySchema) })),
+  input: s.strict({ uri: optional(s.string(), "A folder; the projects when absent") }),
+  output: s.object({ entries: s.array(EntrySchema) }),
   errors: storage,
 });
-export const MimeType = commandToken(`${ID}/mime-type`, {
+export const MimeType = command("mime-type", {
   title: "MIME type",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({ uri: Uri })),
-  output: json(v.object({ mimeType: v.string() })),
+  input: s.strict({ uri: Uri }),
+  output: s.object({ mimeType: s.string() }),
   errors: { "bad-uri": BadUri },
 });
 
@@ -263,12 +254,12 @@ export const MimeType = commandToken(`${ID}/mime-type`, {
  * skip it. Asked in a dialog when absent. */
 export type OnClash = "replace" | "keep" | "skip";
 const OnClashSchema = optional(
-  v.picklist(["replace", "keep", "skip"]),
+  s.enum(["replace", "keep", "skip"]),
   "When the target has an entry of that name; asked in a dialog when absent",
 );
-const Transfer = v.strictObject({
-  from: described(v.array(v.string()), "The entries' URIs"),
-  to: described(v.string(), "The target folder"),
+const Transfer = s.strict({
+  from: described(s.array(s.string()), "The entries' URIs"),
+  to: described(s.string(), "The target folder"),
   onClash: OnClashSchema,
 });
 
@@ -288,75 +279,65 @@ export interface FileSelectionApi {
   /** The mounts changed: list them again. */
   refresh(): Promise<void>;
 }
-export const FileSelection = adapterToken<FileSelectionApi>(`${ID}/selection`);
+export const FileSelection = adapter<FileSelectionApi>("selection");
 
 // ---- opening --------------------------------------------------------------------------------
-const AskedEditor = optional(v.string(), "The editor (its provider id); asked when absent");
+const AskedEditor = optional(s.string(), "The editor (its provider id); asked when absent");
 
 /** A file in its default editor (or `editor`, a provider id), revealed in the explorer; a folder
  * is revealed and expanded; a view URI (`resource+<view>://…`) in a read-only viewer of what
  * the view gives, reloaded when its file changes. */
-export const OpenResource = commandToken(`${ID}/open`, {
+export const OpenResource = command("open", {
   title: "Open",
-  input: json(
-    v.strictObject({
-      uri: Target("The file, folder or view URI; the selection's when absent"),
-      editor: optional(v.string(), "An editor (its provider id); the file's default when absent"),
-      reveal: optional(v.boolean(), "false: not revealed in the explorer"),
-    }),
-  ),
-  output: json(Shown),
+  input: s.strict({
+    uri: Target("The file, folder or view URI; the selection's when absent"),
+    editor: optional(s.string(), "An editor (its provider id); the file's default when absent"),
+    reveal: optional(s.boolean(), "false: not revealed in the explorer"),
+  }),
+  output: Shown,
   errors: opening,
 });
 /** Picks one of the file's editors in a dialog (or `editor`). */
-export const OpenWith = commandToken(`${ID}/open-with`, {
+export const OpenWith = command("open-with", {
   title: "Open With…",
-  input: json(
-    v.strictObject({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
-  ),
-  output: json(v.union([Shown, Cancelled])),
+  input: s.strict({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
+  output: s.union([Shown, Cancelled]),
   errors: opening,
 });
 /** Asks for a URI (or takes `path`) and opens it. */
-export const OpenFile = commandToken(`${ID}/open-file`, {
+export const OpenFile = command("open-file", {
   title: "Open File…",
-  input: json(
-    v.strictObject({ path: optional(v.string(), "The resource URI to open; asked when absent") }),
-  ),
-  output: json(v.union([Shown, Cancelled])),
+  input: s.strict({ path: optional(s.string(), "The resource URI to open; asked when absent") }),
+  output: s.union([Shown, Cancelled]),
   errors: opening,
 });
 /** The editors that take a file, best first: each fragment declares its own (`provide(…, {
  * view: Editor, mime, extensions, title })`); `name` is its title in the interface language. */
-export const EditorsFor = commandToken(`${ID}/editors-for`, {
+export const EditorsFor = command("editors-for", {
   title: "Editors for a file",
   access: "read",
-  input: json(v.strictObject({ uri: Uri })),
-  output: json(
-    v.object({
-      editors: v.array(
-        v.object({ id: v.string(), name: v.string(), source: v.string(), default: v.boolean() }),
-      ),
-    }),
-  ),
+  input: s.strict({ uri: Uri }),
+  output: s.object({
+    editors: s.array(
+      s.object({ id: s.string(), name: s.string(), source: s.string(), default: s.boolean() }),
+    ),
+  }),
   errors: { "bad-uri": BadUri },
 });
 /** The views a file offers (`resource+<view>://…`), for "Open as…": each opens by its URI. */
-export const ViewsOf = commandToken(`${ID}/views-of`, {
+export const ViewsOf = command("views-of", {
   title: "Views of a file",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({ uri: Uri })),
-  output: json(v.object({ views: v.array(v.string()) })),
+  input: s.strict({ uri: Uri }),
+  output: s.object({ views: s.array(s.string()) }),
   errors: { "bad-uri": BadUri },
 });
 /** Makes `editor` (asked when absent) the default of the file's extension. */
-export const ConfigureDefaultEditor = commandToken(`${ID}/configure-default-editor`, {
+export const ConfigureDefaultEditor = command("configure-default-editor", {
   title: "Configure Default Editor…",
-  input: json(
-    v.strictObject({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
-  ),
-  output: json(v.union([v.object({ pattern: v.string(), editor: v.string() }), Cancelled])),
+  input: s.strict({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
+  output: s.union([s.object({ pattern: s.string(), editor: s.string() }), Cancelled]),
   errors: {
     ...asking,
     "bad-uri": BadUri,
@@ -369,26 +350,24 @@ export const ConfigureDefaultEditor = commandToken(`${ID}/configure-default-edit
 
 /** Writes files into the folder at `uri` (a file's: its folder; none: the selection's). The page's
  * Upload item picks them and sends each as base64. */
-export const Upload = commandToken(`${ID}/upload`, {
+export const Upload = command("upload", {
   title: "Upload Files…",
-  input: json(
-    v.strictObject({
-      uri: Target("The folder (a file's: its folder); the selection's when absent"),
-      files: described(
-        v.array(v.object({ name: v.string(), base64: v.string() })),
-        "The files: each its name and its bytes as base64",
-      ),
-    }),
-  ),
-  output: json(v.object({ uris: v.array(v.string()) })),
+  input: s.strict({
+    uri: Target("The folder (a file's: its folder); the selection's when absent"),
+    files: described(
+      s.array(s.object({ name: s.string(), base64: s.string() })),
+      "The files: each its name and its bytes as base64",
+    ),
+  }),
+  output: s.object({ uris: s.array(s.string()) }),
   errors: { ...storage, "no-project": NoProject },
 });
 /** A file's name and bytes (base64), which the page's Download item saves. */
-export const Download = commandToken(`${ID}/download`, {
+export const Download = command("download", {
   title: "Download",
   access: "read",
-  input: json(v.strictObject({ uri: Target("The file; the selection's when absent") })),
-  output: json(v.object({ name: v.string(), base64: v.string() })),
+  input: s.strict({ uri: Target("The file; the selection's when absent") }),
+  output: s.object({ name: s.string(), base64: s.string() }),
   errors: { ...storage, "no-selection": NoSelection, "not-a-file": NotAFile },
 });
 /** What creating an entry may fail with. */
@@ -400,40 +379,34 @@ const creating = {
   exists: Exists,
 } as const;
 /** In the folder `uri` (or the selection's), named `name` (asked when absent); a file opens. */
-export const NewFile = commandToken(`${ID}/new-file`, {
+export const NewFile = command("new-file", {
   title: "New File…",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({
-      uri: optional(v.string(), "The folder (resource://<project>/<path>)"),
-      name: optional(v.string(), "The file's name; asked in a dialog when absent"),
-    }),
-  ),
-  output: json(v.union([AtUri, Cancelled])),
+  input: s.strict({
+    uri: optional(s.string(), "The folder (resource://<project>/<path>)"),
+    name: optional(s.string(), "The file's name; asked in a dialog when absent"),
+  }),
+  output: s.union([AtUri, Cancelled]),
   errors: { ...creating, "no-editor": NoEditor, "not-its-editor": NotItsEditor },
 });
-export const NewFolder = commandToken(`${ID}/new-folder`, {
+export const NewFolder = command("new-folder", {
   title: "New Folder…",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({
-      uri: optional(v.string(), "The parent folder (resource://<project>/<path>)"),
-      name: optional(v.string(), "The folder's name; asked in a dialog when absent"),
-    }),
-  ),
-  output: json(v.union([AtUri, Cancelled])),
+  input: s.strict({
+    uri: optional(s.string(), "The parent folder (resource://<project>/<path>)"),
+    name: optional(s.string(), "The folder's name; asked in a dialog when absent"),
+  }),
+  output: s.union([AtUri, Cancelled]),
   errors: creating,
 });
-export const Rename = commandToken(`${ID}/rename`, {
+export const Rename = command("rename", {
   title: "Rename…",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({
-      uri: Target("The entry; the selection's when absent"),
-      name: optional(v.string(), "The new name; asked in a dialog when absent"),
-    }),
-  ),
-  output: json(v.union([AtUri, Cancelled])),
+  input: s.strict({
+    uri: Target("The entry; the selection's when absent"),
+    name: optional(s.string(), "The new name; asked in a dialog when absent"),
+  }),
+  output: s.union([AtUri, Cancelled]),
   errors: {
     ...storage,
     ...asking,
@@ -441,85 +414,79 @@ export const Rename = commandToken(`${ID}/rename`, {
     "not-a-name": NotAName,
     exists: Exists,
     "cannot-move": CannotMove,
-    "rename-root": error({ uri: v.string() }, "A project's root is not renamed"),
+    "rename-root": error({ uri: s.string() }, "A project's root is not renamed"),
   },
 });
 /** Moves `from` to `to` (into it when `to` is a folder); open editors follow. */
-export const Move = commandToken(`${ID}/move`, {
+export const Move = command("move", {
   title: "Move",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({ from: Uri, to: described(v.string(), "The target folder, or the new URI") }),
-  ),
-  output: json(AtUri),
+  input: s.strict({ from: Uri, to: described(s.string(), "The target folder, or the new URI") }),
+  output: AtUri,
   errors: {
     ...transferring,
     exists: Exists,
-    "not-moved": error({ uri: v.string() }, "{uri} was not moved"),
+    "not-moved": error({ uri: s.string() }, "{uri} was not moved"),
   },
 });
 /** Deletes `uri` (or `uris`, or the selection) after a dialog, unless `confirm` is false or the
  * setting "Confirm delete" is off; its open editors close. */
-export const Delete = commandToken(`${ID}/delete`, {
+export const Delete = command("delete", {
   title: "Delete",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({
-      uri: Target("The entry; the selection's when absent"),
-      uris: v.optional(Uris),
-      confirm: optional(v.boolean(), "false: no dialog (an agent with no page)"),
-    }),
-  ),
-  output: json(v.union([v.object({ deleted: v.array(v.string()) }), Cancelled])),
+  input: s.strict({
+    uri: Target("The entry; the selection's when absent"),
+    uris: s.optional(Uris),
+    confirm: optional(s.boolean(), "false: no dialog (an agent with no page)"),
+  }),
+  output: s.union([s.object({ deleted: s.array(s.string()) }), Cancelled]),
   errors: {
     ...storage,
     ...asking,
     "no-selection": NoSelection,
-    "delete-root": error({ uri: v.string() }, "{uri} is a project's root (Unmount it instead)"),
-    "not-deleted": error({ uri: v.string() }, "Cannot delete {uri}"),
+    "delete-root": error({ uri: s.string() }, "{uri} is a project's root (Unmount it instead)"),
+    "not-deleted": error({ uri: s.string() }, "Cannot delete {uri}"),
   },
 });
 /** A copy beside it, under a free name ("a copy.md"). */
-export const Duplicate = commandToken(`${ID}/duplicate`, {
+export const Duplicate = command("duplicate", {
   title: "Duplicate",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({ uri: Target("The entry; the selection's when absent") })),
-  output: json(AtUri),
+  input: s.strict({ uri: Target("The entry; the selection's when absent") }),
+  output: AtUri,
   errors: {
     ...transferring,
     "no-selection": NoSelection,
-    "not-duplicated": error({ uri: v.string() }, "{uri} was not duplicated"),
+    "not-duplicated": error({ uri: s.string() }, "{uri} was not duplicated"),
   },
 });
 
 // ---- the clipboard, copy-to and move-to ---------------------------------------------------
-const Picked = v.strictObject({
+const Picked = s.strict({
   uri: Target("The entry; the selection's when absent"),
-  uris: v.optional(Uris),
+  uris: s.optional(Uris),
 });
-export const Copy = commandToken(`${ID}/copy`, {
+export const Copy = command("copy", {
   title: "Copy",
-  input: json(Picked),
-  output: json(Clipboard),
+  input: Picked,
+  output: Clipboard,
   errors: { "no-selection": NoSelection },
 });
-export const Cut = commandToken(`${ID}/cut`, {
+export const Cut = command("cut", {
   title: "Cut",
-  input: json(Picked),
-  output: json(Clipboard),
+  input: Picked,
+  output: Clipboard,
   errors: { "no-selection": NoSelection },
 });
 /** The clipboard into the folder `uri` (or the selection's); a copy into its own folder takes a
  * free name. */
-export const Paste = commandToken(`${ID}/paste`, {
+export const Paste = command("paste", {
   title: "Paste",
-  input: json(
-    v.strictObject({
-      uri: Target("The folder (a file's: its folder); the selection's when absent"),
-      onClash: OnClashSchema,
-    }),
-  ),
-  output: json(Done),
+  input: s.strict({
+    uri: Target("The folder (a file's: its folder); the selection's when absent"),
+    onClash: OnClashSchema,
+  }),
+  output: Done,
   errors: {
     ...transferring,
     "no-project": NoProject,
@@ -527,26 +494,26 @@ export const Paste = commandToken(`${ID}/paste`, {
   },
 });
 /** Entries into the folder `to`, across projects too; a folder never goes inside itself. */
-export const CopyTo = commandToken(`${ID}/copy-to`, {
+export const CopyTo = command("copy-to", {
   title: "Copy to a folder",
   expose: ["agent", "mcp"],
-  input: json(Transfer),
-  output: json(Done),
+  input: Transfer,
+  output: Done,
   errors: transferring,
 });
-export const MoveTo = commandToken(`${ID}/move-to`, {
+export const MoveTo = command("move-to", {
   title: "Move to a folder",
   expose: ["agent", "mcp"],
-  input: json(Transfer),
-  output: json(Done),
+  input: Transfer,
+  output: Done,
   errors: transferring,
 });
 
 /** The URI, as a notification (the page copies it). */
-export const CopyPath = commandToken(`${ID}/copy-path`, {
+export const CopyPath = command("copy-path", {
   title: "Copy Path",
-  input: json(v.strictObject({ uri: Target("The entry; the selection's when absent") })),
-  output: json(AtUri),
+  input: s.strict({ uri: Target("The entry; the selection's when absent") }),
+  output: AtUri,
   errors: { "no-selection": NoSelection },
 });
 
@@ -554,46 +521,42 @@ export const CopyPath = commandToken(`${ID}/copy-path`, {
 /** The longest project name a mount takes. */
 export const MAX_MOUNT_NAME = 40;
 const MountPoint = optional(
-  v.string(),
+  s.string(),
   'Where its files are: resource://<mount point>/… ("notes", "cloud/team")',
 );
 
 /** Mounts a storage as the project `name` (its id), shown as `title`, its files at
  * `resource://<mountPoint>/…` (both `name` when absent). */
-export const Mount = commandToken(`${ID}/mount`, {
+export const Mount = command("mount", {
   title: "Mount a project",
-  input: json(
-    v.strictObject({
-      name: described(
-        v.pipe(v.string(), v.regex(new RegExp(`^[a-z0-9][a-z0-9-]{0,${MAX_MOUNT_NAME - 1}}$`))),
-        `The project's name: a-z, 0-9 and "-" (1 to ${MAX_MOUNT_NAME} characters)`,
-      ),
-      backend: described(v.string(), 'Its storage\'s backend ("sqlite", "node", "page-opfs", …)'),
-      root: optional(v.string(), "The backend's root (a directory, a database)"),
-      handle: optional(v.string(), "A picked folder's handle (page-local)"),
-      title: optional(v.string(), "Its name for people; `name` when absent"),
-      mountPoint: MountPoint,
-    }),
-  ),
-  output: json(Names),
+  input: s.strict({
+    name: described(
+      s.string({ pattern: new RegExp(`^[a-z0-9][a-z0-9-]{0,${MAX_MOUNT_NAME - 1}}$`) }),
+      `The project's name: a-z, 0-9 and "-" (1 to ${MAX_MOUNT_NAME} characters)`,
+    ),
+    backend: described(s.string(), 'Its storage\'s backend ("sqlite", "node", "page-opfs", …)'),
+    root: optional(s.string(), "The backend's root (a directory, a database)"),
+    handle: optional(s.string(), "A picked folder's handle (page-local)"),
+    title: optional(s.string(), "Its name for people; `name` when absent"),
+    mountPoint: MountPoint,
+  }),
+  output: Names,
   errors: {
-    mounted: error({ name: v.string() }, '"{name}" is mounted'),
+    mounted: error({ name: s.string() }, '"{name}" is mounted'),
     "not-a-mount-point": NotAMountPoint,
     "mount-point-taken": MountPointTaken,
   },
 });
 /** Renames a mount for people (`title`), or moves it to another mount point: its open editors
  * close, as for a move. */
-export const EditMount = commandToken(`${ID}/edit-mount`, {
+export const EditMount = command("edit-mount", {
   title: "Edit Mount",
-  input: json(
-    v.strictObject({
-      name: described(v.string(), "The mount's project name"),
-      title: optional(v.string(), "Its new name for people"),
-      mountPoint: MountPoint,
-    }),
-  ),
-  output: json(v.object({ name: v.string(), title: v.string(), mountPoint: v.string() })),
+  input: s.strict({
+    name: described(s.string(), "The mount's project name"),
+    title: optional(s.string(), "Its new name for people"),
+    mountPoint: MountPoint,
+  }),
+  output: s.object({ name: s.string(), title: s.string(), mountPoint: s.string() }),
   errors: {
     "no-mount": NoMount,
     "not-a-mount-point": NotAMountPoint,
@@ -601,16 +564,14 @@ export const EditMount = commandToken(`${ID}/edit-mount`, {
   },
 });
 /** Takes a project out of the workspace (its files stay in their storage). */
-export const Unmount = commandToken(`${ID}/unmount`, {
+export const Unmount = command("unmount", {
   title: "Unmount",
-  input: json(
-    v.strictObject({
-      name: optional(v.string(), "The mount's project name"),
-      uri: optional(v.string(), "A resource of the mount (its root, say)"),
-      confirm: optional(v.boolean(), "false: no dialog (an agent with no page)"),
-    }),
-  ),
-  output: json(Names),
+  input: s.strict({
+    name: optional(s.string(), "The mount's project name"),
+    uri: optional(s.string(), "A resource of the mount (its root, say)"),
+    confirm: optional(s.boolean(), "false: no dialog (an agent with no page)"),
+  }),
+  output: Names,
   errors: { ...asking, "bad-uri": BadUri, "no-mount": NoMount },
 });
 
@@ -623,11 +584,11 @@ export interface ChangeBatch {
   origin: "runtime" | "outside";
   uris: string[];
 }
-const ChangeBatchSchema = v.object({
+const ChangeBatchSchema = s.object({
   seq: Count,
-  origin: v.picklist(["runtime", "outside"]),
-  uris: v.array(v.string()),
-}) satisfies v.GenericSchema<ChangeBatch>;
+  origin: s.enum(["runtime", "outside"]),
+  uris: s.array(s.string()),
+}) satisfies Schema<ChangeBatch>;
 
 /** The workspace's change stream. Consumers re-read what changed through the porcelain, as their
  * caller; a stream read for a caller holds only the URIs they see. */
@@ -643,30 +604,26 @@ export interface ProjectChangesApi {
    * runs (counted: the last close stops it). How: the host's watcher, else a scan. */
   open(uri: string): Promise<{ close(): void; watching: "watcher" | "scan" }>;
 }
-export const ProjectChanges = adapterToken<ProjectChangesApi>(`${ID}/changes`);
+export const ProjectChanges = adapter<ProjectChangesApi>("changes");
 
 /** The batches after `since` (all those kept when absent) and the newest seq, as the caller sees
  * them. */
-export const Changes = commandToken(`${ID}/changes`, {
+export const Changes = command("changes", {
   title: "Changes",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({
-      since: optional(v.number(), "The seq of the last batch seen; all kept when absent"),
-    }),
-  ),
-  output: json(v.object({ seq: Count, batches: v.array(ChangeBatchSchema) })),
+  input: s.strict({
+    since: optional(s.number(), "The seq of the last batch seen; all kept when absent"),
+  }),
+  output: s.object({ seq: Count, batches: s.array(ChangeBatchSchema) }),
 });
 /** Watches the storage of `uri` for outside changes (`open: false`: stops this runtime's watch);
  * answers how. */
-export const WatchFiles = commandToken(`${ID}/watch`, {
+export const WatchFiles = command("watch", {
   title: "Watch files",
   access: "read",
-  input: json(
-    v.strictObject({ uri: Uri, open: optional(v.boolean(), "false: stop this runtime's watch") }),
-  ),
-  output: json(v.object({ watching: v.picklist(["watcher", "scan", "none"]) })),
+  input: s.strict({ uri: Uri, open: optional(s.boolean(), "false: stop this runtime's watch") }),
+  output: s.object({ watching: s.enum(["watcher", "scan", "none"]) }),
   errors: storage,
 });
 
@@ -677,34 +634,34 @@ export const MANIFEST = ".project/manifest.json";
 
 /** A project as the commands answer it (core.kernel's `ProjectData`): its manifest is what its
  * folder holds, any JSON object. */
-const ProjectSchema = v.object({
-  uri: v.string(),
-  name: v.string(),
-  declared: v.boolean(),
-  manifest: v.optional(v.record(v.string(), v.unknown())),
-  natures: v.array(v.string()),
-  missing: v.array(v.string()),
-  settings: v.record(v.string(), v.unknown()),
+const ProjectSchema = s.object({
+  uri: s.string(),
+  name: s.string(),
+  declared: s.boolean(),
+  manifest: s.optional(s.record(s.unknown())),
+  natures: s.array(s.string()),
+  missing: s.array(s.string()),
+  settings: s.record(s.unknown()),
 });
 
 /** Every project the caller sees (under `under`, a folder, when given). */
 export const Projects = resultOf<{ projects: ProjectData[] }>()(
-  commandToken(`${ID}/projects`, {
+  command("projects", {
     title: "Projects",
     access: "read",
     expose: ["agent", "mcp"],
-    input: json(v.strictObject({ under: optional(v.string(), "Only projects under this folder") })),
-    output: json(v.object({ projects: v.array(ProjectSchema) })),
+    input: s.strict({ under: optional(s.string(), "Only projects under this folder") }),
+    output: s.object({ projects: s.array(ProjectSchema) }),
   }),
 );
 /** The project holding a resource, if any. */
 export const ProjectOf = resultOf<{ project?: ProjectData }>()(
-  commandToken(`${ID}/project-of`, {
+  command("project-of", {
     title: "Project of a resource",
     access: "read",
     expose: ["agent", "mcp"],
-    input: json(v.strictObject({ uri: Uri })),
-    output: json(v.object({ project: v.optional(ProjectSchema) })),
+    input: s.strict({ uri: Uri }),
+    output: s.object({ project: s.optional(ProjectSchema) }),
     errors: { "bad-uri": BadUri },
   }),
 );
@@ -712,35 +669,33 @@ export const ProjectOf = resultOf<{ project?: ProjectData }>()(
  * absent, and its `natures`, the detected ones suggested). Refused inside a project or for a
  * folder that holds one. */
 export const OpenAsProject = resultOf<{ project: ProjectData } | { cancelled: true }>()(
-  commandToken(`${ID}/open-as-project`, {
+  command("open-as-project", {
     title: "Open as Project…",
     expose: ["agent", "mcp"],
-    input: json(
-      v.strictObject({
-        uri: Target("The folder; the selection's when absent"),
-        name: optional(v.string(), "The project's name; asked in a dialog when absent"),
-        natures: optional(
-          v.array(v.string()),
-          "Its natures; the detected ones suggested when absent",
-        ),
-      }),
-    ),
-    output: json(v.union([v.object({ project: ProjectSchema }), Cancelled])),
+    input: s.strict({
+      uri: Target("The folder; the selection's when absent"),
+      name: optional(s.string(), "The project's name; asked in a dialog when absent"),
+      natures: optional(
+        s.array(s.string()),
+        "Its natures; the detected ones suggested when absent",
+      ),
+    }),
+    output: s.union([s.object({ project: ProjectSchema }), Cancelled]),
     errors: {
       ...storage,
       ...asking,
       "no-folder": error({}, "Open as project: no folder"),
       "not-a-folder": NotAFolder,
-      "already-a-project": error({ uri: v.string() }, "{uri} is already a project"),
+      "already-a-project": error({ uri: s.string() }, "{uri} is already a project"),
       "inside-a-project": error(
-        { uri: v.string(), project: v.string() },
+        { uri: s.string(), project: s.string() },
         "{uri} is inside the project {project}",
       ),
       "holds-a-project": error(
-        { uri: v.string(), project: v.string() },
+        { uri: s.string(), project: s.string() },
         "{uri} holds the project {project}",
       ),
-      "not-here": error({ uri: v.string() }, "{uri} cannot be a project here"),
+      "not-here": error({ uri: s.string() }, "{uri} cannot be a project here"),
     },
   }),
 );
@@ -766,21 +721,17 @@ export interface NatureSpec {
 }
 /** Contributed through the registry, at the workspace level:
  * `provide(Nature, { level: "workspace", create: () => ({ id, detect }) })`. */
-export const Nature = adapterToken<NatureSpec>(`${ID}/nature`);
+export const Nature = adapter<NatureSpec>("nature");
 
 /** The natures contributed here, and (given a folder `uri`) those its files show. */
-export const Natures = commandToken(`${ID}/natures`, {
+export const Natures = command("natures", {
   title: "Natures",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({ uri: optional(v.string(), "A folder: the natures its files show") }),
-  ),
-  output: json(
-    v.object({
-      natures: v.array(v.object({ id: v.string(), title: v.string(), source: v.string() })),
-      detected: v.optional(v.array(v.string())),
-    }),
-  ),
+  input: s.strict({ uri: optional(s.string(), "A folder: the natures its files show") }),
+  output: s.object({
+    natures: s.array(s.object({ id: s.string(), title: s.string(), source: s.string() })),
+    detected: s.optional(s.array(s.string())),
+  }),
   errors: storage,
 });

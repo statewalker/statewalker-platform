@@ -85,10 +85,6 @@
     "@statewalker/webrun-files-composite": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:"
   },
-  "peerDependencies": {
-    "@valibot/to-json-schema": "catalog:peers",
-    "valibot": "catalog:peers"
-  },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/webrun-files-node": "catalog:",

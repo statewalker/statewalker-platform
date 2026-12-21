@@ -80,10 +80,8 @@
     "fflate": "catalog:"
   },
   "peerDependencies": {
-    "@valibot/to-json-schema": "catalog:peers",
     "react": "catalog:peers",
-    "react-dom": "catalog:peers",
-    "valibot": "catalog:peers"
+    "react-dom": "catalog:peers"
   },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",
@@ -94,7 +92,6 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@valibot/to-json-schema": "catalog:",
     "jsdom": "catalog:",
     "playwright-core": "catalog:",
     "react": "catalog:",
@@ -103,7 +100,6 @@
     "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "valibot": "catalog:",
     "vitest": "catalog:",
     "workerd": "catalog:"
   },

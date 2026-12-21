@@ -14,8 +14,8 @@ import { Projects as KernelProjects, type Mount, type Workspace } from "@statewa
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { type FilesApi, readText } from "@statewalker/webrun-files";
 import type { IndexReport } from "./api.js";
-import { blocksOf, entered, hashOf, indexable } from "./blocks.js";
-import { at, type ServerPart, type StoredDoc } from "./server.js";
+import { at, blocksOf, entered, hashOf, indexable } from "./blocks.js";
+import type { ServerPart, StoredDoc } from "./server.js";
 
 /** The largest file indexed, and the most files an index holds. */
 const MAX_SIZE = 2 * 1024 * 1024;

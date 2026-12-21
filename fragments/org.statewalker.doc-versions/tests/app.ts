@@ -14,11 +14,18 @@ import {
   type Application,
   type MountDeclaration,
   newCatalog,
+  withServer,
 } from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import versions from "../src/index.js";
+import versionsRuntime from "../src/index.js";
+import { server as versionsServer } from "../src/server.js";
+
+// the fragments' halves, built apart, paired as an application's catalog pairs them
+const files = withServer(filesRuntime, filesServer);
+const versions = withServer(versionsRuntime, versionsServer);
 
 export const testApp: Application = {
   id: "org.statewalker.doc-versions.tests",

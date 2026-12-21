@@ -11,8 +11,10 @@ import buildModules from "@statewalker/fragment.build-modules";
 import buildModulesTexts from "@statewalker/fragment.build-modules/l10n";
 import chat from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
-import fileSync from "@statewalker/fragment.file-sync";
+import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
+import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
+import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
 import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
@@ -42,6 +44,9 @@ import peers from "@statewalker/system.peers";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { codeStudioApp } from "./application.ts";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSyncPackage.version });
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });

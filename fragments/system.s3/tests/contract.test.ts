@@ -3,8 +3,13 @@
 // commands carry their menu items, it has no client half (its view type names its tab), and its
 // declared errors fail with their code, data and message.
 
-import { existsSync } from "node:fs";
-import { CommandFailure, type Ctx, contractProblems } from "@statewalker/core.kernel";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  CommandFailure,
+  type Ctx,
+  contractProblems,
+  declaredContributions,
+} from "@statewalker/core.kernel";
 import { TITLE_MENU } from "@statewalker/system.explorer/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -33,6 +38,36 @@ test("every command declares its title, its output and descriptions (statewalker
 test("its tokens are plain data: api.json is them as JSON", () => {
   for (const [name, value] of Object.entries(api))
     if (typeof value === "object") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+});
+
+// The amended declaration API (statewalker/statewalker-root#1020): the tokens built by
+// `declare(ID)` from kernel schemas are those written before with `commandToken` and Valibot,
+// kept in tests/fixtures/api-before.json.
+test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  expect(Object.keys(before).sort()).toEqual(
+    Object.entries(api)
+      .filter(([, v]) => typeof v === "object")
+      .map(([k]) => k)
+      .sort(),
+  );
+  for (const [name, value] of Object.entries(before))
+    expect(JSON.parse(JSON.stringify((api as Record<string, unknown>)[name])), name).toEqual(value);
+});
+
+test("its contributions are data; the runtime half has no version", () => {
+  expect(fragment.version).toBeUndefined();
+  expect(declaredContributions(fragment)?.map((c) => c.kind)).toEqual([
+    "command",
+    "command",
+    "command",
+    "command",
+    "command",
+    "command",
+    "viewType",
+  ]);
 });
 
 test("no client half: the storages page's view type names its tab; its assets are in the package", () => {

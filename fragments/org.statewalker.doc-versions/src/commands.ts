@@ -27,6 +27,7 @@ import {
   RestoreVersion,
   SaveVersion,
   type Version,
+  type VersionsServerApi,
 } from "./api.js";
 import { follow, ownWrite, ownWriteDropped } from "./auto.js";
 import { blobId, partDiff } from "./diff.js";
@@ -36,11 +37,12 @@ import {
   type Doc,
   documentOf as docFor,
   keepOf,
+  type Settings,
   storageOf,
   VersionStorage,
+  type VersionStore,
   withStore,
 } from "./documents.js";
-import type { Link, server } from "./server.js";
 import {
   AUTO,
   type Author,
@@ -113,20 +115,24 @@ const versionName = (name: string, n: number) => {
   return dot > 0 ? `${name.slice(0, dot)} (v${n})${name.slice(dot)}` : `${name} (v${n})`;
 };
 
-export const commands = (f: Link) => {
+export const commands = () => {
   /** The document for the caller and the versions' storage; from now on the workspace's change
    * stream is followed. */
   const documentOf = (ctx: Ctx, uri: unknown, need: "read" | "write") => {
-    const storage = ctx.get(VersionStorage);
-    follow(ctx.workspace, f, storage);
-    return { doc: docFor(ctx, uri, need), storage };
+    const versions = ctx.get(VersionStorage);
+    follow(ctx.workspace, versions);
+    return { doc: docFor(ctx, uri, need), storage: versions.files, versions };
   };
   return [
-    adapter<FilesApi, typeof server>(VersionStorage, (link) => storageOf(link.asRuntime().server)),
+    // as the runtime, whoever calls: the change stream's versions are the runtime's work too
+    adapter<VersionStore, VersionsServerApi, Settings>(VersionStorage, (link) => ({
+      files: storageOf(link.asRuntime().server),
+      setting: (key) => link.setting(key),
+    })),
     command(SaveVersion, async (scope, { uri, message }) => {
-      const { doc, storage } = documentOf(scope, uri, "write");
+      const { doc, storage, versions } = documentOf(scope, uri, "write");
       const parts = await currentParts(doc);
-      const keep = await keepOf(f, scope.workspace);
+      const keep = await keepOf(versions);
       return withStore(storage, doc, true, (store) =>
         saveVersion(store as Store, parts, message ?? "", authorOf(scope), { keep }),
       );
@@ -229,9 +235,9 @@ export const commands = (f: Link) => {
       });
     }),
     command(RestoreVersion, async (scope, { uri, id }) => {
-      const { doc, storage } = documentOf(scope, uri, "write");
+      const { doc, storage, versions } = documentOf(scope, uri, "write");
       const author = authorOf(scope);
-      const keep = await keepOf(f, scope.workspace);
+      const keep = await keepOf(versions);
       // the present state is saved first, and the restored one written only while the file is
       // still what was saved: a write from outside in between (it takes no lock) is saved too,
       // never overwritten unsaved (#379). A file that keeps changing is left as it is.

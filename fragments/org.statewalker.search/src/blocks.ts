@@ -34,6 +34,10 @@ export const indexable = (path: string) =>
 export const entered = (name: string) => !name.startsWith(".") && !SKIPPED.has(name);
 
 /** A path's extension, lower case ("md"), "" when none. */
+/** Whether a path is `prefix` or under it ("" holds every path). */
+export const at = (prefix: string) => (path: string) =>
+  !prefix || path === prefix || path.startsWith(`${prefix}/`);
+
 export const extensionOf = (path: string) => {
   const name = path.split("/").pop() ?? "";
   const at = name.lastIndexOf(".");

@@ -1,0 +1,3124 @@
+{
+  "Changes": {
+    "kind": "command",
+    "id": "system.files/changes",
+    "title": "Changes",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "since": {
+          "type": "number",
+          "description": "The seq of the last batch seen; all kept when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "batches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "origin": {
+                "enum": ["runtime", "outside"],
+                "type": "string"
+              },
+              "uris": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["seq", "origin", "uris"]
+          }
+        }
+      },
+      "required": ["seq", "batches"]
+    }
+  },
+  "ConfigureDefaultEditor": {
+    "kind": "command",
+    "id": "system.files/configure-default-editor",
+    "title": "Configure Default Editor…",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file; the selection's when absent"
+        },
+        "editor": {
+          "type": "string",
+          "description": "The editor (its provider id); asked when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string"
+            },
+            "editor": {
+              "type": "string"
+            }
+          },
+          "required": ["pattern", "editor"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      },
+      "not-its-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "editor": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "editor"],
+        "description": "{editor} does not open {uri}"
+      }
+    }
+  },
+  "Copy": {
+    "kind": "command",
+    "id": "system.files/copy",
+    "title": "Copy",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The entry; the selection's when absent"
+        },
+        "uris": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Resource URIs: resource://<project>/<path>"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "clipboard": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["clipboard"]
+    },
+    "errors": {
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      }
+    }
+  },
+  "CopyPath": {
+    "kind": "command",
+    "id": "system.files/copy-path",
+    "title": "Copy Path",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The entry; the selection's when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": ["uri"]
+    },
+    "errors": {
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      }
+    }
+  },
+  "CopyTo": {
+    "kind": "command",
+    "id": "system.files/copy-to",
+    "title": "Copy to a folder",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The entries' URIs"
+        },
+        "to": {
+          "type": "string",
+          "description": "The target folder"
+        },
+        "onClash": {
+          "enum": ["replace", "keep", "skip"],
+          "type": "string",
+          "description": "When the target has an entry of that name; asked in a dialog when absent"
+        }
+      },
+      "required": ["from", "to"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["done"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "move-root": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is a project's root"
+      },
+      "into-itself": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Cannot put {name} inside itself"
+      },
+      "cannot-move": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot move {from} to {to}"
+      },
+      "cannot-copy": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot copy {from} to {to}"
+      }
+    }
+  },
+  "Cut": {
+    "kind": "command",
+    "id": "system.files/cut",
+    "title": "Cut",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The entry; the selection's when absent"
+        },
+        "uris": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Resource URIs: resource://<project>/<path>"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "clipboard": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["clipboard"]
+    },
+    "errors": {
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      }
+    }
+  },
+  "Delete": {
+    "kind": "command",
+    "id": "system.files/delete",
+    "title": "Delete",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The entry; the selection's when absent"
+        },
+        "uris": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Resource URIs: resource://<project>/<path>"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: no dialog (an agent with no page)"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "deleted": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["deleted"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      },
+      "delete-root": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is a project's root (Unmount it instead)"
+      },
+      "not-deleted": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Cannot delete {uri}"
+      }
+    }
+  },
+  "Download": {
+    "kind": "command",
+    "id": "system.files/download",
+    "title": "Download",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file; the selection's when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "base64": {
+          "type": "string"
+        }
+      },
+      "required": ["name", "base64"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      },
+      "not-a-file": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a file: {uri}"
+      }
+    }
+  },
+  "Duplicate": {
+    "kind": "command",
+    "id": "system.files/duplicate",
+    "title": "Duplicate",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The entry; the selection's when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": ["uri"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "move-root": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is a project's root"
+      },
+      "into-itself": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Cannot put {name} inside itself"
+      },
+      "cannot-move": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot move {from} to {to}"
+      },
+      "cannot-copy": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot copy {from} to {to}"
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      },
+      "not-duplicated": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} was not duplicated"
+      }
+    }
+  },
+  "EditMount": {
+    "kind": "command",
+    "id": "system.files/edit-mount",
+    "title": "Edit Mount",
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The mount's project name"
+        },
+        "title": {
+          "type": "string",
+          "description": "Its new name for people"
+        },
+        "mountPoint": {
+          "type": "string",
+          "description": "Where its files are: resource://<mount point>/… (\"notes\", \"cloud/team\")"
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "mountPoint": {
+          "type": "string"
+        }
+      },
+      "required": ["name", "title", "mountPoint"]
+    },
+    "errors": {
+      "no-mount": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No project \"{name}\""
+      },
+      "not-a-mount-point": {
+        "type": "object",
+        "properties": {
+          "mountPoint": {
+            "type": "string"
+          }
+        },
+        "required": ["mountPoint"],
+        "description": "Not a mount point: \"{mountPoint}\" (segments like \"notes\" or \"cloud/team\"; the first in lower case, digits and \"-\")"
+      },
+      "mount-point-taken": {
+        "type": "object",
+        "properties": {
+          "mountPoint": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["mountPoint", "title"],
+        "description": "\"{mountPoint}\" is the mount point of {title}"
+      }
+    }
+  },
+  "EditorsFor": {
+    "kind": "command",
+    "id": "system.files/editors-for",
+    "title": "Editors for a file",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "editors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "default": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "source", "default"]
+          }
+        }
+      },
+      "required": ["editors"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      }
+    }
+  },
+  "FileContent": {
+    "kind": "adapter",
+    "id": "system.files/content"
+  },
+  "FileSelection": {
+    "kind": "adapter",
+    "id": "system.files/selection"
+  },
+  "ListFiles": {
+    "kind": "command",
+    "id": "system.files/list",
+    "title": "List a folder",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A folder; the projects when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["file", "directory"],
+                "type": "string"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mtime": {
+                "type": "number"
+              },
+              "mimeType": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "name", "kind"]
+          }
+        }
+      },
+      "required": ["entries"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      }
+    }
+  },
+  "MimeType": {
+    "kind": "command",
+    "id": "system.files/mime-type",
+    "title": "MIME type",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "mimeType": {
+          "type": "string"
+        }
+      },
+      "required": ["mimeType"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      }
+    }
+  },
+  "Mount": {
+    "kind": "command",
+    "id": "system.files/mount",
+    "title": "Mount a project",
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "description": "The project's name: a-z, 0-9 and \"-\" (1 to 40 characters)"
+        },
+        "backend": {
+          "type": "string",
+          "description": "Its storage's backend (\"sqlite\", \"node\", \"page-opfs\", …)"
+        },
+        "root": {
+          "type": "string",
+          "description": "The backend's root (a directory, a database)"
+        },
+        "handle": {
+          "type": "string",
+          "description": "A picked folder's handle (page-local)"
+        },
+        "title": {
+          "type": "string",
+          "description": "Its name for people; `name` when absent"
+        },
+        "mountPoint": {
+          "type": "string",
+          "description": "Where its files are: resource://<mount point>/… (\"notes\", \"cloud/team\")"
+        }
+      },
+      "required": ["name", "backend"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["projects"]
+    },
+    "errors": {
+      "mounted": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "\"{name}\" is mounted"
+      },
+      "not-a-mount-point": {
+        "type": "object",
+        "properties": {
+          "mountPoint": {
+            "type": "string"
+          }
+        },
+        "required": ["mountPoint"],
+        "description": "Not a mount point: \"{mountPoint}\" (segments like \"notes\" or \"cloud/team\"; the first in lower case, digits and \"-\")"
+      },
+      "mount-point-taken": {
+        "type": "object",
+        "properties": {
+          "mountPoint": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["mountPoint", "title"],
+        "description": "\"{mountPoint}\" is the mount point of {title}"
+      }
+    }
+  },
+  "Move": {
+    "kind": "command",
+    "id": "system.files/move",
+    "title": "Move",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        },
+        "to": {
+          "type": "string",
+          "description": "The target folder, or the new URI"
+        }
+      },
+      "required": ["from", "to"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": ["uri"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "move-root": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is a project's root"
+      },
+      "into-itself": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Cannot put {name} inside itself"
+      },
+      "cannot-move": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot move {from} to {to}"
+      },
+      "cannot-copy": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot copy {from} to {to}"
+      },
+      "exists": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} exists"
+      },
+      "not-moved": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} was not moved"
+      }
+    }
+  },
+  "MoveTo": {
+    "kind": "command",
+    "id": "system.files/move-to",
+    "title": "Move to a folder",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The entries' URIs"
+        },
+        "to": {
+          "type": "string",
+          "description": "The target folder"
+        },
+        "onClash": {
+          "enum": ["replace", "keep", "skip"],
+          "type": "string",
+          "description": "When the target has an entry of that name; asked in a dialog when absent"
+        }
+      },
+      "required": ["from", "to"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["done"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "move-root": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is a project's root"
+      },
+      "into-itself": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Cannot put {name} inside itself"
+      },
+      "cannot-move": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot move {from} to {to}"
+      },
+      "cannot-copy": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot copy {from} to {to}"
+      }
+    }
+  },
+  "Nature": {
+    "kind": "adapter",
+    "id": "system.files/nature"
+  },
+  "Natures": {
+    "kind": "command",
+    "id": "system.files/natures",
+    "title": "Natures",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A folder: the natures its files show"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "natures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "title", "source"]
+          }
+        },
+        "detected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["natures"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      }
+    }
+  },
+  "NewFile": {
+    "kind": "command",
+    "id": "system.files/new-file",
+    "title": "New File…",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The folder (resource://<project>/<path>)"
+        },
+        "name": {
+          "type": "string",
+          "description": "The file's name; asked in a dialog when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": "string"
+            }
+          },
+          "required": ["uri"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-project": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "No project to create in"
+      },
+      "not-a-name": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Not a name: \"{name}\""
+      },
+      "exists": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} exists"
+      },
+      "no-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "mime"],
+        "description": "No editor for {uri} ({mime})"
+      },
+      "not-its-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "editor": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "editor"],
+        "description": "{editor} does not open {uri}"
+      }
+    }
+  },
+  "NewFolder": {
+    "kind": "command",
+    "id": "system.files/new-folder",
+    "title": "New Folder…",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The parent folder (resource://<project>/<path>)"
+        },
+        "name": {
+          "type": "string",
+          "description": "The folder's name; asked in a dialog when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": "string"
+            }
+          },
+          "required": ["uri"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-project": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "No project to create in"
+      },
+      "not-a-name": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Not a name: \"{name}\""
+      },
+      "exists": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} exists"
+      }
+    }
+  },
+  "OpenAsProject": {
+    "kind": "command",
+    "id": "system.files/open-as-project",
+    "title": "Open as Project…",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The folder; the selection's when absent"
+        },
+        "name": {
+          "type": "string",
+          "description": "The project's name; asked in a dialog when absent"
+        },
+        "natures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Its natures; the detected ones suggested when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "object",
+              "properties": {
+                "uri": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "declared": {
+                  "type": "boolean"
+                },
+                "manifest": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "natures": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "missing": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "settings": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "required": ["uri", "name", "declared", "natures", "missing", "settings"]
+            }
+          },
+          "required": ["project"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-folder": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Open as project: no folder"
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "already-a-project": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is already a project"
+      },
+      "inside-a-project": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "project"],
+        "description": "{uri} is inside the project {project}"
+      },
+      "holds-a-project": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "project"],
+        "description": "{uri} holds the project {project}"
+      },
+      "not-here": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} cannot be a project here"
+      }
+    }
+  },
+  "OpenFile": {
+    "kind": "command",
+    "id": "system.files/open-file",
+    "title": "Open File…",
+    "input": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The resource URI to open; asked when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "surfaceId": {
+              "type": "string"
+            }
+          },
+          "required": ["surfaceId"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-view": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a view URI: {uri}"
+      },
+      "no-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "mime"],
+        "description": "No editor for {uri} ({mime})"
+      },
+      "not-its-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "editor": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "editor"],
+        "description": "{editor} does not open {uri}"
+      }
+    }
+  },
+  "OpenResource": {
+    "kind": "command",
+    "id": "system.files/open",
+    "title": "Open",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file, folder or view URI; the selection's when absent"
+        },
+        "editor": {
+          "type": "string",
+          "description": "An editor (its provider id); the file's default when absent"
+        },
+        "reveal": {
+          "type": "boolean",
+          "description": "false: not revealed in the explorer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-view": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a view URI: {uri}"
+      },
+      "no-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "mime"],
+        "description": "No editor for {uri} ({mime})"
+      },
+      "not-its-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "editor": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "editor"],
+        "description": "{editor} does not open {uri}"
+      }
+    }
+  },
+  "OpenWith": {
+    "kind": "command",
+    "id": "system.files/open-with",
+    "title": "Open With…",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file; the selection's when absent"
+        },
+        "editor": {
+          "type": "string",
+          "description": "The editor (its provider id); asked when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "surfaceId": {
+              "type": "string"
+            }
+          },
+          "required": ["surfaceId"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-view": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a view URI: {uri}"
+      },
+      "no-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "mime"],
+        "description": "No editor for {uri} ({mime})"
+      },
+      "not-its-editor": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "editor": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "editor"],
+        "description": "{editor} does not open {uri}"
+      }
+    }
+  },
+  "Paste": {
+    "kind": "command",
+    "id": "system.files/paste",
+    "title": "Paste",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The folder (a file's: its folder); the selection's when absent"
+        },
+        "onClash": {
+          "enum": ["replace", "keep", "skip"],
+          "type": "string",
+          "description": "When the target has an entry of that name; asked in a dialog when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["done"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "move-root": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is a project's root"
+      },
+      "into-itself": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Cannot put {name} inside itself"
+      },
+      "cannot-move": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot move {from} to {to}"
+      },
+      "cannot-copy": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot copy {from} to {to}"
+      },
+      "no-project": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "No project to create in"
+      },
+      "nothing-to-paste": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nothing to paste: copy or cut first"
+      }
+    }
+  },
+  "ProjectChanges": {
+    "kind": "adapter",
+    "id": "system.files/changes"
+  },
+  "ProjectFiles": {
+    "kind": "adapter",
+    "id": "system.files/project"
+  },
+  "ProjectOf": {
+    "kind": "command",
+    "id": "system.files/project-of",
+    "title": "Project of a resource",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "declared": {
+              "type": "boolean"
+            },
+            "manifest": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "natures": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "settings": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": ["uri", "name", "declared", "natures", "missing", "settings"]
+        }
+      },
+      "required": []
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      }
+    }
+  },
+  "Projects": {
+    "kind": "command",
+    "id": "system.files/projects",
+    "title": "Projects",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "under": {
+          "type": "string",
+          "description": "Only projects under this folder"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "declared": {
+                "type": "boolean"
+              },
+              "manifest": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              "natures": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "settings": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": ["uri", "name", "declared", "natures", "missing", "settings"]
+          }
+        }
+      },
+      "required": ["projects"]
+    }
+  },
+  "ReadFile": {
+    "kind": "command",
+    "id": "system.files/read",
+    "title": "Read a file",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        },
+        "encoding": {
+          "enum": ["text", "base64"],
+          "type": "string",
+          "description": "text (the default), or the bytes as base64"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "base64": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mtime": {
+          "type": "number"
+        }
+      },
+      "required": ["mimeType", "size"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "not-a-file": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a file: {uri}"
+      }
+    }
+  },
+  "Rename": {
+    "kind": "command",
+    "id": "system.files/rename",
+    "title": "Rename…",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The entry; the selection's when absent"
+        },
+        "name": {
+          "type": "string",
+          "description": "The new name; asked in a dialog when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": "string"
+            }
+          },
+          "required": ["uri"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a file or folder first"
+      },
+      "not-a-name": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Not a name: \"{name}\""
+      },
+      "exists": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} exists"
+      },
+      "cannot-move": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot move {from} to {to}"
+      },
+      "rename-root": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "A project's root is not renamed"
+      }
+    }
+  },
+  "SaveFile": {
+    "kind": "command",
+    "id": "system.files/save",
+    "title": "Save",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        },
+        "text": {
+          "type": "string",
+          "description": "The file's new text"
+        }
+      },
+      "required": ["uri", "text"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "string",
+      "description": "What was saved, in words"
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      }
+    }
+  },
+  "StatFile": {
+    "kind": "command",
+    "id": "system.files/stat",
+    "title": "What is at a URI",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": ["file", "directory"],
+              "type": "string"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mtime": {
+              "type": "number"
+            },
+            "mimeType": {
+              "type": "string"
+            },
+            "exists": {
+              "const": true
+            }
+          },
+          "required": ["uri", "name", "kind", "exists"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": "string"
+            },
+            "exists": {
+              "const": false
+            }
+          },
+          "required": ["uri", "exists"]
+        }
+      ]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      }
+    }
+  },
+  "Text": {
+    "kind": "view",
+    "id": "text"
+  },
+  "Unmount": {
+    "kind": "command",
+    "id": "system.files/unmount",
+    "title": "Unmount",
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The mount's project name"
+        },
+        "uri": {
+          "type": "string",
+          "description": "A resource of the mount (its root, say)"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: no dialog (an agent with no page)"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["projects"]
+    },
+    "errors": {
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "no-mount": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No project \"{name}\""
+      }
+    }
+  },
+  "Upload": {
+    "kind": "command",
+    "id": "system.files/upload",
+    "title": "Upload Files…",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The folder (a file's: its folder); the selection's when absent"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "base64": {
+                "type": "string"
+              }
+            },
+            "required": ["name", "base64"]
+          },
+          "description": "The files: each its name and its bytes as base64"
+        }
+      },
+      "required": ["files"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "uris": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["uris"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "no-project": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "No project to create in"
+      }
+    }
+  },
+  "ViewsOf": {
+    "kind": "command",
+    "id": "system.files/views-of",
+    "title": "Views of a file",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "views": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["views"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      }
+    }
+  },
+  "WatchFiles": {
+    "kind": "command",
+    "id": "system.files/watch",
+    "title": "Watch files",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        },
+        "open": {
+          "type": "boolean",
+          "description": "false: stop this runtime's watch"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "watching": {
+          "enum": ["watcher", "scan", "none"],
+          "type": "string"
+        }
+      },
+      "required": ["watching"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      }
+    }
+  },
+  "WriteFile": {
+    "kind": "command",
+    "id": "system.files/write",
+    "title": "Write a file",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        },
+        "text": {
+          "type": "string",
+          "description": "The file's text"
+        },
+        "base64": {
+          "type": "string",
+          "description": "The file's bytes, as base64 (instead of text)"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["uri", "size"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "no-content": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Give the text or the bytes (base64) to write to {uri}"
+      }
+    }
+  }
+}

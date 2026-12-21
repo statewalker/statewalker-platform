@@ -52,7 +52,15 @@ import {
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import type { FileInfo } from "@statewalker/webrun-files";
-import { Drop, ID as EXPLORER, FilesRefreshed, Reveal, ShownChanged } from "./api.js";
+import {
+  CONTEXT_MENU,
+  Drop,
+  ID as EXPLORER,
+  FilesRefreshed,
+  Reveal,
+  ShownChanged,
+  TITLE_MENU,
+} from "./api.js";
 import { childUri, kindOf, locate, nameOf, parentUri, within } from "./paths.js";
 import {
   EXPLORER_TYPE,
@@ -507,8 +515,8 @@ export const views = () => [
           siblings: [],
         });
       object.data.crumbs = crumbs;
-      object.data.toolbar = await l10n.menus(workspace.registry.menus(`${EXPLORER}/title`));
-      object.data.menu = await l10n.menus(workspace.registry.menus(`${EXPLORER}/context`));
+      object.data.toolbar = await l10n.menus(workspace.registry.menus(TITLE_MENU));
+      object.data.menu = await l10n.menus(workspace.registry.menus(CONTEXT_MENU));
       object.data.labels = await texts({
         title: object.params.root
           ? ctx.t("explorer.titleAt", "Explorer: {folder}", { folder: nameOf(object.params.root) })
@@ -992,7 +1000,7 @@ export const views = () => [
             count: entries.length,
           })
         : await ctx.t("items", "{count} items", { count: entries.length });
-      object.data.menu = await l10n.menus(workspace.registry.menus(`${EXPLORER}/context`));
+      object.data.menu = await l10n.menus(workspace.registry.menus(CONTEXT_MENU));
     },
     watches: () => true,
     components: () => [{ id: "root", component: "FilePanel" }],
