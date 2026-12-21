@@ -237,6 +237,11 @@ test("path rules naming a process or a run narrow what members see and do there"
     runAs("bob", AnswerRequest, { run: open.run, key: "approved", value: true }),
   ).rejects.toThrow(/may not/);
   await expect(runAs("bob", OpenRun, { run: hidden.run })).rejects.toThrow(/No run/);
+  // as a declared code, with the engine's reason
+  await expect(runAs("bob", OpenRun, { run: hidden.run })).rejects.toMatchObject({
+    code: "not-found",
+    data: { reason: expect.stringMatching(/No run/) },
+  });
   await expect(
     runAs("bob", AnswerRequest, { run: hidden.run, key: "approved", value: true }),
   ).rejects.toThrow(/No run/);

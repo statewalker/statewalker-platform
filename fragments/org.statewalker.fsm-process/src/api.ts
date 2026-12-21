@@ -1,10 +1,12 @@
 // The FSM process engine fragment's public contract (statewalker-root ADR
-// fsm-process-engine-as-fragment, #783): its id, its commands, its view types and the explorer's
-// surface contract. Its types are the engine's own (`@statewalker/fsm.process`'s
+// fsm-process-engine-as-fragment, #783), in the fragment declaration API (ADR
+// fragment-declaration-api, statewalker/statewalker-root#1012): its id, its commands with their
+// title, input, output and errors (in Valibot, plain JSON Schema at run time), its typed change,
+// its view types and the explorer's surface contract. Its types are the engine's own (`@statewalker/fsm.process`'s
 // `explorer/contract.ts`, statewalker-root#785); the view ids, component names and actions keep
 // the engine explorer's names.
 
-import { commandToken } from "@statewalker/core.kernel";
+import { changeToken, commandToken } from "@statewalker/core.kernel";
 import type {
   Actor,
   DebuggerPanel,
@@ -16,6 +18,8 @@ import type {
   RunInstance,
   RunListEntry,
 } from "@statewalker/fsm.process";
+import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
+import * as v from "valibot";
 
 export type {
   Actor,
@@ -175,78 +179,265 @@ export interface LibraryProcess extends EngineLibraryProcess {
 /** `run`: one run, its instances, open requests and its processes' charts. */
 export type RunModel = ExplorerModels["run"];
 
-type Shown = { surfaceId: string };
+/** The runs changed: one started, answered, declined, cancelled, terminated, imported or moved
+ * by the debugger (by a command, a view's action or a job's cancel), or moved by itself (a timer:
+ * the server part announces it). Every view of the fragment declares it, and the runtime half's
+ * job index and request views follow it. */
+export const RunsChanged = changeToken<{ run?: string }>(`${ID}/runs-changed`);
+
+const Shown = json(
+  v.object({ surfaceId: v.pipe(v.string(), v.description("The view's surface")) }),
+);
+const Run = v.pipe(v.string(), v.description("The run's id"));
+const Key = v.pipe(v.string(), v.description("The request's key"));
+const Reason = v.object({
+  reason: v.pipe(v.string(), v.description("Why, in the engine's words")),
+});
+/** What the engine refuses: a run, a request or a process the caller does not see (or that does
+ * not exist), or an act its policy, a rule or its checks refuse. Its message is the engine's. */
+const errors = {
+  "not-found": json(v.pipe(Reason, v.description("{reason}"))),
+  refused: json(v.pipe(Reason, v.description("{reason}"))),
+};
+
+const ActorSchema = v.object({ kind: v.string(), id: v.string() });
+const RunInfoSchema = v.object({
+  run: v.string(),
+  process: v.string(),
+  hash: v.string(),
+  owner: ActorSchema,
+  status: v.string(),
+  startedAt: v.optional(v.number()),
+  endedAt: v.optional(v.number()),
+  stamp: v.optional(v.string()),
+  live: v.boolean(),
+});
+const RunInfoOutput = json(v.pipe(RunInfoSchema, v.description("The run as the engine has it")));
+const OpenRequestSchema = v.object({
+  instance: v.string(),
+  state: v.string(),
+  visit: v.number(),
+  key: v.string(),
+  kind: v.string(),
+  message: v.string(),
+  surface: v.string(),
+});
 
 /** Opens the caller's Processes view (the library). */
-export const ShowProcesses = commandToken<Record<string, never>, Shown>(`${ID}/show-processes`, {
+export const ShowProcesses = commandToken(`${ID}/show-processes`, {
+  title: "Processes",
   access: "read",
+  output: Shown,
 });
 /** Opens the caller's Runs view. */
-export const ShowRuns = commandToken<Record<string, never>, Shown>(`${ID}/show-runs`, {
+export const ShowRuns = commandToken(`${ID}/show-runs`, {
+  title: "Runs",
   access: "read",
+  output: Shown,
 });
 /** Opens one run's view, for the caller. */
-export const OpenRun = commandToken<{ run: string }, Shown>(`${ID}/open-run`, { access: "read" });
+export const OpenRun = commandToken(`${ID}/open-run`, {
+  title: "Open Run",
+  access: "read",
+  input: json(v.strictObject({ run: Run })),
+  output: Shown,
+  errors,
+});
 
 /** For agents and the JSON API. */
-export const ListProcesses = commandToken<Record<string, never>, LibraryProcess[]>(
-  `${ID}/processes`,
-  { access: "read", expose: ["agent"] },
-);
-export const ListRuns = commandToken<Record<string, never>, RunListEntry[]>(`${ID}/runs`, {
+export const ListProcesses = commandToken(`${ID}/processes`, {
+  title: "List Processes",
   access: "read",
   expose: ["agent"],
+  input: json(v.strictObject({})),
+  output: json(
+    v.pipe(
+      v.array(
+        v.object({
+          name: v.string(),
+          hash: v.string(),
+          hashes: v.array(v.string()),
+          version: v.number(),
+          description: v.string(),
+          parameters: v.array(v.string()),
+          required: v.array(v.string()),
+        }),
+      ),
+      v.description("The processes the caller may start, with their parameters"),
+    ),
+  ),
+  errors,
 });
-export const StartRun = commandToken<
-  { process: string; params?: Record<string, unknown> },
-  RunInfo
->(`${ID}/start`, { access: "write", expose: ["agent"] });
-export const AnswerRequest = commandToken<{ run: string; key: string; value: unknown }, RunInfo>(
-  `${ID}/answer`,
-  { access: "write", expose: ["agent"] },
-);
-export const DeclineRequest = commandToken<{ run: string; key: string; reason: string }, RunInfo>(
-  `${ID}/decline`,
-  { access: "write", expose: ["agent"] },
-);
-export const CancelRun = commandToken<{ run: string }, RunInfo>(`${ID}/cancel`, {
+export const ListRuns = commandToken(`${ID}/runs`, {
+  title: "List Runs",
+  access: "read",
+  expose: ["agent"],
+  input: json(v.strictObject({})),
+  output: json(
+    v.pipe(
+      v.array(v.object({ ...RunInfoSchema.entries, requests: v.array(OpenRequestSchema) })),
+      v.description("The runs the caller may read, with their open requests; newest first"),
+    ),
+  ),
+  errors,
+});
+export const StartRun = commandToken(`${ID}/start`, {
+  title: "Start Run",
   access: "write",
   expose: ["agent"],
+  input: json(
+    v.strictObject({
+      process: v.pipe(v.string(), v.description("The process to start, by its name")),
+      params: v.optional(
+        v.pipe(
+          v.record(v.string(), v.unknown()),
+          v.description("Its parameters, by name (the library lists them)"),
+        ),
+      ),
+    }),
+  ),
+  output: RunInfoOutput,
+  errors,
+});
+export const AnswerRequest = commandToken(`${ID}/answer`, {
+  title: "Answer Request",
+  access: "write",
+  expose: ["agent"],
+  input: json(
+    v.strictObject({
+      run: Run,
+      key: Key,
+      value: v.optional(v.pipe(v.unknown(), v.description("The answer, as the request asks it"))),
+    }),
+  ),
+  output: RunInfoOutput,
+  errors,
+});
+export const DeclineRequest = commandToken(`${ID}/decline`, {
+  title: "Decline Request",
+  access: "write",
+  expose: ["agent"],
+  input: json(
+    v.strictObject({
+      run: Run,
+      key: Key,
+      reason: v.pipe(v.string(), v.description("Why it is declined")),
+    }),
+  ),
+  output: RunInfoOutput,
+  errors,
+});
+export const CancelRun = commandToken(`${ID}/cancel`, {
+  title: "Cancel Run",
+  access: "write",
+  expose: ["agent"],
+  input: json(v.strictObject({ run: Run })),
+  output: RunInfoOutput,
+  errors,
 });
 /** Ends a live run at once: the app runtime's owners only (`admin`). */
-export const TerminateRun = commandToken<{ run: string }, RunInfo>(`${ID}/terminate`, {
+export const TerminateRun = commandToken(`${ID}/terminate`, {
+  title: "Terminate Run",
   access: "admin",
   expose: ["agent"],
+  input: json(v.strictObject({ run: Run })),
+  output: RunInfoOutput,
+  errors,
 });
 
 /** Opens an open request of a run as a view of the caller's: theirs to answer when the run is
  * theirs, or they are an admin (#788); refused as missing for anyone else. `instance` picks one
  * where several instances ask the same key. */
-export const OpenRequestView = commandToken<{ run: string; key: string; instance?: string }, Shown>(
-  `${ID}/open-request`,
-  { access: "read" },
-);
+export const OpenRequestView = commandToken(`${ID}/open-request`, {
+  title: "Open Request",
+  access: "read",
+  input: json(
+    v.strictObject({
+      run: Run,
+      key: Key,
+      instance: v.optional(
+        v.pipe(v.string(), v.description("The instance asking, where several ask the key")),
+      ),
+    }),
+  ),
+  output: Shown,
+  errors,
+});
 
 /** Opens the caller's debugger targets: the runs and definitions to debug (an owner's). */
-export const ShowDebugger = commandToken<Record<string, never>, Shown>(`${ID}/show-debugger`, {
+export const ShowDebugger = commandToken(`${ID}/show-debugger`, {
+  title: "Debugger",
   access: "admin",
+  output: Shown,
 });
 /** Opens the debugger's panels of a run or a definition, for the caller (an owner's). */
-export const OpenDebugger = commandToken<{ run?: string; process?: string }, Shown>(
-  `${ID}/open-debugger`,
-  { access: "admin" },
-);
+export const OpenDebugger = commandToken(`${ID}/open-debugger`, {
+  title: "Open Debugger",
+  access: "admin",
+  input: json(
+    v.strictObject({
+      run: v.optional(v.pipe(v.string(), v.description("The run to debug"))),
+      process: v.optional(
+        v.pipe(v.string(), v.description("The process definition to debug, without a run")),
+      ),
+    }),
+  ),
+  output: Shown,
+  errors,
+});
 
 /** An instance's files (`data/` and `inputs/`) as one zip or tar.gz archive the engine makes,
  * now or as they were at a history entry (`at`): its file name, media type and bytes (base64). */
-export const DownloadFiles = commandToken<
-  { run: string; instance: string; format: "zip" | "tar.gz"; at?: string },
-  { name: string; type: string; data: string }
->(`${ID}/download-files`, { access: "read", expose: ["agent"] });
+export const DownloadFiles = commandToken(`${ID}/download-files`, {
+  title: "Download Files",
+  access: "read",
+  expose: ["agent"],
+  input: json(
+    v.strictObject({
+      run: Run,
+      instance: v.pipe(v.string(), v.description("The run's instance whose files to archive")),
+      format: v.pipe(v.picklist(["zip", "tar.gz"]), v.description("The archive's format")),
+      at: v.optional(
+        v.pipe(v.string(), v.description("A history entry's stamp: the files as they were then")),
+      ),
+    }),
+  ),
+  output: json(
+    v.object({
+      name: v.pipe(v.string(), v.description("The archive's file name")),
+      type: v.pipe(v.string(), v.description("Its media type")),
+      data: v.pipe(v.string(), v.description("Its bytes, in base64")),
+    }),
+  ),
+  errors,
+});
 
 /** Imports a registered run and its scenarios (`RunFixture` of the server half), an owner's: the
  * DocSite example's registered run, for one. */
-export const ImportRun = commandToken<
-  Record<string, unknown>,
-  { run: string; scenarios: string[] }
->(`${ID}/import-run`, { access: "admin" });
+export const ImportRun = commandToken(`${ID}/import-run`, {
+  title: "Import Run",
+  access: "admin",
+  input: json(
+    v.object({
+      run: v.pipe(v.string(), v.description("The registered run's id")),
+      bundles: v.pipe(
+        v.record(v.string(), v.record(v.string(), v.string())),
+        v.description("The bundles it is pinned to: each file's bytes in base64, by path"),
+      ),
+      repository: v.pipe(v.string(), v.description("Its repository, a git bundle in base64")),
+      index: v.pipe(v.string(), v.description("Its run index entry, in base64")),
+      owner: v.pipe(ActorSchema, v.description("Its owner, a person")),
+      scenarios: v.pipe(
+        v.array(v.object({ id: v.string(), at: v.string(), paused: v.optional(v.boolean()) })),
+        v.description("Its scenarios: alternatives of it from a step"),
+      ),
+    }),
+  ),
+  output: json(
+    v.object({
+      run: v.pipe(v.string(), v.description("The run imported")),
+      scenarios: v.pipe(v.array(v.string()), v.description("Its scenarios' runs")),
+    }),
+  ),
+  errors,
+});

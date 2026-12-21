@@ -9,6 +9,7 @@
 // (plain Node) the status says "unavailable" and every send does; `Model` works there too.
 
 import {
+  adapter,
   command,
   defineFragment,
   provide,
@@ -20,6 +21,7 @@ import {
 import { agents } from "./agents.js";
 import {
   Agents,
+  type AgentsApi,
   ClearProviderKey,
   GetAgentsStatus,
   ID,
@@ -30,7 +32,7 @@ import {
 } from "./api.js";
 import { answers } from "./host.js";
 import { model } from "./model.js";
-import { type Link, type Settings, server } from "./server.js";
+import { type Settings, server } from "./server.js";
 
 const GROUP = `${ID}/model`;
 
@@ -58,39 +60,29 @@ export default defineFragment({
     })),
   },
   server,
-  contributes: (f: Link) => {
+  contributes: (f) => {
     // the harness's objects' calls back, answered here in the runtime (host.ts)
     f.answer(answers);
-    return contributions(f);
+    return contributions();
   },
 });
 
-const contributions = (f: Link) => [
-  provide(Agents, { level: "workspace", create: (workspace) => agents(workspace, f) }),
+const contributions = () => [
+  // a member's turns, for whoever reaches it: every call names its member (`AgentMember`), whose
+  // token the harness reads their files through; the fragment's instance only keeps sessions, as
+  // the runtime's own work
+  adapter<AgentsApi, typeof server>(Agents, (f) => agents(f.workspace, f.asRuntime().server)),
   provide(Model, { level: "workspace", create: (workspace) => model(workspace) }),
-  command(
-    GetAgentsStatus,
-    async ({ workspace }) => workspace.require(Agents).status(),
-    "Agents Status",
-  ),
-  command(
-    SetProviderKey,
-    async (scope, { key }) => {
-      const value = String(key ?? "").trim();
-      if (!value) throw new Error("No key given");
-      await scope.workspace.require(Vault).put(VAULT_KEY, value, { caller: scope.caller });
-      return { ok: true as const };
-    },
-    "Set the Model Provider Key…",
-  ),
-  command(
-    ClearProviderKey,
-    async (scope) => {
-      await scope.workspace.require(Vault).remove(VAULT_KEY, { caller: scope.caller });
-      return { ok: true as const };
-    },
-    "Forget the Model Provider Key",
-  ),
+  command(GetAgentsStatus, async (ctx) => ctx.get(Agents).status()),
+  // the owner's vault, written under the caller's token (an admin's, and the owner's alone)
+  command(SetProviderKey, async (ctx, { key }) => {
+    await ctx.get(Vault).put(VAULT_KEY, key.trim(), { caller: ctx.caller });
+    return { ok: true as const };
+  }),
+  command(ClearProviderKey, async (ctx) => {
+    await ctx.get(Vault).remove(VAULT_KEY, { caller: ctx.caller });
+    return { ok: true as const };
+  }),
   settingsGroup({ id: GROUP, title: "Agents' model", order: 41 }),
   // the provider, its endpoint and model are the owner's alone (their profile, the user scope):
   // where the owner's key goes is never a setting an editor of the runtime may write

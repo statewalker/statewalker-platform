@@ -66,6 +66,10 @@
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/httpeers-libp2p": "catalog:"
   },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
+    "valibot": "catalog:peers"
+  },
   "devDependencies": {
     "@chainsafe/libp2p-noise": "catalog:",
     "@chainsafe/libp2p-yamux": "catalog:",
@@ -75,10 +79,12 @@
     "@statewalker/httpeers-bridge": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "libp2p": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": false

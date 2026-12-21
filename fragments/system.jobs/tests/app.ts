@@ -11,6 +11,7 @@ import { type Application, newCatalog } from "@statewalker/core.kernel";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import jobs from "../src/index.js";
+import jobsTexts from "../src/l10n/index.js";
 import { sourceStandIn, squatter } from "./source-stand-in.js";
 import { standIn } from "./stand-in.js";
 
@@ -21,7 +22,8 @@ export const jobsTestApp: Application = {
   fragments: [l10n.id, workbench.id, jobs.id, standIn.id, sourceStandIn.id],
 };
 
-export const FRAGMENTS = [l10n, workbench, jobs, standIn, sourceStandIn];
+// with its sidecar: the starter's notifications in the interface language
+export const FRAGMENTS = [l10n, workbench, jobs, jobsTexts, standIn, sourceStandIn];
 
 /** The same with a fragment that tries to provide another's jobs (source-stand-in.ts). */
 export const squatterTestApp: Application = {

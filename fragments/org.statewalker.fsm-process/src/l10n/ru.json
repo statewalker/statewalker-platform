@@ -7,14 +7,14 @@
   "debug.held": "Удержанные события",
   "debug.history": "История",
   "debug.open": "Отладить",
-  "debug.targets": "Отладчик",
+  "views.debug-targets": "Отладчик",
   "debug.timeline": "Временная шкала",
   "debug.toolbar": "Управление выполнением",
   "debug.tree": "Дерево выполнения",
   "debug.watches": "Наблюдаемые выражения",
   "library.empty": "Нет процессов, которые вы можете запустить",
   "library.start": "Запустить",
-  "library.title": "Процессы",
+  "views.library": "Процессы",
   "menus.view.org.statewalker.fsm-process/show-processes": "Процессы",
   "menus.view.org.statewalker.fsm-process/show-runs": "Запуски",
   "run.approve": "Одобрить",
@@ -41,6 +41,7 @@
   "runs.requests": "Открытые запросы",
   "runs.status": "Статус",
   "runs.title": "Запуски",
+  "views.runs": "Запуски",
   "start.required": "{name} (обязательно)",
   "start.start": "Запустить",
   "start.title": "Запустить {process}",
@@ -49,5 +50,7 @@
   "request.open": "Открыть запуск",
   "request.closed": "Этот запрос больше не открыт.",
   "notify.request": "{process} {run} спрашивает: {message}",
-  "notify.open": "Открыть"
+  "notify.open": "Открыть",
+  "error.not-found": "{reason}",
+  "error.refused": "{reason}"
 }
