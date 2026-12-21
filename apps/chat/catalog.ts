@@ -19,7 +19,6 @@ import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
-import agents from "@statewalker/system.agents";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
