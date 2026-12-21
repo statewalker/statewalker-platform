@@ -126,8 +126,22 @@ test("consent and resolution are unchanged; a fragment this host can't run yet i
   // an archive of a fragment the host's catalog doesn't have: it needs the runtime supervisor
   await app.call("uploadArchive", archive("org.example.elsewhere", "1.0.0", "export default {};"));
   await expect(app.call("install", "org.example.elsewhere")).rejects.toThrow(/supervisor/);
+  await expect(app.call("install", [ID, "org.example.elsewhere"])).rejects.toThrow(/supervisor/);
   await app.host.close();
   await other.host.close();
+}, 60_000);
+
+test("several fragments install in one call (statewalker-root#982)", async () => {
+  const plain = defineFragment({ id: "org.example.plain", version: "1.0.0", title: "Plain" });
+  const app = await testApplication([], { offered: [counted, plain] });
+  const h1 = ((await app.call("uploadArchive", v1)) as { hash: string }).hash;
+  expect(await app.call("install", [ID, plain.id, ID])).toEqual([ID, plain.id]);
+  expect(await app.call("describe")).toMatchObject({
+    fragments: [ID, plain.id],
+    resolved: { [ID]: { version: "1.0.0", archive: h1 } },
+  });
+  await expect(app.call("install", [ID, 1])).rejects.toThrow(/strings/);
+  await app.host.close();
 }, 60_000);
 
 test("the resolved section is an optional field of format 2, which the previous release ignores", async () => {

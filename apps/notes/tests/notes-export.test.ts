@@ -56,7 +56,7 @@ test("installed live, notes-export adds Export to the notes view; removed, its d
 
   await api("remove", EXPORT);
   await tab.until(() => tab.model(NOTES_VIEW).actions.length === 0);
-  await expect(run(ListExports)).rejects.toThrow(/No command/);
+  await expect(run(ListExports)).rejects.toThrow(/was removed/); // contribution-removed (statewalker-root#982)
   h.sleep();
   await api("install", EXPORT);
   expect((await run(ListExports)).exports.length).toBe(2);

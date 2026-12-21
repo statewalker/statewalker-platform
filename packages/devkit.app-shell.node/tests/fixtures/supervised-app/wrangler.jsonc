@@ -1,0 +1,24 @@
+// The supervised test application as one Worker: the app runtime's supervisor (RUNTIME), its
+// fragments' and profiles' objects, the archive store (STORE) and the Worker Loader the
+// supervisor loads the runtime's code with (statewalker-root#982).
+{
+  "name": "supervised-app",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" },
+      { "name": "STORE", "class_name": "ArchiveStoreDO" }
+    ]
+  },
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO", "ArchiveStoreDO"]
+    }
+  ]
+}
