@@ -21,6 +21,7 @@ import {
   defineFragment,
   defineServer,
   forward,
+  provide,
   providedIds,
   Registry,
   type ServerContext,
@@ -193,6 +194,34 @@ describe("contributions as data", () => {
     const { registry } = assembled(fragment, recorder().link);
     expect(registry.commands().map((c) => c.id)).toEqual([Count.id]);
     expect(registry.menus().map((m) => m.command)).toEqual([Count.id]);
+  });
+
+  test("a provider's facts are data: read with no link and nothing created", () => {
+    interface Kind {
+      id: string;
+      title: string;
+      detect(name: string): boolean;
+    }
+    const KindToken = adapterToken<Kind>(`${ID}/kind`);
+    const facts = { id: `${ID}/md`, title: "Markdown" } as const;
+    let created = 0;
+    const fragment = defineFragment({
+      id: ID,
+      contributes: [
+        provide(KindToken, {
+          level: "workspace",
+          facts,
+          create: () => {
+            created++;
+            return { ...facts, detect: (name: string) => name.endsWith(".md") };
+          },
+        }),
+      ],
+    });
+    const [provider] = declaredContributions(fragment) ?? [];
+    expect(provider).toMatchObject({ kind: "adapter", id: KindToken.id, facts });
+    expect(JSON.parse(JSON.stringify(provider))).toMatchObject({ facts });
+    expect(created).toBe(0);
   });
 
   test("a function stays as it was, and has no declared contributions", () => {

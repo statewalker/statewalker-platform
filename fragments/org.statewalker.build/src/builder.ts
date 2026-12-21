@@ -36,7 +36,7 @@ const servers = new WeakMap<FilesApi, FilesRpcServer>();
 export const STATE_STORAGE = { backend: "sqlite", root: "builds" } as const;
 
 /** A builder fragment's server half: its instance's storage as webrun-files-rpc
- * (`defineFragment({ server: stateServer, … })`). */
+ * (the builder package's `./server` entry: `export { stateServer as server } from "…/builder"`). */
 export const stateServer = defineServer({
   rpc: async ({ files }, method: keyof FilesRpc, args: unknown[]) => {
     const fs = await files(STATE_STORAGE);
