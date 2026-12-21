@@ -18,7 +18,9 @@ import files from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
-import peers from "@statewalker/system.peers";
+import peersRuntime from "@statewalker/system.peers";
+import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
+import { server as peersServer } from "@statewalker/system.peers/server";
 import s3 from "@statewalker/system.s3";
 import s3Texts from "@statewalker/system.s3/l10n";
 import workbench from "@statewalker/system.workbench";
@@ -27,6 +29,8 @@ import { filesApp } from "./application.ts";
 
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
+// system.peers' halves are built apart: its runtime half, its server part, its version
+const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 
 export const catalog = newCatalog(
   [filesApp],

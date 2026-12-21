@@ -20,6 +20,9 @@ import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import files from "@statewalker/system.files";
@@ -35,6 +38,8 @@ const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version 
 
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 export const catalog = newCatalog(
   [chatApp],

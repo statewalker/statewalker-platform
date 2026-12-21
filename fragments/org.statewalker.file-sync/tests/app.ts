@@ -7,18 +7,24 @@
 
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import git from "@statewalker/fragment.git";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
 import files from "@statewalker/system.files";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
-import peers from "@statewalker/system.peers";
+import peersRuntime from "@statewalker/system.peers";
 import { peersFetch, servePlatform } from "@statewalker/system.peers/host";
+import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
+import { server as peersServer } from "@statewalker/system.peers/server";
 import workbench from "@statewalker/system.workbench";
 import type { MeshLink } from "../src/api.js";
 import { peersMeshLink } from "../src/host.js";
 import { fileSync } from "../src/index.js";
+
+// system.peers' halves are built apart: its runtime half, its server part, its version
+const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are any JSON
 type Json = any;

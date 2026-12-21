@@ -31,6 +31,11 @@ const MIGRATED = [
   "org.statewalker.portable-text",
   "org.statewalker.typescript",
   "org.statewalker.wiki",
+  "system.agents",
+  "system.jobs",
+  "system.l10n",
+  "system.peers",
+  "system.workbench",
 ];
 
 describe("the amended declaration API's guards", () => {

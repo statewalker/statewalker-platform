@@ -5,7 +5,7 @@
 
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
 import l10n from "@statewalker/system.l10n";
@@ -14,8 +14,10 @@ import { SetSetting } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { Model, type ModelStep, SetProviderKey } from "../src/api.ts";
-import agents from "../src/index.ts";
 import { KEY, SETTING, serve } from "./helpers.ts";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const agents = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are JSON
 type Json = any;

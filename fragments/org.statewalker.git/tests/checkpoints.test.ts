@@ -6,10 +6,12 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { command, commandToken, defineFragment, withServer } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
 import { type AgentRunHook, AgentRunHooks } from "@statewalker/fragment.assistant/api";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { describe, expect, test } from "vitest";
 import {
@@ -23,6 +25,9 @@ import {
 } from "../src/api.js";
 import { start } from "./app.js";
 import { folder, git, put } from "./cli.js";
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 /** A project the CLI made a repository of, with one commit and an uncommitted change. */
 function project() {

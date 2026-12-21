@@ -1111,6 +1111,10 @@ export interface Fragment<
   bindings?: BindingDeclarations;
   server?: S;
   contributes?: (f: FragmentLink<S, St>) => Contribution[];
+  /** Its answer to the calls back of its Durable Object classes (`bindings.objects`), declared as
+   * data: what `f.answer(handler)` sets, handed to the host when its contributions are made (ADR
+   * fragment-declaration-api, amendment of 2026-12-21: side effects become declarations). */
+  answer?: (op: string, args: unknown[]) => unknown;
   /** Runs when an app runtime has assembled its workspace (each wake, each change of its
    * fragments), as the runtime's own work: what its runtime half hears from then on (the
    * runtime's job changes, statewalker/statewalker-root#880). Returns what stops it, called when
@@ -1302,6 +1306,7 @@ export function contribute(
     answer,
   };
   const contributions = fragment.contributes?.(f) ?? [];
+  if (fragment.answer) answer(fragment.answer);
   const namespace = fragment.sidecarOf ?? fragment.id;
   /** The context of a call: the scope, adapters as its caller, the fragment's texts. */
   const ctxOf = (s: CommandScope): Ctx => contextOf(s, namespace, fragment.id);
