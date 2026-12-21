@@ -25,7 +25,6 @@ import {
 } from "@statewalker/httpeers-bridge";
 import { ANONYMOUS, lookupPeer, MESH_TOKEN_HEADER } from "@statewalker/httpeers-core";
 
-/** The mesh's members may call the platform; everything else is the platform's to decide. */
 /** The code of a refusal by its status, as the platform's edge answers it (`core.app-runtime/edge`,
  * statewalker/statewalker-root#1006). */
 const CODES: Record<number, string> = {
@@ -58,6 +57,7 @@ async function enveloped(response: Response): Promise<Response> {
   return refusal(response.status, message, data);
 }
 
+/** The mesh's members may call the platform; everything else is the platform's to decide. */
 const RULES = ruleSet({
   version: 1,
   rules: ['capability("platform:call") <- role("member");'],
