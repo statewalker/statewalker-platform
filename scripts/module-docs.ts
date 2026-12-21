@@ -237,22 +237,6 @@ export function fragmentPart(fragment: AnyFragment): string {
     ` (${code(`${id}/<name>`)})`,
   );
 
-  // the errors each command declares (`errors` on its token, ADR fragment-declaration-api): the
-  // codes a caller can act on, each with its English message; only commands that declare some
-  section(
-    "Errors",
-    commands.flatMap((c) => {
-      const errors = Object.entries(c.errors ?? {});
-      if (!errors.length) return [];
-      const each = errors.map(([name, schema]) => {
-        const said = (schema as { description?: unknown }).description;
-        return typeof said === "string" ? `${code(name)} (${cell(said)})` : code(name);
-      });
-      return [`- ${code(local(c.id, id))}: ${each.join(", ")}`];
-    }),
-    " (declared by the commands; every command may also answer `invalid-input` and `internal`)",
-  );
-
   const views = cs.flatMap((c) => (c.kind === "viewType" ? [c] : []));
   section("View types", views.length ? [views.map((v) => code(v.type)).join(", ")] : []);
 

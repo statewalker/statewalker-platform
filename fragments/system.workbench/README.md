@@ -7,18 +7,14 @@ The workbench every application's page shows: the menu bar, the status and activ
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`system.workbench/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `show` | Show the workbench | write |  |
-| `set-setting` | Set a setting | write |  |
-| `notify` | Notify | write |  |
-| `toggle-theme` | Toggle dark mode | write |  |
-| `set-language` | Set the display language | write |  |
-| `settings` | Settings | write |  |
-
-**Errors** (declared by the commands; every command may also answer `invalid-input` and `internal`)
-
-- `set-language`: `not-a-language` (Not a language tag: "{locale}"), `no-page` (No page is open to ask the language on: give the locale)
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `show` | Show the workbench | write |  |  |
+| `set-setting` | Set a setting | write |  |  |
+| `notify` | Notify | write |  |  |
+| `toggle-theme` | Toggle dark mode | write |  |  |
+| `set-language` | Set the display language | write |  | `not-a-language`, `no-page` |
+| `settings` | Settings | write |  |  |
 
 **View types**
 

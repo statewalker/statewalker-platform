@@ -15,10 +15,6 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 | `greeting-job` | Greeting job | read | agent, mcp | `not-found` |
 | `show` | Hello | read |  |  |
 
-**Errors** (declared by the commands; every command may also answer `invalid-input` and `internal`)
-
-- `greeting-job`: `not-found` (No greeting job "{job}")
-
 **View types**
 
 `org.statewalker.hello/hello`
