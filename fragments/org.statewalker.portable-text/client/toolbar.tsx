@@ -1,4 +1,4 @@
-// COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/toolbar.tsx, on the page's shadcn components (@statewalker/ui.view.shadcn) and a prompt for links.
+// COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/toolbar.tsx, on the page's shadcn components (@statewalker/core.ui.view-shadcn) and a prompt for links.
 // The editor's toolbar, on @portabletext/toolbar's hooks (state, keyboard shortcuts) and the kit's
 // Toolbar (one tab stop, the arrow keys between its items, statewalker-platform#208): undo and redo, the block style (paragraph, headings 1-4, more in its menu),
 // bold, italic, strikethrough, inline code, link (the workbench's link dialog), bulleted,
@@ -34,7 +34,7 @@ import {
   Toolbar as ToolbarRow,
   ToolbarSeparator,
   ToolbarToggle,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
 import {
   Bold,
   ChevronDown,

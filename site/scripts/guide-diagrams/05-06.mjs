@@ -691,7 +691,7 @@ const backdrop = ({ server = true, host = true } = {}) =>
       "application:",
       "`app.js`, shared",
       "`chunks/` (React,",
-      "ui.view.shadcn),",
+      "core.ui.view-shadcn),",
       "`fragments/<id>.js`,",
       "`app.css`",
     ]),
@@ -714,7 +714,7 @@ const backdrop = ({ server = true, host = true } = {}) =>
     W,
     h,
     "The clients lane zoomed: the page, its surfaces, its component registry and the fragments' client halves",
-    "The clients lane, zoomed, top to bottom: the page (startPage, its Dockview tabs and zones); the ClientStub holding the state of its surfaces; the surfaces drawn by ViewsSurface over @a2ui/web_core with strict validation; the component registry, with the ten A2UI basics, the page's own components (Heading, Workbench and others) and those the client halves add; two client halves, dashed because they are optional: notes' client.tsx registers the React component NoteEditor, markdown's client.ts defines its editor as a DOM component and contributes the client adapter Outline. The page reaches the view hub in the app runtime over A2UI through the edge; notes' view names NoteEditor among the A2UI basics. The attach snapshot lists the client halves (clientModules). Markdown's client adapter runs the command OutlineOf through the edge (proxyCommand). In the host lane, the page's files: one build per application, app.js, shared chunks with React and ui.view.shadcn, one file per client half and app.css; the page imports each client half from there. The server parts are not reached from the page.",
+    "The clients lane, zoomed, top to bottom: the page (startPage, its Dockview tabs and zones); the ClientStub holding the state of its surfaces; the surfaces drawn by ViewsSurface over @a2ui/web_core with strict validation; the component registry, with the ten A2UI basics, the page's own components (Heading, Workbench and others) and those the client halves add; two client halves, dashed because they are optional: notes' client.tsx registers the React component NoteEditor, markdown's client.ts defines its editor as a DOM component and contributes the client adapter Outline. The page reaches the view hub in the app runtime over A2UI through the edge; notes' view names NoteEditor among the A2UI basics. The attach snapshot lists the client halves (clientModules). Markdown's client adapter runs the command OutlineOf through the edge (proxyCommand). In the host lane, the page's files: one build per application, app.js, shared chunks with React and core.ui.view-shadcn, one file per client half and app.css; the page imports each client half from there. The server parts are not reached from the page.",
     content,
   );
 }

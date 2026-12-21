@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Every icon the notes fragments name (their menu items, their tabs) is one the page draws: the
-// page's Icon (ui.view.shadcn) has a fixed map, and a name not in it falls back to a plain file
+// page's Icon (core.ui.view-shadcn) has a fixed map, and a name not in it falls back to a plain file
 // (statewalker-root#831).
 
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import notes from "@statewalker/fragment.notes";
 import notesExport from "@statewalker/fragment.notes-export";
 import { expect, test } from "vitest";
 
-const kit = join(import.meta.dirname, "../../../packages/ui.view.shadcn");
+const kit = join(import.meta.dirname, "../../../packages/core.ui.view-shadcn");
 const source = readFileSync(join(kit, "src/internal/components/icon.tsx"), "utf8");
 const map = source.slice(
   source.indexOf("const ICONS"),

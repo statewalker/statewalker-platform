@@ -27,7 +27,7 @@ import {
   ToolbarButton,
   Toolbar as ToolbarRow,
   toast,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
 import type { ClientStub } from "@statewalker/webrun-views";
 import { type ComponentProps, useClientChanges } from "@statewalker/webrun-views-react";
 import {

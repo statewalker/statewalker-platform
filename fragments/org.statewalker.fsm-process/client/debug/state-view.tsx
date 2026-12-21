@@ -18,7 +18,7 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
 import { ChevronDown, ChevronRight, GitFork } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Instance, ProcessNode } from "../../src/debug-run.js";

@@ -8,7 +8,6 @@
 //           spawn/event breakpoints
 // The session is the server's (src/debug-view.ts): every command is the view's action.
 
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Alert,
   AlertDescription,
@@ -20,7 +19,8 @@ import {
   ToggleGroup,
   ToggleGroupItem,
   TooltipProvider,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
   AppWindow,

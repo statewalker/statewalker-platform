@@ -1,13 +1,12 @@
 // The jobs fragment's client half (statewalker/statewalker-root#880): the Jobs list's and a job's
 // panels, components of webrun-views-react's tree drawn with the shadcn kit
-// (@statewalker/ui.view.shadcn, nothing of its own). They draw their view's data model (the
+// (@statewalker/core.ui.view-shadcn, nothing of its own). They draw their view's data model (the
 // member's jobs; one job's progress, log, result; a badge on a job that waits on a person's
 // answer) and run the view's actions; their texts are the
 // view's `labels`, in the interface language. A panel reads its view again as its member when it
 // mounts (a page reloaded catches up) and whenever the runtime marks it stale (a job moved on).
 
 import type { ClientRenderer } from "@statewalker/core.kernel/client";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Alert,
   AlertDescription,
@@ -26,7 +25,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect } from "react";
 import {

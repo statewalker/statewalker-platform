@@ -8,8 +8,8 @@
 // clicking its label lists them. Clicking a label picks that arrow: it is drawn dotted in the
 // theme's primary, its source and target with a dotted primary border, until clicked again.
 
+import { cn, Tooltip, TooltipContent, TooltipTrigger } from "@statewalker/core.ui.view-shadcn";
 import { buildFlatCharts } from "@statewalker/fsm-charts/layout";
-import { cn, Tooltip, TooltipContent, TooltipTrigger } from "@statewalker/ui.view.shadcn";
 import * as lodash from "lodash-es";
 import { GitFork, Layers, Sparkles, UserRound } from "lucide-react";
 import { Popover } from "radix-ui";

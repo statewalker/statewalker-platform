@@ -31,8 +31,8 @@
       "@statewalker/core.workbench.view-shadcn": [
         "../packages/core.workbench.view-shadcn/dist/index.d.ts"
       ],
-      "@statewalker/ui.view.shadcn": [
-        "../packages/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.d.ts"
+      "@statewalker/core.ui.view-shadcn": [
+        "../packages/core.workbench.view-shadcn/node_modules/@statewalker/core.ui.view-shadcn/dist/index.d.ts"
       ],
       "@statewalker/webrun-views": [
         "../packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.d.ts"

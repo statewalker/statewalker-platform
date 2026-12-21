@@ -19,7 +19,7 @@ The platform's page in React: the workbench around an application (menu bar, sta
 
 - `@statewalker/core.page.browser` (the page's runtime: host, `run`, storages, vault), `@statewalker/core.host.browser` (picked folders), `@statewalker/core.kernel` (`./a2ui`, the messages; `./client`, the client half's contract).
 - `@statewalker/system.workbench`: the surfaces it draws (the workbench, its settings dialog, and the member's own dialogs, `workbench-dialogs-…`).
-- `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views`, `@statewalker/webrun-views-react`, `dockview-react`; React and React DOM as peers.
+- `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views`, `@statewalker/webrun-views-react`, `dockview-react`; React and React DOM as peers.
 - A browser.
 
 ## Use
@@ -59,6 +59,6 @@ jsdom with React Testing Library (`tests/styles.test.ts` on Node), `pnpm test`:
 <!-- layer:begin (pnpm run docs) -->
 **Page**, layer 5 of 8: the page's runtime and the React renderer that draws the view objects.
 
-- Builds on: [`core.host.browser`](../core.host.browser), [`core.kernel`](../core.kernel), [`core.page.browser`](../core.page.browser), [`system.workbench`](../../fragments/system.workbench), [`ui.view.shadcn`](../ui.view.shadcn).
+- Builds on: [`core.host.browser`](../core.host.browser), [`core.kernel`](../core.kernel), [`core.page.browser`](../core.page.browser), [`system.workbench`](../../fragments/system.workbench), [`core.ui.view-shadcn`](../core.ui.view-shadcn).
 - Used by: [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.explorer`](../../fragments/system.explorer), [`system.jobs`](../../fragments/system.jobs), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

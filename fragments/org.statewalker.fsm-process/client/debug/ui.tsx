@@ -1,7 +1,7 @@
 // The debugger's small pieces (statewalker/statewalker-platform#483), as the process debugger
 // prototype's: actor colours, an expandable value tree, value and time formatting.
 
-import { cn } from "@statewalker/ui.view.shadcn";
+import { cn } from "@statewalker/core.ui.view-shadcn";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Actor } from "../../src/debug-run.js";

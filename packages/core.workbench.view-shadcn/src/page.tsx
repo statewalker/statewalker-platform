@@ -49,8 +49,7 @@ import {
   runPageItem,
   servePageStorages,
 } from "@statewalker/core.page.browser";
-import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
-import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
+import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import {
   Alert,
   AlertDescription,
@@ -60,7 +59,8 @@ import {
   fileIconName,
   Icon,
   setAssetBase,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
   type SurfaceMirror,

@@ -79,6 +79,9 @@ const DELETED: Record<string, string> = {
   // packaging-and-first-publish 4): private, never published.
   "packages/core.access": "@statewalker/core.access",
   "packages/core.edge": "@statewalker/core.edge",
+  // Renamed to core.ui.view-shadcn (statewalker-root#950, ADR packaging-and-first-publish 5):
+  // its versions up to 0.1.5 stay on npm, deprecated by the human (statewalker-root#837).
+  "packages/ui.view.shadcn": "@statewalker/ui.view.shadcn",
   // One translation sidecar per fragment, with every locale (the human, statewalker-root#851):
   // the single-locale sidecars were private and never published.
   "fragments/org.statewalker.image.l10n-de": "@statewalker/fragment.image.l10n-de",

@@ -28,7 +28,7 @@ Only a package whose aspect starts with `view-` (`core.workbench.view-shadcn`) r
 - [`@statewalker/core.host.browser`](packages/core.host.browser): The browser host: CellB in the page's Dedicated Worker running the application's Worker (`./worker`, `serveBrowserHost`), `./backends`, the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.
 - [`@statewalker/core.page.browser`](packages/core.page.browser): The page's runtime without React: how a page reaches its app runtime on each host (the JSON API, the view hub, the content route), the storages it holds and serves to the runtime, its page actions, and the vault's client half (WebCrypto).
 - [`@statewalker/core.workbench.view-shadcn`](packages/core.workbench.view-shadcn): The platform's page renderer: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, and the components fragments' client halves give, drawn with @statewalker/webrun-views-react and shadcn/ui over @statewalker/core.page.browser.
-- [`@statewalker/ui.view.shadcn`](packages/ui.view.shadcn): Shadcn/ui primitives and the cn() class-merging helper, one package for the platform's page renderer and the fragments' React client halves.
+- [`@statewalker/core.ui.view-shadcn`](packages/core.ui.view-shadcn): Shadcn/ui primitives and the cn() class-merging helper, one package for the platform's page renderer and the fragments' React client halves.
 
 **Other platform libraries** (not core: `core.edge-peers` becomes the library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure):
 
@@ -78,9 +78,9 @@ Only a package whose aspect starts with `view-` (`core.workbench.view-shadcn`) r
 - [`@statewalker/system.workbench`](fragments/system.workbench): The workbench core fragment (id `system.workbench`): the workbench and settings view objects, dialogs and notifications commands ask through the `Workbench` adapter, the theme and the language picker. Translations: ar, de, fr, ru.
 <!-- repo-map:end -->
 
-The published package is `ui.view.shadcn`. Every other package, the `core.*` packages and the fragments included, stays private until its name is confirmed and its first version published. The apps are private. [apps/template](apps/template) starts an application on the platform in five steps.
+The public package is `core.ui.view-shadcn` (published as `core.ui.view-shadcn` up to 0.1.5; the new name's first version is published by hand, statewalker/statewalker-root#644). Every other package, the `core.*` packages and the fragments included, stays private until its name is confirmed and its first version published. The apps are private. [apps/template](apps/template) starts an application on the platform in five steps.
 
-Only a package whose aspect starts with `view-` may use React (`ui.view.shadcn` too, until its rename to `core.ui.view-shadcn`, statewalker/statewalker-root#950); every other package in `packages/` is UI-free and isomorphic: `lint:check` fails on any `react` or `react-dom` import there (a Biome rule) and on React entering without an import (`scripts/check-no-react.mjs`: `.tsx`/`.jsx` files, a tsconfig `jsx` option, React in a `package.json`); `tests/no-react-in-packages.test.ts` checks both. A fragment's `src/` is React-free the same way, while its `client/` folder may use React. React code goes to a `*.view-*` package or a fragment's `client/`.
+Only a package whose aspect starts with `view-` may use React (`core.workbench.view-shadcn`, `core.ui.view-shadcn`); every other package in `packages/` is UI-free and isomorphic: `lint:check` fails on any `react` or `react-dom` import there (a Biome rule) and on React entering without an import (`scripts/check-no-react.mjs`: `.tsx`/`.jsx` files, a tsconfig `jsx` option, React in a `package.json`); `tests/no-react-in-packages.test.ts` checks both. A fragment's `src/` is React-free the same way, while its `client/` folder may use React. React code goes to a `*.view-*` package or a fragment's `client/`.
 
 ## How to run it
 

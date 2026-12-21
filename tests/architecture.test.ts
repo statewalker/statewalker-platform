@@ -8,7 +8,7 @@
 // them. An exception that is no longer needed fails the test too, so the list only shrinks.
 //
 // Packages outside the `core.*` and `devkit.*` families are out of scope (the remaining old
-// packages and `ui.view.shadcn`, statewalker-root#760). Every fragment folder is in scope: the
+// packages and `core.ui.view-shadcn`, statewalker-root#760). Every fragment folder is in scope: the
 // old line's fragments are deleted (tests/retired.test.ts).
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -446,7 +446,7 @@ function logicalCssSources(): string[] {
     join(ROOT, "fragments", f, "client"),
   );
   return [
-    join(ROOT, "packages/ui.view.shadcn/src"),
+    join(ROOT, "packages/core.ui.view-shadcn/src"),
     join(ROOT, "packages/core.workbench.view-shadcn/src"),
     ...fragments,
   ].flatMap(walk);
@@ -455,15 +455,15 @@ function logicalCssSources(): string[] {
 /** File (from the repository's root) → the physical CSS it keeps, exactly (the matches, without
  * their lines), and why. */
 const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }> = {
-  "packages/ui.view.shadcn/src/internal/components/alert-dialog.tsx": {
+  "packages/core.ui.view-shadcn/src/internal/components/alert-dialog.tsx": {
     why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
     expect: ["left-[50%]"],
   },
-  "packages/ui.view.shadcn/src/internal/components/dialog.tsx": {
+  "packages/core.ui.view-shadcn/src/internal/components/dialog.tsx": {
     why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
     expect: ["left-[50%]"],
   },
-  "packages/ui.view.shadcn/src/internal/components/radio-group.tsx": {
+  "packages/core.ui.view-shadcn/src/internal/components/radio-group.tsx": {
     why: "the dot centred with left-1/2 and -translate-x-1/2",
     expect: ["left-1/2"],
   },
@@ -471,7 +471,7 @@ const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }>
     why: "the debugger's time axis, drawn left to right (dir=ltr): x from the time and the pointer's clientX",
     expect: Array(8).fill("style={{ left:"),
   },
-  "packages/ui.view.shadcn/src/internal/components/point-menu.tsx": {
+  "packages/core.ui.view-shadcn/src/internal/components/point-menu.tsx": {
     why: "opens at the pointer's clientX, a physical coordinate",
     expect: ["style={{ left:"],
   },

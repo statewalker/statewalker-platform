@@ -5,7 +5,6 @@
 // icon), not the client half's.
 
 import type { ClientRenderer } from "@statewalker/core.kernel/client";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Badge,
   Button,
@@ -17,7 +16,8 @@ import {
   Icon,
   Input,
   ScrollArea,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useState } from "react";
 import { type Hit, SEARCH_PANEL } from "../src/api.js";

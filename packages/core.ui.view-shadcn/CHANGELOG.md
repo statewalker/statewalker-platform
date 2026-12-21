@@ -1,4 +1,6 @@
-# @statewalker/ui.view.shadcn
+# @statewalker/core.ui.view-shadcn
+
+Formerly `@statewalker/ui.view.shadcn` (renamed by statewalker/statewalker-root#950; versions up to 0.1.5 are on npm under the old name).
 
 ## 0.1.5
 

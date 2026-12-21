@@ -70,7 +70,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
   - `SharerHub`: the Sharer is the hub of its own mesh (httpeers-hub). Invites last 24 hours and are used once. The Guests list shows `online`, `away`, `left` or `revoked`. Revoke refuses the Guest's next request and ends the responses still streaming to it. A Guest's `POST /session/leave` ends its own membership.
   - `GuestSession`: Join redeems an Invite once; Resume comes back with the saved identity; Close session tells the Sharer and forgets the identity. The Guest learns within a heartbeat that it was revoked, and from its watch (every 5 s) that the Sharer went offline, came back, or changed its Services. `fetchService` and `openSocket` reach a Service over the mesh.
   - `browserMesh`: the Sharer's node and a Guest's member as httpeers-member's browser profile. Keys, the hub's members and the Guest's identity are kept in this browser's IndexedDB, one database per member, never in the runtime.
-- The client half (`client/client.tsx`), drawn with `ui.view.shadcn` inside `webrun-views-react`'s tree:
+- The client half (`client/client.tsx`), drawn with `core.ui.view-shadcn` inside `webrun-views-react`'s tree:
   - `PeerShareSharer`: the name Guests see, Start and Stop sharing, the Services with their health and Test again, Share a service and Edit in a dialog, Remove confirmed in an alert dialog, the Guests with Invite (a link to copy) and Revoke, and the local proxy (address, key, its state, the command that starts it). Sharing starts when the view first opens and stops with the tab (`client/page.ts`, `SharerPage`). The local proxy's address and key are kept in this browser (`localStorage`); a pairing link (`#localUrl=…&t=…`) naming this machine fills them in (`client/proxy.ts`).
   - `PeerShareGuest`: an Invite joined, then a tab per shared Service, each in an iframe on a session origin of its own (`GuestPage`). Close session is confirmed in an alert dialog.
   - `start`: a page opened on an Invite (`#join=…`) takes it from the address bar and opens the Guest view, which joins it. The Invite never reaches the runtime.
@@ -93,7 +93,7 @@ The shell is the one part outside the page, by construction. It must be served a
 
 - `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`: the tokens in its `requires`.
 - `@statewalker/core.kernel`; `@statewalker/httpeers-share` (the target rules, the service table, the probe, invites, tunnels).
-- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`, React; `@statewalker/webrun-http-browser` (the session shell and its client).
+- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`, React; `@statewalker/webrun-http-browser` (the session shell and its client).
 - For the mesh in the page: `@statewalker/httpeers-access`, `-core`, `-hub`, `-libp2p`, `-member`, `@statewalker/webrun-http-proxy`, `@libp2p/crypto`, `idb-keyval`; a relay (the `relay` setting).
 
 ## Use
@@ -134,6 +134,6 @@ A target its kind cannot share fails `refused`, with its reason and why in the i
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
 - Used by: [`org.statewalker.preview`](../org.statewalker.preview), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/peershare`](../../apps/peershare).
 <!-- layer:end -->

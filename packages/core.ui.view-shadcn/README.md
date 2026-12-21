@@ -1,4 +1,4 @@
-# @statewalker/ui.view.shadcn
+# @statewalker/core.ui.view-shadcn
 
 The [shadcn/ui](https://ui.shadcn.com/) components and the `cn()` class helper, in one package that the platform's page and every fragment's React client half import. Every view draws with the same primitives, so a fix lands everywhere at once.
 
@@ -22,12 +22,12 @@ It owns no slots and no commands.
 ## Requires
 
 - Peer dependencies `react` and `react-dom` (`>=18`); `radix-ui` and the `@radix-ui/react-*` packages, `react-resizable-panels`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `cmdk`, `sonner`.
-- A host stylesheet on Tailwind v4 that defines the theme variables (`--primary`, `--muted-foreground`, `--border`, …), as `@statewalker/core.workbench.view-shadcn/styles.css` does, and imports `@statewalker/ui.view.shadcn/styles`.
+- A host stylesheet on Tailwind v4 that defines the theme variables (`--primary`, `--muted-foreground`, `--border`, …), as `@statewalker/core.workbench.view-shadcn/styles.css` does, and imports `@statewalker/core.ui.view-shadcn/styles`.
 
 ## Use
 
 ```tsx
-import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@statewalker/ui.view.shadcn";
+import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@statewalker/core.ui.view-shadcn";
 
 <Dialog>
   <DialogTrigger asChild>
@@ -41,7 +41,7 @@ import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTri
 </Dialog>;
 ```
 
-The host's stylesheet imports `@statewalker/ui.view.shadcn/styles` once, so Tailwind emits the classes these components use.
+The host's stylesheet imports `@statewalker/core.ui.view-shadcn/styles` once, so Tailwind emits the classes these components use.
 
 A toolbar of buttons, toggles and a toggle group:
 
@@ -54,7 +54,7 @@ import {
   ToolbarToggle,
   ToolbarToggleGroup,
   ToolbarToggleItem,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
 
 <Toolbar aria-label="Formatting">
   <ToolbarGroup>
@@ -72,7 +72,7 @@ import {
 A file tree whose folders build their children only when expanded:
 
 ```tsx
-import { Tree, TreeGroup, TreeItem, TreeItemContent } from "@statewalker/ui.view.shadcn";
+import { Tree, TreeGroup, TreeItem, TreeItemContent } from "@statewalker/core.ui.view-shadcn";
 
 function File({ node, path }: { node: Node; path: string }) {
   const value = `${path}${node.name}`;
@@ -127,7 +127,7 @@ components render, but with no colors, borders or focus rings.
 ### Classes missing from the host CSS
 
 Tailwind v4 only emits classes it finds in scanned sources. If the host does
-not import `@statewalker/ui.view.shadcn/styles` (or otherwise add an `@source`
+not import `@statewalker/core.ui.view-shadcn/styles` (or otherwise add an `@source`
 for this package), components appear unstyled even though the theme is loaded.
 
 ### Local extensions

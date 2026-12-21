@@ -1,6 +1,6 @@
 // A generator (site.json `generators`): the live demos' stylesheet, `/demos.css`. The demos draw
 // the platform's views with its own renderer (@statewalker/core.workbench.view-shadcn on
-// @statewalker/webrun-views-react and @statewalker/ui.view.shadcn: shadcn/ui on Tailwind CSS v4).
+// @statewalker/webrun-views-react and @statewalker/core.ui.view-shadcn: shadcn/ui on Tailwind CSS v4).
 // The kit compiles Tailwind over its own components only, so this compiles the utilities those
 // packages, the demos' fragments and the demos themselves use, with the Tailwind CLI. The colours
 // are the site's own tokens (design/tokens.css): the stylesheet maps shadcn's names onto them and
@@ -14,7 +14,7 @@ import type { GenerateContext, GenerateResult } from "@statewalker/site-astro";
 /** The folders whose sources use the utilities the demos need. */
 const SOURCES = [
   "packages/core.workbench.view-shadcn/src",
-  "packages/ui.view.shadcn/src",
+  "packages/core.ui.view-shadcn/src",
   "fragments/org.statewalker.hello/src",
   "fragments/org.statewalker.tally/src",
   "fragments/org.statewalker.todos/src",

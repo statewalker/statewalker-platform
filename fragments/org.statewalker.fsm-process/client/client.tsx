@@ -8,7 +8,6 @@
 // the engine's renderer is on npm (#785).
 
 import type { ClientContext, ClientRenderer, SurfaceGroup } from "@statewalker/core.kernel/client";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Alert,
   AlertDescription,
@@ -41,7 +40,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useId, useState } from "react";
 import {

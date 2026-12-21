@@ -1,11 +1,10 @@
 // The git fragment's client half (statewalker/statewalker-root#858): the history view's panel,
-// one component of webrun-views-react's tree drawn with the shadcn kit (@statewalker/ui.view.shadcn,
+// one component of webrun-views-react's tree drawn with the shadcn kit (@statewalker/core.ui.view-shadcn,
 // nothing of its own). It draws the view's whole data model (a project's changes, history,
 // branches, remotes and checkpoints, filled as the member) and runs the view's actions; its texts
 // are the view's `labels`, in the interface language.
 
 import type { ClientRenderer } from "@statewalker/core.kernel/client";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Alert,
   AlertDescription,
@@ -41,7 +40,8 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import {

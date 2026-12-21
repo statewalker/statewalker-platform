@@ -32,7 +32,7 @@ Edits a Markdown file as rich text: a WYSIWYG editor with a toolbar, built on Po
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`) and `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.kernel` (with `./a2ui`); for the client half, `@statewalker/ui.view.shadcn` and `lucide-react` (the toolbar), `@portabletext/editor`, `@portabletext/markdown` and `@portabletext/toolbar`.
+- `@statewalker/core.kernel` (with `./a2ui`); for the client half, `@statewalker/core.ui.view-shadcn` and `lucide-react` (the toolbar), `@portabletext/editor`, `@portabletext/markdown` and `@portabletext/toolbar`.
 
 ## Use
 
@@ -69,6 +69,6 @@ An application includes it by listing `org.statewalker.portable-text` in its `Ap
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
 - Used by: [`apps/files`](../../apps/files).
 <!-- layer:end -->

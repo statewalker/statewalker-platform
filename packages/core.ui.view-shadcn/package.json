@@ -1,5 +1,5 @@
 {
-  "name": "@statewalker/ui.view.shadcn",
+  "name": "@statewalker/core.ui.view-shadcn",
   "version": "0.1.5",
   "private": false,
   "type": "module",
@@ -7,12 +7,12 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages/ui.view.shadcn"
+    "directory": "packages/core.ui.view-shadcn"
   },
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/ui.view.shadcn#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/core.ui.view-shadcn#readme",
   "author": {
     "name": "Mikhail Kotelnikov",
     "email": "mikhail.kotelnikov@gmail.com"

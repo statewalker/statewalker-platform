@@ -45,7 +45,7 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 
 - The runtime's `Jobs` (the job index) and `Views`; `@statewalker/system.l10n` (`L10n`); `@statewalker/system.workbench` (`Workbench`) for the starter's notifications.
 - The host's Workflows (workerd's engine on workerd and CellB, Cloudflare's on Cloudflare): a host that runs none has no `ctx.jobs`.
-- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
+- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, React.
 
 ## Use
 
@@ -94,6 +94,6 @@ An application includes it by listing `system.jobs` in `Application.fragments`, 
 <!-- layer:begin (pnpm run docs) -->
 **Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
 - Used by: [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`apps/notes`](../../apps/notes), [`apps/processes`](../../apps/processes), [`apps/template`](../../apps/template).
 <!-- layer:end -->

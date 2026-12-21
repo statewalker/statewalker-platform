@@ -14,7 +14,7 @@ import {
   CommandItem,
   CommandList,
   Textarea,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
 import { useState } from "react";
 import { type PaletteEntry, startCommands } from "./commands-model.ts";
 import { mount, registryFor, Surface, viewClient } from "./surfaces.tsx";

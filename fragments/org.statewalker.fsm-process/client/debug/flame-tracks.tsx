@@ -11,7 +11,7 @@
 // The playhead is dragged with Dragology (declarative dragging): its state is the cursor the
 // server holds; a drag snaps it to the steps in view, and the drop moves the cursor there.
 
-import { cn } from "@statewalker/ui.view.shadcn";
+import { cn } from "@statewalker/core.ui.view-shadcn";
 import { type Draggable, DraggableRenderer, translate } from "dragology";
 import {
   ChevronDown,
