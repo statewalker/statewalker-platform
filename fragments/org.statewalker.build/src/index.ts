@@ -7,7 +7,8 @@
 // Declared in the fragment declaration API (ADR fragment-declaration-api,
 // statewalker/statewalker-root#1011): one adapter, the only gateway to its server part; its
 // Workflow in that server part; one declaration per command; the Problems view reloaded by the
-// typed change the builds announce.
+// typed change the builds announce. Its server part is the package's `./server` entry, imported
+// here as a type only: the host pairs the halves (`withServer`, `fragmentPackage`).
 
 import { adapter, defineFragment, Jobs, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
@@ -15,20 +16,18 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { BuildJobs, type BuildJobsApi, ID, PROBLEMS_PANEL } from "./api.js";
 import { buildsOf } from "./builds.js";
 import { commands } from "./commands.js";
-import { server } from "./server.js";
+import type { server } from "./server.js";
 import { views } from "./views.js";
 import type { BuildParams } from "./workflow.js";
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Build",
   requires: [L10n, ProjectFiles, Views],
   // its client half: the Problems view's panel (client/client.tsx)
   client: { source: "../client/client.tsx", components: [PROBLEMS_PANEL] },
   // a build is a job (statewalker/statewalker-root#882): its Workflow "build", declared and
-  // started by its server half, its steps run here, in the runtime (builds.ts)
-  server,
+  // started by its server half (`./server`), its steps run here, in the runtime (builds.ts)
   // each as the job's starter (`caller`: theirs for that step), none for the runtime's own
   steps: {
     begin: ({ workspace, job, caller }, params: BuildParams) =>
@@ -38,13 +37,13 @@ export default defineFragment({
     finish: ({ workspace, job, caller }, params: BuildParams) =>
       buildsOf(workspace).finish(job.id, params, caller),
   },
-  contributes: () => [
+  contributes: [
     // the jobs: a build starts as the caller's (theirs to follow and cancel), and which job runs
     // each build is the runtime's own record, explicitly
     adapter<BuildJobsApi, typeof server>(BuildJobs, (f) => ({
-      start: (title, key, params) => f.server.startBuild(title, key, params),
-      active: (key) => f.asRuntime().server.activeBuild(key),
-      ended: (key, id) => f.asRuntime().server.endBuild(key, id),
+      start: (title, key, params) => f.server.start(title, key, params),
+      active: (key) => f.asRuntime().server.active(key),
+      ended: (key, id) => f.asRuntime().server.ended(key, id),
     })),
     ...commands(),
     ...views(),
