@@ -221,7 +221,8 @@ async function callTool(params: Json, capabilities: Json, enter: Enter): Promise
     return failure((e as Error).message);
   }
   if ("status" in reply && reply.status === 404) throw new RpcError(INVALID_PARAMS, reply.error);
-  if ("status" in reply && reply.status === 400)
+  // a refused request is invalid params; a command's refused input is its tool's failed result
+  if ("status" in reply && reply.status === 400 && !reply.failure)
     throw new RpcError(INVALID_PARAMS, `Invalid params: ${reply.error}`, 400);
   if ("status" in reply) return failure(reply.error);
   const out = reply.value as { result?: unknown; asks?: Json; state?: string };

@@ -73,7 +73,7 @@
         ]
       },
       "answer": {
-        "status": 500,
+        "status": 400,
         "json": {
           "error": "Invalid arguments: name: Who to greet (1 to 100 characters)"
         }

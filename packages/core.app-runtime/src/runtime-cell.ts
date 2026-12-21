@@ -72,6 +72,7 @@ import type {
   Adaptable,
   Application,
   Catalog,
+  CommandError,
   DeclaredProject,
   Envelope,
   Feature,
@@ -86,12 +87,14 @@ import {
   type AskCaller,
   applicationBundles,
   applicationOf,
+  CommandFailure,
   Content,
   checkRequires,
   commandOfTool,
   compareVersions,
   contribute,
   type FilesSpec,
+  fillParams,
   instanceName,
   isVaultRef,
   Jobs,
@@ -106,7 +109,7 @@ import {
   providedIds,
   type Question,
   type QuestionAnswer,
-  Registry,
+  type Registry,
   ResourceView,
   type RuntimeApi,
   type RuntimeEvent,
@@ -114,13 +117,13 @@ import {
   Settings,
   type SettingsApi,
   snapshotOf,
+  Texts,
   toolName,
   Vault,
   type VaultAnswer,
   type VaultApi,
   type VaultHeader,
   Views,
-  validate,
   vaultRef,
   Workspace,
   withCaller,
@@ -148,6 +151,14 @@ import {
   urisIn,
   verifyToken,
 } from "./access/index.js";
+import {
+  AnswerAwaited,
+  BadRequest,
+  CheckedRegistry,
+  inputFailure,
+  RUNTIME_MESSAGES,
+  RUNTIME_TEXTS,
+} from "./command-checks.js";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
@@ -390,7 +401,6 @@ function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
 const notFound = (name: string) => ({ status: 404 as const, error: `No app runtime ${name}` });
 
 /** A call whose arguments are not what the command takes: a 400 at the entry. */
-class BadRequest extends Error {}
 
 /** The tokens every app runtime provides itself (#runtimeAdapters). */
 const RUNTIME_PROVIDED = new Set([
@@ -475,7 +485,19 @@ export interface AuditLine {
 }
 
 /** What `entry` answers: the method's value, or why it was refused (404: no such tool). */
-export type EntryReply = { value: unknown } | { status: 400 | 401 | 403 | 404; error: string };
+export type EntryReply =
+  | { value: unknown }
+  | {
+      status: 400 | 401 | 403 | 404 | 422 | 500;
+      error: string;
+      /** A command's failure as its caller is answered (command-checks.ts). */
+      failure?: CommandError;
+    };
+
+/** The status a command's failure is answered with: 400 for a refused input, 500 for `internal`,
+ * 422 for a declared error. */
+export const failureStatus = (code: string): 400 | 422 | 500 =>
+  code === "invalid-input" ? 400 : code === "internal" ? 500 : 422;
 
 export interface CreateOptions {
   id: string;
@@ -758,8 +780,9 @@ export class RuntimeCell {
 
   /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
   #assemble(config: RuntimeConfig): Active {
-    const registry = new Registry();
-    const workspace = new Workspace({
+    // its commands run with their input, result and failures checked (command-checks.ts)
+    const registry = new CheckedRegistry(() => workspace);
+    const workspace: Workspace = new Workspace({
       id: config.id,
       registry,
       mounts: [...config.mounts, ...this.#userMounts(config)],
@@ -1961,6 +1984,9 @@ export class RuntimeCell {
       // a refusal from inside the call (a protected operation) keeps its status too
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       if (e instanceof BadRequest) return { status: 400, error: e.message };
+      // a command's failure (command-checks.ts): its status, its message, and the failure itself
+      if (e instanceof CommandFailure)
+        return { status: failureStatus(e.code), error: e.message, failure: e.toJSON() };
       throw e;
     }
   }
@@ -2306,6 +2332,13 @@ export class RuntimeCell {
     await this.#ws.resource(uri).require(Content).write(bytes);
   }
 
+  /** `key`'s text of `namespace` in the interface language (`Texts`), `english` without one. */
+  #t = async (namespace: string, key: string, english: string, params?: object) => {
+    const texts = this.#ws.get(Texts);
+    if (!texts) return fillParams(english, params);
+    return (await texts.translator(namespace))(key, english, params as Record<string, unknown>);
+  };
+
   /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
   async run(command: string, args: unknown = {}, caller?: string) {
     await this.#ready();
@@ -2357,11 +2390,9 @@ export class RuntimeCell {
     await this.#ready();
     const command = this.#tool(name);
     if (!command) throw new Error(`Unknown tool "${name}"`);
-    const errors = command.input ? validate(command.input, args) : [];
-    if (errors.length)
-      throw new Error(
-        `Invalid arguments: ${errors.map((e) => `${e.at}: ${e.message}`).join("; ")}`,
-      );
+    // refused before the gate asks anyone to approve it
+    const refused = await inputFailure(command, args, this.#t);
+    if (refused) throw refused;
     const gate = this.#ws.registry.has(AgentGate.id) ? this.#ws.require(AgentGate) : undefined;
     const go = async (ask?: AskCaller) => {
       const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller, ask);
@@ -2393,7 +2424,7 @@ export class RuntimeCell {
       const answer = answers[k];
       if (answer) return answer;
       asks[k] = question;
-      throw new Error(`Waiting for an answer to "${question.title}"`);
+      throw new AnswerAwaited(`Waiting for an answer to "${question.title}"`);
     };
     let result: unknown;
     try {
@@ -2450,16 +2481,11 @@ export class RuntimeCell {
 
   /** Runs an http-exposed command (`<prefix>/commands/<id>`, or a declared route,
    * `<prefix>/http/<fragment>/<path>`, which the entry turns into its command): the arguments
-   * are checked against its schema before `run`. */
+   * are checked against its schema when it runs (command-checks.ts). */
   async httpCommand(id: string, args: unknown = {}, caller?: string) {
     await this.#ready();
     const command = this.#httpCommand(id);
     if (!command) throw new Error(`No command "${id}" over HTTP`);
-    const errors = command.input ? validate(command.input, args) : [];
-    if (errors.length)
-      throw new BadRequest(
-        `Invalid arguments: ${errors.map((e) => `${e.at}: ${e.message}`).join("; ")}`,
-      );
     return await command.run(args, caller);
   }
 
@@ -2702,6 +2728,14 @@ export class RuntimeCell {
   #runtimeAdapters(registry: Registry, config: RuntimeConfig): void {
     const kv = this.kv;
     const catalog = this.#catalog;
+    // the runtime's own texts, in English (command-checks.ts): packs translate them
+    registry.addMessages({
+      locale: "en",
+      namespace: RUNTIME_TEXTS,
+      source: "runtime",
+      owner: true,
+      messages: RUNTIME_MESSAGES,
+    });
     const profile = () => this.#env.PROFILE.getByName(config.owner);
     const profileWrite = (caller: string | undefined) => this.#profileWrite(caller);
     const resolved = this.#resolve(config);

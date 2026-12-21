@@ -25,10 +25,10 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
-import { CommandFailure, fillParams, isChangeEvent } from "./errors.js";
+import { fillParams, isChangeEvent } from "./errors.js";
 import { checkInstanceKey } from "./instances.js";
 import type { ServerJobs } from "./jobs.js";
-import { type JsonSchema, validate } from "./json-schema.js";
+import type { JsonSchema } from "./json-schema.js";
 import {
   HTTP_METHODS,
   httpShape,
@@ -799,9 +799,9 @@ export interface CommandOptions<A = unknown> {
 /**
  * A command, its title and its menu items in one declaration (ADR fragment-declaration-api, point
  * 1). `run` gets a `Ctx` (adapters as the caller, `ctx.get(Token)`) and the token's arguments,
- * and must reply with its result. A token with a contract (a `title`) has its input checked
- * first: a refused input fails with `invalid-input` and its `problems`, each told by its
- * property's `description`.
+ * and must reply with its result. The app runtime checks its input before it runs, its result
+ * and its failures (core.app-runtime's command-checks.ts, statewalker/statewalker-root#1005): the
+ * validator runs there, never in a server part.
  */
 export function command<K extends AnyCommandToken>(
   token: K,
@@ -823,7 +823,6 @@ export function command<A, R, E extends object>(
   const options = typeof o === "object" ? o : {};
   const title = typeof o === "string" ? o : (options.title ?? token.title);
   const items = options.menu ? ([] as MenuOptions<A>[]).concat(options.menu) : [];
-  const checked = token.title !== undefined && token.input !== undefined;
   return {
     kind: "command",
     id: token.id,
@@ -846,33 +845,8 @@ export function command<A, R, E extends object>(
           ),
         }
       : {}),
-    run: checked
-      ? async (scope, args) => {
-          refuseInput(token, args);
-          return run(scope as Ctx, args as A);
-        }
-      : (run as (scope: CommandScope, args: unknown) => Promise<unknown>),
+    run: run as (scope: CommandScope, args: unknown) => Promise<unknown>,
   };
-}
-
-/** Throws `invalid-input` when `args` do not fit `token.input`: each problem told by its
- * property's `description`, else by the validator (English; the runtime translates it,
- * statewalker/statewalker-root#1005). */
-function refuseInput(token: CommandToken<unknown, unknown, object>, args: unknown): void {
-  if (!token.input) return;
-  const problems = validate(token.input, args ?? {});
-  if (!problems.length) return;
-  const said = problems.map((p) => {
-    if (p.at === "/") return p.message;
-    const name = p.at.split("/")[1] ?? "";
-    const description = token.input?.properties?.[name]?.description;
-    return `${name}: ${typeof description === "string" ? description : p.message}`;
-  });
-  throw new CommandFailure(token.id, {
-    code: "invalid-input",
-    message: `Invalid arguments: ${said.join("; ")}`,
-    data: { problems },
-  });
 }
 
 /**

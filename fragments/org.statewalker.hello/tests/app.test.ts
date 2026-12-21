@@ -7,6 +7,7 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { defineFragment, messages } from "@statewalker/core.kernel";
 import jobs from "@statewalker/system.jobs";
 import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
@@ -100,6 +101,30 @@ test("greet-later starts a job that waits, then greets once; its status follows 
   await expect(run(GreetLater, { name: "Lin", seconds: 0 })).rejects.toThrow(/1 to 3600/);
   // a declared error (`fail(GreetingJob, "not-found", { job })`), its message its description
   await expect(run(GreetingJob, { job: "nobody" })).rejects.toThrow(/No greeting job "nobody"/);
+}, 60_000);
+
+// A failure's message in the interface language (statewalker/statewalker-root#1005), through
+// system.l10n: a declared error's from the fragment's `error.<code>` text, a refused input's from
+// the runtime's `error.invalid-input` (namespace `runtime`), here both from a French pack.
+test("a refused input and a declared error are told in the interface language", async () => {
+  const french = defineFragment({
+    id: "org.example.hello-fr",
+    version: "1.0.0",
+    contributes: () => [
+      messages("fr", { "error.not-found": "Aucune salutation « {job} »" }, "org.statewalker.hello"),
+      messages("fr", { "error.invalid-input": "Arguments refusés : {problems}" }, "runtime"),
+    ],
+  });
+  const app = await testApplication([l10n, workbench, hello, french], {
+    owner: "alice",
+    settings: { "system.l10n/locale": "fr" },
+  });
+  await expect(app.run(GreetingJob, { job: "nobody" })).rejects.toThrow(
+    "Aucune salutation « nobody »",
+  );
+  await expect(app.run(Greet, { name: "" })).rejects.toThrow(
+    "Arguments refusés : name: Who to greet (1 to 100 characters)",
+  );
 }, 60_000);
 
 // The greeting later is a job of its caller's (statewalker/statewalker-root#880): system.jobs lists
