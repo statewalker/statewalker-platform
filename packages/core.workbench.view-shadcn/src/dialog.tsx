@@ -1,5 +1,5 @@
 // The page's modal dialog: a title, a description, a body and a footer of buttons, over
-// `@statewalker/ui.view.shadcn`'s Dialog (Radix). Escape and the close button call `onEscape`;
+// `@statewalker/core.ui.view-shadcn`'s Dialog (Radix). Escape and the close button call `onEscape`;
 // a click outside does nothing (the dialog waits for an answer). The first input, else the
 // button marked `data-primary`, takes the focus.
 
@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
   Dialog as UiDialog,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
 import { type ReactNode, useRef } from "react";
 
 export function Dialog({

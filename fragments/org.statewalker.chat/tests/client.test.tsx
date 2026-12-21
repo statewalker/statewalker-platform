@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The chat fragment's client half (statewalker/statewalker-platform#313): ChatSession draws a
 // session's events and sends what is typed; ChatSessions lists, opens, renames and deletes the
-// sessions. Both draw with the shadcn kit (ui.view.shadcn) inside webrun-views-react's tree.
+// sessions. Both draw with the shadcn kit (core.ui.view-shadcn) inside webrun-views-react's tree.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";

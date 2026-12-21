@@ -6,7 +6,7 @@
 // restyle the page at build time in its own web/styles.css.
 
 import type { Branding } from "@statewalker/core.kernel";
-import { Badge } from "@statewalker/ui.view.shadcn";
+import { Badge } from "@statewalker/core.ui.view-shadcn";
 import { useT } from "./workbench.js";
 
 /** The brand as the header draws it: its title, accent and logo URLs, resolved. */

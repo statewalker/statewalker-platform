@@ -1,12 +1,11 @@
 // The versioned documents fragment's client half (statewalker/statewalker-root#863): the versions
 // view's panel, one component of webrun-views-react's tree drawn with the shadcn kit
-// (@statewalker/ui.view.shadcn, nothing of its own). It draws the view's whole data model (a
+// (@statewalker/core.ui.view-shadcn, nothing of its own). It draws the view's whole data model (a
 // document's versions, a comparison of two of them part by part and one part's diff, filled as the
 // member) and runs the view's actions; its texts are the view's `labels`, in the interface
 // language.
 
 import type { ClientRenderer } from "@statewalker/core.kernel/client";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Alert,
   AlertDescription,
@@ -33,7 +32,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { type PartChange, VERSIONS_PANEL, type Version } from "../src/api.js";

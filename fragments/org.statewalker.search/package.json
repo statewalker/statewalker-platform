@@ -70,7 +70,7 @@
     "@statewalker/indexer-sqlite": "catalog:",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"

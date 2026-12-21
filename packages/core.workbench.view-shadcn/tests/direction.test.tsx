@@ -50,7 +50,7 @@ it("sets lang and dir on the document, and switches both without a reload", () =
 // DirectionProvider, not from the document (statewalker/statewalker-root#914).
 it("gives the page's direction to Radix's primitives too", async () => {
   const { render } = await import("@testing-library/react");
-  const { useDirection } = await import("@statewalker/ui.view.shadcn");
+  const { useDirection } = await import("@statewalker/core.ui.view-shadcn");
   const { PageDirection } = await import("../src/direction.js");
   const Probe = () => <span data-testid="dir">{useDirection()}</span>;
   const view = render(

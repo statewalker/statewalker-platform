@@ -1,8 +1,9 @@
 // Views over A2UI: one view object of the app runtime, the hello fragment's Hello view, drawn by
 // two UIs side by side. Each pane is a connection of its own to the runtime's view hub, as two
 // tabs or two devices hold one; the object lives in the runtime, and both panes follow it.
+
+import { Card, CardContent, CardHeader, CardTitle } from "@statewalker/core.ui.view-shadcn";
 import { ShowHello } from "@statewalker/fragment.hello/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@statewalker/ui.view.shadcn";
 import { startTabHost } from "../tab-host.ts";
 import { mount, registryFor, Surface, viewClient } from "./surfaces.tsx";
 

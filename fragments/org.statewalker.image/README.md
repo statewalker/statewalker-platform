@@ -35,7 +35,7 @@ Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`, the file's bytes) and `@statewalker/system.l10n` (`L10n`, the viewer's texts).
-- `@statewalker/core.kernel` (with `./a2ui`), and `jpeg-js` to encode thumbnails. The client half draws with `@statewalker/ui.view.shadcn` in `@statewalker/core.workbench.view-shadcn`'s tree (webrun-views-react), React being the page's. PNGs are inflated with the host's `DecompressionStream`, so it runs on every host.
+- `@statewalker/core.kernel` (with `./a2ui`), and `jpeg-js` to encode thumbnails. The client half draws with `@statewalker/core.ui.view-shadcn` in `@statewalker/core.workbench.view-shadcn`'s tree (webrun-views-react), React being the page's. PNGs are inflated with the host's `DecompressionStream`, so it runs on every host.
 
 ## Use
 
@@ -70,6 +70,6 @@ An application includes it by listing `org.statewalker.image` in its `Applicatio
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

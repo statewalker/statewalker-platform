@@ -2,7 +2,7 @@
 // 1): `dir` beside `lang` on the document, read from `Intl.Locale`'s text info; where the browser
 // has none (Firefox), from a fixed list of the right-to-left languages. No reload, no setting.
 
-import { DirectionProvider } from "@statewalker/ui.view.shadcn";
+import { DirectionProvider } from "@statewalker/core.ui.view-shadcn";
 import { createElement, type ReactElement, type ReactNode, useEffect } from "react";
 
 export type TextDirection = "ltr" | "rtl";

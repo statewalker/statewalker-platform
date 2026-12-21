@@ -18,7 +18,7 @@ export const CORE = [
   "core.host.browser",
   "core.page.browser",
   "core.workbench.view-shadcn",
-  "ui.view.shadcn",
+  "core.ui.view-shadcn",
 ];
 
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));

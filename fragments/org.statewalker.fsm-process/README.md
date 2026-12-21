@@ -77,7 +77,7 @@ Runs state-machine processes in an application: people and agents start a proces
 - `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/system.l10n` (`L10n`: its texts, the `labels` of each view), the runtime's `Views`.
 - `@statewalker/system.agents/api` (`Model`): the owner's model the `model` adapter steps, where the application has it (system.agents, or another fragment providing its token). The fragment uses it without listing it in `requires`: an application whose agent states play their scripted stand-ins (`agents: "scripted"`, the default) needs no provider, and one that runs them on `model` without it gets the reason in each run. No new host binding was needed: `Model` fills the key from the owner's vault in the runtime half, on every host, and the instance's events (`ctx.emit`) reach that half, waking it.
 - `@statewalker/fsm.process`, the engine, through the catalog, installed from `vendor/statewalker-fsm/` by the root's `pnpm.overrides` (packed at a commit of statewalker-fsm's main until it is published on npm).
-- For the client half: `@statewalker/core.workbench.view-shadcn`, `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`, React as a peer.
+- For the client half: `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`, React as a peer.
 
 ## Use
 
@@ -156,7 +156,7 @@ The explorer's views, ownership, levels and languages on the processes applicati
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
 - Used by: [`apps/processes`](../../apps/processes).
 <!-- layer:end -->
 

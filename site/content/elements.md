@@ -185,13 +185,13 @@ display(await twoViews());
 The platform's page, `@statewalker/core.workbench.view-shadcn`, draws every surface the runtime
 sends, in a workbench of docked panels (a stack on a phone), with the platform's menus, dialogs
 and notifications. It is built with React, Tailwind CSS v4 and shadcn/ui, whose components come
-from one package, `@statewalker/ui.view.shadcn`. An application's page is one call:
+from one package, `@statewalker/core.ui.view-shadcn`. An application's page is one call:
 
 ```tsx src="apps/template/web/main.tsx"
 ```
 
 A fragment whose views are all A2UI needs no React. One that needs a component A2UI lacks, such
-as an editor, writes it in its `client/` folder with `ui.view.shadcn`, registers it in its client
+as an editor, writes it in its `client/` folder with `core.ui.view-shadcn`, registers it in its client
 half, and places it in a view by name. In a fragment's `src/` and in a package whose aspect is not
 `view-*`, a lint rule refuses React: it belongs in a fragment's `client/` or in a `view-*` package.
 
@@ -206,7 +206,7 @@ half, and places it in a view by name. In a fragment's `src/` and in a package w
 | a use of another fragment's feature | its token in `requires`, and `workspace.require(Token)` |
 | data kept per runtime | server half methods over their declared `ctx.state` or SQL tables |
 | something on screen | a view type (A2UI) and a command that opens it; a client half for its tab |
-| a component A2UI cannot draw | a React component in `client/`, on `ui.view.shadcn` |
+| a component A2UI cannot draw | a React component in `client/`, on `core.ui.view-shadcn` |
 | texts in other languages | a `<id>.l10n` sidecar |
 | tests | a test application with `testApplication`, driven through commands |
 | an application that has it | its id in `application.ts`, the fragment in `catalog.ts` |

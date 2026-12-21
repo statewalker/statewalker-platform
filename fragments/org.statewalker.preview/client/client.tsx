@@ -1,5 +1,5 @@
 // The previewer's client half (statewalker/statewalker-root#859): the preview view's panel, one
-// component of webrun-views-react's tree drawn with the shadcn kit (@statewalker/ui.view.shadcn)
+// component of webrun-views-react's tree drawn with the shadcn kit (@statewalker/core.ui.view-shadcn)
 // around a frame of the preview's session origin. The origin is PeerShare's session shell
 // (`@statewalker/fragment.peershare/session`): the page frames its relay and answers every
 // request of it here, reading the project's output folder through the content route as this
@@ -7,14 +7,6 @@
 // build wrote the output).
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
-import {
-  APP_SERVICE_KEY,
-  openSession,
-  type Session,
-  sessionOrigins,
-  sessionTemplate,
-} from "@statewalker/fragment.peershare/session";
 import {
   Alert,
   AlertDescription,
@@ -25,7 +17,15 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
+import {
+  APP_SERVICE_KEY,
+  openSession,
+  type Session,
+  sessionOrigins,
+  sessionTemplate,
+} from "@statewalker/fragment.peershare/session";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
 import { PREVIEW_PANEL } from "../src/api.js";

@@ -113,7 +113,7 @@ export const LAYERS: { name: string; what: string; has: (m: Module) => boolean }
     name: "Page",
     what: "the page's runtime and the React renderer that draws the view objects",
     has: (m) =>
-      ["core.page.browser", "core.workbench.view-shadcn", "ui.view.shadcn"].includes(m.folder),
+      ["core.page.browser", "core.workbench.view-shadcn", "core.ui.view-shadcn"].includes(m.folder),
   },
   {
     name: "Core fragments",

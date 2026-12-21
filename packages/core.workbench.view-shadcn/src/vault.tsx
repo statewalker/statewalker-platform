@@ -4,7 +4,7 @@
 // in memory until a reload or File > Lock Vault.
 
 import { type VaultUnlock, vaultPrompts } from "@statewalker/core.page.browser";
-import { Button, Checkbox, Input, Label } from "@statewalker/ui.view.shadcn";
+import { Button, Checkbox, Input, Label } from "@statewalker/core.ui.view-shadcn";
 import { useState, useSyncExternalStore } from "react";
 import { Dialog } from "./dialog.js";
 import { useT } from "./workbench.js";

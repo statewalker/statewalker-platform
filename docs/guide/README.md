@@ -151,7 +151,7 @@ declarative view types.
 ### 06 Client components
 
 The client half, when the base A2UI components are not enough: React components on shadcn/ui
-(`@statewalker/ui.view.shadcn` through webrun-views-react), registered by name, used by a view's
+(`@statewalker/core.ui.view-shadcn` through webrun-views-react), registered by name, used by a view's
 components; catalog components; client adapters and page work; why most fragments have none.
 
 - **Diagrams:** `06-client-half.svg` (the clients lane zoomed: the page, its renderer, the

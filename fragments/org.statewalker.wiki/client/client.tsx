@@ -5,7 +5,6 @@
 // saved answers and reports.
 
 import type { ClientRenderer } from "@statewalker/core.kernel/client";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Badge,
   Button,
@@ -26,7 +25,8 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, Fragment, useEffect, useState } from "react";
 import {

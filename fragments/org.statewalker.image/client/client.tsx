@@ -5,8 +5,8 @@
 // org.statewalker.pdf does. Its texts are the view's `labels`, translated by the runtime.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
+import { Alert, AlertDescription } from "@statewalker/core.ui.view-shadcn";
 import { useModel } from "@statewalker/core.workbench.view-shadcn";
-import { Alert, AlertDescription } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { IMAGE_VIEWER } from "../src/api.js";

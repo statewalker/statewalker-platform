@@ -118,7 +118,7 @@ which has no front matter, so the kit takes its first paragraph after the title 
 
 Four demos run the platform in the reader's tab, on CellB, each a module of `lib/demos/` embedded
 in its concept page by a cell, drawn with the platform's own renderer (`core.workbench.view-shadcn`
-over `webrun-views-react` and `ui.view.shadcn`):
+over `webrun-views-react` and `core.ui.view-shadcn`):
 
 | Demo | Page | What the reader does |
 | --- | --- | --- |
