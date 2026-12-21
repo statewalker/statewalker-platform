@@ -159,7 +159,7 @@ for (const host of ["workerd"] as const)
     // the facet's env: only the loader the archive declares, no secret of the host
     expect(r.env).toEqual({ names: ["LOADER"], secret: null });
     expect(r.sandbox).toBe("hello from a sandbox");
-    expect(s1.code).toMatch(new RegExp(`^${ID.replaceAll(".", "\\.")}@[0-9a-f]{16}$`));
+    expect(s1.code).toMatch(new RegExp(`^${ID.replaceAll(".", "\\.")}@[0-9a-f]{16}\\+loader$`));
     expect(s1.workers).toEqual([s1.code]);
     expect(r.afterRestart).toBe(2);
     expect(r.fired).toBe("main");

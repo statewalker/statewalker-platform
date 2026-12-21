@@ -8,7 +8,7 @@
 // resolved section names the archive (`resolvedOf`, so an upgrade reaches the next call), and the
 // object then
 //
-//   - loads EXACTLY ONE dynamic worker, code id `<fragment id>@<server hash>`, from the archive in
+//   - loads EXACTLY ONE dynamic worker, code id `<fragment id>@<server hash>[+loader]`, from the archive in
 //     the store (`env.STORE`, scoped by the runtime's owner): the host's shared modules that the
 //     archive's server module imports, that module, and a main over the facet entry (facet.ts);
 //   - runs it in one facet, `server`, whose SQLite is the fragment's storage;
@@ -157,6 +157,16 @@ export function serverCode(
 /** The names of what the dynamic worker's env may hold, by what the manifest declares. */
 const declared = (manifest: ArchiveManifest) => (manifest.bindings?.loader ? ["LOADER"] : []);
 
+/** The code id of an archive's server half: `<fragment id>@<server hash>`, and `+loader` when
+ * the archive declares the loader. The Worker Loader keeps a worker's env by its id, and a server
+ * half built alone (a `./server` entry) keeps its hash whatever the definition declares, so the
+ * declared bindings are part of the id: two archives that differ only in them never share an env. */
+export function codeIdOf(fragmentId: string, manifest: ArchiveManifest): string {
+  const half = manifest.halves.server;
+  if (!half) throw new Error(`"${fragmentId}" has no server half in its archive`);
+  return `${fragmentId}@${half.hash}${declared(manifest).includes("LOADER") ? "+loader" : ""}`;
+}
+
 /**
  * The loaded server halves of the FragmentDO whose state is `ctx` (the `loaded` port of its
  * `FragmentCell`): `shared` is the host release's shared modules.
@@ -198,9 +208,7 @@ export function fragmentSupervision(
         pending = await read(owner, fragmentId, archive);
         manifest = pending.manifest;
       }
-      const half = manifest.halves.server;
-      if (!half) throw new Error(`"${fragmentId}" has no server half in archive ${archive}`);
-      const codeId = `${fragmentId}@${half.hash}`;
+      const codeId = codeIdOf(fragmentId, manifest);
       if (running !== undefined && running !== codeId) {
         ctx.facets.abort(FACET, new Error(`${fragmentId}: new code ${codeId}`));
         loaded.delete(running);
