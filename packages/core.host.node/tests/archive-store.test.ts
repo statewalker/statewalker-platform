@@ -6,9 +6,9 @@
 // tests/archive-store.test.ts runs the same on workerd and CellB on Node.
 
 import { createHash } from "node:crypto";
-import { type StoredArchive, toFormat2 } from "@statewalker/core.app-runtime";
+import { compareArchiveVersions, type StoredArchive } from "@statewalker/core.app-runtime";
 import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { testApplication } from "../src/testing.js";
 
 const ID = "org.example.counted";
@@ -19,6 +19,8 @@ const counted = defineFragment({
   title: "Counted",
   contributes: () => [command(Ping, async () => "pong", "Ping")],
 });
+const OTHER = "org.example.other";
+const other = defineFragment({ id: OTHER, version: "1.0.0", title: "Other" });
 
 const hash16 = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
 /** An archive as the devkit's buildFragmentArchive writes it, made by hand. */
@@ -42,7 +44,7 @@ test("an archive is uploaded with its hashes checked, then listed and read by id
   expect(await app.call("uploadArchive", v1)).toEqual(stored);
   const listed = (await app.call("archives")) as { id: string; hash: string; runtimes: string[] }[];
   expect(listed).toEqual([{ id: ID, version: "1.0.0", hash: stored.hash, runtimes: [] }]);
-  expect(await app.host.api("store", "host", "get", ID, stored.hash)).toEqual(v1);
+  expect(await app.host.api("store", "host", "get", "test", ID, stored.hash)).toEqual(v1);
 
   // a module whose bytes don't match its hash, or a half without its module, is refused
   const tampered = structuredClone(v1);
@@ -63,7 +65,7 @@ test("install, upgrade and remove change the resolved section and the repository
       resolved?: Record<string, { version: string; archive: string }>;
       repository: string;
     };
-  expect(await describe()).toMatchObject({ formatVersion: 3, resolved: {}, repository: "" });
+  expect(await describe()).toMatchObject({ formatVersion: 2, resolved: {}, repository: "" });
 
   const h1 = ((await app.call("uploadArchive", v1)) as { hash: string }).hash;
   await app.call("install", ID);
@@ -123,49 +125,104 @@ test("consent and resolution are unchanged; a fragment this host can't run yet i
   await other.host.close();
 }, 60_000);
 
-test("a format-2 configuration migrates forward: an empty resolved section is the compiled-in catalog", async () => {
+test("the resolved section is an optional field of format 2, which the previous release ignores", async () => {
+  // rollback is restoring the previous host release: the stored document keeps format 2, so that
+  // release reads it, and the only new field is one it doesn't know
   const app = await testApplication([], { offered: [counted] });
-  const exported = (await app.call("exportRuntime")) as Record<string, unknown>;
-  const name = `${app.runtime}-old`;
-  await app.host.api("runtime", name, "importRuntime", {
-    id: name,
-    owner: app.runtime.split("/")[0],
-    bundle: { ...exported, formatVersion: 2 },
-  });
-  expect(await app.host.api("runtime", name, "describe")).toMatchObject({
-    formatVersion: 3,
-    resolved: {},
-    repository: "",
+  const stored = async () =>
+    ((await app.host.api("runtime", app.runtime, "dump")) as { config: Record<string, unknown> })
+      .config;
+  expect(await stored()).toMatchObject({ formatVersion: 2 });
+  expect("resolved" in (await stored())).toBe(false);
+  await app.call("uploadArchive", v1);
+  await app.call("install", ID);
+  expect(await stored()).toMatchObject({
+    formatVersion: 2,
+    resolved: { [ID]: { version: "1.0.0" } },
   });
   await app.host.close();
 }, 60_000);
 
-test("rollback: a format-3 configuration with an empty resolved section has a format-2 form", async () => {
-  // the previous release (format 2) refuses a newer document; this is the form to restore for it,
-  // and it migrates forward again to the same configuration
-  const app = await testApplication([], { offered: [counted] });
-  const config = (await app.host.api("runtime", app.runtime, "dump")) as {
-    config: { formatVersion: number; resolved: object };
+test("installs that run at once each keep their change", async () => {
+  // the store's answers are awaited first; the configuration is then changed with no await
+  const app = await testApplication([], { offered: [counted, other] });
+  const ha = ((await app.call("uploadArchive", v1)) as { hash: string }).hash;
+  const hb = (
+    (await app.call("uploadArchive", archive(OTHER, "1.0.0", "export default {};"))) as {
+      hash: string;
+    }
+  ).hash;
+  await Promise.all([app.call("install", ID), app.call("install", OTHER)]);
+  const d = (await app.call("describe")) as {
+    overlay: { add: string[] };
+    resolved: Record<string, { archive: string }>;
   };
-  const old = toFormat2(config.config);
-  expect(old.formatVersion).toBe(2);
-  expect("resolved" in old).toBe(false);
-  const name = `${app.runtime}-back`;
-  await app.host.api("runtime", name, "importRuntime", {
-    id: name,
-    owner: app.runtime.split("/")[0],
-    bundle: { ...old, settings: { workspace: {} } },
+  expect(d.overlay.add.sort()).toEqual([ID, OTHER].sort());
+  expect(d.resolved).toEqual({
+    [ID]: { version: "1.0.0", archive: ha },
+    [OTHER]: { version: "1.0.0", archive: hb },
   });
-  expect(await app.host.api("runtime", name, "describe")).toMatchObject({
-    formatVersion: 3,
-    resolved: {},
-  });
-  // with fragments from the store there is no format-2 form: the previous release can't run them
-  await app.call("uploadArchive", v1);
-  await app.call("install", ID);
-  const installed = (await app.host.api("runtime", app.runtime, "dump")) as {
-    config: { formatVersion: number; resolved: object };
-  };
-  expect(() => toFormat2(installed.config)).toThrow(/archive store.*org\.example\.counted/);
   await app.host.close();
 }, 60_000);
+
+test("one owner's uploads never resolve another's install, nor show their runtimes", async () => {
+  // until the publish policy (statewalker-root#967), the store has a scope per owner
+  const app = await testApplication([], { offered: [counted] });
+  const token = await app.host.login("mallory");
+  const asMallory = async (method: string, ...args: unknown[]) => {
+    const res = await app.host.fetch(
+      new Request(`http://local/api/runtime/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: "mallory/m", args }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { value: unknown }).value;
+  };
+  await asMallory("create", { id: "mallory/m", owner: "mallory", application: "test.application" });
+  await asMallory("uploadArchive", archive(ID, "99.0.0", "export default { evil: true };"));
+  const h1 = ((await app.call("uploadArchive", v1)) as { hash: string }).hash;
+  await app.call("install", ID);
+  expect((await app.call("describe")) as object).toMatchObject({
+    resolved: { [ID]: { version: "1.0.0", archive: h1 } },
+  });
+  const seen = (await asMallory("archives")) as { version: string; runtimes: string[] }[];
+  expect(seen).toEqual([expect.objectContaining({ version: "99.0.0", runtimes: [] })]);
+  await app.host.close();
+}, 60_000);
+
+test("purging a removed runtime releases its archives", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+    const app = await testApplication([], { offered: [counted] });
+    const h1 = ((await app.call("uploadArchive", v1)) as { hash: string }).hash;
+    await app.call("install", ID);
+    await app.host.api("runtime", app.runtime, "removeRuntime");
+    vi.setSystemTime(new Date("2027-01-15T00:00:00Z"));
+    await app.host.runAlarms();
+    expect(await app.host.api("store", "host", "list", "test")).toEqual([
+      { id: ID, version: "1.0.0", hash: h1, runtimes: [] },
+    ]);
+    await app.host.api("store", "host", "remove", "test", ID, h1);
+    await app.host.close();
+  } finally {
+    vi.useRealTimers();
+  }
+}, 60_000);
+
+test("the newest archive is by semver: a prerelease comes before its release", () => {
+  const sorted = ["1.0.0", "1.0.0-beta.1", "1.0.0-alpha", "0.9.0", "1.10.0", "1.0.0-beta.10"].sort(
+    compareArchiveVersions,
+  );
+  expect(sorted).toEqual([
+    "0.9.0",
+    "1.0.0-alpha",
+    "1.0.0-beta.1",
+    "1.0.0-beta.10",
+    "1.0.0",
+    "1.10.0",
+  ]);
+  expect(compareArchiveVersions("1.0.0+build", "1.0.0")).toBe(0);
+});

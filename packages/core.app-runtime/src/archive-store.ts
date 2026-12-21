@@ -82,24 +82,55 @@ export async function repositoryVersion(
 const ID = /^[a-z0-9][a-z0-9.-]*$/;
 const HASH = /^[0-9a-f]{16}$/;
 
-/** Compares two dotted versions numerically, part by part ("1.10.0" after "1.9.0"). */
-function compareVersions(a: string, b: string): number {
-  const pa = a.split(/[.+-]/);
-  const pb = b.split(/[.+-]/);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] ?? "";
-    const y = pb[i] ?? "";
-    const nx = Number(x);
-    const ny = Number(y);
-    const d =
-      Number.isInteger(nx) && Number.isInteger(ny) && x !== "" && y !== ""
-        ? nx - ny
-        : x.localeCompare(y);
-    if (d) return d;
-  }
-  return 0;
+/** Compares two versions by semver precedence: the dotted numbers part by part ("1.10.0" after
+ * "1.9.0"), a prerelease before its release ("1.0.0-beta.1" before "1.0.0"), build metadata
+ * ("+build") ignored. */
+export function compareArchiveVersions(a: string, b: string): number {
+  const split = (v: string) => {
+    const core = v.split("+")[0] ?? "";
+    const dash = core.indexOf("-");
+    return dash < 0 ? [core, ""] : [core.slice(0, dash), core.slice(dash + 1)];
+  };
+  const parts = (x: string, y: string) => {
+    const px = x.split(".");
+    const py = y.split(".");
+    for (let i = 0; i < Math.max(px.length, py.length); i++) {
+      const s = px[i];
+      const t = py[i];
+      if (s === undefined) return -1;
+      if (t === undefined) return 1;
+      const numeric = /^\d+$/.test(s) && /^\d+$/.test(t);
+      const d = numeric
+        ? Number(s) - Number(t)
+        : /^\d+$/.test(s)
+          ? -1
+          : /^\d+$/.test(t)
+            ? 1
+            : s.localeCompare(t);
+      if (d) return d;
+    }
+    return 0;
+  };
+  const [ca, pa] = split(a);
+  const [cb, pb] = split(b);
+  const core = parts(ca as string, cb as string);
+  if (core) return core;
+  if (pa === pb) return 0;
+  if (!pa) return 1;
+  if (!pb) return -1;
+  return parts(pa, pb as string);
 }
 
+/** An owner names a scope of the store: no "/" (runtime ids are `owner/name`). */
+function checkOwner(owner: string) {
+  if (typeof owner !== "string" || !owner || owner.includes("/"))
+    throw new Error(`Not an owner: ${owner}`);
+}
+
+/** The host's archive store. Until the publish policy is decided (statewalker-root#967), each
+ * owner has a scope of their own: archives are uploaded, listed, resolved and removed within the
+ * uploader's, so one user's upload never resolves another's install, and an archive's app
+ * runtimes are its owner's own. */
 export class ArchiveStoreCell {
   readonly kv: Kv;
 
@@ -108,7 +139,8 @@ export class ArchiveStoreCell {
   }
 
   /** Stores `archive` once its modules match their hashes; answers its entry. */
-  async put(archive: StoredArchive): Promise<Omit<ArchiveEntry, "runtimes">> {
+  async put(owner: string, archive: StoredArchive): Promise<Omit<ArchiveEntry, "runtimes">> {
+    checkOwner(owner);
     const { manifest, files } = archive ?? ({} as StoredArchive);
     if (!manifest || !ID.test(String(manifest.id)) || typeof manifest.version !== "string")
       throw new Error("An archive needs a manifest with a fragment id and a version");
@@ -129,59 +161,66 @@ export class ArchiveStoreCell {
       kept[half.file] = code;
     }
     const hash = await archiveHash(manifest);
-    const key = `${manifest.id}@${hash}`;
-    if (!this.kv.get(`archive/${key}`))
-      this.kv.put(`archive/${key}`, { manifest, files: kept } satisfies StoredArchive);
+    const key = `archive/${owner}/${manifest.id}@${hash}`;
+    if (!this.kv.get(key)) this.kv.put(key, { manifest, files: kept } satisfies StoredArchive);
     return { id: manifest.id, version: manifest.version, hash };
   }
 
-  /** Every archive (of fragment `id`, if given), by id and version. */
-  list(id?: string): ArchiveEntry[] {
+  /** Every archive `owner` uploaded (of fragment `id`, if given), by id and version, with the
+   * app runtimes that have it installed. */
+  list(owner: string, id?: string): ArchiveEntry[] {
+    checkOwner(owner);
+    const prefix = `archive/${owner}/`;
     const out: ArchiveEntry[] = [];
-    for (const [key, value] of this.kv.list(id ? `archive/${id}@` : "archive/")) {
+    for (const [key, value] of this.kv.list(id ? `${prefix}${id}@` : prefix)) {
       const { manifest } = value as StoredArchive;
       const hash = key.slice(key.lastIndexOf("@") + 1);
       out.push({
         id: manifest.id,
         version: manifest.version,
         hash,
-        runtimes: this.#users(manifest.id, hash),
+        runtimes: this.#users(owner, manifest.id, hash),
       });
     }
-    return out.sort((a, b) => a.id.localeCompare(b.id) || compareVersions(a.version, b.version));
+    return out.sort(
+      (a, b) => a.id.localeCompare(b.id) || compareArchiveVersions(a.version, b.version),
+    );
   }
 
-  /** The archive `id`@`hash`, or undefined. */
-  get(id: string, hash: string): StoredArchive | undefined {
-    return this.kv.get<StoredArchive>(`archive/${id}@${hash}`);
+  /** The archive `id`@`hash` that `owner` uploaded, or undefined. */
+  get(owner: string, id: string, hash: string): StoredArchive | undefined {
+    checkOwner(owner);
+    return this.kv.get<StoredArchive>(`archive/${owner}/${id}@${hash}`);
   }
 
-  /** The newest archive of fragment `id` (by version), or undefined. */
-  latest(id: string): ArchiveEntry | undefined {
-    return this.list(id).at(-1);
+  /** The newest archive of fragment `id` (by version) that `owner` uploaded, or undefined. */
+  latest(owner: string, id: string): ArchiveEntry | undefined {
+    return this.list(owner, id).at(-1);
   }
 
-  /** Removes the archive `id`@`hash`; refused while an app runtime has it installed. */
-  remove(id: string, hash: string): void {
-    const users = this.#users(id, hash);
+  /** Removes `owner`'s archive `id`@`hash`; refused while an app runtime has it installed. */
+  remove(owner: string, id: string, hash: string): void {
+    const users = this.#users(owner, id, hash);
     if (users.length)
       throw new Error(`${id}@${hash} is installed in app runtimes ${users.join(", ")}`);
-    this.kv.delete(`archive/${id}@${hash}`);
+    this.kv.delete(`archive/${owner}/${id}@${hash}`);
   }
 
-  /** App runtime `runtime` has installed `id`@`hash` (its install or upgrade). */
-  use(runtime: string, id: string, hash: string): void {
-    if (!this.get(id, hash)) throw new Error(`No archive ${id}@${hash} in the store`);
-    this.kv.put(`user/${id}@${hash}/${runtime}`, true);
+  /** App runtime `runtime` has installed `owner`'s `id`@`hash` (its install or upgrade). */
+  use(owner: string, runtime: string, id: string, hash: string): void {
+    if (!this.get(owner, id, hash)) throw new Error(`No archive ${id}@${hash} in the store`);
+    this.kv.put(`user/${owner}/${id}@${hash}/${runtime}`, true);
   }
 
-  /** App runtime `runtime` no longer has `id`@`hash` installed (its upgrade or remove). */
-  release(runtime: string, id: string, hash: string): void {
-    this.kv.delete(`user/${id}@${hash}/${runtime}`);
+  /** App runtime `runtime` no longer has `id`@`hash` installed (its upgrade, remove or purge). */
+  release(owner: string, runtime: string, id: string, hash: string): void {
+    checkOwner(owner);
+    this.kv.delete(`user/${owner}/${id}@${hash}/${runtime}`);
   }
 
-  #users(id: string, hash: string): string[] {
-    const prefix = `user/${id}@${hash}/`;
+  #users(owner: string, id: string, hash: string): string[] {
+    checkOwner(owner);
+    const prefix = `user/${owner}/${id}@${hash}/`;
     return this.kv.list(prefix).map(([k]) => k.slice(prefix.length));
   }
 }

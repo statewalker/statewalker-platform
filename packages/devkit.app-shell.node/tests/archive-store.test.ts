@@ -90,7 +90,7 @@ for (const host of ["workerd", "cellb"] as const)
       { id: ID, version: "1.1.0", hash: h2, runtimes: [RT] },
     ]);
     expect(r.end).toMatchObject({
-      describe: { formatVersion: 3, resolved: {}, repository: "" },
+      describe: { formatVersion: 2, resolved: {}, repository: "" },
       archives: [{ id: ID, version: "1.0.0", hash: h1, runtimes: [] }],
     });
   }, 300_000);

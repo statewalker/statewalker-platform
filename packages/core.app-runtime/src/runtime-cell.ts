@@ -188,7 +188,7 @@ import {
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
 /** The runtime configuration's format; an older document migrates forward on wake. */
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 2;
 
 /** How long a removed app runtime can be restored, unless the host's policy is shorter. */
 export const REMOVAL_DAYS = 30;
@@ -221,8 +221,9 @@ export interface RuntimeConfig {
   /** The host-written resolved section (ADR app-runtimes-and-fragment-instances point 4, ADR
    * generic-fragment-do-and-run-time-loaded-code point 5; statewalker-root#980): each fragment
    * installed from the host's archive store, with its exact version and archive hash. Its set is
-   * the runtime's repository version (`describe().repository`). Empty: the host's compiled-in
-   * catalog alone, as before format 3. */
+   * the runtime's repository version (`describe().repository`). Absent or empty: the host's
+   * compiled-in catalog alone. An optional field of format 2, so the previous release reads the
+   * document and ignores it (the ticket's rollback). */
   resolved?: Record<string, ResolvedFragment>;
 }
 
@@ -280,22 +281,7 @@ function migrate<T extends { formatVersion?: number }>(doc: T, what: string): T 
   const old = doc as T & { mounts?: unknown; projects?: (string | MountDeclaration)[] };
   if (version < 2 && !Array.isArray(old.mounts))
     out = { ...doc, ...splitMounts(old.projects ?? []) };
-  // 2 -> 3 (statewalker-root#980): the resolved section; empty = the host's compiled-in catalog
-  const resolved = (out as { resolved?: Record<string, ResolvedFragment> }).resolved ?? {};
-  return { ...out, resolved, formatVersion: FORMAT_VERSION };
-}
-
-/** A format-3 document as the previous release (format 2) reads it, if it can: only with an empty
- * resolved section, which is the one thing format 3 adds (statewalker-root#980's rollback). */
-export function toFormat2<T extends { formatVersion?: number; resolved?: object }>(
-  doc: T,
-): Omit<T, "resolved"> & { formatVersion: 2 } {
-  if (doc.resolved && Object.keys(doc.resolved).length)
-    throw new Error(
-      `Format 3 with fragments from the archive store (${Object.keys(doc.resolved).join(", ")}) has no format 2 form`,
-    );
-  const { resolved: _, ...rest } = doc;
-  return { ...rest, formatVersion: 2 };
+  return { ...out, formatVersion: FORMAT_VERSION };
 }
 
 /** The old shape (format 1, and `create`'s `projects`, removed after the next release): mount declarations,
@@ -733,7 +719,6 @@ export class RuntimeCell {
       application: { id: app.id, version: app.version },
       overlay: { add: overlay.add ?? [], exclude: overlay.exclude ?? [] },
       ...mountsAndProjects(where),
-      resolved: {},
     };
     this.#commit(config);
     await this.#index(owner, true);
@@ -1321,15 +1306,36 @@ export class RuntimeCell {
   }
 
   async install(id: string) {
-    // the newest archive of `id` in the host's store, if any (statewalker-root#980)
+    // the newest archive of `id` the owner uploaded to the host's store, if any
+    // (statewalker-root#980); recorded as used before the configuration changes, and released
+    // again if it doesn't. Every await comes first: the configuration is then read, changed and
+    // committed with none between, so a concurrent change is never overwritten.
     const store = this.#store();
+    const { owner, id: runtime } = this.config;
     const archived = store
-      ? ((await store.call("latest", [id])) as ArchiveEntry | undefined)
+      ? ((await store.call("latest", [owner, id])) as ArchiveEntry | undefined)
       : undefined;
     if (archived && !this.#catalog.fragments.has(id) && !this.#catalog.features.has(id))
       throw new Error(
         `"${id}" is in the archive store, but this host runs only its compiled-in fragments: loading it needs the runtime supervisor (statewalker/statewalker-root#982)`,
       );
+    if (store && archived) await store.call("use", [owner, runtime, id, archived.hash]);
+    let changed = false;
+    try {
+      const fragments = this.#installNow(id, archived);
+      changed = true;
+      return fragments;
+    } finally {
+      // not recorded (refused, or already installed as it was): the use goes, unless it is the
+      // archive the runtime already had
+      if (store && archived && !changed && this.config.resolved?.[id]?.archive !== archived.hash)
+        await store.call("release", [owner, runtime, id, archived.hash]);
+    }
+  }
+
+  /** `install`'s change of the configuration, with no await: `archived` is the store's archive
+   * it resolves to, if any. */
+  #installNow(id: string, archived?: ArchiveEntry) {
     this.#known(id);
     this.#dropProposal(id);
     const config = structuredClone(this.config);
@@ -1346,23 +1352,12 @@ export class RuntimeCell {
       throw new AuthError(403, `"${blocked.join('", "')}" is blocked in ${config.id}`);
     // the owner installing a fragment is the consent Ask waits for
     if (this.#catalog.fragments.has(id)) config.consent = { ...config.consent, [id]: "allow" };
-    if (!archived || !store) {
-      this.#commit(config);
-      return this.fragmentIds(config);
-    }
-    // from the store: resolved to its newest archive, recorded as used before the commit (and
-    // released again if the configuration doesn't hold together)
-    config.resolved = {
-      ...config.resolved,
-      [id]: { version: archived.version, archive: archived.hash },
-    };
-    await store.call("use", [config.id, id, archived.hash]);
-    try {
-      this.#commit(config);
-    } catch (e) {
-      await store.call("release", [config.id, id, archived.hash]);
-      throw e;
-    }
+    if (archived)
+      config.resolved = {
+        ...config.resolved,
+        [id]: { version: archived.version, archive: archived.hash },
+      };
+    this.#commit(config);
     return this.fragmentIds(config);
   }
 
@@ -1371,21 +1366,29 @@ export class RuntimeCell {
   async upgradeFragment(id: string, hash?: string) {
     const store = this.#store();
     if (!store) throw new Error("This host has no archive store");
-    const config = structuredClone(this.config);
-    const current = config.resolved?.[id];
-    if (!current) throw new Error(`"${id}" is not installed from the archive store here`);
-    const entries = (await store.call("list", [id])) as ArchiveEntry[];
+    const { owner, id: runtime } = this.config;
+    if (!this.config.resolved?.[id])
+      throw new Error(`"${id}" is not installed from the archive store here`);
+    const entries = (await store.call("list", [owner, id])) as ArchiveEntry[];
     const target = hash ? entries.find((e) => e.hash === hash) : entries.at(-1);
     if (!target) throw new Error(`No archive ${id}@${hash ?? "(any)"} in the store`);
-    if (target.hash === current.archive) return config.resolved;
-    await store.call("use", [config.id, id, target.hash]);
+    if (target.hash === this.config.resolved?.[id]?.archive) return this.config.resolved;
+    await store.call("use", [owner, runtime, id, target.hash]);
+    // read again after the awaits, and written with none between (see install)
+    const config = structuredClone(this.config);
+    const current = config.resolved?.[id];
+    if (!current || current.archive === target.hash) {
+      if (!current) await store.call("release", [owner, runtime, id, target.hash]);
+      if (!current) throw new Error(`"${id}" is not installed from the archive store here`);
+      return config.resolved;
+    }
     config.resolved = {
       ...config.resolved,
       [id]: { version: target.version, archive: target.hash },
     };
     // the same fragments: only the resolved section (and with it the repository version) changes
     this.kv.put("config", config);
-    await store.call("release", [config.id, id, current.archive]);
+    await store.call("release", [owner, runtime, id, current.archive]);
     return config.resolved;
   }
 
@@ -1394,11 +1397,15 @@ export class RuntimeCell {
     return this.#env.STORE?.getByName(STORE_OBJECT);
   }
 
-  /** The host's archive store: every archive, with the app runtimes that have it installed. */
+  /** The archives this runtime's owner uploaded to the host's store, with the app runtimes that
+   * have each installed. */
   async archives(id?: string) {
     const store = this.#store();
     return store
-      ? ((await store.call("list", id === undefined ? [] : [id])) as ArchiveEntry[])
+      ? ((await store.call(
+          "list",
+          id === undefined ? [this.config.owner] : [this.config.owner, id],
+        )) as ArchiveEntry[])
       : [];
   }
 
@@ -1406,14 +1413,14 @@ export class RuntimeCell {
   async uploadArchive(archive: StoredArchive) {
     const store = this.#store();
     if (!store) throw new Error("This host has no archive store");
-    return store.call("put", [archive]);
+    return store.call("put", [this.config.owner, archive]);
   }
 
   /** Removes an archive from the host's store; refused while an app runtime has it installed. */
   async removeArchive(id: string, hash: string) {
     const store = this.#store();
     if (!store) throw new Error("This host has no archive store");
-    await store.call("remove", [id, hash]);
+    await store.call("remove", [this.config.owner, id, hash]);
   }
 
   /** Removes a fragment or a feature: one the overlay added leaves it; any other is excluded, so
@@ -1457,9 +1464,16 @@ export class RuntimeCell {
     const resolved = { ...config.resolved };
     for (const f of left) delete resolved[f];
     this.kv.put("config", { ...config, resolved });
+    // after the write: a failed release leaves an archive marked used (removing it is refused),
+    // never one in use unmarked
     const store = this.#store();
     for (const f of left)
-      await store?.call("release", [config.id, f, config.resolved?.[f]?.archive as string]);
+      await store?.call("release", [
+        config.owner,
+        config.id,
+        f,
+        config.resolved?.[f]?.archive as string,
+      ]);
   }
 
   /** The fragments `id` names: itself, or a feature's own includes (its features' too). */
@@ -1825,6 +1839,10 @@ export class RuntimeCell {
       await this.#env.FRAGMENT.getByName(`${config.id}/${id}`).call("purge", []);
     for (const who of [config.owner, ...Object.keys(config.access ?? {})])
       await this.#index(who, false);
+    // its archives in the store are no longer used by it (statewalker-root#980)
+    const store = this.#store();
+    for (const [f, r] of Object.entries(config.resolved ?? {}))
+      await store?.call("release", [config.owner, config.id, f, r.archive]);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
     this.#jobIndex = undefined;
@@ -1897,7 +1915,6 @@ export class RuntimeCell {
       mounts: doc.mounts,
       projects: doc.projects ?? [],
       // an export names no archives: another host's store may not have them
-      resolved: {},
     };
     this.#commit(config);
     for (const [key, value] of Object.entries(doc.settings?.workspace ?? {}))
