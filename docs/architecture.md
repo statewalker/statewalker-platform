@@ -37,7 +37,7 @@ host.
 | **Adapter** | the app runtime | nothing that must survive a sleep | its fragment's server part, other adapters | views, commands, other fragments' adapters |
 | **Command** | the app runtime | nothing | adapters, other commands (`scope.runtime.run`) | pages, agents, MCP, the JSON API, HTTP routes, menus, view actions |
 | **View object** | the app runtime (the view hub) | the runtime state of one open view | adapters, commands | the view hub, for its subscribed clients |
-| **Workflow** | the host's Workflow engine | its completed steps | its fragment's server part (`env.server`), its runtime half (`env.runtime`) | its fragment's server part (`ctx.jobs`, `ctx.workflows`) |
+| **Workflow** | the host's Workflow engine | its completed steps | its fragment's server part (`env.server`), its runtime half (`env.runtime`) | its fragment's server part (`ctx.jobs`, `workflowOf(ctx, Flow)`) |
 | **Client** | a page, an agent, an MCP client, a program | what it shows | the edge: commands, views (A2UI), the JSON API | nothing |
 
 Two rules follow from the table. **A server part is reached only through its own fragment's
@@ -86,7 +86,7 @@ its storage where it left it. Its methods get a context, `ctx`, with:
   fragment per key, `<user>/<app>/<fragment>:<key>`, for data that should spread over machines
   (one per FSM run, for example). The main instance keeps their registry, so purge, export and
   import walk them all;
-- **jobs and Workflows**: `ctx.jobs.start(name, { title, params })` starts a Workflow as a job of
+- **jobs and Workflows**: `ctx.jobs.start(Flow, { title, params })` (the Workflow by its value) starts a Workflow as a job of
   the caller's (below);
 - **an alarm**: `ctx.alarm.set(at)` wakes the instance and calls its `alarm` method;
 - **files and watchers**: `ctx.files(spec)` and `ctx.watch(spec, onChange)` open a storage the
@@ -187,9 +187,9 @@ CellB and in the Node test host; Cloudflare's own in the cloud). A Workflow is i
 class, declared in the fragment's `bindings.workflows`, not a part of the server part's Durable
 Object.
 
-- The server part **starts** it: `ctx.jobs.start(name, { title, params })` makes it a job of the
+- The server part **starts** it: `ctx.jobs.start(Flow, { title, params })` (the Workflow by its value) makes it a job of the
   caller's, which the [jobs fragment](../fragments/system.jobs/README.md) lists, follows and
-  cancels per member; `ctx.workflows` reaches the Workflow directly.
+  cancels per member; `workflowOf(ctx, Flow)` reaches the Workflow directly.
 - Its steps **call back** into the server part (`this.env.server(method, ...args)`) or the
   runtime half (`this.env.runtime(name, ...args)`, for a Workflow started as a job), and report progress and log lines
   (`this.env.job`).

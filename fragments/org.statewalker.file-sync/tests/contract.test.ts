@@ -2,7 +2,8 @@
 // that id, its contract is complete and plain data, its menu item is its command's, a link's
 // parts, and `./host`'s mesh registration.
 
-import { contractProblems } from "@statewalker/core.kernel";
+import { readFileSync } from "node:fs";
+import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { parseLink } from "../src/commands.js";
@@ -104,4 +105,21 @@ test("./host: the host joins a mesh and leaves it", () => {
   expect(hostMesh()).toBe(link);
   leave();
   expect(hostMesh()).toBeUndefined();
+});
+
+// The amended declaration API (statewalker/statewalker-root#1020): the tokens built by
+// `declare(ID)` from the kernel's schemas equal those of the Valibot API before it, kept in
+// tests/fixtures/api-before.json.
+test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  for (const [name, value] of Object.entries(before))
+    expect(JSON.parse(JSON.stringify((api as Record<string, unknown>)[name])), name).toEqual(value);
+});
+
+test("the runtime half stands alone: no server part, no version; its contributions are data", () => {
+  expect(fragment.server).toBeUndefined();
+  expect(fragment.version).toBeUndefined();
+  expect(declaredContributions(fragment)?.length).toBeGreaterThan(0);
 });

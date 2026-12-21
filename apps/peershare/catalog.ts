@@ -9,14 +9,18 @@ import peersharePackage from "@statewalker/fragment.peershare/package.json" with
 import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
+import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { peershareApp } from "./application.ts";
 
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 // PeerShare's halves are built apart: its runtime half, its server part, its version
 const peershare = withServer(peershareRuntime, peershareServer, {
   version: peersharePackage.version,

@@ -33,6 +33,7 @@ import {
   type WorkflowCaller,
   type WorkflowInstanceStatus,
   workflowBindingOf,
+  workflowNameIn,
 } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -271,7 +272,9 @@ export class FragmentCell {
    * the app runtime's index before it starts. */
   #serverJobs(appRuntime: string, fragmentId: string, envelope: Envelope): ServerJobs {
     return {
-      start: async (name, { title, params }) => {
+      start: async (handle, { title, params }) => {
+        // by value: the Workflow its server part declares, found by identity (throws otherwise)
+        const name = workflowNameIn(this.#catalog.fragments.get(fragmentId) ?? {}, handle);
         // the run acts as its starter: their principal and agent, never their teams or role as
         // they stood now (the runtime resolves those when the run calls: a starter out of a team
         // since leaves the run nothing of it)

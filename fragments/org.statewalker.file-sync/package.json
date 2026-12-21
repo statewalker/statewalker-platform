@@ -31,6 +31,12 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
     "./host": {
       "source": "./src/host.ts",
       "types": "./dist/host.d.ts",
@@ -42,7 +48,8 @@
       "types": "./dist/l10n/index.d.ts",
       "import": "./dist/l10n/index.js",
       "default": "./dist/l10n/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -72,21 +79,15 @@
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files": "catalog:"
   },
-  "peerDependencies": {
-    "@valibot/to-json-schema": "catalog:peers",
-    "valibot": "catalog:peers"
-  },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/httpeers-bridge": "catalog:",
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
-    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": false

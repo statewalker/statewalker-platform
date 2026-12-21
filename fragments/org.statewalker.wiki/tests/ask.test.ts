@@ -14,13 +14,15 @@ import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import chatRuntime from "@statewalker/fragment.chat";
 import { server as chatServer } from "@statewalker/fragment.chat/server";
-import search from "@statewalker/fragment.search";
+import searchRuntime from "@statewalker/fragment.search";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import agentsRuntime from "@statewalker/system.agents";
 import { SetProviderKey } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
@@ -38,6 +40,9 @@ import {
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const wiki = await fragmentPackage(new URL("..", import.meta.url));
 
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
+const search = withServer(searchRuntime, searchServer);
 // the assistant's and the chat's runtime halves and their server parts, built apart: paired
 const assistant = withServer(assistantRuntime, assistantServer);
 const chat = withServer(chatRuntime, chatServer);

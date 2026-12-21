@@ -147,7 +147,7 @@ job resumes from its last step after the host restarts; workerd's Workflows engi
 workerd, on CellB (Node, Bun, a browser tab) and in the Node test host, and Cloudflare runs the
 same code on its own.
 
-A fragment's server half starts one with `ctx.jobs.start(name, { title, params })` and gets its id
+A fragment's server half starts one with `ctx.jobs.start(Flow, { title, params })` (the Workflow by its value) and gets its id
 at once. The app runtime keeps the job index (who started it, an agent's mark, its status), and
 the job reports its progress and log lines from inside a step (`this.env.job`), kept in the
 fragment's own instance. The [jobs fragment](/modules/fragments/system.jobs/) gives people, agents

@@ -7,7 +7,10 @@
 // - its keys come from `declare(ID)`: no `${ID}/…` literal in src/api.ts;
 // - its version is its package's: no `version:` in `defineFragment`;
 // - its runtime half never imports its server part as a value (`import type` only);
-// - its built `dist/api.d.ts` names no schema library and types no token as `any`.
+// - its built `dist/api.d.ts` names no schema library and types no token as `any`;
+// - it names no Workflow by its name, only by its value (`jobs.start(Flow, …)`,
+//   `workflowOf(ctx, Flow)`), and its contract test records the names its server part declares
+//   (statewalker/statewalker-root#1026).
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +28,10 @@ const MIGRATED = [
   "org.statewalker.build-modules",
   "org.statewalker.build-notebooks",
   "org.statewalker.chat",
+  "org.statewalker.doc-versions",
+  "org.statewalker.file-sync",
   "org.statewalker.fsm-process",
+  "org.statewalker.git",
   "org.statewalker.hello",
   "org.statewalker.image",
   "org.statewalker.javascript",
@@ -36,15 +42,20 @@ const MIGRATED = [
   "org.statewalker.peershare",
   "org.statewalker.planner",
   "org.statewalker.portable-text",
+  "org.statewalker.preview",
   "org.statewalker.sandbox",
+  "org.statewalker.search",
   "org.statewalker.tally",
   "org.statewalker.todos",
   "org.statewalker.typescript",
   "org.statewalker.wiki",
   "system.agents",
+  "system.explorer",
+  "system.files",
   "system.jobs",
   "system.l10n",
   "system.peers",
+  "system.s3",
   "system.workbench",
 ];
 

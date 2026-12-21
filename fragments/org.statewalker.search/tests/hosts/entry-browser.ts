@@ -7,9 +7,13 @@
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { FragmentCell } from "@statewalker/core.app-runtime";
-import { newCatalog, type SqlStorage } from "@statewalker/core.kernel";
+import { newCatalog, type SqlStorage, withServer } from "@statewalker/core.kernel";
 import { blocksOf, hashOf } from "../../src/blocks.js";
-import search from "../../src/index.js";
+import runtime from "../../src/index.js";
+import { server } from "../../src/server.js";
+
+// its runtime half paired with its server part, built apart
+const search = withServer(runtime, server);
 
 const RT = "alice/search";
 

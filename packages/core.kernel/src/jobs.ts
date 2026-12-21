@@ -1,8 +1,9 @@
 // Jobs: the platform's layer over a fragment's Workflows (statewalker/statewalker-root#880; ADR
-// jobs-as-workflows, decision 5), beside the compatible `ctx.workflows`, which stays Cloudflare's
-// API.
+// jobs-as-workflows, decision 5), beside the compatible `workflowOf(ctx, Flow)`, which stays
+// Cloudflare's API. A Workflow is named by its value (the class or `workflow(fn)` its server part
+// declares), its params typed by it:
 //
-//   ctx.jobs.start("export", { title: "Export notes", params })   -> the job's id, at once
+//   ctx.jobs.start(ExportFlow, { title: "Export notes", params })   -> the job's id, at once
 //
 // A job is a Workflow instance its fragment started through `ctx.jobs`: the app runtime records it
 // in its job index (id, fragment, starter, agent mark, title, status), for listing and for routing
@@ -35,6 +36,7 @@
 
 import type { CallerOptions } from "./runtime-api.js";
 import { adapterToken } from "./tokens.js";
+import type { WorkflowClass, WorkflowParams } from "./workflows.js";
 
 /** Where a job stands. `complete`, `errored` and `cancelled` are its end. */
 export type JobStatus = "queued" | "running" | "waiting" | "complete" | "errored" | "cancelled";
@@ -175,8 +177,12 @@ export interface JobStart<P = unknown> {
 /** A fragment's jobs, as its server methods reach them (`ServerContext.jobs`): its Workflows,
  * started as jobs of the caller (the call's envelope: its principal and agent). */
 export interface ServerJobs {
-  /** Starts Workflow `workflow` (one the fragment declares) as a job; its id, at once. */
-  start<P = unknown>(workflow: string, options: JobStart<P>): Promise<string>;
+  /** Starts Workflow `workflow` (a class or `workflow(fn)` its server part declares, found by
+   * identity; one it does not declare throws) as a job; its id, at once. */
+  start<H extends WorkflowClass>(
+    workflow: H,
+    options: JobStart<WorkflowParams<H>>,
+  ): Promise<string>;
 }
 
 /** A job inside its own run (`this.env.job` of a Workflow started as a job). */

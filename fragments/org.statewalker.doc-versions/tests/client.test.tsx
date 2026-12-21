@@ -3,6 +3,7 @@
 // the versions views' tab; the panel draws the model's versions, comparison and diff with the
 // labels it is given, and its buttons run the view's actions.
 
+import { declaredContributions } from "@statewalker/core.kernel";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -63,7 +64,7 @@ test("the fragment declares its panel; activate registers it, the tab is the vie
   expect(component).toHaveBeenCalledWith(VERSIONS_PANEL, DocVersionsPanel);
   // the tab's title and icon come with the view type (statewalker/statewalker-root#1007)
   expect(surface).not.toHaveBeenCalled();
-  const type = (fragment.contributes?.({} as never) ?? []).find(
+  const type = (declaredContributions(fragment) ?? []).find(
     (c) => c.kind === "viewType" && c.type === VERSIONS_TYPE,
   );
   expect(type).toMatchObject({ title: "Versions", icon: "history" });

@@ -67,7 +67,7 @@ idle. Its methods and their context (`ctx.kv`, `ctx.storage`, `ctx.envelope`, `c
 `ctx.emit`, `ctx.ask`, `ctx.files`, `ctx.watch`), in-memory caches, the alarm, its HTTP `fetch`,
 keyed instances (`ctx.instances.get(key)`, typed with `instancesOf<S>(ctx)`), Durable Object
 classes of its own (`bindings.objects`), Workflows (`workflow(...)`, `ctx.jobs.start`,
-`ctx.workflows`) and placement (its own Durable Object, or a facet).
+`workflowOf(ctx, Flow)`) and placement (its own Durable Object, or a facet).
 
 - **Diagrams:** `02-server-part.svg` (the server lane zoomed: main instance, its context, storage,
   caches, alarm; keyed instances; Workflows in the host lane), `02-keyed-instances.svg`

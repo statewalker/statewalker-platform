@@ -6,12 +6,21 @@
 // each class a `WorkflowEntrypoint` (Cloudflare's API: `run(event, step)`, `step.do`, `step.sleep`,
 // `step.waitForEvent`) exported from the fragment's server module. Every host runs it on a
 // Workflows engine (workerd's own on workerd and CellB, Cloudflare's on Cloudflare) and gives the
-// fragment's server methods its Workflow API as `ctx.workflows.<name>`: `create`, `createBatch`,
-// `get`, and each instance's `status`, `pause`, `resume`, `terminate`, `restart`, `sendEvent`.
+// fragment's server methods its Workflow API by value, `workflowOf(ctx, ExportFlow)`: `create`,
+// `createBatch`, `get`, and each instance's `status`, `pause`, `resume`, `terminate`, `restart`,
+// `sendEvent`.
+//
+// Handles (ADR fragment-declaration-api, amendment of 2026-12-21: Workflows by value). Code names
+// a Workflow by its value, the class or the `workflow(fn)` the server part declares, never by its
+// name: `ctx.jobs.start(ExportFlow, …)`, `workflowOf(ctx, ExportFlow)`. The value is found by
+// identity among the declared ones, and its params and output type the calls; one not declared
+// throws. Its name, the key in `defineServer(methods, { workflows: { export: ExportFlow } })`,
+// stays its identity on the host (bindings, classes, the instances and jobs that store it), so
+// renaming the key orphans running instances.
 //
 // Scope. A host has one Workflow per (fragment, name): `workflowNameOf` names it, `workflowBindingOf`
 // binds it, so no fragment reaches another fragment's. Its instances are shared by the app runtimes
-// of the host, so `ctx.workflows` scopes their ids to the app runtime that calls: the host's id is
+// of the host, so `workflowOf(ctx, …)` scopes their ids to the app runtime that calls: the host's id is
 // `<the runtime's scope><the fragment's id>`, the scope a fixed-length hash of the runtime's name
 // (`workflowScopeOf`), and the fragment sees its own id only.
 // The params travel inside an envelope that says whose instance it is (`openWorkflowEvent`), so the
@@ -56,8 +65,8 @@ export interface WorkflowStep {
   ): Promise<{ payload: T; timestamp: Date; type: string }>;
 }
 
-/** An instance's status (Cloudflare's `InstanceStatus`). */
-export interface WorkflowInstanceStatus {
+/** An instance's status (Cloudflare's `InstanceStatus`), its `output` the Workflow's result. */
+export interface WorkflowInstanceStatus<O = unknown> {
   status:
     | "queued"
     | "running"
@@ -69,13 +78,13 @@ export interface WorkflowInstanceStatus {
     | "waitingForPause"
     | "unknown";
   error?: { name: string; message: string } | string | null;
-  output?: unknown;
+  output?: O;
 }
 
-/** One instance of a Workflow (Cloudflare's `WorkflowInstance`). */
-export interface WorkflowInstance {
+/** One instance of a Workflow (Cloudflare's `WorkflowInstance`), `O` its result. */
+export interface WorkflowInstance<O = unknown> {
   id: string;
-  status(): Promise<WorkflowInstanceStatus>;
+  status(): Promise<WorkflowInstanceStatus<O>>;
   pause(): Promise<void>;
   resume(): Promise<void>;
   terminate(): Promise<void>;
@@ -89,11 +98,12 @@ export interface WorkflowCreateOptions<P = unknown> {
   params?: P;
 }
 
-/** A Workflow's API (Cloudflare's `Workflow` binding), as `ctx.workflows.<name>`. */
-export interface Workflow<P = unknown> {
-  create(options?: WorkflowCreateOptions<P>): Promise<WorkflowInstance>;
-  createBatch(batch: WorkflowCreateOptions<P>[]): Promise<WorkflowInstance[]>;
-  get(id: string): Promise<WorkflowInstance>;
+/** A Workflow's API (Cloudflare's `Workflow` binding), as `workflowOf(ctx, Flow)`: `P` its
+ * params, `O` its result. */
+export interface Workflow<P = unknown, O = unknown> {
+  create(options?: WorkflowCreateOptions<P>): Promise<WorkflowInstance<O>>;
+  createBatch(batch: WorkflowCreateOptions<P>[]): Promise<WorkflowInstance<O>[]>;
+  get(id: string): Promise<WorkflowInstance<O>>;
 }
 
 /** What a fragment's Workflow reaches as `this.env`: the app runtime its instance belongs to, and
@@ -102,11 +112,11 @@ export interface WorkflowEnv {
   appRuntime: string;
   server(method: string, ...args: unknown[]): Promise<unknown>;
   /** The platform's job, when the instance was started as one (`ctx.jobs`, jobs.ts): its
-   * progress, log and cancel signal. Undefined for an instance `ctx.workflows` created. */
+   * progress, log and cancel signal. Undefined for an instance `workflowOf(ctx, …)` created. */
   job?: JobHandle;
   /** In a job's run (`ctx.jobs`): runs the fragment's runtime step `method` (`Fragment.steps`)
    * in its app runtime, acting as the job's starter (`Fragment.steps`), and answers its result. Undefined for an
-   * instance `ctx.workflows` created. Call it from inside a `step.do`, so a run that restarts does
+   * instance `workflowOf(ctx, …)` created. Call it from inside a `step.do`, so a run that restarts does
    * not run a completed one again. */
   runtime?: (method: string, ...args: unknown[]) => Promise<unknown>;
 }
@@ -128,11 +138,70 @@ export type WorkflowClass = abstract new (
   env: WorkflowEnv,
 ) => { run(event: WorkflowEvent<never>, step: WorkflowStep): Promise<unknown> };
 
+/** A Workflow's params, as its class's `run` takes them (`WorkflowEntrypoint<P>`, `workflow<P>`). */
+export type WorkflowParams<H> = H extends abstract new (
+  // biome-ignore lint/suspicious/noExplicitAny: any constructor
+  ...args: any[]
+) => { run(event: WorkflowEvent<infer P>, ...rest: never[]): unknown }
+  ? P
+  : never;
+
+/** A Workflow's result, as its class's `run` answers it: the `output` of its instances' status. */
+export type WorkflowOutput<H> = H extends abstract new (
+  // biome-ignore lint/suspicious/noExplicitAny: any constructor
+  ...args: any[]
+) => { run(...args: never[]): Promise<infer O> }
+  ? O
+  : unknown;
+
+/** A Workflow's API by its handle (`workflowOf`): typed by its params and its result. */
+export type WorkflowOf<H> = Workflow<WorkflowParams<H>, WorkflowOutput<H>>;
+
+/** A fragment's Workflows as its server methods reach them (`ServerContext.workflows`): by value,
+ * through `workflowOf(ctx, Flow)`. */
+export interface ServerWorkflows {
+  /** Workflow `workflow` (a class the server part declares in `workflows`), its instance ids this
+   * app runtime's own. Throws for one it does not declare, and for one this host does not run. */
+  of<H extends WorkflowClass>(workflow: H): WorkflowOf<H>;
+}
+
+/**
+ * Workflow `workflow` of the fragment whose server method got `ctx`: a class (or `workflow(fn)`)
+ * its server part declares (`defineServer(methods, { workflows })`), found by identity, typed by
+ * its params and its result. Throws where the host runs no Workflows, and for a value the server
+ * part does not declare.
+ *
+ * @example
+ *   const instance = await workflowOf(ctx, greetLater).get(job);
+ *   const { output } = await instance.status(); // typed: greetLater's result
+ */
+export function workflowOf<H extends WorkflowClass>(
+  ctx: { workflows?: ServerWorkflows },
+  workflow: H,
+): WorkflowOf<H> {
+  if (!ctx.workflows) throw new Error("This host runs no Workflows");
+  return ctx.workflows.of(workflow);
+}
+
 /** One Workflow a fragment declares (`bindings.workflows`). */
 export interface WorkflowDeclaration {
-  /** Its name in `ctx.workflows`: letters, digits, "-" and "_". */
+  /** Its name, its identity on hosts: letters, digits, "-" and "_". */
   name: string;
   class: WorkflowClass;
+}
+
+/** The name `declarations` give Workflow `workflow`, found by identity. Throws for a value they do
+ * not hold: a Workflow is reached by the value its server part declares, never by its name. */
+export function workflowNameIn(
+  fragment: { id?: string; bindings?: { workflows?: readonly WorkflowDeclaration[] } },
+  workflow: WorkflowClass,
+): string {
+  const declared = fragment.bindings?.workflows?.find((w) => w.class === workflow);
+  if (!declared)
+    throw new Error(
+      `"${fragment.id ?? "?"}" has not declared the Workflow ${typeof workflow === "function" && workflow.name ? `${workflow.name} ` : ""}(declare it in defineServer(methods, { workflows }))`,
+    );
+  return declared.name;
 }
 
 /** A Workflow of the catalog, as a host configures it. */
@@ -253,7 +322,7 @@ interface Envelope {
 
 /** A Workflow's event as its fragment's class sees it: the params out of their envelope, the id
  * without its scope; with whose instance it is, the app runtime the envelope names checked against
- * the id's scope. Undefined for an event no `ctx.workflows` made. */
+ * the id's scope. Undefined for an event no `workflowOf(ctx, …)` made. */
 export async function openWorkflowEvent<P = unknown>(
   event: WorkflowEvent<unknown>,
 ): Promise<

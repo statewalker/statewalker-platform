@@ -4,7 +4,8 @@
 // per caller at query time. Its search is a command for people, views, agents and MCP; the wiki
 // keeps its index here. There is no symbol index: an editor gets symbols from its language service.
 // In the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1009):
-// one adapter to its server part, one declaration per command, its view's tab with its type; its
+// one adapter to its server part (a composing one: its indexes act as the runtime), one
+// declaration per command, its view's tab with its type; its
 // client half draws the view's data (SearchPanel, a React component).
 
 import { defineFragment, Views } from "@statewalker/core.kernel";
@@ -13,15 +14,13 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { searchIndex } from "./adapter.js";
 import { ID, SEARCH_PANEL } from "./api.js";
 import { commands } from "./commands.js";
-import { server } from "./server.js";
 import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Search",
   requires: [L10n, ProjectFiles, Views],
-  server,
   client: { source: "../client/client.tsx", components: [SEARCH_PANEL] },
-  contributes: () => [searchIndex(), ...commands(), ...views()],
+  // its server part is the `./server` entry (src/server.ts), paired by the host
+  contributes: [searchIndex(), ...commands(), ...views()],
 });

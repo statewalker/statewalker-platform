@@ -1,0 +1,434 @@
+{
+  "CONTEXT_MENU": "system.explorer/context",
+  "CollapseAll": {
+    "kind": "command",
+    "id": "system.explorer/collapse-all",
+    "title": "Collapse All",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": true
+        }
+      },
+      "required": ["ok"]
+    }
+  },
+  "Drop": {
+    "kind": "command",
+    "id": "system.explorer/drop",
+    "title": "Drop",
+    "input": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The dropped entries' URIs"
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where they were dropped: a folder, or a file of the folder"
+        },
+        "op": {
+          "enum": ["copy", "move"],
+          "type": "string",
+          "description": "Copy or move; asked when absent"
+        },
+        "onClash": {
+          "enum": ["replace", "keep", "skip"],
+          "type": "string",
+          "description": "When the target has an entry of that name; asked in a dialog when absent"
+        }
+      },
+      "required": ["from", "to"],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["done"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "\"{uri}\" is in no mount of this workspace"
+      },
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "move-root": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is a project's root"
+      },
+      "into-itself": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Cannot put {name} inside itself"
+      },
+      "cannot-move": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot move {from} to {to}"
+      },
+      "cannot-copy": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
+        "description": "Cannot copy {from} to {to}"
+      }
+    }
+  },
+  "EXPLORER_VIEW": "explorer",
+  "FilesRefreshed": {
+    "kind": "change",
+    "id": "system.explorer/files-refreshed"
+  },
+  "ID": "system.explorer",
+  "MOUNTS_VIEW": "mounts",
+  "NewExplorer": {
+    "kind": "command",
+    "id": "system.explorer/new-explorer",
+    "title": "New Explorer",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The folder it is rooted at (a file's folder); the selection's when absent"
+        }
+      },
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface id"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "\"{uri}\" is in no mount of this workspace"
+      },
+      "no-mount": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nothing is mounted to show"
+      }
+    }
+  },
+  "NewPanel": {
+    "kind": "command",
+    "id": "system.explorer/new-panel",
+    "title": "New File Panel",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The folder it shows; the first mount's root when absent"
+        }
+      },
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface id"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "\"{uri}\" is in no mount of this workspace"
+      },
+      "no-mount": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nothing is mounted to show"
+      }
+    }
+  },
+  "OpenPanel": {
+    "kind": "command",
+    "id": "system.explorer/open-panel",
+    "title": "Open in File Panel",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The folder it shows (a file's folder); the selection's when absent"
+        }
+      },
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface id"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "\"{uri}\" is in no mount of this workspace"
+      },
+      "no-mount": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nothing is mounted to show"
+      }
+    }
+  },
+  "PROPERTIES_VIEW": "properties",
+  "Properties": {
+    "kind": "command",
+    "id": "system.explorer/properties",
+    "title": "Properties",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The entry to show; the selection's when absent"
+        }
+      },
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface id"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "\"{uri}\" is in no mount of this workspace"
+      }
+    }
+  },
+  "Refresh": {
+    "kind": "command",
+    "id": "system.explorer/refresh",
+    "title": "Refresh",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": true
+        }
+      },
+      "required": ["ok"]
+    }
+  },
+  "Reveal": {
+    "kind": "command",
+    "id": "system.explorer/reveal",
+    "title": "Reveal in Explorer",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The entry to select"
+        }
+      },
+      "required": ["uri"]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": true
+        }
+      },
+      "required": ["ok"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "\"{uri}\" is in no mount of this workspace"
+      }
+    }
+  },
+  "ShowExplorer": {
+    "kind": "command",
+    "id": "system.explorer/show-explorer",
+    "title": "Explorer",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface id"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  },
+  "ShownChanged": {
+    "kind": "change",
+    "id": "system.explorer/shown-changed"
+  },
+  "TITLE_MENU": "system.explorer/title"
+}

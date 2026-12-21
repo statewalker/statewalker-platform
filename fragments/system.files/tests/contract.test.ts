@@ -3,7 +3,13 @@
 // output and descriptions; its tokens are plain data; each declared error is said in every
 // language of its sidecar; a refusal reaches the caller as its code, its data and its message.
 
-import { type CommandFailure, contractProblems } from "@statewalker/core.kernel";
+import { readFileSync } from "node:fs";
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
+import {
+  type CommandFailure,
+  contractProblems,
+  declaredContributions,
+} from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -30,6 +36,34 @@ test("every command declares its title, its output and descriptions (statewalker
 test("its tokens are plain data: api.json is them as JSON", () => {
   for (const [name, value] of Object.entries(api))
     expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+});
+
+// The tokens built by `declare(ID)` from the kernel's schema builders (`s.*`) are those the
+// fragment had before, in Valibot through `commandToken(\`${ID}/…\`, …)` (statewalker/statewalker-root#1020),
+// kept in tests/fixtures/api-before.json: the same JSON Schema, property for property.
+test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  const tokens = Object.entries(api).filter(
+    ([, v]) => typeof v === "object" && v !== null && "kind" in v,
+  );
+  expect(tokens.map(([name]) => name).sort()).toEqual(Object.keys(before).sort());
+  for (const [name, value] of tokens)
+    expect(JSON.parse(JSON.stringify(value)), name).toEqual(before[name]);
+});
+
+// The runtime half stands alone (ADR fragment-declaration-api, amendment of 2026-12-21): no server
+// part, no version, its contributions data; the package's entries pair it with its server part
+// and its version.
+test("the runtime half stands alone; the package pairs it with its server part and version", async () => {
+  expect(fragment.server).toBeUndefined();
+  expect(fragment.version).toBeUndefined();
+  expect(declaredContributions(fragment)?.length).toBeGreaterThan(40);
+  const paired = await fragmentPackage(new URL("..", import.meta.url));
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  expect(paired.version).toBe(pkg.version);
+  expect(Object.keys(paired.server ?? {})).toEqual(["rpc", "poll", "unwatch", "export", "import"]);
 });
 
 test("every declared error is said in every language of the sidecar (error.<code>)", () => {

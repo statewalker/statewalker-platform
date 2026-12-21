@@ -4,7 +4,7 @@
 // A storage spec may name secrets as `vault:<key>` (an S3 key): the user's vault fills them in for
 // each call, so the stored spec never holds one.
 
-import type { Mount, Remote } from "@statewalker/core.kernel";
+import type { Mount } from "@statewalker/core.kernel";
 import {
   adapter,
   adapterToken,
@@ -30,8 +30,16 @@ export const storageOf = (project: Mount): FilesSpec =>
 /** The fragment's own gateway to its server part (its instance), the storages it serves: the
  * runtime's own work (an envelope naming no principal), whoever's call reaches a storage, as the
  * runtime half has always called it; the callers' path rules hold here, in `ProjectFiles.as`
- * and the guarded FilesApi of a command (ops.ts). */
-export type StorageApi = Pick<Remote<typeof server>, "rpc" | "poll" | "unwatch">;
+ * and the guarded FilesApi of a command (ops.ts). The server part's methods are checked against
+ * it (`ServerOf<StorageApi>`, server.ts). */
+export interface StorageApi {
+  /** One webrun-files-rpc call on the storage `spec`. */
+  rpc(spec: FilesSpec, method: keyof FilesRpc, args: unknown[]): Promise<unknown>;
+  /** Keeps `spec` watched for outside changes: how, and the paths changed since the last poll. */
+  poll(spec: FilesSpec): Promise<{ watching: "watcher" | "scan"; paths: string[] }>;
+  /** Stops watching `spec`. */
+  unwatch(spec: FilesSpec): Promise<void>;
+}
 export const Storage = adapterToken<StorageApi>(`${ID}/storage`);
 
 /** Whether the page that keeps a storage is connected, where `PageFiles` says (unknown:
@@ -42,11 +50,12 @@ const connected = (page: unknown) => (page as { connected?: boolean }).connected
 const NO_PAGE = "This storage is kept by a browser";
 
 export const adapters = () => [
+  // acting as the runtime, whoever's call reaches it, so no `forward` (which acts as the caller)
   adapter<StorageApi, typeof server>(Storage, (f) => {
     const { server } = f.asRuntime();
     return {
       rpc: (spec, method, args) => server.rpc(spec, method, args),
-      poll: (spec, key) => server.poll(spec, key),
+      poll: (spec) => server.poll(spec),
       unwatch: (spec) => server.unwatch(spec),
     };
   }),

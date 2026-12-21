@@ -39,8 +39,10 @@ const methods = {
   /** Starts the Workflow "export" (workflow.ts) as a job of the caller's (`ctx.jobs`): its id. */
   exportJob: async ({ jobs }, title: string, params: ExportJobParams): Promise<string> => {
     if (!jobs) throw new Error("This host runs no Workflows");
-    return jobs.start("export", { title, params });
+    return jobs.start(ExportFlow, { title, params });
   },
 } satisfies ServerOf<ExportsApi>; // checked against the gateway's interface in api.ts
 
+/** Its Workflow by name: the name is its identity on the hosts and in the jobs that store it, so
+ * renaming it orphans those running (the contract test records it). */
 export const server = defineServer(methods, { workflows: { export: ExportFlow } });

@@ -8,8 +8,9 @@
 // as the runtime (a join's grant is the runtime's to send); its Sync view's tab is its type's, so
 // it has no client half.
 //
-// `fileSync({ mesh })` makes the fragment over another mesh (a test's machines, several in one
-// process); the default export uses the host's (`./host`'s `hostMesh`).
+// `fileSync({ mesh })` makes the runtime half over another mesh (a test's machines, several in one
+// process; paired with `./server` as the default export is); the default export uses the host's
+// (`./host`'s `hostMesh`).
 
 import { adapter, defineFragment, Views } from "@statewalker/core.kernel";
 import { GitMesh, type GitMeshApi } from "@statewalker/fragment.git/api";
@@ -19,7 +20,7 @@ import { ID, type MeshLink } from "./api.js";
 import { commands } from "./commands.js";
 import { hostMesh } from "./host.js";
 import { gitMesh } from "./mesh.js";
-import { server } from "./server.js";
+import type { server } from "./server.js";
 import { syncStore } from "./store.js";
 import { views } from "./views.js";
 
@@ -27,11 +28,10 @@ export function fileSync(options: { mesh?: () => MeshLink | undefined } = {}) {
   const mesh = options.mesh ?? hostMesh;
   return defineFragment({
     id: ID,
-    version: "1.0.0",
     title: "File sync",
     requires: [L10n, ProjectFiles, Views],
-    server,
-    contributes: () => [
+    // its server part is the `./server` entry (src/server.ts), paired by the host
+    contributes: [
       syncStore(),
       adapter<GitMeshApi, typeof server>(GitMesh, (f) => gitMesh(f.asRuntime().server, mesh)),
       ...commands(mesh),

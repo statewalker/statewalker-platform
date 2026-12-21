@@ -1,0 +1,536 @@
+{
+  "AddConnection": {
+    "kind": "command",
+    "id": "system.s3/add-connection",
+    "title": "Add S3 Storage…",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "description": "Its id: lower-case letters, digits and dashes, at most 40 (from its name when absent)"
+        },
+        "title": {
+          "type": "string",
+          "description": "Its name, as the explorer shows it"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "The store's URL (https://s3.amazonaws.com, a MinIO's)"
+        },
+        "region": {
+          "type": "string",
+          "description": "Its region (\"us-east-1\" when empty)"
+        },
+        "bucket": {
+          "type": "string",
+          "description": "The bucket"
+        },
+        "prefix": {
+          "type": "string",
+          "description": "A folder in the bucket (\"team/docs\"), or empty"
+        },
+        "pathStyle": {
+          "type": "boolean",
+          "description": "Path-style addresses (MinIO, RustFS need them); default true"
+        },
+        "accessKeyId": {
+          "type": "string",
+          "description": "The access key's id"
+        },
+        "secretAccessKey": {
+          "type": "string",
+          "description": "The secret access key: kept in the user's vault, never answered back"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "endpoint": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string"
+            },
+            "bucket": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "pathStyle": {
+              "type": "boolean"
+            },
+            "accessKeyId": {
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": ["ok"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["ok", "error"]
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "project",
+            "endpoint",
+            "region",
+            "bucket",
+            "prefix",
+            "pathStyle",
+            "accessKeyId",
+            "status"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "exists": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "S3 storage \"{id}\" exists"
+      },
+      "missing": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": ["field"],
+        "description": "S3 storage: {field} is needed"
+      },
+      "not-endpoint": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          }
+        },
+        "required": ["endpoint"],
+        "description": "Not an endpoint URL: {endpoint}"
+      },
+      "vault": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "The secret key was not stored: {reason}"
+      }
+    }
+  },
+  "EditConnection": {
+    "kind": "command",
+    "id": "system.s3/edit-connection",
+    "title": "Edit S3 Storage…",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The storage's id"
+        },
+        "ask": {
+          "type": "boolean",
+          "description": "Ask for the fields in a dialog (default true)"
+        },
+        "title": {
+          "type": "string",
+          "description": "Its name, as the explorer shows it"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "The store's URL (https://s3.amazonaws.com, a MinIO's)"
+        },
+        "region": {
+          "type": "string",
+          "description": "Its region (\"us-east-1\" when empty)"
+        },
+        "bucket": {
+          "type": "string",
+          "description": "The bucket"
+        },
+        "prefix": {
+          "type": "string",
+          "description": "A folder in the bucket (\"team/docs\"), or empty"
+        },
+        "pathStyle": {
+          "type": "boolean",
+          "description": "Path-style addresses (MinIO, RustFS need them); default true"
+        },
+        "accessKeyId": {
+          "type": "string",
+          "description": "The access key's id"
+        },
+        "secretAccessKey": {
+          "type": "string",
+          "description": "The secret access key: kept in the user's vault, never answered back"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "endpoint": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string"
+            },
+            "bucket": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "pathStyle": {
+              "type": "boolean"
+            },
+            "accessKeyId": {
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": ["ok"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["ok", "error"]
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "project",
+            "endpoint",
+            "region",
+            "bucket",
+            "prefix",
+            "pathStyle",
+            "accessKeyId",
+            "status"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No S3 storage \"{id}\""
+      },
+      "secret-again": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A new endpoint, bucket, folder or key ID needs the secret key again"
+      },
+      "missing": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": ["field"],
+        "description": "S3 storage: {field} is needed"
+      },
+      "not-endpoint": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          }
+        },
+        "required": ["endpoint"],
+        "description": "Not an endpoint URL: {endpoint}"
+      },
+      "vault": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "The secret key was not stored: {reason}"
+      }
+    }
+  },
+  "ListConnections": {
+    "kind": "command",
+    "id": "system.s3/list-connections",
+    "title": "S3 storages",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "connections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "endpoint": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              },
+              "bucket": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "pathStyle": {
+                "type": "boolean"
+              },
+              "accessKeyId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "project",
+              "endpoint",
+              "region",
+              "bucket",
+              "prefix",
+              "pathStyle",
+              "accessKeyId"
+            ]
+          }
+        }
+      },
+      "required": ["connections"]
+    }
+  },
+  "RemoveConnection": {
+    "kind": "command",
+    "id": "system.s3/remove-connection",
+    "title": "Remove S3 Storage",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The storage's id"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "Ask the person to confirm (default true)"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "removed": {
+          "type": "boolean"
+        }
+      },
+      "required": ["removed"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No S3 storage \"{id}\""
+      }
+    }
+  },
+  "ShowStorages": {
+    "kind": "command",
+    "id": "system.s3/show-storages",
+    "title": "S3 Storages",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  },
+  "StoragesChanged": {
+    "kind": "change",
+    "id": "system.s3/storages-changed"
+  },
+  "TestConnection": {
+    "kind": "command",
+    "id": "system.s3/test-connection",
+    "title": "Test S3 Connection",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The storage's id"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": ["ok"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": ["ok", "error"]
+        }
+      ]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No S3 storage \"{id}\""
+      }
+    }
+  }
+}

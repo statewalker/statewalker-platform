@@ -11,18 +11,21 @@
 // Source: statewalker-platform apps/files fragments/system.files/client/selection.ts.
 
 import type { Workspace } from "@statewalker/core.kernel";
-import { adapterToken, Views } from "@statewalker/core.kernel";
+import { Views } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel/schema";
 import type { FileSelectionApi } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { EXPLORER_VIEW, FilesRefreshed, ID, isExplorerId, ShownChanged } from "./api.js";
 import { kindOf, locate, parentUri, within } from "./paths.js";
 
-export const EXPLORER_TYPE = `${ID}/explorer`;
-export const PROPERTIES_TYPE = `${ID}/properties`;
-export const PANEL_TYPE = `${ID}/panel`;
-export const MOUNTS_TYPE = `${ID}/mounts`;
+const { adapter, key } = declare(ID);
+
+export const EXPLORER_TYPE = key("explorer");
+export const PROPERTIES_TYPE = key("properties");
+export const PANEL_TYPE = key("panel");
+export const MOUNTS_TYPE = key("mounts");
 /** One connection's window of an explorer's rows (a connection view, `<explorer>@<client>`). */
-export const EXPLORER_WINDOW_TYPE = `${ID}/explorer-window`;
+export const EXPLORER_WINDOW_TYPE = key("explorer-window");
 
 /** Publishes the main explorer (every project a root), or finds it open. */
 export const showExplorer = (workspace: Workspace) =>
@@ -174,4 +177,4 @@ export class FilesState implements FileSelectionApi {
   }
 }
 
-export const State = adapterToken<FilesState>(`${ID}/state`);
+export const State = adapter<FilesState>("state");

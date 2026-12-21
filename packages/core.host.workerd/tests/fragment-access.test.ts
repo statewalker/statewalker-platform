@@ -8,7 +8,8 @@ import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.kern
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
-import search from "@statewalker/fragment.search";
+import searchRuntime from "@statewalker/fragment.search";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
@@ -16,6 +17,8 @@ import { expect, test } from "vitest";
 import { cloudflareConfig } from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
 
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const search = withServer(searchRuntime, searchServer);
 // wiki's halves are built apart: its runtime half, its server part, its package's version
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
 

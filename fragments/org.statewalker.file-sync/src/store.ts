@@ -4,8 +4,9 @@
 // reads the server part itself), and a serve command's caller, which is the grant, is told from
 // any other here. Not in `./api`: no other fragment needs it.
 
-import { adapter, adapterToken } from "@statewalker/core.kernel";
-import type { Joined, Share } from "./api.js";
+import { adapter } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel/schema";
+import { ID, type Joined, type Share } from "./api.js";
 import { sha256 } from "./bytes.js";
 import type { Server, StoredJoin, StoredShare, server } from "./server.js";
 
@@ -27,7 +28,7 @@ export interface SyncStoreApi {
   removeJoin(project: string): Promise<Joined[]>;
 }
 
-export const SyncStore = adapterToken<SyncStoreApi>("org.statewalker.file-sync/store");
+export const SyncStore = declare(ID).adapter<SyncStoreApi>("store");
 
 const shareOf = ({ grant: _, ...share }: StoredShare): Share => share;
 const joinedOf = ({ grant: _, ...joined }: StoredJoin): Joined => joined;

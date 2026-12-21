@@ -3,7 +3,7 @@
 // commands carry their menu items, and the client half and assets it declares are files of the
 // package.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { contractProblems } from "@statewalker/core.kernel";
 import { Delete } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
@@ -105,4 +105,21 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
     "system.files/configure-default-editor",
   ]);
   expect(of(api.TITLE_MENU).slice(-2)).toEqual([api.Refresh.id, api.CollapseAll.id]);
+});
+
+// The amended declaration API (statewalker/statewalker-root#1020): its tokens and keys, built by
+// `declare(ID)` from the kernel's schemas, equal those it declared before (`commandToken(\`${ID}/…\`,
+// …)` with Valibot), kept in tests/fixtures/api-before.json.
+test("its tokens and keys are those of the API before declare(ID) and s.*", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  const now = api as Record<string, unknown>;
+  expect(
+    Object.keys(now)
+      .filter((k) => typeof now[k] !== "function")
+      .sort(),
+  ).toEqual(Object.keys(before).sort());
+  for (const [name, value] of Object.entries(before))
+    expect(JSON.parse(JSON.stringify(now[name])), name).toEqual(value);
 });

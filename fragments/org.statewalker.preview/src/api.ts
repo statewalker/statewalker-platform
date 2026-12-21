@@ -4,15 +4,14 @@
 // output as its member, through the content route: what they may not read, the preview does
 // not show. The view reloads when the change stream touches the output.
 
-import { commandToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.preview";
+const { command, key } = declare(ID);
 
 /** The preview view's component (the client half's). */
 export const PREVIEW_PANEL = "PreviewPanel";
-export const PREVIEW_TYPE = `${ID}/preview`;
+export const PREVIEW_TYPE = key("preview");
 export const PREVIEW_VIEW_PREFIX = "preview-";
 /** A member's preview view (one per member: it shows one project at a time). */
 export const previewView = (user: string) =>
@@ -32,15 +31,9 @@ export function sessionName(user: string, project: string): string {
 /** Opens the caller's preview of a project (its name or folder URI; the first project they see
  * by default). A project they do not see, or whose output folder they may not read, is a refusal
  * (404); an agent's call too (403): neither is a failure of the command. */
-export const ShowPreview = commandToken(`${ID}/show`, {
+export const ShowPreview = command("show", {
   title: "Preview",
   access: "read",
-  input: json(
-    v.strictObject({
-      project: v.optional(
-        v.pipe(v.string(), v.description("A project's name or its folder's URI")),
-      ),
-    }),
-  ),
-  output: json(v.object({ surfaceId: v.pipe(v.string(), v.description("The preview view's id")) })),
+  input: { project: s.optional(s.string({ description: "A project's name or its folder's URI" })) },
+  output: s.object({ surfaceId: s.string({ description: "The preview view's id" }) }),
 });

@@ -5,16 +5,22 @@
 // and the Worker on every host (tests/hosts/) run it.
 
 import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
-import search from "@statewalker/fragment.search";
+import searchRuntime from "@statewalker/fragment.search";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 // by its package name: node runs tests/hosts/ without a TypeScript resolver (its build, dist/)
 import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
-import files from "@statewalker/system.files";
+// by its package name: node runs tests/hosts/ without a TypeScript resolver (its build, dist/)
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
+const search = withServer(searchRuntime, searchServer);
 // its halves are built apart: its runtime half, its server part, its package's version
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
 
