@@ -6,7 +6,7 @@
 // policy and approvals run on CellB: fragments/system.agents/tests/tools.test.ts.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
   command,
   commandToken,
@@ -30,7 +30,9 @@ import {
   Send,
   ShowChat,
 } from "../src/api.js";
-import assistant from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const assistant = await fragmentPackage(new URL("..", import.meta.url));
 
 // ---- the test's notebook: an agent's read, an agent's write, the user's clear ------------------
 const NB = "org.example.notebook";

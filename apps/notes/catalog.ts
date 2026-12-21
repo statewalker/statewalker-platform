@@ -4,15 +4,21 @@
 // PeerShare apps/peershare, the sandbox apps/sandbox, the processes
 // apps/processes, the files apps/files.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import markdown from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
-import notes from "@statewalker/fragment.notes";
+import notesRuntime from "@statewalker/fragment.notes";
 import notesTexts from "@statewalker/fragment.notes/l10n";
-import notesExport from "@statewalker/fragment.notes-export";
+import notesPackage from "@statewalker/fragment.notes/package.json" with { type: "json" };
+import { server as notesServer } from "@statewalker/fragment.notes/server";
+import notesExportRuntime from "@statewalker/fragment.notes-export";
 import notesExportTexts from "@statewalker/fragment.notes-export/l10n";
+import notesExportPackage from "@statewalker/fragment.notes-export/package.json" with {
+  type: "json",
+};
+import { server as notesExportServer } from "@statewalker/fragment.notes-export/server";
 import pdf from "@statewalker/fragment.pdf";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
@@ -25,6 +31,12 @@ import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { notesApp } from "./application.ts";
+
+// the notes fragments' halves are built apart: each runtime half, its server part, its version
+const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
+const notesExport = withServer(notesExportRuntime, notesExportServer, {
+  version: notesExportPackage.version,
+});
 
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
 const sidecars = [

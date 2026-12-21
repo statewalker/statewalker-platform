@@ -6,9 +6,10 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
+import { command, commandToken, defineFragment, withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
 import { type AgentRunHook, AgentRunHooks } from "@statewalker/fragment.assistant/api";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import agents from "@statewalker/system.agents";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { describe, expect, test } from "vitest";
@@ -23,6 +24,9 @@ import {
 } from "../src/api.js";
 import { start } from "./app.js";
 import { folder, git, put } from "./cli.js";
+
+// the assistant's runtime half and its server part, built apart: paired
+const assistant = withServer(assistantRuntime, assistantServer);
 
 /** A project the CLI made a repository of, with one commit and an uncommitted change. */
 function project() {

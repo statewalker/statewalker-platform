@@ -6,8 +6,10 @@
 // the harness, a chat session's thread, streaming and compaction: apps/chat/tests/agents.test.ts.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
-import assistant from "@statewalker/fragment.assistant";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import agents from "@statewalker/system.agents";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -24,7 +26,10 @@ import {
   sessionsView,
   sessionView,
 } from "../src/api.js";
-import chat from "../src/index.js";
+
+// each fragment's runtime half and its server part, paired (this one by its package's entries)
+const chat = await fragmentPackage(new URL("..", import.meta.url));
+const assistant = withServer(assistantRuntime, assistantServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

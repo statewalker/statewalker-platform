@@ -6,8 +6,11 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import assistant from "@statewalker/fragment.assistant";
-import chat from "@statewalker/fragment.chat";
+import { withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import chatRuntime from "@statewalker/fragment.chat";
+import { server as chatServer } from "@statewalker/fragment.chat/server";
 import search from "@statewalker/fragment.search";
 import { Search, Status } from "@statewalker/fragment.search/api";
 import agents from "@statewalker/system.agents";
@@ -30,6 +33,10 @@ import {
   wikiView,
 } from "../src/api.js";
 import wiki from "../src/index.js";
+
+// the assistant's and the chat's runtime halves and their server parts, built apart: paired
+const assistant = withServer(assistantRuntime, assistantServer);
+const chat = withServer(chatRuntime, chatServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

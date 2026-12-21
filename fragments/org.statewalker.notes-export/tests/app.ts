@@ -5,15 +5,21 @@
 // through the runtime's command API at the edge, signed in, as a page or an agent calls it. alice
 // owns the runtime; carol, when a test shares it, reads it.
 
-import { testApplication } from "@statewalker/core.host.node/testing";
-import { type AnyFragment, type JobDetail, jobEnded } from "@statewalker/core.kernel";
-import notes from "@statewalker/fragment.notes";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { type AnyFragment, type JobDetail, jobEnded, withServer } from "@statewalker/core.kernel";
+import notesRuntime from "@statewalker/fragment.notes";
 import { AddNote } from "@statewalker/fragment.notes/api";
+import notesPackage from "@statewalker/fragment.notes/package.json" with { type: "json" };
+import { server as notesServer } from "@statewalker/fragment.notes/server";
 import jobs from "@statewalker/system.jobs";
 import { GetJob } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import notesExport from "../src/index.js";
+
+/** The notes fragment, its runtime half paired with its server part. */
+export const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
+/** This fragment, its runtime half and server part paired from its package's entries. */
+export const notesExport = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 export type Json = any;

@@ -6,22 +6,22 @@
 // runtime under the page's token narrowed to the grant. statewalker-platform's old apps/sandbox
 // demo rebuilt on the platform (ADR 2026-11-19-code-kinds-and-trust), in the fragment declaration
 // API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its `Grants` adapter is the
-// only gateway to its server part; the view's tab is its view type's.
+// only gateway to its server part; the view's tab is its view type's. Its contributions are data
+// (an array), read without running anything. It never imports the server part (src/server.ts, the
+// `./server` entry) but as a type: the host pairs the two halves.
 
 import { adapter, defineFragment, Views } from "@statewalker/core.kernel";
 import { ID } from "./api.js";
 import { commands, offeredCommands } from "./commands.js";
 import { checkGrant } from "./grant.js";
 import { Grants, type GrantsApi } from "./grants.js";
-import { server } from "./server.js";
+import type { server } from "./server.js";
 import { views } from "./views.js";
 
-export default defineFragment<typeof server>({
+export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Sandbox",
   requires: [Views],
-  server,
   // its client half: the grant panel, the script panel, the iframe and the broker; `runtime` is
   // the iframe's page script (client/runtime.ts), served beside it
   client: {
@@ -31,8 +31,8 @@ export default defineFragment<typeof server>({
   },
   // the iframe's page (its CSP, its script)
   assets: ["frame.html"],
-  contributes: () => [
-    // the grant, as the caller
+  contributes: [
+    // the grant, as the caller; it checks what it keeps, so it does more than forward
     adapter<GrantsApi, typeof server>(Grants, ({ server, workspace }) => ({
       grant: () => server.grant(),
       // checked here too: a grant this refuses is never kept, whoever asks

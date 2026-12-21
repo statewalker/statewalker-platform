@@ -5,7 +5,7 @@
 // agents and MCP reach; a reader lists but adds nothing; a stranger is refused.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
@@ -18,7 +18,9 @@ import {
   RemoveNote,
   ShowNotes,
 } from "../src/api.js";
-import notes from "../src/index.js";
+
+// its runtime half and its server part, paired from its package's entries (`.`, `./server`)
+const notes = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

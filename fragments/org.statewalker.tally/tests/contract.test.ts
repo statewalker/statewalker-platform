@@ -2,8 +2,10 @@
 // that id with its title, output and descriptions, its tokens are plain data, its menu item is as
 // before, and its view's tab is its view type's (no client half).
 
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import {
   contractProblems,
+  declaredContributions,
   type MenuContribution,
   type ViewTypeContribution,
 } from "@statewalker/core.kernel";
@@ -11,7 +13,7 @@ import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
 
-const contributions = () => fragment.contributes?.({} as never) ?? [];
+const contributions = () => declaredContributions(fragment) ?? [];
 
 test("the fragment is org.statewalker.tally, its api's ID; commands under it", () => {
   expect(fragment.id).toBe(api.ID);
@@ -39,4 +41,12 @@ test("its menu item is as before; no client half: the Tally tab is the view type
   expect(fragment.client).toBeUndefined();
   const type = contributions().find((c): c is ViewTypeContribution => c.kind === "viewType");
   expect(type).toMatchObject({ type: api.TALLY_TYPE, title: "Tally", icon: "check" });
+});
+
+test("the runtime half stands alone; the package pairs it with its server part and version", async () => {
+  expect(fragment.server).toBeUndefined();
+  expect(fragment.version).toBeUndefined();
+  const paired = await fragmentPackage(new URL("..", import.meta.url));
+  expect(Object.keys(paired.server ?? {})).toEqual(["count", "add", "reset"]);
+  expect(paired.version).toBe("0.0.0");
 });

@@ -2,17 +2,32 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
-import planner from "@statewalker/fragment.planner";
-import tally from "@statewalker/fragment.tally";
-import todos from "@statewalker/fragment.todos";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import plannerRuntime from "@statewalker/fragment.planner";
+import plannerPackage from "@statewalker/fragment.planner/package.json" with { type: "json" };
+import tallyRuntime from "@statewalker/fragment.tally";
+import tallyPackage from "@statewalker/fragment.tally/package.json" with { type: "json" };
+import { server as tallyServer } from "@statewalker/fragment.tally/server";
+import todosRuntime from "@statewalker/fragment.todos";
+import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
+import { server as todosServer } from "@statewalker/fragment.todos/server";
 import agents from "@statewalker/system.agents";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { assistantApp } from "./application.ts";
+
+// each fragment's halves are built apart: its runtime half, its server part (if any), its version
+const assistant = withServer(assistantRuntime, assistantServer, {
+  version: assistantPackage.version,
+});
+const planner = withServer(plannerRuntime, undefined, { version: plannerPackage.version });
+const tally = withServer(tallyRuntime, tallyServer, { version: tallyPackage.version });
+const todos = withServer(todosRuntime, todosServer, { version: todosPackage.version });
 
 export const catalog = newCatalog(
   [assistantApp],

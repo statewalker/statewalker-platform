@@ -1,24 +1,30 @@
 // What the code studio's hosts can run: the application, every fragment it names, with their
 // languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import build from "@statewalker/fragment.build";
 import buildTexts from "@statewalker/fragment.build/l10n";
 import buildBundle from "@statewalker/fragment.build-bundle";
 import buildBundleTexts from "@statewalker/fragment.build-bundle/l10n";
 import buildModules from "@statewalker/fragment.build-modules";
 import buildModulesTexts from "@statewalker/fragment.build-modules/l10n";
-import chat from "@statewalker/fragment.chat";
+import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
+import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
+import { server as chatServer } from "@statewalker/fragment.chat/server";
 import fileSync from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import git from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import markdown from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
-import peershare from "@statewalker/fragment.peershare";
+import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
+import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
+import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
 import search from "@statewalker/fragment.search";
@@ -36,6 +42,17 @@ import peers from "@statewalker/system.peers";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { codeStudioApp } from "./application.ts";
+
+// the assistant's and the chat's halves are built apart: each runtime half, its server part, its
+// version
+const assistant = withServer(assistantRuntime, assistantServer, {
+  version: assistantPackage.version,
+});
+const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
+// PeerShare's halves are built apart: its runtime half, its server part, its version
+const peershare = withServer(peershareRuntime, peershareServer, {
+  version: peersharePackage.version,
+});
 
 export const catalog = newCatalog(
   [codeStudioApp],

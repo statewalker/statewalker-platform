@@ -2,11 +2,19 @@
 // that id with its title, output and descriptions, none is exposed to agents (sharing a machine's
 // services is its owner's act), its tokens are plain data and its menu items are as before.
 
-import { contractProblems, type MenuContribution } from "@statewalker/core.kernel";
+import { readFileSync } from "node:fs";
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
+import {
+  contractProblems,
+  declaredContributions,
+  type MenuContribution,
+} from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import fragment from "../src/index.js";
+import runtimeHalf from "../src/index.js";
+
+const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
 const commands = () =>
   Object.values(api)
@@ -46,10 +54,39 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its menu items are as before", () => {
-  const menus = (fragment.contributes?.({} as never) ?? []).flatMap(
+  const menus = (declaredContributions(runtimeHalf) ?? []).flatMap(
     (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
   );
   expect(menus.map((m) => `${m.menu}: ${m.title} (${m.command.split("/")[1]}, ${m.icon})`)).toEqual(
     ["view: PeerShare (show, share-2)", "view: PeerShare Invite (guest, link)"],
   );
+});
+
+// its tokens built by `declare(ID)` from the kernel's schemas are, byte for byte, those of the API
+// before it (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`, in Valibot),
+// kept in tests/fixtures/api-before.json
+test("its tokens are byte for byte those of the API before declare(ID) and the kernel's schemas", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  for (const [name, value] of Object.entries(before))
+    expect(JSON.stringify((api as Record<string, unknown>)[name]), name).toBe(
+      JSON.stringify(value),
+    );
+});
+
+test("the runtime half stands alone; the package pairs it with its server part and version", () => {
+  expect(runtimeHalf.server).toBeUndefined();
+  expect(runtimeHalf.version).toBeUndefined();
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  expect(fragment.version).toBe(pkg.version);
+  expect(Object.keys(fragment.server ?? {})).toEqual([
+    "sharer",
+    "setName",
+    "add",
+    "edit",
+    "remove",
+    "toggle",
+    "setDefault",
+  ]);
 });

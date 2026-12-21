@@ -2,10 +2,14 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
-import chat from "@statewalker/fragment.chat";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
+import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
+import { server as chatServer } from "@statewalker/fragment.chat/server";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import markdown from "@statewalker/fragment.markdown";
@@ -25,6 +29,13 @@ import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { chatApp } from "./application.ts";
+
+// the assistant's and the chat's halves are built apart: each runtime half, its server part, its
+// version
+const assistant = withServer(assistantRuntime, assistantServer, {
+  version: assistantPackage.version,
+});
+const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
 
 export const catalog = newCatalog(
   [chatApp],

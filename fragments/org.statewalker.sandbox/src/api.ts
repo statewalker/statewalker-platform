@@ -1,18 +1,18 @@
 // The sandbox fragment's public contract (statewalker/statewalker-root#848), in the fragment
 // declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its id, its
-// grant, its commands with their title, input, output and errors (in Valibot, plain JSON Schema at
-// run time), its typed change and its view. Its adapter, the only gateway to its server part,
-// is its own (src/grants.ts): no other fragment writes the grant.
+// grant, its commands with their title, input, output and errors (written in the kernel's schema
+// API, plain JSON Schema as they are), its typed change and its view; every key built by
+// `declare(ID)` from the id written once. Its adapter, the only gateway to its server part, is its
+// own (src/grants.ts): no other fragment writes the grant.
 // statewalker-platform's old apps/sandbox demo rebuilt on the platform.
 
-import { changeToken, commandToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { declare, s } from "@statewalker/core.kernel/schema";
 import type { SandboxGrant } from "./grant.js";
 
 export type { SandboxGrant } from "./grant.js";
 
 export const ID = "org.statewalker.sandbox";
+const { command, change, viewObject } = declare(ID);
 
 /** A command a sandbox may be granted: exposed to agents, not a system one, not the sandbox's. */
 export interface OfferedCommand {
@@ -28,63 +28,57 @@ export interface GrantState {
   offered: OfferedCommand[];
 }
 
-/** The sandbox view's object (one per runtime). */
-export const SANDBOX_VIEW = "sandbox";
-export const SANDBOX_TYPE = `${ID}/sandbox`;
+/** The sandbox view's object (one per runtime) and its type. */
+export const Sandbox = viewObject("sandbox");
+export const SANDBOX_VIEW = Sandbox.id;
+export const SANDBOX_TYPE = Sandbox.type;
 
 /** The grant changed: its new revision. */
-export const GrantChanged = changeToken<{ revision: number }>(`${ID}/grant-changed`);
+export const GrantChanged = change<{ revision: number }>("grant-changed");
 
-const Strings = v.array(v.string());
-const GrantSchema = v.object({
-  folder: v.optional(v.pipe(v.string(), v.description("A resource URI: the sandbox's /"))),
-  commands: v.pipe(Strings, v.description("The commands it may call")),
-  network: v.pipe(Strings, v.description("The origins its requests are proxied to")),
+const Strings = s.array(s.string());
+const Folder = s.optional(s.string({ description: "A resource URI: the sandbox's /" }));
+const GrantSchema = s.object({
+  folder: Folder,
+  commands: s.describe(Strings, "The commands it may call"),
+  network: s.describe(Strings, "The origins its requests are proxied to"),
 });
-const GrantStateSchema = v.object({
+const GrantStateSchema = s.object({
   grant: GrantSchema,
-  revision: v.pipe(v.number(), v.integer(), v.minValue(0), v.description("One more each change")),
-  offered: v.pipe(
-    v.array(v.object({ id: v.string(), title: v.string(), access: v.string() })),
-    v.description("The commands a sandbox may be granted here"),
-  ),
+  revision: s.integer({ minimum: 0, description: "One more each change" }),
+  offered: s.array(s.object({ id: s.string(), title: s.string(), access: s.string() }), {
+    description: "The commands a sandbox may be granted here",
+  }),
 });
 
 /** The grant, its revision and the commands a sandbox may be offered. */
-export const GetGrant = commandToken(`${ID}/grant`, {
+export const GetGrant = command("grant", {
   title: "Sandbox Grant",
   access: "read",
-  input: json(v.strictObject({})),
-  output: json(GrantStateSchema),
+  input: {},
+  output: GrantStateSchema,
 });
 /** Replaces the grant; refuses it whole (keeping the old one) when any part is refused. The
  * runtime's owner only: a grant widens what code nobody reviewed may do. */
-export const SetGrant = commandToken(`${ID}/set-grant`, {
+export const SetGrant = command("set-grant", {
   title: "Set Sandbox Grant",
   access: "admin",
-  input: json(
-    v.strictObject({
-      folder: v.optional(v.pipe(v.string(), v.description("A resource URI: the sandbox's /"))),
-      commands: v.pipe(
-        Strings,
-        v.description("The commands it may call (<fragment-id>/<command-id>)"),
-      ),
-      network: v.pipe(Strings, v.description("The http(s) origins its requests are proxied to")),
-    }),
-  ),
-  output: json(GrantStateSchema),
+  input: {
+    folder: Folder,
+    commands: s.describe(Strings, "The commands it may call (<fragment-id>/<command-id>)"),
+    network: s.describe(Strings, "The http(s) origins its requests are proxied to"),
+  },
+  output: GrantStateSchema,
   errors: {
-    refused: json(
-      v.pipe(
-        v.object({ reason: v.string() }),
-        v.description("The grant is refused, the old one kept: {reason}"),
-      ),
+    refused: s.object(
+      { reason: s.string() },
+      { description: "The grant is refused, the old one kept: {reason}" },
     ),
   },
 });
 /** Opens the sandbox view. */
-export const ShowSandbox = commandToken(`${ID}/show`, {
+export const ShowSandbox = command("show", {
   title: "Sandbox",
   access: "read",
-  output: json(v.object({ surfaceId: v.pipe(v.string(), v.description("The view's surface")) })),
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });

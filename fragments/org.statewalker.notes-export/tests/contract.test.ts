@@ -1,11 +1,19 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id with its title, output and descriptions, its tokens are plain data, its Workflow is its
-// server part's, and its view's tab is its view type's (no client half).
+// server part's, its view's tab is its view type's (no client half), and the package pairs its
+// runtime half with its server part.
 
-import { contractProblems, type ViewTypeContribution } from "@statewalker/core.kernel";
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
+import {
+  contractProblems,
+  declaredContributions,
+  type ViewTypeContribution,
+} from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import fragment from "../src/index.js";
+import runtimeHalf from "../src/index.js";
+
+const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
 test("the fragment is org.statewalker.notes-export, its api's ID", () => {
   expect(api.ID).toBe("org.statewalker.notes-export");
@@ -37,4 +45,19 @@ test("its Workflow export is its server part's; no client half: the Exports tab 
     .contributes?.({} as never)
     .find((c): c is ViewTypeContribution => c.kind === "viewType");
   expect(type).toMatchObject({ type: api.EXPORTS_TYPE, title: "Exports", icon: "download" });
+});
+
+test("the runtime half stands alone; the package pairs it with its server part", () => {
+  expect(runtimeHalf.server).toBeUndefined();
+  expect(runtimeHalf.version).toBeUndefined();
+  expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
+    "adapter",
+    "adapter",
+    "command",
+    "command",
+    "command",
+    "command",
+    "viewType",
+  ]);
+  expect(Object.keys(fragment.server ?? {})).toEqual(["list", "add", "exportJob"]);
 });

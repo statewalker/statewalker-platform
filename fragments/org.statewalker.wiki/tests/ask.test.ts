@@ -8,9 +8,12 @@ import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
-import assistant from "@statewalker/fragment.assistant";
-import chat from "@statewalker/fragment.chat";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import chatRuntime from "@statewalker/fragment.chat";
+import { server as chatServer } from "@statewalker/fragment.chat/server";
 import search from "@statewalker/fragment.search";
 import agents from "@statewalker/system.agents";
 import { SetProviderKey } from "@statewalker/system.agents/api";
@@ -30,6 +33,10 @@ import {
   SaveAnswer,
 } from "../src/api.js";
 import wiki from "../src/index.js";
+
+// the assistant's and the chat's runtime halves and their server parts, built apart: paired
+const assistant = withServer(assistantRuntime, assistantServer);
+const chat = withServer(chatRuntime, chatServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

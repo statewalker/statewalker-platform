@@ -1,4 +1,5 @@
-// The notes-export fragment's server part: every export, in the fragment's own instance, and its
+// The notes-export fragment's server part, its package's `./server` entry, built and loaded apart
+// from the runtime half: every export, in the fragment's own instance, and its
 // Workflow "export" (workflow.ts: an export as a job, statewalker/statewalker-root#881). Removing
 // the fragment keeps the exports (ADR fragment-lifecycle), so a reinstall finds them again. An
 // export job keeps its export here once: the job's id names it, so its last step run again
@@ -6,14 +7,22 @@
 // change `ExportsChanged`, whoever made it (a command, the notes view's action, a job's last
 // step), and the views that declare it reload.
 
-import { changed, defineServer, type ServerMethods } from "@statewalker/core.kernel";
+import { changed, defineServer, type ServerOf } from "@statewalker/core.kernel";
 import type { Note } from "@statewalker/fragment.notes/api";
-import { type Export, type ExportJobParams, ExportsChanged } from "./api.js";
+import {
+  type Export,
+  type ExportJobParams,
+  type ExportsApi,
+  ExportsChanged,
+  VERSION,
+} from "./api.js";
 import { ExportFlow } from "./workflow.js";
 
 const methods = {
   list: ({ kv }): Export[] => kv.get<Export[]>("exports") ?? [],
-  add: ({ kv, emit }, notes: Note[], version: string, job?: string): Export => {
+  /** Keeps an export of `notes`, stamped with `version` (this one's by default); an export job's
+   * last step gives its `job`, so a step run again answers the export it already kept. */
+  add: ({ kv, emit }, notes: Note[], version: string = VERSION, job?: string): Export => {
     if (job) {
       const id = kv.get<string>(`job:${job}`);
       const kept = id && (kv.get<Export[]>("exports") ?? []).find((e) => e.id === id);
@@ -32,6 +41,6 @@ const methods = {
     if (!jobs) throw new Error("This host runs no Workflows");
     return jobs.start("export", { title, params });
   },
-} satisfies ServerMethods;
+} satisfies ServerOf<ExportsApi>; // checked against the gateway's interface in api.ts
 
 export const server = defineServer(methods, { workflows: { export: ExportFlow } });

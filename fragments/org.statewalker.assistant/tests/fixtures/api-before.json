@@ -1,0 +1,483 @@
+{
+  "AGENT": "assistant",
+  "AgentContext": {
+    "kind": "adapter",
+    "id": "org.statewalker.assistant/context"
+  },
+  "AgentPlugin": {
+    "kind": "adapter",
+    "id": "org.statewalker.assistant/plugin"
+  },
+  "AgentRunHooks": {
+    "kind": "adapter",
+    "id": "org.statewalker.assistant/run-hook"
+  },
+  "AnswerApproval": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/answer-approval",
+    "title": "Answer an Approval",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The approval's id (from approvals)"
+        },
+        "allow": {
+          "type": "boolean",
+          "description": "Whether the call runs"
+        },
+        "stream": {
+          "type": "string",
+          "description": "A key of TurnStreams the turn's progress goes to"
+        }
+      },
+      "required": ["id", "allow"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "enum": ["user", "agent", "tool"],
+                "type": "string",
+                "description": "Who: the user, the agent, a tool"
+              },
+              "text": {
+                "type": "string",
+                "description": "What was said, or the tool's call"
+              },
+              "at": {
+                "type": "number",
+                "description": "When (ms)"
+              }
+            },
+            "required": ["role", "text", "at"]
+          },
+          "description": "The session's events"
+        }
+      },
+      "required": ["events"]
+    },
+    "errors": {
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "{reason}"
+      }
+    }
+  },
+  "Approvals": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/approvals",
+    "title": "Waiting Approvals",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "action": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": ["method"]
+              }
+            },
+            "required": ["id", "reason"]
+          },
+          "description": "The approvals waiting"
+        }
+      },
+      "required": ["approvals"]
+    }
+  },
+  "AskUser": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/ask-user",
+    "title": "Ask the User",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The dialog's title"
+        },
+        "question": {
+          "type": "string",
+          "description": "What to ask"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The answers' names"
+        }
+      },
+      "required": ["title", "question"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "answers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The answers, by name"
+        },
+        "cancelled": {
+          "const": true,
+          "description": "The user declined"
+        }
+      },
+      "required": []
+    },
+    "errors": {
+      "unavailable": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "No page to ask the user"
+      }
+    }
+  },
+  "CHAT_TYPE": "org.statewalker.assistant/chat",
+  "CHAT_VIEW": "chat",
+  "ClearSession": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/clear",
+    "title": "New Session",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "enum": ["user", "agent", "tool"],
+                "type": "string",
+                "description": "Who: the user, the agent, a tool"
+              },
+              "text": {
+                "type": "string",
+                "description": "What was said, or the tool's call"
+              },
+              "at": {
+                "type": "number",
+                "description": "When (ms)"
+              }
+            },
+            "required": ["role", "text", "at"]
+          },
+          "description": "The session's events"
+        }
+      },
+      "required": ["events"]
+    }
+  },
+  "GetContext": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/get-context",
+    "title": "What the Views Show",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "views": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "view": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "content": {}
+            },
+            "required": ["view", "description", "content"]
+          },
+          "description": "Each open view an agent may read: its id, what it is, what it shows"
+        }
+      },
+      "required": ["views"]
+    }
+  },
+  "History": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/history",
+    "title": "Session",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "enum": ["user", "agent", "tool"],
+                "type": "string",
+                "description": "Who: the user, the agent, a tool"
+              },
+              "text": {
+                "type": "string",
+                "description": "What was said, or the tool's call"
+              },
+              "at": {
+                "type": "number",
+                "description": "When (ms)"
+              }
+            },
+            "required": ["role", "text", "at"]
+          },
+          "description": "The session's events"
+        }
+      },
+      "required": ["events"]
+    }
+  },
+  "ID": "org.statewalker.assistant",
+  "RunTurn": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/turn",
+    "title": "Run a Turn",
+    "input": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "What the user says (not empty)"
+        },
+        "stream": {
+          "type": "string",
+          "description": "A key of TurnStreams the turn's progress goes to"
+        },
+        "thread": {
+          "type": "string",
+          "description": "The caller's harness session the turn goes to"
+        }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "enum": ["user", "agent", "tool"],
+                "type": "string",
+                "description": "Who: the user, the agent, a tool"
+              },
+              "text": {
+                "type": "string",
+                "description": "What was said, or the tool's call"
+              },
+              "at": {
+                "type": "number",
+                "description": "When (ms)"
+              }
+            },
+            "required": ["role", "text", "at"]
+          },
+          "description": "The session's events"
+        }
+      },
+      "required": ["events"]
+    },
+    "errors": {
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "{reason}"
+      }
+    }
+  },
+  "STREAM_MS": 100,
+  "Send": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/send",
+    "title": "Send to the Assistant",
+    "input": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "What the user says (not empty)"
+        },
+        "stream": {
+          "type": "string",
+          "description": "A key of TurnStreams the turn's progress goes to"
+        }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "enum": ["user", "agent", "tool"],
+                "type": "string",
+                "description": "Who: the user, the agent, a tool"
+              },
+              "text": {
+                "type": "string",
+                "description": "What was said, or the tool's call"
+              },
+              "at": {
+                "type": "number",
+                "description": "When (ms)"
+              }
+            },
+            "required": ["role", "text", "at"]
+          },
+          "description": "The session's events"
+        }
+      },
+      "required": ["events"]
+    },
+    "errors": {
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "{reason}"
+      }
+    }
+  },
+  "ShowChat": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/show",
+    "title": "Chat",
+    "access": "read",
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  },
+  "StopTurn": {
+    "kind": "command",
+    "id": "org.statewalker.assistant/stop",
+    "title": "Stop",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "stopped": {
+          "type": "boolean",
+          "description": "Whether a turn was running"
+        }
+      },
+      "required": ["stopped"]
+    }
+  },
+  "TranscriptChanged": {
+    "kind": "change",
+    "id": "org.statewalker.assistant/transcript-changed"
+  },
+  "Transcripts": {
+    "kind": "adapter",
+    "id": "org.statewalker.assistant/transcripts"
+  },
+  "TurnStreams": {
+    "kind": "adapter",
+    "id": "org.statewalker.assistant/turn-streams"
+  }
+}

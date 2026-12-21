@@ -2,12 +2,15 @@
 // fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): the
 // user's todo list in its server part, reached only through its `Todos` adapter; a Todos view,
 // its tab's title and icon its view type's (so no client half), reloaded by the change the
-// server part announces; commands agents list and add with (never clear).
+// server part announces; commands agents list and add with (never clear). Its contributions are
+// data (an array). It never imports the server part (src/server.ts, the `./server` entry): the
+// host pairs the two halves.
 
 import {
   adapter,
   command,
   defineFragment,
+  forward,
   provide,
   Views,
   viewType,
@@ -21,42 +24,32 @@ import {
   ID,
   ListTodos,
   ShowTodos,
-  TODOS_TYPE,
   TODOS_VIEW,
   Todos,
-  type TodosApi,
   TodosChanged,
+  TodosView,
 } from "./api.js";
-import { server } from "./server.js";
 
-export default defineFragment<typeof server>({
+export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Todos",
   requires: [L10n, Views],
-  server,
-  contributes: () => [
-    adapter<TodosApi, typeof server>(Todos, ({ server }) => ({
-      list: () => server.list(),
-      add: (text) => server.add(text.trim()),
-      clear: () => server.clear(),
-    })),
+  contributes: [
+    // the gateway: forwards these methods to the server part, as each call's caller
+    adapter(Todos, forward("list", "add", "clear")),
 
+    // handlers: each answers the list as `{ items }`
     command(ListTodos, async (ctx) => ({ items: await ctx.get(Todos).list() })),
     command(AddTodo, async (ctx, { text }) => ({ items: await ctx.get(Todos).add(text) })),
     command(ClearTodos, async (ctx) => ({ items: await ctx.get(Todos).clear() })),
-    command(
-      ShowTodos,
-      async (ctx) => ({
-        surfaceId: await ctx.get(Views).open({ id: TODOS_VIEW, type: TODOS_TYPE }),
-      }),
-      { menu: { menu: "view", group: "5", icon: "list" } },
-    ),
+    command(ShowTodos, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TodosView) }), {
+      menu: { menu: "view", group: "5", icon: "list" },
+    }),
 
     // the Todos view: one object per runtime. The text typed (a field subscribers write) and Add
     // add a todo; Clear clears the list, for the user only (no agent has the command)
     viewType({
-      type: TODOS_TYPE,
+      type: TodosView.type,
       title: "Todos",
       icon: "list",
       on: [TodosChanged],

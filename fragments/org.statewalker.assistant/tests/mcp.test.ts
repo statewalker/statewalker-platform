@@ -7,7 +7,7 @@
 // client, which answers input requests through its elicitation handler.
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
   command,
   commandToken,
@@ -21,7 +21,9 @@ import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { AskUser } from "../src/api.js";
-import assistant from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const assistant = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

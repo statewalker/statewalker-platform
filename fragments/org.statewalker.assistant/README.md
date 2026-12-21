@@ -64,7 +64,8 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 - The policy is the runtime's `AgentGate` too: every MCP tool call passes it before it runs (statewalker/statewalker-root#921). Block refuses the call; Ask asks the approval in the MCP client, as an input request, when the client takes elicitations (accept allows, decline or cancel denies), else in the dialog as for a turn.
 - A Chat view per member, `chatView(user)` (`assistant-chat-<user>`, served to that member alone; `chat` for the runtime's own work): the session's events, a message field, Send. A turn streams into it while it runs: `busy`, and `current`, the turn's rows so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()`; `events` is written once, when the turn ends (statewalker/statewalker-root#908).
 - `TurnStreams` (adapter, workspace): a running turn's progress. A view action runs `Send` or `RunTurn` with `stream: <key>` (a random id, `streamKey()`) and listens to that key as its member; the turn publishes its events so far, to its own member's listeners only, each time they grow. `throttled(flush)` paces the view's writes (`STREAM_MS`, 100 ms). The key is plain JSON, so the commands keep every check, and another member's key takes a turn nowhere.
-- The server half keeps each member's Chat view transcript, its last 200 events, across the runtime's sleep; the session itself is the harness's. No member reaches another's.
+- The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's Chat view transcript, its last 200 events, across the runtime's sleep; the session itself is the harness's. No member reaches another's. Its methods are checked against `TranscriptsApi` (`ServerOf<TranscriptsApi>`), and the `Transcripts` adapter forwards to them (`forward(...)`).
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array, and its policy settings inline; its version is its `package.json`'s.
 - No client half: the Chat view's tab is its view type's (its title, translated as `views.chat`, and the `messages-square` icon). The server part keeps each member's transcript and announces each change (`TranscriptChanged`), which reloads the Chat views; the commands and the view reach it only through the `Transcripts` adapter. An `AgentContext`'s `describe(ctx)` is read as the get-context call's caller.
 
 ## Requires
@@ -77,12 +78,16 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import assistant from "@statewalker/fragment.assistant";
+import { withServer } from "@statewalker/core.kernel";
+import runtimeHalf from "@statewalker/fragment.assistant";
 import { GetContext, Send } from "@statewalker/fragment.assistant/api";
+import { server } from "@statewalker/fragment.assistant/server";
 import agents from "@statewalker/system.agents";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
+// its two halves are built and loaded apart: pair them (a host's loader does the same)
+const assistant = withServer(runtimeHalf, server);
 const app = await testApplication([l10n, workbench, agents, assistant]);
 await app.run(GetContext); // { views: [] }: no open view describes itself
 await app.run(Send, { text: "hello" });
@@ -90,11 +95,11 @@ await app.run(Send, { text: "hello" });
 // Cloudflare, once the owner chose a model: { events: [{ role: "user", … }, { role: "agent", … }] }
 ```
 
-An application includes it by listing `org.statewalker.assistant` in `Application.fragments` (as `apps/assistant`, `apps/chat` and `apps/code-studio` do). Agents outside the runtime keep reaching the same commands over MCP with their own attenuated tokens.
+Its tests pair its halves by its package's entries and take its version from `package.json`: `await fragmentPackage(new URL("..", import.meta.url))` (`@statewalker/core.host.node/testing`). An application includes it by listing `org.statewalker.assistant` in `Application.fragments` (as `apps/assistant`, `apps/chat` and `apps/code-studio` do), and its catalog pairs the halves with `withServer(runtime, server, { version })`. Agents outside the runtime keep reaching the same commands over MCP with their own attenuated tokens.
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment and its api; only `ask-user` and `get-context` exposed to agents.
+- `tests/contract.test.ts`: the fragment and its api; only `ask-user` and `get-context` exposed to agents; its tokens byte for byte those of the API before `declare(ID)` (`tests/fixtures/api-before.json`); the runtime half alone has no server part and no version, and its package pairs it with both; its settings are the policy's defaults the gate falls back to.
 - `tests/app.test.ts`, on its own test application on plain Node (the fragment, `system.l10n`, `system.workbench`, `system.agents` and a notebook fragment of the test), through its commands: a turn says why no agents run, and the Chat view shows it; ask-user; get-context; each member's own Chat view. `tests/turn-streams.test.ts`: a turn's progress reaches only its own member's listeners.
 - Turns on the harness, on CellB with statewalker-ai's scripted model, are in `fragments/system.agents/tests/`: the tools, the policy (an editor only tightens it), approvals per member, ask-user, get-context, plugins, the run hooks (a failing one stops the calls), each call as the member's agent through the runtime entry's checks, and the Chat view streaming a turn.
 - `tests/mcp.test.ts`, on the same test application over MCP 2026-07-28: on the wire, `ask-user` comes back `input_required` and the retry with the answer completes it; a write under Ask asks its approval first and runs only once accepted (declined, it is refused; an approval sent before it was asked counts for nothing; a blocked level is refused without asking); and with the official MCP client, whose elicitation handler answers both.

@@ -62,7 +62,7 @@ Quick notes: a Notes view where people write, list, copy and remove short notes,
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`), `@statewalker/system.workbench` (`Workbench`, for the dialog and notifications), and the runtime's `Views`.
-- `@statewalker/core.kernel` (with `./a2ui`), and Valibot with `@valibot/to-json-schema` (peers) for its contract; for the client half, `@statewalker/core.workbench.view-shadcn`, `@statewalker/system.files/code-editor`, `@statewalker/ui.view.shadcn` and React.
+- `@statewalker/core.kernel` (with `./a2ui`; its contract in the kernel's schema API, no schema library); for the client half, `@statewalker/core.workbench.view-shadcn`, `@statewalker/system.files/code-editor`, `@statewalker/ui.view.shadcn` and React.
 
 ## Use
 
@@ -70,9 +70,13 @@ Quick notes: a Notes view where people write, list, copy and remove short notes,
 import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import notes from "@statewalker/fragment.notes";
+import { withServer } from "@statewalker/core.kernel";
+import runtimeHalf from "@statewalker/fragment.notes";
 import { AddNote, ListNotes, NewNote, RemoveNote } from "@statewalker/fragment.notes/api";
+import { server } from "@statewalker/fragment.notes/server";
 
+// its two halves are built and loaded apart: pair them (a host's loader does the same)
+const notes = withServer(runtimeHalf, server);
 const app = await testApplication([l10n, workbench, notes], { owner: "alice" });
 const bread = await app.run(AddNote, { text: "buy bread" }); // { id, text: "buy bread", at }
 await app.run(NewNote, { text: "call Ada" }); // no dialog: the text is given
@@ -80,11 +84,11 @@ await app.run(ListNotes); // { notes: [{ text: "buy bread", … }, { text: "call
 await app.run(RemoveNote, { id: bread.id }); // { id }
 ```
 
-An application includes it by listing `org.statewalker.notes` in its `Application.fragments`, as the notes application (`apps/notes/application.ts`) does. Another fragment adds a button to the view with `provide(NoteActions, { … })`, as `@statewalker/fragment.notes-export` does.
+Its tests pair the halves by its package's entries and take its version from `package.json`: `await fragmentPackage(new URL("..", import.meta.url))` (`@statewalker/core.host.node/testing`); an application's catalog pairs them with `withServer(runtimeHalf, server, { version })` (`apps/notes/catalog.ts`). An application includes it by listing `org.statewalker.notes` in its `Application.fragments`, as the notes application (`apps/notes/application.ts`) does. Another fragment adds a button to the view with `provide(NoteActions, { … })`, as `@statewalker/fragment.notes-export` does.
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it with their title, output and descriptions, its tokens are plain data, and its menu items are as before, New Note with the notes application's key, `Ctrl+Alt+N`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it with their title, output and descriptions, its tokens are plain data, its menu items are as before, New Note with the notes application's key, `Ctrl+Alt+N`; the runtime half stands alone, its contributions data, and the package pairs it with its server part.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): notes added, listed, copied and removed, kept across a sleep, an empty one and a missing one refused with their codes; the Notes view follows the notes and adds one; agents and MCP reach `list`, `add` and `remove` but not `show`; a reader lists but adds nothing; a stranger is refused.
 - `tests/client.test.tsx` (jsdom): the client half is the one the fragment declares, registers `NoteEditor` (the view's tab is its view type's), and the editor adds what is written, then empties itself.
 - The notes also run in the notes application's tests (`apps/notes/tests`).

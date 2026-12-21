@@ -3,11 +3,13 @@
 // tested through their commands as every caller runs them.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
 import { AddTodo, ClearTodos, ListTodos, MAX_TEXT, ShowTodos, TODOS_VIEW } from "../src/api.js";
-import todos from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const todos = await fragmentPackage(new URL("..", import.meta.url));
 
 const todosApp = () => testApplication([l10n, todos]);
 

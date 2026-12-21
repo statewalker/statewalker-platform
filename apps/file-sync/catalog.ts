@@ -4,13 +4,15 @@
 // several machines in one process, each on its own side of a mesh); the default one uses the
 // mesh the host's entry joined (@statewalker/fragment.file-sync/host).
 
-import { type AnyFragment, newCatalog } from "@statewalker/core.kernel";
+import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.kernel";
 import fileSync from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import git from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
-import peershare from "@statewalker/fragment.peershare";
+import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
+import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
+import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import files from "@statewalker/system.files";
@@ -21,6 +23,11 @@ import peers from "@statewalker/system.peers";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { fileSyncApp } from "./application.ts";
+
+// PeerShare's halves are built apart: its runtime half, its server part, its version
+const peershare = withServer(peershareRuntime, peershareServer, {
+  version: peersharePackage.version,
+});
 
 export const catalogWith = (sync: AnyFragment) =>
   newCatalog(

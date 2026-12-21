@@ -30,7 +30,8 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

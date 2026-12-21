@@ -42,8 +42,9 @@ The user's todo list: a Todos view where they add items and clear the list, and 
 - `clear` empties the list and is the user's only: it is not exposed, so no agent gets it. `show` opens the Todos view.
 - The view object `todos` (one per runtime): a text field, Add, the list and Clear. It follows an add from any caller.
 - An `AgentContext` (`@statewalker/fragment.assistant/api`): when an agent asks, the Todos view tells it the items ("The user's todo list").
-- The server half keeps the list in the fragment's instance, so it survives the runtime's sleep.
-- No client half: the Todos view's tab is its view type's (its title, translated as `views.todos`, and the `list` icon). The server part keeps the list and announces each change (`TodosChanged`), which reloads the view; the commands, the view and the agent context reach it only through the `Todos` adapter.
+- The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps the list in the fragment's instance, so it survives the runtime's sleep, and trims each todo it adds; its methods are checked against `TodosApi` (`ServerOf<TodosApi>`).
+- No client half: the Todos view's tab is its view type's (its title, translated as `views.todos`, and the `list` icon). The server part keeps the list and announces each change (`TodosChanged`), which reloads the view; the commands, the view and the agent context reach it only through the `Todos` adapter, a plain forward of its three methods (`forward(...)`), acting as the caller.
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`), its schemas the kernel's builders (`s.*`); `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Texts: English inline.
 
 ## Requires
@@ -55,10 +56,14 @@ The user's todo list: a Todos view where they add items and clear the list, and 
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import l10n from "@statewalker/system.l10n";
-import todos from "@statewalker/fragment.todos";
+import runtimeHalf from "@statewalker/fragment.todos";
 import { AddTodo, ClearTodos, ListTodos } from "@statewalker/fragment.todos/api";
+import { server } from "@statewalker/fragment.todos/server";
 
+// its two halves are built and loaded apart: pair them (a host's loader does the same)
+const todos = withServer(runtimeHalf, server);
 const app = await testApplication([l10n, todos]);
 await app.run(AddTodo, { text: "milk" }); // { items: ["milk"] }
 await app.run(AddTodo, { text: " bread " }); // { items: ["milk", "bread"] }
@@ -66,11 +71,11 @@ await app.run(ListTodos); // { items: ["milk", "bread"] }
 await app.run(ClearTodos); // { items: [] }
 ```
 
-An application includes it by listing `org.statewalker.todos` in its `Application.fragments`, as the assistant application (`apps/assistant/application.ts`) does; an agent then calls the tool `org_statewalker_todos__add`.
+An application includes it by listing `org.statewalker.todos` in its `Application.fragments`, as the assistant application (`apps/assistant/application.ts`) does, its halves paired in `apps/assistant/catalog.ts`; an agent then calls the tool `org_statewalker_todos__add`. Its tests pair the halves by its package's entries and take its version from `package.json`: `await fragmentPackage(new URL("..", import.meta.url))` (`@statewalker/core.host.node/testing`).
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment's id is its api's `ID`; its commands are under it, and agents get `list` and `add`, not `clear`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`; its commands are under it, and agents get `list` and `add`, not `clear`; every command has a title, an output and descriptions, its tokens are plain data, its menu item is as before and its tab is its view type's; the runtime half alone has no server part and no version, and its package pairs it with both.
 - `tests/app.test.ts`, on its own test application (`system.l10n` and the fragment, Node): todos are added trimmed, listed oldest first, kept across a sleep and cleared; a blank or too long todo is refused; agents list and add, never clear; the Todos view adds the text typed, follows another caller's add, and clears.
 - The todos also run in `apps/assistant/tests/assistant.test.ts`.
 
