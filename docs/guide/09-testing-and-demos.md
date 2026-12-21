@@ -140,22 +140,26 @@ pnpm --filter "@statewalker/template.app^..." run build
 cd apps/template && node scripts/run.ts workerd
 ```
 
+Each server a run starts (workerd, `wrangler dev`, Bun, the browser's page) listens on a free port
+the system hands out, so packages whose tests run at once never share one; the port below is one
+such.
+
 ```text
-Listening on http://127.0.0.1:8799
+Listening on http://127.0.0.1:41537
 (no S3 at http://127.0.0.1:9000: Error; the S3 step is skipped)
 
 1. An app runtime of the template; greet answers with the greeting setting and counts
    greeted Ada and Bob; a blank name refused
 
 2. Sleep: the count is kept in the fragment's instance
-Listening on http://127.0.0.1:8799
+Listening on http://127.0.0.1:41537
    2 greetings, the last Bob
 
 3. The Hello view, on a subscriber connection
    typed Grace in the view: Hi, Grace! (3 greetings)
 
 4. A greeting later is a job (a Workflow); a restart while it waits does not stop it
-Listening on http://127.0.0.1:8799
+Listening on http://127.0.0.1:41537
    the job greeted Lin once after the restart (4 greetings)
 
 5. The job is alice's in system.jobs: its log and progress, caught up from a stamp

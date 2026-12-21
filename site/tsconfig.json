@@ -11,6 +11,7 @@
     // site.json `aliases`, and these paths give tsc the same modules (their built types).
     "paths": {
       "@statewalker/core.kernel": ["../packages/core.kernel/dist/index.d.ts"],
+      "@statewalker/core.kernel/schema": ["../packages/core.kernel/dist/schema.d.ts"],
       "@statewalker/core.app-runtime": ["../packages/core.app-runtime/dist/index.d.ts"],
       "@statewalker/core.app-runtime/testing": ["../packages/core.app-runtime/dist/testing.d.ts"],
       "@statewalker/core.app-runtime/access": [

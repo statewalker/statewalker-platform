@@ -4,7 +4,6 @@
 // run on it unchanged in what they check, and a run that sleeps wakes its evicted instance.
 
 import {
-  type Kv,
   openState,
   type Principal,
   type ServerContext,
@@ -88,7 +87,8 @@ function instance(d = disk(), key?: string, main?: Disk) {
     }
     return child;
   };
-  const kv: Kv = {
+  // the instance's key-value storage, under its declared state
+  const kv: Parameters<typeof openState>[0] = {
     get: <T>(key: string) => d.store.get(key) as T | undefined,
     put: (key, value) => void d.store.set(key, structuredClone(value)),
     delete: (key) => void d.store.delete(key),
@@ -96,7 +96,6 @@ function instance(d = disk(), key?: string, main?: Disk) {
   };
   const ctx: ServerContext = {
     state: openState(kv, stateDeclarationOf(server), validate),
-    kv,
     // the engine keeps nothing in SQL tables of its own
     storage: {
       sql: {

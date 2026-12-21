@@ -387,7 +387,7 @@ export const PLACES = {
       "`greetLater` · `greetingJob`",
       "`satisfies ServerOf<GreeterApi>`",
     ]),
-    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.kv` · `ctx.storage`", [
+    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.state` · `ctx.storage`", [
       "the count, the last name",
     ]),
     part(

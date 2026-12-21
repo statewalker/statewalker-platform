@@ -13,12 +13,16 @@ import {
   defineServer,
   type Kv,
   newCatalog,
+  openState,
   provide,
   Registry,
   type RuntimeApi,
   type ServerContext,
+  stateDeclarationOf,
+  validate,
   Workspace,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 
 // --- the greeter fragment: its contract (api.ts) and the fragment ---
 
@@ -50,14 +54,20 @@ export const Welcome = commandToken<{ name: string }, { message: string; count: 
   },
 );
 
-const server = defineServer({
-  // Runs in the fragment's instance, its own Durable Object: `kv` is that object's storage.
-  bump: ({ kv }) => {
-    const n = (kv.get<number>("count") ?? 0) + 1;
-    kv.put("count", n);
-    return n;
+// What the server half stores: the count, kept in the fragment's instance (its own Durable Object).
+const state = { count: s.integer({ default: 0 }) };
+type Ctx = ServerContext<typeof state>;
+
+const server = defineServer(
+  {
+    bump: ({ state }: Ctx) => {
+      const n = state.get("count") + 1;
+      state.put("count", n);
+      return n;
+    },
   },
-});
+  { state },
+);
 
 export const welcome = defineFragment({
   id: "org.example.welcome",
@@ -100,10 +110,13 @@ export function assemble(fragments: AnyFragment[]) {
   const link = (id: string) => async (method: string, args: unknown[]) => {
     const kv = storage.get(id) ?? memoryKv();
     storage.set(id, kv);
-    const run = catalog.fragments.get(id)?.server?.[method];
+    const server = catalog.fragments.get(id)?.server;
+    const run = server?.[method];
     if (!run) throw new Error(`${id} has no server method ${method}`);
-    const ctx = { kv, appRuntime: "demo/tab", envelope: { appRuntime: "demo/tab" } };
-    return structuredClone(await run(ctx as ServerContext, ...structuredClone(args)));
+    // its declared state over the instance's storage, as a host opens it
+    const state = openState(kv, stateDeclarationOf(server), validate);
+    const ctx = { state, appRuntime: "demo/tab", envelope: { appRuntime: "demo/tab" } };
+    return structuredClone(await run(ctx as unknown as ServerContext, ...structuredClone(args)));
   };
   const registry = new Registry();
   const workspace = new Workspace({ id: "demo/tab", registry });

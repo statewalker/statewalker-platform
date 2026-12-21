@@ -13,8 +13,10 @@ import {
   defineFragment,
   defineServer,
   provide,
+  type ServerContext,
   withServer,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
@@ -58,18 +60,24 @@ const AddNote = commandToken<{ text: string }, { items: string[] }>(`${NB}/add`,
   },
 });
 const ClearNotes = commandToken<Record<string, never>, { items: string[] }>(`${NB}/clear`);
-const notesServer = defineServer({
-  list: ({ kv }): string[] => kv.get<string[]>("items") ?? [],
-  add: ({ kv }, text: string): string[] => {
-    const items = [...(kv.get<string[]>("items") ?? []), text];
-    kv.put("items", items);
-    return items;
+/** The notebook's stored state: its items. */
+const notesState = { items: s.array(s.string(), { default: [] }) };
+type NotesCtx = ServerContext<typeof notesState>;
+const notesServer = defineServer(
+  {
+    list: ({ state }: NotesCtx): string[] => state.get("items"),
+    add: ({ state }: NotesCtx, text: string): string[] => {
+      const items = [...state.get("items"), text];
+      state.put("items", items);
+      return items;
+    },
+    clear: ({ state }: NotesCtx): string[] => {
+      state.put("items", []);
+      return [];
+    },
   },
-  clear: ({ kv }): string[] => {
-    kv.put("items", []);
-    return [];
-  },
-});
+  { state: notesState },
+);
 const notebook = defineFragment({
   id: NB,
   version: "1.0.0",

@@ -47,7 +47,7 @@ const backdrop = ({ server = true, host = true } = {}) =>
         )
       : "",
     server
-      ? part(S.x + 20, 224, S.w - 20, 54, "storage", "Storage", ["`ctx.kv`"], { dim: true })
+      ? part(S.x + 20, 224, S.w - 20, 54, "storage", "Storage", ["`ctx.state`"], { dim: true })
       : "",
     host ? part(H.x, 100, H.w, 110, "workflow", "Workflows", ["greet-later"], { dim: true }) : "",
     host ? part(H.x, 224, H.w, 54, "registry", "Catalog", [], { dim: true }) : "",
@@ -271,7 +271,7 @@ const backdrop = ({ server = true, host = true } = {}) =>
     ]),
     part(S.x, 280, S.w, 120, "server", "Server part", [
       "`greet`: counts,",
-      "`kv.put`, then",
+      "`state.put`, then",
       "`emit(changed(`",
       "`GreetingsChanged))`",
     ]),
