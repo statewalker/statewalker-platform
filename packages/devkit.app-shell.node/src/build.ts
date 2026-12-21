@@ -56,6 +56,7 @@ import {
 } from "@statewalker/core.host.workerd";
 import { type AnyFragment, type Catalog, newCatalog, objectsOf } from "@statewalker/core.kernel";
 import { rolldown } from "rolldown";
+import { buildRuntimeRelease } from "./archive.js";
 
 /** A WebAssembly module a bundled package imports (a Durable Object class's, statewalker-root#940:
  * statewalker-ai's tool bundler imports esbuild's) stays an import, by its file's absolute path:
@@ -194,6 +195,14 @@ export interface AppBuild {
   catalog: Catalog;
   fragmentFolder(id: string): string;
   vendor?: readonly { from: string; files: RegExp; to: string }[];
+  /**
+   * The host release's runtime modules, for an application whose app runtimes are supervised
+   * (core.host.workerd `runtimeSupervisor`, statewalker/statewalker-root#982): its compiled-in
+   * catalog's module (default export) and the platform modules beyond `RELEASE_SPECIFIERS` that
+   * the archives it installs may import. `buildWorkerd` then writes
+   * `workerd/runtime-release.json`, which the entry imports.
+   */
+  runtimeRelease?: { catalog: string; specifiers?: string[] };
 }
 
 /** The builds of `app` (above). */
@@ -263,6 +272,10 @@ export { default } from "${entry}";
 
   async function buildWorkerd(): Promise<void> {
     mkdirSync(`${root}workerd`, { recursive: true });
+    if (app.runtimeRelease) {
+      const release = await buildRuntimeRelease({ ...app.runtimeRelease, from: root });
+      writeFileSync(`${root}workerd/runtime-release.json`, JSON.stringify(release));
+    }
     await bundle(
       workerModule(`${root}src/hosts/entry-workerd.ts`),
       `${root}workerd/worker.js`,
