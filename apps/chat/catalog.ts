@@ -12,13 +12,17 @@ import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "
 import { server as chatServer } from "@statewalker/fragment.chat/server";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
-import markdown from "@statewalker/fragment.markdown";
+import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import pdf from "@statewalker/fragment.pdf";
 import search from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
-import wiki from "@statewalker/fragment.wiki";
+import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
+import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
+import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
@@ -38,6 +42,11 @@ const assistant = withServer(assistantRuntime, assistantServer, {
   version: assistantPackage.version,
 });
 const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
+// wiki's halves are built apart: its runtime half, its server part, its package's version
+const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
+
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 // system.agents' halves are built apart: its runtime half, its server part, its version
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 

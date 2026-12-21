@@ -4,10 +4,12 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { contractProblems } from "@statewalker/core.kernel";
+import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import fragment from "../src/index.js";
+import runtimeHalf from "../src/index.js";
+
+const fragment = runtimeHalf;
 
 const commands = () =>
   Object.values(api)
@@ -52,4 +54,25 @@ test("the fragment's code is host-free: only ./node reads Node's files", () => {
 
 test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1010)", () => {
   expect(contractProblems(api)).toEqual([]);
+});
+
+// The amended declaration API (statewalker/statewalker-root#1021): the runtime half carries no
+// version (its package's, paired by the host) and no server part, and declares its contributions
+// as data; its tokens, built by `declare(ID)` and the kernel's schemas, equal those of the API
+// before (tests/fixtures/api-before.json).
+test("the runtime half stands alone: no version, no server part, its contributions as data", () => {
+  expect(runtimeHalf.version).toBeUndefined();
+  expect(runtimeHalf.server).toBeUndefined();
+  expect(declaredContributions(runtimeHalf)?.length).toBeGreaterThan(0);
+});
+
+test("its tokens equal those of the API before declare(ID)", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  for (const [name, value] of Object.entries(before))
+    expect(
+      JSON.parse(JSON.stringify((api as Record<string, unknown>)[name] ?? null)),
+      name,
+    ).toEqual(value);
 });

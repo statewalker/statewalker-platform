@@ -4,14 +4,19 @@
 // and what they require (system.l10n, system.workbench). Host-free: the Node host (tests/app.ts)
 // and the Worker on every host (tests/hosts/) run it.
 
-import type { AnyFragment, Application } from "@statewalker/core.kernel";
+import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
 import search from "@statewalker/fragment.search";
 // by its package name: node runs tests/hosts/ without a TypeScript resolver (its build, dist/)
-import wiki from "@statewalker/fragment.wiki";
+import wikiRuntime from "@statewalker/fragment.wiki";
+import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
+import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import files from "@statewalker/system.files";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+
+// its halves are built apart: its runtime half, its server part, its package's version
+const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
 
 export const wikiTestApp: Application = {
   id: "org.statewalker.wiki.tests",

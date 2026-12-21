@@ -7,15 +7,15 @@
 // is neither answered nor named. A position is an `offset` into the file's text, or a 1-based
 // `line` and `column`. `text` is an editor's unsaved text of that file.
 //
-// In the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1010):
-// each command's title, input, output and errors in Valibot, plain JSON Schema at run time. It
-// imports only the kernel's declaration API and the schema library.
+// In the amended fragment declaration API (ADR fragment-declaration-api, amendment of 2026-12-21;
+// statewalker/statewalker-root#1021): each command's title, input, output and errors in the
+// kernel's schema builders (plain JSON Schema as they are), every key built by `declare(ID)`. It
+// imports only the kernel's declaration and schema API.
 
-import { commandToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.typescript";
+const { command } = declare(ID);
 
 /** The page component of the TypeScript editor (client/client.ts, on CodeMirror): `text` is bound
  * to the view object's draft field, `uri` names the file. */
@@ -83,41 +83,35 @@ export interface Definition extends Place {
   lib?: string;
 }
 
-const Uri = v.pipe(v.string(), v.description("The file: resource://<mount>/<path>"));
-const Text = v.pipe(
-  v.string(),
-  v.description("The file's text as an editor has it, when not yet saved"),
-);
+const Uri = s.string({ description: "The file: resource://<mount>/<path>" });
+const Text = s.string({ description: "The file's text as an editor has it, when not yet saved" });
 const position = {
-  offset: v.optional(v.pipe(v.number(), v.description("An offset into the file's text"))),
-  line: v.optional(
-    v.pipe(v.number(), v.description("A 1-based line (with column, instead of offset)")),
-  ),
-  column: v.optional(v.pipe(v.number(), v.description("A 1-based column on that line"))),
+  offset: s.optional(s.number({ description: "An offset into the file's text" })),
+  line: s.optional(s.number({ description: "A 1-based line (with column, instead of offset)" })),
+  column: s.optional(s.number({ description: "A 1-based column on that line" })),
 };
-const FileInput = v.strictObject({ uri: Uri, text: v.optional(Text) });
-const PositionInput = v.strictObject({ uri: Uri, text: v.optional(Text), ...position });
+const FileInput = { uri: Uri, text: s.optional(Text) };
+const PositionInput = { uri: Uri, text: s.optional(Text), ...position };
 
-const PlaceSchema = { offset: v.number(), line: v.number(), column: v.number() };
-const SymbolSchema = v.object({
+const PlaceSchema = { offset: s.number(), line: s.number(), column: s.number() };
+const SymbolSchema = s.object({
   ...PlaceSchema,
-  name: v.string(),
-  kind: v.string(),
-  endLine: v.number(),
-  children: v.optional(
-    v.pipe(v.array(v.unknown()), v.description("The declarations inside it, of the same shape")),
+  name: s.string(),
+  kind: s.string(),
+  endLine: s.number(),
+  children: s.optional(
+    s.array(s.unknown(), { description: "The declarations inside it, of the same shape" }),
   ),
 });
 
 /** The failures every command may answer: the host gives the fragment no TypeScript libraries. */
 const errors = {
-  "no-libs": json(
-    v.pipe(
-      v.object({}),
-      v.description(
+  "no-libs": s.object(
+    {},
+    {
+      description:
         "TypeScript's libraries are not set up on this host: there is no language service",
-      ),
-    ),
+    },
   ),
 };
 
@@ -132,102 +126,91 @@ export interface PositionArgs extends FileArgs {
 }
 
 /** A file's declarations, nested: its outline, for people, editors, agents and MCP. */
-export const Symbols = commandToken(`${ID}/symbols`, {
+export const Symbols = command("symbols", {
   title: "Symbols",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({ uri: Uri })),
-  output: json(v.object({ symbols: v.array(SymbolSchema) })),
+  input: { uri: Uri },
+  output: s.object({ symbols: s.array(SymbolSchema) }),
   errors,
 });
 
 /** A file's errors and warnings: its syntax and its types against the project. */
-export const Diagnostics = commandToken(`${ID}/diagnostics`, {
+export const Diagnostics = command("diagnostics", {
   title: "Problems",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(FileInput),
-  output: json(
-    v.object({
-      diagnostics: v.array(
-        v.object({
-          from: v.number(),
-          to: v.number(),
-          line: v.number(),
-          column: v.number(),
-          endLine: v.number(),
-          endColumn: v.number(),
-          severity: v.picklist(["error", "warning", "info"]),
-          code: v.pipe(v.number(), v.description("TypeScript's code: 2322 for a type mismatch")),
-          message: v.string(),
-        }),
-      ),
-    }),
-  ),
+  input: FileInput,
+  output: s.object({
+    diagnostics: s.array(
+      s.object({
+        from: s.number(),
+        to: s.number(),
+        line: s.number(),
+        column: s.number(),
+        endLine: s.number(),
+        endColumn: s.number(),
+        severity: s.enum(["error", "warning", "info"]),
+        code: s.number({ description: "TypeScript's code: 2322 for a type mismatch" }),
+        message: s.string(),
+      }),
+    ),
+  }),
   errors,
 });
 
 /** What may be typed at a position, and where the word being typed starts (`from`). */
-export const Completions = commandToken(`${ID}/completions`, {
+export const Completions = command("completions", {
   title: "Completions",
   access: "read",
-  input: json(PositionInput),
-  output: json(
-    v.object({
-      from: v.pipe(v.number(), v.description("Where the word being typed starts")),
-      entries: v.array(
-        v.object({ name: v.string(), kind: v.string(), insert: v.optional(v.string()) }),
-      ),
-    }),
-  ),
+  input: PositionInput,
+  output: s.object({
+    from: s.number({ description: "Where the word being typed starts" }),
+    entries: s.array(
+      s.object({ name: s.string(), kind: s.string(), insert: s.optional(s.string()) }),
+    ),
+  }),
   errors,
 });
 
 /** The symbol at a position: its type and its documentation. */
-export const QuickInfoAt = commandToken(`${ID}/quick-info`, {
+export const QuickInfoAt = command("quick-info", {
   title: "Quick Info",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(PositionInput),
-  output: json(
-    v.object({
-      info: v.optional(
-        v.object({
-          from: v.number(),
-          to: v.number(),
-          line: v.number(),
-          column: v.number(),
-          text: v.pipe(
-            v.string(),
-            v.description("The symbol and its type, as TypeScript shows them"),
-          ),
-          documentation: v.optional(v.string()),
-        }),
-      ),
-    }),
-  ),
+  input: PositionInput,
+  output: s.object({
+    info: s.optional(
+      s.object({
+        from: s.number(),
+        to: s.number(),
+        line: s.number(),
+        column: s.number(),
+        text: s.string({ description: "The symbol and its type, as TypeScript shows them" }),
+        documentation: s.optional(s.string()),
+      }),
+    ),
+  }),
   errors,
 });
 
 /** Where the symbol at a position is declared. */
-export const DefinitionAt = commandToken(`${ID}/definition`, {
+export const DefinitionAt = command("definition", {
   title: "Go to Definition",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(PositionInput),
-  output: json(
-    v.object({
-      definitions: v.array(
-        v.object({
-          ...PlaceSchema,
-          name: v.string(),
-          kind: v.string(),
-          path: v.optional(v.string()),
-          uri: v.optional(v.pipe(v.string(), v.description("The file, in the project"))),
-          lib: v.optional(v.pipe(v.string(), v.description("One of TypeScript's libraries"))),
-        }),
-      ),
-    }),
-  ),
+  input: PositionInput,
+  output: s.object({
+    definitions: s.array(
+      s.object({
+        ...PlaceSchema,
+        name: s.string(),
+        kind: s.string(),
+        path: s.optional(s.string()),
+        uri: s.optional(s.string({ description: "The file, in the project" })),
+        lib: s.optional(s.string({ description: "One of TypeScript's libraries" })),
+      }),
+    ),
+  }),
   errors,
 });

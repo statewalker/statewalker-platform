@@ -34,7 +34,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 
 **Halves**
 
-- Server half (its fragment instance): `opened`, `recent`.
+- Server half (its fragment instance): `list`, `opened`.
 - Client half (`client.ts`): the components `MarkdownEditor`.
 
 **Requires**
@@ -65,9 +65,13 @@ import files from "@statewalker/system.files";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import markdown from "@statewalker/fragment.markdown";
+import { withServer } from "@statewalker/core.kernel";
+import runtimeHalf from "@statewalker/fragment.markdown";
 import { OutlineOf, RecentOf, SaveMarkdown } from "@statewalker/fragment.markdown/api";
+import { server } from "@statewalker/fragment.markdown/server";
 
+// its two halves are built and loaded apart: pair them (a host's loader does the same)
+const markdown = withServer(runtimeHalf, server);
 const app = await testApplication([l10n, workbench, files, markdown], { owner: "alice" });
 const NOTE = "resource://notes/plan.md";
 await app.run(WriteFile, { uri: NOTE, text: "# Plan\n\n## Steps\n" });
@@ -77,7 +81,7 @@ await app.run(RecentOf); // ["resource://notes/plan.md"]
 await app.run(SaveMarkdown, { uri: NOTE, text: "# Plan\n\n## Done\n" }); // { outline, status: "Saved resource://notes/plan.md" }
 ```
 
-An application includes it by listing `org.statewalker.markdown` in its `Application.fragments`, as the files, notes, chat and code-studio applications do.
+Its tests pair the halves by its package's entries and take its version from `package.json`: `await fragmentPackage(new URL("..", import.meta.url))` (`@statewalker/core.host.node/testing`); an application's catalog pairs them with `withServer`. An application includes it by listing `org.statewalker.markdown` in its `Application.fragments`, as the files, notes, chat and code-studio applications do.
 
 ## Test
 

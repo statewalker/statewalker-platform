@@ -3,7 +3,7 @@
 // cached by the kernel: it depends on the file alone.
 
 import type { Rendition, View } from "@statewalker/core.kernel";
-import { adapterToken, provide } from "@statewalker/core.kernel";
+import { declare, provide } from "@statewalker/core.kernel";
 import { Text } from "@statewalker/system.files/api";
 import { AstView, ID, JavaScriptView, MarkdownView, MinifiedView, type SyntaxNode } from "./api.js";
 import { declarations, minify, parse, stripTypes } from "./syntax.js";
@@ -12,10 +12,11 @@ const SOURCES = ["text/typescript", "text/javascript"];
 const EXTENSIONS = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"];
 
 type Of<T> = Rendition & { body: T };
-const Ast = adapterToken<View<Of<SyntaxNode>>>(`${ID}/ast`);
-const JavaScript = adapterToken<View<Of<string>>>(`${ID}/javascript`);
-const Minified = adapterToken<View<Of<string>>>(`${ID}/minified`);
-const Markdown = adapterToken<View<Of<string>>>(`${ID}/markdown`);
+const own = declare(ID);
+const Ast = own.adapter<View<Of<SyntaxNode>>>("ast");
+const JavaScript = own.adapter<View<Of<string>>>("javascript");
+const Minified = own.adapter<View<Of<string>>>("minified");
+const Markdown = own.adapter<View<Of<string>>>("markdown");
 
 const on = { level: "resource", mime: SOURCES, extensions: EXTENSIONS, cache: true } as const;
 

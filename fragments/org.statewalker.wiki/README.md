@@ -68,14 +68,18 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import search from "@statewalker/fragment.search";
-import wiki from "@statewalker/fragment.wiki";
+import runtimeHalf from "@statewalker/fragment.wiki";
 import { Ask, SearchWiki } from "@statewalker/fragment.wiki/api";
+import { server } from "@statewalker/fragment.wiki/server";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
+// its two halves are built and loaded apart: pair them (a host's loader does the same)
+const wiki = withServer(runtimeHalf, server);
 const app = await testApplication([l10n, workbench, files, search, wiki]);
 await app.run(WriteFile, { uri: "resource://notes/guide/setup.md", text: "# Vector index\nThe vector index persists embeddings to disk.\n" });
 await app.run(SearchWiki, { query: "vector index" });
@@ -84,7 +88,7 @@ await app.run(Ask, { question: "Where does the vector index keep embeddings?" })
 // without a model provider: { text: "Vector index The vector index persists embeddings to disk. [[/setup.md#vector-index]]", citations: [...], mode: "extractive" }
 ```
 
-An application includes it by listing `org.statewalker.wiki` and `org.statewalker.search` in its `Application.fragments`, as the chat application (`apps/chat/application.ts`) does, so its agent sessions search the user's documents. Its texts in other languages are in the sidecar `org.statewalker.wiki.l10n`.
+Its tests pair the halves by its package's entries (`fragmentPackage`, `@statewalker/core.host.node/testing`); an application's catalog pairs them with `withServer`. An application includes it by listing `org.statewalker.wiki` and `org.statewalker.search` in its `Application.fragments`, as the chat application (`apps/chat/application.ts`) does, so its agent sessions search the user's documents. Its texts in other languages are in the sidecar `org.statewalker.wiki.l10n`.
 
 ## Test
 

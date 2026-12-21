@@ -13,9 +13,8 @@ import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "TypeScript",
   requires: [FileContent, L10n, ProjectChanges],
   client: { source: "../client/client.ts", components: [TYPESCRIPT_EDITOR] },
-  contributes: () => [...commands(), ...views()],
+  contributes: [...commands(), ...views()],
 });
