@@ -8,7 +8,13 @@
 // request or a process the caller does not see, `refused` for an act it refuses, each with the
 // engine's reason.
 
-import { type CommandToken, type Ctx, command, fail } from "@statewalker/core.kernel";
+import {
+  CommandFailure,
+  type CommandToken,
+  type Ctx,
+  command,
+  fail,
+} from "@statewalker/core.kernel";
 import {
   AnswerRequest,
   CancelRun,
@@ -51,16 +57,20 @@ type EngineToken = CommandToken<
 
 /** Runs `act`; what the engine (or the fragment's checks) refuses becomes `token`'s declared
  * `not-found` (a run, a request or a process the caller does not see) or `refused`, with the
- * engine's reason. The runtime's own refusals (access: a `status`) and declared failures pass. */
+ * engine's reason, its coded refusals too (a file transfer's `not-found` or `gone` is
+ * `not-found`, any other `refused`). The runtime's own refusals (access: a `status`) and declared
+ * failures (`CommandFailure`) pass. */
 async function engineAct<R>(token: EngineToken, act: () => Promise<R>): Promise<R> {
   try {
     return await act();
   } catch (e) {
-    if (!(e instanceof Error) || "status" in e || "code" in e) throw e;
+    if (!(e instanceof Error) || e instanceof CommandFailure || "status" in e) throw e;
     const reason = e.message;
-    return fail(token, /^No (run|request|process)\b/.test(reason) ? "not-found" : "refused", {
-      reason,
-    });
+    // the engine's own coded refusals (FileTransferError, SharedWriteError) keep their reason too
+    const code = (e as { code?: unknown }).code;
+    const missing =
+      code === "not-found" || code === "gone" || /^No (run|request|process)\b/.test(reason);
+    return fail(token, missing ? "not-found" : "refused", { reason });
   }
 }
 

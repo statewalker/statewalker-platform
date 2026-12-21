@@ -14,6 +14,7 @@ import {
   AnswerRequest,
   CancelRun,
   DeclineRequest,
+  DownloadFiles,
   ListProcesses,
   ListRuns,
   OpenRun,
@@ -103,6 +104,20 @@ test("a request answered, another declined with a reason", async () => {
   expect(after).toMatchObject({ run: declined.run, status: "completed" });
   const listed = ((await run(ListRuns)) as Json[]).find((r) => r.run === declined.run);
   expect(listed.requests).toEqual([]);
+}, 60_000);
+
+test("the engine's coded refusals keep their reason, as declared errors (gate pass 1 of #525)", async () => {
+  const { run } = await processesRuntime();
+  const { run: uri } = await run(StartRun, { process: "review", params: { title: "Q4" } });
+  // a file transfer's refusal (FileTransferError, its own `code`): not `internal`
+  const refused = await run(DownloadFiles, { run: uri, instance: "nope", format: "zip" }).catch(
+    (e) => e,
+  );
+  expect(["not-found", "refused"]).toContain(refused.code);
+  expect(refused.data.reason).toMatch(/nope/);
+  await expect(run(AnswerRequest, { run: uri, key: "zzz", value: true })).rejects.toMatchObject({
+    code: "not-found",
+  });
 }, 60_000);
 
 test("members by level: a reader sees, a writer starts and cancels only its own, the owner terminates", async () => {
