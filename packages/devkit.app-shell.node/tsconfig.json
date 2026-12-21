@@ -22,8 +22,17 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["./src", "./tests"],
-  "exclude": ["node_modules", "dist", "tests/fixtures/*/workerd", "tests/fixtures/*/data"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests/fixtures/*/workerd",
+    "tests/fixtures/*/data",
+    "tests/standard-schema/workerd",
+    "tests/standard-schema/cloudflare",
+    "tests/standard-schema/data"
+  ]
 }

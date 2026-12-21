@@ -13,12 +13,19 @@
 //   (statewalker/statewalker-root#1026);
 // - its server part keeps its data in its declared `state`, never the raw kv (typed stored state,
 //   statewalker/statewalker-root#1027: `kv` is no longer in the server context), checked for
-//   every fragment.
+//   every fragment;
+// - nothing installs a validator (`installValidator` is gone): every check is the schema's own
+//   `~standard.validate` (Standard Schema, statewalker/statewalker-root#1031).
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { FRAGMENTS, offences, rawKvUses } from "./declaration-guards-support.js";
+import {
+  FRAGMENTS,
+  installValidatorUses,
+  offences,
+  rawKvUses,
+} from "./declaration-guards-support.js";
 
 /** The fragments on the amended forms: one per line, in name order (the tightening tickets
  * statewalker/statewalker-root#1019–#1023 add theirs in parallel). */
@@ -88,4 +95,10 @@ describe("typed stored state's guard (statewalker/statewalker-root#1027)", () =>
     test(`${name} reaches no raw kv`, () => {
       expect(rawKvUses(name)).toEqual([]);
     });
+});
+
+describe("Standard Schema's guard", () => {
+  test("no source names installValidator: each schema checks with its own validate", () => {
+    expect(installValidatorUses()).toEqual([]);
+  });
 });

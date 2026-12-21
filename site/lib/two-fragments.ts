@@ -19,7 +19,6 @@ import {
   type RuntimeApi,
   type ServerContext,
   stateDeclarationOf,
-  validate,
   Workspace,
 } from "@statewalker/core.kernel";
 import { s } from "@statewalker/core.kernel/schema";
@@ -114,7 +113,7 @@ export function assemble(fragments: AnyFragment[]) {
     const run = server?.[method];
     if (!run) throw new Error(`${id} has no server method ${method}`);
     // its declared state over the instance's storage, as a host opens it
-    const state = openState(kv, stateDeclarationOf(server), validate);
+    const state = openState(kv, stateDeclarationOf(server));
     const ctx = { state, appRuntime: "demo/tab", envelope: { appRuntime: "demo/tab" } };
     return structuredClone(await run(ctx as unknown as ServerContext, ...structuredClone(args)));
   };

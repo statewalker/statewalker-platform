@@ -51,7 +51,8 @@ Pick the branches the work needs; every one starts at step 1.
   const itemsOf = ({ state }: Ctx): Bookmark[] => state.get("items");
   ```
 
-  - `state.get(key)` reads the schema's `default` for a key never written (typed without `undefined`); `state.put(key, value)` checks the value and throws on a mismatch, storing nothing; `state.delete(key)`. Never mutate a value read without a `put`.
+  - `state.get(key)` reads the schema's `default` for a key never written (typed without `undefined`); `state.put(key, value)` checks the value with the key's own schema (`~standard.validate`) and throws on a mismatch, storing nothing; `state.delete(key)`. Never mutate a value read without a `put`.
+  - A key may also be a synchronous Standard Schema of a library, Valibot's among them (`count: v.optional(v.pipe(v.number(), v.integer()), 0)`): its own `validate` checks each `put`, and its `default` is read for a key never written. An async schema is refused by `defineServer`; nothing installs a validator, so the Worker carries the checkers of the schemas declared (`apps/template/tests/standard-schema/`).
   - Computed keys are a family: `events: s.map(s.array(Event))`, then `state.map("events").get(sub)`, `.put(sub, v)`, `.delete(sub)`, `.list(prefix?)`, stored as `events/<sub>`.
   - **Schema changes are additive**: a new optional field, a new key, a default. An incompatible change takes a new key name: what an instance stored is read as it is, with no versioning.
   - A fragment moving existing keys keeps their names and JSON values. Its test seeds what an instance stored before and reads it: `serverInstance(server, { items: [...] })` from `@statewalker/core.app-runtime/testing` (`fragments/org.statewalker.tally/tests/stored-state.test.ts`).

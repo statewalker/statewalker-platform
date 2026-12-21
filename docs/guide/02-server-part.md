@@ -96,8 +96,9 @@ cannot do there (`if (!jobs) throw new Error("This host runs no Workflows")`).
 - `state.get(key)` answers the stored value; a key never written reads its schema's `default`,
   typed without `undefined` (`s.integer({ default: 0 })` reads as a `number`), and without a
   default, `undefined`. A default is a copy: changing it stores nothing.
-- `state.put(key, value)` checks the value against the key's schema first: a mismatch throws, and
-  nothing is stored. `state.delete(key)` forgets the key, which then reads its default again.
+- `state.put(key, value)` checks the value with the key's own schema first (its
+  `~standard.validate`): a mismatch throws, and nothing is stored. `state.delete(key)` forgets the
+  key, which then reads its default again.
 - Access is by `get` and `put`, never by properties: a value read and then changed is stored only
   by a `put`. Like the instance's storage, it is synchronous and atomic between awaits.
 - A family of computed keys is declared as `s.map(schema)` and reached as `state.map(name)`:
@@ -117,6 +118,24 @@ cannot do there (`if (!jobs) throw new Error("This host runs no Workflows")`).
 
 - A helper that takes the context types it with the same declaration:
   `type Ctx = ServerContext<typeof state>`.
+- A key may be declared with any synchronous Standard Schema instead of `s.*`, a Valibot schema
+  among them (the ADR's amendment of 2026-12-21, "Standard Schema is the validation API"). Its own
+  `validate` checks each `put`, and a `default` it carries (`v.optional(schema, 0)`) is what a key
+  never written reads. `put` is synchronous, so an async schema is refused when the server part is
+  defined (`defineServer` probes it with its default, and reads Valibot's `async` flag), and a
+  `put` whose `validate` answers a Promise throws at once and stores nothing. From
+  `apps/template/tests/standard-schema/fragment/server.ts`:
+
+  ```ts
+  const state = {
+    name: v.nullable(v.pipe(v.string(), v.maxLength(10))),
+    count: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0, "Not negative")), 0),
+    note: s.string({ maxLength: 5, default: "" }),
+  };
+  ```
+
+  No host and no cell carries a validator of its own: the server part's Worker carries the
+  checkers of the schemas it declares (`@cfworker/json-schema` for `s.*`, Valibot for Valibot).
 - The declaration holds for the main instance and every keyed one, each with values of its own. It
   is the server part's own: not in `api.ts`, not in the manifest. Tooling reads it from the server
   definition (`stateDeclarationOf(server)`).
