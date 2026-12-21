@@ -3,7 +3,7 @@
 // `not-found`, told in the interface language from the fragment's `error.not-found` (here its
 // sidecar's French); a project name over the schema's limit is refused before the command runs.
 
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication, testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.kernel";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -11,11 +11,12 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { Build, BuildStatus, CleanBuild, ListProblems, MAX_PROJECT } from "../src/api.js";
-import build from "../src/index.js";
 import sidecar from "../src/l10n/index.js";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer);
+// its halves paired, as the host pairs them (its runtime half, `./server`, its version)
+const build = await fragmentPackage(new URL("..", import.meta.url));
 
 test("a project no one has is `not-found`, with its name, in the interface language", async () => {
   const app = await testApplication([l10n, workbench, files, build, sidecar], {

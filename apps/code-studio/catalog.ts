@@ -3,12 +3,22 @@
 
 import { newCatalog, withServer } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
-import build from "@statewalker/fragment.build";
+import buildRuntime from "@statewalker/fragment.build";
 import buildTexts from "@statewalker/fragment.build/l10n";
-import buildBundle from "@statewalker/fragment.build-bundle";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import buildBundleRuntime from "@statewalker/fragment.build-bundle";
 import buildBundleTexts from "@statewalker/fragment.build-bundle/l10n";
-import buildModules from "@statewalker/fragment.build-modules";
+import buildBundlePackage from "@statewalker/fragment.build-bundle/package.json" with {
+  type: "json",
+};
+import { server as buildBundleServer } from "@statewalker/fragment.build-bundle/server";
+import buildModulesRuntime from "@statewalker/fragment.build-modules";
 import buildModulesTexts from "@statewalker/fragment.build-modules/l10n";
+import buildModulesPackage from "@statewalker/fragment.build-modules/package.json" with {
+  type: "json",
+};
+import { server as buildModulesServer } from "@statewalker/fragment.build-modules/server";
 import chat from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
@@ -52,6 +62,14 @@ const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSync
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
+// the builders' halves are built apart: each runtime half, its server part, its version
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
+  version: buildBundlePackage.version,
+});
+const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
+  version: buildModulesPackage.version,
+});
 
 export const catalog = newCatalog(
   [codeStudioApp],

@@ -3,14 +3,22 @@
 // which runs it; system.files for the projects; system.l10n, system.workbench). The Node host
 // runs it (`tests/app.ts`), and workerd (`tests/hosts/entry-workerd.ts`).
 
-import type { AnyFragment, Application } from "@statewalker/core.kernel";
-import { withServer } from "@statewalker/core.kernel";
+import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
 import build from "@statewalker/fragment.build";
+import buildRuntime from "@statewalker/fragment.build";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import modules from "../src/index.js";
+import pkg from "../package.json" with { type: "json" };
+import runtimeHalf from "../src/index.js";
+import { server } from "../src/server.js";
+
+// the builders' halves are built apart: each runtime half, its server part, its version
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const modules = withServer(runtimeHalf, server, { version: pkg.version });
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer);

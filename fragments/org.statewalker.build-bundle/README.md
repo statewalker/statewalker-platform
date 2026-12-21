@@ -38,14 +38,20 @@ Bundles a server or Worker project: its entry module and everything it imports b
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import build from "@statewalker/fragment.build";
+import { withServer } from "@statewalker/core.kernel";
+import buildRuntime from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
-import bundle from "@statewalker/fragment.build-bundle";
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import bundleRuntime from "@statewalker/fragment.build-bundle";
+import { server as bundleServer } from "@statewalker/fragment.build-bundle/server";
 import files from "@statewalker/system.files";
 import { ListFiles, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
+// each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
+const build = withServer(buildRuntime, buildServer);
+const bundle = withServer(bundleRuntime, bundleServer);
 const app = await testApplication([l10n, workbench, files, build, bundle]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/api/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "api" }));
