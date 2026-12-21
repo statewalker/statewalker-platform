@@ -22,12 +22,13 @@
 // bare import to the page's import map.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AnyFragment } from "@statewalker/core.kernel";
 import { rolldown } from "rolldown";
+import { parseAst } from "rolldown/parseAst";
 
 /** One half of an archive: its module file, its content hash and the bare imports it keeps. */
 export interface ArchiveHalf {
@@ -105,18 +106,27 @@ async function bundle(
     const chunk = output.find((o) => o.type === "chunk");
     if (chunk?.type !== "chunk") throw new Error(`${input}: no module was built`);
     const all = [...new Set([...chunk.imports, ...chunk.dynamicImports])].sort();
-    const imports = all.filter((id) => isStaticImport(chunk.code, id));
+    const statics = staticImportsOf(chunk.code);
+    const imports = all.filter((id) => statics.has(id));
     return { code: chunk.code, imports, optional: all.filter((id) => !imports.includes(id)) };
   } finally {
     await build.close();
   }
 }
 
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-/** Whether `code` imports `id` statically (`import … from "id"`, `import "id"`, `export … from "id"`). */
-function isStaticImport(code: string, id: string): boolean {
-  const q = `["']${escapeRegExp(id)}["']`;
-  return new RegExp(`(?:^|[;\\n])\\s*(?:import|export)\\b[^;"']*?(?:from\\s*)?${q}`).test(code);
+/** The modules `code` imports statically: its top-level `import` and `export … from` declarations
+ * (a dynamic `import()`, wherever it is, is not one). */
+function staticImportsOf(code: string): Set<string> {
+  const out = new Set<string>();
+  for (const node of parseAst(code).body as { type: string; source?: { value?: unknown } | null }[])
+    if (
+      (node.type === "ImportDeclaration" ||
+        node.type === "ExportNamedDeclaration" ||
+        node.type === "ExportAllDeclaration") &&
+      typeof node.source?.value === "string"
+    )
+      out.add(node.source.value);
+  return out;
 }
 
 function write(
@@ -132,8 +142,8 @@ function write(
 
 /**
  * Builds the fragment in `folder` (its `package.json` and `src/index.ts`) alone into an archive
- * in `out` (default `<folder>/dist/archive`, so the definition, imported to read its id, version
- * and client, resolves the platform's modules in the workspace). `shared`: the specifiers the
+ * in `out` (default `<folder>/dist/archive`). The definition is imported to read its id, version
+ * and client, from a copy in `<folder>/dist`, where its platform modules resolve. `shared`: the specifiers the
  * host's shared-modules map provides.
  */
 export async function buildFragmentArchive(
@@ -159,11 +169,17 @@ export async function buildFragmentArchive(
       `${pkg.name}: imports ${[...missing].map((s) => `"${s}"`).join(", ")}, which the shared modules don't provide`,
     );
   const runtimeHalf = write(dir, "runtime", runtime);
-  const definition = (
-    (await import(`${pathToFileURL(join(dir, runtimeHalf.file)).href}`)) as {
-      default: AnyFragment;
-    }
-  ).default;
+  // read the definition from a copy inside the fragment's folder, where its imports resolve,
+  // whatever `out` is
+  const probe = join(root, "dist", `.archive-probe-${runtimeHalf.hash}.js`);
+  mkdirSync(join(root, "dist"), { recursive: true });
+  writeFileSync(probe, runtime.code);
+  let definition: AnyFragment;
+  try {
+    definition = ((await import(pathToFileURL(probe).href)) as { default: AnyFragment }).default;
+  } finally {
+    rmSync(probe, { force: true });
+  }
   if (!definition?.id) throw new Error(`${pkg.name}: src/index.ts exports no fragment definition`);
   // the id names the archive; a rebuilt definition must keep it
   const halves: ArchiveManifest["halves"] = { runtime: runtimeHalf };

@@ -5,6 +5,7 @@
 // library, another fragment's other entries included, is bundled in.
 
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import {
@@ -108,9 +109,29 @@ test("what a half reaches only at run time is optional, not an import the host m
   const index = join(dir, "src/index.ts");
   writeFileSync(
     index,
-    `${readFileSync(index, "utf8")}\nexport const later = () => import("an-optional-module-that-is-not-installed");\n`,
+    [
+      readFileSync(index, "utf8"),
+      'export const later = () => import("an-optional-module-that-is-not-installed");',
+      // a lazy load as a statement, the form a regular expression would take for a static import
+      'export function warm() {\n  import("another-optional-module").then(() => {});\n}',
+    ].join("\n"),
   );
   const { runtime } = (await buildFragmentArchive(dir, { shared: SHARED })).manifest.halves;
   expect(runtime.imports).toEqual(["@statewalker/core.kernel"]);
-  expect(runtime.optional).toEqual(["an-optional-module-that-is-not-installed"]);
+  expect(runtime.optional).toEqual([
+    "an-optional-module-that-is-not-installed",
+    "another-optional-module",
+  ]);
+});
+
+test("an archive may be written outside the workspace", async () => {
+  const out = mkdtempSync(join(tmpdir(), "archive-out-"));
+  try {
+    const { manifest, dir } = await buildFragmentArchive(copy("e"), { shared: SHARED, out });
+    expect(dir).toBe(out);
+    expect(manifest.id).toBe("org.example.archived");
+    expect(existsSync(join(out, manifest.halves.runtime.file))).toBe(true);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });
