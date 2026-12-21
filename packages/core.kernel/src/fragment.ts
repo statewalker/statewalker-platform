@@ -25,7 +25,8 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
-import { fillParams, isChangeEvent } from "./errors.js";
+import { type Call, type Calls, callOf, commandsOf } from "./calls.js";
+import { type Failed, fail, fillParams, isChangeEvent, isFailed } from "./errors.js";
 import { checkInstanceKey } from "./instances.js";
 import type { ServerJobs } from "./jobs.js";
 import type { JsonSchema } from "./json-schema.js";
@@ -56,6 +57,7 @@ import type {
   ChangeToken,
   CommandAccess,
   CommandToken,
+  ErrorsOf,
   HttpRoute,
   ResultOf,
   Token,
@@ -508,6 +510,13 @@ export interface Ctx extends CommandScope {
   /** A setting of this fragment (`<id>/<key>`), through the workspace's scope chain (prototype
    * P1): what `f.setting(handle, key)` read, with no link. */
   setting<T = unknown>(key: string): Promise<T>;
+  /** A command as a function, run as this call's caller (prototype P5): `await
+   * ctx.command(Greet)({ name })`, the same path as `ctx.runtime.run(Greet, { name })`. Any
+   * fragment's token: only the token is needed, never the fragment's code. */
+  command<K extends AnyCommandToken>(token: K): Call<K>;
+  /** An api module's commands as functions, by name (`ctx.commands(HelloApi).greet({ name })`),
+   * run as this call's caller. */
+  commands<Api extends object>(api: Api): Calls<Api>;
 }
 
 /** What an adapter's factory gets (`adapter(Token, (f) => impl)`): the fragment's server part,
@@ -608,6 +617,9 @@ export interface CommandContribution {
   http?: HttpRoute;
   /** Its menu items (`command(Token, run, { menu })`). */
   menus?: readonly MenuContribution[];
+  /** The adapter method it forwards to (`command(Token, via(Adapter, method))`): data for the
+   * catalog and the docs; `run` does the forwarding. */
+  via?: { readonly adapter: string; readonly method: string };
   /** `scope` is a `Ctx`: the kernel gives every command one. */
   run: (scope: CommandScope, args: unknown) => Promise<unknown>;
 }
@@ -842,6 +854,24 @@ export function command<K extends AnyCommandToken>(
   run: (ctx: Ctx, args: ArgsOf<K>) => Promise<ResultOf<K>>,
   o?: CommandOptions<ArgsOf<K>>,
 ): CommandContribution;
+/** A command that only forwards to an adapter method (`via(Adapter, method, args?)`, prototype
+ * P5): no handler written. It still runs in the runtime half: its input checked, the adapter
+ * reached as the caller (`ctx.get`), a `failed(code, data)` answer failing it with that declared
+ * error, its result checked. The method's result must fit the token's output, its `Failed`
+ * answers the token's declared errors. */
+export function command<
+  K extends AnyCommandToken,
+  T,
+  M extends MethodOf<T>,
+  P extends readonly unknown[] | [],
+>(token: K, forwarding: Via<T, M>, o: ViaOptions<ArgsOf<K>, P>): ViaContribution<K, T, M, P>;
+/** The same, the command's input as the method's one argument (none, when its input declares no
+ * property). */
+export function command<K extends AnyCommandToken, T, M extends MethodOf<T>>(
+  token: K,
+  forwarding: Via<T, M>,
+  o?: CommandOptions<ArgsOf<K>>,
+): ViaContribution<K, T, M, NoDeclaredInput<ArgsOf<K>> extends true ? [] : [ArgsOf<K>]>;
 /** @deprecated Give the title on the token, or as `{ title }`, and the menu items as `{ menu }`
  * (ADR fragment-declaration-api): this form goes once every fragment has moved. */
 export function command<K extends AnyCommandToken>(
@@ -851,10 +881,15 @@ export function command<K extends AnyCommandToken>(
 ): CommandContribution;
 export function command<A, R, E extends object>(
   token: CommandToken<A, R, E>,
-  run: (ctx: Ctx, args: A) => Promise<R>,
-  o?: string | CommandOptions<A>,
+  handler: ((ctx: Ctx, args: A) => Promise<R>) | Via,
+  o?: string | CommandOptions<A> | ViaOptions<A, readonly unknown[]>,
 ): CommandContribution {
-  const options = typeof o === "object" ? o : {};
+  const forwarding = typeof handler === "function" ? undefined : handler;
+  const { args: mapArgs, ...options }: Partial<ViaOptions<A, readonly unknown[]>> =
+    typeof o === "object" ? o : {};
+  const run = forwarding
+    ? viaRun(token, forwarding, mapArgs)
+    : (handler as (ctx: Ctx, args: A) => Promise<R>);
   const title = typeof o === "string" ? o : (options.title ?? token.title);
   const items = options.menu ? ([] as MenuOptions<A>[]).concat(options.menu) : [];
   return {
@@ -867,6 +902,7 @@ export function command<A, R, E extends object>(
     ...(token.output ? { output: token.output } : {}),
     ...(token.errors ? { errors: token.errors as Record<string, JsonSchema> } : {}),
     ...(token.http ? { http: token.http } : {}),
+    ...(forwarding ? { via: { adapter: forwarding.adapter.id, method: forwarding.method } } : {}),
     ...(items.length
       ? {
           menus: items.map(
@@ -880,6 +916,102 @@ export function command<A, R, E extends object>(
         }
       : {}),
     run: run as (scope: CommandScope, args: unknown) => Promise<unknown>,
+  };
+}
+
+/** An adapter's methods that answer a promise: what `via` may forward to. */
+export type MethodOf<T> = {
+  // biome-ignore lint/suspicious/noExplicitAny: any parameters
+  [K in keyof T]: T[K] extends (...args: any[]) => Promise<unknown> ? K : never;
+}[keyof T] &
+  string;
+
+/** What `via` makes: the adapter and its method. Plain data (the catalog and the docs read it). */
+export interface Via<T = unknown, M extends string = string> {
+  readonly kind: "via";
+  readonly adapter: AdapterToken<T>;
+  readonly method: M;
+}
+
+/** The page's side of a command declared with `via`, and how its input becomes the method's
+ * arguments: by default the input is the one argument. */
+export interface ViaOptions<A, P extends readonly unknown[]> extends CommandOptions<A> {
+  /** The method's arguments from the command's input and context (`({ job }) => [job]`). */
+  args: (input: A, ctx: Ctx) => P;
+}
+
+type ParamsOf<T, M extends keyof T> = T[M] extends (...args: infer P) => Promise<unknown>
+  ? P
+  : never;
+type ResultOfMethod<T, M extends keyof T> = T[M] extends (...args: never[]) => Promise<infer R>
+  ? R
+  : never;
+type FailedOfErrors<E> = {
+  [C in keyof E & string]: Failed<C, E[C]>;
+}[keyof E & string];
+
+/** Whether an input type declares no property (`{}`, `Record<string, never>`). */
+type NoDeclaredInput<A> = [keyof A] extends [never] ? true : string extends keyof A ? true : false;
+
+/** What `command(Token, via(…), o)` declares: the contribution when forwarding `K` to `T[M]`
+ * fits (the arguments `P`, the result in the token's output, each `Failed` answer one of its
+ * declared errors); otherwise an object naming what does not fit, which is no contribution, so
+ * `contributes: [...]` refuses it. */
+export type ViaContribution<K, T, M extends keyof T, P> = [
+  P extends readonly never[] ? [] : P,
+] extends [ParamsOf<T, M>]
+  ? [Exclude<ResultOfMethod<T, M>, Failed>] extends [ResultOf<K>]
+    ? [Extract<ResultOfMethod<T, M>, Failed>] extends [never]
+      ? CommandContribution
+      : [Extract<ResultOfMethod<T, M>, Failed>] extends [FailedOfErrors<ErrorsOf<K>>]
+        ? CommandContribution
+        : {
+            "via: a Failed answer is not one of the command's declared errors": Extract<
+              ResultOfMethod<T, M>,
+              Failed
+            >;
+          }
+    : {
+        "via: the method's result does not fit the command's output": Exclude<
+          ResultOfMethod<T, M>,
+          Failed
+        >;
+      }
+  : { "via: the arguments do not fit the method's parameters": ParamsOf<T, M> };
+
+/**
+ * A command's handler that only forwards to `adapter`'s `method` (prototype P5): `command(Count,
+ * via(Greeter, "greetings"))`. The method gets the command's input as its one argument (none when
+ * the input declares no property), or what
+ * the options' `args(input, ctx)` give (`command(Job, via(Greeter, "greetingJob"), { args: ({ job
+ * }) => [job] })`). It runs in the runtime half, through the adapter as the caller: commands still
+ * reach the server part only through adapters (ADR fragment-declaration-api, point 2).
+ */
+export function via<T, M extends MethodOf<T>>(adapter: AdapterToken<T>, method: M): Via<T, M> {
+  if (isNoMethod(method)) throw new Error(`via: "${method}" cannot be forwarded`);
+  return Object.freeze({ kind: "via" as const, adapter, method });
+}
+
+/** The handler `via` stands for, failing with `token`'s declared error on a `failed` answer. */
+function viaRun<A, R, E extends object>(
+  token: CommandToken<A, R, E>,
+  { adapter, method }: Via,
+  args: ((input: A, ctx: Ctx) => readonly unknown[]) | undefined,
+): (ctx: Ctx, input: A) => Promise<R> {
+  return async (ctx, input) => {
+    const gateway = ctx.get(adapter) as Record<string, (...a: unknown[]) => Promise<unknown>>;
+    const fn = gateway[method];
+    if (typeof fn !== "function")
+      throw new Error(`No method "${method}" on adapter "${adapter.id}"`);
+    const declared = Object.keys(token.input?.properties ?? {}).length > 0;
+    const answer = await fn.apply(gateway, [
+      ...(args ? args(input, ctx) : declared ? [input] : []),
+    ]);
+    if (isFailed(answer)) {
+      const { code, data } = answer["~failed"];
+      return fail(token as CommandToken<A, R, Record<string, unknown>>, code, data);
+    }
+    return answer as R;
   };
 }
 
@@ -1304,6 +1436,8 @@ function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
       return (await texts)(key, english, params);
     },
     setting: (key) => scope.workspace.require(Settings).get(`${id}/${key}`) as never,
+    command: (token) => callOf(scope.runtime, token),
+    commands: (api) => commandsOf(scope.runtime, api),
   };
 }
 
