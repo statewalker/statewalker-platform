@@ -29,16 +29,16 @@
       ],
       "@statewalker/fragment.hello/api": ["../fragments/org.statewalker.hello/dist/api.d.ts"],
       "@statewalker/core.workbench.view-shadcn": [
-        "../packages-react/core.workbench.view-shadcn/dist/index.d.ts"
+        "../packages/core.workbench.view-shadcn/dist/index.d.ts"
       ],
       "@statewalker/ui.view.shadcn": [
-        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.d.ts"
+        "../packages/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.d.ts"
       ],
       "@statewalker/webrun-views": [
-        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.d.ts"
+        "../packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.d.ts"
       ],
       "@statewalker/webrun-views-react": [
-        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.d.ts"
+        "../packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.d.ts"
       ],
       "@statewalker/fragment.tally": ["../fragments/org.statewalker.tally/dist/index.d.ts"],
       "@statewalker/fragment.tally/api": ["../fragments/org.statewalker.tally/dist/api.d.ts"],
@@ -52,14 +52,12 @@
       "@statewalker/fragment.todos/package.json": [
         "../fragments/org.statewalker.todos/package.json"
       ],
-      "react": [
-        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react/index.d.ts"
-      ],
+      "react": ["../packages/core.workbench.view-shadcn/node_modules/@types/react/index.d.ts"],
       "react/jsx-runtime": [
-        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react/jsx-runtime.d.ts"
+        "../packages/core.workbench.view-shadcn/node_modules/@types/react/jsx-runtime.d.ts"
       ],
       "react-dom/client": [
-        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react-dom/client.d.ts"
+        "../packages/core.workbench.view-shadcn/node_modules/@types/react-dom/client.d.ts"
       ],
       "@statewalker/fragment.hello": ["../fragments/org.statewalker.hello/dist/index.d.ts"],
       "@statewalker/fragment.hello/server": ["../fragments/org.statewalker.hello/dist/server.d.ts"],

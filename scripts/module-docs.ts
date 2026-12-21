@@ -77,7 +77,6 @@ export function listModules(root: string): Module[] {
     }
   };
   add("packages", () => "library");
-  add("packages-react", () => "library");
   add("fragments", (dir) => {
     const index = join(root, dir, "src/index.ts");
     return existsSync(index) && read(index).includes("defineSidecar(") ? "sidecar" : "fragment";

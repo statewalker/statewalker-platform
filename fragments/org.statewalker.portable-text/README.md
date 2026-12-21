@@ -69,6 +69,6 @@ An application includes it by listing `org.statewalker.portable-text` in its `Ap
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
 - Used by: [`apps/files`](../../apps/files).
 <!-- layer:end -->

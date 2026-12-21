@@ -83,7 +83,7 @@ its page never drift:
 | Page | From |
 | --- | --- |
 | `/modules/` | `docs/modules.md` |
-| `/modules/core/<folder>/` | `packages/<folder>/README.md`, `packages-react/<folder>/README.md` |
+| `/modules/core/<folder>/` | `packages/<folder>/README.md` |
 | `/modules/fragments/` and `/modules/fragments/<folder>/` | `fragments/README.md`, `fragments/<folder>/README.md` (translation sidecars too) |
 | `/modules/apps/` and `/modules/apps/<folder>/` | `apps/README.md`, `apps/<folder>/README.md` |
 

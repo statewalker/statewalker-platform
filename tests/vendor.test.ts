@@ -22,7 +22,7 @@ type Manifest = {
 /** Every workspace package's manifest, by name. */
 function manifests(): Map<string, Manifest> {
   const all = new Map<string, Manifest>();
-  for (const parent of ["packages", "packages-react", "fragments", "apps"]) {
+  for (const parent of ["packages", "fragments", "apps"]) {
     for (const entry of readdirSync(join(ROOT, parent), { withFileTypes: true })) {
       const file = join(ROOT, parent, entry.name, "package.json");
       if (!entry.isDirectory() || !existsSync(file)) continue;
