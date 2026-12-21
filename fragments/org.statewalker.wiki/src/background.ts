@@ -18,6 +18,7 @@
 
 import {
   type CommandScope,
+  type FragmentLink,
   fillParams,
   Jobs,
   jobEnded,
@@ -26,8 +27,8 @@ import {
 } from "@statewalker/core.kernel";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { ID, type IndexReport, WikiStore } from "./api.js";
+import { isIndexRequest } from "./events.js";
 import { refresh, type WikiRef } from "./indexer.js";
-import { isIndexRequest, type Link } from "./server.js";
 
 const trim = (uri: string) => uri.replace(/\/+$/, "");
 
@@ -67,7 +68,7 @@ async function indexOne(scope: CommandScope, wiki: string): Promise<IndexReport 
 }
 type Failed = { id: string; error: string };
 
-export function start(scope: CommandScope, f: Link): (() => void) | undefined {
+export function start(scope: CommandScope, f: FragmentLink): (() => void) | undefined {
   const { workspace } = scope;
   if (!workspace.registry.has(ProjectChanges.id)) return undefined;
   // the runtime's own work: its adapter, reached without a caller, acts as the runtime

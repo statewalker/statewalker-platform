@@ -10,7 +10,7 @@ export const adapters = () => [
   adapter<WikiStoreApi, typeof server>(WikiStore, (f) => ({
     visible: (uris) => f.server.visible(uris),
     saveSnapshot: async (user, kind, title, answers) => {
-      const saved = await f.server.saveSnapshot(user, kind, title, answers, Date.now());
+      const saved = await f.server.saveSnapshot(user, kind, title, answers);
       await f.publish(SnapshotsChanged, { user });
       return saved;
     },

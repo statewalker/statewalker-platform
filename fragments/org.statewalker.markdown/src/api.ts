@@ -1,13 +1,14 @@
-// The markdown fragment's public contract, in the fragment declaration API (ADR
-// fragment-declaration-api, statewalker/statewalker-root#1010): its id, its commands with their
-// title, input and output (Valibot, plain JSON Schema at run time), its adapters and its views.
-// It imports only the kernel's declaration API and the schema library.
+// The markdown fragment's public contract, in the amended fragment declaration API (ADR
+// fragment-declaration-api, amendment of 2026-12-21; statewalker/statewalker-root#1021): its id,
+// its commands with their title, input and output (the kernel's schema builders, plain JSON
+// Schema as they are), its adapters and its views. Every key is built by `declare(ID)`. It imports
+// only the kernel's declaration and schema API, so a build can evaluate it into `api.json`.
 
-import { adapterToken, commandToken, type Rendition, viewToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { type Rendition, viewToken } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.markdown";
+const { command, adapter } = declare(ID);
 
 /** The page component of the Markdown editor (client.ts): CodeMirror beside a live preview, in
  * one of three layouts the person picks (kept by the page). `text` is bound to the view object's
@@ -32,60 +33,60 @@ export interface Outline {
 }
 
 /** The notes opened most recently in this workspace (kept by the markdown instance), as its
- * caller may read them. */
+ * caller may read them: the only gateway to the server part, which is checked against it
+ * (`ServerOf<RecentNotes>`, src/server.ts). */
 export interface RecentNotes {
+  /** The notes opened last that the caller may read. */
   list(): Promise<string[]>;
+  /** Puts `uri` first in the list; the list. */
   opened(uri: string): Promise<string[]>;
 }
 
-export const Outline = adapterToken<Outline>(`${ID}/outline`);
-export const RecentNotes = adapterToken<RecentNotes>(`${ID}/recent`);
+export const Outline = adapter<Outline>("outline");
+export const RecentNotes = adapter<RecentNotes>("recent");
 
 /** resource+html://… : the note as an HTML article. */
 export const Html = viewToken<Rendition>("html");
 
-const Uri = v.pipe(v.string(), v.description("The note's URI (resource://…)"));
-const HeadingSchema = v.object({
-  level: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(6)),
-  text: v.string(),
-});
+const Uri = s.string({ description: "The note's URI (resource://…)" });
+const HeadingShape = {
+  level: s.integer({ minimum: 1, maximum: 6 }),
+  text: s.string(),
+};
+const HeadingSchema = s.object(HeadingShape);
 
 /** A note's headings, for clients: what the client half's `Outline` runs (client.ts). */
-export const OutlineOf = commandToken(`${ID}/outline`, {
+export const OutlineOf = command("outline", {
   title: "Outline",
   access: "read",
-  input: json(v.strictObject({ uri: Uri })),
-  output: json(v.array(HeadingSchema)),
+  input: { uri: Uri },
+  output: s.array(HeadingSchema),
 });
 
 /** The notes opened last that the caller may read: the markdown instance keeps the list for the
  * workspace and checks it for the caller (`access/check`) before answering. */
-export const RecentOf = commandToken(`${ID}/recent`, {
+export const RecentOf = command("recent", {
   title: "Recent notes",
   access: "read",
   expose: ["agent"],
-  input: json(v.strictObject({})),
-  output: json(v.array(v.pipe(v.string(), v.description("A note's URI")))),
+  input: {},
+  output: s.array(s.string({ description: "A note's URI" })),
 });
 
 /** For agents and the JSON API; the editor saves through its own view object. */
-export const SaveMarkdown = commandToken(`${ID}/save`, {
+export const SaveMarkdown = command("save", {
   title: "Save",
-  input: json(
-    v.strictObject({
-      uri: Uri,
-      text: v.pipe(v.string(), v.description("The note's new Markdown text")),
-    }),
-  ),
-  output: json(
-    v.object({
-      outline: v.array(
-        v.object({
-          ...HeadingSchema.entries,
-          label: v.pipe(v.string(), v.description("The heading, indented by its level")),
-        }),
-      ),
-      status: v.pipe(v.string(), v.description("What was saved, in the interface language")),
-    }),
-  ),
+  input: {
+    uri: Uri,
+    text: s.string({ description: "The note's new Markdown text" }),
+  },
+  output: s.object({
+    outline: s.array(
+      s.object({
+        ...HeadingShape,
+        label: s.string({ description: "The heading, indented by its level" }),
+      }),
+    ),
+    status: s.string({ description: "What was saved, in the interface language" }),
+  }),
 });

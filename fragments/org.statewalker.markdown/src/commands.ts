@@ -1,10 +1,10 @@
-import { Access, command } from "@statewalker/core.kernel";
+import { Access, command, via } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { outline } from "./adapters.js";
 import { Outline, OutlineOf, RecentNotes, RecentOf, SaveMarkdown } from "./api.js";
 
 export const commands = () => [
-  command(RecentOf, async (ctx) => ctx.get(RecentNotes).list()),
+  command(RecentOf, via(RecentNotes, "list")),
   command(OutlineOf, async ({ workspace }, { uri }) =>
     workspace.resource(uri).require(Outline).headings(),
   ),
