@@ -1,0 +1,337 @@
+// A fragment built ALONE into an archive the hosts load at run time (statewalker/statewalker-root#979;
+// ADR generic-fragment-do-and-run-time-loaded-code, points 5 and 8), and the host release's
+// shared-modules map those archives import from. Started from the prototypes of
+// statewalker/statewalker-platform#496 and #500 (experiments/dynamic-fragments/build-fragment.mjs and
+// workerd/build-vendor.mjs).
+//
+// What an archive holds, until #965 decides the full layout and #963 the manifest: `fragment.json`
+// (the id, the version, the package and one entry per half) and one ES module per half, named
+// `<half>.<hash>.js`, the hash being the first 16 hex digits of the module's SHA-256:
+//
+//   runtime  src/index.ts, the fragment's definition: commands, views, adapters and its server part
+//   server   the same module, when the fragment has a server part: the FragmentDO runs
+//            `fragmentWorker(definition)`, so a separate server module would be the same code
+//   client   the definition's `client.source`, for the page, when it declares one
+//
+// Which bare imports stay imports: the platform's own modules (the `@statewalker/core.*` packages
+// and the `/api` token modules of `system.*` and `fragment.*`) are the host's, one copy per host
+// release, so the runtime half imports them and the shared-modules map must provide each one; an
+// import of a platform module outside the map fails the build, naming it. Every other library is
+// the fragment's own and is bundled into its archive, another fragment's other entries included
+// (`fragment.git/repo` is 8.6 MB: the map stays small, ADR point 8). The client half leaves every
+// bare import to the page's import map.
+
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { AnyFragment } from "@statewalker/core.kernel";
+import { rolldown } from "rolldown";
+
+/** One half of an archive: its module file, its content hash and the bare imports it keeps. */
+export interface ArchiveHalf {
+  file: string;
+  hash: string;
+  /** Its static imports: what the host must provide for the module to load. */
+  imports: string[];
+  /** What it reaches only at run time, by a dynamic `import()` or a guarded `require` (linkedom's
+   * optional `canvas`): needed only if that code runs. */
+  optional?: string[];
+}
+
+/** An archive's `fragment.json`. */
+export interface ArchiveManifest {
+  id: string;
+  version: string;
+  /** The fragment's package name. */
+  package: string;
+  halves: { runtime: ArchiveHalf; server?: ArchiveHalf; client?: ArchiveHalf };
+}
+
+/** The host release's shared modules, as a Worker Loader modules map named by specifier. */
+export interface SharedModules {
+  specifiers: string[];
+  /** The map: every specifier is a module of its own name; their chunks under `@statewalker/_chunks/`. */
+  modules: Record<string, string | { js: string }>;
+  /** What each module of the map imports (other modules of the map, by their names). */
+  imports: Record<string, string[]>;
+  /** The map's content hash: which release built it. */
+  hash: string;
+  /** The map's size, in bytes of source. */
+  bytes: number;
+}
+
+/** The core packages, and the token modules (`/api`) of the platform's fragments. */
+const PLATFORM = [/^@statewalker\/core\./, /^@statewalker\/(system|fragment)\.[^/]+\/api$/];
+
+/** Whether `specifier` names a platform module, which the host provides (not the fragment): a core
+ * package or a fragment's `/api`. Another fragment's other entries (`fragment.git/repo`) are library
+ * code, bundled into the archive that imports them. */
+export function isHostSpecifier(specifier: string): boolean {
+  return PLATFORM.some((p) => p.test(specifier));
+}
+
+const hashOf = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
+const isBare = (id: string) => !id.startsWith(".") && !id.startsWith("/") && !id.startsWith("\0");
+/** Whether `id` is the runtime's own module (`node:*`, `cloudflare:*`, or a bare Node built-in such
+ * as `child_process`): it stays an import, as the host's runtime provides it. */
+export function isRuntimeBuiltin(id: string): boolean {
+  return /^(node|cloudflare):/.test(id) || isNodeBuiltin(id);
+}
+const isBuiltin = isRuntimeBuiltin;
+const CONDITIONS = ["workerd", "worker", "import", "module", "default"];
+
+/** One entry bundled alone: its code and the bare imports it keeps. */
+async function bundle(
+  cwd: string,
+  input: string,
+  platform: "neutral" | "browser",
+  external: (id: string) => boolean,
+): Promise<{ code: string; imports: string[]; optional: string[] }> {
+  const build = await rolldown({
+    // paths in the output (region comments) are relative to the fragment's folder, so the hash
+    // depends on the source, not on where the folder is
+    cwd,
+    input,
+    platform,
+    external,
+    logLevel: "silent",
+    resolve: { conditionNames: CONDITIONS, mainFields: ["module", "main"] },
+    transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
+  });
+  try {
+    const { output } = await build.generate({ format: "esm", codeSplitting: false });
+    const chunk = output.find((o) => o.type === "chunk");
+    if (chunk?.type !== "chunk") throw new Error(`${input}: no module was built`);
+    const all = [...new Set([...chunk.imports, ...chunk.dynamicImports])].sort();
+    const imports = all.filter((id) => isStaticImport(chunk.code, id));
+    return { code: chunk.code, imports, optional: all.filter((id) => !imports.includes(id)) };
+  } finally {
+    await build.close();
+  }
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+/** Whether `code` imports `id` statically (`import … from "id"`, `import "id"`, `export … from "id"`). */
+function isStaticImport(code: string, id: string): boolean {
+  const q = `["']${escapeRegExp(id)}["']`;
+  return new RegExp(`(?:^|[;\\n])\\s*(?:import|export)\\b[^;"']*?(?:from\\s*)?${q}`).test(code);
+}
+
+function write(
+  dir: string,
+  half: string,
+  { code, imports, optional }: { code: string; imports: string[]; optional: string[] },
+): ArchiveHalf {
+  const hash = hashOf(code);
+  const file = `${half}.${hash}.js`;
+  writeFileSync(join(dir, file), code);
+  return { file, hash, imports, ...(optional.length ? { optional } : {}) };
+}
+
+/**
+ * Builds the fragment in `folder` (its `package.json` and `src/index.ts`) alone into an archive
+ * in `out` (default `<folder>/dist/archive`, so the definition, imported to read its id, version
+ * and client, resolves the platform's modules in the workspace). `shared`: the specifiers the
+ * host's shared-modules map provides.
+ */
+export async function buildFragmentArchive(
+  folder: string,
+  options: { shared: Iterable<string>; out?: string },
+): Promise<{ manifest: ArchiveManifest; dir: string }> {
+  const root = resolve(folder);
+  const dir = resolve(options.out ?? join(root, "dist", "archive"));
+  mkdirSync(dir, { recursive: true });
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { name: string };
+  const shared = new Set(options.shared);
+
+  // the runtime half: platform modules stay imports; the fragment's own libraries are bundled
+  const missing = new Set<string>();
+  const runtime = await bundle(root, join(root, "src", "index.ts"), "neutral", (id) => {
+    if (isBuiltin(id)) return true;
+    if (!isBare(id) || !isHostSpecifier(id)) return false;
+    if (!shared.has(id)) missing.add(id);
+    return true;
+  });
+  if (missing.size)
+    throw new Error(
+      `${pkg.name}: imports ${[...missing].map((s) => `"${s}"`).join(", ")}, which the shared modules don't provide`,
+    );
+  const runtimeHalf = write(dir, "runtime", runtime);
+  const definition = (
+    (await import(`${pathToFileURL(join(dir, runtimeHalf.file)).href}`)) as {
+      default: AnyFragment;
+    }
+  ).default;
+  if (!definition?.id) throw new Error(`${pkg.name}: src/index.ts exports no fragment definition`);
+  // the id names the archive; a rebuilt definition must keep it
+  const halves: ArchiveManifest["halves"] = { runtime: runtimeHalf };
+  if (definition.server) halves.server = runtimeHalf;
+  if (definition.client) {
+    const client = await bundle(
+      root,
+      join(root, "src", definition.client.source),
+      "browser",
+      (id) => isBare(id) || isBuiltin(id),
+    );
+    halves.client = write(dir, "client", client);
+  }
+  const manifest: ArchiveManifest = {
+    id: definition.id,
+    version: definition.version,
+    package: pkg.name,
+    halves,
+  };
+  writeFileSync(join(dir, "fragment.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  return { manifest, dir };
+}
+
+/**
+ * The host release's shared-modules map for `specifiers`, each resolved from `from` (a folder
+ * whose `node_modules` has it, or one per specifier): one module per specifier, named by it, so that an archive at the
+ * root of a Worker Loader's modules map imports each by its bare name (workerd resolves a bare
+ * import against the importing module's folder), and their shared chunks under
+ * `@statewalker/_chunks/`. Built once per host release, never per fragment.
+ */
+export async function buildSharedModules(
+  specifiers: Iterable<string>,
+  options: { from: string | ((specifier: string) => string) },
+): Promise<SharedModules> {
+  const list = [...new Set(specifiers)].sort();
+  const from = options.from;
+  const folderOf = typeof from === "string" ? () => from : from;
+  const input = Object.fromEntries(
+    list.map((s) => [s, createRequire(join(resolve(folderOf(s)), "package.json")).resolve(s)]),
+  );
+  const build = await rolldown({
+    input,
+    platform: "neutral",
+    logLevel: "silent",
+    external: isBuiltin,
+    resolve: { conditionNames: CONDITIONS, mainFields: ["module", "main"] },
+  });
+  const modules: SharedModules["modules"] = {};
+  const imports: SharedModules["imports"] = {};
+  try {
+    const { output } = await build.generate({
+      format: "esm",
+      entryFileNames: "[name].js",
+      chunkFileNames: "@statewalker/_chunks/[name]-[hash].js",
+    });
+    for (const chunk of output) {
+      if (chunk.type !== "chunk") continue;
+      modules[chunk.fileName] = chunk.code;
+      imports[chunk.fileName] = [...chunk.imports, ...chunk.dynamicImports].filter(
+        (i) => !isBuiltin(i),
+      );
+      // an entry is also named by its bare specifier, re-exporting its file: one instance serves both
+      if (chunk.isEntry) {
+        const base = `./${chunk.fileName.split("/").pop()}`;
+        const named = chunk.exports.filter((e) => e !== "default");
+        modules[chunk.name] = {
+          js: [
+            named.length ? `export { ${named.join(", ")} } from "${base}";` : "",
+            chunk.exports.includes("default") ? `export { default } from "${base}";` : "",
+          ].join("\n"),
+        };
+        imports[chunk.name] = [chunk.fileName];
+      }
+    }
+  } finally {
+    await build.close();
+  }
+  const text = (m: string | { js: string }) => (typeof m === "string" ? m : m.js);
+  const all = Object.keys(modules)
+    .sort()
+    .map((k) => `${k}\n${text(modules[k] as string | { js: string })}`)
+    .join("\n");
+  return {
+    specifiers: list,
+    modules,
+    imports,
+    hash: hashOf(all),
+    bytes: Object.values(modules).reduce((n, m) => n + text(m).length, 0),
+  };
+}
+
+/**
+ * The part of `shared` that the modules `specifiers` reach: the modules map to give ONE code id
+ * (a fragment's dynamic worker). On workerd every module a dynamic worker is given costs memory per
+ * code id, imported or not (measured on #979: 250 KiB more of map, about 0.9 MB more per code), so
+ * a host gives each code id only what its archive's and its main's imports reach.
+ */
+export function modulesFor(
+  shared: SharedModules,
+  specifiers: Iterable<string>,
+): SharedModules["modules"] {
+  const out: SharedModules["modules"] = {};
+  const todo = [...specifiers];
+  for (const s of todo)
+    if (!shared.modules[s])
+      throw new Error(`"${s}" is not in the shared modules (release ${shared.hash})`);
+  while (todo.length) {
+    const name = todo.pop() as string;
+    if (out[name]) continue;
+    const module = shared.modules[name];
+    if (!module) continue;
+    out[name] = module;
+    todo.push(...(shared.imports[name] ?? []));
+  }
+  return out;
+}
+
+/** The platform modules the runtime half of the fragment in `folder` imports. */
+export async function hostImportsOf(folder: string): Promise<string[]> {
+  const root = resolve(folder);
+  const { imports, optional } = await bundle(
+    root,
+    join(root, "src", "index.ts"),
+    "neutral",
+    (id) => isBuiltin(id) || (isBare(id) && isHostSpecifier(id)),
+  );
+  // one reached by `import()` must be in the map too
+  return [...imports, ...optional].filter(isHostSpecifier);
+}
+
+/** What `buildRepositoryArchives` built: the shared map and each fragment's archive or error. */
+export interface RepositoryArchives {
+  shared: SharedModules;
+  archives: { folder: string; manifest: ArchiveManifest; dir: string }[];
+  failures: { folder: string; error: string }[];
+}
+
+/**
+ * Every fragment folder of `folders` built alone into its archive (in its own `dist/archive`),
+ * against one shared-modules map: the platform modules those fragments import, each resolved
+ * from a fragment that imports it. A fragment that
+ * fails is listed in `failures`, not thrown, so one run reports them all.
+ */
+export async function buildRepositoryArchives(
+  folders: readonly string[],
+): Promise<RepositoryArchives> {
+  const failures: RepositoryArchives["failures"] = [];
+  // each specifier, and the first fragment that imports it (its node_modules has it)
+  const importer = new Map<string, string>();
+  for (const folder of folders) {
+    try {
+      for (const s of await hostImportsOf(folder)) if (!importer.has(s)) importer.set(s, folder);
+    } catch (e) {
+      failures.push({ folder, error: String((e as Error)?.message ?? e).split("\n")[0] ?? "" });
+    }
+  }
+  const specifiers = new Set(importer.keys());
+  const shared = await buildSharedModules(specifiers, {
+    from: (s) => importer.get(s) as string,
+  });
+  const archives: RepositoryArchives["archives"] = [];
+  for (const folder of folders) {
+    if (failures.some((f) => f.folder === folder)) continue;
+    try {
+      archives.push({ folder, ...(await buildFragmentArchive(folder, { shared: specifiers })) });
+    } catch (e) {
+      failures.push({ folder, error: String((e as Error)?.message ?? e).split("\n")[0] ?? "" });
+    }
+  }
+  return { shared, archives, failures };
+}
