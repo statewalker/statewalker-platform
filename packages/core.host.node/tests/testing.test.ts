@@ -14,9 +14,10 @@ import { testApplication } from "../src/testing.js";
 
 const Add = commandToken<{ n: number }, { total: number }>("org.example.counter/add");
 const state = { total: s.number({ default: 0 }) };
+type Ctx = ServerContext<typeof state>;
 const server = defineServer(
   {
-    add: ({ state }: ServerContext<typeof state>, n: number) => {
+    add: ({ state }: Ctx, n: number) => {
       const total = state.get("total") + n;
       state.put("total", total);
       return total;
