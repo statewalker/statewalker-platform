@@ -3,6 +3,8 @@ packages:
   - "packages-react/*"
   - "fragments/*"
   - "apps/*"
+  # the create-fragment skill's reference fragment, so CI typechecks, builds and tests it
+  - ".claude/skills/create-fragment/template"
 
 catalog:
   "@changesets/cli": "^3.2.0"
