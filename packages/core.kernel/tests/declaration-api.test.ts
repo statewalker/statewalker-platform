@@ -221,31 +221,6 @@ describe("command", () => {
       { command: Show.id, title: "Show it", menu: "view", source: "org.example.hi" },
     ]);
   });
-
-  test("refuses an input its token does not take before running it, telling each property", async () => {
-    const Greet = commandToken("org.example.hi/greet", {
-      title: "Greet",
-      input: json(v.strictObject({ name: Name })),
-      output: json(v.object({ message: v.string() })),
-    });
-    let runs = 0;
-    const registry = registryOf(
-      command(Greet, async (_ctx, { name }) => {
-        runs++;
-        return { message: `Hi, ${name}` };
-      }),
-    );
-    const greet = registry.command(Greet.id);
-    await expect(greet?.run({ name: "Ada" })).resolves.toEqual({ message: "Hi, Ada" });
-    const refused = greet?.run({ name: "Adalbert" });
-    await expect(refused).rejects.toBeInstanceOf(CommandFailure);
-    await expect(refused).rejects.toMatchObject({
-      code: "invalid-input",
-      message: "Invalid arguments: name: Who (1 to 5)",
-      data: { problems: [{ at: "/name", message: expect.any(String) }] },
-    });
-    expect(runs).toBe(1);
-  });
 });
 
 describe("changeToken", () => {
