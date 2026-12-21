@@ -4,7 +4,7 @@
 // body; the harness's fetch is the Worker's (objects.ts registers it in the realm). Where the host
 // binds no class (plain Node) the instance says so. It also keeps each member's current session id.
 
-import { defineServer, type FragmentLink } from "@statewalker/core.kernel";
+import { defineServer, type Remote } from "@statewalker/core.kernel";
 import { ASK, registry } from "./host.js";
 import { harnessEnv } from "./vars.js";
 
@@ -63,4 +63,5 @@ export const server = defineServer({
 });
 
 export type Settings = { provider: string; endpoint: string; model: string };
-export type Link = FragmentLink<typeof server, Settings>;
+/** The server part, as the runtime half reaches it. */
+export type Server = Remote<typeof server>;

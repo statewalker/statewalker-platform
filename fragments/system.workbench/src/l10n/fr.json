@@ -49,5 +49,7 @@
   "language.message": "Menus, vues et dialogues suivent aussitôt. Actuellement : {current}.",
   "language.cancel": "Annuler",
   "page.vault.usePasskey": "Utiliser la clé d'accès",
-  "page.vault.remember": "Mémoriser sur cet appareil avec une clé d'accès"
+  "page.vault.remember": "Mémoriser sur cet appareil avec une clé d'accès",
+  "error.not-a-language": "Pas une étiquette de langue : « {locale} »",
+  "error.no-page": "Aucune page ouverte pour demander la langue : indiquez-la"
 }

@@ -17,7 +17,11 @@ import {
 export const ID = "org.statewalker.fsm-process.model-stand-in";
 
 /** The steps the stand-in was given, in order. */
-export const ModelSteps = commandToken<Record<string, never>, Step[]>(`${ID}/steps`);
+export const ModelSteps = commandToken(`${ID}/steps`, {
+  title: "Model steps",
+  input: { type: "object", properties: {}, additionalProperties: false },
+  output: { type: "array", description: "Every step it was given, in order" },
+});
 
 /** The steps it was given, per runtime (one test application, one runtime at a time). */
 const seen: Step[] = [];
@@ -86,7 +90,7 @@ export default defineFragment({
         },
       }),
     }),
-    command(ModelSteps, async () => structuredClone(seen), "Model steps"),
+    command(ModelSteps, async () => structuredClone(seen) as never),
   ],
 });
 

@@ -2852,6 +2852,14 @@ export class RuntimeCell {
 
     // Settings, by precedence: (a project's, system.files) > mount > workspace (this runtime) > user profile > application
     // > its features (in the order they are included) > fragment default. Keys are "<fragment-id>/<key>". `resolve` tells where a value came from.
+    // a setting set here: any open view may read it (the explorer's hidden files, the default
+    // editor, the language, the theme), so every one reloads, as after a change of the
+    // configuration; a view type need not declare it (`on`)
+    const reloadViews = () => {
+      void this.#hub?.then(async (hub) => {
+        for (const id of await hub.list()) void hub.reload(id);
+      });
+    };
     const fragmentDefault = (key: string) => {
       const slash = key.indexOf("/");
       return catalog.fragments.get(key.slice(0, slash))?.settings?.[key.slice(slash + 1)];
@@ -2901,10 +2909,12 @@ export class RuntimeCell {
         if (scope === "user") {
           // the owner's profile: only under the owner's own token (#185)
           profileWrite(options?.caller);
-          return setUser(key, value);
+          await setUser(key, value);
+          return reloadViews();
         }
         if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a ${scope}`);
         put("settings/workspace/", key, value);
+        reloadViews();
       },
       async inspect(key) {
         return {
@@ -2938,9 +2948,10 @@ export class RuntimeCell {
           get: async (key) => (await settings.resolve(key)).value,
           async set(key, value, scope = "mount", options) {
             // "project" on a mount: its own settings, as before; removed after the next release
-            if (scope === "mount" || scope === "project")
+            if (scope === "mount" || scope === "project") {
               put(`settings/mount/${name}/`, key, value);
-            else await workspaceSettings.set(key, value, scope, options);
+              reloadViews();
+            } else await workspaceSettings.set(key, value, scope, options);
           },
           async inspect(key) {
             return {

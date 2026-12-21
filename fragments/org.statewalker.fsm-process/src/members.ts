@@ -17,15 +17,14 @@
 
 import {
   Access,
-  type CommandScope,
+  type Ctx,
   type Principal,
   type ResourceAccess,
   type Workspace,
 } from "@statewalker/core.kernel";
 import type { View } from "@statewalker/core.kernel/views";
 import { processUri, runUri } from "./api.js";
-import { serverOf } from "./link.js";
-import type { Link } from "./server.js";
+import type { EngineApi } from "./link.js";
 
 /** A principal and what the runtime's rules let them do at a URI. */
 export interface Member {
@@ -34,22 +33,20 @@ export interface Member {
 }
 
 /** The caller of a command or of a view's action. */
-export function callerOf(scope: CommandScope): Member {
+export function callerOf(scope: Ctx): Member {
   const who = scope.runtime.principal();
   const access = scope.workspace.registry.has(Access.id)
-    ? scope.workspace.require(Access).of({ caller: scope.caller })
+    ? scope.get(Access).of({ caller: scope.caller })
     : undefined;
   return { who, at: access ?? (() => who.level) };
 }
 
 /** The member a view is for, as the runtime knows them now. Throws (a 403) for one who is no
  * longer a member. */
-export function memberOf(view: View, scope: CommandScope): Member {
+export function memberOf(view: View, scope: Ctx): Member {
   const user = String(view.params.user);
   const who = scope.runtime.member(user);
-  const ofMember = scope.workspace.registry.has(Access.id)
-    ? scope.workspace.require(Access).ofMember
-    : undefined;
+  const ofMember = scope.workspace.registry.has(Access.id) ? scope.get(Access).ofMember : undefined;
   return { who, at: ofMember?.(user) ?? (() => who.level) };
 }
 
@@ -81,7 +78,7 @@ export function toStart(member: Member, process: string): Principal {
 const processes = new WeakMap<Workspace, Map<string, Promise<string | undefined>>>();
 
 /** The process `run` is of, once asked of the server half. */
-export function processOfRun(f: Link, workspace: Workspace, run: string) {
+export function processOfRun(engine: EngineApi, workspace: Workspace, run: string) {
   let known = processes.get(workspace);
   if (!known) {
     known = new Map();
@@ -90,7 +87,7 @@ export function processOfRun(f: Link, workspace: Workspace, run: string) {
   const cache = known;
   let process = cache.get(run);
   if (!process) {
-    process = serverOf(f, workspace).then((server) => server.processOf(run));
+    process = engine.processOf(run);
     // a run not there yet (or a failure) is asked again next time
     process.then(
       (p) => p === undefined && cache.delete(run),
@@ -104,12 +101,12 @@ export function processOfRun(f: Link, workspace: Workspace, run: string) {
 /** The member at a run: refused as missing where it, or its process, is hidden (and where it
  * does not exist: the engine says so). */
 export async function onRun(
-  f: Link,
+  engine: EngineApi,
   workspace: Workspace,
   member: Member,
   run: string,
 ): Promise<Principal> {
-  const process = await processOfRun(f, workspace, run);
+  const process = await processOfRun(engine, workspace, run);
   if (process === undefined) return member.who;
   const who = at(member, runUri(process, run));
   if (!who) throw new RangeError(`No run ${run}`);
