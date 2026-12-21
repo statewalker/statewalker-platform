@@ -28,7 +28,8 @@
     "changeset": "changeset",
     "test:repo": "vitest run --config tests/vitest.config.ts",
     "map": "node scripts/repo-map.mjs",
-    "docs": "tsx --conditions=source scripts/module-docs.ts"
+    "docs": "tsx --conditions=source scripts/module-docs.ts",
+    "archives": "tsx --conditions=source scripts/fragment-archives.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
