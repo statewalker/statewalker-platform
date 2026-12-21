@@ -108,6 +108,12 @@ export async function servePage({
       res.end(Buffer.from(await response.arrayBuffer()));
       return;
     }
+    // No host here: the page's runtime is in the tab. Its page opened without `?host=` would
+    // look for one on this server (its login answered 404): it goes to `?host=browser`.
+    if (!fetch && url.pathname === "/" && !url.searchParams.has("host")) {
+      url.searchParams.set("host", "browser");
+      return void res.writeHead(302, { location: `/${url.search}` }).end();
+    }
     // a decoded path inside web/ only ("..", encoded or not, never leaves it)
     let path: string;
     try {

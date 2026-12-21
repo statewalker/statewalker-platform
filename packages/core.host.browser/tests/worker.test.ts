@@ -22,7 +22,7 @@ vi.mock("@statewalker/cellb/browser", () => ({
   },
 }));
 
-const { serveBrowserHost, storageOf } = await import("../src/worker.js");
+const { holdPool, serveBrowserHost, storageOf } = await import("../src/worker.js");
 
 function fakeScope() {
   const posted: unknown[] = [];
@@ -156,4 +156,10 @@ test("a failing onStart is posted as the host's failure", async () => {
     },
   });
   expect(String((posted[0] as { failed?: string }).failed)).toContain("no relay");
+});
+
+test("one holder of a pool: another waits, then is refused; a pool of another name is free", async () => {
+  expect(await holdPool("held-pool", 50)).toBe(true);
+  expect(await holdPool("held-pool", 50)).toBe(false);
+  expect(await holdPool("other-pool", 50)).toBe(true);
 });

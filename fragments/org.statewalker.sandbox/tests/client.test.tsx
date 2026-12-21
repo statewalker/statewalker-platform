@@ -9,7 +9,13 @@ import { join } from "node:path";
 import { ClientStub } from "@statewalker/webrun-views";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, SandboxGrant, SandboxScript, start } from "../client/client.js";
+import {
+  activate,
+  SandboxGrant,
+  SandboxScript,
+  SandboxWorkspace,
+  start,
+} from "../client/client.js";
 import { SANDBOX_VIEW } from "../src/api.js";
 import fragment from "../src/index.js";
 
@@ -42,8 +48,7 @@ it("registers its components, and leaves the sandbox view's tab to its view type
   const component = vi.fn();
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
-  expect(component).toHaveBeenCalledWith("SandboxGrant", SandboxGrant);
-  expect(component).toHaveBeenCalledWith("SandboxScript", SandboxScript);
+  expect(component).toHaveBeenCalledWith("SandboxWorkspace", SandboxWorkspace);
   expect(surface).not.toHaveBeenCalled();
   const type = fragment.contributes?.find((c) => c.kind === "viewType");
   expect(type).toMatchObject({ title: "Sandbox", icon: "app-window" });
@@ -107,5 +112,24 @@ it("opens no sandbox on a page that cannot narrow its token", async () => {
 it("start keeps the page's context and opens nothing: the application's layout does (#340)", async () => {
   const run = vi.fn(async () => ({}));
   await start({ run, content: {} as never, narrow: vi.fn() });
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("a guide's example fills the grant form and the script, and applies and runs nothing", async () => {
+  await start({ run: vi.fn(async () => ({})), content: {} as never });
+  const { props, run } = stub({ grant: { commands: [], network: [] }, revision: 0, offered });
+  render(<SandboxWorkspace {...(props as Parameters<typeof SandboxWorkspace>[0])} />);
+  expect(screen.getByText(/runs untrusted code/i)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Write with permission/ }));
+  for (const name of [/List Notes/, /Add Note/])
+    expect(screen.getByRole("checkbox", { name }).getAttribute("aria-checked")).toBe("true");
+  expect((screen.getByRole("textbox", { name: "Script" }) as HTMLTextAreaElement).value).toContain(
+    "org.statewalker.notes/add",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /One folder/ }));
+  expect((screen.getByLabelText(/Folder/) as HTMLInputElement).value).toBe("resource://notes/demo");
+  expect(screen.getByRole("checkbox", { name: /Add Note/ }).getAttribute("aria-checked")).toBe(
+    "false",
+  );
   expect(run).not.toHaveBeenCalled();
 });
