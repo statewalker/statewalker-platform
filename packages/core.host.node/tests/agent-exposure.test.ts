@@ -11,24 +11,32 @@ import {
   defineFragment,
   newCatalog,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
-const Tool = commandToken<{ id?: string }, unknown>("org.example.tools/tool", {
+const Tool = commandToken("org.example.tools/tool", {
+  title: "Tool",
   access: "read",
   expose: ["agent", "mcp"],
+  input: s.json<{ id?: string }>({ type: "object" }),
 });
-const Hidden = commandToken<Record<string, never>, string>("org.example.tools/hidden", {
+const Hidden = commandToken("org.example.tools/hidden", {
+  title: "Hidden",
   access: "read",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<string>({}),
 });
-const McpOnly = commandToken<Record<string, never>, string>("org.example.tools/mcp-only", {
+const McpOnly = commandToken("org.example.tools/mcp-only", {
+  title: "Mcp only",
   access: "read",
   expose: ["mcp"],
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<string>({}),
 });
 const tools = defineFragment({
   id: "org.example.tools",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     // a tool; with `id`, it runs that command for its own caller
     command(Tool, async (scope, { id }) =>
       id ? scope.runtime.run({ id } as never, {} as never) : "tool",

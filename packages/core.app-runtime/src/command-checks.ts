@@ -18,9 +18,7 @@
 // 2026-12-21 "Standard Schema is the validation API", statewalker/statewalker-root#1031): a kernel
 // schema's (`s.*`, @cfworker/json-schema), a Valibot schema's, or plain JSON Schema's as
 // `s.json`. An async schema is awaited. A refusal (`AuthError`, a bad request) is not a failure of the command and passes as it
-// is. A command of the old declaration API (its token declares neither `output` nor `errors`)
-// keeps its own thrown errors until its fragment migrates (statewalker/statewalker-root#1014
-// removes that form, and this exception with it).
+// is.
 
 import {
   type Command,
@@ -55,10 +53,6 @@ export class BadRequest extends Error {}
 /** Errors that are not a command's failure: they pass through a command as they are. */
 const passes = (e: unknown) =>
   e instanceof AuthError || e instanceof BadRequest || e instanceof AnswerAwaited;
-
-/** Whether a command declares a contract (the declaration API's tokens): its undeclared throws are
- * then `internal`. */
-const declaresContract = (c: Command) => c.output !== undefined || c.errors !== undefined;
 
 /** A registry whose commands are run as above. `workspace` gives the texts (`Texts`) when a
  * failure is told; it is read only then, so it may be made after the registry. */
@@ -98,7 +92,7 @@ export function checked(command: Command, workspace: () => Workspace | undefined
       try {
         result = await command.run(args, caller, ask);
       } catch (e) {
-        if (passes(e) || !declaresContract(command)) throw e;
+        if (passes(e)) throw e;
         const schema =
           e instanceof CommandFailure && e.code !== "internal"
             ? command.errors?.[e.code]

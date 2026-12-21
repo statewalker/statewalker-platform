@@ -57,9 +57,7 @@ it("is the client half the fragment declares; registers SearchPanel, the view ty
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(SEARCH_PANEL, SearchPanel);
   expect(surface).not.toHaveBeenCalled();
-  const type = fragment
-    .contributes?.({} as never)
-    .find((c) => c.kind === "viewType" && c.type === SEARCH_TYPE);
+  const type = fragment.contributes?.find((c) => c.kind === "viewType" && c.type === SEARCH_TYPE);
   expect(type).toMatchObject({ title: "Search", icon: "search" });
 });
 

@@ -54,7 +54,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its menu items and key are as before", () => {
-  const menus = (fragment.contributes?.({} as never) ?? []).flatMap(
+  const menus = (fragment.contributes ?? []).flatMap(
     (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
   );
   expect(menus.map((m) => [m.menu, m.title, m.command, m.group, m.icon, m.key])).toEqual([

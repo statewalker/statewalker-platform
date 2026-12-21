@@ -79,7 +79,7 @@ test("a sidecar from its host package's ./l10n entry is installed and removed on
 });
 
 test("two sidecars of one kind for the same host and locale are refused", () => {
-  const chat = defineFragment({ id: CHAT, version: "1.0.0" });
+  const chat = defineFragment({ id: CHAT });
   const fr = defineSidecar({ of: CHAT, locale: "fr", messages: { send: "Envoyer" } });
   const again = { ...defineSidecar({ of: CHAT, locale: "fr", messages: {} }), version: "2.0.0" };
   expect(() => bundlesOf(chat, fr, again)).toThrow(
@@ -90,7 +90,7 @@ test("two sidecars of one kind for the same host and locale are refused", () => 
 test("a sidecar declares no keys of its own, only its host's texts", () => {
   const bad = {
     ...defineSidecar({ of: CHAT, locale: "fr", messages: {} }),
-    contributes: () => [messages("fr", { x: "y" }, "com.example.other")],
+    contributes: [messages("fr", { x: "y" }, "com.example.other")],
   };
   expect(() => bundlesOf(bad)).toThrow(
     'Fragment "com.example.chat.l10n-fr": a sidecar gives only the texts of "com.example.chat", not of "com.example.other"',

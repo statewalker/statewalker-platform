@@ -11,19 +11,14 @@ import {
 } from "../src/fragment.js";
 import { adapterToken, type View, viewToken } from "../src/tokens.js";
 
-const assemble = (f: Parameters<typeof checkKeys>[0]) =>
-  checkKeys(f, f.contributes?.({} as never) ?? []);
+const assemble = (f: Parameters<typeof checkKeys>[0]) => checkKeys(f, f.contributes ?? []);
 
 test("a setting's local key is [a-z0-9-] parts", () => {
   expect(() =>
-    assemble(
-      defineFragment({ id: "org.example.a", version: "1.0.0", settings: { "show-hidden": true } }),
-    ),
+    assemble(defineFragment({ id: "org.example.a", settings: { "show-hidden": true } })),
   ).not.toThrow();
   expect(() =>
-    assemble(
-      defineFragment({ id: "org.example.a", version: "1.0.0", settings: { showHidden: true } }),
-    ),
+    assemble(defineFragment({ id: "org.example.a", settings: { showHidden: true } })),
   ).toThrow(/setting "showHidden" is not a local key/);
 });
 
@@ -36,8 +31,7 @@ test("a view is well-known or named under the fragment's id", () => {
   const views = (name: string) =>
     defineFragment({
       id: "org.example.js",
-      version: "1.0.0",
-      contributes: () => [
+      contributes: [
         provide(adapterToken<View<string>>(`org.example.js/${name}`), {
           level: "resource",
           view: viewToken<string>(name),

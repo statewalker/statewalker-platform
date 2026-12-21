@@ -8,7 +8,7 @@ import { type Application, defineFragment, newCatalog } from "@statewalker/core.
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
-const kept = defineFragment({ id: "org.example.kept", version: "1.0.0", settings: { mode: "a" } });
+const kept = defineFragment({ id: "org.example.kept", settings: { mode: "a" } });
 const app: Application = { id: "org.example.app.kept", version: "1.0.0", fragments: [kept.id] };
 const catalog = newCatalog([app], [kept]);
 const RT = "alice/rt";

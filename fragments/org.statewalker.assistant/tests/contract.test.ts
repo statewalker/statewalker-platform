@@ -43,7 +43,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its menu items are as before; no client half: the Chat tab is the view type's", () => {
-  const contributions = fragment.contributes?.({} as never) ?? [];
+  const contributions = fragment.contributes ?? [];
   const menus = contributions.flatMap((c) => (c as { menus?: MenuContribution[] }).menus ?? []);
   expect(menus.map((m) => [m.menu, m.title, m.command, m.icon, m.group])).toEqual([
     ["file", "New Session", api.ClearSession.id, undefined, "2"],

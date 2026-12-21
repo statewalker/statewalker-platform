@@ -111,15 +111,17 @@ checked as `s.json(schema)`. No host and no cell installs a validator, so a frag
 carries the checkers its own schemas need and no other (`apps/template/tests/build.test.ts`). A
 command's checks may await an async schema; stored state can't (below, and page 02).
 
-Plain JSON Schema stays accepted (`s.json<T>(...)`), and most fragments not yet migrated write it
-by hand through the deprecated `commandToken<A, R>(id, { input })` form, as
-`fragments/org.statewalker.notes/src/api.ts` does:
+Plain JSON Schema stays accepted, typed by its author with `s.json<T>(...)`. The old
+`commandToken<A, R>(id, { input })` form, its types written apart from its schemas, is removed
+(statewalker/statewalker-root#1014); every token has a title. From
+`fragments/org.statewalker.notes/src/api.ts`:
 
 ```ts
-/** Adds a note (its text not empty). */
-export const AddNote = commandToken<{ text: string }, Note>(`${ID}/add`, {
+export const AddNote = command("add", {
+  title: "Add Note",
   expose: ["agent", "mcp"],
-  input: object({ text }, ["text"]),
+  input: { text: Text },
+  output: NoteSchema,
 });
 ```
 
@@ -446,11 +448,11 @@ does.
 
 ## Examples
 
-- **notes** (`fragments/org.statewalker.notes/src/commands.ts`): the old form, before migration.
-  The title is the third argument (`command(AddNote, run, "Add Note")`), the handler reaches the
-  server part through `f.server` directly, menus are declared apart (`menu(...)`), and a missing
-  note is a plain `throw new Error(...)`, so its callers get a message and no code. hello shows
-  each of these replaced.
+- **notes** (`fragments/org.statewalker.notes/src/commands.ts`): titles on the tokens, the server
+  part reached through its `Notes` adapter, menu items in each command's declaration, and a
+  missing note as a declared error (`fail`), so its callers get a code. The old forms (a title as
+  the third argument, `f.server` in a handler, an undeclared `throw`) are removed: an undeclared
+  throw of any command is `internal` (statewalker/statewalker-root#1014).
 - **system.explorer** (`fragments/system.explorer/src/menus.ts`): many menu items with keys
   (`F2`, `Delete`, `Ctrl+X`), `page: "upload"` and `"download"`, and `destructive`.
 - **fsm-process and file-sync** (`fragments/org.statewalker.fsm-process/src/api.ts`,
@@ -530,7 +532,7 @@ testing page of this guide lists the hosts).
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
 | `declare(ID).command` | `command(local, { title, access?, expose?, http?, input?, output?, errors? })` → `CommandToken<A, R, E>` | `packages/core.kernel/src/tokens.ts`, `schema.ts` | prototype |
-| `commandToken` | `commandToken(id, { title, … })`; deprecated `commandToken<A, R>(id, { input })` | `packages/core.kernel/src/tokens.ts` | today |
+| `commandToken` | `commandToken(id, { title, … })` | `packages/core.kernel/src/tokens.ts` | today |
 | `s.*`, `Infer` | builders returning plain JSON Schema 2020-12, typed | `packages/core.kernel/src/schema.ts` (`./schema` entry) | prototype |
 | `CommandAccess` | `"read" \| "write" \| "admin"` | `packages/core.kernel/src/tokens.ts` | today |
 | `expose` | `"agent"`, `"mcp"`, `"http"` | `packages/core.kernel/src/tokens.ts` | today |

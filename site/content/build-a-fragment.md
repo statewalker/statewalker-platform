@@ -53,7 +53,8 @@ and add, never clear. `access: "read"` lets a viewer run a command; the default 
 editors and the owner.
 
 The copied files still use hello's tokens, so empty them before going on: `src/index.ts` becomes
-`defineFragment({ id: ID, version: "1.0.0", title: "Todos", requires: [L10n, Views], contributes: () => [] })`,
+`defineFragment({ id: ID, title: "Todos", requires: [L10n, Views], contributes: [] })` (its
+version is its `package.json`'s),
 `server.ts` loses hello's code, and hello's tests go
 (the next step writes yours). The package then loads, and does nothing yet.
 

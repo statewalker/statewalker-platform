@@ -38,7 +38,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("New Note has apps/notes' key, Ctrl+Alt+N (N3a), and its menu items as before", () => {
-  const menus = (fragment.contributes?.({} as never) ?? []).flatMap(
+  const menus = (fragment.contributes ?? []).flatMap(
     (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
   );
   const items = menus.map((m) => `${m.menu}: ${m.title} (${m.command.split("/")[1]})`);

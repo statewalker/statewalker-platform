@@ -60,17 +60,19 @@ test("the kernel refuses an ill-formed id, a key under another id, and an expose
   const f =
     (id: string, ...contributions: ReturnType<typeof command>[]) =>
     () =>
-      checkKeys(defineFragment({ id, version: "1.0.0" }), contributions);
+      checkKeys(defineFragment({ id }), contributions);
   expect(f("Org.x")).toThrow('Fragment "Org.x": not a well-formed id');
-  expect(f("com.acme.crm", command(commandToken("system.files/save"), run))).toThrow(
-    'Fragment "com.acme.crm": command "system.files/save" is not under "com.acme.crm/"',
-  );
+  expect(
+    f("com.acme.crm", command(commandToken("system.files/save", { title: "Save" }), run)),
+  ).toThrow('Fragment "com.acme.crm": command "system.files/save" is not under "com.acme.crm/"');
   const long = `com.acme.crm/${"x".repeat(MAX_TOOL_NAME)}`;
-  expect(f("com.acme.crm", command(commandToken(long, { expose: ["mcp"] }), run))).toThrow(
+  expect(
+    f("com.acme.crm", command(commandToken(long, { title: "Long", expose: ["mcp"] }), run)),
+  ).toThrow(
     `Fragment "com.acme.crm": command "${long}" is too long as a tool name (more than ${MAX_TOOL_NAME})`,
   );
   // not exposed to agents: no tool name, no limit
-  expect(f("com.acme.crm", command(commandToken(long), run))).not.toThrow();
+  expect(f("com.acme.crm", command(commandToken(long, { title: "Long" }), run))).not.toThrow();
 });
 
 test("every fragment sits in the package `fragments/<id>`; a non-sidecar's `api.ts` exports its `ID`", async () => {

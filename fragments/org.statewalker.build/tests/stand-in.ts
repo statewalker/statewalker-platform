@@ -4,7 +4,7 @@
 // is in its own instance, as a real builder's. A manifest's `delay` (ms) makes each task wait that
 // long first: a build long enough to restart the host or clean in the middle of.
 
-import { defineFragment, provide } from "@statewalker/core.kernel";
+import { adapter, adapterToken, defineFragment, provide } from "@statewalker/core.kernel";
 // the package's own name (its sources under vitest, its dist/ on the hosts' runs, tests/on-hosts)
 import {
   Builder,
@@ -21,6 +21,7 @@ import {
   writeBytes,
 } from "@statewalker/fragment.build/builder";
 import type { BuilderDef } from "@statewalker/webrun-builder";
+import type { FilesApi } from "@statewalker/webrun-files";
 
 export const UPPER = "org.statewalker.build.upper";
 
@@ -69,18 +70,23 @@ export const upperPipeline = ({
   },
 ];
 
+const Storage = adapterToken<{ storage: FilesApi }>(`${UPPER}/storage`);
+
 export default defineFragment({
   id: UPPER,
-  version: "1.0.0",
   title: "Upper",
   server: stateServer,
-  contributes: (f) => [
+  contributes: [
+    // its instance's storage, as the runtime: a build is the runtime's own work
+    adapter<{ storage: FilesApi }, typeof stateServer>(Storage, (f) => ({
+      storage: instanceStorage(f.asRuntime()),
+    })),
     provide(Builder, {
       level: "workspace",
-      create: () => ({
+      create: (workspace) => ({
         id: UPPER,
         title: "Upper case",
-        storage: instanceStorage(f),
+        storage: workspace.requireFor(Storage, undefined).storage,
         pipeline: upperPipeline,
       }),
     }),

@@ -6,12 +6,14 @@ import { tmpdir } from "node:os";
 import { filesBackends } from "@statewalker/core.app-runtime";
 import {
   type Application,
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
   newCatalog,
+  type Remote,
   type ServerContext,
 } from "@statewalker/core.kernel";
 import { s } from "@statewalker/core.kernel/schema";
@@ -19,11 +21,14 @@ import { expect, test } from "vitest";
 import "../src/backends.js";
 import { localHost } from "../src/index.js";
 
-const Echo = commandToken<{ text: string }, string>("org.example.echo/echo");
+const Echo = commandToken("org.example.echo/echo", {
+  title: "Echo",
+  input: s.json<{ text: string }>({ type: "object" }),
+  output: s.json<string>({}),
+});
 const echo = defineFragment({
   id: "org.example.echo",
-  version: "1.0.0",
-  contributes: () => [command(Echo, async (_scope, { text }) => `echo: ${text}`)],
+  contributes: [command(Echo, async (_scope, { text }) => `echo: ${text}`)],
 });
 const app: Application = { id: "org.example.app.echo", version: "1.0.0", fragments: [echo.id] };
 const catalog = newCatalog([app], [echo]);
@@ -60,8 +65,16 @@ test("./backends registers the node backend; the host registers no fragment's ba
 // A fragment instance's alarm (statewalker/statewalker-root#785): its server half sets it through
 // `ctx.alarm`; when it comes, the host wakes the instance (evicted or not) and calls its server
 // method `alarm`.
-const Wake = commandToken<{ at: number }, null>("org.example.sleeper/wake-at");
-const Woken = commandToken<Record<string, never>, number>("org.example.sleeper/woken");
+const Wake = commandToken("org.example.sleeper/wake-at", {
+  title: "Wake at",
+  input: s.json<{ at: number }>({ type: "object" }),
+  output: s.json<null>({}),
+});
+const Woken = commandToken("org.example.sleeper/woken", {
+  title: "Woken",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<number>({}),
+});
 const sleeperState = { woken: s.integer({ default: 0 }) };
 type SleeperCtx = ServerContext<typeof sleeperState>;
 const sleeperServer = defineServer(
@@ -75,13 +88,15 @@ const sleeperServer = defineServer(
   },
   { state: sleeperState },
 );
+type SleeperApi = Remote<typeof sleeperServer>;
+const Sleeper = adapterToken<SleeperApi>("org.example.sleeper/server");
 const sleeper = defineFragment({
   id: "org.example.sleeper",
-  version: "1.0.0",
   server: sleeperServer,
-  contributes: (f: FragmentLink<typeof sleeperServer>) => [
-    command(Wake, async (_scope, { at }) => f.server.wakeAt(at)),
-    command(Woken, async () => f.server.woken()),
+  contributes: [
+    adapter<SleeperApi, typeof sleeperServer>(Sleeper, (f) => f.server),
+    command(Wake, async (ctx, { at }) => ctx.get(Sleeper).wakeAt(at)),
+    command(Woken, async (ctx) => ctx.get(Sleeper).woken()),
   ],
 });
 const sleeperApp: Application = {
@@ -147,7 +162,11 @@ test("an alarm set before a host restart fires after it", async () => {
 // A fragment instance's SQL storage (statewalker/statewalker-root#862): its server half reaches
 // the Durable Object's SQLite (`ctx.storage`, the storage its kv lives in) for tables of its own,
 // such as a search index; they survive an eviction and the instance's purge drops them.
-const Count = commandToken<Record<string, never>, number>("org.example.counter/count");
+const Count = commandToken("org.example.counter/count", {
+  title: "Count",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<number>({}),
+});
 const counterServer = defineServer({
   count: ({ storage }) => {
     storage.sql.exec("CREATE TABLE IF NOT EXISTS hits (n INTEGER)");
@@ -156,25 +175,32 @@ const counterServer = defineServer({
   },
   inTransaction: ({ storage }) => storage.transaction(async () => "done"),
 });
+type CounterApi = Remote<typeof counterServer>;
+const Counter = adapterToken<CounterApi>("org.example.counter/server");
 const counter = defineFragment({
   id: "org.example.counter",
-  version: "1.0.0",
   server: counterServer,
-  contributes: (f: FragmentLink<typeof counterServer>) => [
-    command(Count, async () => {
-      expect(await f.server.inTransaction()).toBe("done");
-      return f.server.count();
+  contributes: [
+    adapter<CounterApi, typeof counterServer>(Counter, (f) => f.server),
+    command(Count, async (ctx) => {
+      expect(await ctx.get(Counter).inTransaction()).toBe("done");
+      return ctx.get(Counter).count();
     }),
   ],
 });
 // a second fragment with a table of the same name: each instance has its own storage
-const Other = commandToken<Record<string, never>, number>("org.example.other/count");
+const Other = commandToken("org.example.other/count", {
+  title: "Count",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<number>({}),
+});
+const OtherCounter = adapterToken<CounterApi>("org.example.other/server");
 const other = defineFragment({
   id: "org.example.other",
-  version: "1.0.0",
   server: counterServer,
-  contributes: (f: FragmentLink<typeof counterServer>) => [
-    command(Other, async () => f.server.count()),
+  contributes: [
+    adapter<CounterApi, typeof counterServer>(OtherCounter, (f) => f.server),
+    command(Other, async (ctx) => ctx.get(OtherCounter).count()),
   ],
 });
 const counterApp: Application = {

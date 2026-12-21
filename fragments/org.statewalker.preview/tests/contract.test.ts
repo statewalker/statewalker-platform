@@ -38,11 +38,9 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its menu item is its command's declaration: View > Preview", () => {
-  const show = fragment
-    .contributes?.({} as never)
-    .find((c) => c.kind === "command" && c.id === api.ShowPreview.id) as
-    | { title?: string; menus?: object[] }
-    | undefined;
+  const show = fragment.contributes?.find(
+    (c) => c.kind === "command" && c.id === api.ShowPreview.id,
+  ) as { title?: string; menus?: object[] } | undefined;
   expect(show?.title).toBe("Preview");
   expect(show?.menus).toEqual([
     {

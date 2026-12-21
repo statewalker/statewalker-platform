@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { command, commandToken, defineFragment, withServer } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { type AgentRunHook, AgentRunHooks } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
@@ -131,13 +132,15 @@ describe("checkpoints by command", () => {
 });
 
 // the start of an agent run: the assistant's run hooks, in order, for the caller
-const BeforeRun = commandToken<{ text: string }, { ok: true }>("org.example.run/before", {
+const BeforeRun = commandToken("org.example.run/before", {
+  title: "Before",
   access: "read",
+  input: s.json<{ text: string }>({ type: "object" }),
+  output: s.json<{ ok: true }>({ type: "object" }),
 });
 const runner = defineFragment({
   id: "org.example.run",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(BeforeRun, async (scope, { text }) => {
       const ws = scope.workspace;
       const user = scope.caller ? scope.runtime.principal().user : undefined;

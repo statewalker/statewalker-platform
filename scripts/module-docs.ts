@@ -33,7 +33,7 @@ interface AnyFragment {
   assets?: readonly string[];
   bindings?: Record<string, unknown>;
   client?: { source: string; components: string[]; entries?: Record<string, string> };
-  contributes?: (f: unknown) => Contribution[];
+  contributes?: readonly Contribution[];
 }
 interface Application {
   id: string;
@@ -169,29 +169,12 @@ export function layerPart(m: Module, all: Module[]): string {
 
 // ---- a fragment's provides ----------------------------------------------------------------------
 
-/** Where the kernel's `defineFragment` keeps contributions given as data (`contributes: [...]`). */
-const DECLARED = Symbol.for("statewalker.core.kernel.contributions");
 /** Where the kernel's `defineServer` keeps a server part's Workflows. */
 const WORKFLOWS = Symbol.for("statewalker.core.kernel.workflows");
 
-/** A fragment's contributions, read without running it: its instance is never called. Given as
- * data (`contributes: [...]`), they are read as they are, with no link. */
+/** A fragment's contributions, read without running it: they are data (`contributes: [...]`). */
 export function contributionsOf(fragment: AnyFragment): Contribution[] {
-  const declared = (fragment.contributes as { [DECLARED]?: Contribution[] } | undefined)?.[
-    DECLARED
-  ];
-  if (declared) return [...declared];
-  const unused = () => Promise.reject(new Error("module-docs: no instance"));
-  const server = new Proxy({}, { get: () => unused });
-  const f = {
-    id: fragment.id,
-    server,
-    for: () => ({ server }),
-    setting: unused,
-    on: () => () => {},
-    answer: () => () => {},
-  };
-  return fragment.contributes?.(f) ?? [];
+  return [...(fragment.contributes ?? [])];
 }
 
 const code = (s: string) => `\`${s}\``;

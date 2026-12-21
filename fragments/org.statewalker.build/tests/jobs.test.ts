@@ -29,7 +29,7 @@ import { runs, UPPER } from "./stand-in.js";
 
 const SITE = "resource://w/site";
 /** A fragment to install while a build runs: the runtime's workspace is replaced. */
-const extra = defineFragment({ id: "org.statewalker.build.tests-extra", version: "1.0.0" });
+const extra = defineFragment({ id: "org.statewalker.build.tests-extra" });
 const FILES = ["a.txt", "b.txt", "c.txt", "d.txt"];
 
 let app: Awaited<ReturnType<typeof start>> | undefined;

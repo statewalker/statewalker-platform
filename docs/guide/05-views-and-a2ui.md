@@ -319,21 +319,15 @@ The server part announces it after each greeting, from `fragments/org.statewalke
   },
 ```
 
-The runtime half hears its server part's events and reloads the open views that declare the
-token, whichever fragment they belong to. From `packages/core.kernel/src/fragment.ts`:
+The runtime half hears its server part's events and publishes each typed change on the
+workspace; the runtime's view hub reloads the open views that declare the token, whichever fragment
+they belong to, each once per turn. From `packages/core.kernel/src/fragment.ts`:
 
 ```ts
-/** Reloads the open views whose type declares change `id` (`viewType({ on })`). */
-export async function reloadOn(workspace: Workspace, id: string): Promise<void> {
-  const views = workspace.get(Views);
-  if (!views) return;
-  for (const open of await views.list()) {
-    const view = await views.get(open).catch(() => undefined);
-    const type =
-      view && (workspace.registry.viewType(view.type) as ViewTypeContribution | undefined);
-    if (type?.on?.includes(id)) void views.reload(open).catch(() => {});
-  }
-}
+    const stop = listen((event) => {
+      if (isChangeEvent(event))
+        scope.workspace.publish({ kind: "change", id: event.change }, event.payload);
+    });
 ```
 
 The steps, as numbered: (1) a command, or a Workflow's step such as greet-later's, calls the
@@ -376,8 +370,8 @@ page reads them from the surface, the tab's title and icon come from a client ha
       ...act("note.remove", bind("/remove"), "remove", { id: bind("id") }),
   ```
 
-  Notes is not migrated to the declaration API yet: its view reads through `f.server` and
-  `workspace.require` and reloads by hand.
+  Its view reads the notes through its `Notes` adapter (`ctx.get(Notes)`) and reloads on the
+  typed change `NotesChanged` it declares (`on`).
 - **Markdown's editor** (`fragments/org.statewalker.markdown/src/views.ts`): a view object per
   note, `editorRef(EDITOR, uri)` as its ref (`editor:<uri>`), its text a draft field, `watches`,
   `autosave`, `editorHead` and `editorConflict` from `@statewalker/core.kernel/a2ui`.

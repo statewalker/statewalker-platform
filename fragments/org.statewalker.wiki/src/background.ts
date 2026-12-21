@@ -18,6 +18,7 @@
 
 import {
   type CommandScope,
+  type Ctx,
   type FragmentLink,
   fillParams,
   Jobs,
@@ -68,11 +69,11 @@ async function indexOne(scope: CommandScope, wiki: string): Promise<IndexReport 
 }
 type Failed = { id: string; error: string };
 
-export function start(scope: CommandScope, f: FragmentLink): (() => void) | undefined {
+export function start(scope: Ctx, f: FragmentLink): (() => void) | undefined {
   const { workspace } = scope;
   if (!workspace.registry.has(ProjectChanges.id)) return undefined;
-  // the runtime's own work: its adapter, reached without a caller, acts as the runtime
-  const store = workspace.require(WikiStore);
+  // the runtime's own work: its adapter, reached from the start's context, acts as the runtime
+  const store = scope.get(WikiStore);
   /** The wikis changed since the last job took them. */
   const marked = new Set<string>();
   /** The job running now (its id once started), and the jobs that ended before their start

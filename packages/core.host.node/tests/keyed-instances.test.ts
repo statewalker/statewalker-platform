@@ -6,14 +6,17 @@
 
 import {
   type Application,
+  adapter,
+  adapterToken,
+  type Ctx as CallCtx,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
   instanceName,
   instanceOf,
   newCatalog,
+  type Remote,
   type ServerContext,
   type ServerInstances,
 } from "@statewalker/core.kernel";
@@ -60,56 +63,91 @@ const server = defineServer(
 );
 
 type Args = { key?: string };
-const Put = commandToken<Args & { name: string; value: unknown }, string | null>(`${ID}/put`);
-const Get = commandToken<Args & { name: string }, unknown>(`${ID}/get`);
-const Relay = commandToken<Args & { target: string | null; name: string; value: unknown }, null>(
-  `${ID}/relay`,
-);
-const Keys = commandToken<Args, string[]>(`${ID}/keys`);
-const Drop = commandToken<Args & { target: string }, null>(`${ID}/drop`);
-const Arm = commandToken<Args & { at: number }, null>(`${ID}/arm`);
+const Put = commandToken(`${ID}/put`, {
+  title: "Put",
+  input: s.json<Args & { name: string; value: unknown }>({ type: "object" }),
+  output: s.json<string | null>({}),
+});
+const Get = commandToken(`${ID}/get`, {
+  title: "Get",
+  input: s.json<Args & { name: string }>({ type: "object" }),
+});
+const Relay = commandToken(`${ID}/relay`, {
+  title: "Relay",
+  input: s.json<Args & { target: string | null; name: string; value: unknown }>({ type: "object" }),
+  output: s.json<null>({}),
+});
+const Keys = commandToken(`${ID}/keys`, {
+  title: "Keys",
+  input: s.json<Args>({ type: "object" }),
+  output: s.json<string[]>({}),
+});
+const Drop = commandToken(`${ID}/drop`, {
+  title: "Drop",
+  input: s.json<Args & { target: string }>({ type: "object" }),
+  output: s.json<null>({}),
+});
+const Arm = commandToken(`${ID}/arm`, {
+  title: "Arm",
+  input: s.json<Args & { at: number }>({ type: "object" }),
+  output: s.json<null>({}),
+});
+
+/** A fragment's gateway: its main instance, or the one keyed `key`. */
+interface KeyedApi {
+  on(key?: string): Remote<typeof server>;
+}
+const Keyed = (id: string) => adapterToken<KeyedApi>(`${id}/instances`);
+const on = (ctx: CallCtx, key?: string) => ctx.get(Keyed(ID)).on(key);
 
 const keyed = defineFragment({
   id: ID,
-  version: "1.0.0",
   server,
-  contributes: (f: FragmentLink<typeof server>) => {
-    const on = (key?: string) => (key === undefined ? f.server : f.instance(key).server);
-    return [
-      command(Put, async (_s, { key, name, value }) => on(key).put(name, value)),
-      command(Get, async (_s, { key, name }) => on(key).get(name)),
-      command(Relay, async (_s, { key, target, name, value }) => {
-        await on(key).relay(target, name, value);
-        return null;
-      }),
-      command(Keys, async (_s, { key }) => on(key).keys()),
-      command(Drop, async (_s, { key, target }) => {
-        await on(key).drop(target);
-        return null;
-      }),
-      command(Arm, async (_s, { key, at }) => {
-        await on(key).arm(at);
-        return null;
-      }),
-    ];
-  },
+  contributes: [
+    adapter<KeyedApi, typeof server>(Keyed(ID), (f) => ({
+      on: (key) => (key === undefined ? f.server : f.instance(key).server),
+    })),
+    command(Put, async (ctx, { key, name, value }) => on(ctx, key).put(name, value)),
+    command(Get, async (ctx, { key, name }) => on(ctx, key).get(name)),
+    command(Relay, async (ctx, { key, target, name, value }) => {
+      await on(ctx, key).relay(target, name, value);
+      return null;
+    }),
+    command(Keys, async (ctx, { key }) => on(ctx, key).keys()),
+    command(Drop, async (ctx, { key, target }) => {
+      await on(ctx, key).drop(target);
+      return null;
+    }),
+    command(Arm, async (ctx, { key, at }) => {
+      await on(ctx, key).arm(at);
+      return null;
+    }),
+  ],
 });
 // another fragment with the same server methods and keys: it reaches only its own instances
 const OTHER = "org.example.other";
-const OtherPut = commandToken<{ key: string; name: string; value: unknown }, string | null>(
-  `${OTHER}/put`,
-);
-const OtherRelay = commandToken<{ target: string; name: string; value: unknown }, null>(
-  `${OTHER}/relay`,
-);
+const OtherPut = commandToken(`${OTHER}/put`, {
+  title: "Put",
+  input: s.json<{ key: string; name: string; value: unknown }>({ type: "object" }),
+  output: s.json<string | null>({}),
+});
+const OtherRelay = commandToken(`${OTHER}/relay`, {
+  title: "Relay",
+  input: s.json<{ target: string; name: string; value: unknown }>({ type: "object" }),
+  output: s.json<null>({}),
+});
 const other = defineFragment({
   id: OTHER,
-  version: "1.0.0",
   server,
-  contributes: (f: FragmentLink<typeof server>) => [
-    command(OtherPut, async (_s, { key, name, value }) => f.instance(key).server.put(name, value)),
-    command(OtherRelay, async (_s, { target, name, value }) => {
-      await f.server.relay(target, name, value);
+  contributes: [
+    adapter<KeyedApi, typeof server>(Keyed(OTHER), (f) => ({
+      on: (key) => (key === undefined ? f.server : f.instance(key).server),
+    })),
+    command(OtherPut, async (ctx, { key, name, value }) =>
+      ctx.get(Keyed(OTHER)).on(key).put(name, value),
+    ),
+    command(OtherRelay, async (ctx, { target, name, value }) => {
+      await ctx.get(Keyed(OTHER)).on().relay(target, name, value);
       return null;
     }),
   ],
@@ -151,8 +189,9 @@ test("each keyed instance keeps its own storage and knows its key", async () => 
   expect(await run(Get, { key: "a", name: "item" })).toBe("A");
   expect(await run(Get, { key: "b", name: "item" })).toBe("B");
   expect(await run(Get, { key: "c", name: "item" })).toBeNull();
+  // a malformed key is refused before any instance is reached (`instanceName` above says why)
   await expect(run(Put, { key: "a/b", name: "item", value: 1 })).rejects.toThrow(
-    "not an instance key",
+    "Something went wrong",
   );
 });
 

@@ -9,10 +9,13 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
+  forward,
   type ServerContext,
   toolName,
   withServer,
@@ -39,19 +42,27 @@ const V = "2026-07-28";
 
 // ---- the test's notebook: an agent's read and write --------------------------------------------
 const NB = "org.example.notebook";
-const ListNotes = commandToken<Record<string, never>, { items: string[] }>(`${NB}/list`, {
+const ListNotes = commandToken(`${NB}/list`, {
+  title: "List",
   access: "read",
   expose: ["agent", "mcp"],
-  input: { type: "object", properties: {}, additionalProperties: false },
+  input: s.json<Record<string, never>>({
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  }),
+  output: s.json<{ items: string[] }>({ type: "object" }),
 });
-const AddNote = commandToken<{ text: string }, { items: string[] }>(`${NB}/add`, {
+const AddNote = commandToken(`${NB}/add`, {
+  title: "Add",
   expose: ["agent", "mcp"],
-  input: {
+  input: s.json<{ text: string }>({
     type: "object",
     properties: { text: { type: "string" } },
     required: ["text"],
     additionalProperties: false,
-  },
+  }),
+  output: s.json<{ items: string[] }>({ type: "object" }),
 });
 /** The notebook's stored state: its items. */
 const notesState = { items: s.array(s.string(), { default: [] }) };
@@ -67,13 +78,18 @@ const notesServer = defineServer(
   },
   { state: notesState },
 );
+/** The notebook's gateway to its server part. */
+const Notebook = adapterToken<{
+  list(): Promise<string[]>;
+  add(text: string): Promise<string[]>;
+}>(`${NB}/notebook`);
 const notebook = defineFragment({
   id: NB,
-  version: "1.0.0",
   server: notesServer,
-  contributes: (f) => [
-    command(ListNotes, async () => ({ items: await f.server.list() })),
-    command(AddNote, async (_s, { text }) => ({ items: await f.server.add(text) })),
+  contributes: [
+    adapter(Notebook, forward("list", "add")),
+    command(ListNotes, async (ctx) => ({ items: await ctx.get(Notebook).list() })),
+    command(AddNote, async (ctx, { text }) => ({ items: await ctx.get(Notebook).add(text) })),
   ],
 });
 

@@ -12,17 +12,20 @@ import { tmpdir } from "node:os";
 import {
   Access,
   type Application,
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
   newCatalog,
+  type Remote,
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep,
   workflowOf,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
@@ -75,40 +78,68 @@ class Plain extends WorkflowEntrypoint {
 /** The test's Workflows by the names its commands give (`Status`). */
 const FLOWS = { twice: Twice, plain: Plain, who: Who, leak: Leak };
 
-const server = defineServer({
-  start: async ({ jobs }, nap: string) => jobs?.start(Twice, { title: "Twice", params: { nap } }),
-  plain: async (ctx) => (await workflowOf(ctx, Plain).create()).id,
-  who: async ({ jobs }, uri: string) => jobs?.start(Who, { title: "Who", params: { uri } }),
-  leak: async ({ jobs }) => jobs?.start(Leak, { title: "Leak" }),
-  go: async (ctx, id: string) => {
-    await (await workflowOf(ctx, Who).get(id)).sendEvent({ type: "go" });
-    return null;
+const server = defineServer(
+  {
+    start: async ({ jobs }, nap: string) => jobs?.start(Twice, { title: "Twice", params: { nap } }),
+    plain: async (ctx) => (await workflowOf(ctx, Plain).create()).id,
+    who: async ({ jobs }, uri: string) => jobs?.start(Who, { title: "Who", params: { uri } }),
+    leak: async ({ jobs }) => jobs?.start(Leak, { title: "Leak" }),
+    go: async (ctx, id: string) => {
+      await (await workflowOf(ctx, Who).get(id)).sendEvent({ type: "go" });
+      return null;
+    },
+    status: async (ctx, name: keyof typeof FLOWS, id: string) =>
+      (await (await workflowOf(ctx, FLOWS[name]).get(id)).status()) ?? null,
   },
-  status: async (ctx, name: keyof typeof FLOWS, id: string) =>
-    (await (await workflowOf(ctx, FLOWS[name]).get(id)).status()) ?? null,
-});
+  { workflows: FLOWS },
+);
 
 const t = {
-  Start: commandToken<{ nap: string }, string>(`${ID}/start`, { access: "read" }),
-  Plain: commandToken<Record<string, never>, string>(`${ID}/plain`),
-  Status: commandToken<{ name: string; id: string }, Json>(`${ID}/status`),
-  Who: commandToken<{ uri: string }, string>(`${ID}/who`, { access: "read" }),
-  Go: commandToken<{ id: string }, null>(`${ID}/go`),
-  Leak: commandToken<Record<string, never>, string>(`${ID}/leak`, { access: "read" }),
+  Start: commandToken(`${ID}/start`, {
+    title: "Start",
+    access: "read",
+    input: s.json<{ nap: string }>({ type: "object" }),
+    output: s.json<string>({}),
+  }),
+  Plain: commandToken(`${ID}/plain`, {
+    title: "Plain",
+    input: s.json<Record<string, never>>({ type: "object" }),
+    output: s.json<string>({}),
+  }),
+  Status: commandToken(`${ID}/status`, {
+    title: "Status",
+    input: s.json<{ name: string; id: string }>({ type: "object" }),
+    output: s.json<Json>({}),
+  }),
+  Who: commandToken(`${ID}/who`, {
+    title: "Who",
+    access: "read",
+    input: s.json<{ uri: string }>({ type: "object" }),
+    output: s.json<string>({}),
+  }),
+  Go: commandToken(`${ID}/go`, {
+    title: "Go",
+    input: s.json<{ id: string }>({ type: "object" }),
+    output: s.json<null>({}),
+  }),
+  Leak: commandToken(`${ID}/leak`, {
+    title: "Leak",
+    access: "read",
+    input: s.json<Record<string, never>>({ type: "object" }),
+    output: s.json<string>({}),
+  }),
 };
+
+/** The fragment's gateway: its server part as the call's caller, and as the runtime. */
+interface StepsApi {
+  caller: Remote<typeof server>;
+  runtime: Remote<typeof server>;
+}
+const Steps = adapterToken<StepsApi>(`${ID}/server`);
 
 const fragment = defineFragment({
   id: ID,
-  version: "1.0.0",
   server,
-  bindings: {
-    workflows: [
-      { name: "twice", class: Twice },
-      { name: "plain", class: Plain },
-      { name: "who", class: Who },
-      { name: "leak", class: Leak },
-    ],
-  },
   steps: {
     note: ({ workspace, job }, name: string) => {
       const list = seen.get(job.id) ?? [];
@@ -139,13 +170,20 @@ const fragment = defineFragment({
       access: caller ? workspace.require(Access).of({ caller })(`resource://${uri}`) : "runtime",
     }),
   },
-  contributes: (f: FragmentLink<typeof server>) => [
-    command(t.Start, async (scope, { nap }) => (await f.for(scope.caller).server.start(nap)) ?? ""),
-    command(t.Plain, async () => (await f.server.plain()) ?? ""),
-    command(t.Status, async (_s, { name, id }) => f.server.status(name as keyof typeof FLOWS, id)),
-    command(t.Who, async (scope, { uri }) => (await f.for(scope.caller).server.who(uri)) ?? ""),
-    command(t.Go, async (_s, { id }) => f.server.go(id)),
-    command(t.Leak, async (scope) => (await f.for(scope.caller).server.leak()) ?? ""),
+  contributes: [
+    // the server part as the caller (a job of theirs), and as the runtime
+    adapter<StepsApi, typeof server>(Steps, (f) => ({
+      caller: f.server,
+      runtime: f.asRuntime().server,
+    })),
+    command(t.Start, async (ctx, { nap }) => (await ctx.get(Steps).caller.start(nap)) ?? ""),
+    command(t.Plain, async (ctx) => (await ctx.get(Steps).runtime.plain()) ?? ""),
+    command(t.Status, async (ctx, { name, id }) =>
+      ctx.get(Steps).runtime.status(name as keyof typeof FLOWS, id),
+    ),
+    command(t.Who, async (ctx, { uri }) => (await ctx.get(Steps).caller.who(uri)) ?? ""),
+    command(t.Go, async (ctx, { id }) => ctx.get(Steps).runtime.go(id)),
+    command(t.Leak, async (ctx) => (await ctx.get(Steps).caller.leak()) ?? ""),
   ],
 });
 

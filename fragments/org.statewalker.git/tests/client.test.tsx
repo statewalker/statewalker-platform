@@ -65,9 +65,7 @@ test("the fragment declares GitPanel; activate registers it, the tab is the view
   expect(component).toHaveBeenCalledWith(GIT_PANEL, GitPanel);
   // the tab's title and icon come with the view type (statewalker/statewalker-root#1007)
   expect(surface).not.toHaveBeenCalled();
-  const type = fragment
-    .contributes?.({} as never)
-    .find((c) => c.kind === "viewType" && c.type === HISTORY_TYPE);
+  const type = fragment.contributes?.find((c) => c.kind === "viewType" && c.type === HISTORY_TYPE);
   expect(type).toMatchObject({ title: "Git", icon: "git-branch" });
 });
 

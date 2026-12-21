@@ -125,18 +125,6 @@ export function commandToken<
   id: string,
   declaration: CommandDeclaration<I, O, E>,
 ): CommandToken<ArgsFrom<I>, OutputOf<O>, { [K in keyof E]: OutputOf<E[K]> }>;
-/** @deprecated Give the token its `title` (and `output`, `errors`) and let its schemas type it
- * (ADR fragment-declaration-api): this form goes once every fragment has moved. */
-export function commandToken<A, R>(
-  id: string,
-  meta?: {
-    title?: undefined;
-    access?: CommandAccess;
-    expose?: readonly string[];
-    input?: JsonSchema;
-    http?: HttpRoute;
-  },
-): CommandToken<A, R>;
 export function commandToken(
   id: string,
   o: {

@@ -15,6 +15,7 @@ import {
   validate,
   withCaller,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import type { AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -28,7 +29,6 @@ import {
   type SessionEvent,
   TurnStreams,
 } from "./api.js";
-
 /** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
  * `AgentGate` and a turn's host get a plain scope, not a `Ctx`. */
 export function use<T>(scope: CommandScope, token: AdapterToken<T>): T {
@@ -208,7 +208,10 @@ export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
               };
             try {
               const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
-              const result = await agent.runtime.run(commandToken<object, unknown>(c.id), args);
+              const result = await agent.runtime.run(
+                commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
+                args,
+              );
               return { output: JSON.stringify(result ?? null) };
             } catch (e) {
               return { output: String((e as Error).message ?? e), isError: true };

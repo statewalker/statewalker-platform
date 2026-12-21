@@ -4,6 +4,8 @@
 import { DatabaseSync } from "node:sqlite";
 import {
   defineFragment,
+  defineServer,
+  type Fragment,
   newCatalog,
   objectBindingOf,
   objectClassOf,
@@ -20,7 +22,7 @@ import {
 } from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
 
-const notes = defineFragment({ id: "org.example.notes", version: "1.0.0", contributes: () => [] });
+const notes = defineFragment({ id: "org.example.notes", contributes: [] });
 const catalog = newCatalog([], [notes]);
 
 test("the runtime's Worker: its Durable Object classes, and the edge as its fetch", async () => {
@@ -117,7 +119,6 @@ test("the Cloudflare configurations come from the catalog", () => {
 
 const builder = defineFragment({
   id: "org.example.builder",
-  version: "1.0.0",
   bindings: { loader: true },
   server: {
     loaded: async (ctx) =>
@@ -130,7 +131,7 @@ const builder = defineFragment({
           ).text()
         : "none",
   },
-  contributes: () => [],
+  contributes: [],
 });
 
 /** A Worker Loader whose loaded Workers answer "loaded". */
@@ -184,7 +185,6 @@ test("on Cloudflare, a fragment's Worker gives its LOADER to its fragment", asyn
 test("fragmentWorker's alarm port takes an instance's alarm instead of its storage (statewalker-root#995)", async () => {
   const timer = defineFragment({
     id: "org.example.timer",
-    version: "1.0.0",
     server: { arm: (ctx: { alarm: { set(at: number): void } }, at: number) => ctx.alarm.set(at) },
   });
   const sent: unknown[] = [];
@@ -210,7 +210,7 @@ test("fragmentWorker's alarm port takes an instance's alarm instead of its stora
 
 test("the Cloudflare configuration binds a Worker Loader only on the Worker of a fragment that declares it", () => {
   const server = { ping: () => "pong" };
-  const plain = defineFragment({ id: "org.example.plain", version: "1.0.0", server });
+  const plain = defineFragment({ id: "org.example.plain", server });
   const config = cloudflareConfig(newCatalog([], [builder, plain]), {
     prefix: "pm",
     compatibilityDate: "2026-11-01",
@@ -225,16 +225,14 @@ test("the Cloudflare configuration declares a fragment's Durable Object classes 
   // statewalker/statewalker-root#942: the harness's objects live beside the fragment's instances
   const holder = defineFragment({
     id: "org.example.holder",
-    version: "1.0.0",
     bindings: {
       objects: [{ name: "COUNTER", module: "@example/holder/objects", export: "Counter" }],
     },
     server: { ping: () => "pong" },
-    contributes: () => [],
+    contributes: [],
   });
   const plain = defineFragment({
     id: "org.example.plain",
-    version: "1.0.0",
     server: { ping: () => "pong" },
   });
   const config = cloudflareConfig(newCatalog([], [holder, plain]), {
@@ -270,10 +268,8 @@ class Export {
 test("the Cloudflare configurations declare a fragment's Workflows in its Worker", () => {
   const exporter = defineFragment({
     id: "org.example.export",
-    version: "1.0.0",
-    bindings: { workflows: [{ name: "export", class: Export }] },
-    server: { ping: () => "pong" },
-    contributes: () => [],
+    server: defineServer({ ping: () => "pong" }, { workflows: { export: Export } }),
+    contributes: [],
   });
   const config = cloudflareConfig(newCatalog([], [notes, exporter]), {
     prefix: "pm",
@@ -287,12 +283,11 @@ test("the Cloudflare configurations declare a fragment's Workflows in its Worker
     },
   ]);
   expect(config.runtime.workflows).toBeUndefined();
-  // a fragment with no Worker (no server half) has nowhere to run them
-  const serverless = defineFragment({
+  // a fragment with no Worker (no server half) has nowhere to run them: one paired by hand
+  const serverless: Fragment = {
     id: "org.example.serverless",
-    version: "1.0.0",
     bindings: { workflows: [{ name: "x", class: Export }] },
-  });
+  };
   expect(() =>
     cloudflareConfig(newCatalog([], [serverless]), {
       prefix: "pm",
@@ -304,8 +299,7 @@ test("the Cloudflare configurations declare a fragment's Workflows in its Worker
 test("on workerd, the catalog's Workflows run in the app runtime's Worker", () => {
   const exporter = defineFragment({
     id: "org.example.export",
-    version: "1.0.0",
-    bindings: { workflows: [{ name: "export", class: Export }] },
+    server: defineServer({}, { workflows: { export: Export } }),
   });
   expect(catalogWorkflows(newCatalog([], [notes, exporter]))).toEqual([
     {

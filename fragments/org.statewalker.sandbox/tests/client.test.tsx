@@ -45,7 +45,7 @@ it("registers its components, and leaves the sandbox view's tab to its view type
   expect(component).toHaveBeenCalledWith("SandboxGrant", SandboxGrant);
   expect(component).toHaveBeenCalledWith("SandboxScript", SandboxScript);
   expect(surface).not.toHaveBeenCalled();
-  const type = fragment.contributes?.({} as never).find((c) => c.kind === "viewType");
+  const type = fragment.contributes?.find((c) => c.kind === "viewType");
   expect(type).toMatchObject({ title: "Sandbox", icon: "app-window" });
 });
 

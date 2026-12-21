@@ -191,7 +191,7 @@ class Stream implements ProjectChangesApi {
     } else {
       const vault = project.workspace.require(Vault);
       // the runtime's own watch, whoever opened it
-      const storage = project.workspace.require(Storage);
+      const storage = project.workspace.requireFor(Storage, undefined);
       poll = async () => storage.poll(await vault.fill(spec));
       stop = () => void storage.unwatch(spec).catch(() => {});
     }

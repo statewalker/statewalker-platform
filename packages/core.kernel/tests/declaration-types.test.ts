@@ -20,6 +20,8 @@ import {
   type ServerContext,
 } from "../src/index.js";
 
+import { s } from "../src/schema.js";
+
 const Greet = commandToken("org.example.hi/greet", {
   title: "Greet",
   input: json(v.strictObject({ name: v.string(), times: v.optional(v.number()) })),
@@ -72,12 +74,14 @@ test("a token of plain JSON Schema takes an object and answers anything", () => 
   expectTypeOf<ResultOf<typeof Plain>>().toEqualTypeOf<unknown>();
 });
 
-test("the deprecated token form keeps its explicit type parameters", () => {
-  const Old = commandToken<{ name: string }, { message: string }>("org.example.hi/old", {
-    input: { type: "object", properties: { name: { type: "string" } } },
+test("plain JSON Schema typed by its author (`s.json<T>`) types the token", () => {
+  const Typed = commandToken("org.example.hi/typed", {
+    title: "Typed",
+    input: s.json<{ name: string }>({ type: "object", properties: { name: { type: "string" } } }),
+    output: s.json<{ message: string }>({ type: "object" }),
   });
-  expectTypeOf<ArgsOf<typeof Old>>().toEqualTypeOf<{ name: string }>();
-  expectTypeOf<ResultOf<typeof Old>>().toEqualTypeOf<{ message: string }>();
+  expectTypeOf<ArgsOf<typeof Typed>>().toEqualTypeOf<{ name: string }>();
+  expectTypeOf<ResultOf<typeof Typed>>().toEqualTypeOf<{ message: string }>();
 });
 
 test("an adapter's factory gets its server part, typed, as the caller", () => {
