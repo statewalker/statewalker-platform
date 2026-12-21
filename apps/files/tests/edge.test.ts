@@ -71,7 +71,10 @@ test("the debug routes answer only the methods a kind lists", async () => {
   ]) {
     const res = await post(path, name, []);
     expect(res.status, path).toBe(500);
-    expect((await res.json()).error, path).toMatch(/No method/);
+    expect((await res.json()).error, path).toMatchObject({
+      code: "internal",
+      message: expect.stringMatching(/No method/),
+    });
   }
 });
 

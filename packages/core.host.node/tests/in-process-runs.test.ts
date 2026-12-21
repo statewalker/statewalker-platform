@@ -73,7 +73,11 @@ async function setUp() {
       }),
       peer,
     );
-    return { status: res.status, ...((await res.json()) as { value?: unknown; error?: string }) };
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   return { alice, bob, via };
 }

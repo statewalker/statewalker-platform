@@ -63,10 +63,13 @@ export function gitMesh(f: Link, mesh: () => MeshLink | undefined): GitMeshApi {
       );
       const reply = (await res.json().catch(() => ({}))) as {
         value?: ServeResponse;
-        error?: string;
+        error?: { message?: string } | string;
       };
-      if (res.status !== 200 || !reply.value)
-        return new Response(reply.error ?? `HTTP ${res.status}`, { status: res.status || 502 });
+      if (res.status !== 200 || !reply.value) {
+        // the edge's envelope `{ error: { code, message } }` (an older edge's: the message)
+        const said = typeof reply.error === "string" ? reply.error : reply.error?.message;
+        return new Response(said ?? `HTTP ${res.status}`, { status: res.status || 502 });
+      }
       return new Response(fromBase64(reply.value.body) as BodyInit, {
         status: reply.value.status,
         headers: reply.value.headers,

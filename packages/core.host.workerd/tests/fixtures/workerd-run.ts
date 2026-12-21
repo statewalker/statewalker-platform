@@ -105,8 +105,12 @@ export async function workerdRun(
       headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ name: runtime, args: a }),
     });
-    const body = (await res.json()) as { value?: unknown; error?: string };
-    if (res.status !== 200 || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    if (res.status !== 200 || body.error)
+      throw new Error(body.error?.message ?? `HTTP ${res.status}`);
     return body.value;
   };
   return { base, start, stop, call };
