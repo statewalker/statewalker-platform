@@ -11,11 +11,11 @@ import {
   adapter,
   command,
   defineFragment,
-  fail,
   forward,
   setting,
   settingsGroup,
   Views,
+  via,
   viewType,
 } from "@statewalker/core.kernel";
 import { act, bind, column, field, row, text } from "@statewalker/core.kernel/a2ui";
@@ -51,7 +51,8 @@ export default defineFragment({
       const count = await ctx.get(Greeter).greet(who);
       return { message: `${await ctx.setting("greeting")}, ${who}!`, count };
     }),
-    command(CountGreetings, async (ctx) => ctx.get(Greeter).greetings()),
+    // pure forwards: no handler; still run here, through the adapter, as the caller
+    command(CountGreetings, via(Greeter, "greetings")),
     command(GreetLater, async (ctx, { name, seconds }) => {
       const who = name.trim();
       const greeting = await ctx.setting<string>("greeting");
@@ -59,11 +60,7 @@ export default defineFragment({
       // a job of the caller's: theirs to follow and cancel (system.jobs)
       return { job: await ctx.get(Greeter).greetLater(title, { name: who, seconds, greeting }) };
     }),
-    command(
-      GreetingJob,
-      async (ctx, { job }) =>
-        (await ctx.get(Greeter).greetingJob(job)) ?? fail(GreetingJob, "not-found", { job }),
-    ),
+    command(GreetingJob, via(Greeter, "greetingJob"), { args: ({ job }) => [job] }),
     command(ShowHello, async (ctx) => ({ surfaceId: await ctx.get(Views).open(Hello) }), {
       menu: { menu: "view", group: "5", icon: "info" },
     }),
@@ -102,11 +99,8 @@ export default defineFragment({
       actions: {
         /** Greets the name in the field; a refused name shows why. */
         async greet({ object, ctx }) {
-          const name = String(object.fields.name);
-          object.data.message = await ctx.runtime.run(Greet, { name }).then(
-            (r) => r.message,
-            (e: Error) => e.message,
-          );
+          const r = await ctx.command(Greet).settle({ name: String(object.fields.name) });
+          object.data.message = "value" in r ? r.value.message : r.error.message;
         },
         /** Greets the name in the field in 10 seconds, as a job of the member's (system.jobs
          * shows it); a refused name shows why. */
