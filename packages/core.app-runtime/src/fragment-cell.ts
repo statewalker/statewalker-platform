@@ -48,6 +48,27 @@ import { type JobRecord, type JobReport, JobStore } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
+import type { FacetCall, FacetHost } from "./server-facet.js";
+
+/** A fragment's server half loaded at run time, in a facet of the instance's supervisor
+ * (server-facet.ts; statewalker/statewalker-root#981). */
+export interface LoadedServer {
+  /** Whether the server half has method `method`. */
+  has(method: string): Promise<boolean>;
+  /** Runs its method `method` for `call`; `host` answers what the supervisor keeps. */
+  run(method: string, args: unknown[], call: FacetCall, host: FacetHost): Promise<unknown>;
+}
+
+/** The server halves a host loads at run time for this instance: the one app runtime
+ * `appRuntime` installed from the archive store for `fragmentId`, or undefined when the host runs
+ * the fragment's compiled-in server part (its catalog's). */
+export interface LoadedServers {
+  of(appRuntime: string, fragmentId: string): Promise<LoadedServer | undefined>;
+  /** Deletes everything the loaded server halves stored (the instance's purge). */
+  purge(): void | Promise<void>;
+  /** What the instance loaded, for the debug `stats`. */
+  stats?(): unknown;
+}
 
 /** Who the instance serves, kept for its alarm and its purge: the app runtime, fragment and key of
  * its last call. */
@@ -70,6 +91,7 @@ export class FragmentCell {
   #bindings: HostBindings;
   #jobs: JobStore;
   #fragments: Env["FRAGMENT"] | undefined;
+  #loaded: LoadedServers | undefined;
   /** Its fragment's declared state over its kv (`ctx.state`): one object while the instance is
    * awake, a new one once a purge replaced the kv, so a cache keyed by it lives as long. */
   #state: { kv: Kv; fragmentId: string; state: State } | undefined;
@@ -78,7 +100,8 @@ export class FragmentCell {
    * the runtime's own work allows everything, and one for a caller answers no access, #428). `alarms`: the host's timer for this instance (none:
    * `ctx.alarm` does nothing). `bindings`: the host's bindings, given to the fragments that
    * declare them (none: every declared binding is undefined). `fragments`: the host's namespace of
-   * fragment instances, for keyed instances (none: a fragment reaches no other instance). */
+   * fragment instances, for keyed instances (none: a fragment reaches no other instance).
+   * `loaded`: the server halves the host loads at run time (none: the catalog's only). */
   constructor(
     storage: DoSqlStorage,
     catalog: Catalog,
@@ -86,8 +109,10 @@ export class FragmentCell {
     alarms?: AlarmPort,
     bindings: HostBindings = {},
     fragments?: Env["FRAGMENT"],
+    loaded?: LoadedServers,
   ) {
     this.#fragments = fragments;
+    this.#loaded = loaded;
     this.#storage = storage;
     this.#catalog = catalog;
     this.#runtimes = runtimes;
@@ -109,9 +134,11 @@ export class FragmentCell {
     envelope: Envelope = { appRuntime },
     key?: string,
   ) {
+    // the server half the runtime installed from the archive store, if any; the catalog's otherwise
+    const loaded = await this.#loaded?.of(appRuntime, fragmentId);
     const fragment = this.#catalog.fragments.get(fragmentId);
     const fn = fragment?.server?.[method];
-    if (typeof fn !== "function")
+    if (!loaded && typeof fn !== "function")
       throw new Error(`"${fragmentId}" has no server method "${method}"`);
     if (key !== undefined) {
       checkInstanceKey(key);
@@ -130,25 +157,19 @@ export class FragmentCell {
       this.kv.put(SELF, { appRuntime, fragmentId, ...(key !== undefined ? { key } : {}) });
     const runtimes = this.#runtimes;
     const alarms = this.#alarms;
-    // Workflows and jobs start from the main instance only (their runs call it back)
-    const { workflows, ...others } = bindingsOf(fragment, this.#bindings, appRuntime);
     const callEnvelope = { ...envelope, appRuntime };
-    const ctx: ServerContext = {
-      ...others,
-      ...(workflows && key === undefined
-        ? { workflows, jobs: this.#serverJobs(appRuntime, fragmentId, callEnvelope) }
-        : {}),
-      // its declared state, over the same kv; checked by the kernel's validator here, in the host
-      state: this.#stateOf(fragmentId, fragment?.server),
-      storage: this.#storage,
+    // what the platform keeps, whichever code runs the method: the envelope and the access checks
+    // made with it, the instance's other instances, its events, its alarm
+    const instances = this.#instances(appRuntime, fragmentId, key, callEnvelope);
+    const platform = {
       appRuntime,
       ...(key !== undefined ? { key } : {}),
-      instances: this.#instances(appRuntime, fragmentId, key, callEnvelope),
+      instances,
       envelope: callEnvelope,
       access: {
         // for a caller, the runtime decides; with no runtime to ask, nothing is readable: never
         // every URI granted (#428). The runtime's own work (no principal) may read everything.
-        check: async (uris) =>
+        check: async (uris: readonly string[]) =>
           !envelope.principal
             ? Object.fromEntries(uris.map((u) => [u, "admin" as const]))
             : runtimes
@@ -157,9 +178,8 @@ export class FragmentCell {
                   .call("accessCheck", [envelope, [...uris]])) as Record<string, ResourceAccess>)
               : Object.fromEntries(uris.map((u) => [u, "hidden" as const])),
       },
-      files: (spec) => this.#open(spec),
       // to the app runtime that called, as its internal `instanceEvent`; lost when it is gone
-      emit: (event) => {
+      emit: (event: unknown) => {
         void runtimes
           ?.getByName(appRuntime)
           .call("instanceEvent", [fragmentId, event])
@@ -167,17 +187,52 @@ export class FragmentCell {
       },
       // the runtime half's answer (`f.answer`), as the app runtime's internal `objectCall`
       // (statewalker/statewalker-root#942): for what the instance's Durable Object classes ask
-      ask: async (op, args = []) => {
+      ask: async (op: string, args: unknown[] = []) => {
         if (!runtimes) throw new Error(`${fragmentId}: no app runtime to ask`);
         return runtimes.getByName(appRuntime).call("objectCall", [fragmentId, op, args]);
       },
-      watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
       alarm: {
-        set: (at) => alarms?.set(at),
+        set: (at: number) => alarms?.set(at),
         delete: () => alarms?.delete(),
       },
+    } satisfies Partial<ServerContext>;
+    if (loaded) {
+      // the server half runs in its facet; it asks the platform's part through this host, bound
+      // to this call (statewalker/statewalker-root#981). Workflows and jobs of a loaded server
+      // half are #983's.
+      const host: FacetHost = {
+        accessCheck: (uris) => platform.access.check(uris),
+        emit: (event) => platform.emit(event),
+        ask: (op, a) => platform.ask(op, a),
+        alarmSet: (at) => platform.alarm.set(at),
+        alarmDelete: () => platform.alarm.delete(),
+        instanceCall: (k, m, a) =>
+          (k === null ? instances.main : instances.get(k))[m]?.(...a) as Promise<unknown>,
+        instanceKeys: () => instances.keys(),
+        instanceDelete: (k) => instances.delete(k),
+      };
+      return loaded.run(
+        method,
+        args,
+        { appRuntime, fragmentId, ...(key !== undefined ? { key } : {}), envelope: callEnvelope },
+        host,
+      );
+    }
+    // Workflows and jobs start from the main instance only (their runs call it back)
+    const { workflows, ...others } = bindingsOf(fragment, this.#bindings, appRuntime);
+    const ctx: ServerContext = {
+      ...others,
+      ...(workflows && key === undefined
+        ? { workflows, jobs: this.#serverJobs(appRuntime, fragmentId, callEnvelope) }
+        : {}),
+      ...platform,
+      // its declared state, over the same kv; checked by the kernel's validator here, in the host
+      state: this.#stateOf(fragmentId, fragment?.server),
+      storage: this.#storage,
+      files: (spec) => this.#open(spec),
+      watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
     };
-    return fn(ctx, ...args);
+    return (fn as (...a: unknown[]) => unknown)(ctx, ...args);
   }
 
   #stateOf(fragmentId: string, server: unknown): State {
@@ -416,8 +471,9 @@ export class FragmentCell {
   async alarm() {
     const self = this.kv.get<Self>(SELF);
     if (!self) return;
+    const loaded = await this.#loaded?.of(self.appRuntime, self.fragmentId);
     const server = this.#catalog.fragments.get(self.fragmentId)?.server;
-    if (typeof server?.[ALARM] !== "function") return;
+    if (loaded ? !(await loaded.has(ALARM)) : typeof server?.[ALARM] !== "function") return;
     await this.invoke(self.appRuntime, self.fragmentId, ALARM, [], undefined, self.key);
   }
 
@@ -442,6 +498,8 @@ export class FragmentCell {
       if (self) await this.#instance(self.appRuntime, self.fragmentId, key).call("purge", []);
       this.kv.delete(`${KEYS}${key}`);
     }
+    // what a loaded server half stored, in its facet
+    await this.#loaded?.purge();
     this.#files.clear();
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
@@ -449,7 +507,11 @@ export class FragmentCell {
   }
 
   stats() {
-    return { wakes: this.wakes, keys: this.kv.list().map(([k]) => k) };
+    return {
+      wakes: this.wakes,
+      keys: this.kv.list().map(([k]) => k),
+      ...(this.#loaded?.stats ? { loaded: this.#loaded.stats() } : {}),
+    };
   }
 
   /** Everything in its kv and the tables beside it (the `sqlite` storages' files), as the host's

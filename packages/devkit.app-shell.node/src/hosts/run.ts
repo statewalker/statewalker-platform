@@ -258,7 +258,8 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
     // the S3 endpoint of the tests is on this machine: the default "internet" allows public only
     network: ["public", "private", "local"],
     // the scenario inspects the Durable Objects through the debug routes
-    vars: { DEBUG_API: "1", ...authVars() },
+    // and the variables its wrangler.jsonc gives, as CellB and Cloudflare give them
+    vars: { ...wranglerConfig(app.root).vars, DEBUG_API: "1", ...authVars() },
     // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
     workflows: catalogWorkflows(app.catalog),
     // the fragments' Durable Object classes, beside the runtime's own (#940, #942)

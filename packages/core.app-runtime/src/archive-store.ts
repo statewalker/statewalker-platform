@@ -34,6 +34,10 @@ export interface ArchiveManifest {
   /** The fragment's package name. */
   package: string;
   halves: { runtime: ArchiveHalf; server?: ArchiveHalf; client?: ArchiveHalf };
+  /** The host bindings its server half declares (`bindings`): what the fragment supervisor puts
+   * in its facet's env, and nothing else (statewalker/statewalker-root#981). Only `loader` is
+   * given to a loaded fragment (ADR generic-fragment-do-and-run-time-loaded-code point 7). */
+  bindings?: { loader?: true };
 }
 
 /** An archive as the store keeps it: its manifest and its modules by file name. */
@@ -63,10 +67,12 @@ export async function hash16(text: string): Promise<string> {
 
 const HALVES = ["runtime", "server", "client"] as const;
 
-/** An archive's content hash: its id, its version and its halves' hashes. */
+/** An archive's content hash: its id, its version, its halves' hashes and the bindings it
+ * declares (only when it declares one, so an archive without keeps its hash). */
 export function archiveHash(manifest: ArchiveManifest): Promise<string> {
   const halves = HALVES.map((h) => `${h}:${manifest.halves[h]?.hash ?? ""}`).join("\n");
-  return hash16(`${manifest.id}\n${manifest.version}\n${halves}`);
+  const bindings = manifest.bindings?.loader ? "\nbindings:loader" : "";
+  return hash16(`${manifest.id}\n${manifest.version}\n${halves}${bindings}`);
 }
 
 /** A repository version: the set of archives an app runtime has installed ("" for none: the

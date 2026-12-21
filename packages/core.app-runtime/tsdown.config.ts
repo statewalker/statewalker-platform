@@ -8,6 +8,7 @@ export default defineConfig({
     "src/access/index.ts",
     "src/edge/index.ts",
     "src/edge/peer.ts",
+    "src/server-facet.ts",
   ],
   unbundle: true,
   format: ["esm"],

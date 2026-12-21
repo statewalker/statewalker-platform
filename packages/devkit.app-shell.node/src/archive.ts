@@ -196,6 +196,8 @@ export async function buildFragmentArchive(
     version: definition.version ?? pkg.version ?? "0.0.0",
     package: pkg.name,
     halves,
+    // the bindings its facet's env may hold (statewalker/statewalker-root#981): the loader only
+    ...(definition.bindings?.loader ? { bindings: { loader: true as const } } : {}),
   };
   writeFileSync(join(dir, "fragment.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return { manifest, dir };

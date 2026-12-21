@@ -19,6 +19,9 @@ declare module "cloudflare:workers" {
     constructor(ctx: unknown, env: Env);
   }
 
+  /** An object passed by reference over RPC (fragment-supervisor.ts: a call's host). */
+  export abstract class RpcTarget {}
+
   /** A named entrypoint other Workers call over a service binding (fragment-worker.ts). */
   export abstract class WorkerEntrypoint<Env = unknown> {
     protected ctx: unknown;
