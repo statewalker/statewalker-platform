@@ -155,7 +155,11 @@ test("tools/call: a result, structured; a failure is a tool error", async () => 
     await call(runtime(() => ({ status: 403, error: "Not yours" })).enter),
   );
   conforms("CallToolResult", failed.body.result);
-  expect(failed.body.result).toMatchObject({ resultType: "complete", isError: true });
+  expect(failed.body.result).toMatchObject({
+    resultType: "complete",
+    isError: true,
+    structuredContent: { code: "forbidden" },
+  });
   const thrown = await reply(
     await call(
       runtime(() => {
@@ -166,9 +170,105 @@ test("tools/call: a result, structured; a failure is a tool error", async () => 
   expect(thrown.body.result).toMatchObject({
     isError: true,
     content: [{ type: "text", text: "You denied it" }],
+    structuredContent: { code: "internal" },
   });
   const unknown = await reply(await call(runtime(() => ({ status: 404, error: "No tool" })).enter));
   expect(unknown.body.error.code).toBe(-32602);
+});
+
+// A command's contract on the wire (ADR fragment-declaration-api, point 10;
+// statewalker/statewalker-root#1006): a tool with its `outputSchema` and its declared codes, a
+// result as `structuredContent` (a non-object one wrapped as `{ result }`, as its `outputSchema`
+// says), and a declared error as `isError` with `structuredContent: { code, data }`.
+test("tools: an outputSchema, a structured result and a declared error, all valid", async () => {
+  const FIND = {
+    name: "org_example__find",
+    title: "Find a note",
+    description: 'Find a note Errors: not-found (No note "{id}").',
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+    outputSchema: {
+      type: "object",
+      properties: { id: { type: "string" }, text: { type: "string" } },
+      required: ["id", "text"],
+    },
+  };
+  const COUNT = {
+    name: "org_example__count",
+    title: "Count",
+    description: "Count",
+    inputSchema: { type: "object" },
+    outputSchema: {
+      type: "object",
+      properties: { result: { type: "integer" } },
+      required: ["result"],
+    },
+  };
+  const replies: Record<string, EntryReply> = {
+    found: { value: { result: { id: "n1", text: "First" } } },
+    counted: { value: { result: 3, wrapped: true } },
+    missing: {
+      status: 422,
+      error: 'No note "n9"',
+      failure: { code: "not-found", message: 'No note "n9"', data: { id: "n9" } },
+    },
+    refused: {
+      status: 400,
+      error: "Invalid arguments: id: The note's id",
+      failure: {
+        code: "invalid-input",
+        message: "Invalid arguments: id: The note's id",
+        data: { problems: [{ at: "/id", message: "Expected a string." }] },
+      },
+    },
+    broken: {
+      status: 500,
+      error: "Internal error",
+      failure: { code: "internal", message: "Internal error" },
+    },
+  };
+  let next = "found";
+  const { enter } = runtime(() => replies[next]);
+  const tools = async () => {
+    const list = runtime().enter;
+    return (await mcp(request("ListToolsRequest", "tools/list"), async (m, a) =>
+      m === "tools" ? { value: [FIND, COUNT] } : list(m, a),
+    )) as Response;
+  };
+  const listed = await reply(await tools());
+  conforms("ListToolsResultResponse", listed.body);
+  for (const t of listed.body.result.tools) conforms("Tool", t);
+  expect(listed.body.result.tools[0].outputSchema).toEqual(FIND.outputSchema);
+
+  const call = async (what: string, name = FIND.name) => {
+    next = what;
+    const r = await reply(
+      await mcp(request("CallToolRequest", "tools/call", { name, arguments: { id: "n1" } }), enter),
+    );
+    conforms("CallToolResultResponse", r.body);
+    conforms("CallToolResult", r.body.result);
+    return r.body.result;
+  };
+  expect(await call("found")).toMatchObject({ structuredContent: { id: "n1", text: "First" } });
+  expect(await call("counted", COUNT.name)).toMatchObject({ structuredContent: { result: 3 } });
+  expect(await call("missing")).toEqual({
+    resultType: "complete",
+    isError: true,
+    content: [{ type: "text", text: 'No note "n9"' }],
+    structuredContent: { code: "not-found", data: { id: "n9" } },
+    _meta: { "io.modelcontextprotocol/serverInfo": SERVER },
+  });
+  expect(await call("refused")).toMatchObject({
+    isError: true,
+    structuredContent: {
+      code: "invalid-input",
+      data: { problems: [{ at: "/id", message: "Expected a string." }] },
+    },
+  });
+  expect(await call("broken")).toMatchObject({
+    isError: true,
+    content: [{ type: "text", text: "Internal error" }],
+    structuredContent: { code: "internal" },
+  });
 });
 
 test("tools/call: a question is an input request; the retry carries the answers and the state", async () => {

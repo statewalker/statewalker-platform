@@ -80,7 +80,7 @@ test("set-grant refuses a system command, the sandbox's own, and one not offered
   }
   expect(
     (await run(alice, SetGrant, { folder: "resource://notes/../x", commands: [], network: [] }))
-      .error,
+      .error.message,
   ).toMatch(/not a folder/);
   expect((await run(alice, GetGrant)).value.grant.commands).toEqual([ListNotes.id]);
 });

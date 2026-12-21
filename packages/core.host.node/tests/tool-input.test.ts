@@ -94,7 +94,11 @@ async function setUp() {
         body: JSON.stringify({ name: RT, args: [toolName(id), args, ...(input ? [input] : [])] }),
       }),
     );
-    return { status: res.status, ...((await res.json()) as { value?: Json; error?: string }) };
+    const body = (await res.json()) as {
+      value?: Json;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   return { alice, bob, tool };
 }

@@ -52,7 +52,11 @@ async function setUp() {
         body: JSON.stringify({ name: RT, args: [id, args] }),
       }),
     );
-    return { status: res.status, ...((await res.json()) as { value?: unknown; error?: string }) };
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   return { alice, agent: asAgent(alice, "assistant"), run };
 }

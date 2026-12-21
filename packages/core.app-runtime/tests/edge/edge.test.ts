@@ -282,21 +282,67 @@ test("http/<fragment>/<path>: the route goes to the entry with the query and the
   expect((await edge(get("/runtimes/a/b/http/org.x", token), env)).status).toBe(404);
 });
 
-test("a refusal from the entry keeps its status on both routes", async () => {
+test("a refusal or a failure from the entry keeps its status, code and data on both routes", async () => {
   const { env, token } = setup();
-  const refusing = {
+  const answering = (reply: object) =>
+    ({
+      ...env,
+      RUNTIME: {
+        getByName: () => ({
+          call: async () => reply,
+          fetch: async () => new Response(null),
+        }),
+      },
+    }) as unknown as typeof env;
+  const failure = {
+    status: 400,
+    error: "Invalid arguments: id",
+    failure: {
+      code: "invalid-input",
+      message: "Invalid arguments: id",
+      data: { problems: [{ at: "/id", message: "Expected a string." }] },
+    },
+  };
+  const envelope = { error: failure.failure };
+  const a = await edge(post("/runtimes/a/b/commands/org.x/y", {}, token), answering(failure));
+  expect([a.status, await a.json()]).toEqual([400, envelope]);
+  const b = await edge(get("/runtimes/a/b/http/org.x/y", token), answering(failure));
+  expect([b.status, await b.json()]).toEqual([400, envelope]);
+  // a refusal with no code: the code of its status
+  const c = await edge(
+    post("/runtimes/a/b/commands/org.x/y", {}, token),
+    answering({ status: 403, error: "Not yours" }),
+  );
+  expect([c.status, await c.json()]).toEqual([
+    403,
+    { error: { code: "forbidden", message: "Not yours" } },
+  ]);
+});
+
+test("every failure of the edge is an envelope: an unknown route, no token, a thrown error", async () => {
+  const { env, token } = setup();
+  const none = await edge(post("/nowhere", {}), env);
+  expect(await none.json()).toEqual({
+    error: { code: "not-found", message: "No route POST /nowhere" },
+  });
+  const anonymous = await edge(post("/runtimes/a/b/api/describe", {}), env);
+  expect(anonymous.status).toBe(401);
+  expect((await anonymous.json()).error.code).toBe("unauthenticated");
+  const throwing = {
     ...env,
     RUNTIME: {
       getByName: () => ({
-        call: async () => ({ status: 400, error: "Invalid arguments" }),
-        fetch: async () => new Response(null),
+        call: async () => {
+          throw new Error("down");
+        },
       }),
     },
   } as unknown as typeof env;
-  const a = await edge(post("/runtimes/a/b/commands/org.x/y", {}, token), refusing);
-  expect([a.status, await a.json()]).toEqual([400, { error: "Invalid arguments" }]);
-  const b = await edge(get("/runtimes/a/b/http/org.x/y", token), refusing);
-  expect([b.status, await b.json()]).toEqual([400, { error: "Invalid arguments" }]);
+  const thrown = await edge(post("/runtimes/a/b/api/describe", {}, token), throwing);
+  expect([thrown.status, await thrown.json()]).toEqual([
+    500,
+    { error: { code: "internal", message: "down" } },
+  ]);
 });
 
 // ---- the forwarded fetch to a server half (statewalker/statewalker-root#834, step 3; #813) --

@@ -95,7 +95,11 @@ test("commands/<id>: an http-exposed command runs with its JSON body as its argu
   // its arguments are checked against its schema
   const bad = await post(alice, `commands/${Echo.id}`, { x: "one" });
   expect(bad.status).toBe(400);
-  expect(bad.body.error).toMatch(/Invalid arguments/);
+  expect(bad.body.error).toMatchObject({
+    code: "invalid-input",
+    message: expect.stringMatching(/Invalid arguments/),
+    data: { problems: [expect.any(Object)] },
+  });
 });
 
 test("commands/<id>: a command not exposed to http is not there", async () => {
