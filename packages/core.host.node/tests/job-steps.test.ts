@@ -21,6 +21,7 @@ import {
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep,
+  workflowOf,
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
@@ -71,17 +72,20 @@ class Plain extends WorkflowEntrypoint {
   }
 }
 
+/** The test's Workflows by the names its commands give (`Status`). */
+const FLOWS = { twice: Twice, plain: Plain, who: Who, leak: Leak };
+
 const server = defineServer({
-  start: async ({ jobs }, nap: string) => jobs?.start("twice", { title: "Twice", params: { nap } }),
-  plain: async ({ workflows }) => (await workflows?.plain?.create())?.id,
-  who: async ({ jobs }, uri: string) => jobs?.start("who", { title: "Who", params: { uri } }),
-  leak: async ({ jobs }) => jobs?.start("leak", { title: "Leak" }),
-  go: async ({ workflows }, id: string) => {
-    await (await workflows?.who?.get(id))?.sendEvent({ type: "go" });
+  start: async ({ jobs }, nap: string) => jobs?.start(Twice, { title: "Twice", params: { nap } }),
+  plain: async (ctx) => (await workflowOf(ctx, Plain).create()).id,
+  who: async ({ jobs }, uri: string) => jobs?.start(Who, { title: "Who", params: { uri } }),
+  leak: async ({ jobs }) => jobs?.start(Leak, { title: "Leak" }),
+  go: async (ctx, id: string) => {
+    await (await workflowOf(ctx, Who).get(id)).sendEvent({ type: "go" });
     return null;
   },
-  status: async ({ workflows }, name: string, id: string) =>
-    (await (await workflows?.[name]?.get(id))?.status()) ?? null,
+  status: async (ctx, name: keyof typeof FLOWS, id: string) =>
+    (await (await workflowOf(ctx, FLOWS[name]).get(id)).status()) ?? null,
 });
 
 const t = {
@@ -138,7 +142,7 @@ const fragment = defineFragment({
   contributes: (f: FragmentLink<typeof server>) => [
     command(t.Start, async (scope, { nap }) => (await f.for(scope.caller).server.start(nap)) ?? ""),
     command(t.Plain, async () => (await f.server.plain()) ?? ""),
-    command(t.Status, async (_s, { name, id }) => f.server.status(name, id)),
+    command(t.Status, async (_s, { name, id }) => f.server.status(name as keyof typeof FLOWS, id)),
     command(t.Who, async (scope, { uri }) => (await f.for(scope.caller).server.who(uri)) ?? ""),
     command(t.Go, async (_s, { id }) => f.server.go(id)),
     command(t.Leak, async (scope) => (await f.for(scope.caller).server.leak()) ?? ""),

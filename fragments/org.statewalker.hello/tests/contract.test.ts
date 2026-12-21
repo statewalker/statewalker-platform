@@ -28,6 +28,7 @@ test("every command the api names is under the fragment's id; greet and the coun
 });
 
 test("the fragment declares its Workflow greet-later, once its halves are paired (statewalker/statewalker-root#879)", () => {
+  // a Workflow's name is its identity: running jobs and instances store it, so a rename fails here
   expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["greet-later"]);
 });
 

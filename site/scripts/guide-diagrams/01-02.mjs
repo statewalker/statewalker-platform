@@ -742,7 +742,7 @@ const changeRoute = (label, dim = false) =>
       "workflow",
       40,
       880,
-      '`jobs.start("greet-later", …)` starts the Workflow; its id goes back at once.',
+      "`jobs.start(greetLater, …)` starts the Workflow; its id goes back at once.",
     ),
     step(
       5,

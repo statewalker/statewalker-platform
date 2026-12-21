@@ -39,6 +39,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its Workflow export is its server part's; no client half: the Exports tab is the view type's", () => {
+  // a Workflow's name is its identity: running jobs and instances store it, so a rename fails here
   expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["export"]);
   expect(fragment.client).toBeUndefined();
   const type = fragment

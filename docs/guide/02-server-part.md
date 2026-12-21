@@ -201,7 +201,7 @@ no cast. The rules:
 
 ## Workflows
 
-**Status: today** (`defineServer(…, { workflows })`, `workflow(...)`, `ctx.jobs`); the generic
+**Status: today** (`defineServer(…, { workflows })`, `workflow(...)`, `ctx.jobs`, `workflowOf`); the generic
 Workflow class that loads a fragment's Workflow at run time is **planned**.
 
 ![A Workflow of the server part: the Hello view runs Greet later, its handler calls the Greeter gateway, the server part starts the Workflow greet-later as a job, which sleeps, then calls server.greet in a step; greet announces GreetingsChanged, and the step's log and progress reach the Jobs view](../diagrams/guide/02-workflow.svg)
@@ -213,39 +213,62 @@ engine (workerd's on workerd, CellB and the Node test host; Cloudflare's own in 
 server part declares its Workflows, starts them and is called back by them; commands start one
 through an adapter method, never directly.
 
-The short form, `workflow(fn)`, gets its payload, its steps and its own server methods, typed.
-From `fragments/org.statewalker.hello/src/server.ts`:
+The short form, `workflow(fn)`, gets its payload, its steps and its own server methods, typed by
+its argument's type, `WorkflowRun<Params, Server>`; its result is inferred. From
+`fragments/org.statewalker.hello/src/server.ts`:
 
 ```ts
-const greetLater = workflow<GreetLaterParams, typeof methods>(
-  async ({ payload: { name, seconds, greeting }, step, server, job }) => {
+const greetLater = workflow(
+  async ({
+    payload: { name, seconds, greeting },
+    step,
+    server,
+    job,
+  }: WorkflowRun<GreetLaterParams, ServerOf<GreeterApi>>) => {
     await step.sleep("wait", seconds * 1000);
-    const count = (await step.do("greet", async () => {
+    const count = await step.do("greet", async () => {
       await job?.log(`Greeting ${name}`);
       const n = await server.greet(name);
       await job?.progress({ done: 1, total: 1 });
       return n;
-    })) as number;
+    });
     return { message: `${greeting}, ${name}!`, count };
   },
 );
+
+export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
 ```
 
-A server method starts it as a job of the caller's:
+**Workflows by value.** Code names a Workflow by its value, never by its name: a server method
+starts it as a job of the caller's with `jobs.start(greetLater, …)`, its params typed by it, and
+reaches its instances with `workflowOf(ctx, greetLater)`, whose `status().output` is typed by its
+result:
 
 ```ts
   greetLater: async ({ jobs }, title: string, params: GreetLaterParams): Promise<string> => {
     if (!jobs) throw new Error("This host runs no Workflows");
-    return jobs.start("greet-later", { title, params });
+    return jobs.start(greetLater, { title, params });
+  },
+  greetingJob: async (ctx, job: string) => {
+    const instance = await workflowOf(ctx, greetLater).get(job).catch(() => undefined);
+    if (!instance) return failed("not-found", { job });
+    const { status, output } = await instance.status(); // output: { message, count } | undefined
+    // …
   },
 ```
+
+The value is found by identity among those the server part declares; one it does not declare
+throws. The key in `workflows: { … }` stays the Workflow's identity: the hosts derive its binding
+and class from it, and its jobs and running instances store it. Renaming it orphans the running
+ones, so each fragment's contract test records its Workflow names
+(`fragment.bindings?.workflows?.map((w) => w.name)`).
 
 The steps of the diagram:
 
 1. The Hello view's action runs the command Greet later.
 2. Its handler calls `ctx.get(Greeter).greetLater(title, params)`.
 3. The gateway forwards it to the server part, as the caller.
-4. `jobs.start("greet-later", …)` starts the Workflow and answers its id at once. The app runtime
+4. `jobs.start(greetLater, …)` starts the Workflow and answers its id at once. The app runtime
    records the job in its job index (who started it, its title), so system.jobs lists, follows
    and cancels it, per member.
 5. The Workflow sleeps (`step.sleep`): nothing runs and nothing is held while it waits.
@@ -258,7 +281,8 @@ again from its last completed step: the greeting is counted once. A cancel abort
 step (`job.signal`) and starts no other.
 
 The long form is a `WorkflowEntrypoint` class with `run(event, step)`, its server methods reached
-as `this.env.server(method, ...args)`. The notes export takes the notes a batch per step. From
+as `this.env.server(method, ...args)`; the class is its own handle, its params typed by its
+generic and its result by its `run`. The notes export takes the notes a batch per step. From
 `fragments/org.statewalker.notes-export/src/workflow.ts`:
 
 ```ts
@@ -274,10 +298,10 @@ export class ExportFlow extends WorkflowEntrypoint<ExportJobParams> {
       })) as Note[];
 ```
 
-notes-export and the build fragment (`fragments/org.statewalker.build/src/workflow.ts`, one build
-as a job, the active job kept per build in `kv`) still declare their class in the runtime half,
-`bindings: { workflows: [{ name: "export", class: ExportFlow }] }`, the older form; hello's
-`defineServer(methods, { workflows })` derives that declaration from the server part.
+Its server part declares it and starts it by value: `defineServer(methods, { workflows: { export:
+ExportFlow } })` and `jobs.start(ExportFlow, { title, params })`. The build fragment does the same
+(`fragments/org.statewalker.build/src/workflow.ts`, one build as a job, the active job kept per
+build in `kv`).
 
 ## Fragments in the host release
 
@@ -368,7 +392,8 @@ resumes and greets once. Both pages served here (HTTP 200) on Node 22; the resta
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `defineServer(methods, { workflows })` | methods `(ctx, ...args)`; Workflows by name | `packages/core.kernel/src/fragment.ts` | today |
+| `defineServer(methods, { workflows })` | methods `(ctx, ...args)`; Workflows declared by name, reached by value | `packages/core.kernel/src/fragment.ts` | today |
+| `ctx.jobs.start(Flow, …)`, `workflowOf(ctx, Flow)` | a Workflow by its value: a job, its instances; typed params and result | `packages/core.kernel/src/{jobs,workflows}.ts` | today |
 | `ServerContext` | `kv`, `storage`, `envelope`, `access`, `emit`, `ask`, `alarm`, `key`, `instances`, `jobs`, `workflows`, `files`, `watch`, `appRuntime`, `loader`, `objects` | `packages/core.kernel/src/fragment.ts` | today |
 | `ServerOf<Api>` | the server methods that answer a gateway's interface | `packages/core.kernel/src/fragment.ts` | prototype |
 | `ALARM` (`alarm`) | the method an instance's alarm calls | `packages/core.kernel/src/fragment.ts` | today |

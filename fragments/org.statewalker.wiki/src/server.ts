@@ -5,7 +5,7 @@
 // (statewalker/statewalker-root#862). It starts the background re-index jobs and carries their
 // steps to the runtime half and back (workflow.ts, background.ts; statewalker-platform#323).
 
-import { defineServer, failed, type ServerOf } from "@statewalker/core.kernel";
+import { defineServer, failed, type ServerOf, workflowOf } from "@statewalker/core.kernel";
 import {
   type Answer,
   REINDEX_FLOW,
@@ -27,17 +27,16 @@ const methods = {
    * no caller): its id. */
   startReindex: async ({ jobs }, title: string, params: ReindexParams): Promise<string> => {
     if (!jobs) throw new Error("This host runs no Workflows");
-    return jobs.start(REINDEX_FLOW, { title, params });
+    return jobs.start(ReindexFlow, { title, params });
   },
   /** A step of job `job` asks the runtime half to index `wiki`. */
   requestIndex: ({ emit }, job: string, step: number, wiki: string): void => {
     emit({ type: "index", job, step, wiki } satisfies IndexRequest);
   },
   /** The runtime half's answer to step `step` of job `job`. */
-  indexed: async ({ workflows }, job: string, step: number, report: Indexed): Promise<void> => {
-    const flow = workflows?.[REINDEX_FLOW];
-    if (!flow) throw new Error("This host runs no Workflows");
-    await (await flow.get(job)).sendEvent({ type: indexedEvent(step), payload: report });
+  indexed: async (ctx, job: string, step: number, report: Indexed): Promise<void> => {
+    const instance = await workflowOf(ctx, ReindexFlow).get(job);
+    await instance.sendEvent({ type: indexedEvent(step), payload: report });
   },
   /** Which of `uris` the caller may read. */
   visible: async ({ access }, uris: string[]): Promise<string[]> => {

@@ -4,7 +4,15 @@
 // fragment-declaration-api, point 4: Workflows only here). It knows no view: it announces each
 // greeting as the typed change `GreetingsChanged`, and the views that declare it reload.
 
-import { changed, defineServer, failed, type ServerOf, workflow } from "@statewalker/core.kernel";
+import {
+  changed,
+  defineServer,
+  failed,
+  type ServerOf,
+  type WorkflowRun,
+  workflow,
+  workflowOf,
+} from "@statewalker/core.kernel";
 import {
   type GreeterApi,
   type GreetingJobStatus,
@@ -33,18 +41,18 @@ const methods = {
   /** Starts a greeting later as a job of the caller's (`ctx.jobs`): its id. */
   greetLater: async ({ jobs }, title: string, params: GreetLaterParams): Promise<string> => {
     if (!jobs) throw new Error("This host runs no Workflows");
-    return jobs.start("greet-later", { title, params });
+    return jobs.start(greetLater, { title, params });
   },
   /** A greeting job's status; the declared error "not-found", as data, for no such job. */
-  greetingJob: async ({ workflows }, job: string) => {
-    const flow = workflows?.["greet-later"];
-    if (!flow) throw new Error("This host runs no Workflows");
-    const instance = await flow.get(job).catch(() => undefined);
+  greetingJob: async (ctx, job: string) => {
+    const instance = await workflowOf(ctx, greetLater)
+      .get(job)
+      .catch(() => undefined);
     if (!instance) return failed("not-found", { job });
     const { status, output, error } = await instance.status();
     const answer: GreetingJobStatus = {
       status,
-      ...(output != null ? { output: output as GreetingJobStatus["output"] } : {}),
+      ...(output != null ? { output } : {}),
       ...(error ? { error } : {}),
     };
     return answer;
@@ -53,18 +61,26 @@ const methods = {
 
 /** A greeting later: it sleeps, then greets once in a step. A host that restarts while it sleeps
  * runs it again from its last completed step, so the greeting is counted once. Its step logs a
- * line and reports its progress (`job`); system.jobs lists, follows and cancels it. */
-const greetLater = workflow<GreetLaterParams, typeof methods>(
-  async ({ payload: { name, seconds, greeting }, step, server, job }) => {
+ * line and reports its progress (`job`); system.jobs lists, follows and cancels it. Its result
+ * types the `output` of its instances' status (`workflowOf(ctx, greetLater)`). */
+const greetLater = workflow(
+  async ({
+    payload: { name, seconds, greeting },
+    step,
+    server,
+    job,
+  }: WorkflowRun<GreetLaterParams, ServerOf<GreeterApi>>) => {
     await step.sleep("wait", seconds * 1000);
-    const count = (await step.do("greet", async () => {
+    const count = await step.do("greet", async () => {
       await job?.log(`Greeting ${name}`);
       const n = await server.greet(name);
       await job?.progress({ done: 1, total: 1 });
       return n;
-    })) as number;
+    });
     return { message: `${greeting}, ${name}!`, count };
   },
 );
 
+/** Its Workflows by name: each name is the Workflow's identity on the hosts and in the jobs and
+ * instances that store it, so renaming one orphans those running (the contract test records them). */
 export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });

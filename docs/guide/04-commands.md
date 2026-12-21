@@ -231,10 +231,10 @@ cannot carry a code. A server method answers the declared error as data instead.
 
 ```ts
   /** A greeting job's status; the declared error "not-found", as data, for no such job. */
-  greetingJob: async ({ workflows }, job: string) => {
-    const flow = workflows?.["greet-later"];
-    if (!flow) throw new Error("This host runs no Workflows");
-    const instance = await flow.get(job).catch(() => undefined);
+  greetingJob: async (ctx, job: string) => {
+    const instance = await workflowOf(ctx, greetLater)
+      .get(job)
+      .catch(() => undefined);
     if (!instance) return failed("not-found", { job });
 ```
 

@@ -52,8 +52,8 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 A fragment starts a job from its server half and reports from its Workflow; people and agents follow it through this fragment's commands.
 
 ```ts
-// the fragment's Workflow, declared in its manifest: bindings: { workflows: [{ name: "export", class: Export }] }
-export class Export extends WorkflowEntrypoint<{ notes: string[] }> {
+// the fragment's Workflow, declared by its server part under its name "export"
+export class ExportNotes extends WorkflowEntrypoint<{ notes: string[] }> {
   async run(event: WorkflowEvent<{ notes: string[] }>, step: WorkflowStep) {
     const { notes } = event.payload;
     for (let i = 0; i < notes.length; i++)
@@ -66,8 +66,8 @@ export class Export extends WorkflowEntrypoint<{ notes: string[] }> {
 }
 // its server half, called as the caller (`f.for(scope.caller).server.export(notes)`)
 export const server = defineServer({
-  export: ({ jobs }, notes: string[]) => jobs?.start("export", { title: "Export notes", params: { notes } }),
-});
+  export: ({ jobs }, notes: string[]) => jobs?.start(ExportNotes, { title: "Export notes", params: { notes } }),
+}, { workflows: { export: ExportNotes } }); // started by its value, typed by its params
 
 // a member, or their agent
 const { jobs } = await app.run(ListJobs); // [{ id, title: "Export notes", status: "running", progress: { done: 3, total: 10 }, … }]
