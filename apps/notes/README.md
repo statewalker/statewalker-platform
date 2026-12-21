@@ -274,7 +274,9 @@ which is why esbuild stays in `devDependencies`.
   `pnpm exec workerd --version` checks it.
 - pnpm warns that `capnp-es` wants TypeScript 5 or 6: CellB's dependency, an optional peer; it
   does not run here.
-- `workerd did not start`: something else holds port 8799.
+- `workerd did not start`: workerd never answered on the free port it was given; its own output,
+  above the message, says why. `… is served by another process` means another process took that
+  port between the moment it was found free and workerd's start: run it again.
 - A panel that stays empty: web_core refused its surface. `pm.mirror.errors` in the page's console
   says why, for example `Component id 'x.y' must be a valid UAX #31 identifier` ([platform-notes.md](../../docs/platform-notes.md) §13).
 - A run that prints its last step and never exits: a WebSocket or MessagePort is still open.
