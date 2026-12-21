@@ -1,0 +1,42 @@
+// ---- schemas (shared by both scratch variants; copied in by build-variants.sh) ----------------
+const Uri = v.pipe(v.string(), v.description("A resource URI: resource://<project>/<path>"));
+const Folder = v.pipe(v.string(), v.description("The folder (resource://<project>/<path>)"));
+const Shown = v.object({ surfaceId: v.string() });
+const Cancelled = v.object({ cancelled: v.literal(true) });
+const Uris = v.array(v.string());
+const OnClash = v.picklist(["replace", "keep", "skip"]);
+const Entry = v.object({
+  uri: v.string(),
+  name: v.string(),
+  kind: v.picklist(["file", "directory"]),
+  size: v.optional(v.number()),
+  mtime: v.optional(v.number()),
+  mimeType: v.optional(v.string()),
+});
+const ProjectData = v.object({
+  uri: v.string(),
+  name: v.string(),
+  declared: v.boolean(),
+  manifest: v.optional(v.record(v.string(), v.unknown())),
+  natures: v.array(v.string()),
+  missing: v.array(v.string()),
+  settings: v.record(v.string(), v.unknown()),
+});
+const ChangeBatch = v.object({
+  seq: v.number(),
+  origin: v.picklist(["runtime", "outside"]),
+  uris: Uris,
+});
+const Transfer = v.strictObject({
+  from: v.pipe(Uris, v.description("The entries' URIs")),
+  to: v.pipe(v.string(), v.description("The target folder")),
+  onClash: v.optional(OnClash),
+});
+const At = { uri: v.optional(Uri) };
+const UriOnly = v.strictObject({ uri: Uri });
+const Done = v.object({ done: Uris });
+const Clipboard = v.object({ clipboard: Uris });
+const UriResult = v.object({ uri: v.string() });
+const UriOrCancel = v.union([UriResult, Cancelled]);
+const ShownOrCancel = v.union([Shown, Cancelled]);
+const MountResult = v.object({ projects: Uris });

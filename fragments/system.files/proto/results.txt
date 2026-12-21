@@ -1,0 +1,17 @@
+entry                      tsc  iso    exit    dts_B  valibot  TS7056    sec errors
+api.ts                     7    fals      0    16649        0       0   0.15 0 
+api.ts                     7    true      1        0        0       0   0.14 41  41 error TS9010;
+api.ts                     6    fals      0    16649        0       0   0.75 0 
+api.ts                     6    true      1        0        0       0   0.69 41  41 error TS9010;
+tokens-api.ts              7    fals      0     8829        0       0   0.21 0 
+tokens-api.ts              7    true      1        0        0       0   0.22 193  82 error TS9010; 111 error TS9013;
+tokens-api.ts              6    fals      0     8829        0       0   1.13 0 
+tokens-api.ts              6    true      1        0        0       0   1.13 82  82 error TS9010;
+contract-api.ts            7    fals      0    10962        0       0   0.21 0 
+contract-api.ts            7    true      1        0        0       0   0.22 159  42 error TS9010; 117 error TS9013;
+contract-api.ts            6    fals      0    10962        0       0   1.14 0 
+contract-api.ts            6    true      1        0        0       0   1.16 42  42 error TS9010;
+contract-alias-api.ts      7    fals      0    28012       70       0   0.21 0 
+contract-alias-api.ts      7    true      1        0        0       0   0.21 283  42 error TS9010; 222 error TS9013; 19 error TS9017;
+contract-alias-api.ts      6    fals      0    28066       70       0   1.12 0 
+contract-alias-api.ts      6    true      1        0        0       0   1.08 42  42 error TS9010;
