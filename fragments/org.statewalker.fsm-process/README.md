@@ -7,23 +7,23 @@ Runs state-machine processes in an application: people and agents start a proces
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.fsm-process/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `show-processes` | Processes | read |  |
-| `show-runs` | Runs | read |  |
-| `open-run` | Open Run | read |  |
-| `open-request` | Open Request | read |  |
-| `show-debugger` | Debugger | admin |  |
-| `open-debugger` | Open Debugger | admin |  |
-| `processes` | List Processes | read | agent |
-| `runs` | List Runs | read | agent |
-| `import-run` | Import Run | admin |  |
-| `download-files` | Download Files | read | agent |
-| `start` | Start Run | write | agent |
-| `answer` | Answer Request | write | agent |
-| `decline` | Decline Request | write | agent |
-| `terminate` | Terminate Run | admin | agent |
-| `cancel` | Cancel Run | write | agent |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `show-processes` | Processes | read |  |  |
+| `show-runs` | Runs | read |  |  |
+| `open-run` | Open Run | read |  | `not-found`, `refused` |
+| `open-request` | Open Request | read |  | `not-found`, `refused` |
+| `show-debugger` | Debugger | admin |  |  |
+| `open-debugger` | Open Debugger | admin |  | `not-found`, `refused` |
+| `processes` | List Processes | read | agent | `not-found`, `refused` |
+| `runs` | List Runs | read | agent | `not-found`, `refused` |
+| `import-run` | Import Run | admin |  | `not-found`, `refused` |
+| `download-files` | Download Files | read | agent | `not-found`, `refused` |
+| `start` | Start Run | write | agent | `not-found`, `refused` |
+| `answer` | Answer Request | write | agent | `not-found`, `refused` |
+| `decline` | Decline Request | write | agent | `not-found`, `refused` |
+| `terminate` | Terminate Run | admin | agent | `not-found`, `refused` |
+| `cancel` | Cancel Run | write | agent | `not-found`, `refused` |
 
 **View types**
 
