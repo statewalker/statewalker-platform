@@ -14,8 +14,12 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { FRAGMENTS, offences } from "./declaration-guards-support.js";
 
-/** The fragments on the amended forms. */
-const MIGRATED = ["org.statewalker.hello"];
+/** The fragments on the amended forms: one per line, in name order (the tightening tickets
+ * statewalker/statewalker-root#1019–#1023 add theirs in parallel). */
+// biome-ignore format: one entry per line, so parallel additions merge
+const MIGRATED = [
+  "org.statewalker.hello",
+];
 
 describe("the amended declaration API's guards", () => {
   for (const name of MIGRATED)
