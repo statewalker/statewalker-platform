@@ -24,8 +24,7 @@
 // Worker exports both under these names. The Worker's text variables pass as they are; no other
 // binding reaches the facet.
 //
-// workerd only for now: CellB's facets keep the old class on abort (statewalker/cellb.dev#500) and
-// its browser loader does not link a bare import (statewalker/cellb.dev#501).
+// On workerd, CellB on Node and CellB in the browser (statewalker/cellb.dev#500, #501 and #556).
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import {
