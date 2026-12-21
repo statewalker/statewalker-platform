@@ -47,12 +47,22 @@ export interface DebugState {
   watches: string[];
 }
 
+/** Whether a key event belongs to the debugger at `root`: the focus is inside it, and not in a
+ * text field (its keys stay the field's). */
+export function inDebugger(e: KeyboardEvent, root: { readonly current: Element | null }) {
+  const target = e.target as Element | null;
+  if (!target || !root.current?.contains(target)) return false;
+  return !target.closest?.("input, textarea, select, [contenteditable]");
+}
+
 export class DebugSession {
   readonly state: DebugState;
 
   constructor(
     readonly model: DebugModel & { run: Run },
     private readonly send: Act,
+    /** The debugger's root element: its keys act only with the focus inside it. */
+    readonly root: { readonly current: Element | null } = { current: null },
   ) {
     this.state = {
       run: model.run,

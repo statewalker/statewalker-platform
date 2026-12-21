@@ -3,7 +3,7 @@
 
 import { cn } from "@statewalker/ui.view.shadcn";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Actor } from "../../src/debug-run.js";
 
 export const ACTOR_CLASS: Record<Actor, string> = {
@@ -134,5 +134,31 @@ export function DataTree({
         <ValueTree key={k} name={k} value={v} changed={changed} path={k} open={false} />
       ))}
     </div>
+  );
+}
+
+/** A text input committed on blur or Enter, never a keystroke at a time: each commit is an
+ * action on the server (a breakpoint's condition). */
+export function ConditionInput({
+  value,
+  onCommit,
+  ...rest
+}: {
+  value: string;
+  onCommit: (value: string) => void;
+  className?: string;
+  placeholder?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => draft !== value && onCommit(draft);
+  return (
+    <input
+      {...rest}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+    />
   );
 }

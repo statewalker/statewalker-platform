@@ -169,7 +169,9 @@ it("sends the commands as the view's actions: steps, a pick, a breakpoint, a wat
   fireEvent.click(screen.getByTitle(/^Step into/));
   fireEvent.click(screen.getByTitle(/^Step over/));
   fireEvent.click(screen.getByTitle(/^Step back/));
+  // the keys act in the debugger that has the focus, never page-wide
   fireEvent.keyDown(document.body, { key: "F5" });
+  fireEvent.keyDown(screen.getByTitle(/^Step into/), { key: "F5" });
   // the tree's state Spread picks it
   fireEvent.click(screen.getAllByRole("button", { name: /Spread/ })[0] as HTMLElement);
   fireEvent.click(screen.getAllByRole("button", { name: "toggle breakpoint" })[0] as HTMLElement);
@@ -206,4 +208,19 @@ it("a live run: its held events are released one by one, and Process UI opens th
 it("shows the view's refusal instead of a debugger it may not read", () => {
   draw({ status: "bob may not debug: run.debug is an owner's" });
   expect(screen.getByText(/may not debug/)).toBeTruthy();
+});
+
+it("commits a state breakpoint's condition once typed, never a keystroke at a time", () => {
+  const { sent } = draw({
+    ...base,
+    breakpoints: [
+      { id: "b1", kind: "state", def: "Trio", target: "Spread", condition: "", enabled: true },
+    ],
+  });
+  const input = screen.getAllByPlaceholderText("condition, e.g. passages < 10")[0] as HTMLElement;
+  fireEvent.change(input, { target: { value: "x" } });
+  fireEvent.change(input, { target: { value: "x > 1" } });
+  expect(sent()).toEqual([]);
+  fireEvent.blur(input);
+  expect(sent()).toEqual([["updateBreakpoint", { id: "b1", condition: "x > 1" }]]);
 });

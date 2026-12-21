@@ -35,7 +35,7 @@ import {
 } from "./model.js";
 import type { DebugSession } from "./session.js";
 import { type ActionDef, StateChart, type StateChartSpec } from "./state-chart.js";
-import { ActorBadge, fmtMs, short } from "./ui.js";
+import { ActorBadge, ConditionInput, fmtMs, short } from "./ui.js";
 
 interface Pick {
   instance: string;
@@ -455,11 +455,11 @@ function StateInfo({ session, pick }: { session: DebugSession; pick: Pick }) {
         {!one && <span className="text-muted-foreground">(every {def.label})</span>}
       </button>
       {bp && (
-        <input
+        <ConditionInput
           className="ms-2 h-6 w-48 rounded border bg-transparent px-1 font-mono outline-none placeholder:text-muted-foreground/60"
           placeholder="condition, e.g. passages < 10"
           value={bp.condition}
-          onChange={(e) => session.updateBreakpoint(bp.id, { condition: e.target.value })}
+          onCommit={(condition) => session.updateBreakpoint(bp.id, { condition })}
         />
       )}
       {node.goal && (

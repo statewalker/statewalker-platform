@@ -42,17 +42,19 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 import type { Run } from "../../src/debug-run.js";
 import { FlameTracks, type Scale } from "./flame-tracks.js";
 import { defOf, eventsOf, findNode, instOf, stepAt, walk } from "./model.js";
-import { type DebugModel, DebugSession } from "./session.js";
+import { type DebugModel, DebugSession, inDebugger } from "./session.js";
 import { StateView } from "./state-view.js";
-import { ActorBadge, DataTree, fmtMs, short } from "./ui.js";
+import { ActorBadge, ConditionInput, DataTree, fmtMs, short } from "./ui.js";
 
-/** F5 continue / pause, F10 over, F11 into, Shift+F11 out, F9 back (the VS / VS Code keys). The
+/** F5 continue / pause, F10 over, F11 into, Shift+F11 out, F9 back (the VS / VS Code keys), in
+ * the debugger that has the focus: never page-wide, and one debugger of two side by side. The
  * session changes with each model: the keys read the latest. */
 function useMultiKeys(session: DebugSession) {
   const latest = useRef(session);
   latest.current = session;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!inDebugger(e, latest.current.root)) return;
       const session = latest.current;
       if (e.key === "F5") session.state.running ? session.pause() : session.continue();
       else if (e.key === "F10") session.stepOver();
@@ -467,30 +469,6 @@ function DebugPanel({ session }: { session: DebugSession }) {
 // ── the debugger ──────────────────────────────────────────────────────────────────────────────
 
 /** A breakpoint's condition: sent when it is left or Enter is pressed, not at each key. */
-function ConditionInput({
-  value,
-  onCommit,
-  ...rest
-}: {
-  value: string;
-  onCommit: (value: string) => void;
-  className?: string;
-  placeholder?: string;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = () => draft !== value && onCommit(draft);
-  return (
-    <input
-      {...rest}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && commit()}
-    />
-  );
-}
-
 /** The events the engine holds (a paused live run) and those the focused process may be forced
  * to take: its active states' transitions. */
 function LivePane({ session }: { session: DebugSession }) {
@@ -707,10 +685,16 @@ export function ProcessDebugger(props: ComponentProps) {
       </Alert>
     ) : null;
   }
-  const session = new DebugSession(model as DebugModel & { run: Run }, act);
+  const session = new DebugSession(model as DebugModel & { run: Run }, act, root);
   return (
     <TooltipProvider>
-      <div ref={root} className="flex min-h-[32rem] flex-col" style={{ height }}>
+      {/* focusable by a click: the keys act in the debugger that has the focus */}
+      <div
+        ref={root}
+        tabIndex={-1}
+        className="flex min-h-[32rem] flex-col outline-none"
+        style={{ height }}
+      >
         {model.status ? (
           <Alert variant="destructive" className="rounded-none border-x-0 border-t-0 py-1">
             <AlertDescription>{model.status}</AlertDescription>

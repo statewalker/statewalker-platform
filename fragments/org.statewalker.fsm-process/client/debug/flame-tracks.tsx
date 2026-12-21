@@ -24,7 +24,7 @@ import {
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Instance } from "../../src/debug-run.js";
 import { defOf, findNode, instOf, spansOf, stepAt, type TrackRow, trackRows } from "./model.js";
-import type { DebugSession } from "./session.js";
+import { type DebugSession, inDebugger } from "./session.js";
 import { ACTOR_CLASS, ACTOR_FILL, fmtMs } from "./ui.js";
 
 export type Scale = "time" | "events";
@@ -125,9 +125,11 @@ export function FlameTracks({
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+  // w/s zoom and a/d pan, in the debugger that has the focus (a stable ref: the debugger's root)
+  const root = session.root;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) return;
+      if (!inDebugger(e, root)) return;
       const mid = viewRef.current.toUnit(width / 2);
       if (e.key === "w") viewRef.current.zoomAt(mid, 0.8);
       else if (e.key === "s") viewRef.current.zoomAt(mid, 1.25);
@@ -136,7 +138,7 @@ export function FlameTracks({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [width]);
+  }, [width, root]);
 
   // drag to pan (a click without movement still reaches the blocks)
   const drag = useRef<{ x: number; moved: boolean } | null>(null);
