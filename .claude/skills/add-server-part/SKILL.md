@@ -70,22 +70,20 @@ The runtime half republishes it; every open view whose type lists the token in `
 Work that outlives a request (minutes, a host restart in between) is a Workflow of the server part, started as a job of the caller's, followed and cancelled through system.jobs. Never a job in the runtime half. From `fragments/org.statewalker.hello/src/server.ts`:
 
 ```ts
-  greetLater: async ({ jobs }, title: string, params: GreetLaterParams): Promise<string> => {
-    if (!jobs) throw new Error("This host runs no Workflows");
-    return jobs.start("greet-later", { title, params });
-  },
-```
-
-```ts
-const greetLater = workflow<GreetLaterParams, typeof methods>(
-  async ({ payload: { name, seconds, greeting }, step, server, job }) => {
+const greetLater = workflow(
+  async ({
+    payload: { name, seconds, greeting },
+    step,
+    server,
+    job,
+  }: WorkflowRun<GreetLaterParams, ServerOf<GreeterApi>>) => {
     await step.sleep("wait", seconds * 1000);
-    const count = (await step.do("greet", async () => {
+    const count = await step.do("greet", async () => {
       await job?.log(`Greeting ${name}`);
       const n = await server.greet(name);
       await job?.progress({ done: 1, total: 1 });
       return n;
-    })) as number;
+    });
     return { message: `${greeting}, ${name}!`, count };
   },
 );
@@ -93,10 +91,26 @@ const greetLater = workflow<GreetLaterParams, typeof methods>(
 export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
 ```
 
+Name it by its value, never by its name: `jobs.start(greetLater, …)` (params typed by it) and `workflowOf(ctx, greetLater)` (its instances, `status().output` typed by its result):
+
+```ts
+  greetLater: async ({ jobs }, title: string, params: GreetLaterParams): Promise<string> => {
+    if (!jobs) throw new Error("This host runs no Workflows");
+    return jobs.start(greetLater, { title, params });
+  },
+  greetingJob: async (ctx, job: string) => {
+    const instance = await workflowOf(ctx, greetLater).get(job).catch(() => undefined);
+    if (!instance) return failed("not-found", { job });
+    const { status, output } = await instance.status();
+    // …
+  },
+```
+
+- Type the short form's argument as `WorkflowRun<Params, ServerOf<Api>>`: its result is inferred into the handle. A `WorkflowEntrypoint<Params>` class is its own handle too.
 - A command starts it through the gateway (`ctx.get(Greeter).greetLater(title, params)`), with a title from `ctx.t`.
 - Each `step.do` result is stored: a restarted host runs on from the last completed step, so a step must be safe to run again. Its steps reach the server part as `server.<method>`; one that needs the workspace calls the runtime half's `steps` (`create-fragment`, "Rules").
-- `ctx.jobs` and `ctx.workflows` are undefined on a host without Workflows: say so in an error, as above.
-- The contract test checks `fragment.bindings?.workflows` (derived from `defineServer`) once the halves are paired.
+- `ctx.jobs` is undefined, and `workflowOf` throws, on a host without Workflows: say so in an error, as above. A value the server part does not declare throws too.
+- The key in `workflows: { … }` is the Workflow's identity (its host binding, and the name its jobs and running instances store): never rename it. The contract test records the names, `expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["greet-later"])`, so a rename fails it.
 
 Done when a test starts it, follows it with `GetJob`/`ListJobs` (system.jobs) or the fragment's own status command to `complete`, and checks its effect, as `fragments/org.statewalker.hello/tests/app.test.ts` does.
 

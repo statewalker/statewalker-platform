@@ -117,7 +117,7 @@ client half.
 | **Adapter** | the app runtime | its fragment's server part, other adapters | views, commands, other fragments' adapters |
 | **Command** | the app runtime | adapters, other commands (`ctx.runtime.run`) | pages, agents, MCP, the JSON API, HTTP routes, menus, view actions |
 | **View object** | the app runtime's view hub | adapters, commands | the view hub, for its subscribed clients |
-| **Workflow** | the host's engine | its fragment's server part (`server.<method>`), its runtime half | its fragment's server part (`ctx.jobs`, `ctx.workflows`) |
+| **Workflow** | the host's engine | its fragment's server part (`server.<method>`), its runtime half | its fragment's server part (`ctx.jobs`, `workflowOf(ctx, Flow)`) |
 | **Client** | a page, an agent, an MCP client, a program | the edge | nothing |
 
 Three rules follow:

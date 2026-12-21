@@ -16,6 +16,7 @@ import {
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep,
+  workflowOf,
 } from "@statewalker/core.kernel";
 
 export const STAND_IN = "test.jobs-work";
@@ -78,10 +79,10 @@ const server = defineServer({
   }),
   start: async ({ jobs }, title: string, params: WorkParams) => {
     if (!jobs) throw new Error("This host runs no jobs");
-    return jobs.start("work", { title, params });
+    return jobs.start(Work, { title, params });
   },
-  go: async ({ workflows }, job: string) => {
-    await (await workflows?.work?.get(job))?.sendEvent({ type: "go" });
+  go: async (ctx, job: string) => {
+    await (await workflowOf(ctx, Work).get(job)).sendEvent({ type: "go" });
   },
 });
 

@@ -66,6 +66,7 @@ import type {
 } from "./tokens.js";
 import type { ActionContext, View as ViewObject, ViewType } from "./views.js";
 import {
+  type ServerWorkflows,
   scopedWorkflow,
   type Workflow,
   type WorkflowClass,
@@ -75,6 +76,7 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
   workflowBindingOf,
+  workflowNameIn,
 } from "./workflows.js";
 import type { Mount, Project, Resource, Workspace } from "./workspace.js";
 
@@ -126,7 +128,7 @@ export interface SqlStorage {
 // that declares it (core.host.workerd `cloudflareConfig`).
 //
 //   bindings: { loader: true }                     -> ctx.loader         (a Worker Loader)
-//   bindings: { workflows: [{ name, class }] }     -> ctx.workflows.<name> (a Workflow per class,
+//   bindings: { workflows: [{ name, class }] }     -> workflowOf(ctx, class) (a Workflow per class,
 //                                                     its instances scoped to the app runtime;
 //                                                     workflows.ts, statewalker-root#879)
 //   bindings: { objects: [{ name, module, export }] } -> ctx.objects.<name> (a Durable Object
@@ -169,7 +171,7 @@ export interface BindingDeclarations {
   /** A Worker Loader, as `ctx.loader`. */
   loader?: true;
   /** Workflows, each `{ name, class }` (a `WorkflowEntrypoint` exported from the server module),
-   * as `ctx.workflows.<name>` (workflows.ts). */
+   * reached by value as `workflowOf(ctx, class)` (workflows.ts). */
   workflows?: readonly WorkflowDeclaration[];
   /** Durable Object classes, each by its module and export, as `ctx.objects.<name>`
    * (objects.ts). */
@@ -195,13 +197,17 @@ export function bindingsOf(
 ): Pick<ServerContext, "loader" | "workflows" | "objects"> {
   const out: Pick<ServerContext, "loader" | "workflows" | "objects"> = {};
   if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
-  const workflows: Record<string, Workflow> = {};
-  if (fragment?.id && appRuntime !== undefined)
-    for (const w of fragment.bindings?.workflows ?? []) {
-      const binding = host?.workflows?.[workflowBindingOf(fragment.id, w.name)];
-      if (binding) workflows[w.name] = scopedWorkflow(binding, appRuntime, fragment.id, w.name);
-    }
-  if (Object.keys(workflows).length) out.workflows = workflows;
+  const id = fragment?.id;
+  const bound = (name: string) => (id ? host?.workflows?.[workflowBindingOf(id, name)] : undefined);
+  if (id && appRuntime !== undefined && fragment?.bindings?.workflows?.some((w) => bound(w.name)))
+    out.workflows = {
+      of(workflow) {
+        const name = workflowNameIn(fragment, workflow);
+        const binding = bound(name);
+        if (!binding) throw new Error(`"${id}": this host runs no Workflow "${name}"`);
+        return scopedWorkflow(binding, appRuntime, id, name) as never;
+      },
+    };
   const objects: Record<string, ObjectNamespace> = {};
   if (fragment?.id)
     for (const o of fragment.bindings?.objects ?? []) {
@@ -217,10 +223,10 @@ export interface ServerContext {
   /** The host's Worker Loader, when the fragment declares `bindings: { loader: true }` and the
    * host has one (workerd's and Cloudflare's `worker_loaders`, CellB's); undefined otherwise. */
   loader?: WorkerLoader;
-  /** The fragment's Workflows, by the names it declares (`bindings.workflows`), each with
-   * Cloudflare's instance API, its instance ids this app runtime's own; undefined where the host
-   * runs none. */
-  workflows?: Readonly<Record<string, Workflow>>;
+  /** The fragment's Workflows, reached by value with `workflowOf(ctx, Flow)` (the class or
+   * `workflow(fn)` its server part declares), each with Cloudflare's instance API, its instance
+   * ids this app runtime's own; undefined where the host runs none. */
+  workflows?: ServerWorkflows;
   /** The fragment's Durable Object namespaces, by the names it declares (`bindings.objects`);
    * undefined where the host runs no Worker of the application (plain Node). */
   objects?: Readonly<Record<string, ObjectNamespace>>;
@@ -386,13 +392,29 @@ export interface WorkflowRun<P, S> {
   event: WorkflowEvent<P>;
 }
 
-/** The shorter form of a Workflow (ADR point 4): a function of its payload, its steps and its
- * server part's methods, typed (`server.greet(name)`, not `env.server("greet", name)`). */
-export function workflow<P, S extends ServerMethods = ServerMethods, R = unknown>(
-  run: (o: WorkflowRun<P, S>) => Promise<R>,
-): WorkflowClass {
+/** A Workflow as a value (`workflow(fn)`, or a `WorkflowEntrypoint` class): `P` its params, `O`
+ * its result. Code names it by this value: `ctx.jobs.start(flow, …)`, `workflowOf(ctx, flow)`. */
+export type WorkflowHandle<P = unknown, O = unknown> = abstract new (
+  ctx: unknown,
+  env: WorkflowEnv,
+) => { run(event: WorkflowEvent<P>, step: WorkflowStep): Promise<O> };
+
+/**
+ * The shorter form of a Workflow (ADR point 4): a function of its payload, its steps and its
+ * server part's methods, typed (`server.greet(name)`, not `env.server("greet", name)`). Its params
+ * `P`, its server methods `S` and its result `O` are inferred from the function: type its argument
+ * as `WorkflowRun<P, S>`, and the handle carries the result, so `status().output` is typed.
+ *
+ * @example
+ *   const greetLater = workflow(async ({ payload, step, server }: WorkflowRun<Params, ServerOf<Api>>) =>
+ *     ({ count: await step.do("greet", () => server.greet(payload.name)) }));
+ *   // WorkflowHandle<Params, { count: number }>
+ */
+export function workflow<P, S extends ServerMethods = ServerMethods, O = unknown>(
+  run: (o: WorkflowRun<P, S>) => Promise<O>,
+): WorkflowHandle<P, O> {
   return class extends WorkflowEntrypoint<P> {
-    async run(event: WorkflowEvent<P>, step: WorkflowStep): Promise<R> {
+    async run(event: WorkflowEvent<P>, step: WorkflowStep): Promise<O> {
       const env = this.env;
       const server = new Proxy({} as Remote<S>, {
         get: (_, method) =>

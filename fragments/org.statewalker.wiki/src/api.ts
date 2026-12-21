@@ -13,8 +13,10 @@ import { declare, s } from "@statewalker/core.kernel/schema";
 export const ID = "org.statewalker.wiki";
 const { command, adapter, change, key } = declare(ID);
 
-/** The Workflow that re-indexes wikis in the background, as a job of the runtime's own: started
- * by a change to their pages, one step per wiki (statewalker-platform#323). */
+/** The name of the Workflow that re-indexes wikis in the background, as a job of the runtime's
+ * own: started by a change to their pages, one step per wiki (statewalker-platform#323). Its
+ * identity on the hosts and in the jobs that run it (`JobInfo.workflow`): the server part
+ * declares it under this name and starts it by value (`ReindexFlow`). */
 export const REINDEX_FLOW = "reindex";
 
 /** What a re-index job is given: the wikis' folders (`resource://<project>/<folder>`). */

@@ -27,6 +27,7 @@ test("every command the api names is under the fragment's id", () => {
 });
 
 test('its runs are jobs: the Workflow "build", its steps in the runtime, a server half', () => {
+  // a Workflow's name is its identity: running jobs and instances store it, so a rename fails here
   expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["build"]);
   expect(Object.keys(fragment.steps ?? {}).sort()).toEqual(["begin", "finish", "task"]);
   expect(typeof fragment.server?.start).toBe("function");

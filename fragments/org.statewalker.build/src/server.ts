@@ -15,7 +15,7 @@ const methods = {
   /** Starts the build `key` as a job of the caller's: its id. */
   start: async ({ jobs, kv }, title: string, key: string, params: BuildParams): Promise<string> => {
     if (!jobs) throw new Error("This host runs no jobs");
-    const id = await jobs.start("build", { title, params });
+    const id = await jobs.start(BuildFlow, { title, params });
     kv.put(active(String(key)), id);
     return id;
   },
@@ -28,4 +28,6 @@ const methods = {
   },
 } satisfies ServerOf<BuildJobsApi>;
 
+/** Its Workflow by name: the name is its identity on the hosts and in the jobs that store it, so
+ * renaming it orphans those running (the contract test records it). */
 export const server = defineServer(methods, { workflows: { build: BuildFlow } });

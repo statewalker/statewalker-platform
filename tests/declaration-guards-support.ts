@@ -19,6 +19,25 @@ function sources(dir: string): string[] {
   );
 }
 
+/** A Workflow named by its name, the form removed by Workflows by value (ADR
+ * fragment-declaration-api, amendment of 2026-12-21; statewalker/statewalker-root#1026): a job
+ * started by a name (`jobs.start("x", …)`, `jobs.start(X_FLOW, …)`) and the context's Workflows
+ * by name (`workflows["x"]`, `workflows?.x`, `({ workflows })`); `bindings.workflows`, the
+ * declarations, is no offence. */
+const WORKFLOW_BY_NAME = [
+  /\bjobs\??\.start\(\s*["'`]/,
+  /\bjobs\??\.start\(\s*[A-Z][A-Z0-9_]*\s*,/,
+  /(?<!bindings\??\.)\bworkflows\??\.\[/,
+  /(?<!bindings\??\.)\bworkflows\?\.[A-Za-z_$]/,
+  /\bctx\.workflows\.[A-Za-z_$]/,
+  /\(\s*\{[^}]*\bworkflows\b[^}]*\}\s*[,)]/,
+];
+
+/** A contract test that records the Workflow names (`….map((w) => w.name)).toEqual(["…"])`):
+ * a Workflow's name is its identity, stored by its jobs and running instances, so a rename must
+ * fail it. */
+const RECORDS_WORKFLOW_NAMES = /workflows\?\.map\(\(w\) => w\.name\)\)\.toEqual\(\[\s*"/;
+
 /** What a fragment does against the guards, one line per offence. */
 export function offences(name: string): string[] {
   const root = join(FRAGMENTS, name);
@@ -35,6 +54,16 @@ export function offences(name: string): string[] {
       if (!m[1] && /(^\.\.?\/)(.*\/)?server(\.js)?$/.test(m[2] ?? ""))
         out.push(`${file.slice(root.length + 1)}: a value import of ${m[2]}`);
   }
+  for (const file of sources(join(root, "src")).concat(sources(join(root, "tests")))) {
+    const text = read(file);
+    if (WORKFLOW_BY_NAME.some((re) => re.test(text)))
+      out.push(
+        `${file.slice(root.length + 1)}: a Workflow by its name (start it by value, workflowOf)`,
+      );
+  }
+  if (/\bworkflows:\s*\{/.test(read(join(root, "src", "server.ts"))))
+    if (!RECORDS_WORKFLOW_NAMES.test(read(join(root, "tests", "contract.test.ts"))))
+      out.push("tests/contract.test.ts: does not record the Workflow names");
   const dts = read(join(root, "dist", "api.d.ts"));
   if (/from\s+"(valibot|zod|@valibot\/[^"]+|@sinclair\/typebox|arktype)"/.test(dts))
     out.push("dist/api.d.ts: names a schema library");
