@@ -45,15 +45,15 @@ declared once in the runtime half. hello's gateway only forwards, so it is one l
 
 `ctx.get(Greeter)` gives the command an adapter made for its caller, and `greet(who)` on it is an
 RPC to the server part's method `greet`. The server part's methods take the context first and the
-gateway's arguments after it; `satisfies ServerOf<GreeterApi>` checks them against the interface
-in `api.ts`, which imports nothing from the server part. From
+gateway's arguments after it; `satisfies ServerOf<GreeterApi, typeof state>` checks them against
+the interface in `api.ts`, which imports nothing from the server part. From
 `fragments/org.statewalker.hello/src/server.ts`:
 
 ```ts
-  greet: ({ kv, emit }, name: string): number => {
-    const count = (kv.get<number>("count") ?? 0) + 1;
-    kv.put("count", count);
-    kv.put("last", name);
+  greet: ({ state, emit }, name: string): number => {
+    const count = state.get("count") + 1;
+    state.put("count", count);
+    state.put("last", name);
     emit(changed(GreetingsChanged, { count, last: name }));
     return count;
   },
@@ -155,7 +155,7 @@ point 3, and its agents amendment). The principal comes from the token the edge 
 instance trusts it as given, since only the host routes to an instance: no URL reaches one from
 outside. On the other side, `FragmentCell.invoke` finds the server method and builds its context
 from the call: `ctx.envelope`, `ctx.appRuntime`, `ctx.key`, `ctx.access.check(uris)` (the
-runtime's batched check of the principal's path rules), `ctx.kv`, `ctx.storage`, and the rest
+runtime's batched check of the principal's path rules), `ctx.state`, `ctx.storage`, and the rest
 (the [server part](02-server-part.md) page lists them).
 
 **Status: planned** for the call id: a write that may be retried after a move carries one (see

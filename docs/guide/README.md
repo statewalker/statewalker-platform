@@ -63,7 +63,7 @@ names), and the life of one click end to end.
 ### 02 The server part
 
 The fragment's Durable Object: one per app runtime, named `<user>/<app>/<fragment>`, asleep when
-idle. Its methods and their context (`ctx.kv`, `ctx.storage`, `ctx.envelope`, `ctx.access`,
+idle. Its methods and their context (`ctx.state`, `ctx.storage`, `ctx.envelope`, `ctx.access`,
 `ctx.emit`, `ctx.ask`, `ctx.files`, `ctx.watch`), in-memory caches, the alarm, its HTTP `fetch`,
 keyed instances (`ctx.instances.get(key)`, typed with `instancesOf<S>(ctx)`), Durable Object
 classes of its own (`bindings.objects`), Workflows (`workflow(...)`, `ctx.jobs.start`,
@@ -76,7 +76,7 @@ classes of its own (`bindings.objects`), Workflows (`workflow(...)`, `ctx.jobs.s
   after a restart), `02-placement.svg` (the three placements, in the lanes).
 - **Code:** `fragments/org.statewalker.hello/src/server.ts` (methods, `ServerOf<GreeterApi>`, the
   Workflow); `fragments/org.statewalker.fsm-process/src/server.ts` (keyed instances, `alarm`,
-  `instancesOf`); `fragments/org.statewalker.notes/src/server.ts` (the smallest: three methods over `kv`);
+  `instancesOf`); `fragments/org.statewalker.notes/src/server.ts` (the smallest: three methods over its declared `state`);
   `fragments/org.statewalker.build/src/server.ts` and `workflow.ts` (a long build as a Workflow).
 - **Demo:** `apps/processes` (one keyed instance per run):
   `cd apps/processes && node scripts/run.ts serve`; hello's greet later in `apps/template`,

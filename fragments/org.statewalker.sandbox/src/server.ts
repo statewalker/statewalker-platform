@@ -4,22 +4,38 @@
 // typed change `GrantChanged`, and the views that declare it reload.
 
 import { changed, defineServer, type ServerOf } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { GrantChanged } from "./api.js";
 import { EMPTY_GRANT, type SandboxGrant } from "./grant.js";
 import type { GrantsApi } from "./grants.js";
 
+const Strings = { type: "array", items: { type: "string" } } as const;
+
+/** Its stored state: the grant (none granted until set) and its revision. */
+const state = {
+  grant: s.json<SandboxGrant>(
+    {
+      type: "object",
+      properties: { folder: { type: "string" }, commands: Strings, network: Strings },
+      required: ["commands", "network"],
+    },
+    { default: EMPTY_GRANT },
+  ),
+  revision: s.integer({ default: 0 }),
+};
+
 const methods = {
-  grant: ({ kv }): { grant: SandboxGrant; revision: number } => ({
-    grant: kv.get<SandboxGrant>("grant") ?? EMPTY_GRANT,
-    revision: kv.get<number>("revision") ?? 0,
+  grant: ({ state }): { grant: SandboxGrant; revision: number } => ({
+    grant: state.get("grant"),
+    revision: state.get("revision"),
   }),
-  setGrant: ({ kv, emit }, grant: SandboxGrant): number => {
-    const revision = (kv.get<number>("revision") ?? 0) + 1;
-    kv.put("grant", grant);
-    kv.put("revision", revision);
+  setGrant: ({ state, emit }, grant: SandboxGrant): number => {
+    const revision = state.get("revision") + 1;
+    state.put("grant", grant);
+    state.put("revision", revision);
     emit(changed(GrantChanged, { revision }));
     return revision;
   },
-} satisfies ServerOf<GrantsApi>; // the gateway's methods, each with its context
+} satisfies ServerOf<GrantsApi, typeof state>; // the gateway's methods, each with its context
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

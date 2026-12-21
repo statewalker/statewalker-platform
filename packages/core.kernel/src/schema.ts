@@ -56,6 +56,11 @@ export type Schema<Output = unknown, Input = Output> = JsonSchema & {
 /** A schema marked optional: an object leaves its property out of `required`. */
 export type Optional<S extends Schema> = S & { readonly "~optional": true };
 
+/** A family of stored keys, each value of schema `S` (`s.map(schema)`, state.ts). */
+export type MapSchema<S extends Schema = Schema> = Schema<Record<string, Infer<S>>> & {
+  readonly "~map": S;
+};
+
 // ---- library schemas (research 10): any Standard Schema, the kernel's or a library's --------
 
 /** What the compiler reads of a library's schema: Standard Schema's typed props
@@ -120,13 +125,28 @@ export type FromOf<S extends StandardTyped> =
 export type KernelOf<S> = S extends Schema ? S : Schema<Infer<S>, InferInput<S>>;
 
 /** Annotations every builder takes. `examples`/`default` are annotations only: nothing is
- * filled in. */
+ * filled in, except that a stored key never written reads its schema's `default` (`state`,
+ * state.ts). */
 export interface Annotations {
   description?: string;
   title?: string;
   examples?: readonly unknown[];
   default?: unknown;
 }
+
+/** A schema with its `default` set (`s.integer({ default: 0 })`): typed, so a stored key
+ * declared with it reads without `undefined` (`state.get`, state.ts). */
+export type WithDefault<S> = S & { readonly default: Infer<S> };
+/** `S`, with its default when options `O` set one. */
+export type Defaulted<S, O> = O extends { readonly default: infer V }
+  ? [V] extends [undefined]
+    ? S
+    : WithDefault<S>
+  : S;
+/** A builder called without a default. */
+type NoDefault = { readonly default?: undefined };
+/** A builder's options, their `default` of the schema's type. */
+type Opts<T, O = Annotations> = O & { default?: T };
 
 // ---- the validator -------------------------------------------------------------------------------
 
@@ -164,6 +184,8 @@ function make<T>(
   optional = false,
   // a library schema's output side, when it differs (zod's `z.object` is closed on output)
   outputJson?: Record<string, unknown>,
+  // non-enumerable marks, kept out of the JSON (`~map`)
+  marks: Record<string, unknown> = {},
 ): Schema<T> {
   const schema: Record<string, unknown> = { ...json };
   for (const [k, v] of Object.entries(annotations)) if (v !== undefined) schema[k] = v;
@@ -190,6 +212,7 @@ function make<T>(
   };
   Object.defineProperty(schema, "~standard", { value: Object.freeze(standard) });
   if (optional) Object.defineProperty(schema, "~optional", { value: true });
+  for (const [k, value] of Object.entries(marks)) Object.defineProperty(schema, k, { value });
   return Object.freeze(schema) as Schema<T>;
 }
 
@@ -267,7 +290,9 @@ function optionalIn(x: SchemaLike): boolean {
   return !!r && typeof r.then !== "function" && !r.issues;
 }
 
-function string(o?: StringOptions): Schema<string> {
+function string<const O extends Opts<string, StringOptions> = NoDefault>(
+  o?: O,
+): Defaulted<Schema<string>, O> {
   const [rest, a] = split(o);
   // the options' order is the JSON's, as a Valibot pipe's; a RegExp is its source
   const json = Object.entries(rest).map(([k, v]) => {
@@ -277,20 +302,22 @@ function string(o?: StringOptions): Schema<string> {
       throw new Error(`s.string: ${k} /${v.source}/${v.flags} has flags JSON Schema cannot carry`);
     return [k, v.source];
   });
-  return make({ type: "string", ...defined(Object.fromEntries(json)) }, a);
+  return make({ type: "string", ...defined(Object.fromEntries(json)) }, a) as never;
 }
 const numeric =
   (type: "number" | "integer") =>
-  (o?: NumberOptions): Schema<number> => {
+  <const O extends Opts<number, NumberOptions> = NoDefault>(
+    o?: O,
+  ): Defaulted<Schema<number>, O> => {
     const [rest, a] = split(o);
-    return make({ type, ...defined(rest) }, a);
+    return make({ type, ...defined(rest) }, a) as never;
   };
 
-function object<P extends Shape>(
+function object<P extends Shape, const O extends Opts<ObjectOf<P>, ObjectOptions> = NoDefault>(
   properties: P,
-  o?: ObjectOptions,
+  o?: O,
   toJsonSchema?: ToJsonSchema,
-): Schema<ObjectOf<P>, ObjectInputOf<P>> {
+): Defaulted<Schema<ObjectOf<P>, ObjectInputOf<P>>, O> {
   const [{ strict }, a] = split(o);
   const required = Object.keys(properties).filter((k) => !optionalIn(properties[k] as SchemaLike));
   const kernel = Object.fromEntries(
@@ -307,11 +334,22 @@ function object<P extends Shape>(
   ) as never;
 }
 
+/** Plain JSON Schema, typed `T` by its author (`s.json`); with a `default`, typed so. */
+function json<T = unknown>(
+  schema: JsonSchema,
+  a: Annotations & { default: T },
+): WithDefault<Schema<T>>;
+function json<T = unknown>(schema: JsonSchema, a?: Annotations & NoDefault): Schema<T>;
+function json(schema: JsonSchema, a?: Annotations): Schema {
+  return make(plain(schema), a);
+}
+
 export const s = {
   string,
   number: numeric("number"),
   integer: numeric("integer"),
-  boolean: (a?: Annotations): Schema<boolean> => make({ type: "boolean" }, a),
+  boolean: <const O extends Opts<boolean> = NoDefault>(a?: O): Defaulted<Schema<boolean>, O> =>
+    make({ type: "boolean" }, a) as never,
   null: (a?: Annotations): Schema<null> => make({ type: "null" }, a),
   /** Any value (`{}`). */
   unknown: (a?: Annotations): Schema<unknown> => make({}, a),
@@ -319,40 +357,59 @@ export const s = {
     value: V,
     a?: Annotations,
   ): Schema<V> => make({ const: value }, a),
-  enum: <const V extends readonly (string | number)[]>(
+  enum: <const V extends readonly (string | number)[], const O extends Opts<V[number]> = NoDefault>(
     values: V,
-    a?: Annotations,
-  ): Schema<V[number]> => {
+    a?: O,
+  ): Defaulted<Schema<V[number]>, O> => {
     // `type` as well when the values are of one, as Valibot's picklist writes it
     const types = new Set(values.map((x) => typeof x));
     const [only] = types;
-    return make({ enum: values, ...(types.size === 1 ? { type: only } : {}) }, a);
+    return make({ enum: values, ...(types.size === 1 ? { type: only } : {}) }, a) as never;
   },
-  array: <S extends SchemaLike>(
+  array: <S extends SchemaLike, const O extends Opts<Infer<S>[], ArrayOptions> = NoDefault>(
     items: S,
-    o?: ArrayOptions,
-  ): Schema<Infer<S>[], InferInput<S>[]> => {
+    o?: O,
+  ): Defaulted<Schema<Infer<S>[], InferInput<S>[]>, O> => {
     const [rest, a] = split(o);
     return make({ type: "array", items: kernelOf(items), ...defined(rest) }, a) as never;
   },
   object,
   /** `object(properties, { strict: true })`: what a command's input usually is. */
-  strict: <P extends Shape>(
+  strict: <P extends Shape, const O extends Opts<ObjectOf<P>> = NoDefault>(
     properties: P,
-    a?: Annotations,
-  ): Schema<ObjectOf<P>, ObjectInputOf<P>> => object(properties, { ...a, strict: true }),
+    a?: O,
+  ): Defaulted<Schema<ObjectOf<P>, ObjectInputOf<P>>, O> =>
+    object(properties, { ...a, strict: true }) as never,
   /** A map of string keys to values of one schema. */
-  record: <S extends SchemaLike>(values: S, a?: Annotations): Schema<Record<string, Infer<S>>> =>
+  record: <S extends SchemaLike, const O extends Opts<Record<string, Infer<S>>> = NoDefault>(
+    values: S,
+    a?: O,
+  ): Defaulted<Schema<Record<string, Infer<S>>>, O> =>
     make(
       { type: "object", propertyNames: { type: "string" }, additionalProperties: kernelOf(values) },
       a,
-    ),
-  union: <const S extends readonly SchemaLike[]>(
+    ) as never,
+  /** A family of stored keys (`state`, state.ts): `state.map(name).get(sub)` reads key
+   * `<name>/<sub>`, each value checked by `of`. Its JSON Schema is a record's; its items' schema
+   * is its `~map`. */
+  map: <S extends SchemaLike>(of: S): MapSchema<KernelOf<S>> => {
+    const item = kernelOf(of);
+    const json = { type: "object", propertyNames: { type: "string" }, additionalProperties: item };
+    return make(json, {}, false, undefined, { "~map": item }) as never;
+  },
+  union: <
+    const S extends readonly SchemaLike[],
+    const O extends Opts<Infer<S[number]>> = NoDefault,
+  >(
     of: S,
-    a?: Annotations,
-  ): Schema<Infer<S[number]>> => make({ anyOf: of.map((x) => kernelOf(x)) }, a),
-  nullable: <S extends SchemaLike>(of: S, a?: Annotations): Schema<Infer<S> | null> =>
-    make({ anyOf: [kernelOf(of), { type: "null" }] }, a),
+    a?: O,
+  ): Defaulted<Schema<Infer<S[number]>>, O> =>
+    make({ anyOf: of.map((x) => kernelOf(x)) }, a) as never,
+  nullable: <S extends SchemaLike, const O extends Opts<Infer<S> | null> = NoDefault>(
+    of: S,
+    a?: O,
+  ): Defaulted<Schema<Infer<S> | null>, O> =>
+    make({ anyOf: [kernelOf(of), { type: "null" }] }, a) as never,
   /** The property may be missing (in an object). */
   optional: <S extends SchemaLike>(of: S): Optional<KernelOf<S>> =>
     make(plain(kernelOf(of)), {}, true) as never,
@@ -377,7 +434,7 @@ export const s = {
   },
   /** Plain JSON Schema the builders do not write (`$ref`/`$defs`, `patternProperties`,
    * `oneOf`, …), typed `T` by its author: the escape hatch, checked by the same validator. */
-  json: <T = unknown>(schema: JsonSchema): Schema<T> => make(plain(schema)),
+  json,
   /** A library's schema (Valibot, zod 4, ArkType, …) as a kernel schema: plain JSON from now on,
    * typed by the library. `toJsonSchema` for a library whose schemas carry no
    * `~standard.jsonSchema` (Valibot's `toStandardJsonSchema`). */

@@ -50,6 +50,7 @@ import {
   Texts,
   Views,
 } from "./runtime-api.js";
+import { checkStateDeclaration, type State, type StateDeclaration } from "./state.js";
 import type { FilesSpec, Kv } from "./storage.js";
 import type {
   AdapterToken,
@@ -218,8 +219,11 @@ export function bindingsOf(
   return out;
 }
 
-/** What a server method gets first: the instance's own storage and the host's files backends. */
-export interface ServerContext {
+/** What a server method gets first: the instance's own storage and the host's files backends.
+ * `D`: the server part's stored state, as declared (`defineServer(methods, { state })`), which
+ * types `state`. */
+// biome-ignore lint/complexity/noBannedTypes: no state declared, no key to read
+export interface ServerContext<D = {}> {
   /** The host's Worker Loader, when the fragment declares `bindings: { loader: true }` and the
    * host has one (workerd's and Cloudflare's `worker_loaders`, CellB's); undefined otherwise. */
   loader?: WorkerLoader;
@@ -234,6 +238,10 @@ export interface ServerContext {
    * runtime's job index as the call's principal's (and agent's), followed and cancelled through
    * the `Jobs` adapter; undefined where `workflows` is. */
   jobs?: ServerJobs;
+  /** The server part's stored state, typed as it declares it (`defineServer(methods, { state })`,
+   * state.ts): `get`, `put` (checked), `delete`, `map(name)` for a family of keys. The same
+   * declaration holds for the main instance and every keyed one, each with its own values. */
+  state: State<D>;
   kv: Kv;
   /** The SQLite storage `kv` lives in, for tables of the fragment's own (a search index,
    * statewalker/statewalker-root#862). Its tables are the instance's: they survive its sleep, and
@@ -310,23 +318,31 @@ export const instancesOf = <S extends ServerMethods>(ctx: {
 /** The server method a fragment instance's alarm calls (`ServerContext.alarm`). */
 export const ALARM = "alarm";
 
-// biome-ignore lint/suspicious/noExplicitAny: a method's own parameters are checked where it is written
-export type ServerMethods = Record<string, (ctx: ServerContext, ...args: any[]) => unknown>;
+// biome-ignore lint/suspicious/noExplicitAny: a method's own parameters (its context's state too) are checked where it is written
+export type ServerMethods = Record<string, (ctx: ServerContext<any>, ...args: any[]) => unknown>;
 
 /** The server methods as the app runtime calls them: no context, always async, through RPC. */
 export type Remote<S> = {
-  [K in keyof S]: S[K] extends (ctx: ServerContext, ...args: infer A) => infer R
+  // biome-ignore lint/suspicious/noExplicitAny: whatever state the methods' context declares
+  [K in keyof S]: S[K] extends (ctx: ServerContext<any>, ...args: infer A) => infer R
     ? (...args: A) => Promise<Awaited<R>>
     : never;
 };
 
 /** The server methods that give gateway interface `Api` (prototype P1, H4): each of `Api`'s
  * methods with the server context first, answering its result or a promise of it; other methods
- * (`alarm`, `fetch`, keyed instances') allowed. `methods satisfies ServerOf<GreeterApi>` checks
- * the server part against the contract in `api.ts`, which imports nothing from it. */
-export type ServerOf<Api> = ServerMethods & {
+ * (`alarm`, `fetch`, keyed instances') allowed, their context typed the same. `D`: the server
+ * part's stored state (`typeof state`, given to `defineServer` too), which types `ctx.state`.
+ * `methods satisfies ServerOf<GreeterApi, typeof state>` checks the server part against the
+ * contract in `api.ts`, which imports nothing from it. */
+// biome-ignore lint/complexity/noBannedTypes: no state declared
+export type ServerOf<Api, D = {}> = Record<
+  string,
+  // biome-ignore lint/suspicious/noExplicitAny: a method's own parameters are checked where it is written
+  (ctx: ServerContext<D>, ...args: any[]) => unknown
+> & {
   [K in keyof Api]: Api[K] extends (...args: infer A) => Promise<infer R>
-    ? (ctx: ServerContext, ...args: A) => R | Promise<R>
+    ? (ctx: ServerContext<D>, ...args: A) => R | Promise<R>
     : never;
 };
 
@@ -365,19 +381,46 @@ export type ServerFetch = (
 
 /** Where `defineServer` keeps the server part's Workflows (read by `defineFragment`). */
 const WORKFLOWS = Symbol.for("statewalker.core.kernel.workflows");
+/** Where `defineServer` keeps the server part's stored state (`stateDeclarationOf`). */
+const STATE = Symbol.for("statewalker.core.kernel.state");
+
+/** The stored state a server part declares (`defineServer(methods, { state })`): what the host
+ * opens as its methods' `ctx.state`, and what tooling reads (never `api.ts` nor the manifest:
+ * stored state is the server part's own). Undefined when it declares none. */
+export const stateDeclarationOf = (server: unknown): StateDeclaration | undefined =>
+  (server as { [STATE]?: StateDeclaration } | undefined)?.[STATE];
 
 /**
  * The server part: its methods, run in the fragment's instance (its Durable Object), their
  * context typed; returned unchanged. `workflows`: its Workflows by name (ADR
  * fragment-declaration-api, point 4: Workflows only in the server part), each a Workflow class or
  * the shorter `workflow(fn)`; the fragment's `bindings.workflows` are derived from them.
+ * `state`: its stored state, each key's schema (`s.*`) or a family of keys (`s.map`), which the
+ * methods reach as `ctx.state` (state.ts); type the methods with the same declaration
+ * (`ServerOf<Api, typeof state>`).
+ *
+ * @example
+ *   const state = { count: s.integer({ default: 0 }) };
+ *   const methods = {
+ *     count: ({ state }) => state.get("count"),
+ *     add: ({ state }, n: number) => state.put("count", state.get("count") + n),
+ *   } satisfies ServerOf<TallyApi, typeof state>;
+ *   export const server = defineServer(methods, { state });
  */
-export function defineServer<S extends ServerMethods>(
+// biome-ignore lint/complexity/noBannedTypes: no state declared
+export function defineServer<S extends ServerMethods, const D extends StateDeclaration = {}>(
   server: S,
-  o: { workflows?: Readonly<Record<string, WorkflowClass>> } = {},
+  o: { workflows?: Readonly<Record<string, WorkflowClass>>; state?: D } = {},
 ): S {
   if (o.workflows)
     Object.defineProperty(server, WORKFLOWS, { value: o.workflows, configurable: true });
+  if (o.state) {
+    checkStateDeclaration(o.state);
+    Object.defineProperty(server, STATE, {
+      value: Object.freeze({ ...o.state }),
+      configurable: true,
+    });
+  }
   return server;
 }
 
