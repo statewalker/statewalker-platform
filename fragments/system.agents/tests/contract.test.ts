@@ -1,0 +1,34 @@
+// The agents fragment's contract as a package (ADR fragment-declaration-api): every command it
+// names is under its id and declares its title, its output and descriptions; an empty key is
+// refused before the vault is reached; its tokens are plain data.
+
+import { testApplication } from "@statewalker/core.host.node/testing";
+import { contractProblems } from "@statewalker/core.kernel";
+import { expect, test } from "vitest";
+import * as api from "../src/api.js";
+import agents from "../src/index.js";
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
+  expect(agents.id).toBe(api.ID);
+  expect(contractProblems(api)).toEqual([]);
+  for (const c of [api.GetAgentsStatus, api.SetProviderKey, api.ClearProviderKey])
+    expect(c.id.startsWith(`${api.ID}/`)).toBe(true);
+});
+
+test("its tokens are plain data: api.json is them as JSON", () => {
+  for (const [name, value] of Object.entries(api))
+    if (typeof value === "object") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+});
+
+test("an empty or overlong key is refused as invalid input; the status needs no key", async () => {
+  const app = await testApplication([agents], { owner: "alice" });
+  for (const key of ["", "  ", "k".repeat(api.MAX_KEY + 1)])
+    await expect(app.run(api.SetProviderKey, { key })).rejects.toMatchObject({
+      code: "invalid-input",
+    });
+  // plain Node binds none of the harness's classes: unavailable, not configured
+  expect(await app.run(api.GetAgentsStatus)).toMatchObject({
+    available: false,
+    configured: false,
+  });
+}, 60_000);

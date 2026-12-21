@@ -28,5 +28,7 @@
   "notify.errored": "Задание «{title}» завершилось ошибкой: {error}",
   "notify.cancelled": "Задание «{title}» отменено",
   "notify.open": "Открыть",
-  "menus.view.system.jobs/show": "Задания"
+  "menus.view.system.jobs/show": "Задания",
+  "views.jobs": "Задания",
+  "views.job": "Задание"
 }

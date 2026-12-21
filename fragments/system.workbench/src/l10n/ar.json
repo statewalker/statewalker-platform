@@ -49,5 +49,7 @@
   "language.message": "تتبعها القوائم والعروض ومربعات الحوار فورًا. اللغة الحالية: {current}.",
   "language.cancel": "إلغاء",
   "page.vault.usePasskey": "استخدام مفتاح المرور",
-  "page.vault.remember": "التذكر على هذا الجهاز بمفتاح مرور"
+  "page.vault.remember": "التذكر على هذا الجهاز بمفتاح مرور",
+  "error.not-a-language": "ليس وسم لغة: «{locale}»",
+  "error.no-page": "لا توجد صفحة مفتوحة للسؤال عن اللغة: حدِّد اللغة"
 }

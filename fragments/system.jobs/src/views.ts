@@ -2,123 +2,138 @@
 // one job, each with `params.user` (the runtime's view hub serves it to that member alone). Their
 // data is filled as that member through the commands (they see their own jobs, an admin all), by
 // the commands that open them and by every action, which run with the member's connection as
-// caller; `load` runs as the runtime and sets only the labels. When a job changes, the open views
-// are marked `stale` (start.ts) and their panel reads them again as its member; a job's view reads
-// only the log lines after the last stamp it has.
+// caller; `load` runs as the runtime and sets only the labels and the `stale` mark. Each reloads
+// on `JobsChanged` (start.ts announces every job change), which marks it `stale`: its panel reads
+// it again as its member, so nobody is sent what they may not see. A job's view is marked only
+// when its own job moved on, and reads only the log lines after the last stamp it has.
 
-import {
-  type CommandScope,
-  type JobDetail,
-  viewType,
-  type Workspace,
-} from "@statewalker/core.kernel";
-import { L10n } from "@statewalker/system.l10n/api";
+import { type Ctx, type JobDetail, Jobs, viewType } from "@statewalker/core.kernel";
 import {
   CancelJob,
   GetJob,
-  ID,
   JOB_PANEL,
   JOB_TYPE,
   JOBS_PANEL,
   JOBS_TYPE,
+  JobsChanged,
   ListJobs,
   OpenJob,
 } from "./api.js";
 import { TEXTS } from "./texts.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
+type ViewObject = ActionContext["object"];
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
 /** Every text of the client half, in the interface language. */
-export async function labelsOf(workspace: Workspace): Promise<Record<string, string>> {
-  const t = await workspace.require(L10n).translator(ID);
-  return Object.fromEntries(Object.entries(TEXTS).map(([k, english]) => [k, t(k, english)]));
+export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
+  return Object.fromEntries(
+    await Promise.all(
+      Object.entries(TEXTS).map(async ([k, english]) => [k, await ctx.t(k, english)]),
+    ),
+  );
 }
 
-/** The Jobs list's data, read as the scope's caller. */
-export async function listOf(scope: CommandScope): Promise<Record<string, unknown>> {
-  const { jobs } = await scope.runtime.run(ListJobs, {});
+/** The Jobs list's data, read as the context's caller. */
+export async function listOf(ctx: Ctx): Promise<Record<string, unknown>> {
+  const { jobs } = await ctx.runtime.run(ListJobs, {});
   return { jobs, error: "" };
 }
 
 /** A job's view data after `before` (what it shows now): the log lines after its stamp joined
- * to those it has, read as the scope's caller. */
+ * to those it has, read as the context's caller. */
 export async function jobOf(
-  scope: CommandScope,
+  ctx: Ctx,
   job: string,
   before?: JobDetail,
 ): Promise<Record<string, unknown>> {
   const since = before?.id === job ? before.stamp : 0;
-  const read = await scope.runtime.run(GetJob, { job, since });
+  const read = await ctx.runtime.run(GetJob, { job, since });
   const log = since ? [...(before?.log ?? []), ...read.log] : read.log;
   return { job: { ...read, log }, title: read.title, error: "" };
 }
+
+/** Marks `object` stale: its panel reads it again as its member. */
+const mark = (object: ViewObject) => {
+  object.data.stale = Math.max(Number(object.data.stale ?? 0) + 1, Date.now());
+};
 
 export const views = () => {
   /** Runs an action's command as the member, then reads the view again as them; a refusal shows
    * as `error`. */
   const acting =
     (
-      fn: (
-        scope: CommandScope,
-        input: Record<string, unknown>,
-        object: ActionContext["object"],
-      ) => Promise<unknown>,
-      read: (object: ActionContext["object"], scope: CommandScope) => Promise<object>,
+      fn: (ctx: Ctx, input: Record<string, unknown>, object: ViewObject) => Promise<unknown>,
+      read: (object: ViewObject, ctx: Ctx) => Promise<object>,
     ) =>
-    async ({ object, input, scope }: ActionContext) => {
+    async ({ object, input, ctx }: ActionContext) => {
       let error = "";
       try {
-        await fn(scope, (input ?? {}) as Record<string, unknown>, object);
+        await fn(ctx, (input ?? {}) as Record<string, unknown>, object);
       } catch (e) {
         error = failure(e);
       }
       try {
-        Object.assign(object.data, await read(object, scope));
+        Object.assign(object.data, await read(object, ctx));
       } catch (e) {
         error ||= failure(e);
       }
       if (error) object.data.error = error;
     };
-  const readList = (_o: ActionContext["object"], scope: CommandScope) => listOf(scope);
-  const readJob = (o: ActionContext["object"], scope: CommandScope) =>
-    jobOf(scope, String(o.params?.job ?? ""), o.data.job as JobDetail | undefined);
-  const cancel = (scope: CommandScope, job: unknown) =>
-    scope.runtime.run(CancelJob, { job: String(job) });
+  const readList = (_o: ViewObject, ctx: Ctx) => listOf(ctx);
+  const readJob = (o: ViewObject, ctx: Ctx) =>
+    jobOf(ctx, String(o.params?.job ?? ""), o.data.job as JobDetail | undefined);
+  const cancel = (ctx: Ctx, job: unknown) => ctx.runtime.run(CancelJob, { job: String(job) });
   return [
     viewType({
       type: JOBS_TYPE,
-      data: ["title", "labels", "jobs", "error", "stale"],
-      async load(object, { workspace }) {
-        const labels = await labelsOf(workspace);
-        object.data.labels = labels;
-        object.data.title = labels["view.title"];
+      title: "Jobs",
+      icon: "list",
+      on: [JobsChanged],
+      data: ["labels", "jobs", "error", "stale"],
+      async load(object, ctx) {
+        object.data.labels = await labelsOf(ctx);
+        // any job's change may be one of the member's
+        mark(object);
       },
       components: () => [{ id: "root", component: JOBS_PANEL }],
       actions: {
         refresh: acting(async () => {}, readList),
-        cancel: acting((scope, { job }) => cancel(scope, job), readList),
-        open: acting(
-          (scope, { job }) => scope.runtime.run(OpenJob, { job: String(job) }),
-          readList,
-        ),
+        cancel: acting((ctx, { job }) => cancel(ctx, job), readList),
+        open: acting((ctx, { job }) => ctx.runtime.run(OpenJob, { job: String(job) }), readList),
       },
     }),
     viewType({
       type: JOB_TYPE,
-      data: ["title", "labels", "job", "error", "stale"],
-      async load(object, { workspace }) {
-        const labels = await labelsOf(workspace);
-        object.data.labels = labels;
-        // the job's title once read as the member (its tab's), the list's until then
-        object.data.title =
-          (object.data.job as JobDetail | undefined)?.title ?? labels["view.title"];
+      title: "Job",
+      icon: "list",
+      on: [JobsChanged],
+      data: ["labels", "job", "error", "stale", "seen"],
+      async load(object, ctx) {
+        object.data.labels = await labelsOf(ctx);
+        const shown = object.data.job as JobDetail | undefined;
+        // the job's title once read as the member (its tab's), the view type's until then
+        if (shown?.title) object.data.title = shown.title;
+        // its own job moved on (as the runtime sees it: only when it changed, nothing of it is
+        // sent): its panel reads it again as the member
+        const job = String(object.params?.job ?? "");
+        const updated = await ctx
+          .get(Jobs)
+          .get(job, { since: Number.MAX_SAFE_INTEGER })
+          .then(
+            (j) => j.updated,
+            () => undefined,
+          );
+        if (updated !== undefined && updated !== object.data.seen) {
+          if (object.data.seen !== undefined) mark(object);
+          object.data.seen = updated;
+        }
       },
       components: () => [{ id: "root", component: JOB_PANEL }],
       actions: {
         refresh: acting(async () => {}, readJob),
-        cancel: acting((scope, _input, object) => cancel(scope, object.params?.job), readJob),
+        cancel: acting((ctx, _input, object) => cancel(ctx, object.params?.job), readJob),
       },
     }),
   ];

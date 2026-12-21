@@ -7,6 +7,8 @@ import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import { describe, expect, test } from "vitest";
 import {
+  adapter,
+  adapterToken,
   CommandFailure,
   type Contribution,
   changed,
@@ -221,6 +223,30 @@ describe("command", () => {
     expect(registry.menus("view")).toEqual([
       { command: Show.id, title: "Show it", menu: "view", source: "org.example.hi" },
     ]);
+  });
+});
+
+describe("start", () => {
+  test("gets a Ctx acting as the runtime: its adapters through get, its texts through t", async () => {
+    const Clock = adapterToken<{ now(): number }>("org.example.hi/clock");
+    const workspace = new Workspace({ id: "t/w", registry: new Registry(), mounts: [] });
+    const seen: unknown[] = [];
+    const fragment = defineFragment({
+      id: "org.example.hi",
+      version: "1.0.0",
+      contributes: () => [adapter(Clock, (f) => ({ now: () => (f.caller ? -1 : 42) }))],
+      start: (ctx) => {
+        seen.push(ctx.caller, ctx.get(Clock).now());
+        void ctx.t("hi", "Hi, {name}", { name: "Ada" }).then((text) => seen.push(text));
+        return undefined;
+      },
+    });
+    const start = contribute(workspace.registry, fragment, async () => undefined, {
+      workspace,
+    } as never);
+    start?.();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toEqual([undefined, 42, "Hi, Ada"]);
   });
 });
 

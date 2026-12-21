@@ -17,6 +17,7 @@ import { Views } from "@statewalker/core.kernel";
 import {
   type DialogAnswer,
   type DialogSpec,
+  DialogsChanged,
   dialogsView,
   ID,
   type Level,
@@ -26,6 +27,7 @@ import {
   type NotifyOptions,
   WORKBENCH_VIEW,
   type WorkbenchApi,
+  WorkbenchChanged,
 } from "./api.js";
 
 export const WORKBENCH_TYPE = `${ID}/workbench`;
@@ -64,14 +66,16 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   /** The workbench object reloads, so every connection sees the change; with `user`, that
-   * member's dialogs view instead (opened for them). */
+   * member's dialogs view instead (opened for them). Announced as a typed change: the hub
+   * reloads the open views whose type declares it, once per turn. */
   #show(user?: string): void {
     const views = this.#workspace.require(Views);
     const ref = user
       ? { id: dialogsView(user), type: DIALOGS_TYPE, params: { user } }
       : { id: WORKBENCH_VIEW, type: WORKBENCH_TYPE };
     void views.open(ref).then(() => {
-      void views.reload(ref.id);
+      if (user) this.#workspace.publish(DialogsChanged, { user });
+      else this.#workspace.publish(WorkbenchChanged, {});
     });
   }
 
