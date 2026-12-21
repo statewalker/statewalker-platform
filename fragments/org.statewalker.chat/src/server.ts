@@ -5,79 +5,101 @@
 // principal the command acts for or the view was opened for. It announces each change of a
 // member's sessions as `ChatsChanged`, and their views reload.
 
-import { changed, defineServer, type Kv, type ServerOf } from "@statewalker/core.kernel";
+import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { type ChatSession, type ChatsApi, ChatsChanged, type SessionEvent } from "./api.js";
 
 /** The events kept per session, the newest. */
 const KEEP = 500;
-const sessionsKey = (user: string) => `sessions/${user}`;
-const eventsKey = (user: string, id: string) => `events/${user}/${id}`;
 
-const sessionsOf = (kv: Kv, user: string) => kv.get<ChatSession[]>(sessionsKey(user)) ?? [];
-const found = (kv: Kv, user: string, id: string) => {
-  const session = sessionsOf(kv, user).find((s) => s.id === id);
+const Session = s.object({
+  id: s.string(),
+  title: s.string(),
+  created: s.number(),
+  updated: s.number(),
+});
+const Event = s.object({
+  role: s.enum(["user", "agent", "tool"]),
+  text: s.string(),
+  at: s.number(),
+});
+
+/** Its stored state: each member's sessions (`sessions/<user>`), each session's events
+ * (`events/<user>/<id>`), and the sequence the sessions' ids come from. */
+const state = {
+  sessions: s.map(s.array(Session, { default: [] })),
+  events: s.map(s.array(Event, { default: [] })),
+  next: s.integer({ default: 0 }),
+};
+type Ctx = ServerContext<typeof state>;
+
+const sessionsOf = ({ state }: Ctx, user: string) => state.map("sessions").get(user);
+const eventsOf = ({ state }: Ctx) => state.map("events");
+const found = (ctx: Ctx, user: string, id: string) => {
+  const session = sessionsOf(ctx, user).find((s) => s.id === id);
   if (!session) throw new Error(`No session "${id}"`);
   return session;
 };
-const save = (kv: Kv, user: string, session: ChatSession) =>
-  kv.put(
-    sessionsKey(user),
-    sessionsOf(kv, user).map((s) => (s.id === session.id ? session : s)),
+const save = (ctx: Ctx, user: string, session: ChatSession) =>
+  ctx.state.map("sessions").put(
+    user,
+    sessionsOf(ctx, user).map((s) => (s.id === session.id ? session : s)),
   );
 
 const methods = {
   /** A member's sessions, the last changed first. */
-  list: ({ kv }, user: string): ChatSession[] =>
-    [...sessionsOf(kv, user)].sort((a, b) => b.updated - a.updated || b.id.localeCompare(a.id)),
-  create: ({ kv, emit }, user: string, title: string, now: number): ChatSession => {
-    const n = (kv.get<number>("next") ?? 0) + 1;
-    kv.put("next", n);
+  list: (ctx, user: string): ChatSession[] =>
+    [...sessionsOf(ctx, user)].sort((a, b) => b.updated - a.updated || b.id.localeCompare(a.id)),
+  create: (ctx, user: string, title: string, now: number): ChatSession => {
+    const { state, emit } = ctx;
+    const n = state.get("next") + 1;
+    state.put("next", n);
     const session = { id: `s${n}`, title, created: now, updated: now };
-    kv.put(sessionsKey(user), [...sessionsOf(kv, user), session]);
-    kv.put(eventsKey(user, session.id), []);
+    state.map("sessions").put(user, [...sessionsOf(ctx, user), session]);
+    eventsOf(ctx).put(`${user}/${session.id}`, []);
     emit(changed(ChatsChanged, { user, id: session.id }));
     return session;
   },
-  get: ({ kv }, user: string, id: string): ChatSession => found(kv, user, id),
+  get: (ctx, user: string, id: string): ChatSession => found(ctx, user, id),
   /** A member's session; null for none of theirs with that id. */
-  find: ({ kv }, user: string, id: string): ChatSession | null =>
-    sessionsOf(kv, user).find((s) => s.id === id) ?? null,
-  rename: ({ kv, emit }, user: string, id: string, title: string, now: number): ChatSession => {
-    const session = { ...found(kv, user, id), title, updated: now };
-    save(kv, user, session);
-    emit(changed(ChatsChanged, { user, id }));
+  find: (ctx, user: string, id: string): ChatSession | null =>
+    sessionsOf(ctx, user).find((s) => s.id === id) ?? null,
+  rename: (ctx, user: string, id: string, title: string, now: number): ChatSession => {
+    const session = { ...found(ctx, user, id), title, updated: now };
+    save(ctx, user, session);
+    ctx.emit(changed(ChatsChanged, { user, id }));
     return session;
   },
-  remove: ({ kv, emit }, user: string, id: string): void => {
-    found(kv, user, id);
-    kv.put(
-      sessionsKey(user),
-      sessionsOf(kv, user).filter((s) => s.id !== id),
+  remove: (ctx, user: string, id: string): void => {
+    found(ctx, user, id);
+    ctx.state.map("sessions").put(
+      user,
+      sessionsOf(ctx, user).filter((s) => s.id !== id),
     );
-    kv.delete(eventsKey(user, id));
-    emit(changed(ChatsChanged, { user, id }));
+    eventsOf(ctx).delete(`${user}/${id}`);
+    ctx.emit(changed(ChatsChanged, { user, id }));
   },
-  events: ({ kv }, user: string, id: string): SessionEvent[] => {
-    found(kv, user, id);
-    return kv.get<SessionEvent[]>(eventsKey(user, id)) ?? [];
+  events: (ctx, user: string, id: string): SessionEvent[] => {
+    found(ctx, user, id);
+    return eventsOf(ctx).get(`${user}/${id}`);
   },
   /** Adds a turn's events; an untitled session takes `title`. */
   append: (
-    { kv, emit },
+    ctx,
     user: string,
     id: string,
     added: SessionEvent[],
     title: string,
     now: number,
   ): ChatSession => {
-    const session = found(kv, user, id);
-    const events = [...(kv.get<SessionEvent[]>(eventsKey(user, id)) ?? []), ...added].slice(-KEEP);
-    kv.put(eventsKey(user, id), events);
+    const session = found(ctx, user, id);
+    const events = [...eventsOf(ctx).get(`${user}/${id}`), ...added].slice(-KEEP);
+    eventsOf(ctx).put(`${user}/${id}`, events);
     const next = { ...session, title: session.title || title, updated: now };
-    save(kv, user, next);
-    emit(changed(ChatsChanged, { user, id }));
+    save(ctx, user, next);
+    ctx.emit(changed(ChatsChanged, { user, id }));
     return next;
   },
-} satisfies ServerOf<ChatsApi>; // the gateway's methods, each with its context (and `get`)
+} satisfies ServerOf<ChatsApi, typeof state>; // the gateway's methods, each with its context (and `get`)
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

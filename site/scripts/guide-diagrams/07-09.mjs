@@ -171,7 +171,7 @@ const registryBand = (title, line, o = {}) =>
       54,
       "storage",
       "Storage",
-      ["`ctx.kv` · `ctx.storage`"],
+      ["`ctx.state` · `ctx.storage`"],
       dim,
     ),
     part(

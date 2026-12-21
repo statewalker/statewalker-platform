@@ -28,6 +28,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
+import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
@@ -229,6 +230,8 @@ async function runNode(app: HostApp, scenario: Scenario) {
 
 async function runWorkerd(app: HostApp, scenario: Scenario) {
   const data = freshData(app.root, "workerd");
+  // a port of its own: packages' tests run at once, each may start workerd (#545)
+  const port = await freePort();
   await app.buildWorkerd();
   mkdirSync(`${app.root}workerd`, { recursive: true });
   const { capnp, args, disks } = workerdConfig({
@@ -241,7 +244,7 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
         .map((f) => ({ name: f, wasm: f })),
     ],
     compatibilityDate: "2026-11-01",
-    address: "127.0.0.1:8799",
+    address: `127.0.0.1:${port}`,
     data,
     // the S3 endpoint of the tests is on this machine: the default "internet" allows public only
     network: ["public", "private", "local"],
@@ -258,7 +261,21 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
   writeFileSync(`${app.root}workerd/config.capnp`, capnp);
   // workerd is the application's dependency: resolved from its package.json
   const bin = createRequire(`${app.root}package.json`).resolve("workerd/bin/workerd");
-  await runServer(scenario, "workerd", 8799, bin, args(`${app.root}workerd/config.capnp`));
+  await runServer(scenario, "workerd", port, bin, args(`${app.root}workerd/config.capnp`));
+}
+
+/** A port on 127.0.0.1 that nothing listens on now, as the system hands one out: each server a
+ * scenario starts gets its own, so packages whose tests run at once never share one
+ * (statewalker/statewalker-platform#545). */
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createNetServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
 }
 
 /**
@@ -266,7 +283,7 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
  * dev`, CellB on Bun), with a process restart as the sleep: `command args` is spawned, the
  * scenario runs over HTTP and WebSockets, and the server is stopped.
  */
-async function runServer(
+export async function runServer(
   scenario: Scenario,
   label: "workerd" | "cloudflare" | "bun",
   port: number,
@@ -277,22 +294,35 @@ async function runServer(
 ) {
   const base = `127.0.0.1:${port}`;
   let proc: ChildProcess | undefined;
+  const answers = () =>
+    fetch(`http://${base}/`).then(
+      () => true,
+      () => false,
+    );
   const start = async () => {
+    // An answer on the port must be our server's. Another process serving it (another package's
+    // test on the same port) would answer the probe below, and the scenario would run against that
+    // other application ("No application …", statewalker/statewalker-platform#545): refuse instead.
+    // A restart starts here too, once `stop` saw our whole group gone.
+    if (await answers()) throw new Error(`${base} is served by another process: ${label} needs it`);
     // its own process group: `workerd/bin/workerd` may be the package's Node wrapper (pnpm runs no
     // postinstall to replace it), which spawns the real server, and wrangler spawns workerd;
     // stopping the group stops them all
-    proc = spawn(command, args, {
+    const started = spawn(command, args, {
       stdio: ["ignore", "inherit", "inherit"],
       detached: true,
       env,
     });
+    proc = started;
+    // a server that exits before it serves (it could not bind) fails the run at once
+    let exited: string | undefined;
+    started.once("exit", (code, signal) => {
+      exited = signal ? `signal ${signal}` : `code ${code}`;
+    });
     for (let i = 0; i < 600; i++) {
-      try {
-        await fetch(`http://${base}/`);
-        return;
-      } catch {
-        await new Promise((r) => setTimeout(r, 100));
-      }
+      if (exited) throw new Error(`${label} exited before it served on ${base} (${exited})`);
+      if (await answers()) return;
+      await new Promise((r) => setTimeout(r, 100));
     }
     await stop();
     throw new Error(`${label} did not start`);
@@ -384,6 +414,7 @@ export function wranglerBin(root: string): string {
  */
 async function runCloudflare(app: HostApp, scenario: Scenario) {
   const data = freshData(app.root, "cloudflare");
+  const port = await freePort(); // a port of its own, as workerd's (#545)
   const { folders } = await app.buildCloudflare(app.name);
   const bin = wranglerBin(app.root);
   const args = [
@@ -393,7 +424,7 @@ async function runCloudflare(app: HostApp, scenario: Scenario) {
     "--ip",
     "127.0.0.1",
     "--port",
-    "8798",
+    String(port),
     "--inspector-port",
     "0",
     "--persist-to",
@@ -407,7 +438,7 @@ async function runCloudflare(app: HostApp, scenario: Scenario) {
       `${k}:${v}`,
     ]),
   ];
-  await runServer(scenario, "cloudflare", 8798, bin, args, {
+  await runServer(scenario, "cloudflare", port, bin, args, {
     ...process.env,
     WRANGLER_SEND_METRICS: "false",
     CI: process.env.CI ?? "1",
@@ -429,12 +460,13 @@ async function runBun(app: HostApp, scenario: Scenario) {
     { DEBUG_API: "1" },
     app.catalog,
   );
+  const port = await freePort(); // a port of its own, as workerd's (#545)
   await runServer(
     scenario,
     "bun",
-    8797,
+    port,
     process.env.BUN ?? "bun",
-    [cellbServerScript(), folder, data, "8797"],
+    [cellbServerScript(), folder, data, String(port)],
     process.env,
     [nodeMount(`${app.root}data/bun-folder`)],
   );
@@ -553,8 +585,9 @@ export async function withChromium<T>(app: HostApp, run: (browser: Browser) => P
 
 async function runBrowser(app: HostApp, scenario: Scenario) {
   await app.buildWeb();
-  const server = await servePage(app, 8798);
-  const origin = "http://127.0.0.1:8798";
+  const port = await freePort(); // a port of its own, as workerd's (#545)
+  const server = await servePage(app, port);
+  const origin = `http://127.0.0.1:${port}`;
   const browser = await launchChromium();
   const page = await (await browser.newContext()).newPage();
   page.on("pageerror", (e) => console.log("page error:", e.message));

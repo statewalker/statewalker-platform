@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="980" viewBox="0 0 1280 980" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
 <title id="t">A Workflow of the server part: hello's greet-later, started as a job</title>
-<desc id="d">Numbered steps in the canonical lanes. 1: the Hello view's action runs the command Greet later. 2: its handler calls greetLater on the Greeter adapter. 3: the gateway forwards it to hello's server part over RPC as the caller. 4: the server method calls ctx.jobs.start for the Workflow greet-later, run by the host's engine, and answers the job's id at once. 5: the Workflow sleeps with step.sleep. 6: its step greet calls server.greet on the main instance. 7: greet counts in ctx.kv and announces GreetingsChanged, so the Hello view reloads. 8: the step's job.log and job.progress reach the Jobs view of system.jobs. The app runtime records the job in its job index; a host that restarts while the Workflow sleeps runs it again from its last completed step, so the greeting is counted once.</desc>
+<desc id="d">Numbered steps in the canonical lanes. 1: the Hello view's action runs the command Greet later. 2: its handler calls greetLater on the Greeter adapter. 3: the gateway forwards it to hello's server part over RPC as the caller. 4: the server method calls ctx.jobs.start for the Workflow greet-later, run by the host's engine, and answers the job's id at once. 5: the Workflow sleeps with step.sleep. 6: its step greet calls server.greet on the main instance. 7: greet counts in ctx.state and announces GreetingsChanged, so the Hello view reloads. 8: the step's job.log and job.progress reach the Jobs view of system.jobs. The app runtime records the job in its job index; a host that restarts while the Workflow sleeps runs it again from its last completed step, so the greeting is counted once.</desc>
 <defs>
 <marker id="a-a2ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
 <path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/>
@@ -229,7 +229,7 @@
 <path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>
 </g>
 <text x="887" y="246" font-size="13.5" font-weight="650" fill="#334155" text-anchor="start">
-<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="12.5">ctx.kv</tspan>
+<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="12.5">ctx.state</tspan>
 </text>
 <text x="887" y="266" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">count · job reports</text>
 <g opacity="0.32">

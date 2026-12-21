@@ -75,8 +75,8 @@ The server part is the fragment's state. It is a Durable Object named after its 
 fragment, `<user>/<app>/<fragment>`, created on its first call, asleep when idle and woken with
 its storage where it left it. Its methods get a context, `ctx`, with:
 
-- **storage**: `ctx.kv` (key-value) and `ctx.storage` (SQLite, for tables of its own), its own and
-  no one else's;
+- **storage**: `ctx.state` (its declared stored state) and `ctx.storage` (SQLite, for tables of
+  its own), its own and no one else's;
 - **in-memory caches**: anything the instance keeps while it is awake (an index, an open
   repository, a parsed model), rebuilt from storage after a wake;
 - **the caller**: `ctx.envelope` names the principal the runtime verified, and `ctx.access.check`

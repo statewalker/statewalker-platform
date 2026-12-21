@@ -17,39 +17,47 @@ import {
   type ServerContext,
   type ServerInstances,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { afterEach, expect, test, vi } from "vitest";
 import { localHost } from "../src/index.js";
 
 const ID = "org.example.keyed";
 const RT = "alice/keyed";
 
-type Put = (ctx: ServerContext, name: string, value: unknown) => string | null;
+/** What each instance stores: values by name (`v/<name>`). */
+const state = { v: s.map(s.unknown()) };
+type Ctx = ServerContext<typeof state>;
 
-const server = defineServer({
-  put: (ctx, name: string, value: unknown) => {
-    ctx.kv.put(`v/${name}`, value);
-    return ctx.key ?? null;
+type Put = (ctx: Ctx, name: string, value: unknown) => string | null;
+
+const server = defineServer(
+  {
+    put: (ctx: Ctx, name: string, value: unknown) => {
+      ctx.state.map("v").put(name, value);
+      return ctx.key ?? null;
+    },
+    get: (ctx: Ctx, name: string) => ctx.state.map("v").get(name) ?? null,
+    /** From this instance to another: keyed `target`, or the main one without. */
+    relay: (ctx: Ctx, target: string | null, name: string, value: unknown) => {
+      const instances = ctx.instances as ServerInstances<{ put: Put }>;
+      return target === null
+        ? instances.main.put(name, value)
+        : instances.get(target).put(name, value);
+    },
+    keys: (ctx: Ctx) => ctx.instances.keys(),
+    drop: (ctx: Ctx, key: string) => ctx.instances.delete(key),
+    arm: (ctx: Ctx, at: number) => ctx.alarm.set(at),
+    alarm: (ctx: Ctx) => {
+      ctx.state.map("v").put("fired", ctx.key ?? "main");
+    },
+    workflows: (ctx: Ctx) => ctx.workflows !== undefined,
+    export: (ctx: Ctx) => ({ key: ctx.key ?? null, items: ctx.state.map("v").get("item") ?? null }),
+    import: (ctx: Ctx, data: { items: unknown }) => {
+      ctx.state.map("v").put("item", data.items);
+    },
   },
-  get: (ctx, name: string) => ctx.kv.get(`v/${name}`) ?? null,
-  /** From this instance to another: keyed `target`, or the main one without. */
-  relay: (ctx, target: string | null, name: string, value: unknown) => {
-    const instances = ctx.instances as ServerInstances<{ put: Put }>;
-    return target === null
-      ? instances.main.put(name, value)
-      : instances.get(target).put(name, value);
-  },
-  keys: (ctx) => ctx.instances.keys(),
-  drop: (ctx, key: string) => ctx.instances.delete(key),
-  arm: (ctx, at: number) => ctx.alarm.set(at),
-  alarm: (ctx) => {
-    ctx.kv.put("v/fired", ctx.key ?? "main");
-  },
-  workflows: (ctx) => ctx.workflows !== undefined,
-  export: (ctx) => ({ key: ctx.key ?? null, items: ctx.kv.get("v/item") ?? null }),
-  import: (ctx, data: { items: unknown }) => {
-    ctx.kv.put("v/item", data.items);
-  },
-});
+  { state },
+);
 
 type Args = { key?: string };
 const Put = commandToken<Args & { name: string; value: unknown }, string | null>(`${ID}/put`);
