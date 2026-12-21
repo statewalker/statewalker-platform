@@ -53,7 +53,7 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 - The view object `hello` (one per runtime): a name field, Greet, the greeting and the count. It reloads on the typed change `greetings-changed`, which the server half announces with each greeting, whoever greets (a command, an agent, the Workflow).
 - The adapter `Greeter`, the only gateway of the commands and the view to the server half, a plain forward of its four methods (`forward(...)`): reached as `ctx.get(Greeter)`, it acts as the call's caller, from this fragment or another; a fragment not yet on the declaration API reaches it with `workspace.require(Greeter)`, as the runtime.
 - The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps the count and the last name in the fragment's instance, so they survive the runtime's sleep; its methods are checked against `GreeterApi` (`ServerOf<GreeterApi>`).
-- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/valibot`), its schemas Valibot as they are; `src/index.ts` declares its contributions as data, an array read without running anything; its version is its `package.json`'s.
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array read without running anything; its version is its `package.json`'s.
 - The client half names the Hello view's tab by the view's title, with the `info` icon (until the page reads both from the view type, statewalker/statewalker-root#1007).
 - Texts: English inline, read through `L10n`.
 
