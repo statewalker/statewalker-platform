@@ -10,8 +10,10 @@ import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.kernel";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
-import assistant from "@statewalker/fragment.assistant";
-import chat from "@statewalker/fragment.chat";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import chatRuntime from "@statewalker/fragment.chat";
+import { server as chatServer } from "@statewalker/fragment.chat/server";
 import searchRuntime from "@statewalker/fragment.search";
 import { server as searchServer } from "@statewalker/fragment.search/server";
 import agentsRuntime from "@statewalker/system.agents";
@@ -41,6 +43,9 @@ const wiki = await fragmentPackage(new URL("..", import.meta.url));
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer);
 const search = withServer(searchRuntime, searchServer);
+// the assistant's and the chat's runtime halves and their server parts, built apart: paired
+const assistant = withServer(assistantRuntime, assistantServer);
+const chat = withServer(chatRuntime, chatServer);
 // system.agents' halves are built apart: its runtime half, its server part, its version
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 

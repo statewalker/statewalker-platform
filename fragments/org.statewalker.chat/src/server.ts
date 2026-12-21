@@ -1,11 +1,12 @@
-// The chat fragment's server half: each member's sessions and each one's events, kept in the
+// The chat fragment's server half, its package's `./server` entry, built and loaded apart from
+// the runtime half: each member's sessions and each one's events, kept in the
 // fragment's instance (one per app runtime), so they survive the runtime's sleep. A runtime is
 // shared by its members; a session is its member's alone: every method takes whose (`user`), the
 // principal the command acts for or the view was opened for. It announces each change of a
 // member's sessions as `ChatsChanged`, and their views reload.
 
-import { changed, defineServer, type Kv } from "@statewalker/core.kernel";
-import { type ChatSession, ChatsChanged, type SessionEvent } from "./api.js";
+import { changed, defineServer, type Kv, type ServerOf } from "@statewalker/core.kernel";
+import { type ChatSession, type ChatsApi, ChatsChanged, type SessionEvent } from "./api.js";
 
 /** The events kept per session, the newest. */
 const KEEP = 500;
@@ -24,7 +25,7 @@ const save = (kv: Kv, user: string, session: ChatSession) =>
     sessionsOf(kv, user).map((s) => (s.id === session.id ? session : s)),
   );
 
-export const server = defineServer({
+const methods = {
   /** A member's sessions, the last changed first. */
   list: ({ kv }, user: string): ChatSession[] =>
     [...sessionsOf(kv, user)].sort((a, b) => b.updated - a.updated || b.id.localeCompare(a.id)),
@@ -77,4 +78,6 @@ export const server = defineServer({
     emit(changed(ChatsChanged, { user, id }));
     return next;
   },
-});
+} satisfies ServerOf<ChatsApi>; // the gateway's methods, each with its context (and `get`)
+
+export const server = defineServer(methods);

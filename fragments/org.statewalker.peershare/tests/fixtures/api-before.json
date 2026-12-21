@@ -1,0 +1,560 @@
+{
+  "AddService": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/add-service",
+    "title": "Add a Shared Service",
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The Service's name"
+        },
+        "kind": {
+          "enum": ["bridged", "direct"],
+          "type": "string",
+          "description": "How it is reached: bridged (the local proxy) or direct (an https site)"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Its address (a URL)"
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "Whether it is the Default"
+        }
+      },
+      "required": ["name", "kind", "target"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The Service's id"
+        }
+      },
+      "required": ["id"]
+    },
+    "errors": {
+      "refused": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "needs-name",
+              "unknown-kind",
+              "unknown-service",
+              "not-a-url",
+              "not-http",
+              "needs-https",
+              "needs-domain-name",
+              "local-needs-bridge",
+              "remote-is-direct",
+              "not-local"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["reason", "message"],
+        "description": "{message}"
+      }
+    }
+  },
+  "EditService": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/edit-service",
+    "title": "Edit a Shared Service",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The Service's id"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The Service's name"
+        },
+        "kind": {
+          "enum": ["bridged", "direct"],
+          "type": "string",
+          "description": "How it is reached: bridged (the local proxy) or direct (an https site)"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Its address (a URL)"
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "Whether it is the Default"
+        }
+      },
+      "required": ["id", "name", "kind", "target"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The Service's id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": ["bridged", "direct"],
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "name", "kind", "target", "enabled", "isDefault"]
+    },
+    "errors": {
+      "refused": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "needs-name",
+              "unknown-kind",
+              "unknown-service",
+              "not-a-url",
+              "not-http",
+              "needs-https",
+              "needs-domain-name",
+              "local-needs-bridge",
+              "remote-is-direct",
+              "not-local"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["reason", "message"],
+        "description": "{message}"
+      }
+    }
+  },
+  "GUEST_TYPE": "org.statewalker.peershare/guest",
+  "GUEST_VIEW_PREFIX": "peershare-guest-",
+  "GetSharer": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/sharer",
+    "title": "PeerShare",
+    "access": "read",
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name Guests see"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The Service's id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["bridged", "direct"],
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "isDefault": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "kind", "target", "enabled", "isDefault"]
+          },
+          "description": "The shared Services"
+        }
+      },
+      "required": ["name", "services"]
+    }
+  },
+  "ID": "org.statewalker.peershare",
+  "PEERSHARE_GUEST": "PeerShareGuest",
+  "PEERSHARE_SHARER": "PeerShareSharer",
+  "REFUSAL_REASONS": [
+    "needs-name",
+    "unknown-kind",
+    "unknown-service",
+    "not-a-url",
+    "not-http",
+    "needs-https",
+    "needs-domain-name",
+    "local-needs-bridge",
+    "remote-is-direct",
+    "not-local"
+  ],
+  "RemoveService": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/remove-service",
+    "title": "Remove a Shared Service",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The Service's id"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name Guests see"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The Service's id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["bridged", "direct"],
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "isDefault": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "kind", "target", "enabled", "isDefault"]
+          },
+          "description": "The shared Services"
+        }
+      },
+      "required": ["name", "services"]
+    },
+    "errors": {
+      "refused": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "needs-name",
+              "unknown-kind",
+              "unknown-service",
+              "not-a-url",
+              "not-http",
+              "needs-https",
+              "needs-domain-name",
+              "local-needs-bridge",
+              "remote-is-direct",
+              "not-local"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["reason", "message"],
+        "description": "{message}"
+      }
+    }
+  },
+  "SERVICE_KINDS": ["bridged", "direct"],
+  "SHARER_TYPE": "org.statewalker.peershare/sharer",
+  "SHARER_VIEW_PREFIX": "peershare-sharer-",
+  "SetDefault": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/set-default",
+    "title": "Make a Service the Default",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The Service's id"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name Guests see"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The Service's id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["bridged", "direct"],
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "isDefault": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "kind", "target", "enabled", "isDefault"]
+          },
+          "description": "The shared Services"
+        }
+      },
+      "required": ["name", "services"]
+    },
+    "errors": {
+      "refused": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "needs-name",
+              "unknown-kind",
+              "unknown-service",
+              "not-a-url",
+              "not-http",
+              "needs-https",
+              "needs-domain-name",
+              "local-needs-bridge",
+              "remote-is-direct",
+              "not-local"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["reason", "message"],
+        "description": "{message}"
+      }
+    }
+  },
+  "SetName": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/set-name",
+    "title": "Set the Sharer's Name",
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The name Guests see"
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name Guests see"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The Service's id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["bridged", "direct"],
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "isDefault": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "kind", "target", "enabled", "isDefault"]
+          },
+          "description": "The shared Services"
+        }
+      },
+      "required": ["name", "services"]
+    }
+  },
+  "SharerChanged": {
+    "kind": "change",
+    "id": "org.statewalker.peershare/sharer-changed"
+  },
+  "Sharers": {
+    "kind": "adapter",
+    "id": "org.statewalker.peershare/sharers"
+  },
+  "ShowGuest": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/guest",
+    "title": "PeerShare Invite",
+    "access": "read",
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  },
+  "ShowSharer": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/show",
+    "title": "PeerShare",
+    "access": "read",
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  },
+  "ToggleService": {
+    "kind": "command",
+    "id": "org.statewalker.peershare/toggle-service",
+    "title": "Show or Hide a Shared Service",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The Service's id"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Shown to Guests"
+        }
+      },
+      "required": ["id", "enabled"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The Service's id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": ["bridged", "direct"],
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "name", "kind", "target", "enabled", "isDefault"]
+    },
+    "errors": {
+      "refused": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "needs-name",
+              "unknown-kind",
+              "unknown-service",
+              "not-a-url",
+              "not-http",
+              "needs-https",
+              "needs-domain-name",
+              "local-needs-bridge",
+              "remote-is-direct",
+              "not-local"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["reason", "message"],
+        "description": "{message}"
+      }
+    }
+  }
+}

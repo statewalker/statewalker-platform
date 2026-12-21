@@ -1,4 +1,4 @@
-// The notes-export fragment (statewalker-root#831, N4), in the fragment declaration API (ADR
+// The notes-export fragment's runtime half (statewalker-root#831, N4), in the fragment declaration API (ADR
 // fragment-declaration-api, statewalker/statewalker-root#1012): what the old apps/notes demo
 // installed from its catalog while running. It adds an Export action to the notes view through
 // notes' actions point, keeps each export (stamped with the version that made it) in its server
@@ -6,13 +6,16 @@
 // reloads on the typed change the server part announces; agents export and list through its
 // commands. `export-slowly` exports as a job of its caller's (statewalker/statewalker-root#881):
 // the server part's Workflow (workflow.ts) takes the notes in batches, each a step; system.jobs
-// follows and cancels it, and the export its last step keeps reloads the Exports view. No client
-// half: the view's tab is its view type's.
+// follows and cancels it, and the export its last step keeps reloads the Exports view. Its
+// contributions are data (an array). It never imports the server part (src/server.ts, the
+// `./server` entry): the host pairs the two halves. No client half: the view's tab is its view
+// type's.
 
 import {
   adapter,
   command,
   defineFragment,
+  forward,
   provide,
   Views,
   viewType,
@@ -27,28 +30,21 @@ import {
   ExportNotes,
   ExportSlowly,
   Exports,
-  type ExportsApi,
   ExportsChanged,
   ID,
   ListExports,
   ShowExports,
   VERSION,
 } from "./api.js";
-import { server } from "./server.js";
 
-export default defineFragment<typeof server>({
+export default defineFragment({
   id: ID,
-  version: VERSION,
   title: "Notes Export",
   requires: [Notes, L10n, Views],
-  server,
-  contributes: () => [
-    // the exports, as the caller: an export job is the caller's
-    adapter<ExportsApi, typeof server>(Exports, ({ server }) => ({
-      list: () => server.list(),
-      add: (notes) => server.add(notes, VERSION),
-      exportJob: (title, params) => server.exportJob(title, params),
-    })),
+  contributes: [
+    // the exports, as the caller: an export job is the caller's; an export is stamped with this
+    // version by the server part
+    adapter(Exports, forward("list", "add", "exportJob")),
 
     // the notes view's Export button, run as the view's connection's caller
     provide(NoteActions, {
@@ -73,12 +69,14 @@ export default defineFragment<typeof server>({
       const notes = await ctx.get(Notes).list();
       const count = notes.length;
       const title = await ctx.t("job.title", "Export {count} notes", { count });
+      // the version that makes the export, stamped on it
+      const version = VERSION;
       // a job of the caller's: theirs to follow and cancel (system.jobs)
       const job = await ctx.get(Exports).exportJob(title, {
         notes,
         batch,
         delayMs: delay_ms,
-        version: VERSION,
+        version,
         // its log in the interface language
         texts: {
           batch: await ctx.t("job.batch", "Notes {from} to {to} of {total}"),
@@ -108,12 +106,12 @@ export default defineFragment<typeof server>({
         object.data.exportJob = await ctx.t("view.exportJob", "Export as a job");
         object.data.empty = exports.length ? "" : await ctx.t("view.empty", "No exports yet");
         object.data.exports = await Promise.all(
-          exports.map(async (e) => ({
-            id: e.id,
+          exports.map(async ({ id, notes, version, at }) => ({
+            id,
             summary: await ctx.t("view.summary", "{count} notes, version {version}, {at}", {
-              count: e.notes.length,
-              version: e.version,
-              at: new Date(e.at).toISOString(),
+              count: notes.length,
+              version,
+              at: new Date(at).toISOString(),
             }),
           })),
         );

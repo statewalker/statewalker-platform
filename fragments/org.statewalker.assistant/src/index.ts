@@ -6,12 +6,15 @@
 // runtime's AgentGate too: MCP clients' tool calls pass it (statewalker/statewalker-root#921). In
 // the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012):
 // its transcripts reached only through its `Transcripts` adapter, its Chat view's tab its view
-// type's (so no client half), reloaded by the change its server part announces.
+// type's (so no client half), reloaded by the change its server part announces. Its contributions
+// are data (an array), read without running anything. It never imports the server part
+// (src/server.ts, the `./server` entry): the host pairs the halves.
 
 import {
   AgentGate,
   adapter,
   defineFragment,
+  forward,
   provide,
   setting,
   settingsGroup,
@@ -20,10 +23,9 @@ import {
 import { Agents } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID, Transcripts, type TranscriptsApi, TurnStreams, turnStreams } from "./api.js";
+import { ID, Transcripts, TurnStreams, turnStreams } from "./api.js";
 import { commands } from "./commands.js";
-import { type Settings, server } from "./server.js";
-import { DEFAULTS, gate } from "./session.js";
+import { gate, type Settings } from "./session.js";
 import { views } from "./views.js";
 
 const GROUP = `${ID}/policy`;
@@ -33,7 +35,7 @@ const choices = [
   { value: "block", label: "Block" },
 ];
 const policy = (level: "read" | "write" | "admin", title: string) =>
-  setting<typeof DEFAULTS>({
+  setting<Settings>({
     key: `policy-${level}`,
     group: GROUP,
     title,
@@ -42,20 +44,15 @@ const policy = (level: "read" | "write" | "admin", title: string) =>
     choices,
   });
 
-export default defineFragment<typeof server, Settings>({
+export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Assistant",
-  settings: DEFAULTS,
+  // the policy's defaults (the gate falls back to the same, src/session.ts)
+  settings: { "policy-read": "allow", "policy-write": "ask", "policy-admin": "block" },
   requires: [L10n, Views, Workbench, Agents],
-  server,
-  contributes: () => [
+  contributes: [
     // the Chat views' transcripts, as the caller
-    adapter<TranscriptsApi, typeof server>(Transcripts, ({ server }) => ({
-      events: (user) => server.events(user),
-      append: (user, events) => server.append(user, events),
-      clear: (user) => server.clear(user),
-    })),
+    adapter(Transcripts, forward("events", "append", "clear")),
     // a running turn's progress, to the view action that streams it (#908)
     provide(TurnStreams, { level: "workspace", create: () => turnStreams() }),
     ...views(),

@@ -8,22 +8,11 @@
 // moves the runs announces `RunsChanged`, so every view of the fragment reloads, and its job index
 // and request views follow (jobs.ts, requests.ts).
 
-import {
-  type AdapterLink,
-  adapter,
-  adapterToken,
-  type Remote,
-  type Workspace,
-} from "@statewalker/core.kernel";
-import { ID, RunsChanged } from "./api.js";
+import { type AdapterLink, adapter, type Workspace } from "@statewalker/core.kernel";
+import { Engine, type EngineApi, RunsChanged } from "./api.js";
 import type { server } from "./server.js";
 
 export type Settings = { library: string; agents: string };
-
-/** The server part's methods, as the fragment's code calls them. */
-export type EngineApi = Remote<typeof server>;
-/** The fragment's own gateway to its server part: internal, not part of its public api. */
-export const Engine = adapterToken<EngineApi>(`${ID}/engine`);
 
 /** The methods that move the runs: each announces `RunsChanged` once it answers. */
 const MOVES = new Set<string>([

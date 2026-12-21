@@ -6,7 +6,7 @@
 // passes the granted commands, the file commands with a folder, and nothing else, until revoked.
 
 import { attenuate } from "@statewalker/core.app-runtime/access";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
   adapterToken,
   command,
@@ -14,8 +14,9 @@ import {
   defineFragment,
   withServer,
 } from "@statewalker/core.kernel";
-import notes from "@statewalker/fragment.notes";
+import notesRuntime from "@statewalker/fragment.notes";
 import { AddNote, ListNotes } from "@statewalker/fragment.notes/api";
+import { server as notesServer } from "@statewalker/fragment.notes/server";
 import filesRuntime from "@statewalker/system.files";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -24,7 +25,10 @@ import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { GetGrant, SetGrant, ShowSandbox } from "../src/api.js";
 import { checkGrant, inFolder, narrowing, type SandboxGrant } from "../src/grant.js";
-import sandbox from "../src/index.js";
+
+// the notes, their halves paired; the sandbox, its halves paired by its package's entries
+const notes = withServer(notesRuntime, notesServer);
+const sandbox = await fragmentPackage(new URL("..", import.meta.url));
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer);

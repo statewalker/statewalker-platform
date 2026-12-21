@@ -1,19 +1,23 @@
-// The notes fragment (statewalker-root#831, N1), in the fragment declaration API (ADR
-// fragment-declaration-api, statewalker/statewalker-root#1012): quick notes kept in its server
-// part, reached only through its `Notes` adapter, which acts as each call's caller; one
-// declaration per command, with its menu items and key; the notes view (views.ts), reloaded by
-// the typed change the server part announces; two settings; its texts (English here, other
-// languages in sidecars). Its client half only defines NoteEditor (client/client.tsx): the view's
-// tab is the view type's.
+// The notes fragment's runtime half (statewalker-root#831, N1), in the fragment declaration API
+// (ADR fragment-declaration-api, statewalker/statewalker-root#1012): quick notes kept in its
+// server part, reached only through its `Notes` adapter, which forwards to it as each call's
+// caller; one declaration per command, with its menu items and key; the notes view (views.ts),
+// reloaded by the typed change the server part announces; two settings; its texts (English here,
+// other languages in sidecars). Its contributions are data (an array). It never imports the
+// server part (src/server.ts, the `./server` entry): the host pairs the two halves. Its client
+// half only defines NoteEditor (client/client.tsx): the view's tab is the view type's.
 
 import {
   adapter,
   command,
   defineFragment,
   fail,
+  forward,
+  isFailed,
   setting,
   settingsGroup,
   Views,
+  via,
 } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ACTIVITYBAR, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
@@ -23,37 +27,28 @@ import {
   ID,
   ListNotes,
   NewNote,
-  NOTES_TYPE,
   NOTES_VIEW,
   Notes,
-  type NotesApi,
+  NotesView,
   RemoveNote,
   ShowNotes,
 } from "./api.js";
-import { type Settings, server } from "./server.js";
-import { views } from "./views.js";
+import { notesView } from "./views.js";
 
-const own = setting<Settings>;
-
-export default defineFragment<typeof server, Settings>({
+export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Notes",
   settings: { sort: "added", "copy-buttons": true },
   requires: [L10n, Views, Workbench],
-  server,
   // its client half: NoteEditor (client/client.tsx)
   client: { source: "../client/client.tsx", components: ["NoteEditor"] },
-  contributes: (f) => [
-    // the notes, as the caller
-    adapter<NotesApi, typeof server>(Notes, ({ server }) => ({
-      list: () => server.list(),
-      add: (text) => server.add(text.trim()),
-      remove: (id) => server.remove(id),
-    })),
+  contributes: [
+    // the notes, as the caller: forwards these methods to the server part
+    adapter(Notes, forward("list", "add", "remove")),
 
     command(ListNotes, async (ctx) => ({ notes: await ctx.get(Notes).list() })),
-    command(AddNote, async (ctx, { text }) => ctx.get(Notes).add(text)),
+    // a pure forward: no handler; still run here, through the adapter, as the caller
+    command(AddNote, via(Notes, "add"), { args: ({ text }) => [text] }),
     command(
       NewNote,
       async (ctx, { text }) => {
@@ -104,7 +99,7 @@ export default defineFragment<typeof server, Settings>({
       },
     ),
     command(RemoveNote, async (ctx, { id }) => {
-      if (!(await ctx.get(Notes).remove(id))) return fail(RemoveNote, "not-found", { id });
+      if (isFailed(await ctx.get(Notes).remove(id))) return fail(RemoveNote, "not-found", { id });
       return { id };
     }),
     command(CopyNote, async (ctx, { id }) => {
@@ -115,25 +110,19 @@ export default defineFragment<typeof server, Settings>({
         .notify("info", await ctx.t("copied", "Copied: {text}", { text: note.text }));
       return { text: note.text };
     }),
-    command(
-      ShowNotes,
-      async (ctx) => ({
-        surfaceId: await ctx.get(Views).open({ id: NOTES_VIEW, type: NOTES_TYPE }),
-      }),
-      {
-        menu: [
-          { menu: "view", group: "5", icon: "notebook-pen" },
-          // says which view is in front, as apps/notes' status item did
-          { menu: STATUSBAR, title: "Notes view", align: "end", when: [NOTES_VIEW] },
-          { menu: ACTIVITYBAR, icon: "notebook-pen" },
-        ],
-      },
-    ),
+    command(ShowNotes, async (ctx) => ({ surfaceId: await ctx.get(Views).open(NotesView) }), {
+      menu: [
+        { menu: "view", group: "5", icon: "notebook-pen" },
+        // says which view is in front, as apps/notes' status item did
+        { menu: STATUSBAR, title: "Notes view", align: "end", when: [NOTES_VIEW] },
+        { menu: ACTIVITYBAR, icon: "notebook-pen" },
+      ],
+    }),
 
-    views(f),
+    notesView,
 
     settingsGroup({ id: "notes", title: "Notes", order: 20 }),
-    own({
+    setting({
       key: "sort",
       group: "notes",
       title: "Sort",
@@ -144,7 +133,7 @@ export default defineFragment<typeof server, Settings>({
         { value: "alphabetical", label: "Alphabetical" },
       ],
     }),
-    own({
+    setting({
       key: "copy-buttons",
       was: ["copyButtons"],
       group: "notes",

@@ -58,11 +58,12 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 
   A refusal says why in the interface language (`refusal.<reason>`). There is exactly one Default while there is any Service: the first one, then whichever is made Default; a removed or switched-off Default passes to the first one left.
 - Each member has their own Sharer. A command works on its caller's Sharer, so another member of the runtime neither reads nor changes it. The view objects are per member: `peershare-sharer-<user>` (type `org.statewalker.peershare/sharer`) and `peershare-guest-<user>` (type `org.statewalker.peershare/guest`), with `params.user`.
-- Each view's data model gives the page what it needs to run the mesh: `services`, `mesh.relayAddrs` and `mesh.invitePage`. It also carries every text of the client half (`labels`, `src/texts.ts`) in the interface language. Each view's tab title and icon are its view type's, and the Sharer view reloads whenever a Sharer changes (the server part announces `SharerChanged`); the server part is reached only through the `Sharers` adapter, which acts as each call's caller.
+- Each view's data model gives the page what it needs to run the mesh: `services`, `mesh.relayAddrs` and `mesh.invitePage`. It also carries every text of the client half (`labels`, `src/texts.ts`) in the interface language. Each view's tab title and icon are its view type's, and the Sharer view reloads whenever a Sharer changes (the server part announces `SharerChanged`); the server part is reached only through the `Sharers` adapter, a plain forward of its seven methods (`forward(...)`), which acts as each call's caller. A refused draft crosses from the server part as data (`failed("refused", { reason })`), and the command tells it in the interface language.
 - Settings (group PeerShare):
   - `relay`: the relay's multiaddrs, comma separated;
   - `invite-page`: the page invite links open; empty means this page as anyone opens it, without the `runtime` it names, so a Guest opens the application in a runtime of their own.
-- A server half (`server.ts`): each member's Sharer, which survives the runtime's sleep.
+- A server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports): each member's Sharer, which survives the runtime's sleep; its methods are checked against `SharersApi` (`ServerOf<SharersApi>`).
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array read without running anything; its version is its `package.json`'s.
 - The mesh in the page (`client/mesh/`), for the client half. It runs in the member's page, not in the runtime: the Services are on the member's machine, which only the member's browser reaches, and sharing stops when the page does.
   - `SharedServices`: the runtime's Services served to Guests at `/s` (httpeers-share's service table), each tested through the upstream Guests use (`probe`). Health is `ok`, `slow` or `down`, with a cause: `service-down`, `bridge-down` or `cors-missing`.
   - `upstreamKinds`: `bridged` through the local proxy (its address and key read per request), `direct` with `fetch`. Each also opens a Service's WebSocket for Guests' live connections.
@@ -99,22 +100,26 @@ The shell is the one part outside the page, by construction. It must be served a
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import peershare from "@statewalker/fragment.peershare";
+import runtimeHalf from "@statewalker/fragment.peershare";
 import { AddService, GetSharer, SetName } from "@statewalker/fragment.peershare/api";
+import { server } from "@statewalker/fragment.peershare/server";
 
+// its two halves are built and loaded apart: pair them (a host's loader does the same)
+const peershare = withServer(runtimeHalf, server);
 const app = await testApplication([l10n, workbench, peershare]);
 await app.run(SetName, { name: "Dirk" });
 await app.run(AddService, { name: "Dev server", kind: "bridged", target: "http://localhost:5173" }); // { id: "dev-server" }
 await app.run(GetSharer); // { name: "Dirk", services: [{ id: "dev-server", enabled: true, isDefault: true, … }] }
 ```
 
-A target its kind cannot share fails `refused`, with its reason and why in the interface language (`direct` with `http://example.org`: `{ reason: "needs-https", message: "A website must use https://" }`). An application includes it by listing `org.statewalker.peershare` in its `Application.fragments`, as the PeerShare application (`apps/peershare/application.ts`) does. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
+A target its kind cannot share fails `refused`, with its reason and why in the interface language (`direct` with `http://example.org`: `{ reason: "needs-https", message: "A website must use https://" }`). Its tests pair the halves by its package's entries and take its version from `package.json`: `await fragmentPackage(new URL("..", import.meta.url))` (`@statewalker/core.host.node/testing`). An application includes it by listing `org.statewalker.peershare` in its `Application.fragments`, as the PeerShare application (`apps/peershare/application.ts`) does, and pairs its halves in its `catalog.ts` (`withServer(runtime, server, { version })`). Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it and none is an agent's with their title, output and descriptions, its tokens are plain data, its menu items are as before, its settings are empty by default, and each member's views have ids of their own.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it and none is an agent's with their title, output and descriptions, its tokens are plain data, byte for byte the tokens of the API before `declare(ID)` (`tests/fixtures/api-before.json`), its menu items are as before, the runtime half alone has no server part and no version and its package pairs it with both, its settings are empty by default, and each member's views have ids of their own.
 - `tests/services.test.ts`: which targets each kind may share, ids made from names, and the one Default handed on.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): a Sharer's name and Services kept across a sleep; a target a kind cannot share refused with code `refused`, saying why; no agent tool; the Sharer view gives the page the Services, the relay and the Invite page, and its actions change them; the Guest view is the member's own; each member has their own Sharer.
 - `tests/mesh.test.ts`: Dirk shares and Claudia joins on a real mesh on Node (`tests/support/mesh.ts`: a relay, nodes over TCP, WebSockets, circuits and WebRTC), with a real local proxy and an app with a WebSocket: the probe; join, the catalog and a request; a spent invite; revoke and its notice; resume after a closed tab; Close session; live connections ended by revoke; the Sharer going offline and coming back with something new.

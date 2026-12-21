@@ -28,7 +28,6 @@ import {
   type SessionEvent,
   TurnStreams,
 } from "./api.js";
-import type { Settings } from "./server.js";
 
 /** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
  * `AgentGate` and a turn's host get a plain scope, not a `Ctx`. */
@@ -38,6 +37,14 @@ export function use<T>(scope: CommandScope, token: AdapterToken<T>): T {
   return value;
 }
 
+/** The fragment's settings: the policy for each access level. */
+export type Settings = {
+  "policy-read": Decision;
+  "policy-write": Decision;
+  "policy-admin": Decision;
+};
+
+/** The policy's defaults, as the fragment declares them (`settings` in src/index.ts). */
 const DEFAULTS: Settings = {
   "policy-read": "allow",
   "policy-write": "ask",

@@ -1,11 +1,18 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id with its title, output and descriptions, its tokens are plain data, and New Note keeps
-// apps/notes' key.
+// apps/notes' key; the package pairs its runtime half with its server part.
 
-import { contractProblems, type MenuContribution } from "@statewalker/core.kernel";
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
+import {
+  contractProblems,
+  declaredContributions,
+  type MenuContribution,
+} from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import fragment from "../src/index.js";
+import runtimeHalf from "../src/index.js";
+
+const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
 test("the fragment is org.statewalker.notes, its api's ID", () => {
   expect(api.ID).toBe("org.statewalker.notes");
@@ -43,4 +50,23 @@ test("New Note has apps/notes' key, Ctrl+Alt+N (N3a), and its menu items as befo
     "system.workbench/activitybar: Notes (show)",
   ]);
   expect(menus.find((m) => m.command === api.NewNote.id)?.key).toBe("Ctrl+Alt+N");
+});
+
+test("the runtime half stands alone; the package pairs it with its server part", () => {
+  expect(runtimeHalf.server).toBeUndefined();
+  expect(runtimeHalf.version).toBeUndefined();
+  expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
+    "adapter",
+    "command",
+    "command",
+    "command",
+    "command",
+    "command",
+    "command",
+    "viewType",
+    "settingsGroup",
+    "setting",
+    "setting",
+  ]);
+  expect(Object.keys(fragment.server ?? {})).toEqual(["list", "add", "remove"]);
 });

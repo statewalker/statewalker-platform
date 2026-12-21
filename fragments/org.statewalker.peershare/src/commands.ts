@@ -1,6 +1,6 @@
 // PeerShare's commands, for the views, the menus and the JSON API, each one declaration with its
-// menu item. None is exposed to agents. A refused Service fails `refused`, its reason with why in
-// the interface language (`refusal.<reason>`).
+// menu item. None is exposed to agents. A refused Service fails `refused`, its reason (the server
+// part's answer, as data) with why in the interface language (`refusal.<reason>`).
 
 import {
   type CommandScope,
@@ -8,7 +8,9 @@ import {
   type Ctx,
   command,
   fail,
+  isFailed,
   Views,
+  via,
 } from "@statewalker/core.kernel";
 import {
   AddService,
@@ -16,8 +18,8 @@ import {
   GetSharer,
   GUEST_TYPE,
   guestView,
-  REFUSAL_REASONS,
   type Refusal,
+  type RefusedDraft,
   RemoveService,
   type ServiceDraft,
   SetDefault,
@@ -53,20 +55,20 @@ export const whose = (scope: CommandScope): string =>
 // biome-ignore lint/suspicious/noExplicitAny: any arguments and result
 type Refusable = CommandToken<any, any, { refused: { reason: Refusal; message: string } }>;
 
-/** Runs a change of the caller's Sharer: a refusal from the server part fails `refused`, with
- * why in the interface language; any other error as it is. */
-async function changing<T>(ctx: Ctx, token: Refusable, call: () => Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (e) {
-    const message = String((e as Error)?.message ?? e);
-    const reason = REFUSAL_REASONS.find((r) => message.includes(r));
-    if (!reason) throw e;
-    return fail(token, "refused", {
-      reason,
-      message: await ctx.t(`refusal.${reason}`, REFUSALS[reason]),
-    });
-  }
+/** A change of the caller's Sharer: the server part's refusal (`failed("refused", { reason })`)
+ * fails `refused`, with why in the interface language; any other error as it is. */
+async function changing<T>(
+  ctx: Ctx,
+  token: Refusable,
+  answer: Promise<T | RefusedDraft>,
+): Promise<T> {
+  const a = await answer;
+  if (!isFailed(a)) return a;
+  const { reason } = a["~failed"].data;
+  return fail(token, "refused", {
+    reason,
+    message: await ctx.t(`refusal.${reason}`, REFUSALS[reason]),
+  });
 }
 
 const draftOf = (input: ServiceDraft): ServiceDraft => ({
@@ -76,23 +78,24 @@ const draftOf = (input: ServiceDraft): ServiceDraft => ({
   ...(input.isDefault === undefined ? {} : { isDefault: input.isDefault }),
 });
 
-export const commands = () => [
-  command(GetSharer, async (ctx) => ctx.get(Sharers).sharer(whose(ctx))),
-  command(SetName, async (ctx, { name }) => ctx.get(Sharers).setName(whose(ctx), name)),
+export const commands = [
+  // pure forwards to the gateway, for the caller's own Sharer
+  command(GetSharer, via(Sharers, "sharer"), { args: (_, ctx) => [whose(ctx)] }),
+  command(SetName, via(Sharers, "setName"), { args: ({ name }, ctx) => [whose(ctx), name] }),
   command(AddService, async (ctx, args) =>
-    changing(ctx, AddService, () => ctx.get(Sharers).add(whose(ctx), draftOf(args))),
+    changing(ctx, AddService, ctx.get(Sharers).add(whose(ctx), draftOf(args))),
   ),
   command(EditService, async (ctx, args) =>
-    changing(ctx, EditService, () => ctx.get(Sharers).edit(whose(ctx), args.id, draftOf(args))),
+    changing(ctx, EditService, ctx.get(Sharers).edit(whose(ctx), args.id, draftOf(args))),
   ),
   command(RemoveService, async (ctx, { id }) =>
-    changing(ctx, RemoveService, () => ctx.get(Sharers).remove(whose(ctx), id)),
+    changing(ctx, RemoveService, ctx.get(Sharers).remove(whose(ctx), id)),
   ),
   command(ToggleService, async (ctx, { id, enabled }) =>
-    changing(ctx, ToggleService, () => ctx.get(Sharers).toggle(whose(ctx), id, enabled)),
+    changing(ctx, ToggleService, ctx.get(Sharers).toggle(whose(ctx), id, enabled)),
   ),
   command(SetDefault, async (ctx, { id }) =>
-    changing(ctx, SetDefault, () => ctx.get(Sharers).setDefault(whose(ctx), id)),
+    changing(ctx, SetDefault, ctx.get(Sharers).setDefault(whose(ctx), id)),
   ),
   command(
     ShowSharer,

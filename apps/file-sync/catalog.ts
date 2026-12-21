@@ -13,8 +13,10 @@ import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
 import { server as gitServer } from "@statewalker/fragment.git/server";
-import peershare from "@statewalker/fragment.peershare";
+import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
+import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
+import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import filesRuntime from "@statewalker/system.files";
@@ -36,6 +38,10 @@ const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 
 /** The catalog with file-sync's runtime half `sync` (`fileSync({ mesh })`), paired with its
  * server part. */
+// PeerShare's halves are built apart: its runtime half, its server part, its version
+const peershare = withServer(peershareRuntime, peershareServer, {
+  version: peersharePackage.version,
+});
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 

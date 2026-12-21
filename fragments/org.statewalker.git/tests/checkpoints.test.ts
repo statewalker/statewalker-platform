@@ -7,8 +7,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { command, commandToken, defineFragment, withServer } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
+import assistantRuntime from "@statewalker/fragment.assistant";
 import { type AgentRunHook, AgentRunHooks } from "@statewalker/fragment.assistant/api";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
@@ -26,6 +27,8 @@ import {
 import { start } from "./app.js";
 import { folder, git, put } from "./cli.js";
 
+// the assistant's runtime half and its server part, built apart: paired
+const assistant = withServer(assistantRuntime, assistantServer);
 // system.agents' halves are built apart: its runtime half, its server part, its version
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 

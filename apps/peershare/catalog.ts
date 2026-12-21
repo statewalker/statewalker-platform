@@ -3,8 +3,10 @@
 // fragment, with every locale), bundled with the Worker.
 
 import { newCatalog, withServer } from "@statewalker/core.kernel";
-import peershare from "@statewalker/fragment.peershare";
+import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
+import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
+import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import filesRuntime from "@statewalker/system.files";
@@ -19,6 +21,10 @@ import { peershareApp } from "./application.ts";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+// PeerShare's halves are built apart: its runtime half, its server part, its version
+const peershare = withServer(peershareRuntime, peershareServer, {
+  version: peersharePackage.version,
+});
 
 export const catalog = newCatalog(
   [peershareApp],

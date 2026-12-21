@@ -2,9 +2,10 @@
 // the grant and its revision. It is not in api.ts: no other fragment is meant to write the grant.
 // A token can still be made from its id, so the adapter checks every grant it keeps itself
 // (`checkGrant`, against the commands offered here), whoever calls it; the command's admin level
-// stays the one way people and agents set it.
+// stays the one way people and agents set it. The server part's methods are checked against it
+// (`ServerOf<GrantsApi>`, src/server.ts).
 
-import { adapterToken } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel/schema";
 import { ID, type SandboxGrant } from "./api.js";
 
 export interface GrantsApi {
@@ -13,4 +14,4 @@ export interface GrantsApi {
    * one); its new revision. */
   setGrant(grant: SandboxGrant): Promise<number>;
 }
-export const Grants = adapterToken<GrantsApi>(`${ID}/grants`);
+export const Grants = declare(ID).adapter<GrantsApi>("grants");

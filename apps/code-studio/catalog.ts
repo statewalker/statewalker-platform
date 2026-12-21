@@ -2,7 +2,9 @@
 // languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
 
 import { newCatalog, withServer } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import buildRuntime from "@statewalker/fragment.build";
 import buildTexts from "@statewalker/fragment.build/l10n";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
@@ -19,8 +21,10 @@ import buildModulesPackage from "@statewalker/fragment.build-modules/package.jso
   type: "json",
 };
 import { server as buildModulesServer } from "@statewalker/fragment.build-modules/server";
-import chat from "@statewalker/fragment.chat";
+import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
+import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
+import { server as chatServer } from "@statewalker/fragment.chat/server";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
@@ -33,8 +37,10 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
-import peershare from "@statewalker/fragment.peershare";
+import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
+import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
+import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
 import searchRuntime from "@statewalker/fragment.search";
@@ -68,6 +74,16 @@ const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSync
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
+// the assistant's and the chat's halves are built apart: each runtime half, its server part, its
+// version
+const assistant = withServer(assistantRuntime, assistantServer, {
+  version: assistantPackage.version,
+});
+const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
+// PeerShare's halves are built apart: its runtime half, its server part, its version
+const peershare = withServer(peershareRuntime, peershareServer, {
+  version: peersharePackage.version,
+});
 // the builders' halves are built apart: each runtime half, its server part, its version
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
 const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
