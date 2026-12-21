@@ -30,6 +30,12 @@
       "types": "./dist/workers.d.ts",
       "import": "./dist/workers.js",
       "default": "./dist/workers.js"
+    },
+    "./facet": {
+      "source": "./src/facet.ts",
+      "types": "./dist/facet.d.ts",
+      "import": "./dist/facet.js",
+      "default": "./dist/facet.js"
     }
   },
   "files": [

@@ -9,4 +9,5 @@ export * from "./purge.js";
 export * from "./rpc.js";
 export * from "./runtime-cell.js";
 export * from "./runtime-views.js";
+export * from "./server-facet.js";
 export * from "./workflows.js";
