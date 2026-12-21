@@ -8,12 +8,15 @@ import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
 import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
 import search from "@statewalker/fragment.search";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
 import { SetProviderKey } from "@statewalker/system.agents/api";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
@@ -30,6 +33,9 @@ import {
   SaveAnswer,
 } from "../src/api.js";
 import wiki from "../src/index.js";
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

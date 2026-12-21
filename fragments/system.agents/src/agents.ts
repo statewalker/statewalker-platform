@@ -6,7 +6,14 @@
 // message, and the turn followed to its end, its items read as they come.
 
 import { asAgent } from "@statewalker/core.app-runtime/access";
-import { isVaultRef, Settings, Vault, vaultRef, type Workspace } from "@statewalker/core.kernel";
+import {
+  declare,
+  isVaultRef,
+  Settings,
+  Vault,
+  vaultRef,
+  type Workspace,
+} from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
@@ -22,7 +29,7 @@ import {
   VAULT_KEY,
 } from "./api.js";
 import { type HarnessRole, type MemberGrant, mint, registry, workspaceOf } from "./host.js";
-import type { HarnessAnswer, HarnessCall, Server } from "./server.js";
+import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
 
 /** What the owner's provider kinds speak, and their defaults. */
 const PROVIDERS = {
@@ -57,7 +64,7 @@ const ROLES: Record<AgentMember["level"], HarnessRole> = {
 /** The owner's model: their provider, endpoint and model, from their own settings only. */
 export async function ownerModel(workspace: Workspace) {
   const own = async (key: string) => {
-    const { user } = await workspace.require(Settings).inspect(`${ID}/${key}`);
+    const { user } = await workspace.require(Settings).inspect(declare(ID).key(key));
     return typeof user === "string" ? user.trim() : "";
   };
   const provider = await own("provider");
@@ -139,7 +146,7 @@ const stateOf = (workspace: Workspace): AgentsState => {
 /** The `Agents` adapter of `workspace`, reaching the fragment's instance through `server`. Its
  * turns and scratch projects are the workspace's, kept while it is awake: every adapter made for
  * it (one per caller) shares them. */
-export function agents(workspace: Workspace, server: Server): AgentsApi {
+export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
   const { scratch, turns, posting } = stateOf(workspace);
   const call = async (c: HarnessCall): Promise<HarnessAnswer & { status: number }> => {
     const answer = await server.harness(c);

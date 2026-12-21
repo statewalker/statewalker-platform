@@ -13,7 +13,7 @@
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
 import type { Workspace } from "@statewalker/core.kernel";
-import { Views } from "@statewalker/core.kernel";
+import { declare, Views } from "@statewalker/core.kernel";
 import {
   type DialogAnswer,
   type DialogSpec,
@@ -30,9 +30,11 @@ import {
   WorkbenchChanged,
 } from "./api.js";
 
-export const WORKBENCH_TYPE = `${ID}/workbench`;
+const { key } = declare(ID);
+
+export const WORKBENCH_TYPE = key("workbench");
 /** A member's dialogs view (`dialogsView`): the dialog on show for them. */
-export const DIALOGS_TYPE = `${ID}/dialogs`;
+export const DIALOGS_TYPE = key("dialogs");
 
 /** Whom a dialog is for: its `answeredBy` member, or undefined (everyone connected). */
 const audience = (spec: DialogSpec) => spec.answeredBy || undefined;

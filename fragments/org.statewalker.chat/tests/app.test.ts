@@ -7,8 +7,11 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
@@ -25,6 +28,9 @@ import {
   sessionView,
 } from "../src/api.js";
 import chat from "../src/index.js";
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

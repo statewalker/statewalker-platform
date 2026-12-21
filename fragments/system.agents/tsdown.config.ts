@@ -1,7 +1,7 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/api.ts", "src/objects.ts"],
+  entry: ["src/index.ts", "src/api.ts", "src/server.ts", "src/objects.ts"],
   unbundle: true,
   format: ["esm"],
   dts: true,

@@ -25,7 +25,7 @@ Lets other machines of an HTTPeers mesh reach a runtime: its owner lists which p
 - Server half (its fragment instance): `list`, `expose`, `unexpose`.
 <!-- provides:end -->
 
-- The runtime's `Peers` adapter (`@statewalker/core.kernel`): `admits(peer)`, true for a peer the list holds, or for any with `ANY_PEER` (`*`). The list is kept in the fragment's own instance and changed only by its commands: not a setting, which an editor could change, a profile could supply or an export could carry. A runtime without this fragment admits no peer: a peer's request is a 404 there.
+- The runtime's `Peers` adapter (`@statewalker/core.kernel`): `admits(peer)`, true for a peer the list holds, or for any with `ANY_PEER` (`*`). The list is kept in the fragment's server part (its `./server` entry, built apart from the runtime half and paired with it by the host: `withServer`) and changed only by its commands, which forward to it through the `PeerList` gateway (`forward`, checked by `ServerOf<PeerListApi>`; the commands are `via(PeerList, …)`): not a setting, which an editor could change, a profile could supply or an export could carry. A runtime without this fragment admits no peer: a peer's request is a 404 there.
 - `Expose` and `Unexpose` (`{ peer }`) answer the list after; only an admin of the runtime may run them, and a peer id with whitespace inside is refused as `invalid-input` (spaces around it are trimmed). They reach the list through the fragment's own `PeerList` adapter, as their caller. `ListPeers` needs read access.
 - Being on the list only lets the peer in: its request still needs a token the runtime accepts, the owner's grant narrowed to that peer (`check if peer("…")`).
 - `./host`: `servePlatform({ link, issuer, edge })` and `peersFetch({ link, membership })` from `@statewalker/core.edge-peers`: a host serves its edge to the mesh, and a peer reaches an exposed runtime at `/peers/<peerId>/runtimes/<user>/<name>/…`. Only the HTTP routes under the runtime's prefix cross; the WebSockets never do. `platformDispatch` and `peerCallFetch` are the same over any transport (a libp2p node: `@statewalker/core.edge-peers/libp2p`'s `servePlatformOnNode`). `workerEdge({ fetch, secret })` is the edge to serve for a Worker host (workerd, CellB, the browser's), whose `fetch(request, env)` takes no proven peer: it attests the peer in each request with the Worker's gateway key (`@statewalker/core.app-runtime/edge/peer`).
@@ -40,9 +40,13 @@ Lets other machines of an HTTPeers mesh reach a runtime: its owner lists which p
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import peers from "@statewalker/system.peers";
+import { withServer } from "@statewalker/core.kernel";
+import runtime from "@statewalker/system.peers";
 import { Expose, ListPeers } from "@statewalker/system.peers/api";
+import { server } from "@statewalker/system.peers/server";
 
+// its runtime half and its server part are built apart: the host (or the catalog) pairs them
+const peers = withServer(runtime, server);
 const app = await testApplication([peers], { owner: "alice" });
 await app.run(Expose, { peer: "bob-laptop" }); // ["bob-laptop"]
 await app.run(ListPeers); // ["bob-laptop"]

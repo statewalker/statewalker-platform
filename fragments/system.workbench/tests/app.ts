@@ -5,41 +5,38 @@
 
 import type { Port } from "@statewalker/core.app-runtime";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { command, defineFragment } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 import l10n from "@statewalker/system.l10n";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
 import { Workbench } from "../src/api.js";
 import workbench from "../src/index.js";
 
 export const NOTIFIER = "test.notifier";
+const { command: token } = declare(NOTIFIER);
 
-const Ok = json(v.object({ ok: v.literal(true) }));
+const Ok = s.object({ ok: s.literal(true) });
 
 /** A text to everyone, or (`user`) to one member. */
-export const NotifyTo = commandToken(`${NOTIFIER}/to`, {
+export const NotifyTo = token("to", {
   title: "Notify",
-  input: json(
-    v.object({
-      message: v.pipe(v.string(), v.description("What it says")),
-      user: v.optional(v.pipe(v.string(), v.description("The member it is for alone"))),
-    }),
-  ),
+  input: s.object({
+    message: s.string({ description: "What it says" }),
+    user: s.optional(s.string({ description: "The member it is for alone" })),
+  }),
   output: Ok,
 });
 /** To each member who may see `uri`: a text naming them; nobody else is told. */
-export const NotifySeen = commandToken(`${NOTIFIER}/seen`, {
+export const NotifySeen = token("seen", {
   title: "Notify those who see",
-  input: json(v.object({ uri: v.pipe(v.string(), v.description("What they must see")) })),
+  input: s.object({ uri: s.string({ description: "What they must see" }) }),
   output: Ok,
 });
 
 const notifier = defineFragment({
   id: NOTIFIER,
-  version: "1.0.0",
   title: "Notifier",
   requires: [Workbench],
-  contributes: () => [
+  contributes: [
     command(NotifyTo, async (ctx, { message, user }) => {
       ctx.get(Workbench).notify("info", message, {
         ...(user ? { user } : {}),

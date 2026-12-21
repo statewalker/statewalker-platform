@@ -15,11 +15,10 @@ import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Jobs",
   requires: [L10n, Views, Workbench, Jobs],
   // its client half: the Jobs list's and a job's panels (client/client.tsx)
   client: { source: "../client/client.tsx", components: [JOBS_PANEL, JOB_PANEL] },
-  contributes: () => [...commands(), ...views()],
+  contributes: [...commands(), ...views()],
   start,
 });

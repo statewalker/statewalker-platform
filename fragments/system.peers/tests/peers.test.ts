@@ -1,5 +1,5 @@
 // The system.peers fragment (statewalker/statewalker-root#834, step 5): which peers of an HTTPeers
-// mesh may reach this runtime (the runtime's `Peers` adapter, from the list its own instance
+// mesh may reach this runtime (the runtime's `Peers` adapter, from the list its server part
 // keeps), the admin commands that change it, and the host's transport (`./host`, its library
 // @statewalker/core.edge-peers).
 import { testApplication } from "@statewalker/core.host.node/testing";
@@ -10,12 +10,17 @@ import {
   Peers,
   Registry,
   Workspace,
+  withServer,
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { ANY_PEER, Expose, ID, ListPeers, Unexpose } from "../src/api.js";
 import * as host from "../src/host.js";
-import peers from "../src/index.js";
+import runtime from "../src/index.js";
+import { server } from "../src/server.js";
+
+// its runtime half and its server part, built apart, paired as a host pairs them
+const peers = withServer(runtime, server);
 
 /** The fragment in a registry, its server half on an in-memory kv (its instance's storage). */
 function assemble() {
@@ -29,8 +34,8 @@ function assemble() {
   const registry = new Registry();
   const workspace = new Workspace({ id: "w", registry, projects: [] });
   checkKeys(peers, peers.contributes?.({} as never) ?? []);
-  const server = peers.server as Record<string, (ctx: unknown, ...a: unknown[]) => unknown>;
-  contribute(registry, peers, async (method, args) => server[method]?.({ kv }, ...args), {
+  const methods = peers.server as Record<string, (ctx: unknown, ...a: unknown[]) => unknown>;
+  contribute(registry, peers, async (method, args) => methods[method]?.({ kv }, ...args), {
     workspace,
   } as never);
   const run = <A, R>(token: { id: string }, args: A) =>
