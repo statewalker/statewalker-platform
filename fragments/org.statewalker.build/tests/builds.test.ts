@@ -12,6 +12,7 @@ import {
   BuildStatus,
   CleanBuild,
   ListProblems,
+  MAX_PROJECT,
   type ProjectProblem,
 } from "../src/api.js";
 import { start, until } from "./app.js";
@@ -171,11 +172,20 @@ test("each caller reads what they see; building needs write access", async () =>
   // a viewer reads the status, and may not build
   expect((await status(app, app.carol))[0]?.state).toBe("failed");
   expect((await app.run(app.carol, Build, { project: "site" })).status).toBe(403);
-  // a project the caller does not see is no project for them
+  // a project the caller does not see is no project for them: the declared `not-found`, as for
+  // one that does not exist (statewalker/statewalker-root#1011)
   await app.h.api("runtime", "alice/build", "setRules", [
     { path: SITE, mode: "hidden", user: "bob" },
   ]);
-  expect((await app.run(app.bob, Build, { project: "site" })).status).toBe(404);
+  const hidden = await app.run(app.bob, Build, { project: "site" });
+  const missing = await app.run(app.bob, Build, { project: "nowhere" });
+  expect(hidden).toMatchObject({ status: 422, error: 'No project "site"' });
+  expect(missing).toMatchObject({ status: 422, error: 'No project "nowhere"' });
+  expect((await app.run(app.bob, ListProblems, { project: "site" })).status).toBe(422);
+  // the limits are the schema's: the runtime refuses what does not fit before the command runs
+  const long = await app.run(app.alice, Build, { project: "x".repeat(MAX_PROJECT + 1) });
+  expect(long.status).toBe(400);
+  expect((await app.run(app.alice, Build, { project: "site", extra: 1 })).status).toBe(400);
   expect((await app.ok<{ builds: BuildInfo[] }>(app.bob, BuildStatus, {})).builds).toEqual([]);
 });
 

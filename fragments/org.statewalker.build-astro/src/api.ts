@@ -7,7 +7,33 @@
 // isolated (the application's `hosting.crossOriginIsolated`). Configured by the manifest's entry:
 // `builders: [{ "id": "org.statewalker.build-astro", "npm": true }]`.
 
+import { adapterToken } from "@statewalker/core.kernel";
+import type { FilesApi } from "@statewalker/webrun-files";
+
 export const ID = "org.statewalker.build-astro";
+
+/** A build's failure, as it crosses the instance's RPC: esbuild's messages kept. */
+export interface IsolatedFailure {
+  message: string;
+  errors?: { text: string; location?: { file?: string; line?: number; column?: number } | null }[];
+}
+
+/** What a build in the isolate answers: the output (a ZIP) and its routes, or why it failed. */
+export type IsolatedBuild =
+  | { ok: true; files: Uint8Array; routes: number }
+  | { ok: false; error: IsolatedFailure };
+
+/** The fragment's own gateway to its server part (ADR fragment-declaration-api), reached as the
+ * runtime (a build is the runtime's own work): the storage its engines keep their state in, and
+ * the build in a Worker its host's Worker Loader loads (src/isolate.ts). */
+export interface AstroServerApi {
+  storage: FilesApi;
+  /** Whether the host gives a Worker Loader. */
+  isolated(): Promise<boolean>;
+  /** Builds the project (its files as a ZIP) in a loaded Worker. */
+  build(project: Uint8Array, npm: boolean): Promise<IsolatedBuild>;
+}
+export const AstroServer = adapterToken<AstroServerApi>(`${ID}/server`);
 
 export interface AstroConfig {
   /** Packages from the npm registry too, after the project's `node_modules` (default true:
