@@ -7,9 +7,12 @@
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
 import { SetProviderKey } from "@statewalker/system.agents/api";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
@@ -19,6 +22,9 @@ import { AnswerRequest, ID, ListRuns, OpenDebugger, OpenRun, StartRun } from "..
 import fsmProcess from "../src/index.js";
 import { standInEndpoint } from "./agents/endpoint.js";
 import model, { forgetSteps, ModelSteps } from "./agents/model.js";
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

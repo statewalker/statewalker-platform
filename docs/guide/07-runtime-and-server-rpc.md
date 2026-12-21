@@ -219,7 +219,8 @@ A server part answers its call, and it may also speak first:
   ```
 
 - **`ctx.ask(op, args)`** asks the runtime half and waits for its answer, which the runtime half
-  gives with `f.answer(handler)` (the app runtime's internal `objectCall`). It is for what only
+  declares as data, `answer: handler` in `defineFragment` (the app runtime's internal
+  `objectCall`; `f.answer(handler)` in `contributes` is the older form). It is for what only
   the runtime can do: run a model, read a resource through the caller's guards. system.agents'
   Durable Object classes ask their runtime half this way.
 
@@ -332,7 +333,7 @@ caller gets `internal`: a generic message, the details in the log ([commands](04
   from the main instance with `instancesOf<RunMethods>(ctx)`; its runtime half listens with `f.on`
   for the runs' requests (an agent step, a question to a person) and answers them through the
   gateway.
-- **system.agents** (`fragments/system.agents/src/index.ts`): `f.answer(answers)` answers its
+- **system.agents** (`fragments/system.agents/src/index.ts`): its declared `answer: answers` answers its
   Durable Object classes' `ctx.ask` with the runtime's model and tools.
 - **hello's adapters test** (`fragments/org.statewalker.hello/tests/adapters.test.ts`): the same
   gateway reached as a caller and as the runtime, and what each one's job looks like to another
@@ -379,7 +380,8 @@ a Cloudflare account and `wrangler`.
 | `Remote<S>` | the server methods without context, async | `packages/core.kernel/src/fragment.ts` | today |
 | `f.server`, `f.instance(key).server` | the server part, as the caller | `AdapterLink` | today |
 | `f.asRuntime()` | the same, as the runtime | `AdapterLink` | today |
-| `f.on(listener)`, `f.answer(handler)` | the runtime half hears events, answers asks | `FragmentLink` | today |
+| `f.on(listener)` | the runtime half hears events | `FragmentLink` | today |
+| `answer: handler` in `defineFragment` (`f.answer(handler)`, older) | the runtime half answers asks | `Fragment` | prototype |
 | `Envelope` | `{ appRuntime, principal?, teams?, role?, agent? }` | `packages/core.kernel/src/fragment.ts` | today |
 | `ctx.emit(event)`, `ctx.ask(op, args)` | to the app runtime that called | `ServerContext` | today |
 | `changed(Token, payload)`, `isChangeEvent` | a typed change as an event | `packages/core.kernel/src/errors.ts` | today |

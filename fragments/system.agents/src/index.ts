@@ -11,6 +11,7 @@
 import {
   adapter,
   command,
+  declare,
   defineFragment,
   provide,
   Settings as SettingsApi,
@@ -32,9 +33,9 @@ import {
 } from "./api.js";
 import { answers } from "./host.js";
 import { model } from "./model.js";
-import { type Settings, server } from "./server.js";
+import type { Settings, server } from "./server.js";
 
-const GROUP = `${ID}/model`;
+const GROUP = declare(ID).key("model");
 
 /** The harness's class behind each local name, as `@statewalker/ai-host-do` names it. */
 const EXPORTS: Record<(typeof OBJECT_NAMES)[number], string> = {
@@ -48,7 +49,6 @@ const EXPORTS: Record<(typeof OBJECT_NAMES)[number], string> = {
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Agents",
   settings: { provider: "", endpoint: "", model: "" } satisfies Settings,
   requires: [SettingsApi, Vault],
@@ -59,62 +59,58 @@ export default defineFragment({
       export: EXPORTS[name],
     })),
   },
-  server,
-  contributes: (f) => {
-    // the harness's objects' calls back, answered here in the runtime (host.ts)
-    f.answer(answers);
-    return contributions();
-  },
+  // the harness's objects' calls back, answered here in the runtime (host.ts)
+  answer: answers,
+  // its server part is src/server.ts (the `./server` entry): the host pairs the halves
+  contributes: [
+    // a member's turns, for whoever reaches it: every call names its member (`AgentMember`), whose
+    // token the harness reads their files through; the fragment's instance only keeps sessions, as
+    // the runtime's own work
+    adapter<AgentsApi, typeof server>(Agents, (f) => agents(f.workspace, f.asRuntime().server)),
+    provide(Model, { level: "workspace", create: (workspace) => model(workspace) }),
+    command(GetAgentsStatus, async (ctx) => ctx.get(Agents).status()),
+    // the owner's vault, written under the caller's token (an admin's, and the owner's alone)
+    command(SetProviderKey, async (ctx, { key }) => {
+      await ctx.get(Vault).put(VAULT_KEY, key.trim(), { caller: ctx.caller });
+      return { ok: true as const };
+    }),
+    command(ClearProviderKey, async (ctx) => {
+      await ctx.get(Vault).remove(VAULT_KEY, { caller: ctx.caller });
+      return { ok: true as const };
+    }),
+    settingsGroup({ id: GROUP, title: "Agents' model", order: 41 }),
+    // the provider, its endpoint and model are the owner's alone (their profile, the user scope):
+    // where the owner's key goes is never a setting an editor of the runtime may write
+    setting<Settings>({
+      key: "provider",
+      group: GROUP,
+      title: "Provider",
+      description: "What the endpoint speaks; read from the owner's own settings only",
+      type: "choice",
+      choices: [
+        { value: "", label: "None" },
+        { value: "anthropic", label: "Claude API (Anthropic Messages)" },
+        { value: "openai", label: "OpenAI-compatible chat completions" },
+      ],
+      order: 1,
+    }),
+    setting<Settings>({
+      key: "endpoint",
+      group: GROUP,
+      title: "Endpoint",
+      description:
+        "The provider's base URL: https://api.anthropic.com for the Claude API, https://api.openai.com/v1 for OpenAI when empty. Read from the owner's own settings only",
+      type: "string",
+      order: 2,
+    }),
+    setting<Settings>({
+      key: "model",
+      group: GROUP,
+      title: "Model",
+      description:
+        "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible). Read from the owner's own settings only",
+      type: "string",
+      order: 3,
+    }),
+  ],
 });
-
-const contributions = () => [
-  // a member's turns, for whoever reaches it: every call names its member (`AgentMember`), whose
-  // token the harness reads their files through; the fragment's instance only keeps sessions, as
-  // the runtime's own work
-  adapter<AgentsApi, typeof server>(Agents, (f) => agents(f.workspace, f.asRuntime().server)),
-  provide(Model, { level: "workspace", create: (workspace) => model(workspace) }),
-  command(GetAgentsStatus, async (ctx) => ctx.get(Agents).status()),
-  // the owner's vault, written under the caller's token (an admin's, and the owner's alone)
-  command(SetProviderKey, async (ctx, { key }) => {
-    await ctx.get(Vault).put(VAULT_KEY, key.trim(), { caller: ctx.caller });
-    return { ok: true as const };
-  }),
-  command(ClearProviderKey, async (ctx) => {
-    await ctx.get(Vault).remove(VAULT_KEY, { caller: ctx.caller });
-    return { ok: true as const };
-  }),
-  settingsGroup({ id: GROUP, title: "Agents' model", order: 41 }),
-  // the provider, its endpoint and model are the owner's alone (their profile, the user scope):
-  // where the owner's key goes is never a setting an editor of the runtime may write
-  setting<Settings>({
-    key: "provider",
-    group: GROUP,
-    title: "Provider",
-    description: "What the endpoint speaks; read from the owner's own settings only",
-    type: "choice",
-    choices: [
-      { value: "", label: "None" },
-      { value: "anthropic", label: "Claude API (Anthropic Messages)" },
-      { value: "openai", label: "OpenAI-compatible chat completions" },
-    ],
-    order: 1,
-  }),
-  setting<Settings>({
-    key: "endpoint",
-    group: GROUP,
-    title: "Endpoint",
-    description:
-      "The provider's base URL: https://api.anthropic.com for the Claude API, https://api.openai.com/v1 for OpenAI when empty. Read from the owner's own settings only",
-    type: "string",
-    order: 2,
-  }),
-  setting<Settings>({
-    key: "model",
-    group: GROUP,
-    title: "Model",
-    description:
-      "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible). Read from the owner's own settings only",
-    type: "string",
-    order: 3,
-  }),
-];

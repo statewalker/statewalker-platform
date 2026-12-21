@@ -4,7 +4,7 @@
 // body; the harness's fetch is the Worker's (objects.ts registers it in the realm). Where the host
 // binds no class (plain Node) the instance says so. It also keeps each member's current session id.
 
-import { defineServer, type Remote } from "@statewalker/core.kernel";
+import { defineServer, type ServerOf } from "@statewalker/core.kernel";
 import { ASK, registry } from "./host.js";
 import { harnessEnv } from "./vars.js";
 
@@ -24,7 +24,20 @@ export type HarnessAnswer =
 const sessionKey = (user: string, thread?: string) =>
   thread ? `thread/${encodeURIComponent(user)}/${encodeURIComponent(thread)}` : `session/${user}`;
 
-export const server = defineServer({
+/** The server part as the runtime half reaches it (the `Agents` adapter, as the runtime): its
+ * methods are checked against it (`ServerOf<HarnessApi>`). */
+export interface HarnessApi {
+  /** Whether this host runs the harness: its classes bound, its Worker module loaded. */
+  available(): Promise<boolean>;
+  harness(call: HarnessCall): Promise<HarnessAnswer>;
+  /** The app runtime this instance is of. */
+  runtime(): Promise<string>;
+  /** The member's current session (or `thread`'s), if they have one. */
+  session(user: string, thread?: string): Promise<string | undefined>;
+  setSession(user: string, session: string | undefined, thread?: string): Promise<void>;
+}
+
+const methods = {
   /** Whether this host runs the harness: its classes bound, its Worker module loaded. */
   available: ({ objects }): boolean => !!objects && !!registry().harness,
   async harness({ objects, ask }, call: HarnessCall): Promise<HarnessAnswer> {
@@ -60,8 +73,8 @@ export const server = defineServer({
     if (session) kv.put(sessionKey(user, thread), session);
     else kv.delete(sessionKey(user, thread));
   },
-});
+} satisfies ServerOf<HarnessApi>; // each method with its context
+
+export const server = defineServer(methods);
 
 export type Settings = { provider: string; endpoint: string; model: string };
-/** The server part, as the runtime half reaches it. */
-export type Server = Remote<typeof server>;

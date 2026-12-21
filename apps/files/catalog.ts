@@ -2,7 +2,7 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -16,12 +16,17 @@ import files from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
-import peers from "@statewalker/system.peers";
+import peersRuntime from "@statewalker/system.peers";
+import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
+import { server as peersServer } from "@statewalker/system.peers/server";
 import s3 from "@statewalker/system.s3";
 import s3Texts from "@statewalker/system.s3/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { filesApp } from "./application.ts";
+
+// system.peers' halves are built apart: its runtime half, its server part, its version
+const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 
 export const catalog = newCatalog(
   [filesApp],

@@ -19,6 +19,11 @@ import { FRAGMENTS, offences } from "./declaration-guards-support.js";
 // biome-ignore format: one entry per line, so parallel additions merge
 const MIGRATED = [
   "org.statewalker.hello",
+  "system.agents",
+  "system.jobs",
+  "system.l10n",
+  "system.peers",
+  "system.workbench",
 ];
 
 describe("the amended declaration API's guards", () => {

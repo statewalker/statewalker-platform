@@ -5,20 +5,19 @@
 // not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
 // `@statewalker/core.kernel`), the workbench shows them.
 
-import { adapterToken, changeToken, commandToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "system.workbench";
+const { adapter, change, command, key } = declare(ID);
 /** The page's theme, "light" or "dark": a setting, set in the User scope (the profile). */
-export const THEME_SETTING = `${ID}/theme`;
+export const THEME_SETTING = key("theme");
 
 /** The status bar at the page's foot: a fragment's `menu()` items there are buttons, at its
  * `align` end, shown while a surface of their `when` (if any) is in front. */
-export const STATUSBAR = `${ID}/statusbar`;
+export const STATUSBAR = key("statusbar");
 /** The activity bar at the page's side: a fragment's `menu()` items there are icon buttons (a view
  * to show, say), named by their titles. */
-export const ACTIVITYBAR = `${ID}/activitybar`;
+export const ACTIVITYBAR = key("activitybar");
 
 /** The workbench's view object: menus, the current dialog, notifications. One per workspace. */
 export const WORKBENCH_VIEW = "workbench";
@@ -110,109 +109,91 @@ export interface WorkbenchApi {
   onActive(listener: (surfaceId: string) => void): () => void;
 }
 
-export const Workbench = adapterToken<WorkbenchApi>(`${ID}/api`);
+export const Workbench = adapter<WorkbenchApi>("api");
 
 /** The longest notification a caller sends, in characters. */
 export const MAX_MESSAGE = 2000;
 /** The longest language tag, in characters (BCP 47's longest useful tags are shorter). */
 export const MAX_LOCALE = 35;
 
-const Shown = v.object({ surfaceId: v.pipe(v.string(), v.description("The view's id")) });
-const Scope = v.picklist(["user", "workspace"]);
+const Shown = s.object({ surfaceId: s.string({ description: "The view's id" }) });
+const Scope = ["user", "workspace"] as const;
 
 /** Publishes the workbench (menus, dialogs, notifications) or finds it open. */
-export const ShowWorkbench = commandToken(`${ID}/show`, {
+export const ShowWorkbench = command("show", {
   title: "Show the workbench",
-  input: json(v.strictObject({})),
-  output: json(Shown),
+  input: {},
+  output: Shown,
 });
 /** Opens the settings dialog (the settings every fragment registered, by group). */
-export const ShowSettings = commandToken(`${ID}/settings`, {
-  title: "Settings",
-  input: json(v.strictObject({})),
-  output: json(Shown),
-});
+export const ShowSettings = command("settings", { title: "Settings", input: {}, output: Shown });
 /**
  * Sets a setting: `key` is "<fragment-id>/<key>"; `scope` "workspace" (this runtime, the default)
  * or "user" (the profile, every runtime of the user's). A `value` of null resets it there. Every
- * open view reloads (the runtime's `Settings`): any of them may read it.
+ * open view reloads (the runtime's `Settings`), since each of them may read it.
  */
-export const SetSetting = commandToken(`${ID}/set-setting`, {
+export const SetSetting = command("set-setting", {
   title: "Set a setting",
-  input: json(
-    v.strictObject({
-      key: v.pipe(
-        v.string(),
-        v.regex(/^[^/]+\/[^/]+$/),
-        v.description('The setting, "<fragment id>/<key>"'),
-      ),
-      value: v.pipe(v.unknown(), v.description("Its value; null resets it in the scope")),
-      scope: v.optional(
-        v.pipe(
-          Scope,
-          v.description('"workspace" (this runtime, the default) or "user" (the profile)'),
-        ),
-      ),
-    }),
-  ),
-  output: json(v.object({ key: v.string() })),
+  input: {
+    key: s.string({ pattern: /^[^/]+\/[^/]+$/, description: 'The setting, "<fragment id>/<key>"' }),
+    value: s.unknown({ description: "Its value; null resets it in the scope" }),
+    scope: s.optional(
+      s.enum(Scope, {
+        description: '"workspace" (this runtime, the default) or "user" (the profile)',
+      }),
+    ),
+  },
+  output: s.object({ key: s.string() }),
 });
 /** Sets the interface language (the User scope unless told), or asks it in a dialog. */
-export const SetLanguage = commandToken(`${ID}/set-language`, {
+export const SetLanguage = command("set-language", {
   title: "Set the display language",
-  input: json(
-    v.strictObject({
-      locale: v.optional(
-        v.pipe(
-          v.string(),
-          v.maxLength(MAX_LOCALE),
-          v.description('A BCP 47 language tag ("fr", "pt-BR"); asked in a dialog when absent'),
-        ),
-      ),
-      scope: v.optional(
-        v.pipe(Scope, v.description('"user" (the profile, the default) or "workspace"')),
-      ),
-    }),
-  ),
-  output: json(v.object({ locale: v.pipe(v.string(), v.description("The language set")) })),
-  errors: {
-    "not-a-language": json(
-      v.pipe(v.object({ locale: v.string() }), v.description('Not a language tag: "{locale}"')),
+  input: {
+    locale: s.optional(
+      s.string({
+        maxLength: MAX_LOCALE,
+        description: 'A BCP 47 language tag ("fr", "pt-BR"); asked in a dialog when absent',
+      }),
     ),
-    "no-page": json(
-      v.pipe(
-        v.object({}),
-        v.description("No page is open to ask the language on: give the locale"),
-      ),
+    scope: s.optional(
+      s.enum(Scope, { description: '"user" (the profile, the default) or "workspace"' }),
+    ),
+  },
+  output: s.object({ locale: s.string({ description: "The language set" }) }),
+  errors: {
+    "not-a-language": s.object(
+      { locale: s.string() },
+      { description: 'Not a language tag: "{locale}"' },
+    ),
+    "no-page": s.object(
+      {},
+      { description: "No page is open to ask the language on: give the locale" },
     ),
   },
 });
 /** Switches the theme between light and dark, for the user (the User scope). */
-export const ToggleTheme = commandToken(`${ID}/toggle-theme`, {
+export const ToggleTheme = command("toggle-theme", {
   title: "Toggle dark mode",
-  input: json(v.strictObject({})),
-  output: json(v.object({ theme: v.picklist(["light", "dark"]) })),
+  input: {},
+  output: s.object({ theme: s.enum(["light", "dark"]) }),
 });
 /** A notification, from anyone (an agent, say). No actions here: a button runs a command as
  * whoever clicks it, so only a fragment's own code (the `Workbench` adapter) adds them, never a
  * caller of this command (an agent). */
-export const Notify = commandToken(`${ID}/notify`, {
+export const Notify = command("notify", {
   title: "Notify",
-  input: json(
-    v.strictObject({
-      level: v.optional(v.pipe(v.picklist(LEVELS), v.description("How it shows: info by default"))),
-      message: v.pipe(
-        v.string(),
-        v.regex(/\S/),
-        v.maxLength(MAX_MESSAGE),
-        v.description(`What it says (1 to ${MAX_MESSAGE} characters)`),
-      ),
+  input: {
+    level: s.optional(s.enum(LEVELS, { description: "How it shows: info by default" })),
+    message: s.string({
+      pattern: /\S/,
+      maxLength: MAX_MESSAGE,
+      description: `What it says (1 to ${MAX_MESSAGE} characters)`,
     }),
-  ),
-  output: json(v.object({ ok: v.literal(true) })),
+  },
+  output: s.object({ ok: s.literal(true) }),
 });
 
 /** The workbench view object changed (a notification, a dialog, a focus): it reloads. */
-export const WorkbenchChanged = changeToken<Record<string, never>>(`${ID}/workbench-changed`);
+export const WorkbenchChanged = change<Record<string, never>>("workbench-changed");
 /** A member's dialogs or notifications changed: the members' dialogs views reload. */
-export const DialogsChanged = changeToken<{ user: string }>(`${ID}/dialogs-changed`);
+export const DialogsChanged = change<{ user: string }>("dialogs-changed");
