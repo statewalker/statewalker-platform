@@ -502,7 +502,8 @@ const OK = {
   default: { description: "A failure", ...json(errorEnvelope()) },
 };
 /** A command's responses (statewalker/statewalker-root#1006): `200` its output (`{ value }` on
- * `<prefix>/commands/<id>`, as it is on a declared route), `400` `invalid-input`, `422` one of its
+ * `<prefix>/commands/<id>`, as it is on a declared route), `400` `invalid-input` (or `bad-request`
+ * for a body the edge cannot read), `422` one of its
  * declared errors' envelopes, `500` `internal` and `403` for access. */
 function commandResponses(c: Command, value: boolean) {
   const output = c.output ?? {};
@@ -515,8 +516,10 @@ function commandResponses(c: Command, value: boolean) {
       ),
     },
     "400": {
-      description: "The arguments do not fit its input",
-      ...json(errorEnvelope("invalid-input", INVALID_INPUT)),
+      description: "The arguments do not fit its input, or the body is not JSON",
+      ...json({
+        oneOf: [errorEnvelope("invalid-input", INVALID_INPUT), errorEnvelope("bad-request")],
+      }),
     },
     ...REFUSED,
     ...(declared.length

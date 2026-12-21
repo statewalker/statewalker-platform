@@ -175,6 +175,13 @@ test("each failure the runtime answers fits its own operation's schema for its s
       "not-found",
     ],
     [
+      "a body that is not JSON",
+      at(`/commands/${Find.id}`),
+      await send(`/commands/${Find.id}`, { method: "POST", body: "not json" }),
+      400,
+      "bad-request",
+    ],
+    [
       "an undeclared throw",
       at(`/commands/${Broken.id}`),
       await post(`/commands/${Broken.id}`, {}),
