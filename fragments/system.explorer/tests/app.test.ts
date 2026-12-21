@@ -63,6 +63,11 @@ test("a file's properties, and a file panel on a folder", async () => {
   expect(tab.model(props).lines.map((l: Json) => l.text)).toEqual(
     expect.arrayContaining(["Kind: file", "Size: 9 B", "Type: text/plain"]),
   );
+  // Copy Path copies in the page, in the click: the file's URI, never a command on the runtime
+  expect(tab.components(props).find((c) => c.id === "b_copy")).toMatchObject({
+    component: "CopyButton",
+    text: { "@path": "/uri" },
+  });
 
   const { surfaceId: panel } = await run(NewPanel, { uri: "resource://notes/docs" });
   await tab.until(() => names(tab.model(panel)?.rows).length === 2);

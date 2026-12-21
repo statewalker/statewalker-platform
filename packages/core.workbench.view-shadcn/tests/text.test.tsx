@@ -32,3 +32,12 @@ it("draws CopyText as its value, wrapping, and a Copy button that copies it", as
   expect(writeText).toHaveBeenCalledWith("httpeers://abc#grant");
   await screen.findByRole("button", { name: "Copied" });
 });
+
+it("draws CopyButton as a button with its label that copies its text in the click", async () => {
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  draw("CopyButton", { text: "resource://notes/notes/todo.txt", label: "Copy Path" });
+  fireEvent.click(screen.getByRole("button", { name: "Copy Path" }));
+  expect(writeText).toHaveBeenCalledWith("resource://notes/notes/todo.txt");
+  await screen.findByRole("button", { name: "Copied" });
+});

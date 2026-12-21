@@ -51,7 +51,7 @@ export const views = () => [
       row("event", ["event.who", "event.text"]),
       text("event.who", bind("who"), "caption"),
       text("event.text", bind("text")),
-      row("form", ["text", "send"]),
+      row("form", ["text", "send"], { align: "end" }),
       field("text", bind("/labels/text"), bind("/text")),
       ...act("send", bind("/labels/send"), "send", {}, "primary"),
       text("status", bind("/status"), "caption"),

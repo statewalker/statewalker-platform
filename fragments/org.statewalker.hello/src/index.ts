@@ -88,7 +88,7 @@ export default defineFragment({
       components: () => [
         column("root", ["title", "form", "message", "count"]),
         text("title", bind("/title"), "h4"),
-        row("form", ["name", "greet", "later"]),
+        row("form", ["name", "greet", "later"], { align: "end" }),
         field("name", bind("/labels/name"), bind("/name")),
         ...act("greet", bind("/labels/greet"), "greet", {}, "primary"),
         ...act("later", bind("/labels/later"), "greetLater"),
