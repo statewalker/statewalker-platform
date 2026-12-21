@@ -46,7 +46,7 @@ editors and the owner.
 
 The copied files still use hello's tokens, so empty them before going on: `src/index.ts` becomes
 `defineFragment({ id: ID, version: "1.0.0", title: "Todos", requires: [L10n, Views], contributes: () => [] })`,
-`commands.ts`, `views.ts`, `server.ts` and `client.ts` lose hello's code, and hello's tests go
+`commands.ts`, `views.ts` and `server.ts` lose hello's code, and hello's tests go
 (the next step writes yours). The package then loads, and does nothing yet.
 
 ## 3. Test it through its commands, first

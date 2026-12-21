@@ -1,6 +1,9 @@
 // What the fragments' client halves tell the page of their surfaces (core.kernel/client's `SurfaceInfo`:
 // titles, icons, where they go) and the menu items only a page runs (`PageItem`), so the page
-// names no fragment's views (statewalker/statewalker-root#836, ADR minimal-core).
+// names no fragment's views (statewalker/statewalker-root#836, ADR minimal-core). A surface no
+// client half names takes its tab's title and icon from its view type, which the hub sends in the
+// surface's data model at `/surface` (statewalker/statewalker-root#1007): an A2UI-only fragment
+// needs no client half.
 
 import type { PageItem, PageTranslate, SurfaceInfo } from "@statewalker/core.kernel/client";
 import { connectionViewOf } from "@statewalker/core.kernel/views";
@@ -18,6 +21,13 @@ export function isOwnConnectionView(
   const view = connectionViewOf(id);
   if (!view || !clientId || !has(view.of)) return false;
   return view.client === clientId || view.client.endsWith(`/${clientId}`);
+}
+
+/** The tab the hub sent with a surface (core.app-runtime's `SurfaceTab`): its view type's title,
+ * translated, and icon. */
+function tabOf(model: unknown): { title?: unknown; icon?: unknown } | undefined {
+  const tab = (model as { surface?: unknown } | undefined)?.surface;
+  return tab && typeof tab === "object" ? tab : undefined;
 }
 
 const surfaces: SurfaceInfo[] = [];
@@ -56,10 +66,19 @@ export const pageSurfaces = {
     const home = surfaces.find((s) => s.home && typeof s.match === "string");
     return typeof home?.match === "string" ? home.match : undefined;
   },
+  /** A tab's title: what its client half says, else its view type's (`/surface`). */
   title(surfaceId: string, model: unknown, t: PageTranslate): string | undefined {
     const title = this.info(surfaceId)?.title;
-    if (!title) return undefined;
-    return typeof title === "function" ? title(surfaceId, model, t) : t(...title);
+    if (title) return typeof title === "function" ? title(surfaceId, model, t) : t(...title);
+    const typed = tabOf(model)?.title;
+    return typeof typed === "string" ? typed : undefined;
+  },
+  /** A tab's icon: what its client half says, else its view type's (`/surface`). */
+  icon(surfaceId: string, model: unknown): string | undefined {
+    const icon = this.info(surfaceId)?.icon;
+    if (icon) return icon;
+    const typed = tabOf(model)?.icon;
+    return typeof typed === "string" ? typed : undefined;
   },
 };
 
