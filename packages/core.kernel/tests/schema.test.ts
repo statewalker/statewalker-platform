@@ -2,11 +2,10 @@
 // Standard JSON Schema at once, checked by the kernel's one validator.
 
 import { expect, expectTypeOf, test } from "vitest";
-import { type ArgsOf, commandToken, type ResultOf, validate } from "../src/index.js";
-import { declare, type Infer, installValidator, s } from "../src/schema.js";
+import { type ArgsOf, commandToken, type ResultOf } from "../src/index.js";
+import { declare, type Infer, s } from "../src/schema.js";
 
 // the app runtime installs it; here the test does
-installValidator(validate);
 
 const Name = s.string({ pattern: /\S/, maxLength: 3, description: "Who" });
 
@@ -94,11 +93,18 @@ test("formats and records are checked", () => {
   expect(D["~standard"].validate({ a: "yesterday" }).issues?.[0]?.path).toEqual(["a"]);
 });
 
-test("the schema API imports no validator: a bundle that only declares schemas carries none", async () => {
+test("s.* checks with @cfworker/json-schema itself; stored state's checks import no checker", async () => {
+  // Standard Schema is the validation API (statewalker/statewalker-root#1031): a kernel schema's
+  // own validate calls the kernel's checker (json-check.ts), no schema library; state.ts and
+  // standard.ts, which the host's cell opens, call each schema's validate and import no checker
   const { readFileSync } = await import("node:fs");
-  const source = readFileSync(new URL("../src/schema.ts", import.meta.url), "utf8");
-  expect(source).not.toMatch(/^import \{[^}]*\bvalidate\b[^}]*\} from/m);
-  expect(source).not.toMatch(/from "(@cfworker[^"]*|valibot)"/);
+  const read = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+  expect(read("schema.ts")).toMatch(/^import \{ checkJson \} from "\.\/json-check\.js";$/m);
+  expect(read("schema.ts")).not.toMatch(/from "(@cfworker[^"]*|valibot|zod)"/);
+  for (const file of ["state.ts", "standard.ts"])
+    expect(read(file), file).not.toMatch(
+      /^import (?!type )[^;]*from "(\.\/json-check\.js|\.\/schema\.js|@cfworker[^"]*)"/m,
+    );
 });
 
 test("s.describe keeps an optional property optional (merge gate, #529 H1)", () => {

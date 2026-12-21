@@ -41,9 +41,11 @@
     "@types/node": "catalog:platform",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "playwright-core": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:",
     "workerd": "catalog:",
     "wrangler": "catalog:"

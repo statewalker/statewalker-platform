@@ -8,7 +8,6 @@ import {
   type Principal,
   type ServerContext,
   stateDeclarationOf,
-  validate,
 } from "@statewalker/core.kernel";
 import type { Act } from "@statewalker/fsm.process";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
@@ -95,7 +94,7 @@ function instance(d = disk(), key?: string, main?: Disk) {
     list: (prefix = "") => [...d.store].filter(([k]) => k.startsWith(prefix)),
   };
   const ctx: ServerContext = {
-    state: openState(kv, stateDeclarationOf(server), validate),
+    state: openState(kv, stateDeclarationOf(server)),
     // the engine keeps nothing in SQL tables of its own
     storage: {
       sql: {

@@ -1,0 +1,16 @@
+// The Standard Schema test application as one Worker (src/hosts/entry-workerd.ts, bundled into
+// workerd/ by build.ts). The auth bindings are added per run by the runner.
+{
+  "name": "standard-schema",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] }]
+}

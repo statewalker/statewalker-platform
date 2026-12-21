@@ -64,7 +64,8 @@ export function offences(name: string): string[] {
   if (/\bworkflows:\s*\{/.test(read(join(root, "src", "server.ts"))))
     if (!RECORDS_WORKFLOW_NAMES.test(read(join(root, "tests", "contract.test.ts"))))
       out.push("tests/contract.test.ts: does not record the Workflow names");
-  // the server part carries no validator: the host checks (ADR point 9; its cell checks `state`)
+  // the server part carries the checkers of the schemas it declares and no other (amendment of
+  // 2026-12-21 "Standard Schema is the validation API"): it imports no validator of its own
   const server = read(join(root, "src", "server.ts"));
   if (
     /\b(installValidator|validate)\b[^;]*from\s+"@statewalker\/core\.kernel|@cfworker\/json-schema/.test(
@@ -96,4 +97,41 @@ export function rawKvUses(name: string): string[] {
           out.push(`${file.slice(root.length + 1)}:${i + 1}: the raw kv (declare state)`);
       });
   return out;
+}
+
+/** The removed `installValidator` (statewalker/statewalker-root#1031: every check is the schema's
+ * own `~standard.validate`, no host or cell installs a validator). */
+const INSTALL_VALIDATOR = ["install", "Validator"].join("");
+
+/** Where a source of the repository still names `installValidator`, one line per file: its
+ * packages, fragments, applications, docs and skills (not node_modules, not a build). */
+export function installValidatorUses(): string[] {
+  const repo = resolve(import.meta.dirname, "..");
+  const walk = (dir: string): string[] =>
+    !existsSync(dir)
+      ? []
+      : readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory()
+            ? ["node_modules", "dist", "build", ".turbo", "workerd", "cloudflare", "data"].includes(
+                e.name,
+              )
+              ? []
+              : walk(join(dir, e.name))
+            : /\.(tsx?|mts|mjs|js|md)$/.test(e.name)
+              ? [join(dir, e.name)]
+              : [],
+        );
+  return [
+    "packages",
+    "packages-react",
+    "fragments",
+    "apps",
+    "docs",
+    "site",
+    ".claude",
+    ".changeset",
+  ]
+    .flatMap((d) => walk(join(repo, d)))
+    .filter((file) => readFileSync(file, "utf8").includes(INSTALL_VALIDATOR))
+    .map((file) => file.slice(repo.length + 1));
 }

@@ -96,12 +96,20 @@ export const GreetingJob = command("greeting-job", {
 `s.integer`, `s.object`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`,
 `s.json<T>` for anything else) return objects that *are* plain JSON Schema 2020-12, typed through
 `Infer<typeof X>`. So the JSON an agent reads is exactly the JSON the runtime checks: a
-refinement JSON Schema cannot say cannot be written. hello's `api.ts` imports no schema library,
-and its server part, which imports `api.ts`, carries the builders (about 2 KB) but no validator:
-the app runtime installs the validator (`installValidator`, `@cfworker/json-schema`) where it
-checks commands. Research 08 (statewalker-root,
+refinement JSON Schema cannot say cannot be written. Each one is also a Standard Schema, and its
+own `~standard.validate` checks values with `@cfworker/json-schema`. hello's `api.ts` imports no
+schema library. Research 08 (statewalker-root,
 `subjects/platform/research/fragment-declaration-alternatives/08-kernel-validation-api.md`)
 measured the choice.
+
+**Status: today** (the ADR's amendment of 2026-12-21, "Standard Schema is the validation API").
+Every check is the schema's own `~standard.validate`: a command's input, output and declared
+errors' data, and each `state.put`. The token keeps the schema object beside its JSON, and the
+runtime asks that object: a kernel schema checks with `@cfworker/json-schema`, a Valibot schema
+with Valibot (in its own words), a zod schema with zod. Plain JSON Schema with no `~standard` is
+checked as `s.json(schema)`. No host and no cell installs a validator, so a fragment's Worker
+carries the checkers its own schemas need and no other (`apps/template/tests/build.test.ts`). A
+command's checks may await an async schema; stored state can't (below, and page 02).
 
 Plain JSON Schema stays accepted (`s.json<T>(...)`), and most fragments not yet migrated write it
 by hand through the deprecated `commandToken<A, R>(id, { input })` form, as
@@ -133,11 +141,15 @@ const { command } = declare(ID, { toJsonSchema: toStandardJsonSchema });
 const Name = v.pipe(v.string(), v.regex(/\S/), v.maxLength(100), v.description("Who to greet"));
 ```
 
-The JSON is taken once and checked by the kernel's validator; the library is then the fragment's
-own dependency, never the contract's check. A refinement or a transform JSON Schema cannot say is
-refused when the token is made, and an exported type is written over a kernel schema or a token
+The JSON is taken once and published (`api.json`, MCP, OpenAPI), and the library's own
+`validate` checks values: the library is a dependency of the fragment that uses it. A schema given
+alone (`input: v.object(…)`) keeps its library's check; a record of schemas
+(`input: { name: Name }`) is the kernel's strict object, checked as its JSON. A refinement or a
+transform JSON Schema cannot say is refused when the token is made, so what agents see is what is
+checked. An exported type is written over a kernel schema or a token
 (`s.from(schema, toStandardJsonSchema)`), never over the library's type. The guide, the skills and
-the examples write `s.*`.
+the examples write `s.*`; `apps/template/tests/standard-schema/` runs a fragment in Valibot on
+each host.
 
 ## The handler: `command(Token, run, { menu })`
 
@@ -270,8 +282,8 @@ does it for a pure forward (below). Fragments not yet migrated throw a plain err
 4. The handler runs.
 5. It gets the gateway by token (`ctx.get(Greeter)`), created for this caller.
 6. The gateway calls the server part over RPC, with an envelope naming the caller.
-7. The server part answers a value, or a declared error as data (`failed`). It checks no values:
-   it carries no validator.
+7. The server part answers a value, or a declared error as data (`failed`). It checks only what it
+   stores (`state.put`), with each key's own schema.
 8. The runtime checks the result against `output`, and maps failures: a declared code with data
    that fits keeps its code and translated message; anything else is `internal`.
 9. The answer goes back to the client.

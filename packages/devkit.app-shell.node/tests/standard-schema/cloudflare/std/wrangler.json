@@ -1,0 +1,39 @@
+{
+  "name": "std",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "no_bundle": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RUNTIME",
+        "class_name": "AppRuntimeDO"
+      },
+      {
+        "name": "PROFILE",
+        "class_name": "ProfileDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AppRuntimeDO",
+        "ProfileDO"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "binding": "FRAGMENT__ORG_EXAMPLE_STANDARD_SCHEMA",
+      "service": "std-org-example-standard-schema",
+      "entrypoint": "FragmentEntrypoint"
+    },
+    {
+      "binding": "FRAGMENT__ORG_EXAMPLE_VALIBOT_ONLY",
+      "service": "std-org-example-valibot-only",
+      "entrypoint": "FragmentEntrypoint"
+    }
+  ]
+}
