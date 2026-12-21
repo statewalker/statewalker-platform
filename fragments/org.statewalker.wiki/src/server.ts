@@ -6,6 +6,7 @@
 // steps to the runtime half and back (workflow.ts, background.ts; statewalker-platform#323).
 
 import { defineServer, failed, type ServerOf, workflowOf } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import {
   type Answer,
   REINDEX_FLOW,
@@ -17,7 +18,18 @@ import {
 import type { IndexRequest } from "./events.js";
 import { type Indexed, indexedEvent, ReindexFlow } from "./workflow.js";
 
-const snapshotKey = (user: string, id: string) => `snapshot/${user}/${id}`;
+/** Its stored state: each member's snapshots (`snapshot/<user>/<id>`; the answers as the
+ * contract's commands checked them), and the sequence their ids come from (`snapshots/next`). */
+const state = {
+  snapshot: s.map(
+    s.json<Snapshot>({
+      type: "object",
+      properties: { id: { type: "string" }, title: { type: "string" }, at: { type: "number" } },
+      required: ["id", "kind", "title", "at", "answers"],
+    }),
+  ),
+  snapshots: s.map(s.integer({ default: 0 })),
+};
 
 const methods = {
   // ---- the background re-index (workflow.ts): the runtime half starts it as the runtime's own
@@ -46,28 +58,29 @@ const methods = {
   // ---- snapshots: saved answers and reports, frozen, each its member's (`user`). On a read, an
   // answer that cites what the caller may no longer read is left out.
   saveSnapshot: (
-    { kv },
+    { state },
     user: string,
     kind: Snapshot["kind"],
     title: string,
     answers: Answer[],
   ) => {
     const at = Date.now();
-    const n = (kv.get<number>("snapshots/next") ?? 0) + 1;
-    kv.put("snapshots/next", n);
+    const n = state.map("snapshots").get("next") + 1;
+    state.map("snapshots").put("next", n);
     const snapshot: Snapshot = { id: `a${n}`, kind, title, at, answers };
-    kv.put(snapshotKey(user, snapshot.id), snapshot);
+    state.map("snapshot").put(`${user}/${snapshot.id}`, snapshot);
     return { id: snapshot.id };
   },
-  snapshots: ({ kv }, user: string): SnapshotInfo[] =>
-    kv
-      .list(`snapshot/${user}/`)
-      .map(([, v]) => v as Snapshot)
+  snapshots: ({ state }, user: string): SnapshotInfo[] =>
+    state
+      .map("snapshot")
+      .list(`${user}/`)
+      .map(([, v]) => v)
       .map(({ answers, ...info }) => ({ ...info, count: answers.length }))
       .sort((a, b) => b.at - a.at || Number(b.id.slice(1)) - Number(a.id.slice(1))),
   /** The declared error "no-snapshot", as data, for no such snapshot of `user`'s. */
-  snapshot: async ({ kv, access }, user: string, id: string) => {
-    const found = kv.get<Snapshot>(snapshotKey(user, id));
+  snapshot: async ({ state, access }, user: string, id: string) => {
+    const found = state.map("snapshot").get(`${user}/${id}`);
     if (!found) return failed("no-snapshot", { id });
     const uris = [...new Set(found.answers.flatMap((a) => a.citations.map((c) => c.uri)))];
     const allowed = await access.check(uris);
@@ -76,12 +89,15 @@ const methods = {
     return answer;
   },
   /** Whether there was one to delete. */
-  deleteSnapshot: ({ kv }, user: string, id: string): boolean => {
-    if (!kv.get(snapshotKey(user, id))) return false;
-    kv.delete(snapshotKey(user, id));
+  deleteSnapshot: ({ state }, user: string, id: string): boolean => {
+    if (!state.map("snapshot").get(`${user}/${id}`)) return false;
+    state.map("snapshot").delete(`${user}/${id}`);
     return true;
   },
-} satisfies ServerOf<WikiStoreApi>; // the gateway's methods, each with its context
+} satisfies ServerOf<WikiStoreApi, typeof state>; // the gateway's methods, each with its context
 
 // the background re-index, a job per batch of changed wikis (statewalker-platform#323)
-export const server = defineServer(methods, { workflows: { [REINDEX_FLOW]: ReindexFlow } });
+export const server = defineServer(methods, {
+  state,
+  workflows: { [REINDEX_FLOW]: ReindexFlow },
+});

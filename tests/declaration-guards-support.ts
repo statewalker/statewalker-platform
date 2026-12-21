@@ -79,8 +79,9 @@ export function offences(name: string): string[] {
   return out;
 }
 
-/** A use of the raw kv: `ctx.kv`, `{ kv }` taken from a server context, or the `Kv` type. */
-const RAW_KV = /(\.\s*kv\b|[{,]\s*kv\s*[,}:]|\bKv\b)/;
+/** A use of the raw kv: `ctx.kv`, `{ kv }` taken from a server context, or the `Kv` type (not
+ * the `kv` table of an instance's dump). */
+const RAW_KV = /(\bctx\s*\.\s*kv\b|[{,]\s*kv\s*[,}:]|\bKv\b)/;
 
 /** Where a fragment reaches its instance's raw kv instead of its declared `state` (typed stored
  * state, statewalker/statewalker-root#1027), one line per use, in its src/ and tests/. */

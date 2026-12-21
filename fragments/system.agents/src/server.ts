@@ -4,7 +4,8 @@
 // body; the harness's fetch is the Worker's (objects.ts registers it in the realm). Where the host
 // binds no class (plain Node) the instance says so. It also keeps each member's current session id.
 
-import { defineServer, type ServerOf } from "@statewalker/core.kernel";
+import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { ASK, registry } from "./host.js";
 import { harnessEnv } from "./vars.js";
 
@@ -20,9 +21,17 @@ export type HarnessAnswer =
   | { status: number; body: unknown }
   | { status: 0; body: { error: "unavailable" } };
 
-/** A member's current session, or one of their named threads (a chat's). */
-const sessionKey = (user: string, thread?: string) =>
-  thread ? `thread/${encodeURIComponent(user)}/${encodeURIComponent(thread)}` : `session/${user}`;
+/** Its stored state: each member's current session (`session/<user>`) and each of their named
+ * threads' (a chat's: `thread/<user>/<thread>`, both URI-encoded). */
+const state = { session: s.map(s.string()), thread: s.map(s.string()) };
+
+/** Where a member's current session, or one of their named threads', is kept. */
+type Ctx = ServerContext<typeof state>;
+
+const sessionOf = ({ state }: Ctx, user: string, thread?: string) =>
+  thread
+    ? { map: state.map("thread"), sub: `${encodeURIComponent(user)}/${encodeURIComponent(thread)}` }
+    : { map: state.map("session"), sub: user };
 
 /** The server part as the runtime half reaches it (the `Agents` adapter, as the runtime): its
  * methods are checked against it (`ServerOf<HarnessApi>`). */
@@ -67,14 +76,17 @@ const methods = {
   /** The app runtime this instance is of. */
   runtime: ({ appRuntime }): string => appRuntime,
   /** The member's current session (or `thread`'s), if they have one. */
-  session: ({ kv }, user: string, thread?: string): string | undefined =>
-    kv.get<string>(sessionKey(user, thread)),
-  setSession: ({ kv }, user: string, session: string | undefined, thread?: string): void => {
-    if (session) kv.put(sessionKey(user, thread), session);
-    else kv.delete(sessionKey(user, thread));
+  session: (ctx, user: string, thread?: string): string | undefined => {
+    const { map, sub } = sessionOf(ctx, user, thread);
+    return map.get(sub);
   },
-} satisfies ServerOf<HarnessApi>; // each method with its context
+  setSession: (ctx, user: string, session: string | undefined, thread?: string): void => {
+    const { map, sub } = sessionOf(ctx, user, thread);
+    if (session) map.put(sub, session);
+    else map.delete(sub);
+  },
+} satisfies ServerOf<HarnessApi, typeof state>; // each method with its context
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });
 
 export type Settings = { provider: string; endpoint: string; model: string };

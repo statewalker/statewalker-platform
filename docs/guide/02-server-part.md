@@ -135,9 +135,9 @@ lives). The search fragment opens a full-text index there. From
 `fragments/org.statewalker.search/src/server.ts`:
 
 ```ts
-const indexers = new WeakMap<Kv, Promise<Indexer>>();
-function indexerOf(ctx: ServerContext): Promise<Indexer> {
-  let indexer = indexers.get(ctx.kv);
+const indexers = new WeakMap<object, Promise<Indexer>>();
+function indexerOf(ctx: Ctx): Promise<Indexer> {
+  let indexer = indexers.get(ctx.state);
   if (!indexer) {
     indexer = createSqliteIndexer({
       db: newDoSqliteDb(ctx.storage),
@@ -148,7 +148,8 @@ function indexerOf(ctx: ServerContext): Promise<Indexer> {
 That `WeakMap` is a **cache**: anything a module keeps while the instance is awake (an open index,
 a parsed model) lives until the instance sleeps, and is rebuilt from storage on the next wake.
 Keep in storage what must survive; keep in memory only what you can rebuild. Keying a cache by
-`ctx.kv` keeps it per instance, and a purge, which replaces `kv`, drops it.
+`ctx.state` keeps it per instance: the same object while the instance is awake, a new one after a
+purge, which drops the cache with it.
 
 Storage belongs to the instance and to no one else: no other fragment reads it, and the purge of
 an app runtime (after its removal window) drops every table.
@@ -352,7 +353,7 @@ export class ExportFlow extends WorkflowEntrypoint<ExportJobParams> {
 Its server part declares it and starts it by value: `defineServer(methods, { workflows: { export:
 ExportFlow } })` and `jobs.start(ExportFlow, { title, params })`. The build fragment does the same
 (`fragments/org.statewalker.build/src/workflow.ts`, one build as a job, the active job kept per
-build in `kv`).
+build in its `state`).
 
 ## Fragments in the host release
 
@@ -422,7 +423,7 @@ machines.
 
 - **A long job as a Workflow: build.** `fragments/org.statewalker.build/src/workflow.ts` runs one
   builder over one project, one step per build task; a host that restarts mid-build runs it again
-  from its last completed step, and the server part keeps the active job per build in `kv`
+  from its last completed step, and the server part keeps the active job per build in its `state` (`active: s.map(s.string())`)
   (`fragments/org.statewalker.build/src/server.ts`). It still declares its Workflow class in the
   runtime half (`bindings.workflows`), the older form hello no longer needs.
 - **One keyed instance per run: fsm-process**, above: the main instance keeps the directory, each
