@@ -82,14 +82,21 @@ describe("the amended declaration API's guards", () => {
 /** The fragments on typed stored state (statewalker/statewalker-root#1027), one per line. */
 // biome-ignore format: one entry per line, so parallel additions merge
 const ON_STATE = [
+  "org.statewalker.assistant",
+  "org.statewalker.build",
+  "org.statewalker.chat",
   "org.statewalker.file-sync",
   "org.statewalker.hello",
   "org.statewalker.markdown",
   "org.statewalker.notes",
   "org.statewalker.notes-export",
+  "org.statewalker.peershare",
   "org.statewalker.sandbox",
+  "org.statewalker.search",
   "org.statewalker.tally",
   "org.statewalker.todos",
+  "org.statewalker.wiki",
+  "system.agents",
   "system.peers",
 ];
 

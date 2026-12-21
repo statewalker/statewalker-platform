@@ -10,12 +10,13 @@ import {
   changed,
   defineServer,
   failed,
-  type Kv,
   type ServerContext,
   type ServerOf,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import {
   type RefusedDraft,
+  SERVICE_KINDS,
   type ServiceDraft,
   type SharedService,
   type Sharer,
@@ -24,11 +25,27 @@ import {
 } from "./api.js";
 import * as rules from "./services.js";
 
-const key = (user: string) => `sharer/${user}`;
-const load = (kv: Kv, user: string): Sharer => kv.get<Sharer>(key(user)) ?? rules.EMPTY;
+const Service = s.object({
+  id: s.string(),
+  name: s.string(),
+  kind: s.enum(SERVICE_KINDS),
+  target: s.string(),
+  enabled: s.boolean(),
+  isDefault: s.boolean(),
+});
+
+/** Its stored state: each member's Sharer (`sharer/<user>`), none shared until set. */
+const state = {
+  sharer: s.map(
+    s.object({ name: s.string(), services: s.array(Service) }, { default: rules.EMPTY }),
+  ),
+};
+type Ctx = ServerContext<typeof state>;
+
+const load = ({ state }: Ctx, user: string): Sharer => state.map("sharer").get(user);
 /** Keeps `user`'s Sharer, and announces it (`SharerChanged`): the views that declare it reload. */
-const keep = ({ kv, emit }: ServerContext, user: string, sharer: Sharer): Sharer => {
-  kv.put(key(user), sharer);
+const keep = ({ state, emit }: Ctx, user: string, sharer: Sharer): Sharer => {
+  state.map("sharer").put(user, sharer);
   emit(changed(SharerChanged, { user }));
   return sharer;
 };
@@ -46,23 +63,23 @@ function refusable<T>(change: () => T): T | RefusedDraft {
 }
 
 const methods = {
-  sharer: ({ kv }, user: string): Sharer => load(kv, user),
+  sharer: (ctx, user: string): Sharer => load(ctx, user),
   setName: (ctx, user: string, name: string): Sharer =>
-    keep(ctx, user, { ...load(ctx.kv, user), name: name.trim() }),
+    keep(ctx, user, { ...load(ctx, user), name: name.trim() }),
   add: (ctx, user: string, draft: ServiceDraft) =>
     refusable(() => {
-      const { sharer, id } = rules.add(load(ctx.kv, user), draft);
+      const { sharer, id } = rules.add(load(ctx, user), draft);
       keep(ctx, user, sharer);
       return { id };
     }),
   edit: (ctx, user: string, id: string, draft: ServiceDraft) =>
-    refusable(() => one(keep(ctx, user, rules.edit(load(ctx.kv, user), id, draft)), id)),
+    refusable(() => one(keep(ctx, user, rules.edit(load(ctx, user), id, draft)), id)),
   remove: (ctx, user: string, id: string) =>
-    refusable(() => keep(ctx, user, rules.remove(load(ctx.kv, user), id))),
+    refusable(() => keep(ctx, user, rules.remove(load(ctx, user), id))),
   toggle: (ctx, user: string, id: string, enabled: boolean) =>
-    refusable(() => one(keep(ctx, user, rules.toggle(load(ctx.kv, user), id, enabled)), id)),
+    refusable(() => one(keep(ctx, user, rules.toggle(load(ctx, user), id, enabled)), id)),
   setDefault: (ctx, user: string, id: string) =>
-    refusable(() => keep(ctx, user, rules.setDefault(load(ctx.kv, user), id))),
-} satisfies ServerOf<SharersApi>; // the gateway's methods, each with its context
+    refusable(() => keep(ctx, user, rules.setDefault(load(ctx, user), id))),
+} satisfies ServerOf<SharersApi, typeof state>; // the gateway's methods, each with its context
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

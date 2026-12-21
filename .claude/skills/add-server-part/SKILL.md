@@ -57,7 +57,7 @@ Pick the branches the work needs; every one starts at step 1.
   - A fragment moving existing keys keeps their names and JSON values. Its test seeds what an instance stored before and reads it: `serverInstance(server, { items: [...] })` from `@statewalker/core.app-runtime/testing` (`fragments/org.statewalker.tally/tests/stored-state.test.ts`).
 
 - **SQLite tables of its own**: `ctx.storage.sql.exec(query, ...bindings)`, never the `kv` table, where `state` lives (search opens its full-text index there: `newDoSqliteDb(ctx.storage)` in `fragments/org.statewalker.search/src/server.ts`).
-- **Caches** are module-level, keyed by `ctx.kv` (a `WeakMap`), and rebuilt on the next wake: keep in memory only what storage can rebuild (`fragments/org.statewalker.search/src/server.ts`, `indexerOf`).
+- **Caches** are module-level, keyed by `ctx.state` (a `WeakMap`: one object while the instance is awake, a new one after its purge), and rebuilt on the next wake: keep in memory only what storage can rebuild (`fragments/org.statewalker.search/src/server.ts`, `indexerOf`).
 
 Done when the test shows the state after `app.sleep()`.
 
