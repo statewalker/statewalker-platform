@@ -4844,7 +4844,6 @@ var FragmentCell = class {
 				jobs: this.#serverJobs(appRuntime, fragmentId, callEnvelope)
 			} : {},
 			state: this.#stateOf(fragmentId, fragment?.server),
-			kv: this.kv,
 			storage: this.#storage,
 			appRuntime,
 			...key !== void 0 ? { key } : {},
