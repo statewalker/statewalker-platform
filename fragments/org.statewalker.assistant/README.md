@@ -7,18 +7,18 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.assistant/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `send` | Send to the Assistant | write |  |
-| `approvals` | Waiting Approvals | read |  |
-| `answer-approval` | Answer an Approval | read |  |
-| `stop` | Stop | read |  |
-| `ask-user` | Ask the User | read | agent, mcp |
-| `get-context` | What the Views Show | read | agent, mcp |
-| `turn` | Run a Turn | write |  |
-| `history` | Session | read |  |
-| `clear` | New Session | write |  |
-| `show` | Chat | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `send` | Send to the Assistant | write |  | `unavailable` |
+| `approvals` | Waiting Approvals | read |  |  |
+| `answer-approval` | Answer an Approval | read |  | `unavailable` |
+| `stop` | Stop | read |  |  |
+| `ask-user` | Ask the User | read | agent, mcp | `unavailable` |
+| `get-context` | What the Views Show | read | agent, mcp |  |
+| `turn` | Run a Turn | write |  | `unavailable` |
+| `history` | Session | read |  |  |
+| `clear` | New Session | write |  |  |
+| `show` | Chat | read |  |  |
 
 **View types**
 
