@@ -2,6 +2,54 @@
 <title id="t">What the platform gives: people and AI agents work in one app runtime on one context; each fragment provides run-time adapters and keeps its data in a Durable Object of its own</title>
 <desc id="d">People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime, one Durable Object per user and app, holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, todos, or your own) provides run-time adapters, which call the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.</desc>
 <defs>
+<marker id="a-a2ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/>
+</marker>
+<marker id="as-a2ui" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#0e7490"/>
+</marker>
+<marker id="a-http" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#3367d6"/>
+</marker>
+<marker id="as-http" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#3367d6"/>
+</marker>
+<marker id="a-call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+</marker>
+<marker id="as-call" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#4b5563"/>
+</marker>
+<marker id="a-lookup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#8a6d00"/>
+</marker>
+<marker id="as-lookup" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#8a6d00"/>
+</marker>
+<marker id="a-rpc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#b86e0b"/>
+</marker>
+<marker id="as-rpc" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#b86e0b"/>
+</marker>
+<marker id="a-emit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#6d4fd1"/>
+</marker>
+<marker id="as-emit" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#6d4fd1"/>
+</marker>
+<marker id="a-workflow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#bb3b63"/>
+</marker>
+<marker id="as-workflow" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#bb3b63"/>
+</marker>
+<marker id="a-load" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#7c5a2e"/>
+</marker>
+<marker id="as-load" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#7c5a2e"/>
+</marker>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
 <path d="M0 0 L10 5 L0 10 z" fill="#9aa1ab"/>
 </marker>

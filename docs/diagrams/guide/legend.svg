@@ -1,0 +1,294 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="772" viewBox="0 0 1280 772" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<title id="t">Legend of the fragment guide's diagrams: parts, arrows, lanes, conventions</title>
+<desc id="d">Parts, one colour and glyph per kind: Client (page, AI agent, MCP client, program); Edge (the one HTTP entry; checks the token); View (view type, view object, the view hub); Command (a command and its menu items); Adapter (a gateway, or a provider on a handle); Registry · catalog (contributions by token; the host's catalog); Server part (DO) (a fragment's server part: a DO or a facet); Keyed instance (one more DO per key (a second frame)); Storage (SQLite, key-value, files); Workflow (durable steps, run by the host's engine); Archive store (the fragments' code, by hash); Other fragment (another fragment's part (always dashed)); Contract (api.ts) (api.ts: ID, tokens, types). Arrows, one style per interaction: A2UI surface and actions (surface updates out, actions back); HTTP · MCP · JSON API (a client's or program's request); In-process call (in process: an action runs a command); Registry lookup ctx.get (`ctx.get(Token)`: the registry answers); RPC, as the caller (adapter to its server part, as the caller); Event · change emitted (`ctx.emit`, `changed(Token)`: to views); Workflow start · callback (`ctx.jobs.start`; steps call `env.server`); Code loading (a half loaded from the archive store). Lanes, left to right: Clients (pages · agents · programs), Edge (one HTTP entry), App runtime (views · commands · adapters · registry), Server parts (DOs · keyed instances · storage), Host services (Workflows · catalog · archive). A dashed frame is optional, planned or another fragment's; a dimmed part is outside the diagram's focus and stays in place; a numbered badge gives the step order; a keyed instance has a second frame.</desc>
+<defs>
+<marker id="a-a2ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/>
+</marker>
+<marker id="as-a2ui" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#0e7490"/>
+</marker>
+<marker id="a-http" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#3367d6"/>
+</marker>
+<marker id="as-http" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#3367d6"/>
+</marker>
+<marker id="a-call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+</marker>
+<marker id="as-call" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#4b5563"/>
+</marker>
+<marker id="a-lookup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#8a6d00"/>
+</marker>
+<marker id="as-lookup" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#8a6d00"/>
+</marker>
+<marker id="a-rpc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#b86e0b"/>
+</marker>
+<marker id="as-rpc" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#b86e0b"/>
+</marker>
+<marker id="a-emit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#6d4fd1"/>
+</marker>
+<marker id="as-emit" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#6d4fd1"/>
+</marker>
+<marker id="a-workflow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#bb3b63"/>
+</marker>
+<marker id="as-workflow" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#bb3b63"/>
+</marker>
+<marker id="a-load" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#7c5a2e"/>
+</marker>
+<marker id="as-load" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#7c5a2e"/>
+</marker>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#9aa1ab"/>
+</marker>
+<marker id="as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#9aa1ab"/>
+</marker>
+</defs>
+<rect x="0.5" y="0.5" width="1279" height="771" rx="16" fill="#ffffff" stroke="#d4d8de"/>
+<text x="20" y="40" font-size="17" font-weight="700" fill="#1f2430" text-anchor="start">Legend of the fragment guide's diagrams</text>
+<text x="20" y="62" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">Every diagram uses these colours, glyphs, arrows and lanes, and these names.</text>
+<text x="20" y="90" font-size="14.5" font-weight="700" fill="#1f2430" text-anchor="start">Parts: one colour and one glyph per kind</text>
+<rect x="20" y="104" width="195" height="72" rx="10" fill="#e8f0fe" stroke="#3367d6" stroke-width="1.5"/>
+<g transform="translate(191 111) scale(0.6666666666666666)" fill="none" stroke="#3367d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="4" width="18" height="12" rx="2"/>
+<path d="M8 20h8M12 16v4"/>
+</g>
+<text x="32" y="126" font-size="13.5" font-weight="650" fill="#1d4fb8" text-anchor="start">Client</text>
+<text x="32" y="146" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">page, AI agent,</text>
+<text x="32" y="163" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">MCP client, program</text>
+<rect x="229" y="104" width="195" height="72" rx="10" fill="#eef0f3" stroke="#6b7280" stroke-width="1.5"/>
+<g transform="translate(400 111) scale(0.6666666666666666)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3 20 6v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6z"/>
+<path d="m9 12 2 2 4-4"/>
+</g>
+<text x="241" y="126" font-size="13.5" font-weight="650" fill="#374151" text-anchor="start">Edge</text>
+<text x="241" y="146" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the one HTTP entry;</text>
+<text x="241" y="163" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">checks the token</text>
+<rect x="438" y="104" width="195" height="72" rx="10" fill="#e0f2f6" stroke="#0e7490" stroke-width="1.5"/>
+<g transform="translate(609 111) scale(0.6666666666666666)" fill="none" stroke="#0e7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="4" width="18" height="16" rx="2"/>
+<path d="M3 9h18M8 13h8M8 16h5"/>
+</g>
+<text x="450" y="126" font-size="13.5" font-weight="650" fill="#0b5c72" text-anchor="start">View</text>
+<text x="450" y="146" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">view type, view object,</text>
+<text x="450" y="163" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the view hub</text>
+<rect x="647" y="104" width="195" height="72" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
+<g transform="translate(818 111) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="m5 7 5 5-5 5"/>
+<path d="M12 18h7"/>
+</g>
+<text x="659" y="126" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">Command</text>
+<text x="659" y="146" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">a command and</text>
+<text x="659" y="163" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">its menu items</text>
+<rect x="856" y="104" width="195" height="72" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.5"/>
+<g transform="translate(1027 111) scale(0.6666666666666666)" fill="none" stroke="#1a8263" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 2v5M15 2v5"/>
+<path d="M6 7h12v4a6 6 0 0 1-12 0z"/>
+<path d="M12 17v5"/>
+</g>
+<text x="868" y="126" font-size="13.5" font-weight="650" fill="#11664c" text-anchor="start">Adapter</text>
+<text x="868" y="146" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">a gateway, or a</text>
+<text x="868" y="163" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">provider on a handle</text>
+<rect x="1065" y="104" width="195" height="72" rx="10" fill="#fbf4d6" stroke="#8a6d00" stroke-width="1.5"/>
+<g transform="translate(1236 111) scale(0.6666666666666666)" fill="none" stroke="#8a6d00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4" y="3" width="16" height="18" rx="2"/>
+<path d="M8 8h8M8 12h8M8 16h5"/>
+<circle cx="16.5" cy="16.5" r="0.6"/>
+</g>
+<text x="1077" y="126" font-size="13.5" font-weight="650" fill="#6b5400" text-anchor="start">Registry · catalog</text>
+<text x="1077" y="146" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">contributions by token;</text>
+<text x="1077" y="163" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the host's catalog</text>
+<rect x="20" y="192" width="195" height="72" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5"/>
+<g transform="translate(191 199) scale(0.6666666666666666)" fill="none" stroke="#b86e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2 21 7v10l-9 5-9-5V7z"/>
+<path d="m3 7 9 5 9-5M12 12v10"/>
+</g>
+<text x="32" y="214" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">Server part (DO)</text>
+<text x="32" y="234" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">a fragment's server part:</text>
+<text x="32" y="251" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">a DO or a facet</text>
+<rect x="235" y="192" width="195" height="66" rx="10" fill="#ffe6bf" stroke="#b86e0b" stroke-width="1.2"/>
+<rect x="229" y="198" width="195" height="66" rx="10" fill="#ffe6bf" stroke="#b86e0b" stroke-width="1.5"/>
+<g transform="translate(400 205) scale(0.6666666666666666)" fill="none" stroke="#b86e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 5 15 8.3v6.7L9 18.3 3 15V8.3z"/>
+<path d="m3 8.3 6 3.4 6-3.4M9 11.7v6.6"/>
+<path d="M15 3.5 21 7v7l-3 1.7"/>
+</g>
+<text x="241" y="220" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">Keyed instance</text>
+<text x="241" y="240" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">one more DO per key</text>
+<text x="241" y="257" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">(a second frame)</text>
+<rect x="438" y="192" width="195" height="72" rx="10" fill="#eef2f6" stroke="#475569" stroke-width="1.5"/>
+<g transform="translate(609 199) scale(0.6666666666666666)" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="12" cy="5" rx="8" ry="3"/>
+<path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>
+<path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>
+</g>
+<text x="450" y="214" font-size="13.5" font-weight="650" fill="#334155" text-anchor="start">Storage</text>
+<text x="450" y="234" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">SQLite, key-value,</text>
+<text x="450" y="251" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">files</text>
+<rect x="647" y="192" width="195" height="72" rx="10" fill="#fdebef" stroke="#bb3b63" stroke-width="1.5"/>
+<g transform="translate(818 199) scale(0.6666666666666666)" fill="none" stroke="#bb3b63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="5" cy="6" r="2.5"/>
+<circle cx="19" cy="6" r="2.5"/>
+<circle cx="12" cy="18" r="2.5"/>
+<path d="M7.5 6h9M17.5 8.2l-4.3 7.6M6.5 8.2l4.3 7.6"/>
+</g>
+<text x="659" y="214" font-size="13.5" font-weight="650" fill="#982c4e" text-anchor="start">Workflow</text>
+<text x="659" y="234" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">durable steps, run</text>
+<text x="659" y="251" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">by the host's engine</text>
+<rect x="856" y="192" width="195" height="72" rx="10" fill="#f5eee4" stroke="#7c5a2e" stroke-width="1.5"/>
+<g transform="translate(1027 199) scale(0.6666666666666666)" fill="none" stroke="#7c5a2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="4" width="18" height="5" rx="1"/>
+<path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/>
+<path d="M10 13h4"/>
+</g>
+<text x="868" y="214" font-size="13.5" font-weight="650" fill="#5e4320" text-anchor="start">Archive store</text>
+<text x="868" y="234" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the fragments' code,</text>
+<text x="868" y="251" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">by hash</text>
+<rect x="1065" y="192" width="195" height="72" rx="10" fill="#fafafa" stroke="#52525b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<g transform="translate(1236 199) scale(0.6666666666666666)" fill="none" stroke="#52525b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>
+</g>
+<text x="1077" y="214" font-size="13.5" font-weight="650" fill="#3f3f46" text-anchor="start">Other fragment</text>
+<text x="1077" y="234" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">another fragment's</text>
+<text x="1077" y="251" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">part (always dashed)</text>
+<rect x="20" y="280" width="195" height="72" rx="10" fill="#f4f4f5" stroke="#52525b" stroke-width="1.5"/>
+<g transform="translate(191 287) scale(0.6666666666666666)" fill="none" stroke="#52525b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+<path d="M14 2v6h6M8 13h8M8 17h8"/>
+</g>
+<text x="32" y="302" font-size="13.5" font-weight="650" fill="#3f3f46" text-anchor="start">Contract (api.ts)</text>
+<text x="32" y="322" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
+<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">api.ts</tspan>: <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">ID</tspan>, tokens,</text>
+<text x="32" y="339" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">types</text>
+<text x="20" y="388" font-size="14.5" font-weight="700" fill="#1f2430" text-anchor="start">Arrows: one style per kind of interaction</text>
+<path d="M24 420 L106 420" fill="none" stroke="#0e7490" stroke-width="1.7" marker-end="url(#a-a2ui)" marker-start="url(#as-a2ui)"/>
+<text x="118" y="424" font-size="13" font-weight="650" fill="#0e7490" text-anchor="start">A2UI surface and actions</text>
+<text x="118" y="442" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">surface updates out, actions back</text>
+<path d="M335 420 L417 420" fill="none" stroke="#3367d6" stroke-width="1.6" marker-end="url(#a-http)"/>
+<text x="429" y="424" font-size="13" font-weight="650" fill="#3367d6" text-anchor="start">HTTP · MCP · JSON API</text>
+<text x="429" y="442" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">a client's or program's request</text>
+<path d="M646 420 L728 420" fill="none" stroke="#4b5563" stroke-width="1.3" marker-end="url(#a-call)"/>
+<text x="740" y="424" font-size="13" font-weight="650" fill="#4b5563" text-anchor="start">In-process call</text>
+<text x="740" y="442" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">in process: an action runs a command</text>
+<path d="M957 420 L1039 420" fill="none" stroke="#8a6d00" stroke-width="1.4" stroke-dasharray="2 3" marker-end="url(#a-lookup)"/>
+<text x="1051" y="424" font-size="13" font-weight="650" fill="#8a6d00" text-anchor="start">Registry lookup ctx.get</text>
+<text x="1051" y="442" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">
+<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">ctx.get(Token)</tspan>: the registry answers</text>
+<path d="M24 476 L106 476" fill="none" stroke="#b86e0b" stroke-width="1.9" marker-end="url(#a-rpc)"/>
+<text x="118" y="480" font-size="13" font-weight="650" fill="#b86e0b" text-anchor="start">RPC, as the caller</text>
+<text x="118" y="498" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">adapter to its server part, as the caller</text>
+<path d="M335 476 L417 476" fill="none" stroke="#6d4fd1" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#a-emit)"/>
+<text x="429" y="480" font-size="13" font-weight="650" fill="#6d4fd1" text-anchor="start">Event · change emitted</text>
+<text x="429" y="498" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">
+<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">ctx.emit</tspan>, <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">changed(Token)</tspan>: to views</text>
+<path d="M646 476 L728 476" fill="none" stroke="#bb3b63" stroke-width="1.5" stroke-dasharray="8 3 2 3" marker-end="url(#a-workflow)" marker-start="url(#as-workflow)"/>
+<text x="740" y="480" font-size="13" font-weight="650" fill="#bb3b63" text-anchor="start">Workflow start · callback</text>
+<text x="740" y="498" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">
+<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">ctx.jobs.start</tspan>; steps call <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">env.server</tspan>
+</text>
+<path d="M957 476 L1039 476" fill="none" stroke="#7c5a2e" stroke-width="1.8" stroke-dasharray="1 4" stroke-linecap="round" marker-end="url(#a-load)"/>
+<text x="1051" y="480" font-size="13" font-weight="650" fill="#7c5a2e" text-anchor="start">Code loading</text>
+<text x="1051" y="498" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">a half loaded from the archive store</text>
+<text x="20" y="540" font-size="14.5" font-weight="700" fill="#1f2430" text-anchor="start">Lanes: the same five, left to right, in every diagram</text>
+<g transform="translate(0 530)">
+<rect x="20" y="20" width="160" height="70" rx="12" fill="#e8f0fe" fill-opacity="0.35" stroke="#3367d6" stroke-opacity="0.35" stroke-width="1"/>
+<rect x="20" y="20" width="160" height="40" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-opacity="0.6" stroke-width="1"/>
+<g transform="translate(30 26) scale(0.75)" fill="none" stroke="#3367d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="4" width="18" height="12" rx="2"/>
+<path d="M8 20h8M12 16v4"/>
+</g>
+<text x="54" y="40" font-size="13.5" font-weight="700" fill="#1d4fb8" text-anchor="start">Clients</text>
+<text x="30" y="54" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">pages · agents · programs</text>
+<rect x="195" y="20" width="100" height="70" rx="12" fill="#eef0f3" fill-opacity="0.35" stroke="#6b7280" stroke-opacity="0.35" stroke-width="1"/>
+<rect x="195" y="20" width="100" height="40" rx="12" fill="#eef0f3" stroke="#6b7280" stroke-opacity="0.6" stroke-width="1"/>
+<g transform="translate(205 26) scale(0.75)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3 20 6v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6z"/>
+<path d="m9 12 2 2 4-4"/>
+</g>
+<text x="229" y="40" font-size="13.5" font-weight="700" fill="#374151" text-anchor="start">Edge</text>
+<text x="205" y="54" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">one HTTP entry</text>
+<rect x="310" y="20" width="520" height="70" rx="12" fill="#f3effd" fill-opacity="0.35" stroke="#6d4fd1" stroke-opacity="0.35" stroke-width="1"/>
+<rect x="310" y="20" width="520" height="40" rx="12" fill="#f3effd" stroke="#6d4fd1" stroke-opacity="0.6" stroke-width="1"/>
+<g transform="translate(320 26) scale(0.75)" fill="none" stroke="#6d4fd1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="6" y="6" width="12" height="12" rx="2"/>
+<path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>
+</g>
+<text x="344" y="40" font-size="13.5" font-weight="700" fill="#5236b8" text-anchor="start">App runtime</text>
+<text x="320" y="54" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">views · commands · adapters · registry</text>
+<rect x="845" y="20" width="240" height="70" rx="12" fill="#fff3df" fill-opacity="0.35" stroke="#b86e0b" stroke-opacity="0.35" stroke-width="1"/>
+<rect x="845" y="20" width="240" height="40" rx="12" fill="#fff3df" stroke="#b86e0b" stroke-opacity="0.6" stroke-width="1"/>
+<g transform="translate(855 26) scale(0.75)" fill="none" stroke="#b86e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2 21 7v10l-9 5-9-5V7z"/>
+<path d="m3 7 9 5 9-5M12 12v10"/>
+</g>
+<text x="879" y="40" font-size="13.5" font-weight="700" fill="#8f5306" text-anchor="start">Server parts</text>
+<text x="855" y="54" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">DOs · keyed instances · storage</text>
+<rect x="1100" y="20" width="160" height="70" rx="12" fill="#fdebef" fill-opacity="0.35" stroke="#bb3b63" stroke-opacity="0.35" stroke-width="1"/>
+<rect x="1100" y="20" width="160" height="40" rx="12" fill="#fdebef" stroke="#bb3b63" stroke-opacity="0.6" stroke-width="1"/>
+<g transform="translate(1110 26) scale(0.75)" fill="none" stroke="#bb3b63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="5" cy="6" r="2.5"/>
+<circle cx="19" cy="6" r="2.5"/>
+<circle cx="12" cy="18" r="2.5"/>
+<path d="M7.5 6h9M17.5 8.2l-4.3 7.6M6.5 8.2l4.3 7.6"/>
+</g>
+<text x="1134" y="40" font-size="13.5" font-weight="700" fill="#982c4e" text-anchor="start">Host services</text>
+<text x="1110" y="54" font-size="10.5" font-weight="400" fill="#4b5563" text-anchor="start">Workflows · catalog · archive</text>
+</g>
+<text x="322" y="622" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">columns: views | commands | adapters</text>
+<text x="322" y="638" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">registry: a band under them</text>
+<text x="20" y="660" font-size="14.5" font-weight="700" fill="#1f2430" text-anchor="start">Conventions</text>
+<rect x="20" y="676" width="140" height="52" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.5" stroke-dasharray="6 4"/>
+<g transform="translate(136 683) scale(0.6666666666666666)" fill="none" stroke="#1a8263" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 2v5M15 2v5"/>
+<path d="M6 7h12v4a6 6 0 0 1-12 0z"/>
+<path d="M12 17v5"/>
+</g>
+<text x="32" y="698" font-size="13.5" font-weight="650" fill="#11664c" text-anchor="start">Dashed</text>
+<text x="32" y="718" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">a dashed frame</text>
+<text x="172" y="696" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">optional, planned, or</text>
+<text x="172" y="713" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">another fragment's</text>
+<g opacity="0.32">
+<rect x="330" y="676" width="140" height="52" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
+<g transform="translate(446 683) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="m5 7 5 5-5 5"/>
+<path d="M12 18h7"/>
+</g>
+<text x="342" y="698" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">Dimmed</text>
+<text x="342" y="718" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">a faded part</text>
+</g>
+<text x="482" y="696" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">outside the diagram's</text>
+<text x="482" y="713" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">focus: kept in place</text>
+<rect x="646" y="676" width="134" height="46" rx="10" fill="#ffe6bf" stroke="#b86e0b" stroke-width="1.2"/>
+<rect x="640" y="682" width="134" height="46" rx="10" fill="#ffe6bf" stroke="#b86e0b" stroke-width="1.5"/>
+<g transform="translate(750 689) scale(0.6666666666666666)" fill="none" stroke="#b86e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 5 15 8.3v6.7L9 18.3 3 15V8.3z"/>
+<path d="m3 8.3 6 3.4 6-3.4M9 11.7v6.6"/>
+<path d="M15 3.5 21 7v7l-3 1.7"/>
+</g>
+<text x="652" y="704" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">Keyed</text>
+<text x="652" y="724" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">two frames</text>
+<text x="792" y="696" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">one of many instances</text>
+<text x="792" y="713" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">of the same kind</text>
+<circle cx="960" cy="692" r="9" fill="#b86e0b"/>
+<text x="960" y="696" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<circle cx="984" cy="692" r="9" fill="#6d4fd1"/>
+<text x="984" y="696" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="1002" y="696" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">step order, in the</text>
+<text x="1002" y="713" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">arrow's colour</text>
+<text x="950" y="728" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
+<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">code</tspan> in monospace: a name</text>
+<text x="950" y="745" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">from the code</text>
+</svg>

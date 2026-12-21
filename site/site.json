@@ -53,6 +53,19 @@
       ]
     },
     {
+      "label": "Fragment guide",
+      "items": [
+        {
+          "page": "guide",
+          "label": "Overview"
+        },
+        {
+          "page": "guide/legend",
+          "label": "Legend"
+        }
+      ]
+    },
+    {
       "page": "build-a-fragment",
       "label": "Build a fragment"
     },
@@ -64,6 +77,8 @@
   "files": {
     "docs/modules.md": "modules",
     "docs/architecture.md": "parts",
+    "docs/guide/README.md": "guide",
+    "docs/guide/legend.md": "guide/legend",
     "fragments/README.md": "modules/fragments",
     "apps/README.md": "modules/apps"
   },
