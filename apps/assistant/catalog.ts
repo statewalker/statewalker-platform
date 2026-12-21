@@ -14,7 +14,9 @@ import { server as tallyServer } from "@statewalker/fragment.tally/server";
 import todosRuntime from "@statewalker/fragment.todos";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
@@ -28,6 +30,8 @@ const assistant = withServer(assistantRuntime, assistantServer, {
 const planner = withServer(plannerRuntime, undefined, { version: plannerPackage.version });
 const tally = withServer(tallyRuntime, tallyServer, { version: tallyPackage.version });
 const todos = withServer(todosRuntime, todosServer, { version: todosPackage.version });
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 export const catalog = newCatalog(
   [assistantApp],

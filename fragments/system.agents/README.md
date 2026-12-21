@@ -39,7 +39,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 <!-- provides:end -->
 
 - **The harness's Durable Objects.** The fragment declares statewalker-ai's six classes (`bindings.objects`: `ISSUER`, `WORKSPACE`, `USER`, `PROFILES`, `AGENT`, `DATABASE`) by their module, `@statewalker/system.agents/objects`, which only the application's Worker imports. The devkit's build exports each under the fragment's class name, and the host binds it as `OBJECT__SYSTEM_AGENTS__<NAME>`. Each class is told that prefix, so it finds the others. Importing the module installs the embedding host in the Worker. On Cloudflare the classes live in the fragment's own Worker, beside its instances, each created by a migration of its own (`object:<class>`); the build puts the harness's WebAssembly beside the Worker as a module. In a page, the Worker gets Node's polyfills, with `process.browser` set so that TypeScript's `sys` still takes the tab for a browser.
-- **The embedding host** (`src/host.ts`) gives the harness what a standalone deployment reads from its own configuration. It keeps nothing itself: each of its calls goes back to the app runtime, which answers it from the member's grant (the kernel's `f.answer`, reached by `ctx.ask` from the fragment's instance and by the runtime's `objectCall` from the objects), since a Durable Object may not do I/O on behalf of another one on workerd and Cloudflare. It gives:
+- **The embedding host** (`src/host.ts`) gives the harness what a standalone deployment reads from its own configuration. It keeps nothing itself: each of its calls goes back to the app runtime, which answers it from the member's grant (the fragment's declared `answer`, reached by `ctx.ask` from the fragment's instance and by the runtime's `objectCall` from the objects), since a Durable Object may not do I/O on behalf of another one on workerd and Cloudflare. It gives:
   - one harness workspace per member of an app runtime, so a member's sessions are theirs alone;
   - short-lived tokens the runtime mints for a member's turn (never the member's own token);
   - the runtime's projects as first-level folders, each as the member's agent may reach it: a path hidden from agents is missing, and a path the member may only read refuses writes;
@@ -69,11 +69,11 @@ await run(SetSetting, { key: "system.agents/model", value: "gpt-5", scope: "user
 await run(SetProviderKey, { key: "sk-…" });
 await run(GetAgentsStatus); // { available: true, configured: true }
 
-// a member's turn, from another fragment's command (the assistant's Send)
-const { user, level } = scope.runtime.principal({ caller: scope.caller });
-const events = await scope.workspace
-  .require(Agents)
-  .send({ user, level, caller: scope.caller }, "What does AGENTS.md say?", (so) => show(so));
+// a member's turn, from another fragment's command (the assistant's Send), its `ctx`
+const { user, level } = ctx.runtime.principal({ caller: ctx.caller });
+const events = await ctx
+  .get(Agents)
+  .send({ user, level, caller: ctx.caller }, "What does AGENTS.md say?", (so) => show(so));
 ```
 
 An application includes it by listing `system.agents` in `Application.fragments`, with `system.files` for the projects' files. The assistant (`org.statewalker.assistant`) uses it when it is installed.

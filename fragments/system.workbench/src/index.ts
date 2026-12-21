@@ -36,13 +36,12 @@ const defaults = { theme: "light" };
 
 export default defineFragment({
   id: WORKBENCH,
-  version: "1.0.0",
   title: "Workbench",
   settings: defaults,
   // the badge on View > Display Language… ("EN"); each sidecar gives its own ("FR", "DE", "RU")
   assets: ["language.svg"],
   requires: [Views, Settings, L10n],
-  contributes: () => [
+  contributes: [
     provide(Workbench, { level: "workspace", create: (ws) => new WorkbenchState(ws) }),
     ...views(),
     command(ShowWorkbench, async (ctx) => ({

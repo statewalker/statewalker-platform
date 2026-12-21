@@ -13,7 +13,9 @@ import chatRuntime from "@statewalker/fragment.chat";
 import { server as chatServer } from "@statewalker/fragment.chat/server";
 import search from "@statewalker/fragment.search";
 import { Search, Status } from "@statewalker/fragment.search/api";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import files from "@statewalker/system.files";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
@@ -37,6 +39,8 @@ import wiki from "../src/index.js";
 // the assistant's and the chat's runtime halves and their server parts, built apart: paired
 const assistant = withServer(assistantRuntime, assistantServer);
 const chat = withServer(chatRuntime, chatServer);
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

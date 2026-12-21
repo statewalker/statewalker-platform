@@ -13,8 +13,11 @@ import {
   defineFragment,
   defineServer,
   provide,
+  withServer,
 } from "@statewalker/core.kernel";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView } from "@statewalker/system.workbench/api";
@@ -33,6 +36,9 @@ import {
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const assistant = await fragmentPackage(new URL("..", import.meta.url));
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // ---- the test's notebook: an agent's read, an agent's write, the user's clear ------------------
 const NB = "org.example.notebook";

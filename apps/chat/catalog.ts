@@ -19,7 +19,9 @@ import search from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import wiki from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import files from "@statewalker/system.files";
@@ -36,6 +38,8 @@ const assistant = withServer(assistantRuntime, assistantServer, {
   version: assistantPackage.version,
 });
 const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 export const catalog = newCatalog(
   [chatApp],

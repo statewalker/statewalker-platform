@@ -31,6 +31,12 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
     "./host": {
       "source": "./src/host.ts",
       "types": "./dist/host.d.ts",
@@ -42,7 +48,8 @@
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js",
       "default": "./dist/browser.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -66,10 +73,6 @@
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/httpeers-libp2p": "catalog:"
   },
-  "peerDependencies": {
-    "@valibot/to-json-schema": "catalog:peers",
-    "valibot": "catalog:peers"
-  },
   "devDependencies": {
     "@chainsafe/libp2p-noise": "catalog:",
     "@chainsafe/libp2p-yamux": "catalog:",
@@ -79,12 +82,10 @@
     "@statewalker/httpeers-bridge": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
-    "@valibot/to-json-schema": "catalog:",
     "libp2p": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": false

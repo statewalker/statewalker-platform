@@ -16,11 +16,10 @@ const defaults = { locale: DEFAULT_LOCALE };
 
 export default defineFragment({
   id: L10N,
-  version: "1.0.0",
   title: "Language",
   settings: defaults,
   requires: [Settings],
-  contributes: () => [
+  contributes: [
     provide(L10n, { level: "workspace", create: (ws) => new WorkspaceL10n(ws) }),
     // the runtime's texts: what a declaration's `ctx.t` reads (core.kernel, Ctx)
     provide(Texts, { level: "workspace", create: (ws) => new WorkspaceL10n(ws) }),

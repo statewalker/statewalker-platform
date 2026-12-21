@@ -34,6 +34,11 @@ const MIGRATED = [
   "org.statewalker.sandbox",
   "org.statewalker.tally",
   "org.statewalker.todos",
+  "system.agents",
+  "system.jobs",
+  "system.l10n",
+  "system.peers",
+  "system.workbench",
 ];
 
 describe("the amended declaration API's guards", () => {

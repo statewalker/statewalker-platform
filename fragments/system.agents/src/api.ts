@@ -8,14 +8,14 @@
 // its key from their vault. A host that does not bind the harness's Durable Objects (plain Node)
 // leaves it unavailable, and every call says so.
 
-import { adapterToken, type CommandAccess, commandToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import type { CommandAccess } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "system.agents";
+const { adapter, command, key } = declare(ID);
 
 /** Where the owner keeps the model provider's key, in their vault. */
-export const VAULT_KEY = `${ID}/api-key`;
+export const VAULT_KEY = key("api-key");
 
 /** The local names of the harness's Durable Object classes (`bindings.objects`). */
 export const OBJECT_NAMES = [
@@ -147,51 +147,46 @@ export interface AgentsApi {
 }
 
 /** The runtime's agents, on the workspace. */
-export const Agents = adapterToken<AgentsApi>(`${ID}/agents`);
+export const Agents = adapter<AgentsApi>("agents");
 
 /** The longest model provider key the owner keeps, in characters. */
 export const MAX_KEY = 4096;
 
-const Ok = v.object({ ok: v.literal(true) });
+const Ok = s.object({ ok: s.literal(true) });
 
 /** Where the agents stand here: available (the host runs the harness), configured (the owner's
  * model). Read by anyone; no secret is in it. */
-export const GetAgentsStatus = commandToken(`${ID}/status`, {
+export const GetAgentsStatus = command("status", {
   title: "Agents Status",
   access: "read",
-  input: json(v.strictObject({})),
-  output: json(
-    v.object({
-      available: v.pipe(v.boolean(), v.description("The host runs the agent harness")),
-      configured: v.pipe(v.boolean(), v.description("The owner has chosen a model")),
-      reason: v.optional(v.pipe(v.string(), v.description("Why the agent cannot answer now"))),
-    }),
-  ),
+  input: {},
+  output: s.object({
+    available: s.boolean({ description: "The host runs the agent harness" }),
+    configured: s.boolean({ description: "The owner has chosen a model" }),
+    reason: s.optional(s.string({ description: "Why the agent cannot answer now" })),
+  }),
 });
 
 /** Keeps the model provider's key in the owner's vault (the owner's own command: never exposed). */
-export const SetProviderKey = commandToken(`${ID}/set-key`, {
+export const SetProviderKey = command("set-key", {
   title: "Set the Model Provider Key…",
   access: "admin",
-  input: json(
-    v.strictObject({
-      key: v.pipe(
-        v.string(),
-        v.regex(/\S/),
-        v.maxLength(MAX_KEY),
-        v.description("The model provider's key; kept in the owner's vault, never shown again"),
-      ),
+  input: {
+    key: s.string({
+      pattern: /\S/,
+      maxLength: MAX_KEY,
+      description: "The model provider's key; kept in the owner's vault, never shown again",
     }),
-  ),
-  output: json(Ok),
+  },
+  output: Ok,
 });
 
 /** Forgets the key: the agent cannot answer until another is set. */
-export const ClearProviderKey = commandToken(`${ID}/clear-key`, {
+export const ClearProviderKey = command("clear-key", {
   title: "Forget the Model Provider Key",
   access: "admin",
-  input: json(v.strictObject({})),
-  output: json(Ok),
+  input: {},
+  output: Ok,
 });
 
 /** One request of the model for a fragment's own loop (statewalker/statewalker-root#944): the
@@ -218,4 +213,4 @@ export interface ModelApi {
 }
 
 /** The owner's model for one-shot requests (the wiki's ask, fsm-process's agent steps). */
-export const Model = adapterToken<ModelApi>(`${ID}/model`);
+export const Model = adapter<ModelApi>("model");

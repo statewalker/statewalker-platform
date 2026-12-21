@@ -41,14 +41,18 @@ import search from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import typescript from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript/l10n";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import files from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
-import peers from "@statewalker/system.peers";
+import peersRuntime from "@statewalker/system.peers";
+import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
+import { server as peersServer } from "@statewalker/system.peers/server";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { codeStudioApp } from "./application.ts";
@@ -71,6 +75,12 @@ const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
 const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
   version: buildModulesPackage.version,
 });
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
+
+// system.peers' halves are built apart: its runtime half, its server part, its version
+const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 
 export const catalog = newCatalog(
   [codeStudioApp],
