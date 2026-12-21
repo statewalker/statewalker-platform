@@ -97,8 +97,11 @@ test("answers with the response's headers; a request that throws is a 500, never
     throw new URIError("URI malformed");
   });
   await scope.onmessage?.({ data: { id: 9, path: "/runtimes/%E0/x", method: "GET" }, ports: [] });
-  const failed = posted.at(-1) as { id: number; status: number };
+  const failed = posted.at(-1) as { id: number; status: number; body: ArrayBuffer };
   expect([failed.id, failed.status]).toEqual([9, 500]);
+  expect(JSON.parse(new TextDecoder().decode(failed.body))).toEqual({
+    error: { code: "internal", message: "URI malformed" },
+  });
 });
 
 test("a refused connection closes the page's port", async () => {
