@@ -16,21 +16,29 @@ import {
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import "../src/backends.js";
+
+import { s } from "@statewalker/core.kernel/schema";
 import { localHost } from "../src/index.js";
 
-const Via = commandToken<{ id: string; args: object; count?: boolean }, unknown>(
-  "org.example.inner/via",
-  { access: "read" },
-);
-const Write = commandToken<Record<string, never>, string>("org.example.inner/write");
-const Echo = commandToken<{ uri?: string; give?: boolean }, { uri?: string; list: string[] }>(
-  "org.example.inner/echo",
-  { access: "read" },
-);
+const Via = commandToken("org.example.inner/via", {
+  title: "Via",
+  access: "read",
+  input: s.json<{ id: string; args: object; count?: boolean }>({ type: "object" }),
+});
+const Write = commandToken("org.example.inner/write", {
+  title: "Write",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<string>({}),
+});
+const Echo = commandToken("org.example.inner/echo", {
+  title: "Echo",
+  access: "read",
+  input: s.json<{ uri?: string; give?: boolean }>({ type: "object" }),
+  output: s.json<{ uri?: string; list: string[] }>({ type: "object" }),
+});
 const inner = defineFragment({
   id: "org.example.inner",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     // runs another command for its own caller; `count`: answers only how many entries its reply
     // lists (so the entry's own redaction of this reply cannot hide what the inner one let out)
     command(Via, async (scope, { id, args, count }) => {

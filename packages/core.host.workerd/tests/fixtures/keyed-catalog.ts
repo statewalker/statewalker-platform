@@ -4,12 +4,15 @@
 
 import {
   type Application,
+  adapter,
+  adapterToken,
+  type Ctx as CallCtx,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
   newCatalog,
+  type Remote,
   type ServerContext,
   type ServerInstances,
 } from "@statewalker/core.kernel";
@@ -47,36 +50,61 @@ const server = defineServer(
 
 type Args = { key?: string };
 export const keyedTokens = {
-  Put: commandToken<Args & { name: string; value: unknown }, string | null>(`${KEYED}/put`),
-  Get: commandToken<Args & { name: string }, unknown>(`${KEYED}/get`),
-  Relay: commandToken<Args & { target: string | null; name: string; value: unknown }, null>(
-    `${KEYED}/relay`,
-  ),
-  Keys: commandToken<Args, string[]>(`${KEYED}/keys`),
-  Arm: commandToken<Args & { at: number }, null>(`${KEYED}/arm`),
+  Put: commandToken(`${KEYED}/put`, {
+    title: "Put",
+    input: s.json<Args & { name: string; value: unknown }>({ type: "object" }),
+    output: s.json<string | null>({}),
+  }),
+  Get: commandToken(`${KEYED}/get`, {
+    title: "Get",
+    input: s.json<Args & { name: string }>({ type: "object" }),
+  }),
+  Relay: commandToken(`${KEYED}/relay`, {
+    title: "Relay",
+    input: s.json<Args & { target: string | null; name: string; value: unknown }>({
+      type: "object",
+    }),
+    output: s.json<null>({}),
+  }),
+  Keys: commandToken(`${KEYED}/keys`, {
+    title: "Keys",
+    input: s.json<Args>({ type: "object" }),
+    output: s.json<string[]>({}),
+  }),
+  Arm: commandToken(`${KEYED}/arm`, {
+    title: "Arm",
+    input: s.json<Args & { at: number }>({ type: "object" }),
+    output: s.json<null>({}),
+  }),
 };
+
+/** The fragment's gateway: its main instance, or the one keyed `key`. */
+interface KeyedApi {
+  on(key?: string): Remote<typeof server>;
+}
+const Keyed = adapterToken<KeyedApi>(`${KEYED}/instances`);
+const on = (ctx: CallCtx, key?: string) => ctx.get(Keyed).on(key);
+const t = keyedTokens;
 
 const keyed = defineFragment({
   id: KEYED,
-  version: "1.0.0",
   server,
-  contributes: (f: FragmentLink<typeof server>) => {
-    const on = (key?: string) => (key === undefined ? f.server : f.instance(key).server);
-    const t = keyedTokens;
-    return [
-      command(t.Put, async (_s, { key, name, value }) => on(key).put(name, value)),
-      command(t.Get, async (_s, { key, name }) => on(key).get(name)),
-      command(t.Relay, async (_s, { key, target, name, value }) => {
-        await on(key).relay(target, name, value);
-        return null;
-      }),
-      command(t.Keys, async (_s, { key }) => on(key).keys()),
-      command(t.Arm, async (_s, { key, at }) => {
-        await on(key).arm(at);
-        return null;
-      }),
-    ];
-  },
+  contributes: [
+    adapter<KeyedApi, typeof server>(Keyed, (f) => ({
+      on: (key) => (key === undefined ? f.server : f.instance(key).server),
+    })),
+    command(t.Put, async (ctx, { key, name, value }) => on(ctx, key).put(name, value)),
+    command(t.Get, async (ctx, { key, name }) => on(ctx, key).get(name)),
+    command(t.Relay, async (ctx, { key, target, name, value }) => {
+      await on(ctx, key).relay(target, name, value);
+      return null;
+    }),
+    command(t.Keys, async (ctx, { key }) => on(ctx, key).keys()),
+    command(t.Arm, async (ctx, { key, at }) => {
+      await on(ctx, key).arm(at);
+      return null;
+    }),
+  ],
 });
 
 export const keyedApp: Application = {

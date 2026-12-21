@@ -34,7 +34,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its menu item is its command's declaration: View > File sync; no client half", () => {
-  const contributions = fragment.contributes?.({} as never) ?? [];
+  const contributions = fragment.contributes ?? [];
   const show = contributions.find((c) => c.kind === "command" && c.id === api.ShowSync.id) as
     | { title?: string; menus?: object[] }
     | undefined;

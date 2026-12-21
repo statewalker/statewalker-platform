@@ -115,9 +115,11 @@ call to a server method, with the arguments checked and the result typed. They a
 stateless: whatever must survive a sleep belongs to the server part, because the app runtime
 keeps no storage for a fragment's runtime half.
 
-- **They carry the caller.** An adapter used for a caller calls its server part through
-  `f.for(caller).server`, so the call's envelope names the principal and the server part can
-  check what it answers. Calls through `f.server` are the runtime's own work.
+- **They carry the caller.** The kernel creates a fragment's adapter for each call's caller
+  (`ctx.get(Token)`), and its `f.server` acts as them, so the call's envelope names the principal
+  and the server part can check what it answers. Acting as the runtime is explicit:
+  `f.asRuntime().server`. A gateway is never reached from the workspace (`workspace.require`
+  refuses it).
 - **They announce changes.** An adapter that changes data publishes a typed change, and relays
   the changes its server part reports by itself (`ctx.emit` heard through `f.on`) (see
   [Changes](#changes-how-views-hear-about-new-data)).
@@ -231,15 +233,11 @@ runtime knows, and every reply is filtered by what that principal may read.
 
 ## Where the code stands today
 
-The parts above are in the code on `main`. Some of the rules are not yet followed everywhere:
+The parts above are in the code on `main`, in one declaration API: every fragment's views and
+commands reach its server part only through its adapters, and views reload on the typed changes
+they declare; the old forms are removed (statewalker/statewalker-root#1014). What is still
+moving:
 
-- **Views and commands still call server parts directly** in several fragments: hello's view
-  loads `f.server.greetings()` and its commands call `f.server.greet()`; the FSM process views
-  call their server part through `serverOf(f, …)`. Moving them behind adapters is what "views use
-  only adapters" asks.
-- **The typed change channel is a prototype** (draft
-  [statewalker-platform#497](https://github.com/statewalker/statewalker-platform/pull/497)). Today
-  a fragment that changed data reloads the views it knows by name (`Views.reload(id)`).
 - **Facets are an experiment**: fragments loaded at run time and one facet per fragment are
   measured in statewalker-root's research notes (statewalker-root#957). Workflows are fixed
   when the host starts, so a fragment loaded later needs one generic Workflow class.

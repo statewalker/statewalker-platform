@@ -23,6 +23,7 @@
 import {
   Access,
   type CommandScope,
+  type Ctx,
   type JobInfo,
   type JobSource,
   type JobStatus,
@@ -74,11 +75,12 @@ function memberFor(scope: CommandScope, caller: string | undefined): Member | un
 }
 
 /** The fragment's runs as jobs, for the runtime's job index: its runtime half's `start`. */
-export function startJobs(scope: CommandScope): (() => void) | undefined {
+export function startJobs(scope: Ctx): (() => void) | undefined {
   const { workspace } = scope;
   if (!workspace.registry.has(Jobs.id)) return undefined;
-  // its own adapter, acting as the runtime: the index's reads name their caller to the engine
-  const engine = workspace.require(Engine);
+  // its own adapter, acting as the runtime (the start's context): the index's reads name their
+  // caller to the engine
+  const engine = scope.get(Engine);
   const server = async () => engine;
   const listeners = new Set<(event: { job: Job; ended?: boolean }) => void>();
   /** Each run's status and wait as last told; undefined until first read (what was there is not

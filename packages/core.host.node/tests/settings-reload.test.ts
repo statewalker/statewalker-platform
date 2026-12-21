@@ -38,10 +38,9 @@ const SetMood = commandToken(`${ID}/set`, {
 
 const mood = defineFragment({
   id: ID,
-  version: "1.0.0",
   settings: { mood: "calm" },
   requires: [Views, Settings],
-  contributes: () => [
+  contributes: [
     settingsGroup({ id: `${ID}/mood`, title: "Mood" }),
     setting({ key: "mood", group: `${ID}/mood`, title: "Mood", type: "string" }),
     command(Show, async (ctx) => ({

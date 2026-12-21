@@ -135,9 +135,11 @@ describe("forward", () => {
     const greeter = workspace.getFor(Greeter, "alice") as GreeterApi;
     expect(await greeter.greet("Ada")).toBe(7);
     expect(calls).toEqual([["greet", ["Ada"], "alice"]]);
-    // acting as the runtime (an unmigrated fragment's `workspace.require`) stays as it was
-    await workspace.require(Greeter).greetings();
+    // acting as the runtime: no caller
+    await (workspace.getFor(Greeter, undefined) as GreeterApi).greetings();
     expect(calls[1]).toEqual(["greetings", [], undefined]);
+    // a gateway is never reached outside a call's context
+    expect(() => workspace.require(Greeter)).toThrow(/a fragment's gateway/);
   });
 
   test("awaiting the adapter does not call the server part: it has no `then`", async () => {
@@ -224,10 +226,9 @@ describe("contributions as data", () => {
     expect(created).toBe(0);
   });
 
-  test("a function stays as it was, and has no declared contributions", () => {
-    const fragment = defineFragment({ id: ID, version: "1.0.0", contributes: () => [] });
-    expect(declaredContributions(fragment)).toBeUndefined();
-    expect(fragment.contributes?.({} as never)).toEqual([]);
+  test("no contributions are none declared", () => {
+    expect(declaredContributions(defineFragment({ id: ID, contributes: [] }))).toEqual([]);
+    expect(declaredContributions(defineFragment({ id: ID }))).toBeUndefined();
   });
 
   test("a handler reads its fragment's settings from its context: `ctx.setting(key)`", async () => {

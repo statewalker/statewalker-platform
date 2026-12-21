@@ -402,7 +402,7 @@ test("a view's URI names the project's mount point, so it resolves back to the v
 test("a fragment may require a view: some provider of that view name must be there", async () => {
   const { checkRequires, defineFragment } = await import("../src/fragment.js");
   const registry = new Registry();
-  const needsText = defineFragment({ id: "org.x.needs", version: "1.0.0", requires: [Text] });
+  const needsText = defineFragment({ id: "org.x.needs", requires: [Text] });
   expect(() => checkRequires(registry, [needsText])).toThrow('requires view "text"');
   registry.add({
     ...provide(adapterToken<View<string>>("org.x.files/text"), {

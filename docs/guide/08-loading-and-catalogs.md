@@ -244,8 +244,9 @@ fragment's code changes only with a rebuild of its host.
 
 - **A fragment read as data.** hello declares its contributions as an array, so
   `declaredContributions` lists them without running it
-  (`fragments/org.statewalker.hello/tests/contract.test.ts` checks the kinds); notes, still on the
-  function form (`contributes: (f) => [...]`), answers `undefined`.
+  (`fragments/org.statewalker.hello/tests/contract.test.ts` checks the kinds). Every fragment
+  declares them so: the function form (`contributes: (f) => [...]`) is removed
+  (statewalker/statewalker-root#1014).
 
 ## The demo
 

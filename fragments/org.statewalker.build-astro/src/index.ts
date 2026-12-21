@@ -38,7 +38,7 @@ export default defineFragment({
       level: "workspace",
       facts: BUILDER,
       create: (workspace) => {
-        const astro = workspace.require(AstroServer);
+        const astro = workspace.requireFor(AstroServer, undefined);
         return {
           ...BUILDER,
           storage: astro.storage,

@@ -8,10 +8,13 @@
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
+  forward,
   provide,
   type ServerContext,
   withServer,
@@ -45,21 +48,33 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 // ---- the test's notebook: an agent's read, an agent's write, the user's clear ------------------
 const NB = "org.example.notebook";
 const NOTES_VIEW = "notebook";
-const ListNotes = commandToken<Record<string, never>, { items: string[] }>(`${NB}/list`, {
+const ListNotes = commandToken(`${NB}/list`, {
+  title: "List",
   access: "read",
   expose: ["agent", "mcp"],
-  input: { type: "object", properties: {}, additionalProperties: false },
+  input: s.json<Record<string, never>>({
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  }),
+  output: s.json<{ items: string[] }>({ type: "object" }),
 });
-const AddNote = commandToken<{ text: string }, { items: string[] }>(`${NB}/add`, {
+const AddNote = commandToken(`${NB}/add`, {
+  title: "Add",
   expose: ["agent", "mcp"],
-  input: {
+  input: s.json<{ text: string }>({
     type: "object",
     properties: { text: { type: "string" } },
     required: ["text"],
     additionalProperties: false,
-  },
+  }),
+  output: s.json<{ items: string[] }>({ type: "object" }),
 });
-const ClearNotes = commandToken<Record<string, never>, { items: string[] }>(`${NB}/clear`);
+const ClearNotes = commandToken(`${NB}/clear`, {
+  title: "Clear",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<{ items: string[] }>({ type: "object" }),
+});
 /** The notebook's stored state: its items. */
 const notesState = { items: s.array(s.string(), { default: [] }) };
 type NotesCtx = ServerContext<typeof notesState>;
@@ -78,21 +93,27 @@ const notesServer = defineServer(
   },
   { state: notesState },
 );
+/** The notebook's gateway to its server part. */
+const Notebook = adapterToken<{
+  list(): Promise<string[]>;
+  add(text: string): Promise<string[]>;
+  clear(): Promise<string[]>;
+}>(`${NB}/notebook`);
 const notebook = defineFragment({
   id: NB,
-  version: "1.0.0",
   server: notesServer,
-  contributes: (f) => [
-    command(ListNotes, async () => ({ items: await f.server.list() })),
-    command(AddNote, async (_s, { text }) => ({ items: await f.server.add(text) })),
-    command(ClearNotes, async () => ({ items: await f.server.clear() })),
+  contributes: [
+    adapter(Notebook, forward("list", "add", "clear")),
+    command(ListNotes, async (ctx) => ({ items: await ctx.get(Notebook).list() })),
+    command(AddNote, async (ctx, { text }) => ({ items: await ctx.get(Notebook).add(text) })),
+    command(ClearNotes, async (ctx) => ({ items: await ctx.get(Notebook).clear() })),
     // what an open notebook view shows, for an agent (the AgentContext point)
     provide(AgentContext, {
       level: "workspace",
       create: () => ({
         view: NOTES_VIEW,
         description: "The notebook",
-        describe: async () => ({ items: await f.server.list() }),
+        describe: async (ctx) => ({ items: await ctx.get(Notebook).list() }),
       }),
     }),
     provide(AgentPlugin, {

@@ -232,7 +232,7 @@ export const checkpointCommands = () => {
       create: (workspace: Workspace) => ({
         // the runtime's own work: the storage as the runtime reaches it
         async before(run: { text: string; user?: string }) {
-          const checkpoints = workspace.require(Checkpoints);
+          const checkpoints = workspace.requireFor(Checkpoints, undefined);
           if (!(await checkpoints.enabled())) return;
           // the prompt stays out: every member who reads the checkpoints sees their messages
           const message = run.user ? `Before an agent run of ${run.user}` : "Before an agent run";

@@ -21,7 +21,7 @@
 // ephemeral questions of a call in progress, answered on the page that waits; an engine request is
 // the run's durable form data, kept by the engine until it is answered, and it is answered here.
 
-import { Access, type CommandScope, Views, type Workspace } from "@statewalker/core.kernel";
+import { Access, type Ctx, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -41,9 +41,10 @@ const same = (q: AddressedRequest, p: Partial<RequestRef>) =>
 
 /** Opens each open request's view for its addressee, closes those answered, and tells each
  * addressee of their new requests. */
-async function sync(workspace: Workspace) {
+async function sync(scope: Ctx) {
+  const { workspace } = scope;
   // the runtime's own work: its own adapter and the runtime's views, as the runtime
-  const { open, fresh } = await workspace.require(Engine).requests();
+  const { open, fresh } = await scope.get(Engine).requests();
   const views = workspace.require(Views);
   const access = workspace.registry.has(Access.id) ? workspace.require(Access) : undefined;
   /** Whether a rule hides the request's run from its addressee. */
@@ -92,13 +93,13 @@ async function sync(workspace: Workspace) {
 }
 
 /** The runs' requests as their addressees' views and notifications: its runtime half's `start`. */
-export function startRequests(scope: CommandScope): () => void {
+export function startRequests(scope: Ctx): () => void {
   const { workspace } = scope;
   // one sync at a time, each reading the requests when its turn comes
   let syncing = Promise.resolve();
   const next = () => {
     syncing = syncing
-      .then(() => sync(workspace))
+      .then(() => sync(scope))
       .catch((e) => console.error(`${ID}: its requests were not brought in line:`, e));
     return syncing;
   };

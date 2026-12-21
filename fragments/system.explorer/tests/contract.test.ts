@@ -41,7 +41,7 @@ test("Copy Path's menu items have the page copy the path (statewalker-root#831, 
 });
 
 test("its Delete items say they destroy, so the page needs no command id to draw them so", () => {
-  const contributions = fragment.contributes?.({} as never) ?? [];
+  const contributions = fragment.contributes ?? [];
   const deletes = contributions.filter((c) => c.kind === "menu" && c.command === Delete.id);
   expect(deletes.length).toBeGreaterThan(1);
   for (const d of deletes) expect(d.kind === "menu" && d.destructive).toBe(true);
@@ -57,7 +57,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its own commands carry their menu items, as before (titles, groups, keys, icons)", () => {
-  const contributions = fragment.contributes?.({} as never) ?? [];
+  const contributions = fragment.contributes ?? [];
   const items = contributions.flatMap((c) =>
     c.kind === "command" ? (c.menus ?? []) : c.kind === "menu" ? [c] : [],
   );

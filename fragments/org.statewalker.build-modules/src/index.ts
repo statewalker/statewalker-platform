@@ -29,7 +29,11 @@ export default defineFragment({
     provide(Builder, {
       level: "workspace",
       facts: BUILDER,
-      create: (workspace) => ({ ...BUILDER, storage: workspace.require(State).storage, pipeline }),
+      create: (workspace) => ({
+        ...BUILDER,
+        storage: workspace.requireFor(State, undefined).storage,
+        pipeline,
+      }),
     }),
     provide(Nature, {
       level: "workspace",

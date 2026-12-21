@@ -3,11 +3,14 @@
 // that runs (the test builds its archives with "v1" and "v2" in place of "compiled"), what the
 // server half's env holds, and a Worker Loader it declares (`bindings.loader`).
 import {
+  adapter,
+  adapterToken,
+  type Ctx as CallCtx,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
+  type Remote,
   type ServerContext,
 } from "@statewalker/core.kernel";
 import { s } from "@statewalker/core.kernel/schema";
@@ -55,36 +58,62 @@ const server = defineServer(
   { state },
 );
 
-type Args = { key?: string };
+const key = { key: s.optional(s.string()) };
 export const counterTokens = {
-  Inc: commandToken<Args, number>(`${ID}/inc`),
-  Get: commandToken<Args, number>(`${ID}/get`),
-  Version: commandToken<Args, string>(`${ID}/version`),
-  Arm: commandToken<Args & { at: number }, null>(`${ID}/arm`),
-  Fired: commandToken<Args, string | null>(`${ID}/fired`),
-  Env: commandToken<Args, { names: string[]; secret: unknown }>(`${ID}/env`),
-  Sandbox: commandToken<Args, string | null>(`${ID}/sandbox`),
+  Inc: commandToken(`${ID}/inc`, { title: "Inc", input: s.object(key), output: s.number() }),
+  Get: commandToken(`${ID}/get`, { title: "Get", input: s.object(key), output: s.number() }),
+  Version: commandToken(`${ID}/version`, {
+    title: "Version",
+    input: s.object(key),
+    output: s.string(),
+  }),
+  Arm: commandToken(`${ID}/arm`, {
+    title: "Arm",
+    input: s.object({ ...key, at: s.number() }),
+    output: s.null(),
+  }),
+  Fired: commandToken(`${ID}/fired`, {
+    title: "Fired",
+    input: s.object(key),
+    output: s.nullable(s.string()),
+  }),
+  Env: commandToken(`${ID}/env`, {
+    title: "Env",
+    input: s.object(key),
+    output: s.object({ names: s.array(s.string()), secret: s.unknown() }),
+  }),
+  Sandbox: commandToken(`${ID}/sandbox`, {
+    title: "Sandbox",
+    input: s.object(key),
+    output: s.nullable(s.string()),
+  }),
 };
 
+/** The fragment's gateway: its main instance, or the one keyed `key`. */
+interface Counters {
+  on(key?: string): Remote<typeof server>;
+}
+const Counters = adapterToken<Counters>(`${ID}/counters`);
+const on = (ctx: CallCtx, key?: string) => ctx.get(Counters).on(key);
+
+const t = counterTokens;
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   server,
   bindings: { loader: true },
-  contributes: (f: FragmentLink<typeof server>) => {
-    const on = (key?: string) => (key === undefined ? f.server : f.instance(key).server);
-    const t = counterTokens;
-    return [
-      command(t.Inc, async (_s, { key }) => on(key).inc()),
-      command(t.Get, async (_s, { key }) => on(key).get()),
-      command(t.Version, async (_s, { key }) => on(key).version()),
-      command(t.Arm, async (_s, { key, at }) => {
-        await on(key).arm(at);
-        return null;
-      }),
-      command(t.Fired, async (_s, { key }) => on(key).fired()),
-      command(t.Env, async (_s, { key }) => on(key).env()),
-      command(t.Sandbox, async (_s, { key }) => on(key).sandbox()),
-    ];
-  },
+  contributes: [
+    adapter<Counters, typeof server>(Counters, (f) => ({
+      on: (key) => (key === undefined ? f.server : f.instance(key).server),
+    })),
+    command(t.Inc, async (ctx, { key }) => on(ctx, key).inc()),
+    command(t.Get, async (ctx, { key }) => on(ctx, key).get()),
+    command(t.Version, async (ctx, { key }) => on(ctx, key).version()),
+    command(t.Arm, async (ctx, { key, at }) => {
+      await on(ctx, key).arm(at);
+      return null;
+    }),
+    command(t.Fired, async (ctx, { key }) => on(ctx, key).fired()),
+    command(t.Env, async (ctx, { key }) => on(ctx, key).env()),
+    command(t.Sandbox, async (ctx, { key }) => on(ctx, key).sandbox()),
+  ],
 });

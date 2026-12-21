@@ -8,12 +8,16 @@ import { issueToken } from "@statewalker/core.app-runtime/access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
+  forward,
   newCatalog,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { OutlineOf, RecentOf } from "@statewalker/fragment.markdown/api";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
@@ -54,19 +58,43 @@ const leakyServer = defineServer({
     };
   },
 });
+/** Its gateway, as the caller (the `checked` read names them). */
+const Leaky = adapterToken<{
+  everything(): Promise<string[]>;
+  checked(): Promise<{ for: string | null; uris: string[] }>;
+}>(`${LEAKY}/server`);
 const leaky = defineFragment({
   id: LEAKY,
-  version: "1.0.0",
   server: leakyServer,
-  contributes: (f) => [
-    command(commandToken<object, unknown>(`${LEAKY}/all`, { access: "read" }), async () => ({
-      uris: await f.server.everything(),
-      first: PLAN,
-      text: `see ${PLAN}`,
-    })),
-    command(commandToken<object, unknown>(`${LEAKY}/one`, { access: "read" }), async () => PLAN),
-    command(commandToken<object, unknown>(`${LEAKY}/checked`, { access: "read" }), async (scope) =>
-      f.for(scope.caller).server.checked(),
+  contributes: [
+    adapter(Leaky, forward("everything", "checked")),
+    command(
+      commandToken(`${LEAKY}/all`, {
+        title: "All",
+        access: "read",
+        input: s.json<object>({ type: "object" }),
+      }),
+      async (ctx) => ({
+        uris: await ctx.get(Leaky).everything(),
+        first: PLAN,
+        text: `see ${PLAN}`,
+      }),
+    ),
+    command(
+      commandToken(`${LEAKY}/one`, {
+        title: "One",
+        access: "read",
+        input: s.json<object>({ type: "object" }),
+      }),
+      async () => PLAN,
+    ),
+    command(
+      commandToken(`${LEAKY}/checked`, {
+        title: "Checked",
+        access: "read",
+        input: s.json<object>({ type: "object" }),
+      }),
+      async (ctx) => ctx.get(Leaky).checked(),
     ),
   ],
 });

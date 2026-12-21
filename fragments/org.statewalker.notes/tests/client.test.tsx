@@ -26,9 +26,7 @@ it("registers NoteEditor, and leaves the notes view's tab to its view type", () 
 });
 
 it("the notes view's type gives its tab's title and icon", () => {
-  const type = fragment
-    .contributes?.({} as never)
-    .find((c) => c.kind === "viewType" && c.type === NOTES_TYPE);
+  const type = fragment.contributes?.find((c) => c.kind === "viewType" && c.type === NOTES_TYPE);
   expect(type).toMatchObject({ title: "Notes", icon: "notebook-pen" });
 });
 

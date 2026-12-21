@@ -83,8 +83,7 @@ const Broken = commandToken(`${ID}/broken`, {
 
 const wire = defineFragment({
   id: ID,
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(Find, async (_ctx, { id }) => {
       const text = NOTES[String(id)];
       if (text === undefined) return fail(Find, "not-found", { id: String(id) });

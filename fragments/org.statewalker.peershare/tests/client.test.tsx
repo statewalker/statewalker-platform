@@ -82,7 +82,7 @@ it("registers its components, and leaves the tabs to its view types", () => {
   expect(component).toHaveBeenCalledWith(PEERSHARE_SHARER, PeerShareSharer);
   expect(component).toHaveBeenCalledWith(PEERSHARE_GUEST, PeerShareGuest);
   expect(surface).not.toHaveBeenCalled();
-  const types = (fragment.contributes?.({} as never) ?? []).filter((c) => c.kind === "viewType");
+  const types = (fragment.contributes ?? []).filter((c) => c.kind === "viewType");
   expect(
     types.map((t) => [(t as { title?: string }).title, (t as { icon?: string }).icon]),
   ).toEqual([

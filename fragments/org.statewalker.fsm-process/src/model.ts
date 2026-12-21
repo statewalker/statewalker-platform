@@ -14,7 +14,13 @@
 // whose agent states play their scripted stand-ins (the setting `agents`, "scripted" by default)
 // needs no model. Without one, a step fails with the reason.
 
-import { Access, type CommandScope, type ResourceAccess } from "@statewalker/core.kernel";
+import {
+  Access,
+  type CommandScope,
+  type Ctx,
+  type FragmentLink,
+  type ResourceAccess,
+} from "@statewalker/core.kernel";
 import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
 import { type AgentStepRequest, isAgentStepRequest } from "./agents.js";
 import { Engine, ID, runUri } from "./api.js";
@@ -50,10 +56,7 @@ export async function agentStep(
 
 /** Answers the instance's agent steps while the workspace is assembled (the runtime half's
  * `start`); returns what stops it. */
-export function startAgents(
-  scope: CommandScope,
-  f: { on(l: (e: unknown) => void): () => void },
-): () => void {
+export function startAgents(scope: Ctx, f: FragmentLink): () => void {
   return f.on((event) => {
     if (!isAgentStepRequest(event)) return;
     void (async () => {
@@ -62,7 +65,7 @@ export function startAgents(
         (e) => ({ error: String((e as Error)?.message ?? e) }),
       );
       // its own adapter, as the runtime: the step's answer is the runtime half's own work
-      await scope.workspace.require(Engine).agentStep(event.id, answer, event.run);
+      await scope.get(Engine).agentStep(event.id, answer, event.run);
     })().catch((e) => console.error(`${ID}: an agent's step was not answered:`, e));
   });
 }

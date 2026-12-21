@@ -291,7 +291,7 @@ export class Builds {
   /** The fragment's adapter acting as the runtime: its own builds' jobs (the change stream's),
    * and its record of which job runs each build (an explicit `asRuntime` in the adapter). */
   #jobs(): BuildJobsApi | undefined {
-    return this.#ws.get(BuildJobs);
+    return this.#ws.getFor(BuildJobs, undefined);
   }
 
   /** The builders contributed here, each owned by its fragment (its id, or "<id>/<name>"). */

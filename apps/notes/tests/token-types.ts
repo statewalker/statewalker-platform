@@ -3,6 +3,7 @@
 
 import type { Resource } from "@statewalker/core.kernel";
 import {
+  adapter,
   adapterToken,
   command,
   defineFragment,
@@ -44,19 +45,25 @@ button("b", "Save", SaveFile, { uri: "resource://p/a.md", text: { "@path": "/tex
 // @ts-expect-error `text` is missing
 button("b", "Save", SaveFile, { uri: "resource://p/a.md" });
 
-// `f.server` has the server methods' parameters; `f.setting` the fragment's own keys.
+// An adapter's `f.server` has the server methods' parameters; `f.setting` the fragment's own keys.
+const echoServer = defineServer({ echo: (_ctx, text: string) => text });
+const Echo = adapterToken<{ echo(text: string): Promise<string> }>("x/echo");
 defineFragment({
   id: "x",
-  version: "1",
   settings: { theme: "plain" },
-  server: defineServer({ echo: (_ctx, text: string) => text }),
-  contributes: (f) => {
-    void f.server.echo("hi");
-    // @ts-expect-error echo takes a string
-    void f.server.echo(42);
-    void f.setting(resource, "theme");
-    // @ts-expect-error not a setting of this fragment
-    void f.setting(resource, "colour");
-    return [];
-  },
+  server: echoServer,
+  contributes: [
+    adapter<{ echo(text: string): Promise<string> }, typeof echoServer, { theme: string }>(
+      Echo,
+      (f) => {
+        void f.server.echo("hi");
+        // @ts-expect-error echo takes a string
+        void f.server.echo(42);
+        void f.setting("theme");
+        // @ts-expect-error not a setting of this fragment
+        void f.setting("colour");
+        return { echo: (text) => f.server.echo(text) };
+      },
+    ),
+  ],
 });

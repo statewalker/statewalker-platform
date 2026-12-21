@@ -56,7 +56,7 @@ test("the runtime half stands alone, its contributions data; the package pairs i
 });
 
 test("its menu items are as before: Processes, Runs and Debugger in the View menu", () => {
-  const menus = (fragment.contributes?.({} as never) ?? []).flatMap(
+  const menus = (fragment.contributes ?? []).flatMap(
     (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
   );
   expect(menus.map((m) => [m.menu, m.title, m.group, m.icon, m.command, m.key])).toEqual([
@@ -67,9 +67,12 @@ test("its menu items are as before: Processes, Runs and Debugger in the View men
 });
 
 test("every view type reloads on RunsChanged; the library, the runs and the debugger name their tabs", () => {
-  const types = (fragment.contributes?.({} as never) ?? []).filter(
-    (c) => c.kind === "viewType",
-  ) as { type: string; on?: string[]; title?: string; icon?: string }[];
+  const types = (fragment.contributes ?? []).filter((c) => c.kind === "viewType") as {
+    type: string;
+    on?: string[];
+    title?: string;
+    icon?: string;
+  }[];
   expect(types.length).toBeGreaterThan(5);
   for (const t of types) expect(t.on, t.type).toEqual([api.RunsChanged.id]);
   const tab = (type: string) => types.find((t) => t.type === type);

@@ -193,8 +193,7 @@ describe("command", () => {
     const registry = new Registry();
     const fragment = defineFragment({
       id: "org.example.hi",
-      version: "1.0.0",
-      contributes: () => contributions,
+      contributes: contributions,
     });
     contribute(registry, fragment, async () => undefined, {} as never);
     return registry;
@@ -241,8 +240,7 @@ describe("start", () => {
     const seen: unknown[] = [];
     const fragment = defineFragment({
       id: "org.example.hi",
-      version: "1.0.0",
-      contributes: () => [adapter(Clock, (f) => ({ now: () => (f.caller ? -1 : 42) }))],
+      contributes: [adapter(Clock, (f) => ({ now: () => (f.caller ? -1 : 42) }))],
       start: (ctx) => {
         seen.push(ctx.caller, ctx.get(Clock).now());
         void ctx.t("hi", "Hi, {name}", { name: "Ada" }).then((text) => seen.push(text));
@@ -300,7 +298,9 @@ describe("contractProblems", () => {
         output: json(v.object({ ok: v.boolean() })),
         errors: { gone: json(v.pipe(v.object({}), v.description("Gone"))) },
       }),
-      Bare: commandToken<{ name: string }, unknown>("org.example.hi/bare", {
+      // a title left empty, no output, an undescribed property
+      Bare: commandToken("org.example.hi/bare", {
+        title: "",
         input: { type: "object", properties: { name: { type: "string" } } },
       }),
       Undescribed: commandToken("org.example.hi/undescribed", {

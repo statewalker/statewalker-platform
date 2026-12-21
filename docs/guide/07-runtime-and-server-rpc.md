@@ -113,14 +113,17 @@ caller (ADR fragment-declaration-api, point 3). Follow the arrows from left to r
 | a view's action | the connection's caller | the member who clicked |
 | a view's `load` | the runtime | one view object serves every connection |
 | `f.asRuntime().server` | the runtime | an explicit choice, for the runtime's own work |
-| `workspace.require(Token)` | the runtime | code not migrated yet |
+| a fragment's `start`, through `scope.get(Token)` | the runtime | the runtime half's own work |
+
+`workspace.require(Token)` refuses a fragment's gateway (statewalker/statewalker-root#1014): code
+outside a call's context names who acts, `handle.getFor(Token, caller)` or `requireFor`.
 
 Acting as the runtime is a real difference in the server part. A job started as alice is alice's
 in system.jobs, and another member may not follow it; a job started as the runtime is the
 runtime's own. And the server part's access check allows everything when the envelope names no
 principal, so a value computed as the runtime must not reach a member who may not see it. hello's
-`tests/adapters.test.ts` checks both: a migrated fragment's command starts a greeting as its
-caller, an unmigrated one's as the runtime.
+`tests/adapters.test.ts` checks it: another fragment's command starts a greeting as its caller,
+and reaching the adapter from the workspace, the old way to act as the runtime, is refused.
 
 ## The envelope and the link
 
@@ -202,7 +205,8 @@ A server part answers its call, and it may also speak first:
 
   ```ts
     const stop = listen((event) => {
-      if (isChangeEvent(event)) void reloadOn(scope.workspace, event.change);
+      if (isChangeEvent(event))
+        scope.workspace.publish({ kind: "change", id: event.change }, event.payload);
     });
   ```
 

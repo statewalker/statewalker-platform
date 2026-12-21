@@ -63,8 +63,8 @@
 //   - on each view connection: frames are redacted for its user, and frames it sends that name a
 //     hidden URI are dropped;
 //   - in fragment instances: each call carries the envelope `{ appRuntime, principal, teams,
-//     role }` when made for a caller (`f.for(caller)`), and `accessCheck` answers an instance's
-//     batched `access/check`;
+//     role }` when made for a caller (an adapter's `f.server`), and `accessCheck` answers an
+//     instance's batched `access/check`;
 //   - consent (Allow / Ask / Block) per fragment, stored in this runtime only.
 
 import type {
@@ -85,6 +85,7 @@ import {
   Access,
   AgentGate,
   type AskCaller,
+  adapterToken,
   applicationBundles,
   applicationOf,
   type Command,
@@ -2792,7 +2793,10 @@ export class RuntimeCell {
 
   async call(uri: string, adapter: string, method: string, args: unknown[] = []) {
     await this.#ready();
-    const target = this.#handle(uri).getById(adapter) as Record<string, unknown> | undefined;
+    // the debug surface acts as the runtime: a fragment's gateway too, for no caller
+    const target = this.#handle(uri).getFor(adapterToken(adapter), undefined) as
+      | Record<string, unknown>
+      | undefined;
     if (!target) throw new Error(`No adapter "${adapter}" on ${uri}`);
     const fn = target[method];
     if (typeof fn !== "function") throw new Error(`"${adapter}" has no method "${method}"`);
@@ -3007,7 +3011,7 @@ export class RuntimeCell {
   async #admits(peer: string): Promise<boolean> {
     if (!this.kv.get<RuntimeConfig>("config") || this.config.removed) return false;
     await this.#ready();
-    const peers = this.#ws.get(Peers);
+    const peers = this.#ws.getFor(Peers, undefined);
     return peers ? await peers.admits(peer) : false;
   }
 

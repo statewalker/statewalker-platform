@@ -7,11 +7,13 @@
 // and open a gate.
 
 import {
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
+  forward,
   type JobWaitsOn,
   WorkflowEntrypoint,
   type WorkflowEvent,
@@ -19,6 +21,7 @@ import {
   workflowOf,
 } from "@statewalker/core.kernel";
 
+import { s } from "@statewalker/core.kernel/schema";
 export const STAND_IN = "test.jobs-work";
 
 export interface WorkParams {
@@ -70,51 +73,65 @@ export class Work extends WorkflowEntrypoint<WorkParams> {
   }
 }
 
-const server = defineServer({
-  /** Who a call runs for, and what they may do at `uri` (`ctx.access`). */
-  whoami: async ({ envelope, access }, uri: string) => ({
-    principal: envelope.principal ?? null,
-    agent: envelope.agent ?? null,
-    access: (await access.check([uri]))[uri],
-  }),
-  start: async ({ jobs }, title: string, params: WorkParams) => {
-    if (!jobs) throw new Error("This host runs no jobs");
-    return jobs.start(Work, { title, params });
+const server = defineServer(
+  {
+    /** Who a call runs for, and what they may do at `uri` (`ctx.access`). */
+    whoami: async ({ envelope, access }, uri: string) => ({
+      principal: envelope.principal ?? null,
+      agent: envelope.agent ?? null,
+      access: (await access.check([uri]))[uri],
+    }),
+    start: async ({ jobs }, title: string, params: WorkParams) => {
+      if (!jobs) throw new Error("This host runs no jobs");
+      return jobs.start(Work, { title, params });
+    },
+    go: async (ctx, job: string) => {
+      await (await workflowOf(ctx, Work).get(job)).sendEvent({ type: "go" });
+    },
   },
-  go: async (ctx, job: string) => {
-    await (await workflowOf(ctx, Work).get(job)).sendEvent({ type: "go" });
-  },
+  { workflows: { work: Work } },
+);
+
+export const StartWork = commandToken(`${STAND_IN}/start`, {
+  title: "Start",
+  access: "read",
+  expose: ["agent"],
+  input: s.json<WorkParams & { title: string }>({ type: "object" }),
+  output: s.json<{ job: string }>({ type: "object" }),
+});
+export const Go = commandToken(`${STAND_IN}/go`, {
+  title: "Go",
+  access: "read",
+  input: s.json<{ job: string }>({ type: "object" }),
+  output: s.json<{ ok: true }>({ type: "object" }),
 });
 
-export const StartWork = commandToken<WorkParams & { title: string }, { job: string }>(
-  `${STAND_IN}/start`,
-  { access: "read", expose: ["agent"] },
-);
-export const Go = commandToken<{ job: string }, { ok: true }>(`${STAND_IN}/go`, {
-  access: "read",
-});
+/** The stand-in's gateway to its server part, as the caller: a job of theirs. */
+const Worker = adapterToken<{
+  start(title: string, params: WorkParams): Promise<string>;
+  go(job: string): Promise<void>;
+}>(`${STAND_IN}/worker`);
 
 export const standIn = defineFragment({
   id: STAND_IN,
-  version: "1.0.0",
   title: "Work (tests)",
   server,
-  bindings: { workflows: [{ name: "work", class: Work }] },
-  contributes: (f: FragmentLink<typeof server>) => [
+  contributes: [
+    adapter(Worker, forward("start", "go")),
     command(
       StartWork,
-      async (scope, { title, ...params }) => ({
-        job: await f.for(scope.caller).server.start(String(title), params),
+      async (ctx, { title, ...params }) => ({
+        job: await ctx.get(Worker).start(String(title), params),
       }),
-      "Start work",
+      { title: "Start work" },
     ),
     command(
       Go,
-      async (_scope, { job }) => {
-        await f.server.go(String(job));
+      async (ctx, { job }) => {
+        await ctx.get(Worker).go(String(job));
         return { ok: true as const };
       },
-      "Go",
+      { title: "Go" },
     ),
   ],
 });

@@ -25,6 +25,7 @@ import {
   Views,
   viewType,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { afterEach, expect, test, vi } from "vitest";
 import { localHost } from "../src/index.js";
 
@@ -89,8 +90,12 @@ const Mismatched = commandToken(`${ID}/mismatched`, {
   },
 });
 
-/** A command of the old API (no output, no errors): its own errors pass as they are. */
-const Legacy = commandToken<{ text?: string }, string>(`${ID}/legacy`, {});
+/** A command that declares neither an output nor errors: its throws are `internal` too (the
+ * old API's exception went with it, statewalker/statewalker-root#1014). */
+const Plain = commandToken(`${ID}/plain`, {
+  title: "Plain",
+  input: s.json<{ text?: string }>({ type: "object" }),
+});
 
 const SECRET = "the secret at /etc/runtime-key";
 
@@ -103,8 +108,7 @@ const ShowNotes = commandToken(`${ID}/show`, {
 
 const checks = defineFragment({
   id: ID,
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(Note, async (_ctx, { text }) => {
       if (text === "full") fail(Note, "too-many", { max: 3 });
       if (text === "wrong") fail(Note, "too-many", { max: "three" } as never);
@@ -118,8 +122,8 @@ const checks = defineFragment({
     command(ShowNotes, async (ctx) => ({
       surfaceId: await ctx.get(Views).open({ id: NOTES_VIEW, type: NOTES_VIEW }),
     })),
-    command(Legacy, async (_ctx, { text }) => {
-      throw new Error(`Legacy says ${text}`);
+    command(Plain, async (_ctx, { text }) => {
+      throw new Error(`Plain says ${text}`);
     }),
     viewType({
       type: NOTES_VIEW,
@@ -150,8 +154,7 @@ const FRENCH: Record<string, Record<string, string>> = {
 };
 const french = defineFragment({
   id: "org.example.french",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     provide(Texts, {
       level: "workspace",
       create: () => ({
@@ -320,7 +323,12 @@ test("a nested failure keeps its code only if the outer command declares it, wit
   expect((await entry("run", Outer.id, { text: "fine" })).value).toEqual({ ok: true });
 }, 60_000);
 
-test("a command of the old API keeps its own error until it declares a contract", async () => {
+test("a command with no declared contract is checked the same: its throw is internal", async () => {
+  quiet();
   const { entry } = await setUp();
-  await expect(entry("run", Legacy.id, { text: "hi" })).rejects.toThrow("Legacy says hi");
+  expect(await entry("run", Plain.id, { text: "hi" })).toMatchObject({
+    status: 500,
+    failure: { code: "internal", message: "Something went wrong" },
+  });
+  expect(logged.mock.calls.flat().map(String).join("\n")).toContain("Plain says hi");
 }, 60_000);

@@ -52,7 +52,7 @@ test("every command declares its title, its output and descriptions (statewalker
 });
 
 test("no client half names its tabs: the view types carry their title and icon", () => {
-  const types = (jobs.contributes?.({} as never) ?? []).filter((c) => c.kind === "viewType");
+  const types = (jobs.contributes ?? []).filter((c) => c.kind === "viewType");
   expect(types.map((t) => [(t as { type: string }).type, (t as { title?: string }).title])).toEqual(
     [
       [api.JOBS_TYPE, "Jobs"],

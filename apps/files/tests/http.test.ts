@@ -7,6 +7,7 @@
 import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { WriteFile } from "@statewalker/system.files/api";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
@@ -15,29 +16,39 @@ import { catalog as base } from "../catalog.ts";
 const RT = "alice/files";
 const WEB = "org.statewalker.web";
 
-const Echo = commandToken<{ x?: number }, unknown>(`${WEB}/echo`, {
+const Echo = commandToken(`${WEB}/echo`, {
+  title: "Echo",
   access: "read",
   expose: ["http"],
-  input: { type: "object", properties: { x: { type: "number" } } },
+  input: s.json<{ x?: number }>({ type: "object", properties: { x: { type: "number" } } }),
 });
-const Inside = commandToken<object, unknown>(`${WEB}/inside`, { access: "read" });
-const GetNote = commandToken<{ name: string }, unknown>(`${WEB}/get-note`, {
+const Inside = commandToken(`${WEB}/inside`, {
+  title: "Inside",
+  access: "read",
+  input: s.json<object>({ type: "object" }),
+});
+const GetNote = commandToken(`${WEB}/get-note`, {
+  title: "Get note",
   access: "read",
   http: { method: "GET", path: "notes/:name" },
+  input: s.json<{ name: string }>({ type: "object" }),
 });
-const PutNote = commandToken<{ name: string; text: string }, unknown>(`${WEB}/put-note`, {
+const PutNote = commandToken(`${WEB}/put-note`, {
+  title: "Put note",
   access: "write",
   http: { method: "PUT", path: "notes/:name" },
+  input: s.json<{ name: string; text: string }>({ type: "object" }),
 });
-const Peek = commandToken<{ uri: string }, unknown>(`${WEB}/peek`, {
+const Peek = commandToken(`${WEB}/peek`, {
+  title: "Peek",
   access: "read",
   expose: ["http"],
+  input: s.json<{ uri: string }>({ type: "object" }),
 });
 
 const web = defineFragment({
   id: WEB,
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(Echo, async (scope, args) => ({ args, caller: !!scope.caller })),
     command(Inside, async () => "inside"),
     command(GetNote, async (_, args) => ({ got: args })),

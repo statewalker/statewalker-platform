@@ -20,7 +20,7 @@ const known = new Set([...map.matchAll(/^\s*"?([a-z][a-z0-9-]*)"?:/gm)].map((m) 
 // biome-ignore lint/suspicious/noExplicitAny: contributions are plain data
 const iconsOf = (fragment: any): unknown[] => {
   // biome-ignore lint/suspicious/noExplicitAny: a link the contributions only close over
-  const contributions = fragment.contributes({} as any) as {
+  const contributions = (fragment.contributes ?? []) as unknown as {
     kind: string;
     icon?: string;
     menus?: { icon?: string }[];

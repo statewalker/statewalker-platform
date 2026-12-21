@@ -43,11 +43,9 @@ test("the folder commands declare nothing-there, its message naming no URI", () 
 });
 
 test("the search view's opener keeps its menu item (View, group 5, the search icon)", () => {
-  const show = fragment
-    .contributes?.({} as never)
-    ?.find((c) => c.kind === "command" && c.id === api.ShowSearch.id) as
-    | { title?: string; menus?: unknown[] }
-    | undefined;
+  const show = fragment.contributes?.find(
+    (c) => c.kind === "command" && c.id === api.ShowSearch.id,
+  ) as { title?: string; menus?: unknown[] } | undefined;
   expect(show?.title).toBe("Search");
   expect(show?.menus).toEqual([
     {
