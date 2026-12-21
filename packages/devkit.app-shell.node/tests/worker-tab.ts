@@ -116,19 +116,20 @@ export async function runOnWorkerTab(
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const browser = await launchChromium();
-  const page = await (await browser.newContext()).newPage();
-  page.on("pageerror", (e) => console.log("tab error:", e.message));
-  const open = async () => {
-    await page.goto(`${origin}/`);
-    await page.evaluate(() => (window as Json).ready);
-  };
-  // the tab's connections, bridged: frames out by evaluate, in by tabFrame
-  const listeners = new Map<number, Set<(e: { data: unknown }) => void>>();
-  await page.exposeFunction("tabFrame", (id: number, data: string) => {
-    for (const l of listeners.get(id) ?? []) l({ data });
-  });
+  let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
   try {
+    browser = await launchChromium();
+    const page = await (await browser.newContext()).newPage();
+    page.on("pageerror", (e) => console.log("tab error:", e.message));
+    const open = async () => {
+      await page.goto(`${origin}/`);
+      await page.evaluate(() => (window as Json).ready);
+    };
+    // the tab's connections, bridged: frames out by evaluate, in by tabFrame
+    const listeners = new Map<number, Set<(e: { data: unknown }) => void>>();
+    await page.exposeFunction("tabFrame", (id: number, data: string) => {
+      for (const l of listeners.get(id) ?? []) l({ data });
+    });
     await open();
     const fetcher: Fetcher = async (request) => {
       const url = new URL(request.url);
@@ -161,9 +162,14 @@ export async function runOnWorkerTab(
         return {
           // one after another, so frames keep their order
           postMessage: (data: unknown) => {
-            sent = sent.then(() =>
-              page.evaluate(([i, d]) => (window as Json).tabSend(i, d), [id, data] as const),
-            );
+            sent = sent
+              .then(() =>
+                page.evaluate(([i, d]) => (window as Json).tabSend(i, d), [id, data] as const),
+              )
+              .then(
+                () => {},
+                (e) => console.log("tab frame not sent:", e),
+              );
           },
           addEventListener: (_: string, l: (e: { data: unknown }) => void) =>
             listeners.get(id)?.add(l),
@@ -177,7 +183,7 @@ export async function runOnWorkerTab(
       edge: { fetch: fetcher, login },
     });
   } finally {
-    await browser.close();
+    await browser?.close();
     server.close();
   }
 }
