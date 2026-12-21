@@ -18,7 +18,7 @@
 // stays in memory while someone watches; hibernatable sockets are not tried here (docs/platform-notes.md §11).
 
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
-import type { AlarmPort, Env } from "@statewalker/core.app-runtime";
+import type { AlarmPort, Env, RepositoryPort } from "@statewalker/core.app-runtime";
 import {
   ArchiveStoreCell,
   connectionOf,
@@ -59,7 +59,13 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
 
   class AppRuntimeDO extends Cell {
     kind = "runtime" as const;
-    cell = new RuntimeCell(this.ctx.storage, cellEnv(this.env), catalog, this.alarmPort("runtime"));
+    cell = new RuntimeCell(
+      this.ctx.storage,
+      cellEnv(this.env),
+      catalog,
+      this.alarmPort("runtime"),
+      options.repository?.({ ctx: this.ctx, env: this.env }),
+    );
 
     /** The Durable Object's alarm: a removed runtime's window closing (runtime-cell.ts). */
     alarm() {
@@ -188,6 +194,12 @@ export interface WorkerOptions {
    * calls the facet's `call("alarm")` (statewalker/statewalker-root#995).
    */
   alarms?: (object: AlarmContext) => AlarmPort;
+  /**
+   * The app runtime's port to the supervisor that loads its code per repository version
+   * (runtime-supervisor.ts, statewalker/statewalker-root#982): what lets it install a fragment
+   * found only in the archive store. None by default: the runtime has its compiled-in catalog.
+   */
+  repository?: (object: Omit<AlarmContext, "kind">) => RepositoryPort;
 }
 
 /** The alarm port of the object `ctx`, by `options` (worker.ts, fragment-worker.ts). */

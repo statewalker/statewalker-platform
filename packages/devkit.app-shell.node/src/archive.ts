@@ -210,14 +210,21 @@ export async function buildFragmentArchive(
  */
 export async function buildSharedModules(
   specifiers: Iterable<string>,
-  options: { from: string | ((specifier: string) => string) },
+  options: {
+    from: string | ((specifier: string) => string);
+    /** More modules of the map, by their names: each one's file (a release's catalog). */
+    entries?: Record<string, string>;
+  },
 ): Promise<SharedModules> {
   const list = [...new Set(specifiers)].sort();
   const from = options.from;
   const folderOf = typeof from === "string" ? () => from : from;
-  const input = Object.fromEntries(
-    list.map((s) => [s, createRequire(join(resolve(folderOf(s)), "package.json")).resolve(s)]),
-  );
+  const input = {
+    ...Object.fromEntries(
+      list.map((s) => [s, createRequire(join(resolve(folderOf(s)), "package.json")).resolve(s)]),
+    ),
+    ...options.entries,
+  };
   const build = await rolldown({
     input,
     platform: "neutral",
@@ -348,4 +355,40 @@ export async function buildRepositoryArchives(
     }
   }
   return { shared, archives, failures };
+}
+
+/** The platform modules every host release's runtime map provides: the runtime core and the
+ * kernel's entries, which a fragment's runtime half imports. */
+export const RELEASE_SPECIFIERS = [
+  "@statewalker/core.host.workerd/worker",
+  "@statewalker/core.kernel",
+  "@statewalker/core.kernel/a2ui",
+  "@statewalker/core.kernel/client",
+  "@statewalker/core.kernel/schema",
+  "@statewalker/core.kernel/views",
+];
+
+/** The name of a release's compiled-in catalog in its map. */
+const RELEASE_CATALOG = "@statewalker/_release/catalog";
+
+/**
+ * The host release's runtime modules (core.host.workerd `RuntimeRelease`, statewalker/statewalker-root#982):
+ * the map an app runtime's supervisor gives the runtime's code, one per repository version. It
+ * holds the runtime core, the platform modules of `specifiers` (`RELEASE_SPECIFIERS` and any
+ * other a fragment of the store imports, such as a fragment's `/api`), resolved from `from`, and
+ * the compiled-in catalog: the module `catalog`, whose default export is the `Catalog`. Built
+ * once per host release; an archive built against `specifiers` (`buildFragmentArchive`) loads
+ * into it.
+ */
+export async function buildRuntimeRelease(options: {
+  catalog: string;
+  from: string;
+  specifiers?: Iterable<string>;
+}): Promise<{ modules: SharedModules["modules"]; catalog: string; hash: string }> {
+  const specifiers = new Set([...RELEASE_SPECIFIERS, ...(options.specifiers ?? [])]);
+  const shared = await buildSharedModules(specifiers, {
+    from: options.from,
+    entries: { [RELEASE_CATALOG]: resolve(options.catalog) },
+  });
+  return { modules: shared.modules, catalog: RELEASE_CATALOG, hash: shared.hash };
 }
