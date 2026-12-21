@@ -14,7 +14,6 @@ import {
   type ServerOf,
   type State,
   stateDeclarationOf,
-  validate,
 } from "../src/index.js";
 import { s } from "../src/schema.js";
 
@@ -45,7 +44,7 @@ const declaration = {
 
 describe("state", () => {
   test("a key never written reads its default, typed without undefined", () => {
-    const state = openState(memoryKv(), declaration, validate);
+    const state = openState(memoryKv(), declaration);
     expect(state.get("count")).toBe(0);
     expect(state.get("items")).toEqual([]);
     expect(state.get("last")).toBeUndefined();
@@ -56,7 +55,7 @@ describe("state", () => {
 
   test("a default read is a copy: changing it changes neither the schema nor what is stored", () => {
     const kv = memoryKv();
-    const state = openState(kv, declaration, validate);
+    const state = openState(kv, declaration);
     state.get("items").push("x");
     expect(state.get("items")).toEqual([]);
     expect(declaration.items.default).toEqual([]);
@@ -65,7 +64,7 @@ describe("state", () => {
 
   test("put stores the value as JSON under the declared name; delete forgets it", () => {
     const kv = memoryKv();
-    const state = openState(kv, declaration, validate);
+    const state = openState(kv, declaration);
     state.put("count", 2);
     state.put("last", "Ada");
     expect(kv.data.get("count")).toBe("2");
@@ -78,7 +77,7 @@ describe("state", () => {
 
   test("a bad put throws and stores nothing", () => {
     const kv = memoryKv({ count: 3 });
-    const state = openState(kv, declaration, validate);
+    const state = openState(kv, declaration);
     expect(() => state.put("count", 1.5)).toThrow(/State "count"/);
     expect(() => state.put("count", "4" as never)).toThrow(TypeError);
     expect(kv.data.get("count")).toBe("3");
@@ -95,7 +94,7 @@ describe("state", () => {
       "events/u1": [{ type: "a", at: 1 }],
       "events/u2": [],
     });
-    const state = openState(kv, declaration, validate);
+    const state = openState(kv, declaration);
     expect(state.get("count")).toBe(7);
     expect(state.get("last")).toBe("Grace");
     expect(state.map("events").get("u1")).toEqual([{ type: "a", at: 1 }]);
@@ -107,7 +106,7 @@ describe("state", () => {
 
   test("a family is stored as <name>/<sub>, listed by prefix, its items' default read", () => {
     const kv = memoryKv();
-    const state = openState(kv, declaration, validate);
+    const state = openState(kv, declaration);
     const events = state.map("events");
     events.put("a/1", [{ type: "x", at: 1 }]);
     events.put("a/2", []);
@@ -129,16 +128,17 @@ describe("state", () => {
   });
 
   test("a key not declared, or used as the other kind, throws", () => {
-    const state = openState(memoryKv(), declaration, validate) as unknown as State<
-      Record<string, never>
-    > & { get(k: string): unknown; map(k: string): unknown };
+    const state = openState(memoryKv(), declaration) as unknown as State<Record<string, never>> & {
+      get(k: string): unknown;
+      map(k: string): unknown;
+    };
     expect(() => state.get("nope")).toThrow(/not declared/);
     expect(() => state.get("events")).toThrow(/is a family/);
     expect(() => state.map("count")).toThrow(/not a family/);
   });
 
   test("the keys are typed: undeclared keys, families and values of another type are refused", () => {
-    const state = openState(memoryKv(), declaration, validate);
+    const state = openState(memoryKv(), declaration);
     // @ts-expect-error not declared
     expect(() => state.get("nope")).toThrow();
     // @ts-expect-error a family, reached through map
@@ -173,9 +173,7 @@ describe("defineServer's state", () => {
     expect(stateDeclarationOf(defineServer({}))).toBeUndefined();
 
     const kv = memoryKv();
-    const ctx = { state: openState(kv, stateDeclarationOf(server), validate) } as ServerContext<
-      typeof state
-    >;
+    const ctx = { state: openState(kv, stateDeclarationOf(server)) } as ServerContext<typeof state>;
     expect(server.add(ctx, 2)).toBe(2);
     expect(server.add(ctx, 3)).toBe(5);
     expect(server.count(ctx)).toBe(5);

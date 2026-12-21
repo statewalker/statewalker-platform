@@ -34,7 +34,6 @@ import {
   type State,
   scopedWorkflow,
   stateDeclarationOf,
-  validate,
   type WorkflowCaller,
   type WorkflowInstanceStatus,
   workflowBindingOf,
@@ -183,7 +182,7 @@ export class FragmentCell {
   #stateOf(fragmentId: string, server: unknown): State {
     const kept = this.#state;
     if (kept?.kv === this.kv && kept.fragmentId === fragmentId) return kept.state;
-    const state = openState(this.kv, stateDeclarationOf(server), validate);
+    const state = openState(this.kv, stateDeclarationOf(server));
     this.#state = { kv: this.kv, fragmentId, state };
     return state;
   }

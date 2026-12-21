@@ -5,13 +5,11 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import { expect, expectTypeOf, test } from "vitest";
 import * as z from "zod";
-import { type ArgsOf, type ErrorsOf, type ResultOf, validate } from "../src/index.js";
-import { declare, type Infer, type InferInput, installValidator, s } from "../src/schema.js";
+import type { ArgsOf, ErrorsOf, ResultOf } from "../src/index.js";
+import { declare, type Infer, type InferInput, s } from "../src/schema.js";
 import * as S from "./fixtures/libraries/api-s.js";
 import * as V from "./fixtures/libraries/api-valibot.js";
 import * as Z from "./fixtures/libraries/api-zod.js";
-
-installValidator(validate);
 
 const tokens = (m: Record<string, unknown>) =>
   JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(m).filter(([k]) => k !== "ID"))));

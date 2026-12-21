@@ -1,12 +1,11 @@
 // The contracts of commands (ADR fragment-declaration-api, points 7 to 9;
 // statewalker/statewalker-root#1004): a command token's `input`, `output` and `errors` are plain
-// JSON Schema 2020-12 at run time. An author may write them in any Standard JSON Schema library
-// (Valibot through `toStandardJsonSchema`, zod 4, TypeBox, ArkType): `jsonSchemaOf` converts such
-// a schema once, when the token is made, and the token keeps the plain JSON Schema only. The
-// kernel checks values with one validator, @cfworker/json-schema, behind its own `validate`, so
-// the validator can be swapped; it replaced the hand-written subset of the first tokens.
-
-import { Validator } from "@cfworker/json-schema";
+// JSON Schema 2020-12, what api.json, MCP, OpenAPI and agents read. An author may write them in
+// any Standard JSON Schema library (Valibot through `toStandardJsonSchema`, zod 4, TypeBox,
+// ArkType): `jsonSchemaOf` converts such a schema once, when the token is made. Values are checked
+// by the schema's own `~standard.validate` (amendment of 2026-12-21 "Standard Schema is the
+// validation API", statewalker/statewalker-root#1031), which the token keeps beside its JSON
+// (tokens.ts); the kernel's `validate` is that call (schema.ts).
 
 /** A JSON Schema (2020-12), as the runtime holds it: plain data. The named keywords are those the
  * first tokens used; any other keyword is allowed (lengths, ranges, patterns, `$defs`, …). */
@@ -77,81 +76,11 @@ export function jsonSchemaOf(schema: Schema, io: "input" | "output" = "input"): 
   return plain as JsonSchema;
 }
 
-// ---- validation -------------------------------------------------------------------------------
+// ---- validation (schema.ts `validate`: each schema's own `~standard.validate`) ------------------
 
 /** One thing wrong with a value: where (a JSON Pointer into it, "/" for the value itself) and
  * what, in the validator's words (English). */
 export interface Problem {
   at: string;
   message: string;
-}
-
-/** The keywords that only report that something below them failed. */
-const ENCLOSING = new Set([
-  "properties",
-  "items",
-  "prefixItems",
-  "additionalProperties",
-  "allOf",
-  "anyOf",
-  "oneOf",
-  "$ref",
-]);
-
-const validators = new WeakMap<object, Validator>();
-
-/** What is wrong with `value` against `schema`: none when it fits. One validator per schema
- * object, kept while the schema lives. */
-/** `value` as JSON reads it: an `undefined` property is absent, an `undefined` item is null. The
- * validator refuses `undefined` outright, and an in-process caller or handler may leave optional
- * keys undefined. Copies only what holds an `undefined`. */
-function asJson(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    let copy: unknown[] | undefined;
-    value.forEach((item, i) => {
-      const json = item === undefined ? null : asJson(item);
-      if (json === item) return;
-      copy ??= value.slice();
-      copy[i] = json;
-    });
-    return copy ?? value;
-  }
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  )
-    return value;
-  let copy: Record<string, unknown> | undefined;
-  for (const [key, item] of Object.entries(value)) {
-    const json = item === undefined ? undefined : asJson(item);
-    if (json !== item || item === undefined) {
-      copy ??= { ...(value as Record<string, unknown>) };
-      if (json === undefined) delete copy[key];
-      else copy[key] = json;
-    }
-  }
-  return copy ?? value;
-}
-
-export function validate(schema: JsonSchema | object, value: unknown): Problem[] {
-  let validator = validators.get(schema);
-  if (!validator) {
-    validator = new Validator(schema as never, "2020-12", false);
-    validators.set(schema, validator);
-  }
-  const { valid, errors } = validator.validate(asJson(value));
-  if (valid) return [];
-  // the validator reports every enclosing keyword too: keep the leaves
-  const leaves = errors.filter((e) => !ENCLOSING.has(e.keyword));
-  const seen = new Set<string>();
-  return (leaves.length ? leaves : errors).flatMap((e) => {
-    const at = decodeURIComponent(e.instanceLocation.replace(/^#/, "")) || "/";
-    // a `false` schema is what `additionalProperties: false` puts under a property not declared
-    const message = e.keyword === "false" ? "Not expected." : e.error;
-    const key = `${at}\n${message}`;
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [{ at, message }];
-  });
 }

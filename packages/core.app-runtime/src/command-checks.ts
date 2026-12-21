@@ -14,8 +14,10 @@
 //   5. a nested command's failure keeps its code only if this command declares it with a schema
 //      its data fits; otherwise it is `internal`.
 //
-// The validator runs here, in the runtime, where commands and adapters run: server parts carry
-// none. A refusal (`AuthError`, a bad request) is not a failure of the command and passes as it
+// Each check is the schema's own `~standard.validate`, the one its token declares (amendment of
+// 2026-12-21 "Standard Schema is the validation API", statewalker/statewalker-root#1031): a kernel
+// schema's (`s.*`, @cfworker/json-schema), a Valibot schema's, or plain JSON Schema's as
+// `s.json`. An async schema is awaited. A refusal (`AuthError`, a bad request) is not a failure of the command and passes as it
 // is. A command of the old declaration API (its token declares neither `output` nor `errors`)
 // keeps its own thrown errors until its fragment migrates (statewalker/statewalker-root#1014
 // removes that form, and this exception with it).
@@ -28,16 +30,10 @@ import {
   type Problem,
   Registry,
   Texts,
-  validate,
+  validateAsync,
   type Workspace,
 } from "@statewalker/core.kernel";
-import { installValidator } from "@statewalker/core.kernel/schema";
 import { AuthError } from "./access/index.js";
-
-// The kernel schemas' Standard Schema `validate` checks with the kernel's validator, installed
-// here, where the runtime checks commands (research 08; ADR fragment-declaration-api, point 9):
-// a server part's Worker does not bundle this module, so it carries no validator.
-installValidator(validate);
 
 /** The namespace of the runtime's own texts. */
 export const RUNTIME_TEXTS = "runtime";
@@ -107,7 +103,11 @@ export function checked(command: Command, workspace: () => Workspace | undefined
           e instanceof CommandFailure && e.code !== "internal"
             ? command.errors?.[e.code]
             : undefined;
-        if (e instanceof CommandFailure && schema && !validate(schema, e.data ?? null).length) {
+        if (
+          e instanceof CommandFailure &&
+          schema &&
+          !(await validateAsync(schema, e.data ?? null)).length
+        ) {
           const description = typeof schema.description === "string" ? schema.description : e.code;
           throw new CommandFailure(command.id, {
             code: e.code,
@@ -123,7 +123,7 @@ export function checked(command: Command, workspace: () => Workspace | undefined
         );
       }
       if (command.output) {
-        const problems = validate(command.output, result);
+        const problems = await validateAsync(command.output, result);
         if (problems.length)
           throw await internal("answered a result that does not fit its output:", problems);
       }
@@ -139,7 +139,7 @@ export async function inputFailure(
   t: (namespace: string, key: string, english: string, params?: object) => Promise<string>,
 ): Promise<CommandFailure | undefined> {
   if (!command.input) return undefined;
-  const problems = validate(command.input, args ?? {});
+  const problems = await validateAsync(command.input, args ?? {});
   if (!problems.length) return undefined;
   return new CommandFailure(command.id, {
     code: "invalid-input",

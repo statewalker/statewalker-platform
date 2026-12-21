@@ -54,7 +54,14 @@ import {
   withWranglerObjects,
   wranglerWorkflows,
 } from "@statewalker/core.host.workerd";
-import { type AnyFragment, type Catalog, newCatalog, objectsOf } from "@statewalker/core.kernel";
+import {
+  type AnyFragment,
+  type Catalog,
+  declaredContributions,
+  newCatalog,
+  objectsOf,
+  stateDeclarationOf,
+} from "@statewalker/core.kernel";
 import { rolldown } from "rolldown";
 import { buildRuntimeRelease } from "./archive.js";
 
@@ -425,4 +432,43 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
   }
 
   return { buildWorkerd, buildWeb, buildCloudflare, catalogFragments };
+}
+
+// ---- the checkers a fragment's Worker carries (statewalker/statewalker-root#1031) --------------
+
+/** What marks a schema library's checker in a bundle, by its Standard Schema vendor: one of
+ * @cfworker/json-schema's messages for the kernel's `s.*` ("statewalker"), Valibot's vendor. */
+export const CHECKER_MARKERS: Readonly<Record<string, RegExp>> = {
+  statewalker: /False boolean schema\./,
+  valibot: /vendor:\s*"valibot"/,
+};
+
+/** The checkers `bundle` carries: the vendors of CHECKER_MARKERS found in it. */
+export const checkersIn = (bundle: string): Set<string> =>
+  new Set(Object.keys(CHECKER_MARKERS).filter((v) => CHECKER_MARKERS[v]?.test(bundle)));
+
+/**
+ * The checkers `fragment`'s own schemas need, by vendor: those of its commands' schemas (its
+ * tokens are made in its Worker) and of its stored state's. Each schema brings its own checker
+ * (ADR fragment-declaration-api, amendment "Standard Schema is the validation API") and no host or
+ * cell installs one, so a fragment's Worker carries these and no other; plain JSON Schema loads
+ * none there (the runtime checks it). Read from a fragment declared as data (`contributes: [...]`).
+ */
+export function schemaVendorsOf(fragment: AnyFragment): Set<string> {
+  const vendors = new Set<string>();
+  const add = (schema: unknown) => {
+    const standard = (schema as { "~standard"?: { vendor?: string } } | undefined)?.["~standard"];
+    if (standard?.vendor) vendors.add(standard.vendor);
+  };
+  for (const c of declaredContributions(fragment) ?? [])
+    if (c.kind === "command") {
+      add(c.input);
+      add(c.output);
+      for (const e of Object.values(c.errors ?? {})) add(e);
+    }
+  for (const schema of Object.values(stateDeclarationOf(fragment.server) ?? {})) {
+    add(schema);
+    add((schema as { "~map"?: unknown })["~map"]);
+  }
+  return vendors;
 }

@@ -112,8 +112,8 @@ export type ArgsFrom<I> = I extends { readonly "~standard": unknown }
 
 /**
  * A command token: its contract (ADR fragment-declaration-api, point 6). Its schemas are
- * converted to plain JSON Schema 2020-12 here, once; the token keeps them only, so it stays plain
- * data. Its arguments' and result's types are inferred from `input` and `output`, its errors'
+ * converted to plain JSON Schema 2020-12 here, once, each keeping its schema's own
+ * `~standard.validate` for the runtime's checks; the token stays plain data. Its arguments' and result's types are inferred from `input` and `output`, its errors'
  * data from `errors`: no type parameters to keep in step. A refinement JSON Schema cannot say
  * throws.
  */
@@ -154,16 +154,34 @@ export function commandToken(
     kind: "command",
     id,
     ...meta,
-    ...(input ? { input: jsonSchemaOf(input) } : {}),
-    ...(output ? { output: jsonSchemaOf(output, "output") } : {}),
+    ...(input ? { input: contractOf(input) } : {}),
+    ...(output ? { output: contractOf(output, "output") } : {}),
     ...(errors
       ? {
           errors: Object.fromEntries(
-            Object.entries(errors).map(([code, s]) => [code, jsonSchemaOf(s, "output")]),
+            Object.entries(errors).map(([code, s]) => [code, contractOf(s, "output")]),
           ),
         }
       : {}),
   };
+}
+
+/** `schema`'s plain JSON Schema, carrying the schema's own `~standard` (not enumerable, so the
+ * token stays plain JSON to `JSON.stringify` and to a clone): the runtime checks values with its
+ * `~standard.validate`, except on an output side that differs from the input side, which is
+ * checked as its JSON (amendment of 2026-12-21 "Standard Schema is the validation API",
+ * statewalker/statewalker-root#1031). Plain JSON Schema stays as it is, checked as `s.json`. */
+function contractOf(schema: Schema, io: "input" | "output" = "input"): JsonSchema {
+  const json = jsonSchemaOf(schema, io);
+  const standard = (schema as { "~standard"?: { validate?: unknown } })["~standard"];
+  if (json === schema || typeof standard?.validate !== "function") return json;
+  // a schema's `validate` checks its input side: where its output side says more (zod's
+  // `z.object` is closed on output), a result or error data is checked as the published JSON,
+  // so what agents see is what is checked (merge gate, #555 H1)
+  if (io === "output" && JSON.stringify(json) !== JSON.stringify(jsonSchemaOf(schema, "input")))
+    return json;
+  Object.defineProperty(json, "~standard", { value: standard });
+  return json;
 }
 
 export const viewToken = <R>(id: string): ViewToken<R> => ({ kind: "view", id });
