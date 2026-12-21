@@ -43,12 +43,6 @@
       "import": "./dist/client-half.js",
       "default": "./dist/client-half.js"
     },
-    "./valibot": {
-      "source": "./src/valibot.ts",
-      "types": "./dist/valibot.d.ts",
-      "import": "./dist/valibot.js",
-      "default": "./dist/valibot.js"
-    },
     "./schema": {
       "source": "./src/schema.ts",
       "types": "./dist/schema.d.ts",
@@ -74,18 +68,6 @@
     "@cfworker/json-schema": "catalog:",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:"
-  },
-  "peerDependencies": {
-    "@valibot/to-json-schema": "catalog:peers",
-    "valibot": "catalog:peers"
-  },
-  "peerDependenciesMeta": {
-    "@valibot/to-json-schema": {
-      "optional": true
-    },
-    "valibot": {
-      "optional": true
-    }
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -29,7 +29,10 @@ import {
   withServer,
   workflow,
 } from "../src/index.js";
-import { declare as declareV } from "../src/valibot.js";
+import { declare as declareSchema } from "../src/schema.js";
+
+// the `./valibot` entry is gone (research 10): `./schema`'s declare with Valibot's converter
+const declareV = (id: string) => declareSchema(id, { toJsonSchema: json });
 
 const ID = "org.example.hi";
 

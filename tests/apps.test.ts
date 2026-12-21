@@ -270,8 +270,6 @@ describe("the import rules between fragments", () => {
       ...exported("storage.ts"),
       // the jobs' data types (JobInfo, JobDetail, …: statewalker/statewalker-root#880)
       ...exported("jobs.ts"),
-      // the token constructors with Valibot schemas (prototype P1)
-      ...exported("valibot.ts"),
       // the kernel's own schema API (research 08), its builders `s` included
       ...exported("schema.ts"),
     ]);
