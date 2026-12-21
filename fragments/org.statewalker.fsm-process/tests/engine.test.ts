@@ -3,7 +3,14 @@
 // the app runtime calls it, by the caller's level. The tests of the stand-in it replaced (#783)
 // run on it unchanged in what they check, and a run that sleeps wakes its evicted instance.
 
-import type { Kv, Principal, ServerContext } from "@statewalker/core.kernel";
+import {
+  type Kv,
+  openState,
+  type Principal,
+  type ServerContext,
+  stateDeclarationOf,
+  validate,
+} from "@statewalker/core.kernel";
 import type { Act } from "@statewalker/fsm.process";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
@@ -88,6 +95,7 @@ function instance(d = disk(), key?: string, main?: Disk) {
     list: (prefix = "") => [...d.store].filter(([k]) => k.startsWith(prefix)),
   };
   const ctx: ServerContext = {
+    state: openState(kv, stateDeclarationOf(server), validate),
     kv,
     // the engine keeps nothing in SQL tables of its own
     storage: {

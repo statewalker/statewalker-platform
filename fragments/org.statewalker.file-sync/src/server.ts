@@ -4,7 +4,8 @@
 // commands answer without the grants, and no view holds one. Each change of either announces
 // `SyncChanged`, and the Sync views reload.
 
-import { changed, defineServer, type Remote } from "@statewalker/core.kernel";
+import { changed, defineServer, type Remote, type ServerContext } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { type Joined, type Share, SyncChanged } from "./api.js";
 
 export interface StoredShare extends Share {
@@ -16,40 +17,60 @@ export interface StoredJoin extends Joined {
   grant: string;
 }
 
-const SHARES = "shares";
-const JOINS = "joins";
-
-export const server = defineServer({
-  shares: ({ kv }) => kv.get<StoredShare[]>(SHARES) ?? [],
-  putShare: ({ kv, emit }, share: StoredShare) => {
-    const next = [...(kv.get<StoredShare[]>(SHARES) ?? []).filter((s) => s.id !== share.id), share];
-    kv.put(SHARES, next);
-    emit(changed(SyncChanged, {}));
-    return next;
-  },
-  removeShare: ({ kv, emit }, id: string) => {
-    const next = (kv.get<StoredShare[]>(SHARES) ?? []).filter((s) => s.id !== id);
-    kv.put(SHARES, next);
-    emit(changed(SyncChanged, {}));
-    return next;
-  },
-  joins: ({ kv }) => kv.get<StoredJoin[]>(JOINS) ?? [],
-  putJoin: ({ kv, emit }, join: StoredJoin) => {
-    const next = [
-      ...(kv.get<StoredJoin[]>(JOINS) ?? []).filter((j) => j.project !== join.project),
-      join,
-    ];
-    kv.put(JOINS, next);
-    emit(changed(SyncChanged, {}));
-    return next;
-  },
-  removeJoin: ({ kv, emit }, project: string) => {
-    const next = (kv.get<StoredJoin[]>(JOINS) ?? []).filter((j) => j.project !== project);
-    kv.put(JOINS, next);
-    emit(changed(SyncChanged, {}));
-    return next;
-  },
+const StoredShareSchema = s.object({
+  id: s.string(),
+  project: s.string(),
+  peer: s.string(),
+  mode: s.enum(["read", "write"]),
+  at: s.number(),
+  grant: s.string(),
 });
+const StoredJoinSchema = s.object({
+  project: s.string(),
+  url: s.string(),
+  peer: s.string(),
+  at: s.number(),
+  grant: s.string(),
+});
+
+/** Its stored state: the shares made and the projects joined. */
+const state = {
+  shares: s.array(StoredShareSchema, { default: [] }),
+  joins: s.array(StoredJoinSchema, { default: [] }),
+};
+type Ctx = ServerContext<typeof state>;
+
+export const server = defineServer(
+  {
+    shares: ({ state }: Ctx): StoredShare[] => state.get("shares"),
+    putShare: ({ state, emit }: Ctx, share: StoredShare) => {
+      const next = [...state.get("shares").filter((s) => s.id !== share.id), share];
+      state.put("shares", next);
+      emit(changed(SyncChanged, {}));
+      return next;
+    },
+    removeShare: ({ state, emit }: Ctx, id: string) => {
+      const next = state.get("shares").filter((s) => s.id !== id);
+      state.put("shares", next);
+      emit(changed(SyncChanged, {}));
+      return next;
+    },
+    joins: ({ state }: Ctx): StoredJoin[] => state.get("joins"),
+    putJoin: ({ state, emit }: Ctx, join: StoredJoin) => {
+      const next = [...state.get("joins").filter((j) => j.project !== join.project), join];
+      state.put("joins", next);
+      emit(changed(SyncChanged, {}));
+      return next;
+    },
+    removeJoin: ({ state, emit }: Ctx, project: string) => {
+      const next = state.get("joins").filter((j) => j.project !== project);
+      state.put("joins", next);
+      emit(changed(SyncChanged, {}));
+      return next;
+    },
+  },
+  { state },
+);
 
 /** The server part, as an adapter's factory reaches it. */
 export type Server = Remote<typeof server>;

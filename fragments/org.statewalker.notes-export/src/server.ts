@@ -8,6 +8,7 @@
 // step), and the views that declare it reload.
 
 import { changed, defineServer, type ServerOf } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import type { Note } from "@statewalker/fragment.notes/api";
 import {
   type Export,
@@ -18,21 +19,37 @@ import {
 } from "./api.js";
 import { ExportFlow } from "./workflow.js";
 
+const NoteSchema = s.object({ id: s.string(), text: s.string(), at: s.number() });
+const ExportSchema = s.object({
+  id: s.string(),
+  at: s.number(),
+  version: s.string(),
+  notes: s.array(NoteSchema),
+});
+
+/** Its stored state: every export, the sequence their ids come from, and the export each export
+ * job made, by the job's id. */
+const state = {
+  exports: s.array(ExportSchema, { default: [] }),
+  seq: s.integer({ default: 0 }),
+  job: s.map(s.string()),
+};
+
 const methods = {
-  list: ({ kv }): Export[] => kv.get<Export[]>("exports") ?? [],
+  list: ({ state }): Export[] => state.get("exports"),
   /** Keeps an export of `notes`, stamped with `version` (this one's by default); an export job's
    * last step gives its `job`, so a step run again answers the export it already kept. */
-  add: ({ kv, emit }, notes: Note[], version: string = VERSION, job?: string): Export => {
+  add: ({ state, emit }, notes: Note[], version: string = VERSION, job?: string): Export => {
     if (job) {
-      const id = kv.get<string>(`job:${job}`);
-      const kept = id && (kv.get<Export[]>("exports") ?? []).find((e) => e.id === id);
+      const id = state.map("job").get(job);
+      const kept = id && state.get("exports").find((e) => e.id === id);
       if (kept) return kept;
     }
-    const seq = (kv.get<number>("seq") ?? 0) + 1;
+    const seq = state.get("seq") + 1;
     const made: Export = { id: `e${seq}`, at: Date.now(), version, notes };
-    kv.put("seq", seq);
-    kv.put("exports", [...(kv.get<Export[]>("exports") ?? []), made]);
-    if (job) kv.put(`job:${job}`, made.id);
+    state.put("seq", seq);
+    state.put("exports", [...state.get("exports"), made]);
+    if (job) state.map("job").put(job, made.id);
     emit(changed(ExportsChanged, { id: made.id }));
     return made;
   },
@@ -41,8 +58,8 @@ const methods = {
     if (!jobs) throw new Error("This host runs no Workflows");
     return jobs.start(ExportFlow, { title, params });
   },
-} satisfies ServerOf<ExportsApi>; // checked against the gateway's interface in api.ts
+} satisfies ServerOf<ExportsApi, typeof state>; // checked against the gateway's interface in api.ts
 
 /** Its Workflow by name: the name is its identity on the hosts and in the jobs that store it, so
  * renaming it orphans those running (the contract test records it). */
-export const server = defineServer(methods, { workflows: { export: ExportFlow } });
+export const server = defineServer(methods, { state, workflows: { export: ExportFlow } });

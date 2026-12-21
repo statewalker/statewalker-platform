@@ -42,7 +42,7 @@ A fragment is one package. Its files land in different lanes:
 | --- | --- | --- |
 | `api.ts` | the contract: `ID`, tokens of commands, adapters, changes and views, with their schemas and types | imported by every part and every other fragment |
 | `index.ts` | the runtime half: `defineFragment({ id, requires, settings, contributes: [...] })` | App runtime |
-| `server.ts` | the server part: `defineServer(methods, { workflows })`, the package's `./server` entry | Server parts |
+| `server.ts` | the server part: `defineServer(methods, { state, workflows })`, the package's `./server` entry | Server parts |
 | `client.ts` | the client half: React components for custom view parts; optional | Clients |
 
 The hello fragment, `fragments/org.statewalker.hello`, is the template. Its contract declares the
@@ -85,10 +85,10 @@ Its runtime half contributes the gateway, the command and the view. From
 Its server part keeps the count. From `fragments/org.statewalker.hello/src/server.ts`:
 
 ```ts
-  greet: ({ kv, emit }, name: string): number => {
-    const count = (kv.get<number>("count") ?? 0) + 1;
-    kv.put("count", count);
-    kv.put("last", name);
+  greet: ({ state, emit }, name: string): number => {
+    const count = state.get("count") + 1;
+    state.put("count", count);
+    state.put("last", name);
     emit(changed(GreetingsChanged, { count, last: name }));
     return count;
   },
@@ -166,7 +166,7 @@ step 3.
    caller.
 4. The gateway forwards `greet(who)` to hello's server part over RPC. The envelope names the
    caller; arguments and result are cloned.
-5. The server method counts in the instance's own storage (`kv.put("count", count)`). The count
+5. The server method counts in the instance's own stored state (`state.put("count", count)`). The count
    survives the instance's sleep.
 6. It announces `changed(GreetingsChanged, { count, last })` with `emit` and answers the new
    count, which goes back through the gateway to the handler; the runtime checks the handler's
@@ -231,7 +231,7 @@ two views of one object live.
 | `ctx.command(Token).settle(args)` | runs a command from a view or a handler; the value or the error as data | `packages/core.kernel/src/calls.ts` | prototype |
 | `ctx.get(Token)` | an adapter for the call's caller, found by token | `packages/core.kernel/src/fragment.ts` | today |
 | `changed(Token, payload)` | a typed change; `on: [Token]` reloads the views that list it | `packages/core.kernel/src/errors.ts` | today |
-| `defineServer(methods, { workflows })` | the server part: methods `(ctx, ...args)` | `packages/core.kernel/src/fragment.ts` | today |
+| `defineServer(methods, { state, workflows })` | the server part: methods `(ctx, ...args)`, its stored state, its Workflows | `packages/core.kernel/src/fragment.ts` | today |
 | `ServerOf<Api>` | checks the server methods against the gateway's interface | `packages/core.kernel/src/fragment.ts` | prototype |
 | `withServer(runtime, server, { version })` | pairs the halves in a catalog or a test | `packages/core.kernel/src/fragment.ts` | prototype |
 | `toolName(command)` | `org.statewalker.hello/greet` → `org_statewalker_hello__greet` | `packages/core.kernel/src/keys.ts` | today |

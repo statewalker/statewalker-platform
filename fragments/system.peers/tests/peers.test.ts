@@ -2,6 +2,7 @@
 // mesh may reach this runtime (the runtime's `Peers` adapter, from the list its server part
 // keeps), the admin commands that change it, and the host's transport (`./host`, its library
 // @statewalker/core.edge-peers).
+import { serverInstance } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import {
   checkKeys,
@@ -22,25 +23,19 @@ import { server } from "../src/server.js";
 // its runtime half and its server part, built apart, paired as a host pairs them
 const peers = withServer(runtime, server);
 
-/** The fragment in a registry, its server half on an in-memory kv (its instance's storage). */
+/** The fragment in a registry, its server half on an in-memory store (its instance's storage). */
 function assemble() {
-  const store = new Map<string, unknown>();
-  const kv = {
-    get: (key: string) => store.get(key),
-    put: (key: string, value: unknown) => void store.set(key, value),
-    delete: (key: string) => void store.delete(key),
-    list: () => [...store.entries()],
-  };
+  const instance = serverInstance(server);
   const registry = new Registry();
   const workspace = new Workspace({ id: "w", registry, projects: [] });
   checkKeys(peers, peers.contributes?.({} as never) ?? []);
   const methods = peers.server as Record<string, (ctx: unknown, ...a: unknown[]) => unknown>;
-  contribute(registry, peers, async (method, args) => methods[method]?.({ kv }, ...args), {
+  contribute(registry, peers, async (method, args) => methods[method]?.(instance.ctx, ...args), {
     workspace,
   } as never);
   const run = <A, R>(token: { id: string }, args: A) =>
     registry.command(token.id)?.run(args) as Promise<R>;
-  return { workspace, store, run };
+  return { workspace, stored: instance.stored, run };
 }
 
 test("the fragment is system.peers; its commands are under its id", () => {
@@ -52,7 +47,7 @@ test("the fragment is system.peers; its commands are under its id", () => {
 });
 
 test("a runtime admits no peer until one is exposed to; then that one, or any with *", async () => {
-  const { workspace, store, run } = assemble();
+  const { workspace, stored, run } = assemble();
   const admits = (peer: string) => workspace.require(Peers).admits(peer);
   expect(await admits("bob-laptop")).toBe(false);
   expect(await run(Expose, { peer: "bob-laptop" })).toEqual(["bob-laptop"]);
@@ -65,7 +60,7 @@ test("a runtime admits no peer until one is exposed to; then that one, or any wi
   expect(await run(Unexpose, { peer: ANY_PEER })).toEqual(["bob-laptop"]);
   expect(await admits("eve")).toBe(false);
   // kept in the fragment's own instance, never a setting anyone with write could change
-  expect(store.get("peers")).toEqual(["bob-laptop"]);
+  expect(stored().peers).toEqual(["bob-laptop"]);
   expect(peers.settings).toBeUndefined();
   // spaces around a peer id go
   expect(await run(Expose, { peer: " carol " })).toEqual(["bob-laptop", "carol"]);

@@ -310,10 +310,10 @@ export const GreetingsChanged = change<Greetings>("greetings-changed");
 The server part announces it after each greeting, from `fragments/org.statewalker.hello/src/server.ts`:
 
 ```ts
-  greet: ({ kv, emit }, name: string): number => {
-    const count = (kv.get<number>("count") ?? 0) + 1;
-    kv.put("count", count);
-    kv.put("last", name);
+  greet: ({ state, emit }, name: string): number => {
+    const count = state.get("count") + 1;
+    state.put("count", count);
+    state.put("last", name);
     emit(changed(GreetingsChanged, { count, last: name }));
     return count;
   },

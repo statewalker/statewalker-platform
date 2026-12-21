@@ -17,6 +17,7 @@ export * from "./keys.js";
 export * from "./objects.js";
 export * from "./registry.js";
 export * from "./runtime-api.js";
+export * from "./state.js";
 export * from "./storage.js";
 export * from "./tokens.js";
 export * from "./uris.js";
