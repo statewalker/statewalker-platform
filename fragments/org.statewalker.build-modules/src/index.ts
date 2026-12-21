@@ -3,11 +3,11 @@
 // it (`builders`) or it has its nature (a web page: `index.html` at its root). Its engines' state
 // is in its own instance.
 
-import { defineFragment, provide } from "@statewalker/core.kernel";
+import { adapter, defineFragment, provide } from "@statewalker/core.kernel";
 import { Build, Builder } from "@statewalker/fragment.build/api";
 import { instanceStorage, stateServer } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
-import { ID } from "./api.js";
+import { type BuilderState, ID, State } from "./api.js";
 import { pipeline } from "./modules.js";
 
 export default defineFragment({
@@ -16,14 +16,18 @@ export default defineFragment({
   title: "Client modules",
   requires: [Nature, Build],
   server: stateServer,
-  contributes: (f) => [
+  contributes: () => [
+    // its instance's storage, as the runtime: a build is the runtime's own work
+    adapter<BuilderState, typeof stateServer>(State, (f) => ({
+      storage: instanceStorage(f.asRuntime()),
+    })),
     provide(Builder, {
       level: "workspace",
-      create: () => ({
+      create: (workspace) => ({
         id: ID,
         title: "Client modules",
         version: "1",
-        storage: instanceStorage(f),
+        storage: workspace.require(State).storage,
         pipeline,
       }),
     }),

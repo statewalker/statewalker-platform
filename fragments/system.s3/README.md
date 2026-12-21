@@ -7,14 +7,14 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`system.s3/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `add-connection` | Add S3 Storage… | write |  |
-| `edit-connection` | Edit S3 Storage… | write |  |
-| `remove-connection` | Remove S3 Storage | write |  |
-| `test-connection` | Test S3 Connection | write |  |
-| `list-connections` | S3 storages | write |  |
-| `show-storages` | S3 Storages | write |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `add-connection` | Add S3 Storage… | write |  | `exists`, `missing`, `not-endpoint`, `vault` |
+| `edit-connection` | Edit S3 Storage… | write |  | `not-found`, `secret-again`, `missing`, `not-endpoint`, `vault` |
+| `remove-connection` | Remove S3 Storage | write |  | `not-found` |
+| `test-connection` | Test S3 Connection | write |  | `not-found` |
+| `list-connections` | S3 storages | write |  |  |
+| `show-storages` | S3 Storages | write |  |  |
 
 **View types**
 

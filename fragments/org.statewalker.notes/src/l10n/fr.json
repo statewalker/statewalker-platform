@@ -1,5 +1,5 @@
 {
-  "view.title": "Notes",
+  "views.notes": "Notes",
   "view.empty": "Aucune note pour l'instant",
   "view.copy": "Copier",
   "view.remove": "Supprimer",
@@ -13,7 +13,8 @@
   "dialog.cancel": "Annuler",
   "copied": "Copié : {text}",
   "error.empty": "Une note ne peut pas être vide",
-  "error.noNote": "Pas de note « {id} »",
+  "error.not-found": "Pas de note « {id} »",
+  "error.unavailable": "Aucune page pour demander le texte de la note : donnez-le comme `text`",
   "menus.view.org.statewalker.notes/show": "Notes",
   "menus.file.org.statewalker.notes/new-note": "Nouvelle note…",
   "menus.system.workbench/statusbar.org.statewalker.notes/new-note": "Nouvelle note",

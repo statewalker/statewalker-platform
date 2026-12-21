@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The notes fragment's client half (statewalker/statewalker-root#831, N11): a component of its own,
-// NoteEditor (CodeMirror), registered into the page's renderer, and what the notes view's tab says.
+// NoteEditor (CodeMirror), registered into the page's renderer; the view's tab is its view type's.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { activate, NoteEditor } from "../client/client.js";
-import { NOTES_VIEW } from "../src/api.js";
+import { NOTES_TYPE } from "../src/api.js";
 import fragment from "../src/index.js";
 
 it("is the client half the fragment declares, and in the package", () => {
@@ -17,15 +17,19 @@ it("is the client half the fragment declares, and in the package", () => {
   expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
 });
 
-it("registers NoteEditor and says the notes view's tab: its own title, an icon", () => {
+it("registers NoteEditor, and leaves the notes view's tab to its view type", () => {
   const component = vi.fn();
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith("NoteEditor", NoteEditor);
-  const [info] = surface.mock.calls[0] ?? [];
-  expect(info).toMatchObject({ match: NOTES_VIEW, icon: "notebook-pen", zone: "main" });
-  expect(info.title(NOTES_VIEW, { title: "Bloc-notes" }, () => "")).toBe("Bloc-notes");
-  expect(info.title(NOTES_VIEW, undefined, () => "")).toBe("Notes");
+  expect(surface).not.toHaveBeenCalled();
+});
+
+it("the notes view's type gives its tab's title and icon", () => {
+  const type = fragment
+    .contributes?.({} as never)
+    .find((c) => c.kind === "viewType" && c.type === NOTES_TYPE);
+  expect(type).toMatchObject({ title: "Notes", icon: "notebook-pen" });
 });
 
 it("adds what is written with its button, then empties itself", async () => {

@@ -115,7 +115,7 @@ test("agents list and add notes through MCP; New Note without a text asks, so it
     expect.arrayContaining(["org_statewalker_notes__list", "org_statewalker_notes__add"]),
   );
   expect(names).not.toContain("org_statewalker_notes__new-note");
-  await expect(run(NewNote, {})).rejects.toThrow(/unavailable/);
+  await expect(run(NewNote, {})).rejects.toMatchObject({ code: "unavailable" });
 });
 
 test("New Note's notification offers Undo, which removes the note it added (N3b)", async () => {

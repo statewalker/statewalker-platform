@@ -160,7 +160,9 @@ test("a host that gave no libraries: the commands say the service is not there",
   const { run, alice } = await project();
   useTypeScriptLibs(undefined);
   const r = await run(alice, Symbols, { uri: GREET });
-  expect(r.status).toBe(500);
+  // its declared error (statewalker/statewalker-root#1010): a code a caller can act on
+  expect(r.status).toBe(422);
+  expect(r.code).toBe("no-libs");
   expect(r.error).toMatch(/TypeScript's libraries are not set up on this host/);
 }, 60_000);
 

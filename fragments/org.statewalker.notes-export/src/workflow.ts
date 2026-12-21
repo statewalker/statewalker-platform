@@ -1,5 +1,5 @@
 // The notes export as a job (statewalker/statewalker-root#881; ADR jobs-as-workflows): what the old
-// notes app's `export-slowly` did, as the fragment's Workflow "export", on Cloudflare's Workflow
+// notes app's `export-slowly` did, as the server part's Workflow "export", on Cloudflare's Workflow
 // API (`run(event, step)`). The command gives it the notes as they were when it started; it takes
 // them `batch` at a time, each batch a step that logs a line and reports its progress
 // (`this.env.job`), `delayMs` apart (a sleep: a job that waits is cancelled at once). A last step
@@ -9,6 +9,7 @@
 // job cancelled before it keeps its export keeps none.
 
 import {
+  fillParams as fill,
   JobCancelled,
   WorkflowEntrypoint,
   type WorkflowEvent,
@@ -16,12 +17,14 @@ import {
 } from "@statewalker/core.kernel";
 import type { Note } from "@statewalker/fragment.notes/api";
 import type { Export, ExportJobOutput, ExportJobParams } from "./api.js";
-import { fill, TEXTS } from "./texts.js";
 
 export class ExportFlow extends WorkflowEntrypoint<ExportJobParams> {
   async run(event: WorkflowEvent<ExportJobParams>, step: WorkflowStep): Promise<ExportJobOutput> {
     const { notes, batch, delayMs, version } = event.payload;
-    const texts = event.payload.texts ?? { batch: TEXTS["job.batch"], done: TEXTS["job.done"] };
+    const texts = event.payload.texts ?? {
+      batch: "Notes {from} to {to} of {total}",
+      done: "Exported {count} notes",
+    };
     const total = notes.length;
     const exported: Note[] = [];
     for (let from = 0; from < total; from += batch) {

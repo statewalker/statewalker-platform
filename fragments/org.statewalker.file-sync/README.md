@@ -7,17 +7,17 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.file-sync/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `share` | File sync: Share | admin |  |
-| `unshare` | File sync: Unshare | admin |  |
-| `list` | File sync: List | read | agent, mcp |
-| `join` | File sync: Join | write |  |
-| `leave` | File sync: Leave | write |  |
-| `sync` | File sync: Sync | write |  |
-| `serve-read` | File sync: Serve a pull | read |  |
-| `serve-write` | File sync: Serve a push | write |  |
-| `show` | File sync | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `share` | File sync: Share | admin |  | `no-mesh`, `unknown-project` |
+| `unshare` | File sync: Unshare | admin |  | `not-found` |
+| `list` | File sync: List | read | agent, mcp |  |
+| `join` | File sync: Join | write |  | `no-mesh`, `unknown-project`, `joined-already`, `not-empty`, `pull-failed` |
+| `leave` | File sync: Leave | write |  | `not-joined` |
+| `sync` | File sync: Sync | write |  | `not-synced`, `pull-failed`, `push-refused` |
+| `serve-read` | File sync: Serve a pull | read |  |  |
+| `serve-write` | File sync: Serve a push | write |  |  |
+| `show` | File sync | read |  |  |
 
 **View types**
 

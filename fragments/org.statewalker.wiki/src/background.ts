@@ -16,10 +16,16 @@
 // wikis, and nobody is notified when it ends. A host that runs no Workflows indexes the wikis here
 // directly, as the job would.
 
-import { type CommandScope, Jobs, jobEnded, type Workspace } from "@statewalker/core.kernel";
+import {
+  type CommandScope,
+  fillParams,
+  Jobs,
+  jobEnded,
+  Texts,
+  type Workspace,
+} from "@statewalker/core.kernel";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
-import { L10n } from "@statewalker/system.l10n/api";
-import { ID, type IndexReport } from "./api.js";
+import { ID, type IndexReport, WikiStore } from "./api.js";
 import { refresh, type WikiRef } from "./indexer.js";
 import { isIndexRequest, type Link } from "./server.js";
 
@@ -64,6 +70,8 @@ type Failed = { id: string; error: string };
 export function start(scope: CommandScope, f: Link): (() => void) | undefined {
   const { workspace } = scope;
   if (!workspace.registry.has(ProjectChanges.id)) return undefined;
+  // the runtime's own work: its adapter, reached without a caller, acts as the runtime
+  const store = workspace.require(WikiStore);
   /** The wikis changed since the last job took them. */
   const marked = new Set<string>();
   /** The job running now (its id once started), and the jobs that ended before their start
@@ -92,11 +100,12 @@ export function start(scope: CommandScope, f: Link): (() => void) | undefined {
     const current: { id?: string } = {};
     running = current;
     try {
-      const t = await workspace.require(L10n).translator(ID);
-      const title = t("job.reindex", "Index {wikis}", {
-        wikis: wikis.map((w) => refOf(w).id).join(", "),
-      });
-      current.id = await f.server.startReindex(title, { wikis });
+      const params = { wikis: wikis.map((w) => refOf(w).id).join(", ") };
+      const texts = workspace.get(Texts);
+      const title = texts
+        ? (await texts.translator(ID))("job.reindex", "Index {wikis}", params)
+        : fillParams("Index {wikis}", params);
+      current.id = await store.startReindex(title, { wikis });
       if (ended.delete(current.id)) done(current);
     } catch (e) {
       // no Workflows here: the same work, without a job
@@ -135,7 +144,7 @@ export function start(scope: CommandScope, f: Link): (() => void) | undefined {
     if (!isIndexRequest(event)) return;
     void (async () => {
       const report = await indexOne(scope, event.wiki);
-      await f.server.indexed(event.job, event.step, report);
+      await store.indexed(event.job, event.step, report);
     })().catch((e) => console.error(`${ID}: job ${event.job} was not answered:`, e));
   });
   return () => {

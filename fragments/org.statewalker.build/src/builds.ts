@@ -9,12 +9,13 @@
 // synced in full on its first run and then only for the paths the change stream names.
 //
 // A build runs as a job (statewalker/statewalker-root#882): the fragment's Workflow "build"
-// (workflow.ts), one job at a time per (builder, project), started through its server half as the
-// caller's (a Build) or the runtime's own (the change stream). Its steps call back here: `begin`
+// (workflow.ts), one job at a time per (builder, project), started through its adapter
+// (`BuildJobs`) as the caller's (a Build) or the runtime's own (the change stream). Its steps call back here: `begin`
 // syncs the sources, each `task` runs the engine's next task, `finish` reads the problems and
 // tells the members. A submission while a job has not synced yet joins it; one after waits for
 // the next job, which starts when this one ends. The server half keeps which job runs each build,
-// so after a sleep or a host restart the runtime finds it again.
+// so after a sleep or a host restart the runtime finds it again. Every move of a build is
+// announced as `BuildsChanged`, which reloads the open Problems views.
 
 import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
@@ -24,7 +25,6 @@ import {
   Jobs,
   type ProjectData,
   Projects,
-  Views,
   type Workspace,
 } from "@statewalker/core.kernel";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
@@ -37,16 +37,17 @@ import {
   Builder,
   type BuilderSpec,
   type BuildInfo,
+  BuildJobs,
+  type BuildJobsApi,
+  BuildsChanged,
   type BuildTarget,
   ID,
   outputFolder,
-  PROBLEMS_VIEW_PREFIX,
   type Problem,
   ShowProblems,
   SOURCES,
 } from "./api.js";
 import { ignoreOf, openEngine, problemsOf, readText, syncSources, writeBytes } from "./builder.js";
-import type { BuildLink } from "./server.js";
 import { NOTICES } from "./texts.js";
 import type { Begun, BuildParams, TaskDone } from "./workflow.js";
 
@@ -103,7 +104,7 @@ interface Entry {
   /** The job that runs its build now, and the submissions waiting for the next one (with the
    * caller of the first: whose job it is). */
   run?: Run;
-  next?: { done: Deferred; caller?: string };
+  next?: { done: Deferred; jobs?: BuildJobsApi };
   /** Looking for a job a former wake started (the server half's record), once per wake. */
   adopting?: Promise<void>;
   /** Why the running build failed (a task's engine error), for `finish`. */
@@ -275,7 +276,6 @@ function guarded(
 
 export class Builds {
   #ws: Workspace;
-  #link?: BuildLink;
   #entries = new Map<string, Entry>();
   #active = false;
   #version = 0;
@@ -288,10 +288,10 @@ export class Builds {
     this.#ws = workspace;
   }
 
-  /** The fragment's link: its server half starts the jobs (set by its start, commands, views). */
-  link(f: BuildLink): this {
-    this.#link = f;
-    return this;
+  /** The fragment's adapter acting as the runtime: its own builds' jobs (the change stream's),
+   * and its record of which job runs each build (an explicit `asRuntime` in the adapter). */
+  #jobs(): BuildJobsApi | undefined {
+    return this.#ws.get(BuildJobs);
   }
 
   /** The builders contributed here, each owned by its fragment (its id, or "<id>/<name>"). */
@@ -424,9 +424,9 @@ export class Builds {
     await Promise.all(runs);
   }
 
-  /** Builds the entries now, as jobs of `caller` (none: the runtime's own); `full` runs every
-   * task again. Resolves with their infos once their jobs end. */
-  async build(entries: Entry[], full = false, caller?: string): Promise<BuildInfo[]> {
+  /** Builds the entries now, as jobs of the caller `jobs` acts for (none: the runtime's own);
+   * `full` runs every task again. Resolves with their infos once their jobs end. */
+  async build(entries: Entry[], full = false, jobs?: BuildJobsApi): Promise<BuildInfo[]> {
     this.activate();
     await Promise.all(
       entries.map(async (entry) => {
@@ -436,7 +436,7 @@ export class Builds {
           entry.engine = undefined;
           await this.#forget(entry);
         }
-        await this.#submit(entry, caller);
+        await this.#submit(entry, jobs);
       }),
     );
     return entries.map((e) => ({ ...e.info }));
@@ -562,30 +562,31 @@ export class Builds {
 
   /** The entry's build, now or once the job running it has synced (`next`): resolves when the
    * job that covers this submission ends. */
-  async #submit(entry: Entry, caller?: string): Promise<void> {
+  async #submit(entry: Entry, jobs?: BuildJobsApi): Promise<void> {
     await this.#adopt(entry).catch(() => {});
     const run = entry.run;
     if (run && !run.synced) return run.done.promise;
     if (run) {
-      entry.next ??= { done: deferred(), ...(caller ? { caller } : {}) };
+      entry.next ??= { done: deferred(), ...(jobs ? { jobs } : {}) };
       return entry.next.done.promise;
     }
-    return this.#start(entry, deferred(), caller);
+    return this.#start(entry, deferred(), jobs);
   }
 
-  /** Starts a job for the entry's build, as `caller`'s (none: the runtime's own). */
-  async #start(entry: Entry, done: Deferred, caller?: string): Promise<void> {
+  /** Starts a job for the entry's build, as the caller `jobs` acts for (none: the runtime's
+   * own). */
+  async #start(entry: Entry, done: Deferred, jobs?: BuildJobsApi): Promise<void> {
     const run: Run = { synced: false, done };
     entry.run = run;
     if (entry.info.state !== "running") entry.info.state = "queued";
     this.#notifyViews();
     run.started = (async () => {
-      const link = this.#link;
-      if (!link) throw new Error(`${ID} is not started in this workspace`);
+      const via = jobs ?? this.#jobs();
+      if (!via) throw new Error(`${ID} is not started in this workspace`);
       await this.#localize(entry).catch(() => {});
       const title = await this.#jobTitle(entry);
       const params: BuildParams = { builder: entry.spec.id, project: entry.project.uri };
-      const id = await link.for(caller).server.startBuild(title, entry.key, params);
+      const id = await via.start(title, entry.key, params);
       run.id ??= id;
       return id;
     })().catch((e) => {
@@ -602,10 +603,10 @@ export class Builds {
    * record), taken as the entry's run: waited for, cancelled by Clean, never run beside. */
   #adopt(entry: Entry): Promise<void> {
     entry.adopting ??= (async () => {
-      const link = this.#link;
+      const jobs = this.#jobs();
       const ws = this.#ws;
-      if (entry.run || !link || !ws.registry.has(Jobs.id)) return;
-      const id = await link.server.activeBuild(entry.key);
+      if (entry.run || !jobs || !ws.registry.has(Jobs.id)) return;
+      const id = await jobs.active(entry.key);
       if (!id || entry.run) return;
       const job = await ws
         .require(Jobs)
@@ -614,7 +615,7 @@ export class Builds {
       if (job && job.ended === undefined && !entry.run) {
         entry.run = { id, synced: true, done: deferred() };
         entry.info.state = "running";
-      } else if (!job || job.ended !== undefined) await link.server.endBuild(entry.key, id);
+      } else if (!job || job.ended !== undefined) await jobs.ended(entry.key, id);
     })();
     return entry.adopting;
   }
@@ -655,11 +656,14 @@ export class Builds {
     if (entry.run !== run) return;
     entry.run = undefined;
     entry.failure = undefined;
-    if (run.id) void this.#link?.server.endBuild(entry.key, run.id).catch(() => {});
+    if (run.id)
+      void this.#jobs()
+        ?.ended(entry.key, run.id)
+        .catch(() => {});
     run.done.resolve();
     const next = entry.next;
     entry.next = undefined;
-    if (next) void this.#start(entry, next.done, next.caller);
+    if (next) void this.#start(entry, next.done, next.jobs);
   }
 
   /** A job of this fragment ended (the runtime's job index, heard by the fragment's start). */
@@ -1156,34 +1160,23 @@ export class Builds {
       .catch((e) => console.error(`${ID}: a notification failed:`, e));
   }
 
-  /** Marks the open Problems views stale (their panels read them again, as their members). */
+  /** Announces that the builds moved on: the open Problems views reload (`on`), and their
+   * panels read them again, as their members. */
   #notifyViews() {
     this.#version++;
     for (const l of this.#listeners) l();
-    const ws = this.#ws;
-    if (!ws.registry.has(Views.id)) return;
-    const views = ws.require(Views);
-    views
-      .list()
-      .then((ids) => {
-        for (const id of ids)
-          if (id.startsWith(PROBLEMS_VIEW_PREFIX))
-            views.update(id, { stale: this.#version }).catch(() => {});
-      })
-      .catch(() => {});
+    this.#ws.publish(BuildsChanged, { version: this.#version });
   }
 }
 
 const builds = new WeakMap<Workspace, Builds>();
 
-/** The workspace's builds (one per workspace, made on first use); `f`, the fragment's link, is
- * how they start their jobs. */
-export function buildsOf(workspace: Workspace, f?: BuildLink): Builds {
+/** The workspace's builds (one per workspace, made on first use). */
+export function buildsOf(workspace: Workspace): Builds {
   let b = builds.get(workspace);
   if (!b) {
     b = new Builds(workspace);
     builds.set(workspace, b);
   }
-  if (f) b.link(f);
   return b;
 }

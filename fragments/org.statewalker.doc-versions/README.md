@@ -7,16 +7,16 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.doc-versions/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `save` | Versions: Save a Version | write | agent, mcp |
-| `versions` | Versions: List | read | agent, mcp |
-| `parts` | Versions: Parts | read | agent, mcp |
-| `compare` | Versions: Compare | read | agent, mcp |
-| `reconstruct` | Versions: Reconstruct | write | agent, mcp |
-| `download` | Versions: Download | read |  |
-| `restore` | Versions: Restore | write | agent, mcp |
-| `show` | Versions… | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `save` | Versions: Save a Version | write | agent, mcp | `no-format`, `no-file`, `not-a-document` |
+| `versions` | Versions: List | read | agent, mcp | `no-format` |
+| `parts` | Versions: Parts | read | agent, mcp | `no-format`, `no-file`, `not-a-document`, `unknown-version` |
+| `compare` | Versions: Compare | read | agent, mcp | `no-format`, `no-file`, `not-a-document`, `unknown-version` |
+| `reconstruct` | Versions: Reconstruct | write | agent, mcp | `no-format`, `unknown-version`, `bad-target`, `exists` |
+| `download` | Versions: Download | read |  | `no-format`, `unknown-version` |
+| `restore` | Versions: Restore | write | agent, mcp | `no-format`, `unknown-version`, `unreadable`, `busy` |
+| `show` | Versions… | read |  | `no-format`, `no-selection` |
 
 **View types**
 

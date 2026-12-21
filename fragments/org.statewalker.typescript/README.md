@@ -7,13 +7,13 @@ TypeScript's language service for the files of a Project: symbols, problems, com
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.typescript/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `symbols` | Symbols | read | agent, mcp |
-| `diagnostics` | Problems | read | agent, mcp |
-| `completions` |  | read |  |
-| `quick-info` | Quick Info | read | agent, mcp |
-| `definition` | Go to Definition | read | agent, mcp |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `symbols` | Symbols | read | agent, mcp | `no-libs` |
+| `diagnostics` | Problems | read | agent, mcp | `no-libs` |
+| `completions` | Completions | read |  | `no-libs` |
+| `quick-info` | Quick Info | read | agent, mcp | `no-libs` |
+| `definition` | Go to Definition | read | agent, mcp | `no-libs` |
 
 **View types**
 

@@ -1,10 +1,13 @@
 {
   "ask.nothing": "Rien dans les wikis ne répond à cette question.",
-  "error.answer": "Ce n'est pas une réponse",
-  "error.query": "Rien à chercher",
-  "error.question": "Rien à demander",
-  "error.questions": "Un rapport demande une question",
+  "error.no-query": "Rien à chercher",
+  "error.no-question": "Rien à demander",
+  "error.no-questions": "Un rapport demande une question",
+  "error.no-snapshot": "Aucune réponse enregistrée « {id} »",
+  "error.no-wiki": "Aucun wiki « {wiki} »",
+  "error.not-an-answer": "Ce n'est pas une réponse",
   "job.reindex": "Indexer les wikis : {wikis}",
+  "menus.view.org.statewalker.wiki/show": "Wiki",
   "viewer.all": "Tous les wikis",
   "viewer.answer": "Réponse",
   "viewer.answerKind": "Réponse",
@@ -25,6 +28,5 @@
   "viewer.saved": "Enregistrés",
   "viewer.show": "Afficher",
   "viewer.sources": "Sources",
-  "viewer.title": "Wiki",
-  "menus.view.org.statewalker.wiki/show": "Wiki"
+  "views.viewer": "Wiki"
 }

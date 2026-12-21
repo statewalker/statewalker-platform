@@ -4,17 +4,20 @@
 // instance; output goes to the manifest's output folder; problems show in the Problems view,
 // progress through notifications and status. Each build runs as a job (statewalker/statewalker-
 // root#882), one step per task, so it survives a host restart and shows in the Jobs views.
+// Declared in the fragment declaration API (ADR fragment-declaration-api,
+// statewalker/statewalker-root#1011): one adapter, the only gateway to its server part; its
+// Workflow in that server part; one declaration per command; the Problems view reloaded by the
+// typed change the builds announce.
 
-import { defineFragment, Jobs, Views } from "@statewalker/core.kernel";
+import { adapter, defineFragment, Jobs, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, PROBLEMS_PANEL } from "./api.js";
+import { BuildJobs, type BuildJobsApi, ID, PROBLEMS_PANEL } from "./api.js";
 import { buildsOf } from "./builds.js";
-import { commands, menus } from "./commands.js";
+import { commands } from "./commands.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 import type { BuildParams } from "./workflow.js";
-import { BuildFlow } from "./workflow.js";
 
 export default defineFragment({
   id: ID,
@@ -23,10 +26,9 @@ export default defineFragment({
   requires: [L10n, ProjectFiles, Views],
   // its client half: the Problems view's panel (client/client.tsx)
   client: { source: "../client/client.tsx", components: [PROBLEMS_PANEL] },
-  // a build is a job (statewalker/statewalker-root#882): its Workflow, started by its server half,
-  // its steps run here, in the runtime (builds.ts)
+  // a build is a job (statewalker/statewalker-root#882): its Workflow "build", declared and
+  // started by its server half, its steps run here, in the runtime (builds.ts)
   server,
-  bindings: { workflows: [{ name: "build", class: BuildFlow }] },
   // each as the job's starter (`caller`: theirs for that step), none for the runtime's own
   steps: {
     begin: ({ workspace, job, caller }, params: BuildParams) =>
@@ -36,10 +38,20 @@ export default defineFragment({
     finish: ({ workspace, job, caller }, params: BuildParams) =>
       buildsOf(workspace).finish(job.id, params, caller),
   },
-  contributes: (f) => [...commands(f), ...menus(), ...views()],
-  // the builds hear how their jobs end (a cancel, an error), and start theirs through f
-  start: ({ workspace }, f) => {
-    const builds = buildsOf(workspace, f);
+  contributes: () => [
+    // the jobs: a build starts as the caller's (theirs to follow and cancel), and which job runs
+    // each build is the runtime's own record, explicitly
+    adapter<BuildJobsApi, typeof server>(BuildJobs, (f) => ({
+      start: (title, key, params) => f.server.startBuild(title, key, params),
+      active: (key) => f.asRuntime().server.activeBuild(key),
+      ended: (key, id) => f.asRuntime().server.endBuild(key, id),
+    })),
+    ...commands(),
+    ...views(),
+  ],
+  // the builds hear how their jobs end (a cancel, an error)
+  start: ({ workspace }) => {
+    const builds = buildsOf(workspace);
     if (!workspace.registry.has(Jobs.id)) return undefined;
     const jobs = workspace.require(Jobs);
     // its builds that have not ended, read once the runtime wakes: reading one asks its Workflow's

@@ -20,9 +20,9 @@ export default defineFragment({
   server,
   client: { source: "client.ts", components: [MARKDOWN_EDITOR] },
   contributes: (f) => [
-    ...adapters(f),
+    ...adapters(),
     ...views(f),
-    ...commands(f),
+    ...commands(),
     settingsGroup({ id: "editor", title: "Editor", order: 20 }),
     settingsGroup({ id: "editor.markdown", title: "Markdown" }),
     setting<typeof settings>({

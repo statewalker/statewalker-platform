@@ -7,27 +7,27 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.git/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `show` | Git | read |  |
-| `init` | Git: Init | write | agent, mcp |
-| `status` | Git: Status | read | agent, mcp |
-| `diff` | Git: Diff | read | agent, mcp |
-| `commit` | Git: Commit | write | agent, mcp |
-| `log` | Git: Log | read | agent, mcp |
-| `branches` | Git: Branches | read | agent, mcp |
-| `branch-create` | Git: New Branch | write | agent, mcp |
-| `branch-delete` | Git: Delete Branch | write | agent, mcp |
-| `switch` | Git: Switch Branch | write | agent, mcp |
-| `restore` | Git: Restore | write | agent, mcp |
-| `remotes` | Git: Remotes | read | agent, mcp |
-| `remote-add` | Git: Add Remote | write | agent, mcp |
-| `remote-remove` | Git: Remove Remote | write | agent, mcp |
-| `push` | Git: Push | write | agent, mcp |
-| `pull` | Git: Pull | write | agent, mcp |
-| `checkpoints` | Git: Checkpoints | read |  |
-| `checkpoint` | Git: Take a Checkpoint | write |  |
-| `checkpoint-restore` | Git: Restore a Checkpoint | write |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `show` | Git | read |  | `unknown-project`, `no-project` |
+| `init` | Git: Init | write | agent, mcp | `unknown-project` |
+| `status` | Git: Status | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `diff` | Git: Diff | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `commit` | Git: Commit | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `log` | Git: Log | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `branches` | Git: Branches | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `branch-create` | Git: New Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `branch-delete` | Git: Delete Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `switch` | Git: Switch Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `restore` | Git: Restore | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `remotes` | Git: Remotes | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `remote-add` | Git: Add Remote | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `remote-remove` | Git: Remove Remote | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `push` | Git: Push | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `detached`, `push-refused` |
+| `pull` | Git: Pull | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `detached`, `not-merged` |
+| `checkpoints` | Git: Checkpoints | read |  | `unknown-project` |
+| `checkpoint` | Git: Take a Checkpoint | write |  | `unknown-project` |
+| `checkpoint-restore` | Git: Restore a Checkpoint | write |  | `unknown-project`, `unknown-checkpoint` |
 
 **View types**
 

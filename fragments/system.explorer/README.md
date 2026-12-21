@@ -7,17 +7,17 @@ The file explorer every files application shows: the projects' files as a tree, 
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`system.explorer/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `show-explorer` | Explorer | write |  |
-| `drop` | Drop | write |  |
-| `refresh` | Refresh | write |  |
-| `collapse-all` | Collapse All | write |  |
-| `reveal` | Reveal in Explorer | write |  |
-| `properties` | Properties | write |  |
-| `open-panel` | Open in File Panel | write |  |
-| `new-explorer` | New Explorer | write |  |
-| `new-panel` | New File Panel | write |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `show-explorer` | Explorer | write |  |  |
+| `drop` | Drop | write |  | `not-found` |
+| `refresh` | Refresh | write |  |  |
+| `collapse-all` | Collapse All | write |  |  |
+| `reveal` | Reveal in Explorer | write |  | `not-found` |
+| `properties` | Properties | write |  | `not-found` |
+| `open-panel` | Open in File Panel | write |  | `not-found`, `no-mount` |
+| `new-explorer` | New Explorer | write |  | `not-found`, `no-mount` |
+| `new-panel` | New File Panel | write |  | `not-found`, `no-mount` |
 
 **View types**
 

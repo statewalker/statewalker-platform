@@ -7,13 +7,13 @@ Full-text search over the files of every Project and Mount a user can see: peopl
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.search/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `search` | Search | read | agent, mcp |
-| `status` | Search Indexes | read | agent, mcp |
-| `reindex` | Index Again | read |  |
-| `block` | Block | read |  |
-| `show` | Search | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `search` | Search | read | agent, mcp | `nothing-there` |
+| `status` | Search Indexes | read | agent, mcp | `nothing-there` |
+| `reindex` | Index Again | read |  | `nothing-there` |
+| `block` | Block | read |  |  |
+| `show` | Search | read |  |  |
 
 **View types**
 
