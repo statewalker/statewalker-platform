@@ -44,5 +44,5 @@ Node with fakes, `pnpm test`:
 **Page**, layer 5 of 8: the page's runtime and the React renderer that draws the view objects.
 
 - Builds on: [`core.app-runtime`](../core.app-runtime), [`core.host.browser`](../core.host.browser), [`core.kernel`](../core.kernel).
-- Used by: [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.explorer`](../../fragments/system.explorer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
+- Used by: [`core.workbench.view-shadcn`](../core.workbench.view-shadcn), [`system.explorer`](../../fragments/system.explorer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

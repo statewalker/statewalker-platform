@@ -86,7 +86,7 @@ const sourcesOf = (dir: string): string[] =>
 
 function modules(): Module[] {
   const found: Module[] = [];
-  for (const parent of ["packages", "packages-react"]) {
+  for (const parent of ["packages"]) {
     for (const folder of readdirSync(join(ROOT, parent))) {
       const dir = join(ROOT, parent, folder);
       if (!existsSync(join(dir, "package.json"))) continue;
@@ -393,11 +393,7 @@ describe("the platform's one structure", () => {
   });
 
   it("every core package exists, apart from those listed as still to be created", () => {
-    const missing = CORE.filter(
-      (name) =>
-        !existsSync(join(ROOT, "packages", name)) &&
-        !existsSync(join(ROOT, "packages-react", name)),
-    );
+    const missing = CORE.filter((name) => !existsSync(join(ROOT, "packages", name)));
     expect(missing).toEqual(TO_CREATE);
   });
 });
@@ -450,8 +446,8 @@ function logicalCssSources(): string[] {
     join(ROOT, "fragments", f, "client"),
   );
   return [
-    join(ROOT, "packages-react/ui.view.shadcn/src"),
-    join(ROOT, "packages-react/core.workbench.view-shadcn/src"),
+    join(ROOT, "packages/ui.view.shadcn/src"),
+    join(ROOT, "packages/core.workbench.view-shadcn/src"),
     ...fragments,
   ].flatMap(walk);
 }
@@ -459,19 +455,19 @@ function logicalCssSources(): string[] {
 /** File (from the repository's root) → the physical CSS it keeps, exactly (the matches, without
  * their lines), and why. */
 const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }> = {
-  "packages-react/ui.view.shadcn/src/internal/components/alert-dialog.tsx": {
+  "packages/ui.view.shadcn/src/internal/components/alert-dialog.tsx": {
     why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
     expect: ["left-[50%]"],
   },
-  "packages-react/ui.view.shadcn/src/internal/components/dialog.tsx": {
+  "packages/ui.view.shadcn/src/internal/components/dialog.tsx": {
     why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
     expect: ["left-[50%]"],
   },
-  "packages-react/ui.view.shadcn/src/internal/components/radio-group.tsx": {
+  "packages/ui.view.shadcn/src/internal/components/radio-group.tsx": {
     why: "the dot centred with left-1/2 and -translate-x-1/2",
     expect: ["left-1/2"],
   },
-  "packages-react/ui.view.shadcn/src/internal/components/point-menu.tsx": {
+  "packages/ui.view.shadcn/src/internal/components/point-menu.tsx": {
     why: "opens at the pointer's clientX, a physical coordinate",
     expect: ["style={{ left:"],
   },

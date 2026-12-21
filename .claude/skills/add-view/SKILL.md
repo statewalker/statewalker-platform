@@ -10,7 +10,7 @@ A **view** is a view object the app runtime keeps and publishes to the page as a
 Two ways to draw it, one contract:
 
 - **A2UI components** (`@statewalker/core.kernel/a2ui`: `column`, `row`, `text`, `field`, `list`, `divider`, `button`, `image`, `act`, `bind`), when a form, a list and buttons say it all. Models: `.claude/skills/create-fragment/template/src/index.ts` (a form and a list with a button per row), `fragments/org.statewalker.hello/src/index.ts`.
-- **A React component** of the client half, `client/client.tsx`, built only from `@statewalker/ui.view.shadcn` (its exports: `packages-react/ui.view.shadcn/src/index.ts`; Button, Card, Table, Badge, Alert, ScrollArea, Input, …) when a table, cards or richer layout is needed. The view's components are one node, `[{ id: "root", component: "<Name>" }]`. Models: `fragments/org.statewalker.notes` (`client/client.tsx`, its `NoteEditor`), `fragments/org.statewalker.build` (`client/client.tsx`, `tests/client.test.tsx`).
+- **A React component** of the client half, `client/client.tsx`, built only from `@statewalker/ui.view.shadcn` (its exports: `packages/ui.view.shadcn/src/index.ts`; Button, Card, Table, Badge, Alert, ScrollArea, Input, …) when a table, cards or richer layout is needed. The view's components are one node, `[{ id: "root", component: "<Name>" }]`. Models: `fragments/org.statewalker.notes` (`client/client.tsx`, its `NoteEditor`), `fragments/org.statewalker.build` (`client/client.tsx`, `tests/client.test.tsx`).
 
 Either way the view object is what an agent, a test and the page read: design its `data`, `fields` and `actions` first.
 
@@ -72,7 +72,7 @@ Either way the view object is what an agent, a test and the page read: design it
      },
    ```
 
-   - `title` and `icon` name the view's tab (`/title` in its data model, translated as `views.<local name>`). An icon is a name of the table `ICONS` in `packages-react/ui.view.shadcn/src/internal/components/icon.tsx` (`list`, `link`, `library`, `book-open`, `search`, `info`, …).
+   - `title` and `icon` name the view's tab (`/title` in its data model, translated as `views.<local name>`). An icon is a name of the table `ICONS` in `packages/ui.view.shadcn/src/internal/components/icon.tsx` (`list`, `link`, `library`, `book-open`, `search`, `info`, …).
    - `on`: the change tokens that reload every open object of the type. The server part emits them (`add-server-part`, step 3), so no command reloads a view by hand.
    - `load(object, ctx)` acts as the runtime (one object serves every connection): set `labels` (`ctx.t("view.<key>", "English")`) and the data read through adapters (`ctx.get(Adapter)`). Data of a member's own (per-member view): read it in `load` for `object.params.user`. Data derived from resources the member may or may not read: fill it in Show and in every action, through commands (they act as the member), and set only the labels in `load`, as `fragments/org.statewalker.build/src/views.ts` does.
    - `fields` and `data` are one model: a field and a data key never share a name (a field `title` beside `data.title` shows the view's title in the form). Name fields for what is typed (`url`, `name`, `text`).

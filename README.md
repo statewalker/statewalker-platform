@@ -4,7 +4,7 @@
 
 The StateWalker platform: the fragment model, the app runtime, the platform's fragments and the page that draws them. It holds:
 
-- **The platform model** (statewalker/statewalker-root#747, #759, #836): the core packages in `packages/core.*` and `packages-react/`, the fragments in `fragments/system.*` and `fragments/org.statewalker.*`, and the applications in [apps/](apps), each a configuration of fragments in a folder of its own, with its hosts (Node, workerd, CellB on Node, on Bun and in the browser, Cloudflare) and its tests (statewalker-platform#338). The core is a fixed list (statewalker-root ADR `subjects/platform/adr/2026-12-17-minimal-core.md`); everything else is a fragment. `tests/architecture.test.ts` checks the layout, the names, the core's boundary and the map below, and that the kit, the page's renderer and the fragments' client halves use logical CSS (`ms-`, `ps-`, `text-start`, never `ml-`, `pl-`, `text-left`: right-to-left languages, statewalker/statewalker-root#914), with an exception list that only shrinks.
+- **The platform model** (statewalker/statewalker-root#747, #759, #836): the core packages in `packages/`, the fragments in `fragments/system.*` and `fragments/org.statewalker.*`, and the applications in [apps/](apps), each a configuration of fragments in a folder of its own, with its hosts (Node, workerd, CellB on Node, on Bun and in the browser, Cloudflare) and its tests (statewalker-platform#338). The core is a fixed list (statewalker-root ADR `subjects/platform/adr/2026-12-17-minimal-core.md`); everything else is a fragment. `tests/architecture.test.ts` checks the layout, the names, the core's boundary and the map below, and that the kit, the page's renderer and the fragments' client halves use logical CSS (`ms-`, `ps-`, `text-start`, never `ml-`, `pl-`, `text-left`: right-to-left languages, statewalker/statewalker-root#914), with an exception list that only shrinks.
 - **A README per module** in one template ([docs/module-readme.md](docs/module-readme.md)): what it is for, then Provides, Requires, Use (with an example), Test and Layer. A fragment's commands, views, menus, keys and settings, an application's fragments and hosts, and every module's layer are generated from the code (`pnpm run docs`); `tests/module-docs.test.ts` checks every README against the template and the code (statewalker/statewalker-root#895).
 - **No retired code.** The old line and the packages the platform model replaced are deleted; the published ones keep their versions on npm for outside projects (statewalker/statewalker-root#760), and `tests/retired.test.ts` keeps them gone. statewalker-fsm's engine is pinned in `vendor/statewalker-fsm` until its first release (statewalker/statewalker-root#785).
 
@@ -12,7 +12,7 @@ The StateWalker platform: the fragment model, the app runtime, the platform's fr
 
 People and AI agents work in one app runtime, on one context; each fragment brings its run-time adapters and a Durable Object of its own. [docs/architecture.md](docs/architecture.md) describes every part and how they talk.
 
-Nothing in `packages/` renders UI or depends on React; `packages-react/` holds the React packages, and a fragment's React client half is its `client/` folder.
+Only a package whose aspect starts with `view-` (`core.workbench.view-shadcn`) renders UI or depends on React; every other package in `packages/` is UI-free, and a fragment's React client half is its `client/` folder.
 
 ## The platform's modules
 
@@ -27,8 +27,8 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 - [`@statewalker/core.host.workerd`](packages/core.host.workerd): The Worker hosts (workerd, CellB, Cloudflare): `runtimeWorker(catalog)`, the app runtime's Worker with its three Durable Object classes and the edge as its fetch; `fragmentWorker(fragment)`, one fragment's Worker on Cloudflare; `workerdConfig`, the config.capnp `workerd serve` runs a Worker from, with workerd's Workflows engine for its Workflows; and `cloudflareConfig(catalog)`, the deployment's wrangler configurations generated from the catalog, its fragments' Workflows declared.
 - [`@statewalker/core.host.browser`](packages/core.host.browser): The browser host: CellB in the page's Dedicated Worker running the application's Worker (`./worker`, `serveBrowserHost`), `./backends`, the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.
 - [`@statewalker/core.page.browser`](packages/core.page.browser): The page's runtime without React: how a page reaches its app runtime on each host (the JSON API, the view hub, the content route), the storages it holds and serves to the runtime, its page actions, and the vault's client half (WebCrypto).
-- [`@statewalker/core.workbench.view-shadcn`](packages-react/core.workbench.view-shadcn): The platform's page renderer: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, and the components fragments' client halves give, drawn with @statewalker/webrun-views-react and shadcn/ui over @statewalker/core.page.browser.
-- [`@statewalker/ui.view.shadcn`](packages-react/ui.view.shadcn): Shadcn/ui primitives and the cn() class-merging helper, one package for the platform's page renderer and the fragments' React client halves.
+- [`@statewalker/core.workbench.view-shadcn`](packages/core.workbench.view-shadcn): The platform's page renderer: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, and the components fragments' client halves give, drawn with @statewalker/webrun-views-react and shadcn/ui over @statewalker/core.page.browser.
+- [`@statewalker/ui.view.shadcn`](packages/ui.view.shadcn): Shadcn/ui primitives and the cn() class-merging helper, one package for the platform's page renderer and the fragments' React client halves.
 
 **Other platform libraries** (not core: `core.edge-peers` becomes the library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure):
 
@@ -80,7 +80,7 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 
 The published package is `ui.view.shadcn`. Every other package, the `core.*` packages and the fragments included, stays private until its name is confirmed and its first version published. The apps are private. [apps/template](apps/template) starts an application on the platform in five steps.
 
-`packages/` holds only UI-free, isomorphic packages: `lint:check` fails on any `react` or `react-dom` import there (a Biome rule) and on React entering without an import (`scripts/check-no-react.mjs`: `.tsx`/`.jsx` files, a tsconfig `jsx` option, React in a `package.json`); `tests/no-react-in-packages.test.ts` checks both. A fragment's `src/` is React-free the same way, while its `client/` folder may use React. React code goes to `packages-react/` or a fragment's `client/`.
+Only a package whose aspect starts with `view-` may use React (`ui.view.shadcn` too, until its rename to `core.ui.view-shadcn`, statewalker/statewalker-root#950); every other package in `packages/` is UI-free and isomorphic: `lint:check` fails on any `react` or `react-dom` import there (a Biome rule) and on React entering without an import (`scripts/check-no-react.mjs`: `.tsx`/`.jsx` files, a tsconfig `jsx` option, React in a `package.json`); `tests/no-react-in-packages.test.ts` checks both. A fragment's `src/` is React-free the same way, while its `client/` folder may use React. React code goes to a `*.view-*` package or a fragment's `client/`.
 
 ## How to run it
 
@@ -99,7 +99,7 @@ To work on one package: `pnpm --filter @statewalker/core.kernel test` (or `build
 
 ### No UI code in the kernel
 
-State and behaviour live in `packages/` and in fragments' `src/`; React views live in `packages-react/` and in fragments' `client/` folders. Because of that split, every package is tested with vitest in Node (`packages/`) or jsdom (`packages-react/`), without a browser.
+State and behaviour live in `packages/` and in fragments' `src/`; React views live in the `view-*` packages and in fragments' `client/` folders. Because of that split, every package is tested with vitest in Node (UI-free packages) or jsdom (the `view-*` packages), without a browser.
 
 ### Packages publish built code and their sources
 
@@ -135,7 +135,7 @@ Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsd
 
 ### Releases
 
-Merging the version pull request publishes (`.github/workflows/ci.yml`, jobs `version`, `pack` and `publish`). `pack` walks `packages/`, `packages-react/` and `fragments/`; `tests/release-coverage.test.ts` fails when a public package sits where neither the workspace globs nor that loop reach. After CI passes on `main`, the `version` job adds changesets for packages whose packed contents differ from npm's `latest` and opens or updates a "chore: version packages" pull request that applies all pending changesets; merging it packs what npm lacks, and `publish` uploads it with npm trusted publishing and provenance and tags a GitHub release per package. To choose the bump or the changelog text yourself, add a changeset with `pnpm changeset` in your pull request.
+Merging the version pull request publishes (`.github/workflows/ci.yml`, jobs `version`, `pack` and `publish`). `pack` walks `packages/` and `fragments/`; `tests/release-coverage.test.ts` fails when a public package sits where neither the workspace globs nor that loop reach. After CI passes on `main`, the `version` job adds changesets for packages whose packed contents differ from npm's `latest` and opens or updates a "chore: version packages" pull request that applies all pending changesets; merging it packs what npm lacks, and `publish` uploads it with npm trusted publishing and provenance and tags a GitHub release per package. To choose the bump or the changelog text yourself, add a changeset with `pnpm changeset` in your pull request.
 
 One-time set-up: npm's trusted publisher for each package names this repository, `ci.yml` and the `npm` environment (only `main`, no required reviewers); the `statewalker-release` GitHub App opens the version pull request, so its checks run. A package npm has never seen fails `publish` with a 404 until its first version is published by hand.
 

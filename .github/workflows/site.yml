@@ -19,12 +19,10 @@ on:
       - "packages/*/package.json"
       - "packages/*/tsconfig.json"
       - "packages/*/README.md"
-      - "packages-react/*/README.md"
       - "fragments/*/README.md"
       # Pages show code from main with `src=` fences (a missing file fails the build), from the
       # fragments' and the React packages' sources.
       - "fragments/*/src/**"
-      - "packages-react/*/src/**"
       # The concept pages show the template application's files and run its scenario in the tab.
       - "apps/template/**"
       # What the setup's builds and `tsc -p site` read: the cells import the built modules
@@ -33,7 +31,6 @@ on:
       - "packages/*/tsdown.config.ts"
       - "fragments/*/package.json"
       - "fragments/*/tsdown.config.ts"
-      - "packages-react/*/package.json"
       - "fragments/README.md"
       - "apps/*/README.md"
       - "apps/README.md"

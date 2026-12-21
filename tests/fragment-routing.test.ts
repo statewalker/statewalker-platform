@@ -19,7 +19,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const PARENTS = ["packages", "packages-react", "fragments", "apps"];
+const PARENTS = ["packages", "fragments", "apps"];
 const SOURCE = /\.(ts|tsx|mts|js|mjs)$/;
 
 /** The sources git keeps (never a build's output) of the packages, fragments and applications. */

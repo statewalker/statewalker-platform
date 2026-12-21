@@ -55,7 +55,7 @@ the runtime's authorizer and path rules decide each call. The old routes (`/api/
 `system.peers` is reachable from the peers it admits, at `/peers/<peerId>/runtimes/<user>/<name>/…`
 on their side; only the HTTP routes cross.
 
-## 2. Libraries (`packages/`, `packages-react/`)
+## 2. Libraries (`packages/`)
 
 ### core.kernel
 

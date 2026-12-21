@@ -121,16 +121,7 @@ export function installValidatorUses(): string[] {
               ? [join(dir, e.name)]
               : [],
         );
-  return [
-    "packages",
-    "packages-react",
-    "fragments",
-    "apps",
-    "docs",
-    "site",
-    ".claude",
-    ".changeset",
-  ]
+  return ["packages", "fragments", "apps", "docs", "site", ".claude", ".changeset"]
     .flatMap((d) => walk(join(repo, d)))
     .filter((file) => readFileSync(file, "utf8").includes(INSTALL_VALIDATOR))
     .map((file) => file.slice(repo.length + 1));
@@ -192,7 +183,7 @@ export function removedFormUses(): string[] {
   const fromWorkspace = new RegExp(
     `\\b(workspace|ws|#ws)\\s*\\.\\s*(require|get)\\(\\s*(${gateways.join("|")})\\s*\\)`,
   );
-  const roots = ["fragments", "apps", "packages", "packages-react"].flatMap((d) =>
+  const roots = ["fragments", "apps", "packages"].flatMap((d) =>
     readdirSync(join(repo, d), { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .flatMap((e) => ["src", "tests", "client"].map((s) => join(repo, d, e.name, s))),

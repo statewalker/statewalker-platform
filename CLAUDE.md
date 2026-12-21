@@ -1,6 +1,6 @@
 # statewalker-platform — agent instructions
 
-The StateWalker Platform: the core packages (`packages/`, `packages-react/`), the fragments
+The StateWalker Platform: the core packages (`packages/`), the fragments
 (`fragments/`) and the applications (`apps/`). Read [README.md](README.md) first: how to build,
 test and lint, and the map of every module. [docs/modules.md](docs/modules.md) explains how the
 modules fit; each module's own README holds its detail.
@@ -18,7 +18,7 @@ to the platform, ships with it:
   commands, views, menus, keys, settings and adapters; an application's fragments and hosts;
   every module's layer), and commit what it writes;
 - **its site page**: the site's Modules section ([site/](site)) renders every `README.md` of
-  `packages/`, `packages-react/`, `fragments/` and `apps/` in place (`site.json` `sources`), so
+  `packages/`, `fragments/` and `apps/` in place (`site.json` `sources`), so
   the README is the page and needs no entry of its own. Write it for a person reading the site:
   plain words, a real example, relative links that work on GitHub. `sw-site check site` builds
   the site and fails on a broken link;

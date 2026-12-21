@@ -267,7 +267,7 @@ builds the application's web code.
 | `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)` | `packages/core.kernel/src/client-half.ts` | today |
 | `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.kernel/src/client-half.ts` | today |
 | `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.kernel/src/client.ts` | today |
-| `useModel`, `runOn` | a view object's data model; run its action | `packages-react/core.workbench.view-shadcn` | today |
-| `pageRegistry` | the page's component registry | `packages-react/core.workbench.view-shadcn/src/components.tsx` | today |
+| `useModel`, `runOn` | a view object's data model; run its action | `packages/core.workbench.view-shadcn` | today |
+| `pageRegistry` | the page's component registry | `packages/core.workbench.view-shadcn/src/components.tsx` | today |
 | Tab title and icon from `viewType` | no client half for A2UI-only fragments | ADR *fragment-declaration-api*, point 5 | planned |
 | Shared modules by import map, CSS per fragment | client halves built and installed apart | ADR *react-only-shell-with-shared-modules* | planned, under review |

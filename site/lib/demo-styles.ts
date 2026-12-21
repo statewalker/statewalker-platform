@@ -13,8 +13,8 @@ import type { GenerateContext, GenerateResult } from "@statewalker/site-astro";
 
 /** The folders whose sources use the utilities the demos need. */
 const SOURCES = [
-  "packages-react/core.workbench.view-shadcn/src",
-  "packages-react/ui.view.shadcn/src",
+  "packages/core.workbench.view-shadcn/src",
+  "packages/ui.view.shadcn/src",
   "fragments/org.statewalker.hello/src",
   "fragments/org.statewalker.tally/src",
   "fragments/org.statewalker.todos/src",
@@ -63,7 +63,7 @@ export default function demoStyles({
   const viewsReact = realpathSync(
     join(
       repoRoot,
-      "packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/src",
+      "packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/src",
     ),
   );
   const input = [
