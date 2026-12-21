@@ -159,9 +159,9 @@ catalog:
   fflate: ^0.8.2
   # its tests: a mesh peer's smart HTTP over a webrun duplex
   "@statewalker/webrun-http-streams": ^0.8.2
-  "playwright-core": 1.63.0
+  "playwright-core": 1.66.1
   "rolldown": ^1.5.0
-  "workerd": 1.20261210.1
+  "workerd": 1.20261216.1
   # The builders (statewalker/statewalker-root#859): webrun-builder's incremental engine, the server
   # bundle on webrun-bundler and esbuild-wasm (no native binary: it runs on every host), the
   # client modules on webrun-modules' transform.
