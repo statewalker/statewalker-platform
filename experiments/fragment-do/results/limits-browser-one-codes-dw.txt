@@ -1,0 +1,36 @@
+# Dynamic Worker limits on browser (2026-12-20T13:56:58.555Z); cap 11264 MB
+host start: 1495 ms, memory after setup: 388 MB
+
+cold start, first answer of a new pair (median of 5): same code 1 ms [15,1,0,0,1], new code 16 ms [18,18,16,15,15]
+
+## many pairs, one code: N keyed instances of org.example.counter
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.02 | 485 | 1 / 2 | 1 / 2 | 392 | 22 |  |
+| 100 | 0.04 | 2195 | 5 / 7 | 4 / 5 | 394 | 23 |  |
+| 250 | 0.03 | 4513 | 3 / 4 | 4 / 7 | 399 | 27 |  |
+| 500 | 0.04 | 6363 | 2 / 5 | 2 / 3 | 403 | 22 |  |
+| 1000 | 0.09 | 5583 | 2 / 3 | 2 / 3 | 410 | 18 |  |
+| 2500 | 0.24 | 6144 | 2 / 4 | 2 / 2 | 426 | 14 |  |
+| 5000 | 0.42 | 5978 | 2 / 7 | 2 / 3 | 430 | 8 |  |
+| 7500 | 0.38 | 6543 | 2 / 3 | 2 / 2 | 451 | 8 |  |
+| 10000 | 0.39 | 6464 | 2 / 4 | 2 / 2 | 475 | 8 |  |
+peak memory: 468 MB; no failure
+
+one code eviction (memory while idle): 0s 475 MB, 15s 474 MB, 60s 371 MB, 120s 369 MB
+
+## many pairs, many codes: N fragments that differ by a constant, one object each
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.2 | 51 | 134 / 138 | 2 / 4 | 402 | 1038 |  |
+| 100 | 1.46 | 62 | 490 / 773 | 4 / 5 | 438 | 475 |  |
+| 250 | 2.33 | 64 | 466 / 722 | 4 / 6 | 550 | 648 |  |
+| 500 | 3.68 | 68 | 443 / 670 | 5 / 6 | 677 | 584 |  |
+| 1000 | 7.11 | 70 | 434 / 597 | 3 / 4 | 939 | 561 |  |
+| 2500 | 22.96 | 65 | 460 / 728 | 3 / 3 | 1731 | 549 |  |
+| 5000 | 42.29 | 59 | 498 / 1168 | 3 / 4 | 2960 | 526 |  |
+| 7500 | 43.06 | 58 | 507 / 1928 | 8 / 20 | 3824 | 469 |  |
+| 10000 | 46.86 | 53 | 528 / 2058 | 25 / 34 | 4832 | 455 |  |
+peak memory: 4918 MB; no failure
+
+many codes eviction (memory while idle): 0s 4832 MB, 15s 4637 MB, 60s 4635 MB, 120s 4636 MB

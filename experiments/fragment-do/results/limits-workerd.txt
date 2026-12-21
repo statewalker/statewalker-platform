@@ -1,0 +1,35 @@
+# FragmentDO limits on workerd (2026-12-20T11:58:27.567Z); cap 11264 MB
+host start: 188 ms, memory after setup: 113 MB
+
+cold start, first answer of a new pair (median of 5): same code 10 ms [15,9,9,10,13], new code 41 ms [46,41,40,43,41]
+CPU, two objects burning 500 ms at once: same code 1001 ms (serial; each 1001,1001), different code 1001 ms (serial; each 1001,1001)
+
+## many pairs, one code: N keyed instances of org.example.counter
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.07 | 136 | 58 / 67 | 6 / 6 | 168 | 662 |  |
+| 100 | 0.61 | 147 | 200 / 236 | 15 / 17 | 217 | 569 |  |
+| 250 | 0.96 | 156 | 190 / 226 | 20 / 26 | 286 | 511 |  |
+| 500 | 1.97 | 127 | 249 / 283 | 15 / 24 | 401 | 490 |  |
+| 1000 | 3.57 | 140 | 230 / 276 | 20 / 27 | 630 | 480 |  |
+| 2500 | 10.68 | 140 | 205 / 262 | 22 / 84 | 950 | 323 |  |
+| 5000 | 21.12 | 118 | 237 / 314 | 80 / 91 | 965 | 164 |  |
+| 7500 | 22.04 | 113 | 239 / 337 | 93 / 179 | 993 | 113 |  |
+| 10000 | 21.9 | 114 | 244 / 337 | 82 / 96 | 973 | 83 |  |
+peak memory: 1010 MB; no failure
+
+one code eviction (memory while idle): 0s 973 MB, 15s 874 MB, 60s 837 MB, 120s 807 MB
+
+## many pairs, many codes: N fragments that differ by a constant, one object each
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.45 | 22 | 431 / 441 | 13 / 13 | 172 | 5891 |  |
+| 100 | 4 | 23 | 1357 / 1420 | 26 / 37 | 702 | 6007 |  |
+| 250 | 6.86 | 22 | 1444 / 1498 | 31 / 38 | 1577 | 5988 |  |
+| 500 | 11.69 | 21 | 1517 / 1606 | 101 / 127 | 3009 | 5927 |  |
+| 750 | 23.99 | 10 | 1626 / 1701 | – / – | 4346 | 5776 | at pair 751: fetch failed (the request failed; host gone ({"code":null,"signal":"SIGABRT"}); 4346 MB at 750 pairs) |
+peak memory: 5306 MB; first failure at pair 751: fetch failed — the request failed; host gone ({"code":null,"signal":"SIGABRT"}); 4346 MB at 750 pairs
+
+many codes eviction: not measured, the host is gone
+in flight from one Durable Object, k distinct dynamic workers each waiting 300 ms: k=4: 4 ok, 323 ms; k=10: 10 ok, 360 ms; k=11: 11 ok, 350 ms; k=50: 50 ok, 586 ms; k=200: 200 ok, 1394 ms
+in flight from one request (the Worker's fetch), k distinct dynamic workers each waiting 300 ms: k=4: 4 ok, 321 ms; k=10: 10 ok, 353 ms; k=11: 11 ok, 352 ms; k=50: 50 ok, 570 ms; k=200: 200 ok, 1338 ms

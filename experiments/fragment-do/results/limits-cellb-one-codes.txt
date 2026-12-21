@@ -1,0 +1,26 @@
+# FragmentDO limits on cellb (2026-12-20T13:06:33.978Z); cap 11264 MB
+host start: 549 ms, memory after setup: 314 MB
+
+cold start, first answer of a new pair (median of 5): same code 18 ms [21,17,18,20,18], new code 108 ms [116,108,99,106,118]
+CPU, two objects burning 500 ms at once: same code 1003 ms (serial; each 1003,1003), different code 503 ms (parallel; each 503,503)
+
+## many pairs, one code: N keyed instances of org.example.counter
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.13 | 79 | 92 / 103 | 14 / 15 | 496 | -73 |  |
+| 100 | 1.32 | 68 | 426 / 529 | 72 / 164 | 639 | 1455 |  |
+| 250 | 3.55 | 42 | 781 / 901 | 119 / 235 | 929 | 1772 |  |
+| 500 | 8.93 | 28 | 1099 / 1383 | 228 / 389 | 1399 | 1847 |  |
+| 1000 | 33.08 | 15 | 2384 / 3481 | 528 / 978 | 2778 | 2336 |  |
+peak memory: 2778 MB; no failure
+
+one code eviction (memory while idle): 0s 2778 MB, 15s 2778 MB, 60s 860 MB, 120s 841 MB
+
+## many pairs, many codes: N fragments that differ by a constant, one object each
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.68 | 15 | 585 / 624 | 14 / 16 | 648 | 33405 |  |
+| 100 | 5.93 | 15 | 1878 / 4708 | 82 / 115 | 3229 | 29765 |  |
+peak memory: 3252 MB; no failure
+
+many codes eviction (memory while idle): 0s 3222 MB, 15s 3079 MB, 60s 2411 MB, 120s 2341 MB

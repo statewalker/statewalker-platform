@@ -1,0 +1,9 @@
+# 500 fragments in one app runtime on workerd (2026-12-20T13:02:41.659Z); cap 11264 MB
+| fragments | upload (ms) | runtime restart (ms) | install new (ms) | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 6 | 89 | 96 | 418 / 420 | 50 / 50 | 174 |  |
+| 50 | 5 | 87 | 319 | 384 / 484 | 48 / 63 | 434 |  |
+| 100 | 9 | 106 | 506 | 458 / 511 | 38 / 56 | 752 |  |
+| 250 | 12 | 118 | 1716 | 433 / 520 | 42 / 106 | 1669 |  |
+| 500 | 26 | 169 | 4549 | 513 / 681 | 86 / 132 | 3198 |  |
+peak memory: 3198 MB; all 500 fragments answered

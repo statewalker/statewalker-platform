@@ -1,0 +1,33 @@
+# Dynamic Worker limits on cellb (2026-12-20T13:53:21.924Z); cap 11264 MB
+host start: 541 ms, memory after setup: 318 MB
+
+cold start, first answer of a new pair (median of 5): same code 2 ms [347,2,1,2,1], new code 256 ms [330,317,256,243,241]
+
+## many pairs, one code: N keyed instances of org.example.counter
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.02 | 555 | 3 / 3 | 2 / 2 | 565 | 317 |  |
+| 100 | 0.03 | 2867 | 6 / 9 | 6 / 9 | 567 | 58 |  |
+| 250 | 0.05 | 3098 | 5 / 9 | 9 / 13 | 559 | -9 |  |
+| 500 | 0.08 | 3220 | 9 / 13 | 9 / 14 | 560 | -3 |  |
+| 1000 | 0.16 | 3053 | 8 / 13 | 6 / 17 | 548 | -14 |  |
+| 2500 | 0.41 | 3692 | 6 / 15 | 9 / 13 | 526 | -15 |  |
+| 5000 | 0.61 | 4113 | 5 / 11 | 5 / 9 | 533 | -6 |  |
+| 7500 | 0.65 | 3822 | 6 / 12 | 7 / 9 | 552 | -1 |  |
+| 10000 | 0.6 | 4157 | 4 / 16 | 4 / 6 | 559 | 0 |  |
+peak memory: 560 MB; no failure
+
+one code eviction (memory while idle): 0s 559 MB, 15s 496 MB, 60s 383 MB, 120s 366 MB
+
+## many pairs, many codes: N fragments that differ by a constant, one object each
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 2.06 | 5 | 1887 / 2033 | 3 / 4 | 877 | 57145 |  |
+| 100 | 15.93 | 6 | 5300 / 8185 | 9 / 22 | 3627 | 33870 |  |
+| 250 | 27.37 | 5 | 5502 / 8545 | 16 / 24 | 6781 | 26468 |  |
+!! runner's memory cap: the host's processes hold 11526 MB > 11264 MB; killing it
+| 500 | 42.24 | 6 | 5245 / 8522 | – / – | – | – |  |
+| 500 (of 1000) | 0.51 | – | – / – | – / – | 370 | 103 | at pair 501: fetch failed (the request failed; host gone ({"code":null,"signal":"SIGKILL"}, capped); 370 MB at 500 pairs) |
+peak memory: 11526 MB; first failure at pair 501: fetch failed — the request failed; host gone ({"code":null,"signal":"SIGKILL"}, capped); 370 MB at 500 pairs
+
+many codes eviction: not measured, the host is gone

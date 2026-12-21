@@ -1,0 +1,323 @@
+{
+  "host": "workerd",
+  "date": "2026-12-20T11:58:27.567Z",
+  "cap": 11264,
+  "boot": {
+    "started": 188,
+    "memory": 113
+  },
+  "cold": {
+    "sameCodeMs": 10,
+    "newCodeMs": 41,
+    "sameCode": [15, 9, 9, 10, 13],
+    "newCode": [46, 41, 40, 43, 41]
+  },
+  "cpu": {
+    "same": {
+      "each": [1001, 1001],
+      "ms": 1001
+    },
+    "diff": {
+      "each": [1001, 1001],
+      "ms": 1001
+    },
+    "sameIs": "serial",
+    "diffIs": "serial"
+  },
+  "oneCode": {
+    "rows": [
+      {
+        "pairs": 10,
+        "startSeconds": 0.07,
+        "perSecond": 136,
+        "firstP50": 58,
+        "firstP99": 67,
+        "warmP50": 6,
+        "warmP99": 6,
+        "memoryMB": 168,
+        "perPairKB": 662,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "startSeconds": 0.61,
+        "perSecond": 147,
+        "firstP50": 200,
+        "firstP99": 236,
+        "warmP50": 15,
+        "warmP99": 17,
+        "memoryMB": 217,
+        "perPairKB": 569,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "startSeconds": 0.96,
+        "perSecond": 156,
+        "firstP50": 190,
+        "firstP99": 226,
+        "warmP50": 20,
+        "warmP99": 26,
+        "memoryMB": 286,
+        "perPairKB": 511,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "startSeconds": 1.97,
+        "perSecond": 127,
+        "firstP50": 249,
+        "firstP99": 283,
+        "warmP50": 15,
+        "warmP99": 24,
+        "memoryMB": 401,
+        "perPairKB": 490,
+        "failure": null
+      },
+      {
+        "pairs": 1000,
+        "startSeconds": 3.57,
+        "perSecond": 140,
+        "firstP50": 230,
+        "firstP99": 276,
+        "warmP50": 20,
+        "warmP99": 27,
+        "memoryMB": 630,
+        "perPairKB": 480,
+        "failure": null
+      },
+      {
+        "pairs": 2500,
+        "startSeconds": 10.68,
+        "perSecond": 140,
+        "firstP50": 205,
+        "firstP99": 262,
+        "warmP50": 22,
+        "warmP99": 84,
+        "memoryMB": 950,
+        "perPairKB": 323,
+        "failure": null
+      },
+      {
+        "pairs": 5000,
+        "startSeconds": 21.12,
+        "perSecond": 118,
+        "firstP50": 237,
+        "firstP99": 314,
+        "warmP50": 80,
+        "warmP99": 91,
+        "memoryMB": 965,
+        "perPairKB": 164,
+        "failure": null
+      },
+      {
+        "pairs": 7500,
+        "startSeconds": 22.04,
+        "perSecond": 113,
+        "firstP50": 239,
+        "firstP99": 337,
+        "warmP50": 93,
+        "warmP99": 179,
+        "memoryMB": 993,
+        "perPairKB": 113,
+        "failure": null
+      },
+      {
+        "pairs": 10000,
+        "startSeconds": 21.9,
+        "perSecond": 114,
+        "firstP50": 244,
+        "firstP99": 337,
+        "warmP50": 82,
+        "warmP99": 96,
+        "memoryMB": 973,
+        "perPairKB": 83,
+        "failure": null
+      }
+    ],
+    "failure": null,
+    "peakMB": 1010,
+    "done": 10000,
+    "eviction": [
+      {
+        "s": 0,
+        "memoryMB": 973
+      },
+      {
+        "s": 15,
+        "memoryMB": 874
+      },
+      {
+        "s": 60,
+        "memoryMB": 837
+      },
+      {
+        "s": 120,
+        "memoryMB": 807
+      }
+    ]
+  },
+  "boot2": {
+    "started": 111,
+    "memory": 115
+  },
+  "manyCodes": {
+    "rows": [
+      {
+        "pairs": 10,
+        "startSeconds": 0.45,
+        "perSecond": 22,
+        "firstP50": 431,
+        "firstP99": 441,
+        "warmP50": 13,
+        "warmP99": 13,
+        "memoryMB": 172,
+        "perPairKB": 5891,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "startSeconds": 4,
+        "perSecond": 23,
+        "firstP50": 1357,
+        "firstP99": 1420,
+        "warmP50": 26,
+        "warmP99": 37,
+        "memoryMB": 702,
+        "perPairKB": 6007,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "startSeconds": 6.86,
+        "perSecond": 22,
+        "firstP50": 1444,
+        "firstP99": 1498,
+        "warmP50": 31,
+        "warmP99": 38,
+        "memoryMB": 1577,
+        "perPairKB": 5988,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "startSeconds": 11.69,
+        "perSecond": 21,
+        "firstP50": 1517,
+        "firstP99": 1606,
+        "warmP50": 101,
+        "warmP99": 127,
+        "memoryMB": 3009,
+        "perPairKB": 5927,
+        "failure": null
+      },
+      {
+        "pairs": 750,
+        "startSeconds": 23.99,
+        "perSecond": 10,
+        "firstP50": 1626,
+        "firstP99": 1701,
+        "warmP50": null,
+        "warmP99": null,
+        "memoryMB": 4346,
+        "perPairKB": 5776,
+        "failure": {
+          "at": 751,
+          "error": "fetch failed",
+          "how": "the request failed; host gone ({\"code\":null,\"signal\":\"SIGABRT\"}); 4346 MB at 750 pairs",
+          "memoryBeforeMB": 4346
+        }
+      }
+    ],
+    "failure": {
+      "at": 751,
+      "error": "fetch failed",
+      "how": "the request failed; host gone ({\"code\":null,\"signal\":\"SIGABRT\"}); 4346 MB at 750 pairs",
+      "memoryBeforeMB": 4346
+    },
+    "peakMB": 5306,
+    "done": 750,
+    "eviction": null
+  },
+  "boot3": {
+    "started": 110,
+    "memory": 115
+  },
+  "fanout": {
+    "object": [
+      {
+        "k": 4,
+        "ok": 4,
+        "failed": 0,
+        "firstError": null,
+        "ms": 323
+      },
+      {
+        "k": 10,
+        "ok": 10,
+        "failed": 0,
+        "firstError": null,
+        "ms": 360
+      },
+      {
+        "k": 11,
+        "ok": 11,
+        "failed": 0,
+        "firstError": null,
+        "ms": 350
+      },
+      {
+        "k": 50,
+        "ok": 50,
+        "failed": 0,
+        "firstError": null,
+        "ms": 586
+      },
+      {
+        "k": 200,
+        "ok": 200,
+        "failed": 0,
+        "firstError": null,
+        "ms": 1394
+      }
+    ],
+    "worker": [
+      {
+        "k": 4,
+        "ok": 4,
+        "failed": 0,
+        "firstError": null,
+        "ms": 321
+      },
+      {
+        "k": 10,
+        "ok": 10,
+        "failed": 0,
+        "firstError": null,
+        "ms": 353
+      },
+      {
+        "k": 11,
+        "ok": 11,
+        "failed": 0,
+        "firstError": null,
+        "ms": 352
+      },
+      {
+        "k": 50,
+        "ok": 50,
+        "failed": 0,
+        "firstError": null,
+        "ms": 570
+      },
+      {
+        "k": 200,
+        "ok": 200,
+        "failed": 0,
+        "firstError": null,
+        "ms": 1338
+      }
+    ]
+  },
+  "stderrTail": "Listening on http://127.0.0.1:8811\n"
+}

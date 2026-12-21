@@ -1,0 +1,54 @@
+host: cellb
+median of 5 rounds; warm figures per call, averaged over 200 calls (write + outline over 50)
+┌──────────────────┬────────────────────────────────┬─────────────────────────────┬──────────────────────┬─────────────────────────────────┬────────────────────┬─────────────────────────┬──────────┐
+│ (index)          │ outline cold, client wall (ms) │ outline warm, memo hit (ms) │ write + outline (ms) │ list 101 cold, client wall (ms) │ list 101 warm (ms) │ runtime facet noop (ms) │ headings │
+├──────────────────┼────────────────────────────────┼─────────────────────────────┼──────────────────────┼─────────────────────────────────┼────────────────────┼─────────────────────────┼──────────┤
+│ together         │ '3.198'                        │ '0.791'                     │ '2.513'              │ '3.167'                         │ '1.348'            │ '0.125'                 │ 201      │
+│ together +access │ '3.093'                        │ '0.741'                     │ '2.701'              │ '3.346'                         │ '1.451'            │ '0.091'                 │ 201      │
+│ files-apart      │ '5.088'                        │ '0.843'                     │ '3.819'              │ '4.925'                         │ '2.963'            │ '0.120'                 │ 201      │
+│ apart            │ '7.253'                        │ '2.981'                     │ '6.664'              │ '6.150'                         │ '3.405'            │ '0.109'                 │ 201      │
+│ apart +access    │ '7.453'                        │ '2.840'                     │ '6.197'              │ '5.390'                         │ '2.783'            │ '0.122'                 │ 201      │
+└──────────────────┴────────────────────────────────┴─────────────────────────────┴──────────────────────┴─────────────────────────────────┴────────────────────┴─────────────────────────┴──────────┘
+
+access probes (apart, access on; then together, access on):
+apart {
+ "undeclared": {
+  "refused": "\"probe\" did not declare \"system.files/listing\" in its requires"
+ },
+ "forgedInArgs": {
+  "principal": "alice",
+  "claimed": "admin"
+ },
+ "forgedContext": {
+  "refused": "No call in progress as \"made-up\""
+ },
+ "nested": {
+  "principal": "alice"
+ }
+}
+together {
+ "undeclared": {
+  "refused": "\"probe\" did not declare \"system.files/listing\" in its requires"
+ },
+ "forgedInArgs": {
+  "principal": "alice",
+  "claimed": "admin"
+ },
+ "forgedContext": {
+  "principal": "admin",
+  "claimed": "admin"
+ },
+ "nested": {
+  "principal": "alice"
+ }
+}
+
+CPU-bound work (wall ms, measured by the client):
+┌───────────────────────────────────────────┬────────────┐
+│ (index)                                   │ Values     │
+├───────────────────────────────────────────┼────────────┤
+│ one facet                                 │ '825.470'  │
+│ two facets of one supervisor, at once     │ '841.794'  │
+│ runtime facet + a fragment facet, at once │ '1021.915' │
+│ two supervisors (two DOs), at once        │ '1572.646' │
+└───────────────────────────────────────────┴────────────┘

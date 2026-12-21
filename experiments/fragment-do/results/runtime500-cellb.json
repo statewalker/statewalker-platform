@@ -1,0 +1,67 @@
+{
+  "host": "cellb",
+  "rows": [
+    {
+      "fragments": 10,
+      "uploadMs": 13,
+      "restartMs": 550,
+      "installMs": 173,
+      "firstP50": 538,
+      "firstP99": 611,
+      "warmP50": 57,
+      "warmP99": 66,
+      "memoryMB": 629
+    },
+    {
+      "fragments": 50,
+      "uploadMs": 8,
+      "restartMs": 416,
+      "installMs": 554,
+      "firstP50": 515,
+      "firstP99": 839,
+      "warmP50": 57,
+      "warmP99": 99,
+      "memoryMB": 1882
+    },
+    {
+      "fragments": 100,
+      "uploadMs": 14,
+      "restartMs": 483,
+      "installMs": 773,
+      "firstP50": 517,
+      "firstP99": 950,
+      "warmP50": 76,
+      "warmP99": 158,
+      "memoryMB": 3288
+    },
+    {
+      "fragments": 250,
+      "uploadMs": 32,
+      "restartMs": 847,
+      "installMs": 3100,
+      "firstP50": 634,
+      "firstP99": 1266,
+      "warmP50": 117,
+      "warmP99": 286,
+      "memoryMB": 7391
+    },
+    {
+      "fragments": 500,
+      "uploadMs": 51,
+      "restartMs": 1828,
+      "installMs": 9168,
+      "failure": {
+        "at": 500,
+        "error": "fetch failed",
+        "how": "host up"
+      },
+      "memoryMB": 0
+    }
+  ],
+  "failure": {
+    "at": 500,
+    "error": "fetch failed",
+    "how": "host up"
+  },
+  "peakMB": 11322
+}

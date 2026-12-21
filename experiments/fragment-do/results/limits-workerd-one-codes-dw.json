@@ -1,0 +1,258 @@
+{
+  "host": "workerd",
+  "date": "2026-12-20T13:50:43.164Z",
+  "cap": 11264,
+  "boot": {
+    "started": 129,
+    "memory": 115
+  },
+  "cold": {
+    "sameCodeMs": 1,
+    "newCodeMs": 22,
+    "sameCode": [22, 1, 0, 1, 1],
+    "newCode": [22, 18, 24, 25, 19]
+  },
+  "oneCode": {
+    "rows": [
+      {
+        "pairs": 10,
+        "toward": 10,
+        "startSeconds": 0.01,
+        "perSecond": 1253,
+        "firstP50": 1,
+        "firstP99": 1,
+        "warmP50": 2,
+        "warmP99": 3,
+        "memoryMB": 139,
+        "perPairKB": 48,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "toward": 100,
+        "startSeconds": 0.02,
+        "perSecond": 4822,
+        "firstP50": 4,
+        "firstP99": 5,
+        "warmP50": 4,
+        "warmP99": 7,
+        "memoryMB": 143,
+        "perPairKB": 44,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "toward": 250,
+        "startSeconds": 0.03,
+        "perSecond": 5203,
+        "firstP50": 4,
+        "firstP99": 5,
+        "warmP50": 5,
+        "warmP99": 5,
+        "memoryMB": 148,
+        "perPairKB": 39,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "toward": 500,
+        "startSeconds": 0.05,
+        "perSecond": 4974,
+        "firstP50": 5,
+        "firstP99": 10,
+        "warmP50": 5,
+        "warmP99": 5,
+        "memoryMB": 153,
+        "perPairKB": 29,
+        "failure": null
+      },
+      {
+        "pairs": 1000,
+        "toward": 1000,
+        "startSeconds": 0.1,
+        "perSecond": 4961,
+        "firstP50": 5,
+        "firstP99": 17,
+        "warmP50": 5,
+        "warmP99": 6,
+        "memoryMB": 160,
+        "perPairKB": 21,
+        "failure": null
+      },
+      {
+        "pairs": 2500,
+        "toward": 2500,
+        "startSeconds": 0.28,
+        "perSecond": 5373,
+        "firstP50": 4,
+        "firstP99": 15,
+        "warmP50": 5,
+        "warmP99": 11,
+        "memoryMB": 178,
+        "perPairKB": 16,
+        "failure": null
+      },
+      {
+        "pairs": 5000,
+        "toward": 5000,
+        "startSeconds": 0.4,
+        "perSecond": 6280,
+        "firstP50": 4,
+        "firstP99": 14,
+        "warmP50": 3,
+        "warmP99": 15,
+        "memoryMB": 201,
+        "perPairKB": 13,
+        "failure": null
+      },
+      {
+        "pairs": 7500,
+        "toward": 7500,
+        "startSeconds": 0.48,
+        "perSecond": 5260,
+        "firstP50": 4,
+        "firstP99": 35,
+        "warmP50": 3,
+        "warmP99": 4,
+        "memoryMB": 218,
+        "perPairKB": 11,
+        "failure": null
+      },
+      {
+        "pairs": 10000,
+        "toward": 10000,
+        "startSeconds": 0.47,
+        "perSecond": 5318,
+        "firstP50": 4,
+        "firstP99": 30,
+        "warmP50": 3,
+        "warmP99": 5,
+        "memoryMB": 223,
+        "perPairKB": 9,
+        "failure": null
+      }
+    ],
+    "failure": null,
+    "peakMB": 220,
+    "done": 10000,
+    "eviction": [
+      {
+        "s": 0,
+        "memoryMB": 223
+      },
+      {
+        "s": 15,
+        "memoryMB": 223
+      },
+      {
+        "s": 60,
+        "memoryMB": 223
+      },
+      {
+        "s": 120,
+        "memoryMB": 224
+      }
+    ]
+  },
+  "boot2": {
+    "started": 122,
+    "memory": 116
+  },
+  "manyCodes": {
+    "rows": [
+      {
+        "pairs": 10,
+        "toward": 10,
+        "startSeconds": 0.22,
+        "perSecond": 46,
+        "firstP50": 201,
+        "firstP99": 202,
+        "warmP50": 2,
+        "warmP99": 3,
+        "memoryMB": 157,
+        "perPairKB": 4216,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "toward": 100,
+        "startSeconds": 2.05,
+        "perSecond": 44,
+        "firstP50": 669,
+        "firstP99": 1428,
+        "warmP50": 6,
+        "warmP99": 11,
+        "memoryMB": 539,
+        "perPairKB": 4335,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "toward": 250,
+        "startSeconds": 3,
+        "perSecond": 50,
+        "firstP50": 623,
+        "firstP99": 1157,
+        "warmP50": 8,
+        "warmP99": 26,
+        "memoryMB": 1175,
+        "perPairKB": 4340,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "toward": 500,
+        "startSeconds": 5.42,
+        "perSecond": 46,
+        "firstP50": 650,
+        "firstP99": 1230,
+        "warmP50": 9,
+        "warmP99": 19,
+        "memoryMB": 2231,
+        "perPairKB": 4333,
+        "failure": null
+      },
+      {
+        "pairs": 1000,
+        "toward": 1000,
+        "startSeconds": 12.74,
+        "perSecond": 39,
+        "firstP50": 904,
+        "firstP99": 1432,
+        "warmP50": 11,
+        "warmP99": 15,
+        "memoryMB": 4331,
+        "perPairKB": 4316,
+        "failure": null
+      },
+      {
+        "pairs": 1250,
+        "toward": 2500,
+        "startSeconds": 11.49,
+        "perSecond": 22,
+        "firstP50": 727,
+        "firstP99": 1408,
+        "warmP50": null,
+        "warmP99": null,
+        "memoryMB": 5383,
+        "perPairKB": 4315,
+        "failure": {
+          "at": 1251,
+          "error": "fetch failed",
+          "how": "the request failed; host gone ({\"code\":1,\"signal\":null}); 5383 MB at 1250 pairs",
+          "memoryBeforeMB": 5383
+        }
+      }
+    ],
+    "failure": {
+      "at": 1251,
+      "error": "fetch failed",
+      "how": "the request failed; host gone ({\"code\":1,\"signal\":null}); 5383 MB at 1250 pairs",
+      "memoryBeforeMB": 5383
+    },
+    "peakMB": 6292,
+    "done": 1250,
+    "eviction": null
+  },
+  "stderrTail": "b4 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x23ca83e /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x26046e6 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x25ff687 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x2605ce3 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x5b6f712 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x2e638e0 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x2e6220b /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x2e5f83c /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x55be74a /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x2c8fb50 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x2c8a1ce /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x2c89335 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x48c9534 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x48e574d /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x29e8b24 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x30ef60f /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x30ef316 /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x4459eed /home/user/statewalker-platform/node_modules/.pnpm/@cloudflare+workerd-linux-64@1.20261210.1/node_modules/@cloudflare/workerd-linux-64/bin/workerd@0x459bc37 /home/user/st\n"
+}

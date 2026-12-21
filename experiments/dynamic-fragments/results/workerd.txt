@@ -1,0 +1,51 @@
+vendor: 22 modules, 646 KiB -> /home/user/statewalker-platform/experiments/dynamic-fragments/dist/vendor.json
+supervisor Worker: 1278 KiB
+Listening on http://127.0.0.1:8803
+
+== a runtime on the supervisor: its core runs in a facet, from the vendor map
+create (first facet start): 94 ms
+fragments: [ 'system.l10n', 'system.workbench' ]
+
+== upload hello's archive at run time; install it in the running runtime
+store: org.statewalker.hello@d8f333b7f901d913
+install (facet restarts on the new code): 81 ms
+greet (server half's facet starts): 67 ms
+{ message: 'Hello, Ada!', count: 1 }
+greet (warm): 14 ms
+{ message: 'Hello, Bob!', count: 2 }
+runtime supervisor: {
+  code: 'org.statewalker.hello@d8f333b7f901d913',
+  starts: 2,
+  alarm: null
+}
+hello's instance supervisor: { code: 'd8f333b7f901d913', starts: 1, alarm: null }
+greet-later refused: This host runs no Workflows
+
+== the view hub over a WebSocket: edge -> supervisor -> facet
+{ surfaceId: 'hello' }
+the Hello view, in the tab: Greetings so far: 2
+its greet button: { ok: true }
+the view now: Hello, Grace! / Greetings so far: 3
+
+== an alarm set in the facet is kept by its supervisor (facets cannot set alarms)
+supervisor's alarm: 2027-01-19T08:33:09.124Z
+after restore: null
+
+== restart the host: the facets' databases are on disk; code comes back from the store
+Listening on http://127.0.0.1:8803
+greetings (cold: both facets start): 124 ms
+{ count: 3, last: 'Grace' }
+
+== upgrade: upload v2; the supervisors restart their facets on it, the data stays
+store: org.statewalker.hello@841a5bc7824cab0e
+{ message: 'Hi, Cy!', count: 4 }
+hello's instance supervisor: { code: '841a5bc7824cab0e', starts: 2, alarm: null }
+
+== remove from the runtime, unload from the store
+fragments now: [ 'system.l10n', 'system.workbench' ]
+store: 
+
+== upload and install again: the kept instance has its count
+{ count: 4, last: 'Cy' }
+
+OK

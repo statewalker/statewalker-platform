@@ -1,0 +1,9 @@
+# 500 fragments in one app runtime on browser (2026-12-20T13:04:50.014Z); cap 11264 MB
+| fragments | upload (ms) | runtime restart (ms) | install new (ms) | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 46 | 171 | 174 | 791 / 803 | 87 / 87 | 422 |  |
+| 50 | 31 | 222 | 708 | 903 / 968 | 93 / 103 | 591 |  |
+| 100 | 61 | 497 | 924 | 655 / 751 | 38 / 58 | 808 |  |
+| 250 | 74 | 433 | 3177 | 869 / 1069 | 112 / 145 | 1394 |  |
+| 500 | 116 | 1353 | 13702 | 1013 / 1271 | 162 / 220 | 2184 |  |
+peak memory: 2384 MB; all 500 fragments answered

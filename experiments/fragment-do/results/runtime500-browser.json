@@ -1,0 +1,62 @@
+{
+  "host": "browser",
+  "rows": [
+    {
+      "fragments": 10,
+      "uploadMs": 46,
+      "restartMs": 171,
+      "installMs": 174,
+      "firstP50": 791,
+      "firstP99": 803,
+      "warmP50": 87,
+      "warmP99": 87,
+      "memoryMB": 422
+    },
+    {
+      "fragments": 50,
+      "uploadMs": 31,
+      "restartMs": 222,
+      "installMs": 708,
+      "firstP50": 903,
+      "firstP99": 968,
+      "warmP50": 93,
+      "warmP99": 103,
+      "memoryMB": 591
+    },
+    {
+      "fragments": 100,
+      "uploadMs": 61,
+      "restartMs": 497,
+      "installMs": 924,
+      "firstP50": 655,
+      "firstP99": 751,
+      "warmP50": 38,
+      "warmP99": 58,
+      "memoryMB": 808
+    },
+    {
+      "fragments": 250,
+      "uploadMs": 74,
+      "restartMs": 433,
+      "installMs": 3177,
+      "firstP50": 869,
+      "firstP99": 1069,
+      "warmP50": 112,
+      "warmP99": 145,
+      "memoryMB": 1394
+    },
+    {
+      "fragments": 500,
+      "uploadMs": 116,
+      "restartMs": 1353,
+      "installMs": 13702,
+      "firstP50": 1013,
+      "firstP99": 1271,
+      "warmP50": 162,
+      "warmP99": 220,
+      "memoryMB": 2184
+    }
+  ],
+  "failure": null,
+  "peakMB": 2384
+}

@@ -1,0 +1,62 @@
+{
+  "host": "workerd",
+  "rows": [
+    {
+      "fragments": 10,
+      "uploadMs": 6,
+      "restartMs": 89,
+      "installMs": 96,
+      "firstP50": 418,
+      "firstP99": 420,
+      "warmP50": 50,
+      "warmP99": 50,
+      "memoryMB": 174
+    },
+    {
+      "fragments": 50,
+      "uploadMs": 5,
+      "restartMs": 87,
+      "installMs": 319,
+      "firstP50": 384,
+      "firstP99": 484,
+      "warmP50": 48,
+      "warmP99": 63,
+      "memoryMB": 434
+    },
+    {
+      "fragments": 100,
+      "uploadMs": 9,
+      "restartMs": 106,
+      "installMs": 506,
+      "firstP50": 458,
+      "firstP99": 511,
+      "warmP50": 38,
+      "warmP99": 56,
+      "memoryMB": 752
+    },
+    {
+      "fragments": 250,
+      "uploadMs": 12,
+      "restartMs": 118,
+      "installMs": 1716,
+      "firstP50": 433,
+      "firstP99": 520,
+      "warmP50": 42,
+      "warmP99": 106,
+      "memoryMB": 1669
+    },
+    {
+      "fragments": 500,
+      "uploadMs": 26,
+      "restartMs": 169,
+      "installMs": 4549,
+      "firstP50": 513,
+      "firstP99": 681,
+      "warmP50": 86,
+      "warmP99": 132,
+      "memoryMB": 3198
+    }
+  ],
+  "failure": null,
+  "peakMB": 3198
+}
