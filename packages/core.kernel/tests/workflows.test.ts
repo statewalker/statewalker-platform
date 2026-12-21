@@ -7,6 +7,7 @@ import { expect, test } from "vitest";
 import {
   bindingsOf,
   defineFragment,
+  defineServer,
   MAX_WORKFLOW_ID,
   newCatalog,
   openWorkflowEvent,
@@ -30,10 +31,9 @@ class Flow extends WorkflowEntrypoint<{ n: number }> {
 
 const flows = defineFragment({
   id: "org.example.flows",
-  version: "1.0.0",
-  bindings: { workflows: [{ name: "flow", class: Flow }] },
+  server: defineServer({}, { workflows: { flow: Flow } }),
 });
-const plain = defineFragment({ id: "org.example.plain", version: "1.0.0" });
+const plain = defineFragment({ id: "org.example.plain" });
 
 /** A host's Workflow binding in memory: instances by id, ids checked as workerd checks them. */
 function memoryWorkflow() {

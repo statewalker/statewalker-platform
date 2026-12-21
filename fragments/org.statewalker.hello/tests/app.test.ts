@@ -111,8 +111,7 @@ test("greet-later starts a job that waits, then greets once; its status follows 
 test("a refused input and a declared error are told in the interface language", async () => {
   const french = defineFragment({
     id: "org.example.hello-fr",
-    version: "1.0.0",
-    contributes: () => [
+    contributes: [
       messages("fr", { "error.not-found": "Aucune salutation « {job} »" }, "org.statewalker.hello"),
       messages("fr", { "error.invalid-input": "Arguments refusés : {problems}" }, "runtime"),
     ],

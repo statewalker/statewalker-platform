@@ -15,20 +15,24 @@ import {
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import "../src/backends.js";
+
+import { s } from "@statewalker/core.kernel/schema";
 import { localHost } from "../src/index.js";
 
 /** What the caller may do at `resource://<at>`: `at` is not a URI, so the runtime's entry does not
  * refuse a hidden one first (as it does for a URI named in a call), and the `Access` adapter
  * answers. An agent's tool: exposed to agents, which run nothing else (#363). */
-const At = commandToken<{ at: string; uri?: string }, { access: ResourceAccess; agent?: string }>(
-  "org.example.guarded/at",
-  { access: "read", expose: ["agent"] },
-);
+const At = commandToken("org.example.guarded/at", {
+  title: "At",
+  access: "read",
+  expose: ["agent"],
+  input: s.json<{ at: string; uri?: string }>({ type: "object" }),
+  output: s.json<{ access: ResourceAccess; agent?: string }>({ type: "object" }),
+});
 const guarded = defineFragment({
   id: "org.example.guarded",
-  version: "1.0.0",
   rules: [{ path: "resource://**/.git", mode: "hidden", agent: true }],
-  contributes: () => [
+  contributes: [
     command(At, async (scope, { at }) => {
       const uri = `resource://${at}`;
       const { agent } = scope.runtime.principal({ caller: scope.caller });

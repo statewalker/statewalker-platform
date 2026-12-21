@@ -55,7 +55,7 @@ test("the fragment declares PreviewPanel; activate registers it, the view type g
   expect(component).toHaveBeenCalledWith(PREVIEW_PANEL, PreviewPanel);
   // the tab's title and icon are the view type's (ADR fragment-declaration-api, point 5)
   expect(surface).not.toHaveBeenCalled();
-  const type = fragment.contributes?.({} as never).find((c) => c.kind === "viewType") as
+  const type = fragment.contributes?.find((c) => c.kind === "viewType") as
     | { title?: string; icon?: string }
     | undefined;
   expect(type).toMatchObject({ title: "Preview", icon: "play" });

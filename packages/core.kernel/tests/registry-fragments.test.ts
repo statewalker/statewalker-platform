@@ -8,7 +8,7 @@ import { Registry } from "../src/registry.js";
 
 test("a fragment contributed is in fragments(), one with no contributions too, until removed", () => {
   const registry = new Registry();
-  const empty = defineFragment({ id: "org.example.empty", version: "1.0.0" });
+  const empty = defineFragment({ id: "org.example.empty" });
   contribute(registry, empty, async () => undefined, {} as never);
   expect(registry.fragments()).toEqual(["org.example.empty"]);
   registry.removeSource(empty.id);

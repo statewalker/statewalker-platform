@@ -27,13 +27,17 @@ Runs an app runtime inside one Node process, for development servers, quick runs
 
 ```ts
 import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { testApplication } from "@statewalker/core.host.node/testing";
 
-const Echo = commandToken<{ text: string }, string>("org.example.echo/echo");
+const Echo = commandToken("org.example.echo/echo", {
+  title: "Echo",
+  input: s.object({ text: s.string() }),
+  output: s.string(),
+});
 const echo = defineFragment({
   id: "org.example.echo",
-  version: "1.0.0",
-  contributes: () => [command(Echo, async (_scope, { text }) => `echo: ${text}`)],
+  contributes: [command(Echo, async (_ctx, { text }) => `echo: ${text}`)],
 });
 
 const app = await testApplication([echo]);

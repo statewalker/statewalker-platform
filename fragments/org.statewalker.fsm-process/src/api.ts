@@ -266,7 +266,7 @@ export interface Principal {
 /** The engine of the app runtime, as the commands, the views and the runtime half's own work
  * reach it: the runtime half's only gateway to the server part (its adapter `Engine`, link.ts),
  * internal to the fragment. Through a command or a view's action it acts as their caller; through
- * a view's load or the runtime half's own work (`workspace.require(Engine)`), as the runtime. Each
+ * a view's load or the runtime half's own work (its `start`'s `scope.get(Engine)`), as the runtime. Each
  * call first tells the instance the workspace's library set and agents (the settings `library`
  * and `agents`), once per workspace; the acts that move the runs announce `RunsChanged`. The
  * member a call names (`who`) is the one the runtime half authorized: the engine's policy grants

@@ -49,8 +49,8 @@ export interface GreeterApi {
 export const Greeter = adapter<GreeterApi>("greeter");
 ```
 
-`Greeter.id` is `org.statewalker.hello/greeter`. Fragments not migrated to `declare` spell the id
-by hand, with the same result. From `fragments/org.statewalker.markdown/src/api.ts`:
+`Greeter.id` is `org.statewalker.hello/greeter`. A fragment may also spell the id by hand, with
+the same result. From `fragments/org.statewalker.markdown/src/api.ts`:
 
 ```ts
 export const Outline = adapterToken<Outline>(`${ID}/outline`);
@@ -132,8 +132,8 @@ From `packages/core.kernel/src/fragment.ts`:
 export interface AdapterLink<S = ServerMethods, St extends SettingValues = SettingValues> {
   id: string;
   workspace: Workspace;
-  /** The caller the adapter acts for; undefined when it acts as the runtime (an unmigrated
-   * fragment's `workspace.require(Token)`, a view's `load`). */
+  /** The caller the adapter acts for; undefined when it acts as the runtime (a view's `load`, a
+   * fragment's `start`). */
   caller?: string;
   /** The server part, as the caller (ADR point 3). */
   server: Remote<S>;
@@ -186,14 +186,17 @@ Which caller an adapter acts for depends on who asks:
 | a view's `load` | the runtime: one view object serves every connection |
 | a view's action | the connection's caller |
 | another fragment's adapter reached from a command | that command's caller too |
-| `workspace.require(Token)` (code not migrated yet) | the runtime |
+| a fragment's `start` (its `scope.get(Token)`) | the runtime |
+| `handle.getFor(Token, caller)` / `requireFor` (a provider's `create`, the runtime's own work) | `caller`, or the runtime for none |
+
+`workspace.get(Token)` and `workspace.require(Token)` refuse a fragment's gateway: it is reached
+only by naming who acts (statewalker/statewalker-root#1014).
 
 The kernel makes this work by creating a fragment's gateway for each caller, while every other
 provider gives everyone the same object. From `packages/core.kernel/src/adaptable.ts`:
 
 ```ts
   getFor<T>(token: AdapterToken<T>, caller: string | undefined): T | undefined {
-    if (!caller) return this.get(token);
     const providers = this.registry.match(this, token.id);
     if (!providers.some((p) => p.perCaller))
       return (providers.length ? this.get(token) : this.parent?.getFor(token, caller)) as
@@ -341,8 +344,7 @@ could clone: this is why providers stay in process.
 
 **markdown** computes without any server part: its `Outline` reads a note through system.files'
 `FileContent` and is offered only for Markdown. From
-`fragments/org.statewalker.markdown/src/adapters.ts` (this fragment still uses the older
-`contributes: (f) => [...]` form):
+`fragments/org.statewalker.markdown/src/adapters.ts`:
 
 ```ts
   provide(Outline, {
@@ -355,10 +357,9 @@ could clone: this is why providers stay in process.
   }),
 ```
 
-A provider that needs its fragment's server part today gets it from the `f` of the older form
-(`f.server.recent()` in markdown's `RecentNotes`). In the declaration API, `contributes` is an
-array, so `create(handle, link)` will receive the link instead: **planned**, with the migration
-of system.files and markdown.
+A provider that needs its fragment's server part reaches it through the fragment's own gateway,
+naming who acts: `handle.workspace.requireFor(Gateway, undefined)` for the runtime's own work, as
+the build fragments' `Builder` providers reach their `State`.
 
 ## Resource views
 
@@ -463,26 +464,32 @@ declares `Builder`, and each builder fragment provides both. From
 `fragments/org.statewalker.build-astro/src/index.ts`:
 
 ```ts
+    // its server part, as the runtime: a build is the runtime's own work
+    adapter<AstroServerApi, typeof server>(AstroServer, (f) => {
+      const runtime = f.asRuntime();
+      return {
+        storage: instanceStorage(runtime),
+        isolated: () => runtime.server.isolated(),
+        build: (project, npm) => runtime.server.build(project, npm),
+      };
+    }),
     provide(Builder, {
       level: "workspace",
-      create: () => ({
-        id: ID,
-        title: "Astro site",
-        version: "1",
-        storage: instanceStorage(f),
-        pipeline: (target) =>
-          pipeline(target, {
-            isolated: () => f.server.isolated(),
-            build: (project, npm) => f.server.build(project, npm),
-          }),
-      }),
+      facts: BUILDER,
+      create: (workspace) => {
+        const astro = workspace.requireFor(AstroServer, undefined);
+        return {
+          ...BUILDER,
+          storage: astro.storage,
+          pipeline: (target) => pipeline(target, astro),
+        };
+      },
     }),
     provide(Nature, {
       level: "workspace",
+      facts: NATURE,
       create: () => ({
-        id: ID,
-        title: "Astro site",
-        fragments: ["org.statewalker.build", ID],
+        ...NATURE,
         detect: (project) => ASTRO_CONFIGS.some((c) => project.has(c)),
       }),
     }),

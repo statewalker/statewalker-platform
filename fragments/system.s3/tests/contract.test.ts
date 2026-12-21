@@ -72,7 +72,7 @@ test("its contributions are data; the runtime half has no version", () => {
 
 test("no client half: the storages page's view type names its tab; its assets are in the package", () => {
   expect(fragment.client).toBeUndefined();
-  const contributions = fragment.contributes?.({} as never) ?? [];
+  const contributions = fragment.contributes ?? [];
   const storages = contributions.find((c) => c.kind === "viewType");
   expect(storages).toMatchObject({
     type: `${api.ID}/storages`,
@@ -85,7 +85,7 @@ test("no client half: the storages page's view type names its tab; its assets ar
 });
 
 test("its commands carry their menu items, as before", () => {
-  const items = (fragment.contributes?.({} as never) ?? []).flatMap((c) =>
+  const items = (fragment.contributes ?? []).flatMap((c) =>
     c.kind === "command" ? (c.menus ?? []) : c.kind === "menu" ? [c] : [],
   );
   expect(items.map(({ menu, command, title, group }) => ({ menu, command, title, group }))).toEqual(
@@ -100,9 +100,7 @@ test("its commands carry their menu items, as before", () => {
 
 /** A command's handler, run on a workspace with no mounts. */
 async function run(id: string, args: object) {
-  const c = (fragment.contributes?.({} as never) ?? []).find(
-    (x) => x.kind === "command" && x.id === id,
-  );
+  const c = (fragment.contributes ?? []).find((x) => x.kind === "command" && x.id === id);
   if (c?.kind !== "command") throw new Error(`No command ${id}`);
   const ctx = {
     workspace: { mounts: () => [] },

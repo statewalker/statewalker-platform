@@ -53,11 +53,10 @@ const server = defineServer(
   },
   { state },
 );
-const site = defineFragment({ id: SITE, version: "1.0.0", server });
+const site = defineFragment({ id: SITE, server });
 const plain = defineFragment({
   id: PLAIN,
-  version: "1.0.0",
-  contributes: () => [command(commandToken(`${PLAIN}/x`), async () => 1)],
+  contributes: [command(commandToken(`${PLAIN}/x`, { title: "X" }), async () => 1)],
 });
 const catalog = newCatalog(
   [...base.applications.values()],

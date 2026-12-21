@@ -42,9 +42,7 @@ test("its Workflow export is its server part's; no client half: the Exports tab 
   // a Workflow's name is its identity: running jobs and instances store it, so a rename fails here
   expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["export"]);
   expect(fragment.client).toBeUndefined();
-  const type = fragment
-    .contributes?.({} as never)
-    .find((c): c is ViewTypeContribution => c.kind === "viewType");
+  const type = fragment.contributes?.find((c): c is ViewTypeContribution => c.kind === "viewType");
   expect(type).toMatchObject({ type: api.EXPORTS_TYPE, title: "Exports", icon: "download" });
 });
 

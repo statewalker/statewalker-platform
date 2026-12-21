@@ -12,17 +12,23 @@ import {
   type Question,
 } from "../src/fragment.js";
 import { Registry } from "../src/registry.js";
+import { s } from "../src/schema.js";
 import { commandToken } from "../src/tokens.js";
 
-const Inner = commandToken<Record<string, never>, unknown>("org.example.asks/inner");
-const Outer = commandToken<Record<string, never>, unknown>("org.example.asks/outer");
+const Inner = commandToken("org.example.asks/inner", {
+  title: "Inner",
+  input: s.json<Record<string, never>>({ type: "object" }),
+});
+const Outer = commandToken("org.example.asks/outer", {
+  title: "Outer",
+  input: s.json<Record<string, never>>({ type: "object" }),
+});
 
 test("a caller's `ask` reaches the command's scope and the commands it runs; without one, none", async () => {
   const registry = new Registry();
   const asks = defineFragment({
     id: "org.example.asks",
-    version: "1.0.0",
-    contributes: () => [
+    contributes: [
       command(Inner, async (scope) =>
         scope.ask ? scope.ask({ title: "Name", message: "Your name?", fields: ["name"] }) : "none",
       ),

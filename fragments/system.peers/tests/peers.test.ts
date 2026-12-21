@@ -28,7 +28,7 @@ function assemble() {
   const instance = serverInstance(server);
   const registry = new Registry();
   const workspace = new Workspace({ id: "w", registry, projects: [] });
-  checkKeys(peers, peers.contributes?.({} as never) ?? []);
+  checkKeys(peers, peers.contributes ?? []);
   const methods = peers.server as Record<string, (ctx: unknown, ...a: unknown[]) => unknown>;
   contribute(registry, peers, async (method, args) => methods[method]?.(instance.ctx, ...args), {
     workspace,
@@ -48,7 +48,7 @@ test("the fragment is system.peers; its commands are under its id", () => {
 
 test("a runtime admits no peer until one is exposed to; then that one, or any with *", async () => {
   const { workspace, stored, run } = assemble();
-  const admits = (peer: string) => workspace.require(Peers).admits(peer);
+  const admits = (peer: string) => workspace.requireFor(Peers, undefined).admits(peer);
   expect(await admits("bob-laptop")).toBe(false);
   expect(await run(Expose, { peer: "bob-laptop" })).toEqual(["bob-laptop"]);
   expect(await admits("bob-laptop")).toBe(true);

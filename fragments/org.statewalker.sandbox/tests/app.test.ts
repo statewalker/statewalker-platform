@@ -46,8 +46,7 @@ const SetGrantBehind = commandToken("org.example.behind/set", {
 });
 const behind = defineFragment({
   id: "org.example.behind",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(SetGrantBehind, async (ctx) => {
       const grants = ctx.get(
         adapterToken<{ setGrant(grant: SandboxGrant): Promise<number> }>(

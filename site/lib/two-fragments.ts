@@ -3,6 +3,7 @@
 // server half and offers a command. The Elements page runs this in the reader's tab.
 import {
   type AnyFragment,
+  adapter,
   adapterToken,
   type CommandScope,
   checkRequires,
@@ -11,6 +12,7 @@ import {
   contribute,
   defineFragment,
   defineServer,
+  forward,
   type Kv,
   newCatalog,
   openState,
@@ -32,26 +34,22 @@ export const Greeter = adapterToken<Greeter>("org.example.greeter/api");
 
 export const greeter = defineFragment({
   id: "org.example.greeter",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     provide(Greeter, { level: "workspace", create: () => ({ greet: (n) => `Hello, ${n}!` }) }),
   ],
 });
 
 // --- the welcome fragment: a command for people, agents and MCP, a server half with a count ---
 
-export const Welcome = commandToken<{ name: string }, { message: string; count: number }>(
-  "org.example.welcome/welcome",
-  {
-    expose: ["agent", "mcp"],
-    input: {
-      type: "object",
-      properties: { name: { type: "string" } },
-      required: ["name"],
-      additionalProperties: false,
-    },
-  },
-);
+export const Welcome = commandToken("org.example.welcome/welcome", {
+  title: "Welcome",
+  expose: ["agent", "mcp"],
+  input: s.object({ name: s.string({ description: "Who to welcome" }) }),
+  output: s.object({ message: s.string(), count: s.integer() }),
+});
+
+/** The welcome fragment's gateway to its server half: the only way its command reaches it. */
+export const Counter = adapterToken<{ bump(): Promise<number> }>("org.example.welcome/counter");
 
 // What the server half stores: the count, kept in the fragment's instance (its own Durable Object).
 const state = { count: s.integer({ default: 0 }) };
@@ -70,18 +68,14 @@ const server = defineServer(
 
 export const welcome = defineFragment({
   id: "org.example.welcome",
-  version: "1.0.0",
   requires: [Greeter],
   server,
-  contributes: (f) => [
-    command(
-      Welcome,
-      async ({ workspace }, { name }) => ({
-        message: workspace.require(Greeter).greet(name),
-        count: await f.server.bump(),
-      }),
-      "Welcome",
-    ),
+  contributes: [
+    adapter(Counter, forward("bump")),
+    command(Welcome, async (ctx, { name }) => ({
+      message: ctx.get(Greeter).greet(name),
+      count: await ctx.get(Counter).bump(),
+    })),
   ],
 });
 

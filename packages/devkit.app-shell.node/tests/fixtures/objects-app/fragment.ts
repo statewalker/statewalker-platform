@@ -2,21 +2,28 @@
 // `hit` counts in the object named by its argument, through `ctx.objects.COUNTER`; a host that runs
 // no Worker (plain Node) gives it none, and the command says so.
 import {
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
+  forward,
+  via,
 } from "@statewalker/core.kernel";
 
+import { s } from "@statewalker/core.kernel/schema";
 export const ID = "org.example.objects";
-export const Hit = commandToken<{ name: string }, { n: number; own: boolean } | "unavailable">(
-  `${ID}/hit`,
-  {
-    access: "read",
-    input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
-  },
-);
+export const Hit = commandToken(`${ID}/hit`, {
+  title: "Hit",
+  access: "read",
+  input: s.json<{ name: string }>({
+    type: "object",
+    properties: { name: { type: "string" } },
+    required: ["name"],
+  }),
+  output: s.json<{ n: number; own: boolean } | "unavailable">({}),
+});
 
 const server = defineServer({
   async hit(ctx, name: string) {
@@ -27,9 +34,12 @@ const server = defineServer({
   },
 });
 
+const Counters = adapterToken<{
+  hit(name: string): Promise<{ n: number; own: boolean } | "unavailable">;
+}>(`${ID}/counters`);
+
 export default defineFragment({
   id: ID,
-  version: "0.0.0",
   title: "Objects",
   bindings: {
     objects: [
@@ -41,7 +51,8 @@ export default defineFragment({
     ],
   },
   server,
-  contributes: (f: FragmentLink<typeof server>) => [
-    command(Hit, async (_scope, { name }) => f.server.hit(String(name)), "Hit a counter"),
+  contributes: [
+    adapter(Counters, forward("hit")),
+    command(Hit, via(Counters, "hit"), { title: "Hit a counter", args: ({ name }) => [name] }),
   ],
 });

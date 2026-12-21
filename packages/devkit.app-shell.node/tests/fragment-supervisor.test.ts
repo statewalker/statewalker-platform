@@ -42,9 +42,19 @@ async function archiveOf(version: "v1" | "v2"): Promise<StoredArchive> {
   const index = join(dir, "src", "index.ts");
   writeFileSync(
     index,
-    readFileSync(index, "utf8")
-      .replace('const VERSION = "compiled"', `const VERSION = "${version}"`)
-      .replace('version: "1.0.0"', `version: "${version.slice(1)}.0.0"`),
+    readFileSync(index, "utf8").replace(
+      'const VERSION = "compiled"',
+      `const VERSION = "${version}"`,
+    ),
+  );
+  // the archive's version is its package's
+  const pkg = join(dir, "package.json");
+  writeFileSync(
+    pkg,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(pkg, "utf8")),
+      version: `${version.slice(1)}.0.0`,
+    }),
   );
   const { manifest, dir: out } = await buildFragmentArchive(dir, {
     shared: ["@statewalker/core.kernel", "@statewalker/core.kernel/schema"],

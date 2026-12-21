@@ -135,3 +135,79 @@ export function installValidatorUses(): string[] {
     .filter((file) => readFileSync(file, "utf8").includes(INSTALL_VALIDATOR))
     .map((file) => file.slice(repo.length + 1));
 }
+
+/** The fragments' own gateways (`adapter(Token, …)` in a fragment's src/): the tokens that are
+ * reached only through a call's context (`ctx.get`, or `getFor`/`requireFor` naming who acts). */
+export function gatewayTokens(): string[] {
+  const names = new Set<string>();
+  // a name another fragment gives to a provider of its own (`provide(State, …)`) is ambiguous
+  const provided = new Set<string>();
+  for (const e of readdirSync(FRAGMENTS, { withFileTypes: true }))
+    if (e.isDirectory())
+      for (const file of sources(join(FRAGMENTS, e.name, "src"))) {
+        const text = readFileSync(file, "utf8");
+        for (const m of text.matchAll(/\badapter(?:<[^()]*?>)?\(\s*([A-Z][A-Za-z0-9]*)\s*,/g))
+          names.add(m[1] as string);
+        for (const m of text.matchAll(/\bprovide(?:<[^()]*?>)?\(\s*([A-Z][A-Za-z0-9]*)\s*,/g))
+          provided.add(m[1] as string);
+      }
+  return [...names].filter((n) => !provided.has(n)).sort();
+}
+
+/** Where a removed form stays on purpose: the test that shows it refused. */
+const KEPT: Readonly<Record<string, string>> = {
+  // `workspace.require(Greeter)` is refused: a gateway is reached only as a caller
+  [join("fragments", "org.statewalker.hello", "tests", "adapters.test.ts")]: "refused",
+  // a fragment with Workflows and no server part, paired by hand: the host refuses it
+  [join("packages", "core.host.workerd", "tests", "workers.test.ts")]: "refused",
+};
+
+/** What the old declaration API wrote, removed by statewalker/statewalker-root#1014 (ADR
+ * fragment-declaration-api, its amendments of 2026-12-21), each with what replaces it. */
+const REMOVED: readonly [RegExp, string][] = [
+  [
+    /\bcontributes\s*:\s*(\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/,
+    "`contributes` as a function (an array)",
+  ],
+  [/\bcommandToken\s*</, "`commandToken<A, R>` (the token's schemas type it)"],
+  [
+    /\bf\.for\(|\.for\(\s*(scope|ctx|s)\.caller\s*\)/,
+    "`f.for(caller)` (an adapter acts as the caller)",
+  ],
+  [/\bFragmentLink</, "`FragmentLink<S>`'s server part (an adapter's `f.server`)"],
+  [/\breloadOn\(/, "`reloadOn` (announce a typed change)"],
+  [/\bdeclaresContract\b/, "the old API's `declaresContract` exception"],
+  [
+    /\bbindings\s*:\s*\{[^}]*\bworkflows\s*:/,
+    "hand-written `bindings.workflows` (`defineServer(…, { workflows })`)",
+  ],
+];
+
+/** Where a source of the fragments, the applications or the platform's packages still writes a
+ * removed form, or reaches a gateway from the workspace (`workspace.require(Gateway)`), one line
+ * per finding: their src/ and tests/ (not node_modules, not a build). */
+export function removedFormUses(): string[] {
+  const repo = resolve(import.meta.dirname, "..");
+  const gateways = gatewayTokens();
+  const fromWorkspace = new RegExp(
+    `\\b(workspace|ws|#ws)\\s*\\.\\s*(require|get)\\(\\s*(${gateways.join("|")})\\s*\\)`,
+  );
+  const roots = ["fragments", "apps", "packages", "packages-react"].flatMap((d) =>
+    readdirSync(join(repo, d), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .flatMap((e) => ["src", "tests", "client"].map((s) => join(repo, d, e.name, s))),
+  );
+  const out: string[] = [];
+  const skipped = /[\\/](node_modules|dist)[\\/]|[\\/]packages[\\/]core\.kernel[\\/]/;
+  for (const file of roots.flatMap((r) => sources(r))) {
+    // the kernel's own sources and tests: where the forms are defined, and refused
+    if (skipped.test(file)) continue;
+    const text = readFileSync(file, "utf8");
+    const at = file.slice(repo.length + 1);
+    if (KEPT[at]) continue;
+    for (const [re, what] of REMOVED) if (re.test(text)) out.push(`${at}: ${what}`);
+    if (gateways.length && fromWorkspace.test(text))
+      out.push(`${at}: a gateway from the workspace (\`ctx.get\`, or \`getFor\` naming who acts)`);
+  }
+  return out;
+}

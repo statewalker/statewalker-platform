@@ -127,7 +127,7 @@ function write(
 
 /**
  * Builds the fragment in `folder` (its `package.json` and `src/index.ts`) alone into an archive
- * in `out` (default `<folder>/dist/archive`). The definition is imported to read its id, version
+ * in `out` (default `<folder>/dist/archive`). The definition is imported to read its id
  * and client, from a copy in `<folder>/dist`, where its platform modules resolve. `shared`: the specifiers the
  * host's shared-modules map provides.
  */
@@ -192,8 +192,8 @@ export async function buildFragmentArchive(
   }
   const manifest: ArchiveManifest = {
     id: definition.id,
-    // the version is the package's (amendment of 2026-12-21); an older definition still names one
-    version: definition.version ?? pkg.version ?? "0.0.0",
+    // the version is the package's (amendment of 2026-12-21)
+    version: pkg.version ?? "0.0.0",
     package: pkg.name,
     halves,
     // the bindings its facet's env may hold (statewalker/statewalker-root#981): the loader only

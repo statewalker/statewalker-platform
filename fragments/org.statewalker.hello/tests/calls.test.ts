@@ -50,7 +50,6 @@ const Cheer = token("cheer", {
 
 const caller = defineFragment({
   id: "org.example.caller",
-  version: "1.0.0",
   contributes: [
     command(Ask, async (ctx, { job }) => {
       const { status } = await ctx.commands(HelloApi).greetingJob({ job });

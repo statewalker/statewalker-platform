@@ -8,9 +8,8 @@ import { localHost } from "../src/index.js";
 
 const renamed = defineFragment({
   id: "org.example.renamed",
-  version: "1.0.0",
   settings: { "show-hidden": false },
-  contributes: () => [
+  contributes: [
     setting({
       key: "show-hidden",
       was: ["showHidden"],

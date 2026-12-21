@@ -6,6 +6,7 @@
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { command, commandToken, defineFragment, withServer } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { AgentPlugin, type AgentPluginApi } from "@statewalker/fragment.assistant/api";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
@@ -27,14 +28,15 @@ const assistant = withServer(assistantRuntime, assistantServer, {
 // system.agents' halves are built apart: its runtime half, its server part, its version
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
-const Plugins = commandToken<Record<string, never>, { plugins: AgentPluginApi[] }>(
-  "org.example.plugins/list",
-  { access: "read" },
-);
+const Plugins = commandToken("org.example.plugins/list", {
+  title: "List",
+  access: "read",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<{ plugins: AgentPluginApi[] }>({ type: "object" }),
+});
 const probe = defineFragment({
   id: "org.example.plugins",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(Plugins, async (scope) => {
       const ws = scope.workspace;
       const found = ws.registry.match(ws, AgentPlugin.id);

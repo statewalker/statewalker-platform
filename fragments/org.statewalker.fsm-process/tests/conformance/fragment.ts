@@ -73,12 +73,11 @@ const Scenarios = adapterToken<Remote<typeof server>>(`${ID}/scenarios`);
 
 export default defineFragment({
   id: ID,
-  version: "0.0.0",
   title: "FSM process conformance",
   // the host's Worker Loader, where it has one: the processes' code runs in Workers of its own
   bindings: { loader: true },
   server,
-  contributes: () => [
+  contributes: [
     adapter<Remote<typeof server>, typeof server>(Scenarios, ({ server }) => ({
       scenarios: () => server.scenarios(),
       run: (name, replay, bundler) => server.run(name, replay, bundler),

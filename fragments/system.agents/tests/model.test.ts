@@ -6,7 +6,8 @@
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { command, commandToken, defineFragment, fail } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -33,19 +34,28 @@ afterAll(() => endpoint?.server.close());
 
 /** A fragment stepping the model as the wiki or fsm-process do, through commands. */
 const PROBE = "org.statewalker.test.model-probe";
-const Ready = commandToken<Record<string, never>, boolean>(`${PROBE}/ready`);
-const Step = commandToken<{ step: ModelStep; caller?: string }, Json>(`${PROBE}/step`);
+const Ready = commandToken(`${PROBE}/ready`, {
+  title: "Ready",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<boolean>({}),
+});
+const Step = commandToken(`${PROBE}/step`, {
+  title: "Step",
+  input: s.json<{ step: ModelStep; caller?: string }>({ type: "object" }),
+  output: s.json<Json>({}),
+  // why the model took no step, told to the caller
+  errors: { refused: s.object({ message: s.string() }, { description: "{message}" }) },
+});
 const probe = defineFragment({
   id: PROBE,
-  version: "0.0.0",
   title: "Model probe",
-  contributes: () => [
-    command(Ready, async ({ workspace }) => workspace.require(Model).ready(), "Ready"),
-    command(
-      Step,
-      async ({ workspace }, { step, caller }) =>
-        workspace.require(Model).step(step, caller ? { caller } : {}),
-      "Step",
+  contributes: [
+    command(Ready, async (ctx) => ctx.get(Model).ready()),
+    command(Step, async (ctx, { step, caller }) =>
+      ctx
+        .get(Model)
+        .step(step, caller ? { caller } : {})
+        .catch((e: Error) => fail(Step, "refused", { message: e.message })),
     ),
   ],
 });

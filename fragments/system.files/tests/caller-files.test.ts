@@ -5,21 +5,23 @@
 
 import { asAgent } from "@statewalker/core.app-runtime/access";
 import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import { ProjectFiles, ReadFile, WriteFile } from "../src/api.js";
 import { testRuntime } from "./app.js";
 
 type Op = { op: "copy" | "move" | "remove" | "read"; from: string; to?: string };
-const Act = commandToken<Op, { ok: boolean; text?: string; error?: string }>("test.probe/act", {
+const Act = commandToken("test.probe/act", {
+  title: "Act",
   access: "read",
-  input: { type: "object" },
+  input: s.json<Op>({ type: "object" }),
+  output: s.json<{ ok: boolean; text?: string; error?: string }>({ type: "object" }),
 });
 
 /** Runs one FilesApi call on "notes" as the caller's agent. */
 const probe = defineFragment({
   id: "test.probe",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(Act, async ({ workspace, caller }, { op, from, to }) => {
       const files = workspace
         .mount("notes")

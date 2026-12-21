@@ -8,18 +8,26 @@ import {
   commandToken,
   defineFragment,
   newCatalog,
+  withServer,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 
 export const BUILTIN = "org.example.builtin";
-export const Builtin = commandToken<Record<string, never>, string>(`${BUILTIN}/ping`, {
+export const Builtin = commandToken(`${BUILTIN}/ping`, {
+  title: "Ping",
   access: "read",
+  input: s.object({}),
+  output: s.string(),
 });
-const builtin = defineFragment({
-  id: BUILTIN,
-  version: "1.0.0",
-  title: "Built in",
-  contributes: () => [command(Builtin, async () => "built in", "Ping")],
-});
+const builtin = withServer(
+  defineFragment({
+    id: BUILTIN,
+    title: "Built in",
+    contributes: [command(Builtin, async () => "built in")],
+  }),
+  undefined,
+  { version: "1.0.0" },
+);
 
 export const supervisedApp: Application = {
   id: "org.example.supervised.app",

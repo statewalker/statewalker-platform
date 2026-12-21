@@ -17,31 +17,36 @@ import {
   provide,
   type QuestionAnswer,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { afterEach, expect, test, vi } from "vitest";
 import { localHost } from "../src/index.js";
 
-const Greet = commandToken<Record<string, never>, string>("org.example.asking/greet", {
+const Greet = commandToken("org.example.asking/greet", {
+  title: "Greet",
   access: "read",
   expose: ["mcp"],
+  input: s.json<Record<string, never>>({ type: "object" }),
 });
-const Twice = commandToken<Record<string, never>, string>("org.example.asking/twice", {
+const Twice = commandToken("org.example.asking/twice", {
+  title: "Twice",
   access: "read",
   expose: ["mcp"],
+  input: s.json<Record<string, never>>({ type: "object" }),
 });
-const Add = commandToken<{ n: number }, number>("org.example.asking/add", {
+const Add = commandToken("org.example.asking/add", {
+  title: "Add",
   expose: ["mcp"],
-  input: {
+  input: s.json<{ n: number }>({
     type: "object",
     properties: { n: { type: "number" } },
     required: ["n"],
     additionalProperties: false,
-  },
+  }),
 });
 let total = 0;
 const asking = defineFragment({
   id: "org.example.asking",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(Greet, async (scope) => {
       if (!scope.ask) return "nobody to ask";
       const a = await scope.ask({ title: "Name", message: "Your name?", fields: ["name"] });

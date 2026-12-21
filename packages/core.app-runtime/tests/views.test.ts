@@ -3,13 +3,17 @@
 
 import { commandToken } from "@statewalker/core.kernel";
 import { bind, button, column, field, text } from "@statewalker/core.kernel/a2ui";
+import { s } from "@statewalker/core.kernel/schema";
 import type { ViewType } from "@statewalker/core.kernel/views";
 import { connectionViewId } from "@statewalker/webrun-views/declarative";
 import { expect, test } from "vitest";
 import { RuntimeViews } from "../src/index.js";
 import { Subscriber } from "../src/testing.js";
 
-const Rename = commandToken<Record<string, never>, void>("rename");
+const Rename = commandToken("rename", {
+  title: "Command",
+  input: s.json<Record<string, never>>({ type: "object" }),
+});
 
 const Note: ViewType = {
   type: "note",

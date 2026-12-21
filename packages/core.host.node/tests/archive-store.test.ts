@@ -8,19 +8,24 @@
 import { createHash } from "node:crypto";
 import { compareArchiveVersions, type StoredArchive } from "@statewalker/core.app-runtime";
 import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test, vi } from "vitest";
 import { testApplication } from "../src/testing.js";
 
 const ID = "org.example.counted";
-const Ping = commandToken<Record<string, never>, string>(`${ID}/ping`, { access: "read" });
+const Ping = commandToken(`${ID}/ping`, {
+  title: "Ping",
+  access: "read",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<string>({}),
+});
 const counted = defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Counted",
-  contributes: () => [command(Ping, async () => "pong", "Ping")],
+  contributes: [command(Ping, async () => "pong", { title: "Ping" })],
 });
 const OTHER = "org.example.other";
-const other = defineFragment({ id: OTHER, version: "1.0.0", title: "Other" });
+const other = defineFragment({ id: OTHER, title: "Other" });
 
 const hash16 = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
 /** An archive as the devkit's buildFragmentArchive writes it, made by hand. */
@@ -114,7 +119,7 @@ test("consent and resolution are unchanged; a fragment this host can't run yet i
   await expect(app.call("install", ID)).rejects.toThrow(/blocked/);
   await app.call("consent", ID, "allow");
   // without an archive in the store, a catalog fragment installs as it always did
-  const plain = defineFragment({ id: "org.example.plain", version: "1.0.0", title: "Plain" });
+  const plain = defineFragment({ id: "org.example.plain", title: "Plain" });
   const other = await testApplication([], { offered: [plain] });
   await other.call("install", plain.id);
   expect(await other.call("describe")).toMatchObject({ resolved: {}, repository: "" });
@@ -127,7 +132,7 @@ test("consent and resolution are unchanged; a fragment this host can't run yet i
 }, 60_000);
 
 test("several fragments install in one call (statewalker-root#982)", async () => {
-  const plain = defineFragment({ id: "org.example.plain", version: "1.0.0", title: "Plain" });
+  const plain = defineFragment({ id: "org.example.plain", title: "Plain" });
   const app = await testApplication([], { offered: [counted, plain] });
   const h1 = ((await app.call("uploadArchive", v1)) as { hash: string }).hash;
   expect(await app.call("install", [ID, plain.id, ID])).toEqual([ID, plain.id]);

@@ -14,10 +14,9 @@ import {
 
 const declared = defineFragment({
   id: "org.example.objects",
-  version: "1.0.0",
   bindings: { objects: [{ name: "COUNTER", module: "@example/objects/do", export: "Counter" }] },
 });
-const plain = defineFragment({ id: "org.example.plain", version: "1.0.0" });
+const plain = defineFragment({ id: "org.example.plain" });
 
 test("the catalog's classes, each with its binding and class name per fragment", () => {
   expect(objectsOf(newCatalog([], [declared, plain]))).toEqual([
@@ -34,7 +33,7 @@ test("the catalog's classes, each with its binding and class name per fragment",
 
 test("a name or an export a Worker does not take, or two sharing a binding, fail", () => {
   const bad = (objects: { name: string; module: string; export: string }[], id = "org.example.b") =>
-    objectsOf(newCatalog([], [defineFragment({ id, version: "1.0.0", bindings: { objects } })]));
+    objectsOf(newCatalog([], [defineFragment({ id, bindings: { objects } })]));
   expect(() => bad([{ name: "a-b", module: "m", export: "X" }])).toThrow(
     /not a Durable Object name/,
   );
@@ -45,12 +44,10 @@ test("a name or an export a Worker does not take, or two sharing a binding, fail
     [
       defineFragment({
         id: "org.example.a-b",
-        version: "1.0.0",
         bindings: { objects: [{ name: "X", module: "m", export: "X" }] },
       }),
       defineFragment({
         id: "org.example.a.b",
-        version: "1.0.0",
         bindings: { objects: [{ name: "X", module: "m", export: "X" }] },
       }),
     ],

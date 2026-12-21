@@ -8,13 +8,18 @@ import {
   newCatalog,
 } from "@statewalker/core.kernel";
 
+import { s } from "@statewalker/core.kernel/schema";
 export const ID = "org.example.counted";
-export const Ping = commandToken<Record<string, never>, string>(`${ID}/ping`, { access: "read" });
+export const Ping = commandToken(`${ID}/ping`, {
+  title: "Ping",
+  access: "read",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<string>({}),
+});
 export const counted = defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Counted",
-  contributes: () => [command(Ping, async () => "pong", "Ping")],
+  contributes: [command(Ping, async () => "pong", { title: "Ping" })],
 });
 
 export const storeApp: Application = {

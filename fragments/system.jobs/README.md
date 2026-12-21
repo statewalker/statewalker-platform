@@ -64,7 +64,7 @@ export class ExportNotes extends WorkflowEntrypoint<{ notes: string[] }> {
     return { exported: notes.length };
   }
 }
-// its server half, called as the caller (`f.for(scope.caller).server.export(notes)`)
+// its server half, called as the caller through its adapter (`ctx.get(Exports).export(notes)`)
 export const server = defineServer({
   export: ({ jobs }, notes: string[]) => jobs?.start(ExportNotes, { title: "Export notes", params: { notes } }),
 }, { workflows: { export: ExportNotes } }); // started by its value, typed by its params

@@ -2,11 +2,12 @@
 // human's answers of 2026-12-20; statewalker/statewalker-root#1004), at the runtime seam:
 // - a migrated fragment reaches it with `ctx.get(Greeter)`, which acts as its command's caller:
 //   a greeting later it starts is the caller's job, which another member may not follow;
-// - a fragment not migrated yet reaches it with `workspace.require(Greeter)`, which acts as the
-//   runtime: it keeps working, and the job it starts is the runtime's own.
+// - `workspace.require(Greeter)`, the old way to reach it acting as the runtime, is refused
+//   (statewalker/statewalker-root#1014): a gateway is reached only through a call's context.
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { adapterToken, command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import jobs from "@statewalker/system.jobs";
 import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
@@ -28,40 +29,28 @@ const LaterAsCaller = commandToken("org.example.caller/later", {
 });
 const caller = defineFragment({
   id: "org.example.caller",
-  version: "1.0.0",
   requires: [Greeter],
-  contributes: () => [
+  contributes: [
     command(LaterAsCaller, async (ctx) => ({
       job: await ctx.get(Greeter).greetLater("Greet Lin", params),
     })),
   ],
 });
 
-/** A fragment not migrated: the old declarations, the adapter from the workspace. */
-const LaterAsRuntime = commandToken<Record<string, never>, { job: string }>(
-  "org.example.legacy/later",
-);
-const CountAsRuntime = commandToken<Record<string, never>, { count: number }>(
-  "org.example.legacy/count",
-  { access: "read" },
-);
+/** A fragment that reaches the adapter from the workspace, the removed way. */
+const CountFromWorkspace = commandToken("org.example.legacy/count", {
+  title: "Count",
+  access: "read",
+  input: {},
+  output: s.object({ count: s.integer() }),
+});
 const legacy = defineFragment({
   id: "org.example.legacy",
-  version: "1.0.0",
-  requires: [adapterToken("org.statewalker.hello/greeter")],
-  contributes: () => [
-    command(
-      LaterAsRuntime,
-      async ({ workspace }) => ({
-        job: await workspace.require(Greeter).greetLater("Greet Lin", params),
-      }),
-      "Later",
-    ),
-    command(
-      CountAsRuntime,
-      async ({ workspace }) => ({ count: (await workspace.require(Greeter).greetings()).count }),
-      "Count",
-    ),
+  requires: [Greeter],
+  contributes: [
+    command(CountFromWorkspace, async ({ workspace }) => ({
+      count: (await workspace.require(Greeter).greetings()).count,
+    })),
   ],
 });
 
@@ -84,13 +73,7 @@ test("another fragment's ctx.get acts as its caller: the job is theirs, a strang
   await expect(app.runAs("mallory", LaterAsCaller)).rejects.toThrow();
 }, 60_000);
 
-test("a fragment not migrated keeps working against the adapter, acting as the runtime", async () => {
+test("the adapter is never reached from the workspace: `workspace.require` refuses it", async () => {
   const app = await application();
-  expect(await app.run(CountAsRuntime)).toEqual({ count: 0 });
-  const { job } = await app.run(LaterAsRuntime);
-  expect(job).toMatch(/^[0-9a-f-]{36}$/);
-  // the runtime's own job, not alice's
-  expect(
-    (await app.run(ListJobs)).jobs.filter((j: { starter: string }) => j.starter === "alice"),
-  ).toEqual([]);
+  await expect(app.run(CountFromWorkspace)).rejects.toMatchObject({ code: "internal" });
 }, 60_000);

@@ -67,7 +67,7 @@ it("registers its components and places the Sessions view aside; a session's tab
   expect(list).toMatchObject({ zone: "aside", icon: "messages-square" });
   expect(list.match(SESSIONS_VIEW)).toBe(true);
   expect(list.match(sessionView("alice", "s1"))).toBe(false);
-  const types = (fragment.contributes?.({} as never) ?? []).filter(
+  const types = (fragment.contributes ?? []).filter(
     (c): c is ViewTypeContribution => c.kind === "viewType",
   );
   expect(types.map((t) => [t.type, t.title, t.icon])).toEqual([

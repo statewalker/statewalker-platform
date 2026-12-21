@@ -77,9 +77,8 @@ export function standInStep(step: Step): StepAnswer {
 
 export default defineFragment({
   id: ID,
-  version: "0.0.0",
   title: "Model stand-in",
-  contributes: () => [
+  contributes: [
     provide(Model, {
       level: "workspace",
       create: () => ({
