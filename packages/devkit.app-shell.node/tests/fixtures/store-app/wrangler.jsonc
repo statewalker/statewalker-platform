@@ -1,0 +1,22 @@
+// The archive-store test application as one Worker, as CellB runs it: the runtime's objects and
+// the host's archive store (STORE, statewalker-root#980).
+{
+  "name": "store-app",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" },
+      { "name": "STORE", "class_name": "ArchiveStoreDO" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO", "ArchiveStoreDO"]
+    }
+  ]
+}

@@ -172,6 +172,15 @@ const wranglerConfig = (
   migrations?: { tag: string; new_sqlite_classes?: string[] }[];
 } => JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
 
+/** `objects` and the other Durable Objects the application's wrangler.jsonc binds (its archive
+ * store, `STORE`: statewalker/statewalker-root#980), as CellB and Cloudflare bind them. */
+const withOwnObjects = (root: string, objects: { binding: string; className: string }[]) => [
+  ...objects,
+  ...(wranglerConfig(root).durable_objects?.bindings ?? [])
+    .filter((b) => !objects.some((o) => o.binding === b.name))
+    .map((b) => ({ binding: b.name, className: b.class_name })),
+];
+
 /** A fresh data folder of the application. */
 const freshData = (root: string, name: string) => {
   const data = `${root}data/${name}`;
@@ -253,7 +262,10 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
     // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
     workflows: catalogWorkflows(app.catalog),
     // the fragments' Durable Object classes, beside the runtime's own (#940, #942)
-    durableObjects: [...RUNTIME_DURABLE_OBJECTS, ...catalogObjects(app.catalog)],
+    durableObjects: withOwnObjects(app.root, [
+      ...RUNTIME_DURABLE_OBJECTS,
+      ...catalogObjects(app.catalog),
+    ]),
     // the Worker Loader its wrangler.jsonc binds, as CellB and Cloudflare give it
     loader: wranglerConfig(app.root).worker_loaders?.some((l) => l.binding === "LOADER") ?? false,
   });
