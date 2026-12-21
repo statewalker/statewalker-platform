@@ -157,6 +157,7 @@
   "generators": ["lib/modules.ts", "lib/api.ts", "lib/demo-styles.ts"],
   "aliases": {
     "@statewalker/core.kernel": "../packages/core.kernel/dist/index.js",
+    "@statewalker/core.kernel/schema": "../packages/core.kernel/dist/schema.js",
     "@cfworker/json-schema": "../packages/core.kernel/node_modules/@cfworker/json-schema/dist/esm/index.js",
     "@statewalker/core.app-runtime": "../packages/core.app-runtime/dist/index.js",
     "@statewalker/core.app-runtime/testing": "../packages/core.app-runtime/dist/testing.js",

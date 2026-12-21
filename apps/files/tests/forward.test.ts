@@ -25,10 +25,11 @@ const SITE = "org.statewalker.site";
 const PLAIN = "org.statewalker.plain";
 
 const state = { count: s.integer({ default: 0 }) };
+type Ctx = ServerContext<typeof state>;
 const server = defineServer(
   {
     fetch: async (
-      { state, envelope }: ServerContext<typeof state>,
+      { state, envelope }: Ctx,
       request: ForwardedRequest,
     ): Promise<ForwardedResponse> => {
       if (request.path === "count" && request.method === "POST") {
