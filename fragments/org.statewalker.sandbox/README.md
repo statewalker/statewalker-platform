@@ -7,11 +7,11 @@ Runs code nobody has reviewed, such as a user's or an agent's script, in an isol
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.sandbox/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `grant` | Sandbox Grant | read |  |
-| `set-grant` | Set Sandbox Grant | admin |  |
-| `show` | Sandbox | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `grant` | Sandbox Grant | read |  |  |
+| `set-grant` | Set Sandbox Grant | admin |  | `refused` |
+| `show` | Sandbox | read |  |  |
 
 **View types**
 

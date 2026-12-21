@@ -7,17 +7,17 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.peershare/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `sharer` | PeerShare | read |  |
-| `set-name` | Set the Sharer's Name | write |  |
-| `add-service` | Add a Shared Service | write |  |
-| `edit-service` | Edit a Shared Service | write |  |
-| `remove-service` | Remove a Shared Service | write |  |
-| `toggle-service` | Show or Hide a Shared Service | write |  |
-| `set-default` | Make a Service the Default | write |  |
-| `show` | PeerShare | read |  |
-| `guest` | PeerShare Invite | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `sharer` | PeerShare | read |  |  |
+| `set-name` | Set the Sharer's Name | write |  |  |
+| `add-service` | Add a Shared Service | write |  | `refused` |
+| `edit-service` | Edit a Shared Service | write |  | `refused` |
+| `remove-service` | Remove a Shared Service | write |  | `refused` |
+| `toggle-service` | Show or Hide a Shared Service | write |  | `refused` |
+| `set-default` | Make a Service the Default | write |  | `refused` |
+| `show` | PeerShare | read |  |  |
+| `guest` | PeerShare Invite | read |  |  |
 
 **View types**
 
