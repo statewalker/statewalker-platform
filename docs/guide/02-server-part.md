@@ -284,7 +284,10 @@ const greetLater = workflow(
   },
 );
 
-export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
+export const server = defineServer(methods, {
+  state,
+  workflows: { "greet-later": greetLater },
+});
 ```
 
 **Workflows by value.** Code names a Workflow by its value, never by its name: a server method

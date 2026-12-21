@@ -98,7 +98,10 @@ const greetLater = workflow(
   },
 );
 
-export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
+export const server = defineServer(methods, {
+  state,
+  workflows: { "greet-later": greetLater },
+});
 ```
 
 Name it by its value, never by its name: `jobs.start(greetLater, …)` (params typed by it) and `workflowOf(ctx, greetLater)` (its instances, `status().output` typed by its result):
