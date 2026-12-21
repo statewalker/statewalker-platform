@@ -126,11 +126,6 @@
               "title": "Show the workbench"
             },
             {
-              "id": "system.workbench/settings",
-              "source": "system.workbench",
-              "title": "Settings"
-            },
-            {
               "id": "system.workbench/set-setting",
               "source": "system.workbench",
               "title": "Set a setting"
@@ -149,6 +144,11 @@
               "id": "system.workbench/set-language",
               "source": "system.workbench",
               "title": "Set the display language"
+            },
+            {
+              "id": "system.workbench/settings",
+              "source": "system.workbench",
+              "title": "Settings"
             },
             {
               "id": "system.jobs/list",
@@ -242,7 +242,92 @@
                 "inputSchema": {
                   "type": "object",
                   "properties": {},
+                  "required": [],
                   "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "fragment": {
+                            "type": "string"
+                          },
+                          "workflow": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "starter": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "queued",
+                              "running",
+                              "waiting",
+                              "complete",
+                              "errored",
+                              "cancelled"
+                            ],
+                            "type": "string"
+                          },
+                          "cancelling": {
+                            "type": "boolean"
+                          },
+                          "progress": {
+                            "type": "object",
+                            "properties": {
+                              "done": {
+                                "type": "number"
+                              },
+                              "total": {
+                                "type": "number"
+                              }
+                            },
+                            "required": ["done"]
+                          },
+                          "waitsOn": {
+                            "enum": ["request", "ask-user", "approval"],
+                            "type": "string"
+                          },
+                          "error": {
+                            "type": "string"
+                          },
+                          "created": {
+                            "type": "number"
+                          },
+                          "updated": {
+                            "type": "number"
+                          },
+                          "ended": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "fragment",
+                          "workflow",
+                          "title",
+                          "starter",
+                          "status",
+                          "created",
+                          "updated"
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["jobs"]
                 }
               },
               {
@@ -254,15 +339,110 @@
                   "properties": {
                     "job": {
                       "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
                       "description": "The job's id, as the command that started it gave it"
                     },
                     "since": {
-                      "type": "number",
+                      "type": "integer",
+                      "minimum": 0,
                       "description": "The last log stamp read: only the lines after it"
                     }
                   },
                   "required": ["job"],
                   "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "fragment": {
+                      "type": "string"
+                    },
+                    "workflow": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "starter": {
+                      "type": "string"
+                    },
+                    "agent": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": ["queued", "running", "waiting", "complete", "errored", "cancelled"],
+                      "type": "string"
+                    },
+                    "cancelling": {
+                      "type": "boolean"
+                    },
+                    "progress": {
+                      "type": "object",
+                      "properties": {
+                        "done": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        }
+                      },
+                      "required": ["done"]
+                    },
+                    "waitsOn": {
+                      "enum": ["request", "ask-user", "approval"],
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "created": {
+                      "type": "number"
+                    },
+                    "updated": {
+                      "type": "number"
+                    },
+                    "ended": {
+                      "type": "number"
+                    },
+                    "log": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "stamp": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "number"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["stamp", "at", "text"]
+                      }
+                    },
+                    "stamp": {
+                      "type": "number"
+                    },
+                    "output": {}
+                  },
+                  "required": [
+                    "id",
+                    "fragment",
+                    "workflow",
+                    "title",
+                    "starter",
+                    "status",
+                    "created",
+                    "updated",
+                    "log",
+                    "stamp"
+                  ]
                 }
               },
               {
@@ -274,11 +454,81 @@
                   "properties": {
                     "job": {
                       "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
                       "description": "The job's id, as the command that started it gave it"
                     }
                   },
                   "required": ["job"],
                   "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "fragment": {
+                      "type": "string"
+                    },
+                    "workflow": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "starter": {
+                      "type": "string"
+                    },
+                    "agent": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": ["queued", "running", "waiting", "complete", "errored", "cancelled"],
+                      "type": "string"
+                    },
+                    "cancelling": {
+                      "type": "boolean"
+                    },
+                    "progress": {
+                      "type": "object",
+                      "properties": {
+                        "done": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        }
+                      },
+                      "required": ["done"]
+                    },
+                    "waitsOn": {
+                      "enum": ["request", "ask-user", "approval"],
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "created": {
+                      "type": "number"
+                    },
+                    "updated": {
+                      "type": "number"
+                    },
+                    "ended": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "fragment",
+                    "workflow",
+                    "title",
+                    "starter",
+                    "status",
+                    "created",
+                    "updated"
+                  ]
                 }
               },
               {

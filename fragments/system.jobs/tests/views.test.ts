@@ -111,3 +111,25 @@ test("when a job ends, its starter alone is notified, with a button that opens i
     level: "error",
   });
 }, 60_000);
+
+// Each view reloads on `JobsChanged` (no `Views.list` by hand): a job's view is marked stale when
+// its own job moves on, never for another job's change.
+test("a job's view goes stale when its own job moves on, not when another one does", async () => {
+  const { alice, ok, a, work } = await pages();
+  const job = await work(alice, { title: "Mine", gate: true });
+  const other = await work(alice, { title: "Other", gate: true });
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, OpenJob, { job });
+  await a.until(() => a.model(surfaceId)?.labels && a.model(surfaceId).title === "Mine");
+  const list = (await ok<{ surfaceId: string }>(alice, ShowJobs)).surfaceId;
+  await a.until(() => a.model(list)?.stale);
+  const before = a.model(surfaceId).stale ?? 0;
+  const listed = a.model(list).stale;
+  await ok(alice, Go, { job: other });
+  // the other job's change reached the hub (the list went stale): this view stays as it was
+  await a.until(() => a.model(list).stale > listed);
+  await new Promise((r) => setTimeout(r, 200));
+  expect(a.model(surfaceId).stale ?? 0).toBe(before);
+  await ok(alice, Go, { job });
+  await a.until(() => (a.model(surfaceId).stale ?? 0) > before);
+  expect(a.model(surfaceId).title).toBe("Mine");
+}, 60_000);
