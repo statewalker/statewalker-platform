@@ -8,6 +8,7 @@ Runs an app runtime inside one Node process, for development servers, quick runs
   - `fetch(request, peer?)`: the edge; `login(user)`: a token from the development issuer.
   - `connect(runtime, kind?)`: a connection to a runtime's view hub (or its `storage` or `events` connection) over a MessageChannel, unchecked; `connectWith(token, runtime, kind?)`: the same, with the token checked and admitted as the edge would.
   - `api(kind, name, method, ...args)`: a Durable Object called directly, for tests; `env`.
+  - The host also has the archive store (`STORE`, one object `host`, statewalker-root#980): its runtimes install fragments from it as on the Worker hosts.
   - `sleep()`: every idle object evicted as workerd evicts it (its writes committed, its instance dropped; the next call wakes it from storage); `alarms()` and `runAlarms(now?)`: the alarms of runtimes and of fragment instances (`ctx.alarm`), which CellB also fires by itself when they come.
   - `disk("<kind>:<name>")`: an object's SQL storage, for tests that look under the cells; `close()`: the host stops, its data directory stays.
   - Fragments' Workflows (`bindings.workflows`, statewalker/statewalker-root#879) run on CellB's Workflows engine, workerd's own: the Worker's configuration declares one Workflow per (fragment, name), its entrypoint `FragmentWorkflow`, and each fragment's server methods get its own as `ctx.workflows.<name>`. The runtime is up once CellB has loaded that engine: every call waits for it (`ready`), and `env` holds the variables until then.

@@ -121,6 +121,14 @@ export function withWranglerObjects<
 export const catalogObjects = (catalog: Catalog): DurableObjectDeclaration[] =>
   objectsOf(catalog).map((o) => ({ binding: o.binding, className: o.className }));
 
+/** The host's archive store (worker.ts `ArchiveStoreDO`, statewalker/statewalker-root#980): an
+ * application that installs fragments from it binds it beside `RUNTIME_DURABLE_OBJECTS`. Not one
+ * of them by default: an entry that doesn't export the class would not start. */
+export const ARCHIVE_STORE_OBJECT: DurableObjectDeclaration = {
+  binding: "STORE",
+  className: "ArchiveStoreDO",
+};
+
 /** The app runtime Worker's Durable Objects (worker.ts). */
 export const RUNTIME_DURABLE_OBJECTS: DurableObjectDeclaration[] = [
   { binding: "RUNTIME", className: "AppRuntimeDO" },

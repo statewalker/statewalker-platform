@@ -52,10 +52,11 @@ import { connectionOf, isKind, isPublic, type Kind, runtimeRoute } from "../inde
 import { mcp } from "./mcp.js";
 import { attestedPeer } from "./peer.js";
 
-const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE"> = {
+const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE" | "STORE"> = {
   runtime: "RUNTIME",
   fragment: "FRAGMENT",
   profile: "PROFILE",
+  store: "STORE",
 };
 
 /** The code of a refusal by its status, when the refusal names none. */
@@ -91,8 +92,11 @@ const refused = (reply: Extract<EntryReply, { status: number }>) =>
     reply.failure?.data,
   );
 
-const stub = (env: Env, kind: Kind, name: string) =>
-  env[BINDINGS[kind]].getByName(name) as unknown as AnyStub;
+const stub = (env: Env, kind: Kind, name: string) => {
+  // the archive store (STORE) is optional: a host may bind none
+  if (!env[BINDINGS[kind]]) throw new Error(`This host binds no ${BINDINGS[kind]}`);
+  return (env[BINDINGS[kind]] as Env["RUNTIME"]).getByName(name) as unknown as AnyStub;
+};
 
 /** Who calls: their token, and the peer HTTPeers proved, when the call came over it. */
 interface Caller {

@@ -27,29 +27,13 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ArchiveHalf, ArchiveManifest } from "@statewalker/core.app-runtime";
 import type { AnyFragment } from "@statewalker/core.kernel";
 import { rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
 
-/** One half of an archive: its module file, its content hash and the bare imports it keeps. */
-export interface ArchiveHalf {
-  file: string;
-  hash: string;
-  /** Its static imports: what the host must provide for the module to load. */
-  imports: string[];
-  /** What it reaches only at run time, by a dynamic `import()` or a guarded `require` (linkedom's
-   * optional `canvas`): needed only if that code runs. */
-  optional?: string[];
-}
-
-/** An archive's `fragment.json`. */
-export interface ArchiveManifest {
-  id: string;
-  version: string;
-  /** The fragment's package name. */
-  package: string;
-  halves: { runtime: ArchiveHalf; server?: ArchiveHalf; client?: ArchiveHalf };
-}
+// The archive's manifest is the store's (core.app-runtime archive-store.ts, statewalker-root#980)
+export type { ArchiveHalf, ArchiveManifest } from "@statewalker/core.app-runtime";
 
 /** The host release's shared modules, as a Worker Loader modules map named by specifier. */
 export interface SharedModules {

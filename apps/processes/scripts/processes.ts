@@ -24,7 +24,7 @@ import {
 } from "@statewalker/fragment.fsm-process/api";
 import { CancelJob, GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
-import type { Browser } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 
 // biome-ignore lint/suspicious/noExplicitAny: the runtime's answers and the page's window, untyped
 type Json = any;
@@ -691,9 +691,61 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     console.log(
       `   a watch added by Enter and by Add: the Expression input keeps the focus, the panel is kept (${shots}processes-debugger-watches.png)`,
     );
+    // the debugger's "cancels a live run" on the page Worker (statewalker-fsm#391,
+    // statewalker-platform#551): the paused run, cancelled from Run control, ends at once
+    const runTab = page
+      .locator(".dv-tab")
+      .filter({ hasText: /^Run control · Steps \S+$/ })
+      .first();
+    await runTab.click();
+    const runId = ((await runTab.textContent()) ?? "").replace(/^Run control · Steps /, "");
+    const runControl = page
+      .getByRole("region", { name: "Run control", exact: true })
+      .filter({ hasText: runId });
+    const cancelled = Date.now();
+    await runControl.getByRole("button", { name: "Cancel", exact: true }).click();
+    await waitOrExplain(
+      runControl.filter({ hasText: "finished: read-only" }),
+      2_400,
+      async () => ({
+        runControl: await runControl.textContent(),
+        engine: await page
+          .evaluate(([rt, id]) => (window as Json).pm.call("runtime", rt, "run", id, {}), [
+            RT,
+            ListRuns.id,
+          ] as const)
+          .then((runs: Json[]) => runs.find((r) => r.run === runId)),
+      }),
+      `${shots}processes-debugger-cancel.png`,
+      page,
+    );
+    console.log(
+      `   the debugger by clicks: a paused run cancelled (${runId}), read-only in ${Date.now() - cancelled} ms`,
+    );
     assert.deepEqual(errors, []);
   } finally {
     await page.context().close();
+  }
+}
+
+/** Waits up to `ms` for `locator`; on a timeout, saves a screenshot to `shot` and fails with what
+ * `explain` reads (the run's engine status, the region's text): the evidence of a flaky wait
+ * (statewalker-platform#551). */
+async function waitOrExplain(
+  locator: Locator,
+  ms: number,
+  explain: () => Promise<unknown>,
+  shot: string,
+  page: Page,
+) {
+  try {
+    await locator.waitFor({ timeout: ms });
+  } catch (e) {
+    await page.screenshot({ path: shot }).catch(() => {});
+    const evidence = await explain().catch((err) => `unreadable: ${err}`);
+    throw new Error(
+      `${e instanceof Error ? e.message.split("\n")[0] : e}\n  evidence: ${JSON.stringify(evidence)}\n  screenshot: ${shot}`,
+    );
   }
 }
 

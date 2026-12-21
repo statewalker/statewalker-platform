@@ -174,6 +174,17 @@ jobs:
           AGENTS_HOSTS: ${{ matrix.host }}
         run: pnpm exec vitest run ${{ matrix.vitest }}
 
+      # the evidence of a failed page check: its screenshots (a timed-out wait saves one,
+      # statewalker-platform#551)
+      - name: Screenshots of a failure
+        if: ${{ failure() && matrix.app == 'processes' && matrix.host == 'browser' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-processes-browser
+          path: apps/processes/data/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
   # (statewalker/statewalker-ci's merge-lockfile.yml; statewalker-root docs/process/merging.md).

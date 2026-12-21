@@ -20,6 +20,7 @@
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import type { AlarmPort, Env } from "@statewalker/core.app-runtime";
 import {
+  ArchiveStoreCell,
   connectionOf,
   dispatch,
   FragmentCell,
@@ -125,6 +126,13 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     cell = new ProfileCell(this.ctx.storage);
   }
 
+  /** The host's archive store (statewalker/statewalker-root#980), one object named "host": an
+   * application binds it as `STORE` (`ARCHIVE_STORE_OBJECT`) to install fragments from it. */
+  class ArchiveStoreDO extends Cell {
+    kind = "store" as const;
+    cell = new ArchiveStoreCell(this.ctx.storage);
+  }
+
   /** What a fragment Worker's binding back (RUNTIME_SERVICE) reaches on Cloudflare: only the
    * app runtime methods an instance calls on every host (#428). */
   class RuntimeEntrypoint extends WorkerEntrypoint<Env> implements RuntimeService {
@@ -153,6 +161,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     AppRuntimeDO,
     FragmentDO,
     ProfileDO,
+    ArchiveStoreDO,
     RuntimeEntrypoint,
     workflows,
     default: handler,
@@ -204,6 +213,8 @@ export interface RuntimeWorker {
   AppRuntimeDO: DurableObjectClass;
   FragmentDO: DurableObjectClass;
   ProfileDO: DurableObjectClass;
+  /** The host's archive store: bound as `STORE` by an application that installs from it. */
+  ArchiveStoreDO: DurableObjectClass;
   /** The entrypoint a fragment Worker's binding back reaches on Cloudflare; an entry exports it
    * under this name. */
   RuntimeEntrypoint: new (
