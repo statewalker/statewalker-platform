@@ -42,6 +42,11 @@ export const FinishTask = commandToken<{ task: string }, { ok: true }>(`${SOURCE
   access: "read",
 });
 
+/** The task starts waiting on a person's answer, its `updated` kept (as an FSM run's wait is). */
+export const WaitTask = commandToken<{ task: string }, { ok: true }>(`${SOURCE}/wait`, {
+  access: "read",
+});
+
 export const sourceStandIn = defineFragment({
   id: SOURCE,
   version: "1.0.0",
@@ -85,6 +90,17 @@ export const sourceStandIn = defineFragment({
         return { ok: true as const };
       },
       "Finish task",
+    ),
+    command(
+      WaitTask,
+      async (scope, { task }) => {
+        const found = of(scope.workspace).tasks.get(String(task));
+        if (!found) throw new RangeError(`No task ${task}`);
+        found.waitsOn = "request";
+        of(scope.workspace).tell?.(found);
+        return { ok: true as const };
+      },
+      "Wait on a request",
     ),
   ],
   start: ({ workspace }) => {

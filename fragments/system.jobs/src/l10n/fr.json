@@ -28,5 +28,7 @@
   "notify.errored": "La tâche « {title} » a échoué : {error}",
   "notify.cancelled": "La tâche « {title} » a été annulée",
   "notify.open": "Ouvrir",
-  "menus.view.system.jobs/show": "Tâches"
+  "menus.view.system.jobs/show": "Tâches",
+  "views.jobs": "Tâches",
+  "views.job": "Tâche"
 }

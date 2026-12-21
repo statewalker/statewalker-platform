@@ -1,5 +1,7 @@
 // The agents core fragment's public contract (statewalker/statewalker-root#940; ADR
-// platform-ai-on-statewalker-ai): statewalker-ai's agent harness, bound in the application's
+// platform-ai-on-statewalker-ai), in the fragment declaration API (ADR fragment-declaration-api;
+// its commands' schemas in Valibot, plain JSON Schema at run time): statewalker-ai's agent
+// harness, bound in the application's
 // Worker, as the runtime's other fragments reach it. A member's agent session: send to it (the
 // answer's events come in parts while the turn runs), read it, and start a new one. The model is
 // the owner's: its provider kind, endpoint and model from their own settings (the user scope),
@@ -7,6 +9,8 @@
 // leaves it unavailable, and every call says so.
 
 import { adapterToken, type CommandAccess, commandToken } from "@statewalker/core.kernel";
+import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
+import * as v from "valibot";
 
 export const ID = "system.agents";
 
@@ -145,23 +149,50 @@ export interface AgentsApi {
 /** The runtime's agents, on the workspace. */
 export const Agents = adapterToken<AgentsApi>(`${ID}/agents`);
 
+/** The longest model provider key the owner keeps, in characters. */
+export const MAX_KEY = 4096;
+
+const Ok = v.object({ ok: v.literal(true) });
+
 /** Where the agents stand here: available (the host runs the harness), configured (the owner's
  * model). Read by anyone; no secret is in it. */
-export const GetAgentsStatus = commandToken<Record<string, never>, AgentsStatus>(`${ID}/status`, {
+export const GetAgentsStatus = commandToken(`${ID}/status`, {
+  title: "Agents Status",
   access: "read",
-  input: { type: "object", properties: {}, additionalProperties: false },
+  input: json(v.strictObject({})),
+  output: json(
+    v.object({
+      available: v.pipe(v.boolean(), v.description("The host runs the agent harness")),
+      configured: v.pipe(v.boolean(), v.description("The owner has chosen a model")),
+      reason: v.optional(v.pipe(v.string(), v.description("Why the agent cannot answer now"))),
+    }),
+  ),
 });
 
 /** Keeps the model provider's key in the owner's vault (the owner's own command: never exposed). */
-export const SetProviderKey = commandToken<{ key: string }, { ok: true }>(`${ID}/set-key`, {
+export const SetProviderKey = commandToken(`${ID}/set-key`, {
+  title: "Set the Model Provider Key…",
   access: "admin",
+  input: json(
+    v.strictObject({
+      key: v.pipe(
+        v.string(),
+        v.regex(/\S/),
+        v.maxLength(MAX_KEY),
+        v.description("The model provider's key; kept in the owner's vault, never shown again"),
+      ),
+    }),
+  ),
+  output: json(Ok),
 });
 
 /** Forgets the key: the agent cannot answer until another is set. */
-export const ClearProviderKey = commandToken<Record<string, never>, { ok: true }>(
-  `${ID}/clear-key`,
-  { access: "admin" },
-);
+export const ClearProviderKey = commandToken(`${ID}/clear-key`, {
+  title: "Forget the Model Provider Key",
+  access: "admin",
+  input: json(v.strictObject({})),
+  output: json(Ok),
+});
 
 /** One request of the model for a fragment's own loop (statewalker/statewalker-root#944): the
  * messages so far and the tools the fragment offers, as text. No harness session, no harness

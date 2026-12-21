@@ -2,6 +2,7 @@
 // that id, and the client half and assets it declares are files of the package.
 
 import { existsSync } from "node:fs";
+import { contractProblems, type MenuContribution } from "@statewalker/core.kernel";
 import * as engine from "@statewalker/fsm.process";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -20,6 +21,38 @@ test("every command the api names is under the fragment's id", () => {
     .filter((v) => typeof v === "object" && v?.kind === "command")
     .map((v) => v.id);
   for (const key of keys) expect(String(key).startsWith(`${api.ID}/`), String(key)).toBe(true);
+});
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1012)", () => {
+  expect(contractProblems(api)).toEqual([]);
+});
+
+test("its tokens are plain data: api.json is them as JSON", () => {
+  for (const [name, value] of Object.entries(api))
+    if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+});
+
+test("its menu items are as before: Processes, Runs and Debugger in the View menu", () => {
+  const menus = (fragment.contributes?.({} as never) ?? []).flatMap(
+    (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
+  );
+  expect(menus.map((m) => [m.menu, m.title, m.group, m.icon, m.command, m.key])).toEqual([
+    ["view", "Processes", "5", "workflow", api.ShowProcesses.id, undefined],
+    ["view", "Runs", "5", "list", api.ShowRuns.id, undefined],
+    ["view", "Debugger", "5", "eye", api.ShowDebugger.id, undefined],
+  ]);
+});
+
+test("every view type reloads on RunsChanged; the library, the runs and the debugger name their tabs", () => {
+  const types = (fragment.contributes?.({} as never) ?? []).filter(
+    (c) => c.kind === "viewType",
+  ) as { type: string; on?: string[]; title?: string; icon?: string }[];
+  expect(types.length).toBeGreaterThan(5);
+  for (const t of types) expect(t.on, t.type).toEqual([api.RunsChanged.id]);
+  const tab = (type: string) => types.find((t) => t.type === type);
+  expect(tab(api.LIBRARY_TYPE)).toMatchObject({ title: "Processes", icon: "workflow" });
+  expect(tab(api.RUNS_TYPE)).toMatchObject({ title: "Runs", icon: "list" });
+  expect(tab(api.TARGETS_TYPE)).toMatchObject({ title: "Debugger", icon: "eye" });
 });
 
 test("its client half and assets are in the package", () => {

@@ -270,7 +270,13 @@ function optionalIn(x: SchemaLike): boolean {
 function string(o?: StringOptions): Schema<string> {
   const [rest, a] = split(o);
   // the options' order is the JSON's, as a Valibot pipe's; a RegExp is its source
-  const json = Object.entries(rest).map(([k, v]) => [k, v instanceof RegExp ? v.source : v]);
+  const json = Object.entries(rest).map(([k, v]) => {
+    if (!(v instanceof RegExp)) return [k, v];
+    // a JSON Schema pattern has no flags: refuse one rather than check a different pattern
+    if (v.flags && v.flags !== "u")
+      throw new Error(`s.string: ${k} /${v.source}/${v.flags} has flags JSON Schema cannot carry`);
+    return [k, v.source];
+  });
   return make({ type: "string", ...defined(Object.fromEntries(json)) }, a);
 }
 const numeric =
@@ -351,8 +357,24 @@ export const s = {
   optional: <S extends SchemaLike>(of: S): Optional<KernelOf<S>> =>
     make(plain(kernelOf(of)), {}, true) as never,
   /** `schema` with its description (or other annotations) set. */
-  describe: <S extends Schema>(schema: S, a: Annotations | string): S =>
-    make(plain(schema), typeof a === "string" ? { description: a } : a) as unknown as S,
+  describe: <S extends Schema>(schema: S, a: Annotations | string): S => {
+    const ann = typeof a === "string" ? { description: a } : a;
+    const json = plain(schema);
+    // keep what `plain` drops: the optional mark, and a library schema's own output side
+    const output = (
+      schema as unknown as { "~standard"?: { jsonSchema?: { output?: () => object } } }
+    )["~standard"]?.jsonSchema?.output?.();
+    const outputJson =
+      output && JSON.stringify(output) !== JSON.stringify(json)
+        ? { ...(output as Record<string, unknown>), ...defined(ann as Record<string, unknown>) }
+        : undefined;
+    return make(
+      json,
+      ann,
+      Boolean((schema as Partial<Optional<Schema>>)["~optional"]),
+      outputJson,
+    ) as unknown as S;
+  },
   /** Plain JSON Schema the builders do not write (`$ref`/`$defs`, `patternProperties`,
    * `oneOf`, …), typed `T` by its author: the escape hatch, checked by the same validator. */
   json: <T = unknown>(schema: JsonSchema): Schema<T> => make(plain(schema)),

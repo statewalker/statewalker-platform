@@ -1106,8 +1106,9 @@ export interface Fragment<
   /** Runs when an app runtime has assembled its workspace (each wake, each change of its
    * fragments), as the runtime's own work: what its runtime half hears from then on (the
    * runtime's job changes, statewalker/statewalker-root#880). Returns what stops it, called when
-   * that workspace is replaced. */
-  start?: (scope: CommandScope, f: FragmentLink<S, St>) => (() => void) | undefined;
+   * that workspace is replaced. Its `scope` is a `Ctx` acting as the runtime (`scope.get(Token)`,
+   * `scope.t(key, english)`); a `start` typed for a plain `CommandScope` still fits. */
+  start?: (scope: Ctx, f: FragmentLink<S, St>) => (() => void) | undefined;
   /** What its jobs' steps run in the app runtime, by name (statewalker/statewalker-root#882): a
    * Workflow it started as a job (`ctx.jobs`) calls `this.env.runtime(name, ...args)` from a
    * step, and the runtime runs `steps[name]` on the workspace it has assembled (waking it if it
@@ -1404,7 +1405,13 @@ export function contribute(
       if (isChangeEvent(event))
         scope.workspace.publish({ kind: "change", id: event.change }, event.payload);
     });
-    const own = start?.(scope, f);
+    // the context lives as long as the workspace: its texts are read in the interface language
+    // of each call (a language set later counts), not memoised as one call's are
+    const ctx = ctxOf(scope);
+    const own = start?.(
+      { ...ctx, t: (key, english, params) => ctxOf(scope).t(key, english, params) },
+      f,
+    );
     return () => {
       stop();
       own?.();

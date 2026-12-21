@@ -1,5 +1,6 @@
 // The sidecar system.jobs.l10n is complete (statewalker/statewalker-root#880): every text of the
-// client half, the starter's notifications and the menu, in French, German and Russian, each
+// client half, the starter's notifications, the menu and the views' tab titles, in French,
+// German and Russian, each
 // keeping the English text's placeholders. Read from its files: the sidecar depends on this
 // fragment, not the other way round.
 
@@ -10,7 +11,12 @@ import { ENDED, TEXTS } from "../src/texts.js";
 
 const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const ENGLISH: Record<string, string> = { ...TEXTS, ...ENDED };
-const KEYS = [...Object.keys(ENGLISH), "menus.view.system.jobs/show"].sort();
+const KEYS = [
+  ...Object.keys(ENGLISH),
+  "menus.view.system.jobs/show",
+  "views.jobs",
+  "views.job",
+].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
   const texts = JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<
