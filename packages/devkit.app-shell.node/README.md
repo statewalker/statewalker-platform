@@ -55,6 +55,7 @@ Node, `pnpm test`:
 - `tests/build.test.ts`: a fragment's declared assets are copied, a missing or undeclared one fails the build, a multi-locale sidecar's come from its locale's folder; the page's inputs hold each client half and the entries it declares.
 - `tests/serve-page.test.ts`: `web/` is served with its types and nothing outside it; the JSON API, login, a runtime's prefix and discovery go to the host's `fetch` with every header; a `fetch` that throws is a 500; a connection at the runtime's prefix is bridged by `connect`, a malformed name refused; a named host is served from its own folder; the hosting headers on the page and its frames.
 - `tests/ws-server.test.ts`: a message sent in fragments arrives whole, once.
+- `tests/server-port.test.ts`: a host's server never runs a scenario against another process on its port: a port already served, or a server that exits before it serves, fails the run; `freePort` gives each server a port of its own.
 
 The hosts themselves run in every application's CI jobs, and `apps/files/tests/serve-restart.test.ts` checks `serve node`'s data directory across a restart.
 

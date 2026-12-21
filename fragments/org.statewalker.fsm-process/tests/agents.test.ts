@@ -199,4 +199,4 @@ test("through system.agents: the steps go to the owner's model with her key, and
   }
   const done = await run(AnswerRequest, { run: started.run, key: "ok", value: true });
   expect(done.status).toBe("completed");
-});
+}, 60_000); // 2–3 s alone, past the 5 s default when every package tests at once
