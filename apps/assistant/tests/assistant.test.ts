@@ -136,9 +136,9 @@ test("an agent asks the user through ask-user; the answer returns to it (A4)", a
   expect(await asked).toEqual({ answers: { answer: "Ada" } });
   // with no page to ask, the agent hears so
   h.sleep();
-  await expect(run(AskUser, { title: "Again", question: "Still there?" })).rejects.toThrow(
-    /unavailable/,
-  );
+  await expect(run(AskUser, { title: "Again", question: "Still there?" })).rejects.toMatchObject({
+    code: "unavailable",
+  });
 });
 
 test("an agent asks what the open views show: todos describe their items, the chat nothing (A7)", async () => {

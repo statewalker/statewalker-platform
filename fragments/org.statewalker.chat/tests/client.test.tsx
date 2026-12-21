@@ -5,12 +5,20 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { ViewTypeContribution } from "@statewalker/core.kernel";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, ChatSession, ChatSessions } from "../client/client.js";
-import { CHAT_SESSION, CHAT_SESSIONS, sessionsView, sessionView } from "../src/api.js";
+import {
+  CHAT_SESSION,
+  CHAT_SESSIONS,
+  SESSION_TYPE,
+  SESSIONS_TYPE,
+  sessionsView,
+  sessionView,
+} from "../src/api.js";
 
 const SESSIONS_VIEW = sessionsView("alice");
 
@@ -47,21 +55,25 @@ it("is the client half the fragment declares, and in the package", () => {
   expect(fragment.client?.components).toEqual([CHAT_SESSION, CHAT_SESSIONS]);
 });
 
-it("registers its components and says the tabs: a session's title, the list's", () => {
+it("registers its components and places the Sessions view aside; a session's tab is its view type's", () => {
   const component = vi.fn();
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(CHAT_SESSION, ChatSession);
   expect(component).toHaveBeenCalledWith(CHAT_SESSIONS, ChatSessions);
   const infos = surface.mock.calls.map((c) => c[0]);
-  const [list, session] = infos;
+  expect(infos).toHaveLength(1);
+  const [list] = infos;
   expect(list).toMatchObject({ zone: "aside", icon: "messages-square" });
   expect(list.match(SESSIONS_VIEW)).toBe(true);
   expect(list.match(sessionView("alice", "s1"))).toBe(false);
-  expect(session).toMatchObject({ zone: "main", icon: "messages-square" });
-  expect(session.match(sessionView("alice", "s1"))).toBe(true);
-  expect(session.match(SESSIONS_VIEW)).toBe(false);
-  expect(session.title(sessionView("alice", "s1"), { title: "Plans" }, () => "")).toBe("Plans");
+  const types = (fragment.contributes?.({} as never) ?? []).filter(
+    (c): c is ViewTypeContribution => c.kind === "viewType",
+  );
+  expect(types.map((t) => [t.type, t.title, t.icon])).toEqual([
+    [SESSIONS_TYPE, "Chats", "messages-square"],
+    [SESSION_TYPE, "Chat", "messages-square"],
+  ]);
 });
 
 it("draws the events: the user's, the agent's, a tool call; and the empty session", () => {

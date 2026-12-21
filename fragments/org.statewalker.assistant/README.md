@@ -7,18 +7,18 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.assistant/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `send` | Send to the Assistant | write |  |
-| `approvals` | Waiting Approvals | read |  |
-| `answer-approval` | Answer an Approval | read |  |
-| `stop` | Stop | read |  |
-| `ask-user` | Ask the User | read | agent, mcp |
-| `get-context` | What the Views Show | read | agent, mcp |
-| `turn` | Run a Turn | write |  |
-| `history` | Session | read |  |
-| `clear` | New Session | write |  |
-| `show` | Chat | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `send` | Send to the Assistant | write |  | `unavailable` |
+| `approvals` | Waiting Approvals | read |  |  |
+| `answer-approval` | Answer an Approval | read |  | `unavailable` |
+| `stop` | Stop | read |  |  |
+| `ask-user` | Ask the User | read | agent, mcp | `unavailable` |
+| `get-context` | What the Views Show | read | agent, mcp |  |
+| `turn` | Run a Turn | write |  | `unavailable` |
+| `history` | Session | read |  |  |
+| `clear` | New Session | write |  |  |
+| `show` | Chat | read |  |  |
 
 **View types**
 
@@ -26,13 +26,14 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 
 **Menu items and keys**
 
-- View: Chat (`show`)
 - File: New Session (`clear`)
+- View: Chat (`show`)
 
 **Adapters and resource views**
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.assistant/transcripts` | workspace | any |  |
 | `org.statewalker.assistant/turn-streams` | workspace | any |  |
 | `runtime/agent-gate` | workspace | any |  |
 
@@ -47,16 +48,15 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 **Halves**
 
 - Server half (its fragment instance): `events`, `append`, `clear`.
-- Client half (`client.ts`): no components of its own.
 
 **Requires**
 
 `system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter), `system.agents/agents` (adapter)
 <!-- provides:end -->
 
-- `Send` (`{ text }`) runs a turn of the caller's own harness session and answers the events it added, or throws why no agents run here; `History` and `ClearSession` (a new session) act on it too, and `ShowChat` opens the caller's Chat view. None of these is exposed to agents: no agent drives a session.
-- `RunTurn` (`{ text, thread?, stream? }`) runs one turn of a session another fragment keeps (the chat fragment's), with this fragment's tools, policy, approvals and plugins; the calls run as the caller. The turn goes to the caller's harness session named `thread` (none: their current one), which keeps the history; where no agents run it throws why. Not exposed to agents.
-- `AskUser` (`{ title, question, fields? }`): an agent's question as a dialog form, answering `{ answers }` or `{ cancelled }`. Asked in a member's turn it is theirs alone to see and answer (`answeredBy`); with no page of theirs it is "unavailable". Called by an MCP client that takes elicitations, it is asked there instead: an `elicitation/create` form, one text field per answer (statewalker/statewalker-root#921).
+- `Send` (`{ text }`) runs a turn of the caller's own harness session and answers the events it added, or fails `unavailable` with why no agents run here (`{ reason }`); `History` and `ClearSession` (a new session) act on it too, and `ShowChat` opens the caller's Chat view. None of these is exposed to agents: no agent drives a session.
+- `RunTurn` (`{ text, thread?, stream? }`) runs one turn of a session another fragment keeps (the chat fragment's), with this fragment's tools, policy, approvals and plugins; the calls run as the caller. The turn goes to the caller's harness session named `thread` (none: their current one), which keeps the history; where no agents run it fails `unavailable` with why. Not exposed to agents.
+- `AskUser` (`{ title, question, fields? }`): an agent's question as a dialog form, answering `{ answers }` or `{ cancelled }`. Asked in a member's turn it is theirs alone to see and answer (`answeredBy`); with no page of theirs it fails `unavailable`. Called by an MCP client that takes elicitations, it is asked there instead: an `elicitation/create` form, one text field per answer (statewalker/statewalker-root#921).
 - `GetContext`: what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide.
 - Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session: their instructions join the agent's at every turn.
 - Agent runs: before a turn's first tool call, every `AgentRunHooks` adapter runs, in order, with the turn's text and user (the git fragment checkpoints there); one that throws stops the turn's calls. Each call runs under the caller's token narrowed for the agent (`asAgent(caller, AGENT)`, `AGENT` = `assistant`) and passes the runtime entry's checks as the agent: the command's level and the token's own checks (an editor's agent runs no admin command, whatever the policy allows), every URI in the arguments readable by the agent (a hidden one fails as a 404 would), and the reply without what the agent may not see.
@@ -65,12 +65,12 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 - A Chat view per member, `chatView(user)` (`assistant-chat-<user>`, served to that member alone; `chat` for the runtime's own work): the session's events, a message field, Send. A turn streams into it while it runs: `busy`, and `current`, the turn's rows so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()`; `events` is written once, when the turn ends (statewalker/statewalker-root#908).
 - `TurnStreams` (adapter, workspace): a running turn's progress. A view action runs `Send` or `RunTurn` with `stream: <key>` (a random id, `streamKey()`) and listens to that key as its member; the turn publishes its events so far, to its own member's listeners only, each time they grow. `throttled(flush)` paces the view's writes (`STREAM_MS`, 100 ms). The key is plain JSON, so the commands keep every check, and another member's key takes a turn nowhere.
 - The server half keeps each member's Chat view transcript, its last 200 events, across the runtime's sleep; the session itself is the harness's. No member reaches another's.
-- The client half names the Chat view's tabs in the page by the view's title, with the `messages-square` icon.
+- No client half: the Chat view's tab is its view type's (its title, translated as `views.chat`, and the `messages-square` icon). The server part keeps each member's transcript and announces each change (`TranscriptChanged`), which reloads the Chat views; the commands and the view reach it only through the `Transcripts` adapter. An `AgentContext`'s `describe(ctx)` is read as the get-context call's caller.
 
 ## Requires
 
 - `@statewalker/system.workbench` (`Workbench`: the approval and ask-user dialogs, when the caller does not answer in band), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
-- `@statewalker/system.agents` (`Agents`, statewalker/statewalker-root#940; required since statewalker/statewalker-root#945 retired the fake model and the model proxy): Send runs the member's turn on statewalker-ai's harness, under the owner's model and key, and shows its items in the Chat view as they come; History reads the member's harness session and New Session starts another. Where the host runs no harness (plain Node), or the owner has not chosen the agents' model, a turn throws the agents' reason, which the Chat view shows. The turn gets this fragment's tools, policy, hooks and plugins (statewalker/statewalker-root#941, `turnHost`): the commands exposed to agents are its tools (each by its id with `.` and `/` as `_`), run as the member's agent; the policy decides each call (a command by its level; a file tool runs only when reads are allowed, since it cannot wait on the member's approval, and a tool that may change files is refused when writes are blocked, else the harness asks about the change unless writes are allowed); the `AgentRunHooks` run before its first tool call; the `AgentPlugin` instructions join the agent's at every turn. An Ask shows the dialog to the turn's member; with no page of theirs the approval waits in the harness, even while the runtime sleeps: `Approvals` lists the caller's, `AnswerApproval` (`{ id, allow }`) answers one and the turn goes on. `StopTurn` stops the caller's running turn.
+- `@statewalker/system.agents` (`Agents`, statewalker/statewalker-root#940; required since statewalker/statewalker-root#945 retired the fake model and the model proxy): Send runs the member's turn on statewalker-ai's harness, under the owner's model and key, and shows its items in the Chat view as they come; History reads the member's harness session and New Session starts another. Where the host runs no harness (plain Node), or the owner has not chosen the agents' model, a turn fails `unavailable` with the agents' reason, which the Chat view shows. The turn gets this fragment's tools, policy, hooks and plugins (statewalker/statewalker-root#941, `turnHost`): the commands exposed to agents are its tools (each by its id with `.` and `/` as `_`), run as the member's agent; the policy decides each call (a command by its level; a file tool runs only when reads are allowed, since it cannot wait on the member's approval, and a tool that may change files is refused when writes are blocked, else the harness asks about the change unless writes are allowed); the `AgentRunHooks` run before its first tool call; the `AgentPlugin` instructions join the agent's at every turn. An Ask shows the dialog to the turn's member; with no page of theirs the approval waits in the harness, even while the runtime sleeps: `Approvals` lists the caller's, `AnswerApproval` (`{ id, allow }`) answers one and the turn goes on. `StopTurn` stops the caller's running turn.
 - `@statewalker/core.kernel` (the registry's commands, `validate`, `withCaller`; `./a2ui`), `@statewalker/core.app-runtime/access` (`asAgent`).
 
 ## Use
@@ -98,7 +98,6 @@ An application includes it by listing `org.statewalker.assistant` in `Applicatio
 - `tests/app.test.ts`, on its own test application on plain Node (the fragment, `system.l10n`, `system.workbench`, `system.agents` and a notebook fragment of the test), through its commands: a turn says why no agents run, and the Chat view shows it; ask-user; get-context; each member's own Chat view. `tests/turn-streams.test.ts`: a turn's progress reaches only its own member's listeners.
 - Turns on the harness, on CellB with statewalker-ai's scripted model, are in `fragments/system.agents/tests/`: the tools, the policy (an editor only tightens it), approvals per member, ask-user, get-context, plugins, the run hooks (a failing one stops the calls), each call as the member's agent through the runtime entry's checks, and the Chat view streaming a turn.
 - `tests/mcp.test.ts`, on the same test application over MCP 2026-07-28: on the wire, `ask-user` comes back `input_required` and the retry with the answer completes it; a write under Ask asks its approval first and runs only once accepted (declined, it is refused; an approval sent before it was asked counts for nothing; a blocked level is refused without asking); and with the official MCP client, whose elicitation handler answers both.
-- `tests/client.test.ts`: the client half names the Chat view's tab, with an icon.
 
 All on Node: `pnpm test`.
 

@@ -90,8 +90,14 @@ const assistantApp = () => testApplication([l10n, workbench, agents, assistant, 
 
 test("where no agents run, a turn says why, and the Chat view shows it", async () => {
   const app = await assistantApp();
-  await expect(app.run(Send, { text: "hello" })).rejects.toThrow(/unavailable/);
-  await expect(app.run(RunTurn, { text: "hello", thread: "t" })).rejects.toThrow(/unavailable/);
+  await expect(app.run(Send, { text: "hello" })).rejects.toMatchObject({
+    code: "unavailable",
+    message: expect.stringMatching(/unavailable/),
+  });
+  await expect(app.run(RunTurn, { text: "hello", thread: "t" })).rejects.toMatchObject({
+    code: "unavailable",
+  });
+  await expect(app.run(Send, { text: " " })).rejects.toMatchObject({ code: "invalid-input" });
   expect(await app.run(History)).toEqual({ events: [] });
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await app.run(ShowChat);
@@ -115,9 +121,9 @@ test("ask-user asks the user in a dialog; with no page to ask, it is unavailable
   await tab.act(bench, "answer", { id: dialog.id, choice: "ok", values: { answer: "Ada" } });
   expect(await asked).toEqual({ answers: { answer: "Ada" } });
   app.sleep();
-  await expect(app.run(AskUser, { title: "Again", question: "Still there?" })).rejects.toThrow(
-    /unavailable/,
-  );
+  await expect(
+    app.run(AskUser, { title: "Again", question: "Still there?" }),
+  ).rejects.toMatchObject({ code: "unavailable" });
 });
 
 test("get-context: only open views are described, and the chat describes nothing", async () => {
