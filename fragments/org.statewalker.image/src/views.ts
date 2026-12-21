@@ -8,13 +8,7 @@
 // file's blob URL). Dropped: zoom and pan.
 
 import type { Resource } from "@statewalker/core.kernel";
-import {
-  adapterToken,
-  provide,
-  type Rendition,
-  type View,
-  viewType,
-} from "@statewalker/core.kernel";
+import { declare, provide, type Rendition, type View, viewType } from "@statewalker/core.kernel";
 import type { Component } from "@statewalker/core.kernel/a2ui";
 import {
   bind,
@@ -30,10 +24,11 @@ import { FileContent } from "@statewalker/system.files/api";
 import { ID as IMAGE, IMAGE_VIEWER, type ImageMeta, MetaView, ThumbView } from "./api.js";
 import { decodePng, encodeJpeg, scale } from "./codec.js";
 
-const Meta = adapterToken<View<Rendition & { body: ImageMeta }>>(`${IMAGE}/meta`);
-const Thumbnail = adapterToken<View<Rendition>>(`${IMAGE}/thumbnail`);
-const VIEWER = `${IMAGE}/viewer`;
-const Viewer = adapterToken<View<ViewRef>>(VIEWER);
+const own = declare(IMAGE);
+const Meta = own.adapter<View<Rendition & { body: ImageMeta }>>("meta");
+const Thumbnail = own.adapter<View<Rendition>>("thumbnail");
+const Viewer = own.adapter<View<ViewRef>>("viewer");
+const VIEWER = Viewer.id;
 
 // The bitmaps this fragment reads (SIGNATURES); an SVG is text, opened by the text editor.
 const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -49,7 +44,7 @@ const formatOf = (b: Uint8Array) =>
   SIGNATURES.find(([, sig]) => sig.every((x, i) => b[i] === x))?.[0];
 
 const meta = (resource: Resource) =>
-  resource.memo(`${IMAGE}/meta`, async (): Promise<ImageMeta> => {
+  resource.memo(own.key("meta"), async (): Promise<ImageMeta> => {
     const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
     const format = formatOf(bytes);
     if (format === "PNG" && bytes.length >= 24) {

@@ -1,6 +1,6 @@
 // The wiki's commands: for agents and MCP (wikis, search), the views and the JSON API.
 
-import { command, fail, Views } from "@statewalker/core.kernel";
+import { command, fail, Views, via } from "@statewalker/core.kernel";
 import {
   type Answer,
   Ask,
@@ -66,9 +66,9 @@ export const commands = () => [
   command(ListSnapshots, async (ctx) => ({
     snapshots: await ctx.get(WikiStore).snapshots(whose(ctx)),
   })),
-  command(GetSnapshot, async (ctx, { id }) => {
-    const found = await ctx.get(WikiStore).snapshot(whose(ctx), String(id));
-    return found ?? fail(GetSnapshot, "no-snapshot", { id: String(id) });
+  // a pure forward: the server part answers "no-snapshot" as data, `via` fails with it
+  command(GetSnapshot, via(WikiStore, "snapshot"), {
+    args: ({ id }, ctx) => [whose(ctx), String(id)],
   }),
   command(DeleteSnapshot, async (ctx, { id }) => {
     if (!(await ctx.get(WikiStore).deleteSnapshot(whose(ctx), String(id))))

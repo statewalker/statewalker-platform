@@ -2,19 +2,23 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
-import markdown from "@statewalker/fragment.markdown";
+import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import pdf from "@statewalker/fragment.pdf";
 import search from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
-import wiki from "@statewalker/fragment.wiki";
+import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
+import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
+import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import agents from "@statewalker/system.agents";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
@@ -25,6 +29,12 @@ import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { chatApp } from "./application.ts";
+
+// wiki's halves are built apart: its runtime half, its server part, its package's version
+const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
+
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 
 export const catalog = newCatalog(
   [chatApp],

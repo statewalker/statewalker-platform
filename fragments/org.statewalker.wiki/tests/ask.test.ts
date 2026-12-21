@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
 import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
@@ -29,7 +29,9 @@ import {
   RunReport,
   SaveAnswer,
 } from "../src/api.js";
-import wiki from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const wiki = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

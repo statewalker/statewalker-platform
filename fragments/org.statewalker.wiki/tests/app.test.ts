@@ -5,7 +5,8 @@
 // language, with its sidecar: apps/chat's tests).
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { isFail } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
 import search from "@statewalker/fragment.search";
@@ -29,7 +30,9 @@ import {
   ShowWiki,
   wikiView,
 } from "../src/api.js";
-import wiki from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const wiki = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -184,6 +187,10 @@ test("a search answers only what the caller may read: hidden documents and wikis
   expect((await run(alice, ListSnapshots)).snapshots).toHaveLength(1);
   expect((await run(bob, ListSnapshots)).snapshots).toEqual([]);
   await expect(run(bob, GetSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  // the server part answers it as data, which crosses RPC: the declared error, with its data
+  const refused = await run(bob, GetSnapshot, { id: saved.id }).catch((e: unknown) => e);
+  expect(isFail(refused, GetSnapshot, "no-snapshot")).toBe(true);
+  expect(refused).toMatchObject({ code: "no-snapshot", data: { id: saved.id } });
   // carol, an editor, may delete her own only
   const carol = "carol";
   await call(alice, "share", "carol", "editor");

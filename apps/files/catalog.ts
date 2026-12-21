@@ -2,12 +2,14 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
-import markdown from "@statewalker/fragment.markdown";
+import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import pdf from "@statewalker/fragment.pdf";
 import portableText from "@statewalker/fragment.portable-text";
 import explorer from "@statewalker/system.explorer";
@@ -22,6 +24,9 @@ import s3Texts from "@statewalker/system.s3/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { filesApp } from "./application.ts";
+
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 
 export const catalog = newCatalog(
   [filesApp],

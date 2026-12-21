@@ -1,7 +1,7 @@
 // What the code studio's hosts can run: the application, every fragment it names, with their
 // languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
 import build from "@statewalker/fragment.build";
 import buildTexts from "@statewalker/fragment.build/l10n";
@@ -15,8 +15,10 @@ import fileSync from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import git from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
-import markdown from "@statewalker/fragment.markdown";
+import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import peershare from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import preview from "@statewalker/fragment.preview";
@@ -36,6 +38,9 @@ import peers from "@statewalker/system.peers";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { codeStudioApp } from "./application.ts";
+
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 
 export const catalog = newCatalog(
   [codeStudioApp],

@@ -4,11 +4,13 @@
 // PeerShare apps/peershare, the sandbox apps/sandbox, the processes
 // apps/processes, the files apps/files.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
-import markdown from "@statewalker/fragment.markdown";
+import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import notes from "@statewalker/fragment.notes";
 import notesTexts from "@statewalker/fragment.notes/l10n";
 import notesExport from "@statewalker/fragment.notes-export";
@@ -25,6 +27,9 @@ import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { notesApp } from "./application.ts";
+
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
 const sidecars = [

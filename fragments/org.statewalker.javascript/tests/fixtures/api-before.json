@@ -1,0 +1,19 @@
+{
+  "AstView": {
+    "kind": "view",
+    "id": "ast"
+  },
+  "ID": "org.statewalker.javascript",
+  "JavaScriptView": {
+    "kind": "view",
+    "id": "org.statewalker.javascript.javascript"
+  },
+  "MarkdownView": {
+    "kind": "view",
+    "id": "org.statewalker.javascript.markdown"
+  },
+  "MinifiedView": {
+    "kind": "view",
+    "id": "org.statewalker.javascript.minified"
+  }
+}

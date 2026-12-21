@@ -4,7 +4,7 @@
 // `FileContent`, a write from anywhere reloads it. Its client half (client/client.ts) draws it on
 // CodeMirror with completions, problems and hover from this fragment's commands.
 
-import { Access, adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
+import { Access, declare, provide, type View, viewType } from "@statewalker/core.kernel";
 import {
   act,
   bind,
@@ -21,8 +21,8 @@ import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { ID, TYPESCRIPT_EDITOR } from "./api.js";
 
-const EDITOR = `${ID}/editor`;
-const EditorView = adapterToken<View<ViewRef>>(EDITOR);
+const EditorView = declare(ID).adapter<View<ViewRef>>("editor");
+const EDITOR = EditorView.id;
 
 /** The files it edits: TypeScript and JavaScript modules, with JSX. */
 export const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
