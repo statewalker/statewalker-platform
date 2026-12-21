@@ -31,6 +31,12 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
     "./host": {
       "source": "./src/host.ts",
       "types": "./dist/host.d.ts",
@@ -42,7 +48,8 @@
       "types": "./dist/l10n/index.d.ts",
       "import": "./dist/l10n/index.js",
       "default": "./dist/l10n/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
