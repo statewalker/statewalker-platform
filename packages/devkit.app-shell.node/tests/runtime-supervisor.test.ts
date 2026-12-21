@@ -11,6 +11,7 @@
 // CellB waits for statewalker/cellb.dev#500 (a facet's abort keeps the old class) and #501 (the
 // browser loader links no bare import).
 
+import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { StoredArchive } from "@statewalker/core.app-runtime";
@@ -34,26 +35,48 @@ const app: HostApp = {
 const RT = "alice/supervised";
 const LOADED = "org.example.loaded";
 const NEEDY = "org.example.needy";
+const BROKEN = "org.example.broken";
+const OTHER = "org.example.other";
 
 // copies live beside the fixtures, so their bare imports resolve in the workspace
 const tmp = mkdtempSync(join(root, ".fragments-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** The fragment `name` of the fixture built alone, at `version`, with its answer changed. */
-async function archiveOf(name: string, version: string, answer?: string): Promise<StoredArchive> {
-  const dir = join(tmp, `${name}-${version}`);
+async function archiveOf(
+  name: string,
+  version: string,
+  answer?: string,
+  id?: string,
+): Promise<StoredArchive> {
+  const dir = join(tmp, `${id ?? name}-${version}`);
   cpSync(join(root, "fragments", name), dir, { recursive: true });
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, version }));
-  if (answer) {
-    const index = join(dir, "src", "index.ts");
-    writeFileSync(index, readFileSync(index, "utf8").replace("loaded v1", answer));
-  }
+  const index = join(dir, "src", "index.ts");
+  let source = readFileSync(index, "utf8");
+  if (answer) source = source.replace("loaded v1", answer);
+  if (id) source = source.replace(LOADED, id);
+  writeFileSync(index, source);
   const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
   const files: Record<string, string> = {};
   for (const half of Object.values(manifest.halves))
     if (half) files[half.file] = readFileSync(join(out, half.file), "utf8");
   return { manifest, files };
+}
+
+const hash16 = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
+/** `archive` as fragment BROKEN, its runtime half importing a module the release lacks. */
+function broken(archive: StoredArchive): StoredArchive {
+  const code = `import "@statewalker/core.nothing";\n${String(
+    archive.files[archive.manifest.halves.runtime.file],
+  ).replaceAll(LOADED, BROKEN)}`;
+  const hash = hash16(code);
+  const half = { file: `runtime.${hash}.js`, hash, imports: ["@statewalker/core.nothing"] };
+  return {
+    manifest: { ...archive.manifest, id: BROKEN, halves: { runtime: half } },
+    files: { [half.file]: code },
+  };
 }
 
 type Supervision = { supervised: boolean; code: string; starts: number; workers: string[] };
@@ -106,6 +129,35 @@ test("on workerd: a fragment from the store installs, upgrades and leaves a runn
       v2: await hello(),
     };
 
+    // an archive whose code doesn't load (an import the release lacks): refused, and the
+    // runtime goes back to its code
+    await api("uploadArchive", broken(v1));
+    out.broken = await api("install", BROKEN).then(
+      () => "installed",
+      (e: Error) => e.message,
+    );
+    out.afterBroken = {
+      supervision: await supervision(),
+      repository: await repository(),
+      fragments: ((await api("describe")) as { fragments: string[] }).fragments,
+      archive: ((await api("archives", BROKEN)) as { runtimes: string[] }[])[0]?.runtimes,
+      v2: await hello(),
+    };
+
+    // two installs at once: one applies, the other is refused, and neither leaks its archive
+    await api("uploadArchive", await archiveOf("loaded", "1.0.0", "other", OTHER));
+    const both = await Promise.allSettled([api("install", NEEDY), api("install", OTHER)]);
+    out.concurrent = {
+      settled: both.map((b) => b.status),
+      fragments: ((await api("describe")) as { fragments: string[] }).fragments,
+      used: [
+        ...((await api("archives", NEEDY)) as { runtimes: string[] }[]),
+        ...((await api("archives", OTHER)) as { runtimes: string[] }[]),
+      ].flatMap((a) => a.runtimes),
+    };
+    if (out.concurrent && (out.concurrent as { fragments: string[] }).fragments.includes(OTHER))
+      await api("remove", OTHER);
+
     // a woken object starts on its repository's code
     await run.restart();
     out.afterRestart = { v2: await hello(), supervision: await supervision() };
@@ -144,6 +196,20 @@ test("on workerd: a fragment from the store installs, upgrades and leaves a runn
     needyArchive: [],
     v2: "loaded v2",
   });
+
+  expect(out.broken).not.toBe("installed");
+  expect(out.afterBroken).toEqual({
+    supervision: expect.objectContaining({ code: `runtime@${upgraded.repository}` }),
+    repository: upgraded.repository,
+    fragments: [BUILTIN, LOADED],
+    archive: [],
+    v2: "loaded v2",
+  });
+  const concurrent = out.concurrent as { settled: string[]; fragments: string[]; used: string[] };
+  // the needy one is refused whatever the order; the other applies unless it lost the race
+  expect(concurrent.settled[0]).toBe("rejected");
+  expect(concurrent.used).toEqual(concurrent.fragments.includes(OTHER) ? [RT] : []);
+  expect(concurrent.fragments.filter((f) => f !== OTHER)).toEqual([BUILTIN, LOADED]);
 
   const restarted = out.afterRestart as { v2: string; supervision: Supervision };
   expect(restarted.v2).toBe("loaded v2");

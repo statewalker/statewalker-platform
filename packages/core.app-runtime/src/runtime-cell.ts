@@ -1453,8 +1453,11 @@ export class RuntimeCell {
         await store?.call("use", [owner, runtime, a.id, a.hash]);
         used.push({ id: a.id, archive: a.hash });
       }
-      // read again after the awaits, and written with none between (see install)
+      // read again after the awaits, and written with none between (see install): another
+      // change may have started meanwhile
       refuse(this.config);
+      if (this.kv.get("pending"))
+        throw new Error(`${runtime}: a change of its fragments is applying`);
     } catch (e) {
       await this.#releaseAll(owner, used);
       throw e;
@@ -1516,15 +1519,26 @@ export class RuntimeCell {
 
   /**
    * Applies the change that waited for this code (`#pend`), on a supervised host: the supervisor
-   * calls it once the runtime runs on the code of its new repository version. Answers the
+   * calls it once the runtime runs on the code of its new repository version (`running`, the
+   * repository that code holds; a change for another one is dropped). Answers the
    * runtime's fragments, or undefined when nothing waited. When the configuration doesn't fit
    * (a fragment's requirements), nothing changes: the archive's use is released, the supervisor
    * is asked to go back to the code of the runtime's repository, and the error is thrown.
    */
-  async settle(): Promise<string[] | undefined> {
+  async settle(running?: Repository): Promise<string[] | undefined> {
     const pending = this.kv.get<PendingChange>("pending");
     if (!pending) return undefined;
     this.kv.delete("pending");
+    // the supervisor runs other code than the change needs (its code did not load, and the
+    // supervisor went back): the change is dropped
+    if (
+      running &&
+      (await repositoryVersion(running.resolved)) !==
+        (await repositoryVersion(pending.config.resolved ?? {}))
+    ) {
+      await this.#releaseAll(pending.config.owner, pending.revert);
+      throw new Error(`${this.config.id}: its new code did not load; the change is not applied`);
+    }
     try {
       this.#commit(pending.config);
     } catch (e) {
@@ -1592,8 +1606,10 @@ export class RuntimeCell {
     };
     // on a supervised host the new version's code must fit before it is the runtime's
     if (this.#repository) {
-      if (this.kv.get("pending"))
+      if (this.kv.get("pending")) {
+        await store.call("release", [owner, runtime, id, target.hash]);
         throw new Error(`${runtime}: a change of its fragments is applying`);
+      }
       await this.#pend({
         config,
         release: [{ id, archive: current.archive }],

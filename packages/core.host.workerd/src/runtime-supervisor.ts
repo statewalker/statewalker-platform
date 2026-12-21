@@ -299,13 +299,23 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       } catch (e) {
         [error, failed] = [e, true];
       }
-      while (this.#requested) {
-        this.#ctx.storage.kv.put("repository", this.#requested);
+      // at most a change and the way back to the previous code, twice over
+      for (let i = 0; this.#requested && i < 4; i++) {
+        const previous = this.#repository;
+        const requested = this.#requested;
+        this.#ctx.storage.kv.put("repository", requested);
         this.#requested = undefined;
         try {
-          await (await this.#facet()).call("settle", []);
+          await (await this.#facet()).call("settle", [requested]);
         } catch (e) {
           if (!failed) [error, failed] = [e, true];
+          // the new code did not start (an archive that doesn't link or throws when evaluated):
+          // back to the previous code, where `settle` drops the change
+          if (
+            !this.#requested &&
+            (await this.#codeId(previous)) !== (await this.#codeId(requested))
+          )
+            this.#requested = previous ?? { owner: requested.owner, resolved: {} };
         }
       }
       if (failed) throw error;
