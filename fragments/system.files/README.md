@@ -9,12 +9,12 @@ The files of every application: reading and writing the storage behind each Moun
 
 | Command | Title | Access | Exposed to |
 | --- | --- | --- | --- |
-| `changes` |  | read | agent, mcp |
-| `watch` |  | read |  |
-| `projects` |  | read | agent, mcp |
-| `project-of` |  | read | agent, mcp |
-| `open-as-project` |  | write | agent, mcp |
-| `natures` |  | read | agent, mcp |
+| `changes` | Changes | read | agent, mcp |
+| `watch` | Watch files | read |  |
+| `projects` | Projects | read | agent, mcp |
+| `project-of` | Project of a resource | read | agent, mcp |
+| `open-as-project` | Open as Project… | write | agent, mcp |
+| `natures` | Natures | read | agent, mcp |
 | `save` | Save | write |  |
 | `read` | Read a file | read | agent, mcp |
 | `write` | Write a file | write | agent, mcp |
@@ -57,6 +57,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.files/storage` | workspace | any |  |
 | `system.files/project` | mount | any |  |
 | `system.files/content` | resource | any |  |
 | `runtime/content` | resource | any |  |

@@ -41,6 +41,7 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.git/checkpoint-storage` | workspace | any |  |
 | `org.statewalker.assistant/run-hook` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 
@@ -75,7 +76,7 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 - Before an agent's run (the assistant's `AgentRunHooks`): a checkpoint of every Mount, as the runtime's own work, its message naming the user and not the prompt, unless the setting `org.statewalker.git/checkpoints` is off.
 - The history view: `show` (`{ project? }`, the first project by default; View › Git) opens the caller's own view of a project, `historyView(user, project)`, served to that member alone. It offers every Mount and project folder the member sees. Its data (the changes, the selected file's diff, the history, branches, remotes and checkpoints) is read as the member through the commands, by `show` and by every action (refresh, select, commit, restore, switch, branch, push, pull, init, checkpoint, restore a checkpoint, project); a refusal shows as `error`. When `ProjectChanges` touches its project's files, the view is marked `stale` and the panel reads it again as its member.
 - `./repo`: a project's repository as a caller reaches it (`projectOf`, `accessOf`, `serial`, `openRepository`, `withRepo`), for fragments that serve or sync it (`org.statewalker.file-sync`).
-- The client half draws the panel (`GitPanel`, with the shadcn kit; a restore is confirmed first) and the views' tab. Its texts, menu and settings are translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru).
+- The client half draws the panel (`GitPanel`, with the shadcn kit; a restore is confirmed first); the views' tab (title "Git: <project>", icon `git-branch`) is the view type's. Each command declares its output and its errors (`unknown-project`, `not-a-repository`, `refused` with git's reason, `unknown-remote`, `detached`, `push-refused`, `not-merged`, `unknown-checkpoint`, `no-project`; statewalker/statewalker-root#1009). Its texts, menu and settings are translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru).
 
 ## Requires
 
@@ -115,7 +116,7 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 - `tests/checkpoints.test.ts`: checkpoints taken, listed and restored (files made since removed, ignored files kept, the restore undone), the project's `.git` untouched as the CLI sees it; an agent's run through the assistant preceded by a checkpoint whose restore undoes what the agent wrote, none with the setting off; an agent reaching neither `.git` nor the checkpoints, directly or through its tools.
 - `tests/projects.test.ts`: a project folder inside a Mount, by its URI (its own `.git`, commit and log, a checkpoint of the folder only); the git nature; the history view listing the folders and going stale when its project's files change.
 - `tests/views.test.ts`: a member's history view, theirs alone, filled as them, its actions run as them (bob's commit refused, alice's seen by the CLI); a project with no repository (a checkpoint, then init).
-- `tests/client.test.tsx` (jsdom): `GitPanel` and the tab; the changes, the diff and the labels drawn; its buttons run the view's actions.
+- `tests/client.test.tsx` (jsdom): `GitPanel` (the tab is the view type's); the changes, the diff and the labels drawn; its buttons run the view's actions.
 - `tests/workerd.test.ts`: the test application bundled as a Worker under `workerd serve`, Durable Objects on disk: a repository in a project the runtime stores, its history and branches, checkpoints, a push through workerd's fetch to the git CLI's server, an agent's 404.
 - `tests/browser.test.ts`: the repository code in a headless Chromium page over an in-memory FilesApi, with a checkpoints repository beside it; the git CLI reads the page's `.git` (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own.
 - `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment and its api, its default rules, `./repo`.

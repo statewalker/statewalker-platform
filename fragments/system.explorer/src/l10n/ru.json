@@ -97,5 +97,12 @@
   "mounts.backend.node": "Папка на сервере",
   "mounts.backend.opfs": "Личное хранилище браузера (в этой вкладке)",
   "mounts.backend.pageOpfs": "Личное хранилище этого браузера",
-  "mounts.backend.pageLocal": "Папка на этом компьютере…"
+  "mounts.backend.pageLocal": "Папка на этом компьютере…",
+  "error.not-found": "«{uri}» не входит ни в одно подключение этого рабочего пространства",
+  "error.no-mount": "Нет подключённых хранилищ для показа",
+  "views.explorer": "Проводник",
+  "views.properties": "Свойства",
+  "views.panel": "Файловая панель",
+  "views.mounts": "Подключения",
+  "error.notFolder": "{uri} — не папка"
 }

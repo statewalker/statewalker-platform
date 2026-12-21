@@ -72,6 +72,12 @@
     "@statewalker/webrun-views-react": "catalog:",
     "fflate": "catalog:"
   },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers",
+    "valibot": "catalog:peers"
+  },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
@@ -81,6 +87,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "jsdom": "catalog:",
     "playwright-core": "catalog:",
     "react": "catalog:",
@@ -89,12 +96,9 @@
     "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:",
     "workerd": "catalog:"
-  },
-  "peerDependencies": {
-    "react": "catalog:peers",
-    "react-dom": "catalog:peers"
   },
   "sideEffects": false
 }

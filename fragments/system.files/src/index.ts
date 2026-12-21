@@ -97,7 +97,7 @@ export default defineFragment({
   server,
   client: { source: "client.ts", components: [CODE_EDITOR] },
   contributes: (f) => [
-    ...adapters(f),
+    ...adapters(),
     ...changes(f),
     ...withNatures(f),
     ...views(),

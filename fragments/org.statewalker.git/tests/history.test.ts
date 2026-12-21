@@ -146,8 +146,31 @@ describe("a repository the fragment makes", () => {
   test("a project that is no repository says so", async () => {
     const { alice, run } = await start(["p"]);
     const r = await run(alice, GetStatus, { project: "p" });
-    expect(r.status).toBe(500);
-    expect(r.error).toMatch(/not a repository/);
+    expect(r.status).toBe(422);
+    expect(r.code).toBe("not-a-repository");
+    expect(r.data).toEqual({ project: "p" });
+    expect(r.error).toBe("p is not a repository (git init)");
+  });
+
+  test("an unknown project, a bad argument and what git refuses are told apart (#1009)", async () => {
+    const dir = cliRepository();
+    const { alice, run } = await start([{ name: "p", files: { backend: "node", root: dir } }]);
+    const unknown = await run(alice, Log, { project: "nope" });
+    expect([unknown.status, unknown.code, unknown.data]).toEqual([
+      422,
+      "unknown-project",
+      { project: "nope" },
+    ]);
+    expect(unknown.error).toBe('No project "nope"');
+    // the input's schema: a commit's message is some text, and no other argument is taken
+    const empty = await run(alice, Commit, { project: "p", message: "  " });
+    expect([empty.status, empty.code]).toEqual([400, "invalid-input"]);
+    const extra = await run(alice, Log, { project: "p", limit: 3 });
+    expect([extra.status, extra.code]).toEqual([400, "invalid-input"]);
+    // a branch that exists: git's refusal, its reason kept
+    const again = await run(alice, CreateBranch, { project: "p", name: "main" });
+    expect([again.status, again.code]).toEqual([422, "refused"]);
+    expect(again.error).toMatch(/^Git refused it in p: /);
   });
 });
 

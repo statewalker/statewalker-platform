@@ -36,5 +36,15 @@
   "settings.keep.choices.10": "10",
   "settings.keep.choices.50": "50",
   "settings.keep.choices.100": "100",
-  "settings.keep.choices.500": "500"
+  "settings.keep.choices.500": "500",
+  "views.versions": "Versionen",
+  "error.no-format": "Kein Dokumentformat übernimmt {name}",
+  "error.no-file": "Keine Datei {uri}",
+  "error.not-a-document": "{name} lässt sich nicht zerlegen: {reason}",
+  "error.unknown-version": "Keine Version „{id}“ von {name}",
+  "error.bad-target": "Ein Ziel ist ein einfacher Pfad neben dem Dokument oder eine URI in seinem eigenen Projekt (kein `..`, `.`, `\\` oder leeres Segment): {to}",
+  "error.exists": "{uri} existiert bereits",
+  "error.unreadable": "{name} lässt sich in seinem jetzigen Zustand nicht zerlegen und daher vor dem Zurücksetzen nicht speichern: Behalten Sie eine Kopie, entfernen Sie die Datei und setzen Sie dann zurück",
+  "error.busy": "{name} hat sich während des Zurücksetzens ständig geändert: Es bleibt, wie es ist, versuchen Sie es erneut",
+  "error.no-selection": "Wählen Sie zuerst ein Dokument"
 }

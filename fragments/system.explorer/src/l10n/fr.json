@@ -95,5 +95,12 @@
   "mounts.backend.node": "Un dossier du serveur",
   "mounts.backend.opfs": "Le stockage privé du navigateur (dans cet onglet)",
   "mounts.backend.pageOpfs": "Le stockage privé de ce navigateur",
-  "mounts.backend.pageLocal": "Un dossier de cet ordinateur…"
+  "mounts.backend.pageLocal": "Un dossier de cet ordinateur…",
+  "error.not-found": "« {uri} » n'est dans aucun montage de cet espace de travail",
+  "error.no-mount": "Rien n'est monté à afficher",
+  "views.explorer": "Explorateur",
+  "views.properties": "Propriétés",
+  "views.panel": "Panneau de fichiers",
+  "views.mounts": "Montages",
+  "error.notFolder": "{uri} n'est pas un dossier"
 }

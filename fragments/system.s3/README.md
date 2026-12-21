@@ -23,13 +23,9 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 **Menu items and keys**
 
 - File: Add S3 Storage… (`add-connection`)
-- View: S3 Storages (`show-storages`)
 - `system.explorer/title`: + S3 (`add-connection`)
+- View: S3 Storages (`show-storages`)
 - the settings dialog: S3 Storages… (`show-storages`)
-
-**Halves**
-
-- Client half (`client.ts`): no components of its own.
 
 **Requires**
 

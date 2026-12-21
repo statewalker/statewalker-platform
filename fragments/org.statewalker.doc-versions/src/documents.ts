@@ -7,14 +7,27 @@
 // that caller. Without a caller (the runtime's own work), everything.
 //
 // One operation at a time per document: they share its repository.
+//
+// The declared errors these helpers end with (`no-format`, `no-file`, `not-a-document`): every
+// command that reaches a document declares those it may meet (api.ts), so `fail` names them
+// through one token of those; the runtime answers them as the command run's own.
 
 import { AuthError } from "@statewalker/core.app-runtime/access";
-import { Access, type CommandScope, type Resource, type Workspace } from "@statewalker/core.kernel";
+import {
+  Access,
+  adapterToken,
+  CommandFailure,
+  type CommandScope,
+  fail,
+  type Remote,
+  type Resource,
+  type Workspace,
+} from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
-import { DocumentFormat, type DocumentFormatApi, type Parts } from "./api.js";
-import type { Link } from "./server.js";
+import { DocumentFormat, type DocumentFormatApi, ID, type Parts, SaveVersion } from "./api.js";
+import type { Link, server } from "./server.js";
 import { openStore, type Store } from "./store.js";
 
 export interface Doc {
@@ -29,15 +42,21 @@ export interface Doc {
 }
 
 /** The instance's storage as a FilesApi in the runtime (each call goes to the instance). */
-export function storageOf(f: Link): FilesApi {
+export function storageOf(instance: Remote<typeof server>): FilesApi {
   const rpc = new Proxy({} as FilesRpc, {
     get:
       (_, method) =>
       (...args: unknown[]) =>
-        f.server.rpc(method as keyof FilesRpc, args),
+        instance.rpc(method as keyof FilesRpc, args),
   });
   return newFilesRpcClient({ rpc });
 }
+
+/** The versions' storage: the fragment's own gateway to its instance's storage. It acts as the
+ * runtime, whoever calls (the change stream's versions are the runtime's own work too): every
+ * caller's access is decided at the document before it is reached. Internal: no other fragment
+ * requires it. */
+export const VersionStorage = adapterToken<FilesApi>(`${ID}/storage`);
 
 const queues = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
 
@@ -56,8 +75,8 @@ export function serial<T>(workspace: Workspace, uri: string, fn: () => Promise<T
 
 export const nameOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
-/** The document `uri` for the scope's caller, who must `need` it there; an Error when no format
- * takes it. */
+/** The document `uri` for the scope's caller, who must `need` it there; the declared error
+ * `no-format` when no format takes it. */
 export function documentOf(scope: CommandScope, uri: unknown, need: "read" | "write"): Doc {
   if (typeof uri !== "string" || !/^resource:\/\/[^/]+\/./.test(uri))
     throw new Error("A document's URI is needed (resource://<project>/<path>)");
@@ -67,7 +86,7 @@ export function documentOf(scope: CommandScope, uri: unknown, need: "read" | "wr
   const resource = workspace.resource(uri);
   const name = nameOf(uri);
   const format = resource.get(DocumentFormat);
-  if (!format) throw new Error(`No document format takes ${name}`);
+  if (!format) return fail(SaveVersion, "no-format", { name });
   const access = caller ? workspace.require(Access).of({ caller }) : undefined;
   return {
     uri,
@@ -84,8 +103,15 @@ export function documentOf(scope: CommandScope, uri: unknown, need: "read" | "wr
 export async function currentParts(doc: Doc): Promise<Parts> {
   const { files, path } = doc.resource.require(FileContent);
   const bytes = await tryReadFile(files, path);
-  if (!bytes) throw new Error(`No file ${doc.uri}`);
-  return doc.format.decompose(bytes);
+  if (!bytes) return fail(SaveVersion, "no-file", { uri: doc.uri });
+  return doc.format.decompose(bytes).catch((e: unknown) => {
+    if (e instanceof CommandFailure) throw e;
+    // the format's refusal (no archive of it, too large, an unsafe part name) names no part
+    return fail(SaveVersion, "not-a-document", {
+      name: doc.name,
+      reason: String((e as Error)?.message ?? e),
+    });
+  });
 }
 
 /** Refuses (403) a version holding a part the caller may not see; names none of them. */

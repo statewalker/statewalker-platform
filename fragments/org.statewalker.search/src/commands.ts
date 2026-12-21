@@ -1,13 +1,15 @@
 // The search fragment's commands: search and status for people, views, agents and MCP; reindex and
-// a block's text for the views and fragments built on it (the wiki); the search view's opener.
+// a block's text for the views and fragments built on it (the wiki); the search view's opener,
+// with its menu item. They reach the server part through the fragment's adapter (`SearchIndex`),
+// as their caller.
 
 import { AuthError } from "@statewalker/core.app-runtime/access";
-import { type CommandScope, command, menu, Views } from "@statewalker/core.kernel";
-import { L10n } from "@statewalker/system.l10n/api";
+import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.kernel";
+import { SearchIndex } from "./adapter.js";
 import {
   GetBlock,
-  ID,
   type IndexReport,
+  LIMIT,
   Reindex,
   SEARCH_TYPE,
   Search,
@@ -15,14 +17,8 @@ import {
   Status,
   searchView,
 } from "./api.js";
-import { indexesOf, type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
-import type { Link, Scope } from "./server.js";
-
-/** The default and the largest number of results a search answers. */
-const LIMIT = 10;
-const MAX_LIMIT = 100;
-
-export const textsOf = (scope: CommandScope) => scope.workspace.require(L10n).translator(ID);
+import { type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
+import type { Scope } from "./server.js";
 
 /** Whose view a command opens: its caller's; the runtime's own work has its own, "". */
 export const whose = (scope: CommandScope): string =>
@@ -30,30 +26,24 @@ export const whose = (scope: CommandScope): string =>
 
 /** What `under` names, as the caller sees it: the index holding it (that folder of it), and every
  * index of a project under it (all of each); every index the caller sees when absent. A folder
- * the caller may not see is nothing to them. */
+ * the caller may not see is nothing to them: `token`'s `nothing-there`. */
 export async function scopesFor(
-  f: Link,
-  scope: CommandScope,
+  ctx: Ctx,
+  token: typeof Search | typeof Status | typeof Reindex,
   under?: string,
 ): Promise<{ scope: ProjectScope; prefix: string }[]> {
-  const all = await scopesOf(scope.workspace);
+  const all = await scopesOf(ctx.workspace);
   const visible = new Set(
-    await f
-      .for(scope.caller)
-      .server.visible([
-        ...all.map((s) => s.project),
-        ...(under ? [under.replace(/\/+$/, "")] : []),
-      ]),
+    await ctx
+      .get(SearchIndex)
+      .visible([...all.map((s) => s.project), ...(under ? [under.replace(/\/+$/, "")] : [])]),
   );
   if (!under)
     return all.filter((s) => visible.has(s.project)).map((s) => ({ scope: s, prefix: "" }));
   const folder = under.replace(/\/+$/, "");
   const holder = /^resource:\/\//.test(folder) ? scopeOf(all, folder) : undefined;
-  if (!holder || !visible.has(folder)) {
-    const t = await textsOf(scope);
-    // without the URI: a message naming a resource hidden from the caller is dropped on its way
-    throw new Error(t("error.under", "Nothing to search there"));
-  }
+  // without the URI: a message naming a resource hidden from the caller is dropped on its way
+  if (!holder || !visible.has(folder)) fail(token, "nothing-there", {});
   return [
     { scope: holder.scope, prefix: holder.path },
     ...all
@@ -65,83 +55,60 @@ export async function scopesFor(
 const plain = (found: { scope: ProjectScope; prefix: string }[]): Scope[] =>
   found.map(({ scope, prefix }) => ({ project: scope.project, prefix }));
 
-export const commands = (f: Link) => [
-  command(
-    Search,
-    async (scope, { query, under, limit, extensions, text }) => {
-      const words = String(query ?? "").trim();
-      if (!words) {
-        const t = await textsOf(scope);
-        throw new Error(t("error.query", "Nothing to look for"));
-      }
-      const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || LIMIT)));
-      const found = await scopesFor(f, scope, under);
-      await indexesOf(scope.workspace, f).ready(found.map((s) => s.scope));
-      const results = await f.for(scope.caller).server.search(plain(found), words, {
-        limit: n,
-        ...(Array.isArray(extensions) ? { extensions: extensions.map(String) } : {}),
-        ...(text ? { text: true } : {}),
+export const commands = () => [
+  command(Search, async (ctx, { query, under, limit, extensions, text }) => {
+    const found = await scopesFor(ctx, Search, under);
+    const index = ctx.get(SearchIndex);
+    await index.indexes.ready(found.map((s) => s.scope));
+    const results = await index.search(plain(found), query.trim(), {
+      limit: limit ?? LIMIT,
+      ...(extensions ? { extensions } : {}),
+      ...(text ? { text: true } : {}),
+    });
+    return { results };
+  }),
+  command(Status, async (ctx, { under }) => {
+    const found = await scopesFor(ctx, Status, under);
+    return { indexes: await ctx.get(SearchIndex).status(plain(found)) };
+  }),
+  command(Reindex, async (ctx, { under, force }) => {
+    // indexing runs as the runtime: never for an agent, which gets search and status only
+    if (ctx.caller && ctx.runtime.principal().agent)
+      throw new AuthError(403, "Agents do not index: they search");
+    const index = ctx.get(SearchIndex);
+    const reports: IndexReport[] = [];
+    for (const s of await scopesFor(ctx, Reindex, under)) {
+      const { paths, ...synced } = await index.indexes.reindex(s.scope, s.prefix, !!force);
+      // counted as the caller sees them: a reindex reads nothing they may not
+      const all = [...paths.documents, ...paths.removed].map((p) => `${synced.project}/${p}`);
+      const seen = new Set(await index.visible(all));
+      const count = (list: string[]) =>
+        list.filter((p) => seen.has(`${synced.project}/${p}`)).length;
+      reports.push({
+        project: synced.project,
+        documents: count(paths.documents),
+        added: count(paths.added),
+        updated: count(paths.updated),
+        removed: count(paths.removed),
       });
-      return { results };
-    },
-    "Search",
-  ),
-  command(
-    Status,
-    async (scope, { under }) => {
-      const found = await scopesFor(f, scope, under);
-      return { indexes: await f.for(scope.caller).server.status(plain(found)) };
-    },
-    "Search Indexes",
-  ),
-  command(
-    Reindex,
-    async (scope, { under, force }) => {
-      // indexing runs as the runtime: never for an agent, which gets search and status only
-      if (scope.caller && scope.runtime.principal().agent)
-        throw new AuthError(403, "Agents do not index: they search");
-      const indexes = indexesOf(scope.workspace, f);
-      const reports: IndexReport[] = [];
-      for (const s of await scopesFor(f, scope, under)) {
-        const { paths, ...synced } = await indexes.reindex(s.scope, s.prefix, !!force);
-        // counted as the caller sees them: a reindex reads nothing they may not
-        const all = [...paths.documents, ...paths.removed].map((p) => `${synced.project}/${p}`);
-        const seen = new Set(await f.for(scope.caller).server.visible(all));
-        const count = (list: string[]) =>
-          list.filter((p) => seen.has(`${synced.project}/${p}`)).length;
-        reports.push({
-          project: synced.project,
-          documents: count(paths.documents),
-          added: count(paths.added),
-          updated: count(paths.updated),
-          removed: count(paths.removed),
-        });
-      }
-      return { indexes: reports };
-    },
-    "Index Again",
-  ),
-  command(GetBlock, async (scope, { uri, key }) => {
-    const found = scopeOf(await scopesOf(scope.workspace), String(uri ?? ""));
+    }
+    return { indexes: reports };
+  }),
+  command(GetBlock, async (ctx, { uri, key }) => {
+    const found = scopeOf(await scopesOf(ctx.workspace), uri);
     if (!found?.path) return {};
-    const block = await f
-      .for(scope.caller)
-      .server.block(found.scope.project, found.path, key === undefined ? undefined : String(key));
+    const block = await ctx.get(SearchIndex).block(found.scope.project, found.path, key);
     return block ? { block } : {};
   }),
   command(
     ShowSearch,
-    async (scope) => {
-      const user = whose(scope);
-      const views = scope.workspace.require(Views);
-      const id = searchView(user);
-      const surfaceId = await views.open({ id, type: SEARCH_TYPE, params: { user } });
+    async (ctx) => {
+      const user = whose(ctx);
+      const surfaceId = await ctx
+        .get(Views)
+        .open({ id: searchView(user), type: SEARCH_TYPE, params: { user } });
       return { surfaceId };
     },
-    "Search",
+    { menu: { menu: "view", group: "5", icon: "search" } },
   ),
-];
-
-export const menus = () => [
-  menu(ShowSearch, { menu: "view", title: "Search", group: "5", icon: "search" }),
 ];

@@ -95,5 +95,12 @@
   "mounts.backend.node": "Ein Ordner des Servers",
   "mounts.backend.opfs": "Der private Speicher des Browsers (in diesem Tab)",
   "mounts.backend.pageOpfs": "Der private Speicher dieses Browsers",
-  "mounts.backend.pageLocal": "Ein Ordner dieses Computers…"
+  "mounts.backend.pageLocal": "Ein Ordner dieses Computers…",
+  "error.not-found": "„{uri}“ liegt in keiner Einhängung dieses Arbeitsbereichs",
+  "error.no-mount": "Es ist nichts eingehängt, das angezeigt werden kann",
+  "views.explorer": "Explorer",
+  "views.properties": "Eigenschaften",
+  "views.panel": "Dateifenster",
+  "views.mounts": "Einhängungen",
+  "error.notFolder": "{uri} ist kein Ordner"
 }

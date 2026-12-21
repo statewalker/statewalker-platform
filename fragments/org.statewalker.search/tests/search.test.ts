@@ -177,9 +177,33 @@ test("search and status are agents' and MCP's reads; reindex is not exposed", as
   expect(tools).not.toContain("org_statewalker_search__reindex");
 });
 
-test("an empty query is refused", async () => {
+test("an empty query is refused by the search's input", async () => {
   const { run, alice } = await seeded();
-  expect((await run(alice, Search, { query: "  " })).error).toMatch(/nothing to look for/i);
+  const refused = await run(alice, Search, { query: "  " });
+  expect(refused.code).toBe("invalid-input");
+  expect(refused.error).toMatch(/query: Words to look for/);
+  expect((await run(alice, Search, { query: "plan", limit: 0 })).code).toBe("invalid-input");
+});
+
+test("a folder no index holds is the declared error nothing-there; a hidden one is the runtime's refusal", async () => {
+  const { run, owner, alice, bob, write } = await seeded();
+  for (const under of ["elsewhere", "resource://nowhere/at/all"]) {
+    const refused = await run(alice, Search, { query: "plan", under });
+    expect(refused).toMatchObject({
+      status: 422,
+      code: "nothing-there",
+      data: {},
+      error: "Nothing to search there",
+    });
+    expect((await run(alice, Status, { under })).code).toBe("nothing-there");
+    expect((await run(alice, Reindex, { under })).code).toBe("nothing-there");
+  }
+  // a folder hidden from bob never reaches the command: the runtime refuses the URI it names
+  await write("resource://notes/secret/plan.md", "# Plan\nHidden plan.");
+  await owner("setRules", [{ path: "resource://notes/secret", mode: "hidden", role: "viewer" }]);
+  const hidden = await run(bob, Search, { query: "plan", under: "resource://notes/secret" });
+  expect(hidden.status).toBe(404);
+  expect(hidden.value).toBeUndefined();
 });
 
 test("reindex is refused to agents (and offered to no agent or MCP client); it counts only what its caller sees", async () => {

@@ -80,6 +80,17 @@ test("a drop copies files where it lands, and a stranger is refused", async () =
   await expect(app.runAs("mallory", ShowExplorer)).rejects.toThrow();
 }, 60_000);
 
+test("a URI no mount holds is a declared error: its code, its data, its message", async () => {
+  const { run } = await explorerRuntime();
+  const uri = "resource://nowhere/a.md";
+  await expect(run(Reveal, { uri })).rejects.toMatchObject({
+    code: "not-found",
+    data: { uri },
+    message: `"${uri}" is in no mount of this workspace`,
+  });
+  await expect(run(NewPanel, { uri })).rejects.toMatchObject({ code: "not-found" });
+}, 60_000);
+
 test("two tabs scroll the same explorer independently, each its own window (#909)", async () => {
   const { app, run, tab } = await explorerRuntime();
   for (let i = 0; i < 40; i++)

@@ -12,6 +12,7 @@
 
 import type {
   CommandScope,
+  Ctx,
   DeclaredProject,
   Mount,
   ProjectData,
@@ -23,12 +24,11 @@ import type {
 import {
   Access,
   command,
+  fail,
   Projects as KernelProjects,
-  menu,
   provide,
   Settings,
 } from "@statewalker/core.kernel";
-import { Workbench } from "@statewalker/system.workbench/api";
 import { tryReadText, writeText } from "@statewalker/webrun-files";
 import {
   FileSelection,
@@ -38,7 +38,8 @@ import {
   ProjectOf,
   Projects,
 } from "./api.js";
-import { type Acting, kindOf, locate } from "./ops.js";
+import { refusing, resourceAt } from "./failures.js";
+import { type Acting, ask, kindOf, locate } from "./ops.js";
 import type { Link } from "./server.js";
 
 /** A project found on a mount: its folder's path under the mount's root ("" for the root). */
@@ -258,9 +259,9 @@ async function propose(runtime: CommandScope["runtime"], projects: ProjectData[]
 }
 
 /** The folder a command acts on: its `uri`, else the selection's first. */
-async function folderOf(workspace: Workspace, uri: string | undefined) {
-  const picked = uri ?? (await workspace.get(FileSelection)?.selection())?.[0];
-  if (!picked) throw new Error("Open as project: no folder");
+async function folderOf(ctx: Ctx, uri: string | undefined) {
+  const picked = uri ?? (await ctx.workspace.getFor(FileSelection, ctx.caller)?.selection())?.[0];
+  if (!picked) return fail(OpenAsProject, "no-folder", {});
   return picked.replace(/\/+$/, "");
 }
 
@@ -307,21 +308,31 @@ export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures)
       await propose(runtime, projects);
       return { projects };
     }),
-    command(ProjectOf, async ({ workspace, caller, runtime }, { uri }) => {
-      workspace.require(Access).assert(uri, "read", { caller });
-      const project = await finderOf(workspace).of(uri, { caller });
-      if (project) await propose(runtime, [project]);
-      return project ? { project } : {};
-    }),
-    command(OpenAsProject, (scope, args) =>
-      openAsProject(scope, args, finderOf(scope.workspace), suggest),
+    command(
+      ProjectOf,
+      refusing(ProjectOf, async (ctx, { uri }) => {
+        const { workspace, caller, runtime } = ctx;
+        ctx.get(Access).assert(uri, "read", ctx);
+        resourceAt(workspace, uri);
+        const project = await finderOf(workspace).of(uri, { caller });
+        if (project) await propose(runtime, [project]);
+        return project ? { project } : {};
+      }),
     ),
-    menu(OpenAsProject, {
-      menu: "system.explorer/context",
-      title: "Open as Project…",
-      group: "6",
-      when: ["directory", "mount"],
-    }),
+    command(
+      OpenAsProject,
+      refusing(OpenAsProject, (ctx, args) =>
+        openAsProject(ctx, args, finderOf(ctx.workspace), suggest),
+      ),
+      // the explorer's context menu, on folders and mounts
+      {
+        menu: {
+          menu: "system.explorer/context",
+          group: "6",
+          when: ["directory", "mount"],
+        },
+      },
+    ),
   ];
 };
 
@@ -329,42 +340,46 @@ export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures)
 export type SuggestNatures = (at: Acting, folder: string) => Promise<string[]>;
 
 async function openAsProject(
-  scope: CommandScope,
+  ctx: Ctx,
   args: { uri?: string; name?: string; natures?: string[] },
   finder: Finder,
   suggest?: SuggestNatures,
 ): Promise<{ project: ProjectData } | { cancelled: true }> {
-  const { workspace, caller } = scope;
-  const uri = await folderOf(workspace, args.uri);
-  const folder = locate(scope, uri);
-  if ((await kindOf(folder)) !== "directory") throw new Error(`${uri} is not a folder`);
+  const { caller } = ctx;
+  const uri = await folderOf(ctx, args.uri);
+  const folder = locate(ctx, uri);
+  if ((await kindOf(folder)) !== "directory") return fail(OpenAsProject, "not-a-folder", { uri });
   // projects do not nest, whoever asks: checked over every project, named only when the caller
   // sees it (a hidden path is absent, never named: the access ADR)
   const holder = await finder.of(uri);
   if (holder) {
     const seen = caller ? await finder.of(uri, { caller }) : holder;
-    if (seen?.uri === uri) throw new Error(`${uri} is already a project`);
-    throw new Error(
-      seen ? `${uri} is inside the project ${seen.uri}` : `${uri} cannot be a project here`,
-    );
+    if (seen?.uri === uri) return fail(OpenAsProject, "already-a-project", { uri });
+    return seen
+      ? fail(OpenAsProject, "inside-a-project", { uri, project: seen.uri })
+      : fail(OpenAsProject, "not-here", { uri });
   }
   const inner = await finder.list({ under: uri });
   if (inner.length) {
     const seen = caller ? await finder.list({ under: uri, caller }) : inner;
-    throw new Error(
-      seen[0] ? `${uri} holds the project ${seen[0].uri}` : `${uri} cannot be a project here`,
-    );
+    return seen[0]
+      ? fail(OpenAsProject, "holds-a-project", { uri, project: seen[0].uri })
+      : fail(OpenAsProject, "not-here", { uri });
   }
   const manifestUri = `${folder.uri}/${MANIFEST}`;
-  workspace.require(Access).assert(manifestUri, "write", { caller });
+  ctx.get(Access).assert(manifestUri, "write", ctx);
   let { name, natures } = args;
   if (name === undefined) {
-    const suggested = natures ?? (await suggest?.(scope, uri)) ?? [];
-    const answer = await workspace.require(Workbench).ask({
-      title: "Open as Project",
-      message: `${uri} becomes a project: its configuration goes to ${MANIFEST}.`,
+    const suggested = natures ?? (await suggest?.(ctx, uri)) ?? [];
+    const answer = await ask(ctx, {
+      title: await ctx.t("openAsProject.title", "Open as Project"),
+      message: await ctx.t(
+        "openAsProject.message",
+        "{uri} becomes a project: its configuration goes to {manifest}.",
+        { uri, manifest: MANIFEST },
+      ),
       inputs: [
-        { name: "name", label: "Name", value: folder.name },
+        { name: "name", label: await ctx.t("dialog.name", "Name"), value: folder.name },
         ...suggested.map((n) => ({
           name: `nature:${n}`,
           label: n,
@@ -378,7 +393,7 @@ async function openAsProject(
     natures = suggested.filter((n) => answer.values[`nature:${n}`] !== false);
   }
   const manifest: ProjectManifest = { name, ...(natures?.length ? { natures } : {}) };
-  const target = locate(scope, manifestUri);
+  const target = locate(ctx, manifestUri);
   await writeText(target.files, target.path, `${JSON.stringify(manifest, null, 2)}\n`);
   target.resource.changed();
   const project = await finder.of(uri, { caller });

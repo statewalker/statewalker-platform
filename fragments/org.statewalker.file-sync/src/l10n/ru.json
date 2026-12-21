@@ -1,5 +1,4 @@
 {
-  "title": "Синхронизация файлов",
   "self": "Это устройство:",
   "offline": "Это устройство не в сети mesh: ничего нельзя открыть или подключить.",
   "shares": "Открыто для пиров",
@@ -22,5 +21,15 @@
   "leave": "Отключиться",
   "synced": "Синхронизировано.",
   "conflicts": "Конфликты для разрешения:",
-  "menus.view.org.statewalker.file-sync/show": "Синхронизация файлов"
+  "menus.view.org.statewalker.file-sync/show": "Синхронизация файлов",
+  "views.sync": "Синхронизация файлов",
+  "error.no-mesh": "Этот хост не входит ни в одну сеть: его точка входа подключает его к сети (./host)",
+  "error.unknown-project": "Нет проекта «{project}»",
+  "error.not-found": "Нет общего доступа «{id}»",
+  "error.joined-already": "{project} уже подключён",
+  "error.not-empty": "{project} — не пустая папка",
+  "error.pull-failed": "Не удалось получить изменения {project}: {reason}",
+  "error.not-joined": "{project} не подключён",
+  "error.not-synced": "{project} не предоставлен и не подключён",
+  "error.push-refused": "Отправка отклонена: {reason}"
 }

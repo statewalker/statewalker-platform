@@ -125,6 +125,14 @@ describe("validate", () => {
     expect(validate({ type: "string" }, 3)).toEqual([{ at: "/", message: expect.any(String) }]);
   });
 
+  test("reads a value as JSON does: an undefined property is absent, not a problem", () => {
+    expect(validate(schema, { name: "Ada", tags: undefined })).toEqual([]);
+    expect(validate(schema, { tags: undefined })).toEqual([
+      { at: "/", message: expect.stringMatching(/name/) },
+    ]);
+    expect(validate({ type: "array", items: { type: "null" } }, [undefined])).toEqual([]);
+  });
+
   test("checks what the old subset checked: types, required, enums, items, no others", () => {
     const old = {
       type: "object",

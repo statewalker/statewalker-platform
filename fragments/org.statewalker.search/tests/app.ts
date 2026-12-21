@@ -17,6 +17,9 @@ export interface Reply<T> {
   status: number;
   value?: T;
   error?: string;
+  /** The failure's code and data (a declared error's, `invalid-input`, `internal`). */
+  code?: string;
+  data?: unknown;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
@@ -51,7 +54,13 @@ export async function start(mounts: (string | MountDeclaration)[] = ["notes"]) {
       error?: { code: string; message: string; data?: unknown };
     };
     // the envelope's message (statewalker/statewalker-root#1006)
-    return { status: res.status, value: body.value, error: body.error?.message };
+    return {
+      status: res.status,
+      value: body.value,
+      error: body.error?.message,
+      code: body.error?.code,
+      data: body.error?.data,
+    };
   };
   /** Runs a command as `token`'s holder: its reply (status, value or error). */
   const run = <T = Json>(token: string, command: { id: string }, args: object = {}) =>
