@@ -28,6 +28,7 @@ const PART_TEXT = {
   command: ["a command and", "its menu items"],
   adapter: ["a gateway, or a", "provider on a handle"],
   registry: ["contributions by token;", "the host's catalog"],
+  runtime: ["the runtime's own: the", "RPC link, its worker"],
   server: ["a fragment's server part:", "a DO or a facet"],
   keyed: ["one more DO per key", "(a second frame)"],
   storage: ["SQLite, key-value,", "files"],
@@ -47,6 +48,7 @@ const ARROW_TEXT = {
   emit: "`ctx.emit`, `changed(Token)`: to views",
   workflow: "`ctx.jobs.start`; steps call `env.server`",
   load: "a half loaded from the archive store",
+  plain: "uses or holds: its storage; data read",
 };
 
 const W = 1280;
@@ -96,7 +98,7 @@ ARROW_KINDS.forEach((kind, i) => {
   );
   out.push(line(x + 98, ay + 30, ARROW_TEXT[kind], { size: 11.5, fill: MUTED }));
 });
-y += 2 * 56 + 16;
+y += Math.ceil(ARROW_KINDS.length / 4) * 56 + 16;
 
 // lanes: the real bands, short
 out.push(
@@ -110,7 +112,7 @@ const LANE_TEXT = {
   server: "DOs · keyed instances · storage",
   host: "Workflows · catalog · archive",
 };
-out.push(`<g transform="translate(0 ${y - 20})">${lanes(110, { subtitles: LANE_TEXT })}</g>`);
+out.push(`<g transform="translate(0 ${y - 20})">${lanes(126, { subtitles: LANE_TEXT })}</g>`);
 for (const l of LANES) {
   if (l.id === "runtime") {
     out.push(
@@ -119,7 +121,7 @@ for (const l of LANES) {
     out.push(line(l.x + 12, y + 88, "registry: a band under them", { size: 11.5, fill: MUTED }));
   }
 }
-y += 110;
+y += 126;
 
 // conventions: four cells
 out.push(line(20, y, "Conventions", { size: 14.5, weight: 700 }));

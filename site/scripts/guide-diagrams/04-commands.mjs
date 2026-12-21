@@ -10,6 +10,7 @@ import {
   badge,
   inner,
   lanes,
+  line,
   note,
   part,
   runtimeCols,
@@ -341,29 +342,16 @@ const edgePart = (lines) => part(E.x, 100, E.w, 300, "edge", "Edge", lines);
       { kind: "http" },
     ),
     badge(9, 188, 288, "http"),
-    // what each caller sees
-    part(R.x, 432, 178, 104, "command", "A value", [
-      "JSON API: 200 `{ value }`",
-      "MCP: `structuredContent`",
-      "checked: `output`",
-    ]),
-    part(R.x + 190, 432, 178, 104, "command", "`invalid-input`", [
-      "400 · MCP `isError`",
-      "`data.problems`",
-      "told by `description`",
-    ]),
-    part(R.x + 380, 432, 178, 104, "command", "A declared code", [
-      "422 · MCP `isError`",
-      "`fail(Token, code, …)`",
-      "text `error.<code>`",
-    ]),
-    part(R.x + 570, 432, 185, 104, "command", "`internal`", [
-      "500 · MCP `isError`",
-      "any other throw, a bad",
-      "result; details logged",
-    ]),
-    note(C.x, 440, ["What the", "caller is", "answered,", "by outcome:"]),
-    note(C.x, 568, [
+    // what each caller sees: a caption panel across the lanes, as the walkthrough's
+    `<rect x="20" y="418" width="${W - 40}" height="170" rx="12" fill="#ffffff" stroke="#d4d8de"/>`,
+    line(40, 442, "What the caller is answered, by outcome", { size: 13.5, weight: 700 }),
+    ...[
+      ["A value", ["JSON API: 200 `{ value }`", "MCP: `structuredContent`", "checked: `output`"]],
+      ["`invalid-input`", ["400 · MCP `isError`", "`data.problems`", "told by `description`"]],
+      ["A declared code", ["422 · MCP `isError`", "`fail(Token, code, …)`", "text `error.<code>`"]],
+      ["`internal`", ["500 · MCP `isError`", "any other throw, a bad", "result; details logged"]],
+    ].map(([title, lines], i) => part(40 + i * 302, 454, 290, 96, "command", title, lines)),
+    note(40, 572, [
       "1–2 the call enters as its caller · 3 input checked · 4 handler · 5 gateway · 6 RPC as the caller · 7 a value or failed(code, data) · 8 output and errors checked · 9 the answer",
     ]),
   ].join("");

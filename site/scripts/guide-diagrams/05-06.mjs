@@ -33,16 +33,23 @@ const REGISTRY = 352;
 const backdrop = ({ server = true, host = true } = {}) =>
   [
     server
-      ? part(S.x, 100, S.w, 110, "server", "Server part", ["hello's: the count,", "the last name"], {
-          dim: true,
-        })
+      ? part(
+          S.x,
+          100,
+          S.w,
+          110,
+          "server",
+          "Server part",
+          ["hello's: the count,", "the last name"],
+          {
+            dim: true,
+          },
+        )
       : "",
     server
       ? part(S.x + 20, 224, S.w - 20, 54, "storage", "Storage", ["`ctx.kv`"], { dim: true })
       : "",
-    host
-      ? part(H.x, 100, H.w, 110, "workflow", "Workflows", ["greet-later"], { dim: true })
-      : "",
+    host ? part(H.x, 100, H.w, 110, "workflow", "Workflows", ["greet-later"], { dim: true }) : "",
     host ? part(H.x, 224, H.w, 54, "registry", "Catalog", [], { dim: true }) : "",
     host ? part(H.x, 304, H.w, 72, "archive", "Archive store", [], { dim: true }) : "",
   ].join("");
@@ -277,7 +284,7 @@ const backdrop = ({ server = true, host = true } = {}) =>
       ],
       { kind: "a2ui", both: false },
     ),
-    tag(250, y[0] - 6, "`hello`"),
+    tag(250, y[0] + 20, "`hello`"),
     badge(1, 172, y[0], "a2ui"),
     // 2 createSurface, updateComponents, updateDataModel /
     arrow(
@@ -426,7 +433,7 @@ const backdrop = ({ server = true, host = true } = {}) =>
     part(commands.x, 100, commands.w, 190, "command", "Commands", [], {
       dim: true,
     }),
-    part(adapters.x, 100, adapters.w, 120, "adapter", "Runtime half", [
+    part(adapters.x, 100, adapters.w, 120, "runtime", "Runtime half", [
       "hears its server",
       "part's events;",
       "a change token",
@@ -558,15 +565,28 @@ const backdrop = ({ server = true, host = true } = {}) =>
       "`Workbench`, ...",
       "and the halves'",
     ]),
-    part(C.x, 494, C.w, 82, "client", "notes", ["`client.tsx`:", "`component(`", '`"NoteEditor")`'], {
-      dashed: true,
-    }),
-    part(C.x, 588, C.w, 96, "client", "markdown", [
-      "`client.ts`:",
-      "`define(...)`;",
-      "`contributes`:",
-      "`Outline`",
-    ], { dashed: true }),
+    part(
+      C.x,
+      494,
+      C.w,
+      82,
+      "client",
+      "notes",
+      ["`client.tsx`:", "`component(`", '`"NoteEditor")`'],
+      {
+        dashed: true,
+      },
+    ),
+    part(
+      C.x,
+      588,
+      C.w,
+      104,
+      "client",
+      "markdown",
+      ["`client.ts`:", "`define(...)`;", "`contributes`:", "`Outline`"],
+      { dashed: true },
+    ),
     arrow(
       [
         [C.cx, 180],
@@ -626,9 +646,18 @@ const backdrop = ({ server = true, host = true } = {}) =>
       "adapter",
       "`proxyCommand`",
     ]),
-    part(adapters.x, 100, adapters.w, 120, "adapter", "Adapters", ["`Outline` on the", "runtime's resources"], {
-      dim: true,
-    }),
+    part(
+      adapters.x,
+      100,
+      adapters.w,
+      120,
+      "adapter",
+      "Adapters",
+      ["`Outline` on the", "runtime's resources"],
+      {
+        dim: true,
+      },
+    ),
     part(R.x, REGISTRY, R.w, 54, "registry", "Registry: the client halves", [
       "`clientModules()`: the attach snapshot lists each one as `fragments/<id>.js`",
     ]),

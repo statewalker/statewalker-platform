@@ -15,6 +15,8 @@ and know what may change where the server part runs.
 
 ![The server parts lane zoomed: the fragment instance with its methods and caches, its storage and keyed instances under it, what a method gets as ctx, the reserved methods alarm, fetch, export and import, and the planned FragmentDO supervisor; its gateway calls it over RPC as the caller, it starts Workflows, its ./server code loads from the archive store](../diagrams/guide/02-server-part.svg)
 
+*Level 2: zooms into the server parts lane of the [overview](01-architecture.md) (level 0).*
+
 The human decided to keep the two halves apart: commands, views and adapters run in the app
 runtime and reach the server part only through the fragment's gateway; the server part holds
 data, caches, alarms and Workflows, and knows no view.
@@ -158,6 +160,8 @@ There is no migration hook yet: a fragment that changes the shape of its data re
 
 ![Keyed instances: fsm-process's runtime half calls its main instance, which keeps the run directory, the library and the key registry; each run lives in a keyed instance of its own, named <…>/fsm-process:<run>, with its own engine, storage and alarm](../diagrams/guide/02-keyed-instances.svg)
 
+*Level 2: zooms into the server parts lane of the [overview](01-architecture.md) (level 0); its keyed instances.*
+
 One instance per app runtime serialises every call to it. When a fragment's data splits into
 independent pieces (a process run, a document), it puts each piece in a **keyed instance**: one
 more Durable Object of the same fragment, `<user>/<app>/<fragment>:<key>`, with the same methods,
@@ -201,6 +205,8 @@ no cast. The rules:
 Workflow class that loads a fragment's Workflow at run time is **planned**.
 
 ![A Workflow of the server part: the Hello view runs Greet later, its handler calls the Greeter gateway, the server part starts the Workflow greet-later as a job, which sleeps, then calls server.greet in a step; greet announces GreetingsChanged, and the step's log and progress reach the Jobs view](../diagrams/guide/02-workflow.svg)
+
+*Level 2: zooms into the server parts and host services lanes of [one fragment in the lanes](01-architecture.md) (level 1); hello's Workflow.*
 
 Work that outlives a request runs as a Workflow: Cloudflare's durable steps, run by the host's
 engine (workerd's on workerd, CellB and the Node test host; Cloudflare's own in the cloud). The
@@ -301,6 +307,8 @@ declare `bindings.objects`; it uses keyed instances instead.
 
 ![Placement: the same gateway call reaches the server part placed three ways: A, its own object, a FragmentDO supervisor running the code in a facet, the default; B, a facet of the app runtime's object, allowed; C, today, FragmentDO over FragmentCell with the code compiled into the host. Keyed instances are always objects of their own](../diagrams/guide/02-placement.svg)
 
+*Level 2: zooms into the server parts lane of the [overview](01-architecture.md) (level 0); where the server part runs.*
+
 Where a server part runs is placement, not API. **No fragment code may depend on where it
 runs**: the gateway, the methods and their `ctx` are the same in every placement.
 
@@ -320,6 +328,25 @@ runs**: the gateway, the methods and their `ctx` are the same in every placement
 
 Keyed instances stay objects of their own in every placement: they exist to spread over
 machines.
+
+## Examples
+
+- **The smallest server part: notes.** Three methods over `kv`, no Workflow, no keyed instance,
+  no alarm: the whole list of notes is one key-value entry, kept across the instance's sleep.
+  From `fragments/org.statewalker.notes/src/server.ts`:
+
+  ```ts
+  export const server = defineServer({
+    list: ({ kv }): Note[] => kv.get<Note[]>("notes") ?? [],
+  ```
+
+- **A long job as a Workflow: build.** `fragments/org.statewalker.build/src/workflow.ts` runs one
+  builder over one project, one step per build task; a host that restarts mid-build runs it again
+  from its last completed step, and the server part keeps the active job per build in `kv`
+  (`fragments/org.statewalker.build/src/server.ts`). It still declares its Workflow class in the
+  runtime half (`bindings.workflows`), the older form hello no longer needs.
+- **One keyed instance per run: fsm-process**, above: the main instance keeps the directory, each
+  run lives in its own Durable Object with its own alarm.
 
 ## The demo
 

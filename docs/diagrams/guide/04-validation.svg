@@ -299,61 +299,59 @@
 <path d="M205 274 L170 274" fill="none" stroke="#3367d6" stroke-width="1.6" marker-end="url(#a-http)"/>
 <circle cx="188" cy="288" r="9" fill="#3367d6"/>
 <text x="188" y="292" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
-<rect x="320" y="432" width="178" height="104" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
-<g transform="translate(474 439) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="20" y="418" width="1240" height="170" rx="12" fill="#ffffff" stroke="#d4d8de"/>
+<text x="40" y="442" font-size="13.5" font-weight="700" fill="#1f2430" text-anchor="start">What the caller is answered, by outcome</text>
+<rect x="40" y="454" width="290" height="96" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
+<g transform="translate(306 461) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="m5 7 5 5-5 5"/>
 <path d="M12 18h7"/>
 </g>
-<text x="332" y="454" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">A value</text>
-<text x="332" y="474" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">JSON API: 200 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">{ value }</tspan>
+<text x="52" y="476" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">A value</text>
+<text x="52" y="496" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">JSON API: 200 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">{ value }</tspan>
 </text>
-<text x="332" y="491" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">MCP: <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">structuredContent</tspan>
+<text x="52" y="513" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">MCP: <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">structuredContent</tspan>
 </text>
-<text x="332" y="508" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">checked: <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">output</tspan>
+<text x="52" y="530" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">checked: <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">output</tspan>
 </text>
-<rect x="510" y="432" width="178" height="104" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
-<g transform="translate(664 439) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="342" y="454" width="290" height="96" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
+<g transform="translate(608 461) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="m5 7 5 5-5 5"/>
 <path d="M12 18h7"/>
 </g>
-<text x="522" y="454" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">
+<text x="354" y="476" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="12.5">invalid-input</tspan>
 </text>
-<text x="522" y="474" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">400 · MCP <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">isError</tspan>
+<text x="354" y="496" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">400 · MCP <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">isError</tspan>
 </text>
-<text x="522" y="491" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
+<text x="354" y="513" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">data.problems</tspan>
 </text>
-<text x="522" y="508" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">told by <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">description</tspan>
+<text x="354" y="530" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">told by <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">description</tspan>
 </text>
-<rect x="700" y="432" width="178" height="104" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
-<g transform="translate(854 439) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="644" y="454" width="290" height="96" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
+<g transform="translate(910 461) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="m5 7 5 5-5 5"/>
 <path d="M12 18h7"/>
 </g>
-<text x="712" y="454" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">A declared code</text>
-<text x="712" y="474" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">422 · MCP <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">isError</tspan>
+<text x="656" y="476" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">A declared code</text>
+<text x="656" y="496" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">422 · MCP <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">isError</tspan>
 </text>
-<text x="712" y="491" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
+<text x="656" y="513" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">fail(Token, code, …)</tspan>
 </text>
-<text x="712" y="508" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">text <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">error.&lt;code&gt;</tspan>
+<text x="656" y="530" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">text <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">error.&lt;code&gt;</tspan>
 </text>
-<rect x="890" y="432" width="185" height="104" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
-<g transform="translate(1051 439) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="946" y="454" width="290" height="96" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
+<g transform="translate(1212 461) scale(0.6666666666666666)" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="m5 7 5 5-5 5"/>
 <path d="M12 18h7"/>
 </g>
-<text x="902" y="454" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">
+<text x="958" y="476" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="start">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="12.5">internal</tspan>
 </text>
-<text x="902" y="474" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">500 · MCP <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">isError</tspan>
+<text x="958" y="496" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">500 · MCP <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">isError</tspan>
 </text>
-<text x="902" y="491" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">any other throw, a bad</text>
-<text x="902" y="508" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">result; details logged</text>
-<text x="30" y="440" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">What the</text>
-<text x="30" y="456.5" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">caller is</text>
-<text x="30" y="473" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">answered,</text>
-<text x="30" y="489.5" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">by outcome:</text>
-<text x="30" y="568" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">1–2 the call enters as its caller · 3 input checked · 4 handler · 5 gateway · 6 RPC as the caller · 7 a value or failed(code, data) · 8 output and errors checked · 9 the answer</text>
+<text x="958" y="513" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">any other throw, a bad</text>
+<text x="958" y="530" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">result; details logged</text>
+<text x="40" y="572" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">1–2 the call enters as its caller · 3 input checked · 4 handler · 5 gateway · 6 RPC as the caller · 7 a value or failed(code, data) · 8 output and errors checked · 9 the answer</text>
 </svg>

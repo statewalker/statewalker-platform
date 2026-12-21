@@ -272,6 +272,8 @@ describe("the import rules between fragments", () => {
       ...exported("jobs.ts"),
       // the kernel's own schema API (research 08), its builders `s` included
       ...exported("schema.ts"),
+      // a server method's declared error across RPC (failed(), research 09; the ADR's amendment)
+      "Failed",
     ]);
     expect(allowed.has("commandToken")).toBe(true);
     expect(apis.length).toBeGreaterThan(5);

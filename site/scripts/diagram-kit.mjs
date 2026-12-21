@@ -25,8 +25,8 @@ export const KINDS = {
   client: { fill: "#e8f0fe", stroke: "#3367d6", label: "#1d4fb8", name: "Client" },
   /** the one HTTP entry: checks the caller's Biscuit token */
   edge: { fill: "#eef0f3", stroke: "#6b7280", label: "#374151", name: "Edge" },
-  /** the app runtime: the lane, and frames around its parts */
-  runtime: { fill: "#f3effd", stroke: "#6d4fd1", label: "#5236b8", name: "App runtime" },
+  /** the app runtime: its lane, and its own machinery (the RPC link, the loaded worker) */
+  runtime: { fill: "#f3effd", stroke: "#6d4fd1", label: "#5236b8", name: "Runtime machinery" },
   /** a view type, a view object, the view hub */
   view: { fill: "#e0f2f6", stroke: "#0e7490", label: "#0b5c72", name: "View" },
   /** a command (and its menu items) */
@@ -61,6 +61,7 @@ export const PART_KINDS = [
   "command",
   "adapter",
   "registry",
+  "runtime",
   "server",
   "keyed",
   "storage",
@@ -112,12 +113,22 @@ export const ARROWS = {
   },
   /** code loaded from the archive store (a runtime half, a server part) */
   load: { color: "#7c5a2e", width: 1.8, dash: "1 4", both: false, name: "Code loading" },
-  /** a plain connector (site/scripts/diagrams.mjs) */
+  /** a plain connector: a part uses or holds another (its storage), data read (the catalog) */
   plain: { color: WIRE, width: 1.3, dash: "", both: false, name: "Connector" },
 };
 
 /** The order the legend lists the arrows in. */
-export const ARROW_KINDS = ["a2ui", "http", "call", "lookup", "rpc", "emit", "workflow", "load"];
+export const ARROW_KINDS = [
+  "a2ui",
+  "http",
+  "call",
+  "lookup",
+  "rpc",
+  "emit",
+  "workflow",
+  "load",
+  "plain",
+];
 
 const markerId = (kind, start) =>
   kind === "plain" ? (start ? "as" : "a") : `${start ? "as" : "a"}-${kind}`;

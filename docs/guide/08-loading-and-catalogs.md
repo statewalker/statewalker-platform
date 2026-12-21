@@ -18,11 +18,12 @@ install, upgrade and remove do.
 
 ![The lanes of the overview zoomed into loading: an archive store holds a fragment's three modules, its runtime half, its server part and its client half; the app runtime's supervisor loads the runtime halves into one dynamic worker, each fragment instance's supervisor loads the server part into a facet, the page loads the client halves](../diagrams/guide/08-loading.svg)
 
-The diagram keeps the lanes of the [overview](legend.md). The dashed boxes are planned: the
-archive store at the bottom of the host lane, the app runtime's supervisor (`AppRuntimeDO`) with
-its one dynamic worker, and the fragment instance's supervisor (`FragmentDO`) that runs the server
-part in a facet. The three green arrows are loads, one per half. Today the same three modules are
-imported when the host is built.
+*Level 2: zooms into the host services lane of the [overview](01-architecture.md) (level 0); the code loads.*
+
+The diagram keeps the lanes of the [overview](01-architecture.md). The dashed boxes are planned: the app runtime's supervisor (`AppRuntimeDO`) with its one
+dynamic worker, and the fragment instance's supervisor (`FragmentDO`) that runs the server part in
+a facet; the archive store they load from is planned too. The three brown dotted arrows are loads,
+one per half. Today the same three modules are imported when the host is built.
 
 ## A module per half, each built alone
 
@@ -122,6 +123,8 @@ the host starts, and the one generic Workflow class that forwards each run to it
 
 ![Installing tally while the app runtime runs, in six steps: the owner asks through the edge, which checks the admin level (1); the install method reads the catalog as data, no code run, and resolves what tally requires (2); it assembles the new registry (3) and saves the configuration only if that holds (4); the runtime half loads from the archive store and its commands, view types and gateway join (5); the server part loads and its instance wakes on its first call (6)](../diagrams/guide/08-catalog.svg)
 
+*Level 2: zooms into the catalog in the host services lane and the registry band of the [overview](01-architecture.md) (level 0); install as numbered steps.*
+
 The catalog is what a host can run: its applications (each version), its features (named sets of
 fragments) and its fragments. From `packages/core.kernel/src/catalog.ts`:
 
@@ -192,9 +195,9 @@ overlay and wake the fragments anew; none rebuilds the host. From
   swap the archive → run the migrations → activate; the previous archive is kept, and a rollback
   works only before a migration ran.
 
-The assistant application shows install while it runs: its catalog offers `org.statewalker.tally`
-without including it (`apps/assistant/catalog.ts`), and the site's "Add a feature while it runs"
-demo installs it into a running app runtime.
+The site's *Why* page shows install while it runs: its demo's catalog offers tally and todos
+without the template application including them (`site/lib/demos/composition-model.ts`), and its
+"Add a feature while it runs" section installs one into a running app runtime and removes it.
 
 ## Lifecycle and migrations
 
@@ -216,6 +219,45 @@ Migrations only go forward: Durable Object migrations are not reversible in gene
 rollback after one would run old code on migrated data. Removing a class's data
 (`deleted_classes`) needs an explicit confirmation. The kernel has no migration API yet: today a
 fragment's code changes only with a rebuild of its host.
+
+## Examples
+
+- **A catalog that offers more than its application.** The *Why* page's demo puts tally and todos
+  in the catalog of the template application, which does not start with them; `install` and
+  `remove` are then the app runtime's own methods. From `site/lib/demos/composition-model.ts`:
+
+  ```ts
+  /** The fragments the reader may add: in the catalog, not in the application. */
+  export const OPTIONAL = [
+    { id: tally.id, title: "Tally", what: "a count with +1 and Reset" },
+    { id: todos.id, title: "Todos", what: "a to-do list, also for agents" },
+  ];
+  ```
+
+- **Halves paired by the catalog.** The same demo builds hello from its runtime half and its
+  `./server` entry, the way a loader will (`withServer`), while the other fragments are still
+  single modules:
+
+  ```ts
+  const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
+  ```
+
+- **A fragment read as data.** hello declares its contributions as an array, so
+  `declaredContributions` lists them without running it
+  (`fragments/org.statewalker.hello/tests/contract.test.ts` checks the kinds); notes, still on the
+  function form (`contributes: (f) => [...]`), answers `undefined`.
+
+## The demo
+
+Open the site's *Why* page, section "Add a feature while it runs": add tally, use it, remove it;
+the lists under it are what the runtime says it runs. The same app runtime on CellB in Node:
+
+```sh
+pnpm --filter "@statewalker/template.app^..." run build   # once, from the repository root
+cd apps/template && node scripts/run.ts serve              # then open http://127.0.0.1:8080/
+```
+
+Installing there needs a catalog that offers more than the application, as the *Why* page's does.
 
 ## Reference
 

@@ -15,7 +15,9 @@ for this page; the outputs are real.
 
 ![The lanes of the overview for a test: a test, a subscriber and a scenario stand where clients are; the edge is the real one, in process, with a development login per user; the app runtime runs a minimal application; server parts run in a CellB instance; no archive: halves are imported from source](../diagrams/guide/09-test-harness.svg)
 
-The diagram keeps the lanes of the [overview](legend.md). In a test nothing is mocked between
+*Level 2: zooms into the clients and edge lanes of the [overview](01-architecture.md) (level 0); a test in place of the clients.*
+
+The diagram keeps the lanes of the [overview](01-architecture.md). In a test nothing is mocked between
 the lanes: the test is a client, `host.fetch` is the edge, and the server parts run in CellB's
 Durable Objects in the same Node process. What changes is at the ends: the clients are a test and
 a `Subscriber`, and the halves are imported from source, paired by `fragmentPackage`.
@@ -173,6 +175,20 @@ CellB warns that `AsyncLocalStorage` runs on `async_hooks` (slower, harmless); N
 warning. The S3 step runs only with an S3 server at `127.0.0.1:9000`. `cloudflare` deploys with
 `wrangler` and needs a Cloudflare account; it was not run for this page. The repository's run-on-hosts skill (`.claude/skills/run-on-hosts`)
 has the details of each host.
+
+## Examples
+
+- **Access in an app test: notes.** `fragments/org.statewalker.notes/tests/app.test.ts` runs notes
+  on its own test application with what it requires and checks, through the edge, what an agent,
+  MCP, a reader and a stranger may do:
+
+  ```ts
+  test("agents and MCP reach list, add and remove; a reader lists, a stranger nothing", async () => {
+  ```
+
+- **An agent's view of files: system.files.** `fragments/system.files/tests/caller-files.test.ts`
+  drives the files a caller may reach as an agent (`asAgent`) and checks that a folder copy takes
+  only what the agent sees, which a test as the owner would never catch.
 
 ## The demos
 

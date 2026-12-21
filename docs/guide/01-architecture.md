@@ -140,6 +140,8 @@ step 3.
 
 ![One request end to end, with numbered steps: the page's action passes the edge to the Hello view, which runs the command Greet; the command gets the Greeter adapter by token; the gateway calls hello's server part over RPC as the caller; the server part counts in its storage and announces GreetingsChanged; the runtime half republishes it; the Hello view reloads through the adapter; the hub sends the difference as A2UI. An agent's MCP call passes the edge and runs the same command](../diagrams/guide/01-request-walkthrough.svg)
 
+*Level 2: zooms into every lane of the level 1 diagram above (one fragment in the lanes); hello's parts, as numbered steps.*
+
 **A person clicks Greet.**
 
 1. The page sends the Hello view's action `greet` as A2UI over its WebSocket. The edge checked

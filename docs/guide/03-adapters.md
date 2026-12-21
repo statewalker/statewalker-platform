@@ -17,6 +17,8 @@ acts for.
 
 ![Level 2, the adapters column: a view type's load reaches the gateway as the runtime; a command's ctx.get(Token) gets a gateway created for its caller, a composing adapter, a provider on a handle or another fragment's adapter; the registry matches providers by token, level, MIME type and priority; the gateway calls the server part over RPC as the caller, and the server part's typed change goes back to the views](../diagrams/guide/03-adapters.svg)
 
+*Level 2: zooms into the adapters column of the app runtime lane of [one fragment in the lanes](01-architecture.md) (level 1).*
+
 The runtime half and the server part stay separate. Views and commands run in the app runtime and
 never call the server part: only an adapter does. The server part keeps the data and knows no view.
 Adapters are the seam between the two, which is why they stay thin: whatever must survive a sleep
@@ -244,6 +246,8 @@ then the gateway is a stand-in that costs nothing. How a call wakes an instance 
 
 ![Level 2, the workspace tree: the workspace with providers at its level (hello's gateway, a Nature, NoteActions, RecentNotes); a project defined by its manifest; a mount where system.files provides ProjectFiles; a resource of type text/markdown with FileContent, Content, markdown's Outline and its html view; lookups walk up from the resource to its mount and from the mount and the project to the workspace](../diagrams/guide/03-workspace-tree.svg)
 
+*Level 2: zooms into the registry band of the app runtime lane of the [overview](01-architecture.md) (level 0).*
+
 The registry hangs every provider on a tree of **handles**, one workspace per app runtime:
 
 | Handle | Address | Its parent | What it is |
@@ -359,6 +363,8 @@ of system.files and markdown.
 
 ![Level 2, a resource view in seven steps: an opener resolves resource+html://notes/a.md; the registry lists the html view's providers best first; markdown's Html view creates the adapter; the kernel calls open(params, context); the view reads FileContent, which asks the mount's ProjectFiles; ProjectFiles calls system.files' server part over RPC; the opener gets a cloneable Rendition](../diagrams/guide/03-resource-views.svg)
 
+*Level 2: zooms into the registry band and the adapters column of the [overview](01-architecture.md) (level 0).*
+
 A resource view is an address with parameters, `resource+<view>://<mountPoint>/<path>?params`: the
 note as HTML, an image's thumbnail, a file's editor. It is not a fourth level: a view is a provider
 on resources whose adapter has `open(params, context)`. From `packages/core.kernel/src/tokens.ts`:
@@ -428,6 +434,8 @@ stay below them, and rich in-process objects are adapters, not views. Editors pi
 **Status: today.** Natures' and builders' facts declared as data on `provide` are **planned**.
 
 ![Level 2, an extension point: Builders from build-astro and build-bundle, a Nature from build-astro and NoteActions from notes-export are providers at the workspace; the notes view, the build fragment and system.files' natures list all of them with registry.match; a builder's pipeline calls its own server part](../diagrams/guide/03-extension-points.svg)
+
+*Level 2: zooms into the registry band and the adapters column of the [overview](01-architecture.md) (level 0).*
 
 `get(Token)` answers with the best provider. An extension point wants all of them: the reader
 calls `registry.match(handle, Token.id)` and asks each provider's `create`. The token's owner

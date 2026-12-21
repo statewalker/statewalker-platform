@@ -13,7 +13,17 @@ An **application** is a code-free configuration of fragments in `apps/<name>/`: 
 
 2. **Name and list its fragments** in `application.ts` (write step 5's test, after the build it names, before you list your own fragment here, and see it red: `No command "<id>/…"`): `id` (`org.statewalker.app.<name>`), `title`, `branding`, `fragments` (by their `ID`s from each `/api`: `system.l10n`, `system.workbench`, and `system.files` when it uses projects, then its own), `settings` (`"<fragment id>/<key>": value`) and `layout` (the views the page opens, `[{ command: ShowX.id }]`). Done when every fragment it runs is listed, each after those it requires.
 
-3. **The catalog** in `catalog.ts`: `newCatalog([app], [...fragments, ...sidecars, ...offered])`, every fragment of the application with its `<id>.l10n` sidecar, its package's `./l10n` entry (`import texts from "@statewalker/fragment.<name>/l10n"`). Add each fragment's package to `package.json` `dependencies` (`"workspace:^"`; the sidecar comes with it) and run `pnpm install` at the root. Done when the catalog names each fragment and sidecar.
+3. **The catalog** in `catalog.ts`: `newCatalog([app], [...fragments, ...sidecars, ...offered])`, every fragment of the application with its `<id>.l10n` sidecar, its package's `./l10n` entry (`import texts from "@statewalker/fragment.<name>/l10n"`). A fragment with a server part is two entries put back together here, its runtime half (`.`), its server part (`./server`) and its version from its `package.json` (the source holds none), as `apps/template/catalog.ts` does for hello:
+
+   ```ts
+   import helloRuntime from "@statewalker/fragment.hello";
+   import helloPackage from "@statewalker/fragment.hello/package.json" with { type: "json" };
+   import { server as helloServer } from "@statewalker/fragment.hello/server";
+   // …
+   const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
+   ```
+
+   A fragment not yet split into `.` and `./server` (still `server: defineServer(...)` in its `defineFragment`) is listed as it is. Add each fragment's package to `package.json` `dependencies` (`"workspace:^"`; the sidecar comes with it) and run `pnpm install` at the root. Done when the catalog names each fragment and sidecar.
 
 4. **The page's styles** in `web/styles.css`: one `@source "../../../fragments/<id>/src";` per fragment, and `.../<id>/client` for one with a React client half (Tailwind drops the classes of a folder it does not scan, without a warning: a view then draws without the classes only it uses, a table that never stacks at phone width). The same holds whenever a fragment joins an existing application. `tests/apps.test.ts` fails when an application's catalog takes a fragment with a `client/` folder whose `src/` and `client/` its styles do not scan. Done when `pnpm run test:repo` (its apps test) passes.
 
@@ -23,4 +33,4 @@ An **application** is a code-free configuration of fragments in `apps/<name>/`: 
 
 7. **Record it.** `README.md` in the module template (`docs/module-readme.md`; `apps/template/README.md` is the model) and `pnpm run docs`, which fills its `provides` and `layer` parts and the "Used by" of its fragments' READMEs, a row in `apps/README.md`, its section in `docs/modules.md` (`### apps/<name>`, and the application in the "Used by" of its fragments' and sidecars' rows), and its hosts in the `apps` matrix of `.github/workflows/ci.yml` (`- { app: <name>, host: node }`, one per host it supports; at least node, workerd and browser, all six as the template has them when its fragments run everywhere). Done when `pnpm run test:repo` passes and `grep "app: <name>," .github/workflows/ci.yml` lists each host (no test checks the matrix).
 
-Then run it on its hosts and take its screenshots: `run-on-hosts`.
+Then run it on its hosts and take its screenshots: `run-on-hosts`. The guide's page on applications is `docs/guide/08-loading-and-catalogs.md`; the rules for fragments, `docs/guide/10-for-agents.md`.

@@ -10,7 +10,7 @@ Every diagram of the [fragment guide](README.md) is drawn with one kit
 interaction the same arrow, and every diagram the same five lanes. Read this page once; the rest
 of the guide assumes it.
 
-![Legend of the fragment guide's diagrams: thirteen kinds of part, each with its colour and glyph; eight kinds of arrow; the five lanes from clients on the left to host services on the right; and the conventions for dashed, dimmed and keyed parts and numbered steps](../diagrams/guide/legend.svg)
+![Legend of the fragment guide's diagrams: fourteen kinds of part, each with its colour and glyph; nine kinds of arrow; the five lanes from clients on the left to host services on the right; and the conventions for dashed, dimmed and keyed parts and numbered steps](../diagrams/guide/legend.svg)
 
 ## The lanes
 
@@ -38,7 +38,8 @@ before a lane's title.
 | View | window | cyan | a view type, a view object, the view hub |
 | Command | prompt | magenta | a command and its menu items |
 | Adapter | plug | green | a gateway (`adapter(Token, forward(...))`) or a provider on a handle (`provide`) |
-| Registry · catalog | index | olive | the runtime's registry of contributions; the host's catalog of fragments |
+| Registry · catalog | index | olive | the runtime's registry of contributions; the host's catalog of fragments; the host's placement of names |
+| Runtime machinery | chip | violet | the app runtime's own parts that are no view, command or adapter: the RPC link, the envelope, a runtime half's event relay, the loaded worker |
 | Server part (DO) | cube | orange | a fragment's server part: its main instance, a Durable Object or a facet |
 | Keyed instance | two cubes, two frames | deeper orange | one more Durable Object of the same fragment per key |
 | Storage | cylinder | slate | SQLite, key-value, files |
@@ -62,6 +63,7 @@ pattern tells it apart in print.
 | **Event · change** | violet, dashed | `ctx.emit(...)`, `changed(Token, ...)`: a server part's event, an adapter's typed change to the views that follow it |
 | **Workflow** | rose, dash-dot, heads at both ends | `ctx.jobs.start(...)`; a step calls back through `env.server` |
 | **Code loading** | brown, dotted, round | a runtime half or a server part loaded from the archive store |
+| **Connector** | gray, solid, thin | a part uses or holds another (a server part's storage), or reads data (the catalog read as data) |
 
 ## The conventions
 
@@ -70,6 +72,10 @@ pattern tells it apart in print.
 - **Two frames**: a keyed instance, one of many.
 - **Numbered badge**: the order of steps in a sequence, in the colour of the arrow it labels.
 - **`code` in monospace**: a name as the code spells it.
+- **Level and parent**: the overview is level 0 (`l0-overview.svg`), one fragment in the lanes is
+  level 1 (`l1-fragment.svg`); every other diagram is level 2 and keeps their layout. Under each
+  level 2 diagram a page writes one italic line that names its parent and what it zooms into:
+  *Level 2: zooms into the server parts lane of the overview (level 0).*
 
 ## One name per thing
 

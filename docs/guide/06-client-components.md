@@ -16,6 +16,8 @@ fragment needs a client half and write one.
 
 ![The clients lane zoomed, top to bottom: the page (startPage, Dockview tabs and zones), the ClientStub holding the surfaces' state, the surfaces drawn by ViewsSurface over web_core, the component registry (A2UI basics, the page's own, the halves'), and two client halves, notes' client.tsx registering NoteEditor and markdown's client.ts defining its editor and contributing the client adapter Outline. The page reaches the view hub over A2UI through the edge; markdown's client adapter runs OutlineOf through the edge; the attach snapshot lists the client halves; the page imports each one from the page's files, one build per application](../diagrams/guide/06-client-half.svg)
 
+*Level 2: zooms into the clients lane of [one fragment in the lanes](01-architecture.md) (level 1).*
+
 The server parts are dimmed: a client half never reaches a server part, nor an adapter of the
 runtime. It talks to the runtime only through what the edge offers a client: surfaces, commands
 and resources' bytes.

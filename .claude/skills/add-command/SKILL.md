@@ -1,59 +1,71 @@
 ---
 name: add-command
-description: Add a command to a StateWalker platform fragment: its token in api.ts, a red test driving it through the command API, then its handler, menu, agent exposure and texts. Use when a fragment needs a new action for people, views, agents or MCP.
+description: Add a command to a StateWalker platform fragment: its token in api.ts (declare(ID), title, input, output, errors), a red test driving it through commandsOf, then its handler or a via() forward, menu, agent exposure, declared errors and texts. Use when a fragment needs a new action for people, views, agents or MCP.
 ---
 
 # Add a command
 
-A **command** is the one way anything acts on a fragment: a view's button, a menu item, the JSON API, an agent's tool and MCP all run the same command, by its token, and the runtime checks the caller's access before it runs. Models: `fragments/org.statewalker.todos/src/{api,commands}.ts` (list, add, clear, show) and `fragments/org.statewalker.hello`.
+A **command** is the one way anything acts on a fragment: a view's button, a menu item, the JSON API, an agent's tool and MCP all run the same command, by its token, and the runtime checks the caller's access, the input, the result and the errors around it. It runs in the runtime half and reaches state only through an adapter. The guide's page is `docs/guide/04-commands.md`; the rules are `docs/guide/10-for-agents.md`. Models: `.claude/skills/create-fragment/template/src/{api,index}.ts` (a handler, two `via` forwards, declared errors) and `fragments/org.statewalker.hello`.
 
 ## Steps
 
-1. **Declare its token** in `src/api.ts`:
+1. **Declare its token** in `src/api.ts`, with the `command` of `declare(ID)` (`@statewalker/core.kernel/schema`). From the template's `src/api.ts`:
 
    ```ts
-   export const AddTodo = commandToken<{ text: string }, { items: string[] }>(`${ID}/add`, {
+   export const RemoveBookmark = command("remove", {
+     title: "Remove bookmark",
      expose: ["agent", "mcp"],
-     input: {
-       type: "object",
-       properties: { text: { type: "string", description: "The todo (1 to 200 characters)" } },
-       required: ["text"],
-       additionalProperties: false,
+     input: { url: s.string({ description: "The bookmark's address" }) },
+     output: ListSchema,
+     errors: {
+       "not-found": s.object({ url: s.string() }, { description: 'No bookmark "{url}"' }),
      },
    });
    ```
 
-   - `access`: `"read"` (viewers may run it), `"write"` (the default: editors and the owner), `"admin"` (the owner). It is the caller's level in the runtime, not ownership of the data: a viewer changes even their own list only through a `read` command. Keep `write` unless viewers should.
-   - `expose`: `["agent", "mcp"]` when agents and MCP may call it; leave it out for what only a person does (`ClearTodos`). An agent's token runs nothing else.
-   - `input`: a JSON Schema, needed for an exposed command (it is the tool's schema). It has no string lengths: check those in the handler.
+   - The first argument is the local key (`[a-z0-9-]`); the id is `<ID>/remove`. `title` is part of the contract (agents' tool titles).
+   - `access`: `"read"` (viewers may run it), `"write"` (the default: editors and the owner), `"admin"` (the owner). It is the caller's level in the runtime, not ownership of the data. Keep `write` unless viewers should.
+   - `expose`: `["agent", "mcp"]` when agents and MCP may call it; leave it out for what only a person does (a Show command). An agent's token runs nothing else.
+   - `input`: a record of schemas is a strict object (`{}` takes no property at all). Limits go in the schema (`maxLength`, `pattern`, `minimum`), each property with a `description`: a refused input's message names it by that description. `output`: the result's schema; an object that may grow is `s.object({...})`. `errors`: one schema per code, its `description` the message (`{field}` filled from the data).
+   - Schemas are the kernel's `s.*`. A library schema (Valibot, zod 4) is allowed through `./schema` (`declare(ID, { toJsonSchema })`, `s.from(schema, toJsonSchema)`); no refinements or transforms.
+   - Types for callers are read back: `ArgsOf<typeof RemoveBookmark>`, `ResultOf<…>`, `ErrorsOf<…>`.
 
-   Done when the token names its argument and result types and its access.
+   Done when `pnpm --filter @statewalker/fragment.<name> typecheck` passes and `contractProblems(api)` (the contract test) is empty.
 
-2. **Red.** In `tests/app.test.ts` (the test application: [TESTING.md](../create-fragment/TESTING.md)), drive it with `app.run(Token, args)`: its result; each refusal (`await expect(app.run(Token, bad)).rejects.toThrow(/…/)`); for a `write` command, a viewer refused (`call("share", "bob", "viewer")`, then `runAs("bob", …)` rejects); for an exposed one, its tool name in `call("tools")`, and for an unexposed one its absence. Done when each assertion fails on the missing behaviour: `No command "<id>"` for a run, an empty list for the tools, never an import or a typo.
+2. **Red.** In `tests/app.test.ts` (the test application: [TESTING.md](../create-fragment/TESTING.md)), drive it through `commandsOf(app, api)`: its result; each refused input and declared error (`await expect(b.removeBookmark({ url })).rejects.toThrow('No bookmark "…"')`); for a `write` command, a viewer refused (`call("share", "bob", "viewer")`, then `runAs("bob", …)` rejects); for an exposed one, its tool name in `call("tools")`, and for an unexposed one its absence. Done when each assertion fails on the missing behaviour (`No command "<id>"`, an empty list of tools), never on an import or a typo.
 
-3. **Handle it** in `src/commands.ts`, in `commands(f)`, which `contributes` spreads:
+3. **Declare it** in `src/index.ts`, in the `contributes` array. Pick one form:
 
-   ```ts
-   command(AddTodo, async (scope, { text }) => {
-     const todo = String(text ?? "").trim();
-     if (!todo || todo.length > MAX_TEXT) {
-       const t = await textsOf(scope.workspace);
-       throw new Error(t("error.text", "A todo of 1 to {max} characters", { max: String(MAX_TEXT) }));
-     }
-     const items = await f.server.add(todo);
-     return { items };
-   }, "Add Todo"),
-   ```
+   - **A pure forward to an adapter method**: no handler. The input is the method's one argument (none when the input has no property), or what `args` maps it to; a `failed(code, data)` answer becomes the declared error. The compiler checks the arguments, the result against `output` and each `Failed` code against `errors`:
 
-   - State lives in the server half (`ctx.kv`). A member's own data is keyed by the member: the command passes `scope.caller ? scope.runtime.principal().user : ""` to the server method, and a member's view reads it the same way (`add-view`). Data derived from resources goes through `f.for(scope.caller).server.<method>`, so the instance can drop what the caller may not read (`ctx.access.check(uris)`); `f.server` is the runtime's own work.
-   - Another command, as the same caller: `scope.runtime.run(Token, args)`.
-   - A resource the caller names: `scope.workspace.require(Access).assert(uri, "write", { caller: scope.caller })` before touching it.
-   - A view the change shows: reload it (`Views.reload(id)`, as todos' `refresh`), or for a member's view, update or mark it as `add-view` says.
+     ```ts
+     command(ListBookmarks, via(Bookmarks, "list")),
+     command(RemoveBookmark, via(Bookmarks, "remove"), { args: ({ url }) => [url] }),
+     ```
+
+   - **A handler**, when the command does more than forward (trims, combines, reads a setting, runs another command):
+
+     ```ts
+     command(AddBookmark, async (ctx, { url, title }) => {
+       const answer = await ctx.get(Bookmarks).add(url, title.trim());
+       if (isFailed(answer)) return fail(AddBookmark, "exists", { url });
+       return answer;
+     }),
+     ```
+
+   What `ctx` gives (`Ctx`, `packages/core.kernel/src/fragment.ts`):
+   - `ctx.get(Adapter)`: an adapter acting as this call's caller, this fragment's or another's. State is only reached this way (`add-adapter`), never the server part directly.
+   - `ctx.command(Token)(input)`, `.settle(input)` (`{ value } | { error }`), `ctx.commands(api).name(input)`: another command, typed, as the same caller; `isFail(e, Token, code)` tells its declared failure. `ctx.runtime.run(Token, input)` is the same call untyped.
+   - `fail(Token, code, data)` ends it with a declared error; any other throw reaches the caller as `internal`. When command A runs B and B fails, A's caller gets B's code only if A declares it.
+   - `await ctx.setting<T>("key")`: a setting of this fragment (write the type until settings are declared inline); `await ctx.t("key", "English {n}", { n })`: a text.
+   - A resource the caller names: `ctx.workspace.require(Access).assert(uri, "write", { caller: ctx.caller })` before touching it.
 
    Done when step 2's test passes unchanged.
 
-4. **Menu** (when people start it from the menu bar): in `menus()`, `menu(ShowTodos, { menu: "view", title: "Todos", group: "5", icon: "list" })`. Done when the menu item is in `menus()` and its derived key `menus.<menu>.<command id>` is in the sidecar.
+4. **Menu** (when people start it from the menu bar): the third argument, `{ menu: { menu: "view", group: "5", key?, icon: "link" } }`, one item or a list; an item's `title` defaults to the token's. Done when the menu item is declared and its derived key `menus.<menu>.<command id>` is in the sidecar.
 
-5. **Texts.** Every `t("<key>", …)` it asks goes into the sidecar's `de.json`, `fr.json` and `ru.json`. Done when the fragment's `tests/l10n.test.ts` passes.
+5. **Views it changes.** Nothing to call: the server method that changes the data emits the fragment's change token (`add-server-part`), and every open view whose type lists it in `on` reloads (`add-view`). Done when a view test shows a change made by this command, run from elsewhere.
+
+6. **Texts.** Every `ctx.t("<key>", …)` it asks goes into the sidecar's `de.json`, `fr.json` and `ru.json`; a declared error's message is translated from `error.<code>`. Done when the fragment's `tests/l10n.test.ts` passes.
 
 Then the fragment's checks (`create-fragment`, step 8).

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="520" viewBox="0 0 1280 520" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
 <title id="t">Level 0: the whole picture, in the five lanes every guide diagram uses</title>
-<desc id="d">Five lanes, left to right. Clients: a page draws A2UI, an AI agent or MCP client and a program call commands. The edge checks the caller's Biscuit token and routes to the app runtime. The app runtime, one Durable Object per user and app, holds the view hub (view objects served as A2UI to every client), the commands, the adapters (the fragment's own and other fragments') and the registry of contributions by typed token on the workspace tree. Views run commands; views and commands get adapters by token; adapters announce typed changes to views. An adapter calls its fragment's server part over RPC as the caller and hears its events. The server part keeps its own storage and reaches its keyed instances. Host services: Workflows that the server part starts and that call back, the catalog of fragments on offer, and the archive store from which the runtime halves and server halves load.</desc>
+<desc id="d">Five lanes, left to right. Clients: a page draws A2UI, an AI agent or MCP client and a program call commands. The edge checks the caller's Biscuit token and routes to the app runtime. The app runtime, one Durable Object per user and app, holds the view hub (view objects served as A2UI to every client), the commands, the adapters (the fragment's own and other fragments') and the registry of contributions by typed token on the workspace tree. Views run commands; views and commands get adapters by token; adapters announce typed changes to views. An adapter calls its fragment's server part over RPC as the caller and hears its events. The server part keeps its own storage and reaches its keyed instances. Host services: Workflows that the server part starts and that call back, the catalog of fragments on offer, and the archive store from which the runtime halves and server parts load.</desc>
 <defs>
 <marker id="a-a2ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
 <path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/>
@@ -274,8 +274,8 @@
 <text x="1122" y="363" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">by hash</text>
 <path d="M1075 150 L1110 150" fill="none" stroke="#bb3b63" stroke-width="1.5" stroke-dasharray="8 3 2 3" marker-end="url(#a-workflow)" marker-start="url(#as-workflow)"/>
 <path d="M1140 376 L1140 436 L1005 436 L1005 382" fill="none" stroke="#7c5a2e" stroke-width="1.8" stroke-dasharray="1 4" stroke-linecap="round" marker-end="url(#a-load)"/>
-<rect x="1011.1" y="422" width="97.8" height="22" rx="4" fill="#ffffff" fill-opacity="0.94"/>
-<text x="1060" y="436" font-size="12" font-weight="400" fill="#1f2430" text-anchor="middle">server halves</text>
+<rect x="1014.4" y="422" width="91.19999999999999" height="22" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1060" y="436" font-size="12" font-weight="400" fill="#1f2430" text-anchor="middle">server parts</text>
 <path d="M1170 376 L1170 462 L570 462 L570 406" fill="none" stroke="#7c5a2e" stroke-width="1.8" stroke-dasharray="1 4" stroke-linecap="round" marker-end="url(#a-load)"/>
 <rect x="707.8" y="448" width="104.39999999999999" height="22" rx="4" fill="#ffffff" fill-opacity="0.94"/>
 <text x="760" y="462" font-size="12" font-weight="400" fill="#1f2430" text-anchor="middle">runtime halves</text>

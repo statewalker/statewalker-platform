@@ -74,10 +74,28 @@ const registryBand = (title, line, o = {}) =>
     ...clientsDim(),
     edgeDim(),
     // the app runtime: views and commands out of focus, the gateway in it
-    part(views.x, 100, views.w, 190, "view", "View hub", ["reloads the views", "that declare a", "change (`on`)"], dim),
-    part(commands.x, 100, commands.w, 190, "command", "Commands", ["`ctx.get(Greeter)`", "`  .greet(who)`"], dim),
+    part(
+      views.x,
+      100,
+      views.w,
+      190,
+      "view",
+      "View hub",
+      ["reloads the views", "that declare a", "change (`on`)"],
+      dim,
+    ),
+    part(
+      commands.x,
+      100,
+      commands.w,
+      190,
+      "command",
+      "Commands",
+      ["`ctx.get(Greeter)`", "`  .greet(who)`"],
+      dim,
+    ),
     part(adapters.x, 100, adapters.w, 120, "adapter", "Gateway", [
-      "`forward(\"greet\",…)`",
+      '`forward("greet",…)`',
       "`f.server`: acts as",
       "the caller",
       "`f.on(listener)`",
@@ -146,14 +164,37 @@ const registryBand = (title, line, o = {}) =>
       "`ctx.envelope` · `ctx.access`",
       "`ctx.emit` · `ctx.ask`",
     ]),
-    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", ["`ctx.kv` · `ctx.storage`"], dim),
-    part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", ["the same envelope"], dim),
+    part(
+      S.x + 20,
+      PLACES.storage,
+      S.w - 20,
+      54,
+      "storage",
+      "Storage",
+      ["`ctx.kv` · `ctx.storage`"],
+      dim,
+    ),
+    part(
+      S.x + 20,
+      PLACES.keyed,
+      S.w - 26,
+      72,
+      "keyed",
+      "Keyed instances",
+      ["the same envelope"],
+      dim,
+    ),
     ...hostDim(),
     // the zoom: the RPC arrow above, in detail
-    note(R.x, 432, ["The RPC above, in detail: what the link adds to each call, and what crosses."], {
-      fill: "#5236b8",
-      size: 12,
-    }),
+    note(
+      R.x,
+      432,
+      ["The RPC above, in detail: what the link adds to each call, and what crosses."],
+      {
+        fill: "#5236b8",
+        size: 12,
+      },
+    ),
     part(views.x, 446, views.w, 150, "runtime", "Values", [
       "arguments and",
       "results are cloned:",
@@ -200,9 +241,14 @@ const registryBand = (title, line, o = {}) =>
       "registers a new key",
       "in the main instance",
     ]),
-    note(H.x, 470, ["Errors cross as", "a message only:", "a declared one", "travels as data", "(`failed(…)`)"], {
-      size: 11.5,
-    }),
+    note(
+      H.x,
+      470,
+      ["Errors cross as", "a message only:", "a declared one", "travels as data", "(`failed(…)`)"],
+      {
+        size: 11.5,
+      },
+    ),
   ].join("");
   writeSvg(
     OUT,
@@ -352,7 +398,16 @@ const registryBand = (title, line, o = {}) =>
     part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Access check", [
       "`ctx.access.check(uris)`",
     ]),
-    part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", ["the caller's envelope", "too"], dim),
+    part(
+      S.x + 20,
+      PLACES.keyed,
+      S.w - 26,
+      72,
+      "keyed",
+      "Keyed instances",
+      ["the caller's envelope", "too"],
+      dim,
+    ),
     arrow(
       [
         [S.cx + 10, 210],
@@ -470,9 +525,15 @@ const registryBand = (title, line, o = {}) =>
       400,
       H.w,
       124,
-      "workflow",
+      "registry",
       "Placement",
-      ["each name has a", "target node; on a", "move or a failure:", "owner events", "`moved` · `down`"],
+      [
+        "each name has a",
+        "target node; on a",
+        "move or a failure:",
+        "owner events",
+        "`moved` · `down`",
+      ],
       { dashed: true },
     ),
     // a move: the same instance on its new node (planned)
@@ -493,7 +554,13 @@ const registryBand = (title, line, o = {}) =>
       120,
       "runtime",
       "Link layer",
-      ["a link per instance", "dropped on `moved`", "or `down`; retries", "once: a read, or a", "write with a call id"],
+      [
+        "a link per instance",
+        "dropped on `moved`",
+        "or `down`; retries",
+        "once: a read, or a",
+        "write with a call id",
+      ],
       { dashed: true },
     ),
     arrow(
@@ -518,9 +585,23 @@ const registryBand = (title, line, o = {}) =>
       fill: "#5236b8",
       size: 12,
     }),
-    note(views.x, 470, ["1 the adapter, by token", "2 first call: link, route,", "   wake", "3 storage read back", "4 the answer", "5 later calls: direct", "6 a move: owner event", "7 one retry, if safe"], {
-      size: 11.5,
-    }),
+    note(
+      views.x,
+      470,
+      [
+        "1 the adapter, by token",
+        "2 first call: link, route,",
+        "   wake",
+        "3 storage read back",
+        "4 the answer",
+        "5 later calls: direct",
+        "6 a move: owner event",
+        "7 one retry, if safe",
+      ],
+      {
+        size: 11.5,
+      },
+    ),
   ].join("");
   writeSvg(
     OUT,
@@ -547,13 +628,47 @@ const registryBand = (title, line, o = {}) =>
         host: "catalog · archives",
       },
     }),
-    part(C.x, 100, C.w, 110, "client", "Page", ["imports the", "client halves of", "the runtime's", "fragments"]),
-    part(C.x, 222, C.w, 70, "client", "`client.ts`", ["one per fragment", "that has one"], { dashed: true }),
+    part(C.x, 100, C.w, 110, "client", "Page", [
+      "imports the",
+      "client halves of",
+      "the runtime's",
+      "fragments",
+    ]),
+    part(C.x, 222, C.w, 70, "client", "`client.ts`", ["one per fragment", "that has one"], {
+      dashed: true,
+    }),
     part(C.x, 320, C.w, 80, "client", "AI agent · MCP", ["loads no code"], dim),
     edgeDim(["no", "fragment", "code"]),
-    part(views.x, 100, views.w, 190, "view", "View hub", ["view types of", "the loaded", "runtime halves"], dim),
-    part(commands.x, 100, commands.w, 190, "command", "Commands", ["from the", "runtime halves"], dim),
-    part(adapters.x, 100, adapters.w, 120, "adapter", "Adapters", ["from the", "runtime halves"], dim),
+    part(
+      views.x,
+      100,
+      views.w,
+      190,
+      "view",
+      "View hub",
+      ["view types of", "the loaded", "runtime halves"],
+      dim,
+    ),
+    part(
+      commands.x,
+      100,
+      commands.w,
+      190,
+      "command",
+      "Commands",
+      ["from the", "runtime halves"],
+      dim,
+    ),
+    part(
+      adapters.x,
+      100,
+      adapters.w,
+      120,
+      "adapter",
+      "Adapters",
+      ["from the", "runtime halves"],
+      dim,
+    ),
     part(adapters.x, 232, adapters.w, 58, "other", "Other fragments", [], dim),
     registryBand(
       "Registry: one runtime half per installed fragment",
@@ -579,10 +694,16 @@ const registryBand = (title, line, o = {}) =>
       110,
       "server",
       "Server part",
-      ["a facet of its `FragmentDO`", "code id `<id>@<server hash>`", "one dynamic worker per object"],
+      [
+        "a facet of its `FragmentDO`",
+        "code id `<id>@<server hash>`",
+        "one dynamic worker per object",
+      ],
       { dashed: true },
     ),
-    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", ["kept across code changes"]),
+    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", [
+      "kept across code changes",
+    ]),
     part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", ["the same code id"]),
     part(
       S.x,
@@ -591,7 +712,11 @@ const registryBand = (title, line, o = {}) =>
       92,
       "server",
       "`FragmentDO` keeps",
-      ["the alarm, the envelope and access", "checks, the key registry, the purge;", "a new hash restarts the facet"],
+      [
+        "the alarm, the envelope and access",
+        "checks, the key registry, the purge;",
+        "a new hash restarts the facet",
+      ],
       { dashed: true },
     ),
     part(H.x, 100, H.w, 110, "workflow", "Workflows", ["one class per host"], dim),
@@ -625,7 +750,9 @@ const registryBand = (title, line, o = {}) =>
       [
         [H.x + 90, PLACES.archive + 100],
         [H.x + 90, 590],
-        [C.cx, 590],
+        [E.cx, 590],
+        [E.cx, 306],
+        [C.cx, 306],
         [C.cx, 292],
       ],
       { kind: "load", label: "`./client`, through the edge", at: [500, 590] },
@@ -669,7 +796,15 @@ const registryBand = (title, line, o = {}) =>
     part(C.x, 100, C.w, 80, "client", "Owner's page", ["installs tally"]),
     part(C.x, 210, C.w, 80, "client", "AI agent", ["may propose an", "install, never do it"]),
     part(C.x, 320, C.w, 80, "client", "Program", [], dim),
-    part(E.x, 100, E.w, 300, "edge", "Edge", ["checks the", "owner's", "token", "", "installs", "need", "`admin`"]),
+    part(E.x, 100, E.w, 300, "edge", "Edge", [
+      "checks the",
+      "owner's",
+      "token",
+      "",
+      "installs",
+      "need",
+      "`admin`",
+    ]),
     arrow(
       [
         [C.right, 140],
@@ -678,7 +813,11 @@ const registryBand = (title, line, o = {}) =>
       { kind: "http" },
     ),
     badge(1, 187, 126, "http"),
-    part(views.x, 100, views.w, 190, "view", "View hub", ["5 its view types", "join; open views", "keep running"]),
+    part(views.x, 100, views.w, 190, "view", "View hub", [
+      "5 its view types",
+      "join; open views",
+      "keep running",
+    ]),
     part(commands.x, 100, commands.w, 190, "command", "`install(id)`", [
       "2 consent, then",
       "resolution: the",
@@ -688,7 +827,10 @@ const registryBand = (title, line, o = {}) =>
       "5 its commands",
       "join",
     ]),
-    part(adapters.x, 100, adapters.w, 120, "adapter", "Adapters", ["5 its gateway", "joins: a stand-in"]),
+    part(adapters.x, 100, adapters.w, 120, "adapter", "Adapters", [
+      "5 its gateway",
+      "joins: a stand-in",
+    ]),
     part(adapters.x, 232, adapters.w, 58, "other", "Other fragments", ["unchanged"]),
     registryBand(
       "Registry",
@@ -714,7 +856,7 @@ const registryBand = (title, line, o = {}) =>
       ],
       { kind: "plain", label: "data: id, version, `requires`, contributions", at: [760, 420] },
     ),
-    badge(2, 1092, 330, "plain"),
+    badge(2, 1092, 236, "plain"),
     // code: the runtime half on install, the server part on its first call
     arrow(
       [
@@ -730,7 +872,9 @@ const registryBand = (title, line, o = {}) =>
       "none until its first call",
       "`<runtime>/org.statewalker.tally`",
     ]),
-    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", ["empty, or kept from before"]),
+    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", [
+      "empty, or kept from before",
+    ]),
     part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", [], dim),
     arrow(
       [
@@ -791,7 +935,11 @@ const registryBand = (title, line, o = {}) =>
       "`app.connect()`",
     ]),
     part(C.x, 222, C.w, 70, "client", "`Subscriber`", ["a view's model,", "`act`, `write`"]),
-    part(C.x, 320, C.w, 80, "client", "Scenario", ["`run.ts <host>`:", "the same steps", "on every host"]),
+    part(C.x, 320, C.w, 80, "client", "Scenario", [
+      "`run.ts <host>`:",
+      "the same steps",
+      "on every host",
+    ]),
     part(E.x, 100, E.w, 300, "edge", "Edge", [
       "`fetch`: the",
       "real edge,",
@@ -821,11 +969,22 @@ const registryBand = (title, line, o = {}) =>
       ],
       { kind: "http" },
     ),
-    part(views.x, 100, views.w, 190, "view", "View hub", ["the Hello view", "on the test's", "connection"]),
+    part(views.x, 100, views.w, 190, "view", "View hub", [
+      "the Hello view",
+      "on the test's",
+      "connection",
+    ]),
     part(commands.x, 100, commands.w, 190, "command", "Commands", [
       "`greet`, `greetings`",
-      "checked as for", "every caller:", "`invalid-input`,", "declared errors"]),
-    part(adapters.x, 100, adapters.w, 120, "adapter", "Gateway", ["the fragment's own", "adapter, unmocked"]),
+      "checked as for",
+      "every caller:",
+      "`invalid-input`,",
+      "declared errors",
+    ]),
+    part(adapters.x, 100, adapters.w, 120, "adapter", "Gateway", [
+      "the fragment's own",
+      "adapter, unmocked",
+    ]),
     part(adapters.x, 232, adapters.w, 58, "other", "Required", ["`L10n`, `Views`"]),
     registryBand(
       "A minimal application: the fragment and what it requires",
@@ -881,12 +1040,33 @@ const registryBand = (title, line, o = {}) =>
       "this Node process",
       "`app.sleep()`: every object evicted",
     ]),
-    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", ["in memory, kept across sleep"]),
+    part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", [
+      "in memory, kept across sleep",
+    ]),
     part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", ["the same harness"]),
-    part(H.x, 100, H.w, 110, "workflow", "Workflows", ["run in process;", "a restart while", "one waits"]),
+    part(H.x, 100, H.w, 110, "workflow", "Workflows", [
+      "run in process;",
+      "a restart while",
+      "one waits",
+    ]),
     part(H.x, PLACES.catalog, H.w, 54, "registry", "Catalog", ["`newCatalog(...)`"]),
-    part(H.x, PLACES.archive, H.w, 72, "archive", "Archive store", ["none: imported", "from source"], dim),
-    note(H.x, 410, ["Other hosts, the", "same scenario:", "workerd, CellB,", "Bun, a browser", "tab (`run.ts`)"]),
+    part(
+      H.x,
+      PLACES.archive,
+      H.w,
+      72,
+      "archive",
+      "Archive store",
+      ["none: imported", "from source"],
+      dim,
+    ),
+    note(H.x, 410, [
+      "Other hosts, the",
+      "same scenario:",
+      "workerd, CellB,",
+      "Bun, a browser",
+      "tab (`run.ts`)",
+    ]),
     arrow(
       [
         [S.right, 150],

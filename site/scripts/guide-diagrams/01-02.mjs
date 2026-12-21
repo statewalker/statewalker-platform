@@ -243,18 +243,84 @@ const changeRoute = (label, dim = false) =>
     badge("c", 187, 290, "http"),
     // the captions
     panel(426, 214, "One click on Greet (1 to 9), and an agent's call (a to c), which joins at 3"),
-    step(1, "a2ui", 40, 476, "The page sends the action `greet` (A2UI) through the edge to the view hub."),
-    step(2, "call", 40, 502, "The view's action runs the command: `ctx.command(Greet).settle({ name })`."),
-    step(3, "lookup", 40, 528, "The runtime checks the input; the handler gets the adapter: `ctx.get(Greeter)`."),
-    step(4, "rpc", 40, 554, "The gateway forwards `greet(who)` to the server part over RPC, as the caller."),
-    step(5, "call", 40, 580, "The server part counts in its own storage: `kv.put(\"count\", count)`."),
-    step(6, "emit", 40, 606, "It announces `changed(GreetingsChanged, …)` and answers the new count."),
-    step(7, "emit", 660, 476, "The runtime half republishes the change to the views whose `on` lists it."),
-    step(8, "lookup", 660, 502, "The Hello view reloads: `load` reads `ctx.get(Greeter).greetings()`."),
+    step(
+      1,
+      "a2ui",
+      40,
+      476,
+      "The page sends the action `greet` (A2UI) through the edge to the view hub.",
+    ),
+    step(
+      2,
+      "call",
+      40,
+      502,
+      "The view's action runs the command: `ctx.command(Greet).settle({ name })`.",
+    ),
+    step(
+      3,
+      "lookup",
+      40,
+      528,
+      "The runtime checks the input; the handler gets the adapter: `ctx.get(Greeter)`.",
+    ),
+    step(
+      4,
+      "rpc",
+      40,
+      554,
+      "The gateway forwards `greet(who)` to the server part over RPC, as the caller.",
+    ),
+    step(
+      5,
+      "call",
+      40,
+      580,
+      'The server part counts in its own storage: `kv.put("count", count)`.',
+    ),
+    step(
+      6,
+      "emit",
+      40,
+      606,
+      "It announces `changed(GreetingsChanged, …)` and answers the new count.",
+    ),
+    step(
+      7,
+      "emit",
+      660,
+      476,
+      "The runtime half republishes the change to the views whose `on` lists it.",
+    ),
+    step(
+      8,
+      "lookup",
+      660,
+      502,
+      "The Hello view reloads: `load` reads `ctx.get(Greeter).greetings()`.",
+    ),
     step(9, "a2ui", 660, 528, "The view hub sends every subscriber the difference, as A2UI."),
-    step("a", "http", 660, 554, "An agent calls the tool `org_statewalker_hello__greet` with its token."),
-    step("b", "http", 660, 580, "The edge hands it to the runtime, which runs Greet: steps 3 to 9."),
-    step("c", "http", 660, 606, "The agent gets the tool result `{ message, count }`, or `isError`."),
+    step(
+      "a",
+      "http",
+      660,
+      554,
+      "An agent calls the tool `org_statewalker_hello__greet` with its token.",
+    ),
+    step(
+      "b",
+      "http",
+      660,
+      580,
+      "The edge hands it to the runtime, which runs Greet: steps 3 to 9.",
+    ),
+    step(
+      "c",
+      "http",
+      660,
+      606,
+      "The agent gets the tool result `{ message, count }`, or `isError`.",
+    ),
   ].join("");
   writeSvg(
     OUT,
@@ -286,9 +352,18 @@ const changeRoute = (label, dim = false) =>
     part(commands.x, 100, commands.w, 190, "command", "Commands", ["use adapters only"], {
       dim: true,
     }),
-    part(adapters.x, 100, adapters.w, 120, "adapter", "Gateway", ["`forward(...)`", "as the caller"], {
-      dim: true,
-    }),
+    part(
+      adapters.x,
+      100,
+      adapters.w,
+      120,
+      "adapter",
+      "Gateway",
+      ["`forward(...)`", "as the caller"],
+      {
+        dim: true,
+      },
+    ),
     part(adapters.x, 232, adapters.w, 58, "other", "Other fragments", ["never call it"], {
       dim: true,
     }),
@@ -328,8 +403,14 @@ const changeRoute = (label, dim = false) =>
       dashed: true,
     }),
     // host services
-    part(H.x, 100, H.w, 110, "workflow", "Workflows", ["declared in", "`defineServer`;", "steps call back"]),
-    part(H.x, PLACES.catalog, H.w, 54, "registry", "Catalog", ["fragments on offer"], { dim: true }),
+    part(H.x, 100, H.w, 110, "workflow", "Workflows", [
+      "declared in",
+      "`defineServer`;",
+      "steps call back",
+    ]),
+    part(H.x, PLACES.catalog, H.w, 54, "registry", "Catalog", ["fragments on offer"], {
+      dim: true,
+    }),
     part(H.x, PLACES.archive, H.w, 72, "archive", "Archive store", ["fragments' code", "by hash"]),
     // arrows
     arrow(
@@ -486,7 +567,7 @@ const changeRoute = (label, dim = false) =>
       ],
       { kind: "rpc" },
     ),
-    tag(S.x + 26, 292, "`runInstance(ctx, run)`", "start"),
+    tag(S.x + 26, 290, "`runInstance(ctx, run)`", "start"),
     changeRoute("runs moved"),
   ].join("");
   writeSvg(
@@ -541,9 +622,18 @@ const changeRoute = (label, dim = false) =>
       "`greetingJob`: its status",
     ]),
     part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "`ctx.kv`", ["count · job reports"]),
-    part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", ["none: Workflows are", "the main one's"], {
-      dim: true,
-    }),
+    part(
+      S.x + 20,
+      PLACES.keyed,
+      S.w - 26,
+      72,
+      "keyed",
+      "Keyed instances",
+      ["none: Workflows are", "the main one's"],
+      {
+        dim: true,
+      },
+    ),
     // host services
     part(H.x, 100, H.w, 110, "workflow", "greet-later", [
       "`workflow(…)`",
@@ -613,7 +703,7 @@ const changeRoute = (label, dim = false) =>
     ),
     badge(4, 1092, 134, "workflow"),
     // 5: the sleep
-    badge(5, H.right - 4, 410, "workflow"),
+    badge(5, H.right - 42, 407, "workflow"),
     // 6: a step calls the server part back
     arrow(
       [
@@ -647,16 +737,45 @@ const changeRoute = (label, dim = false) =>
     step(1, "call", 40, 802, "The view's action runs the command Greet later."),
     step(2, "lookup", 40, 828, "Its handler calls `ctx.get(Greeter).greetLater(title, params)`."),
     step(3, "rpc", 40, 854, "The gateway forwards it to the server part, as the caller."),
-    step(4, "workflow", 40, 880, "`jobs.start(\"greet-later\", …)` starts the Workflow; its id goes back at once."),
-    step(5, "workflow", 40, 906, "The Workflow sleeps (`step.sleep`): no code runs, nothing is held."),
-    step(6, "workflow", 40, 932, "Its step `greet` calls `server.greet(name)` on the main instance."),
-    step(7, "emit", 560, 802, "`greet` counts and announces `GreetingsChanged`: the Hello view reloads."),
+    step(
+      4,
+      "workflow",
+      40,
+      880,
+      '`jobs.start("greet-later", …)` starts the Workflow; its id goes back at once.',
+    ),
+    step(
+      5,
+      "workflow",
+      40,
+      906,
+      "The Workflow sleeps (`step.sleep`): no code runs, nothing is held.",
+    ),
+    step(
+      6,
+      "workflow",
+      40,
+      932,
+      "Its step `greet` calls `server.greet(name)` on the main instance.",
+    ),
+    step(
+      7,
+      "emit",
+      560,
+      802,
+      "`greet` counts and announces `GreetingsChanged`: the Hello view reloads.",
+    ),
     step(8, "workflow", 560, 828, "The step's `job.log` and `job.progress` reach the Jobs view."),
-    note(586, 860, [
-      "The app runtime records the job (who started it, its title) in its job index, so",
-      "system.jobs lists, follows and cancels it. A host that restarts while it sleeps",
-      "runs it again from its last completed step: the greeting is counted once.",
-    ], { size: 12 }),
+    note(
+      586,
+      860,
+      [
+        "The app runtime records the job (who started it, its title) in its job index, so",
+        "system.jobs lists, follows and cancels it. A host that restarts while it sleeps",
+        "runs it again from its last completed step: the greeting is counted once.",
+      ],
+      { size: 12 },
+    ),
   ].join("");
   writeSvg(
     OUT,
@@ -715,11 +834,16 @@ const changeRoute = (label, dim = false) =>
       "always objects of",
       "their own",
     ]),
-    part(S.x, 400, S.w, 100, "server", "B · a runtime facet", [
-      "of `AppRuntimeDO`: allowed",
-      "one machine, about 0.3 ms",
-      "a call on workerd",
-    ], { dashed: true }),
+    part(
+      S.x,
+      400,
+      S.w,
+      100,
+      "server",
+      "B · a runtime facet",
+      ["of `AppRuntimeDO`: allowed", "one machine, about 0.3 ms", "a call on workerd"],
+      { dashed: true },
+    ),
     part(S.x, 516, S.w, 120, "server", "C · today", [
       "`FragmentDO` over `FragmentCell`,",
       "code compiled into the host;",
@@ -729,7 +853,9 @@ const changeRoute = (label, dim = false) =>
     part(H.x, 100, H.w, 110, "workflow", "Workflows", ["one generic class", "per host (planned)"], {
       dim: true,
     }),
-    part(H.x, PLACES.catalog, H.w, 54, "registry", "Catalog", ["fragments on offer"], { dim: true }),
+    part(H.x, PLACES.catalog, H.w, 54, "registry", "Catalog", ["fragments on offer"], {
+      dim: true,
+    }),
     part(H.x, PLACES.archive, H.w, 72, "archive", "Archive store", ["archives by", "id and hash"]),
     // the same call to each placement
     arrow(

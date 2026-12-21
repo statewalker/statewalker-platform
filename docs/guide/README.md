@@ -25,21 +25,24 @@ part is. Every section that describes an interface starts with one marker line:
 | Marker | Means | How a writer checks |
 | --- | --- | --- |
 | **Status: today** | on `main` and used by fragments | `git grep <symbol> origin/main` finds it |
-| **Status: prototype** | built and tested on this branch (`claude/gracious-bohr-rn79a2`), decided in principle, may still change before 0.1.0 | in `HEAD` but not in `origin/main` |
+| **Status: prototype** | decided (an ADR), built and tested on this branch (`claude/gracious-bohr-rn79a2`), not on `main` yet; details may still change before 0.1.0 | in `HEAD` but not in `origin/main` |
 | **Status: planned** | decided (an ADR or an accepted research document), not built | named in the ADR, absent from the code |
 | **Status: in design** | being designed; the section says what is known and links the design | no ADR yet |
 
-On this branch the declaration API of the ADR *fragment-declaration-api* (statewalker-root) is a
-prototype: `declare(ID)`, the kernel's schema API `s.*` (`@statewalker/core.kernel/schema`),
+The declaration API of the ADR *fragment-declaration-api* (statewalker-root) is decided (its
+amendment of 2026-12-21) and built on this branch as a prototype: `declare(ID)`, the kernel's schema API `s.*` (`@statewalker/core.kernel/schema`),
 `forward(...)`, `ServerOf<Api>`, `contributes` as an array, the `./server` entry and
-`withServer`. `command(Token, run, { menu })`, `fail`, `ctx.get` and change tokens are today.
+`withServer`, `via(Adapter, "method")` and `failed(code, data)`; a library's schemas are taken
+through the same `./schema` entry (there is no `./valibot` entry). `command(Token, run, { menu })`, `fail`, `ctx.get` and change tokens are today.
 
 ## The pages
 
 Each page follows the template in `docs/guide/WRITING.md`: a purpose paragraph, its diagrams,
 the explanation, code from real files, examples, a demo with how to run it, and a reference
-table. Its diagrams are named `docs/diagrams/guide/<NN>-<topic>.svg` and drawn by
-`site/scripts/guide-diagrams/<NN>-<topic>.mjs`.
+table. Its diagrams are named `docs/diagrams/guide/<NN>-<name>.svg` and drawn by the scripts of
+`site/scripts/guide-diagrams/` (`l0-l1.mjs`, `legend.mjs`, `01-02.mjs`, `03-adapters.mjs`,
+`04-commands.mjs`, `05-06.mjs`, `07-09.mjs`). Each L2 diagram names its parent (the overview or
+the fragment diagram) and the lane it zooms into in its caption.
 
 ### 01 Architecture overview
 
@@ -48,8 +51,9 @@ rules table of [the parts and how they talk](../architecture.md), restated with 
 names), and the life of one click end to end.
 
 - **Diagrams:** `l0-overview.svg` (level 0, the whole picture), `l1-fragment.svg` (level 1, one
-  fragment's parts in the same lanes), `01-one-click.svg` (one click as numbered steps across the
-  lanes: action, command, adapter, RPC, storage, change, A2UI difference).
+  fragment's parts in the same lanes), `01-request-walkthrough.svg` (one click, and an agent's
+  call, as numbered steps across the lanes: action, command, adapter, RPC, storage, change, A2UI
+  difference).
 - **Code:** hello's four files side by side, by lane: `fragments/org.statewalker.hello/src/api.ts`,
   `index.ts`, `server.ts`, and the client half hello no longer needs.
 - **Demo:** `apps/template` (greet, its count across a sleep, its view):
@@ -72,7 +76,7 @@ classes of its own (`bindings.objects`), Workflows (`workflow(...)`, `ctx.jobs.s
   after a restart), `02-placement.svg` (the three placements, in the lanes).
 - **Code:** `fragments/org.statewalker.hello/src/server.ts` (methods, `ServerOf<GreeterApi>`, the
   Workflow); `fragments/org.statewalker.fsm-process/src/server.ts` (keyed instances, `alarm`,
-  `instancesOf`); `fragments/org.statewalker.notes/src/server.ts` (SQLite tables);
+  `instancesOf`); `fragments/org.statewalker.notes/src/server.ts` (the smallest: three methods over `kv`);
   `fragments/org.statewalker.build/src/server.ts` and `workflow.ts` (a long build as a Workflow).
 - **Demo:** `apps/processes` (one keyed instance per run):
   `cd apps/processes && node scripts/run.ts serve`; hello's greet later in `apps/template`,
@@ -116,10 +120,11 @@ tools, MCP, the JSON API with OpenAPI, HTTP routes), declared errors (`fail`, `i
 - **Code:** hello's `api.ts` tokens and `index.ts` handlers; `fragments/org.statewalker.notes/src/commands.ts`;
   `fragments/system.files/src/commands.ts` (many commands, access levels);
   `packages/core.kernel/src/schema.ts` and `errors.ts` (the reference).
-- **Transparent command calls: a placeholder.** Methods that make running a command as simple as
-  calling a function are being designed (research 09, statewalker-root). Until it lands, this
-  section says **Status: in design**, shows today's `ctx.runtime.run(Token, args)`, and links the
-  design.
+- **Transparent command calls.** `command(Token, via(Adapter, "method"))` for a command that only
+  forwards, `failed(code, data)` for a declared error answered as data, and commands called as
+  functions (research 09, decided by the ADR's amendment of 2026-12-21, prototype P5).
+- **Library schemas.** A validation library's schemas through the same `./schema` entry, for
+  strict types and completion (research 10, decided, prototype P6; no `./valibot` entry).
 - **Demo:** the site's *Elements* page runs todos' `add` as a person and asks an agent to run it
   over MCP; `apps/template`'s greet from the page, an agent or `curl`.
 
@@ -135,7 +140,8 @@ declarative view types.
 - **Diagrams:** `05-views.svg` (the views column zoomed: view type, view objects, the hub, its
   subscribers in the clients lane), `05-a2ui-exchange.svg` (a surface's first message, a data
   update, an action, as numbered steps), `05-change-reload.svg` (a change token from the server
-  part through the gateway to every view that declares it).
+  part through the gateway to every view that declares it); `05-hello-second-tab.png` (a
+  screenshot: hello's view in a second tab).
 - **Code:** hello's `viewType(Hello, ...)`; `fragments/org.statewalker.notes/src/views.ts`;
   `fragments/system.jobs/src/views.ts` (a list that follows changes);
   `packages/core.kernel/src/a2ui.ts` (the components).
@@ -181,9 +187,9 @@ runtime's repository version, the fragment supervisor (`FragmentDO`) loading a s
 dynamic worker in a facet, adding and removing fragments while an app runs, and the lifecycle.
 
 - **Diagrams:** `08-loading.svg` (the host lane zoomed: catalog, archive store; the two load
-  arrows into the runtime and server lanes), `08-catalog.svg` (a dynamic catalog: what is read
-  from data without running code, what loads on install), `08-lifecycle.svg` (install, upgrade,
-  remove: the registry's commit, the instances' migration).
+  arrows into the runtime and server lanes), `08-catalog.svg` (a dynamic catalog and the
+  lifecycle in one sequence: what is read from data without running code, what loads on install;
+  upgrade and remove in its caption).
 - **Code:** `apps/template/catalog.ts` and `application.ts`; `withServer` and
   `fragmentPackage(dir)` (`packages/core.host.node/src/testing.ts`); hello's `package.json`
   entries; `packages/core.kernel/src/catalog.ts`.
@@ -202,6 +208,12 @@ site's live demos.
   `scenario.test.ts`; `apps/template/scripts/run.ts`.
 - **Demo:** `cd apps/template && node scripts/run.ts <host>` for node, workerd, cellb, bun, browser;
   `cd apps/template && node scripts/run.ts screenshots`.
+
+### 10 For AI agents
+
+How an agent develops a new fragment with this guide: the order to read the pages, the skills of
+`.claude/skills/` (create-fragment, add-command, add-view, add-adapter, compose-app,
+run-on-hosts) and the checks to run. Written separately (`10-for-agents.md`).
 
 ## Drawing the diagrams
 

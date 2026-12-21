@@ -17,7 +17,9 @@ another command, choose who may run it, and call it yourself from the page, an M
 
 ![The commands column of the app runtime zoomed into the token, the runtime's checks and the handler; a page reaches it through a view's action, an agent, an MCP client and a program through the edge's JSON API, MCP and commands routes; the handler gets its gateway and other fragments' adapters by token, as the caller; the registry holds the checked command by id](../diagrams/guide/04-command.svg)
 
-The diagram keeps the lanes of the [overview](legend.md). Every way in arrives at the same
+*Level 2: zooms into the commands column of the app runtime lane of [one fragment in the lanes](01-architecture.md) (level 1).*
+
+The diagram keeps the lanes of the [overview](01-architecture.md). Every way in arrives at the same
 command in the registry: a page over A2UI through a view's action (cyan, then the gray in-process
 call), everyone else through the edge (blue). The runtime checks the call, the handler runs, and
 the handler gets adapters by token (olive): its own gateway, which calls the server part over RPC
@@ -101,9 +103,8 @@ checks commands. Research 08 (statewalker-root,
 `subjects/platform/research/fragment-declaration-alternatives/08-kernel-validation-api.md`)
 measured the choice.
 
-Plain JSON Schema stays accepted, and so does any Standard JSON Schema object (zod 4, Valibot's
-`toStandardJsonSchema`) as the fragment's own dependency. Most fragments not yet migrated write
-JSON Schema by hand through the deprecated `commandToken<A, R>(id, { input })` form, as
+Plain JSON Schema stays accepted (`s.json<T>(...)`), and most fragments not yet migrated write it
+by hand through the deprecated `commandToken<A, R>(id, { input })` form, as
 `fragments/org.statewalker.notes/src/api.ts` does:
 
 ```ts
@@ -114,10 +115,29 @@ export const AddNote = commandToken<{ text: string }, Note>(`${ID}/add`, {
 });
 ```
 
-**Status: in design.** How a fragment uses a validation library (its strict types and
-completion) through an optional export of the kernel's schema entry, instead of the dropped
-`./valibot` entry, is being checked in research 10 (statewalker-root,
-`fragment-declaration-alternatives`). Until it is decided, write `s.*` or plain JSON Schema.
+**Status: prototype** (decided in the ADR's amendment of 2026-12-21, points 7 and 8). A fragment
+that wants a validation library's strict types and completion uses it through the same `./schema`
+entry: wherever `declare(ID)` takes a kernel schema it also takes any library's Standard Schema
+object (Valibot, zod 4, ArkType). Its JSON comes from the schema's `~standard.jsonSchema`, or from
+a converter given once to `declare`; its types come from the library. The kernel depends on no
+library, and there is no `./valibot` entry any more. From
+`packages/core.kernel/tests/fixtures/libraries/api-valibot.ts`, hello's contract in Valibot:
+
+```ts
+import { toStandardJsonSchema } from "@valibot/to-json-schema";
+import * as v from "valibot";
+import { declare, type Infer, s } from "../../../src/schema.js";
+// …
+const { command } = declare(ID, { toJsonSchema: toStandardJsonSchema });
+
+const Name = v.pipe(v.string(), v.regex(/\S/), v.maxLength(100), v.description("Who to greet"));
+```
+
+The JSON is taken once and checked by the kernel's validator; the library is then the fragment's
+own dependency, never the contract's check. A refinement or a transform JSON Schema cannot say is
+refused when the token is made, and an exported type is written over a kernel schema or a token
+(`s.from(schema, toStandardJsonSchema)`), never over the library's type. The guide, the skills and
+the examples write `s.*`.
 
 ## The handler: `command(Token, run, { menu })`
 
@@ -239,6 +259,8 @@ does it for a pure forward (below). Fragments not yet migrated throw a plain err
 
 ![One call as nine numbered steps: an MCP client calls greet, the edge checks the token, the runtime's entry checks access and exposure, the input is checked, the handler runs, gets the gateway, which calls the server part over RPC as the caller; the server part answers a value or failed; the runtime checks output and maps errors; the answer goes back; below, what a value, invalid-input, a declared code and internal give each caller](../diagrams/guide/04-validation.svg)
 
+*Level 2: zooms into the commands column of [one fragment in the lanes](01-architecture.md) (level 1); one call as numbered steps.*
+
 1. A client calls: here an MCP client calls the tool `org_statewalker_hello__greet`.
 2. The edge checks the caller's Biscuit token; the runtime's entry checks that this caller may
    run the command (its `access` against their role) and that it is exposed to this way in (an
@@ -301,9 +323,10 @@ The caller of each kind of call:
 
 **Status: prototype.** Two additions make commands simpler to declare and to call, with the
 runtime half and the server part kept apart: a command still runs in the runtime and reaches the
-server part only through an adapter. They are research 09 (statewalker-root,
-`subjects/platform/research/fragment-declaration-alternatives/09-transparent-commands.md`),
-merged on this branch as prototype P5.
+server part only through an adapter. They come from research 09 (statewalker-root,
+`subjects/platform/research/fragment-declaration-alternatives/09-transparent-commands.md`), are
+decided by the ADR's amendment of 2026-12-21 (points 1 and 10), and are built on this branch as
+prototype P5.
 
 ### Declaring a forward without a handler: `via`
 
@@ -362,7 +385,7 @@ view action uses it (`fragments/org.statewalker.hello/src/index.ts`):
         },
 ```
 
-A test drives a fragment the same way, without casts:
+A test drives a fragment the same way, without casts (`fragments/org.statewalker.hello/tests/calls.test.ts`):
 
 ```ts
   const h = commandsOf(app, HelloApi);
@@ -380,6 +403,8 @@ names `fail`/`failed` and `isFail`/`isFailed` may change before 0.1.0).
 **Status: today** for `agent`, `mcp` and `http`; **Status: planned** for tags.
 
 ![Hello's Greet declared once and reached four ways: the page's menu item and the Hello view's action, the assistant's agent tools, an MCP client's tool, a program's JSON API or commands route; the registry holds it once by id, and a strip under them says what each value of expose opens](../diagrams/guide/04-exposures.svg)
+
+*Level 2: zooms into the clients and edge lanes and the commands column of [one fragment in the lanes](01-architecture.md) (level 1).*
 
 - **People.** The page shows the command's menu items, binds their keys and runs them; a view's
   action runs a command as the connection's caller (the views page of this guide). Every command

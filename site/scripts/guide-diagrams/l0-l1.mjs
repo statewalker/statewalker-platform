@@ -237,7 +237,7 @@ export const PLACES = {
       ],
       {
         kind: "load",
-        label: "server halves",
+        label: "server parts",
         at: [1060, 436],
       },
     ),
@@ -264,7 +264,7 @@ export const PLACES = {
     W,
     h,
     "Level 0: the whole picture, in the five lanes every guide diagram uses",
-    "Five lanes, left to right. Clients: a page draws A2UI, an AI agent or MCP client and a program call commands. The edge checks the caller's Biscuit token and routes to the app runtime. The app runtime, one Durable Object per user and app, holds the view hub (view objects served as A2UI to every client), the commands, the adapters (the fragment's own and other fragments') and the registry of contributions by typed token on the workspace tree. Views run commands; views and commands get adapters by token; adapters announce typed changes to views. An adapter calls its fragment's server part over RPC as the caller and hears its events. The server part keeps its own storage and reaches its keyed instances. Host services: Workflows that the server part starts and that call back, the catalog of fragments on offer, and the archive store from which the runtime halves and server halves load.",
+    "Five lanes, left to right. Clients: a page draws A2UI, an AI agent or MCP client and a program call commands. The edge checks the caller's Biscuit token and routes to the app runtime. The app runtime, one Durable Object per user and app, holds the view hub (view objects served as A2UI to every client), the commands, the adapters (the fragment's own and other fragments') and the registry of contributions by typed token on the workspace tree. Views run commands; views and commands get adapters by token; adapters announce typed changes to views. An adapter calls its fragment's server part over RPC as the caller and hears its events. The server part keeps its own storage and reaches its keyed instances. Host services: Workflows that the server part starts and that call back, the catalog of fragments on offer, and the archive store from which the runtime halves and server parts load.",
     content,
   );
 }

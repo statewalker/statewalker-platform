@@ -15,6 +15,8 @@ buttons, and have it reload when its data changes, without writing any code for 
 
 ![The views column zoomed: three clients, two tabs and an AI agent, reach the view hub over A2UI through the edge; the hub serves the view object hello, made of the view type Hello found in the registry; ShowHello opens it with Views.open; an action runs the Greet command; load reaches the Greeter adapter as the runtime; the adapter announces GreetingsChanged; below, the three kinds of view object: shared, per member, per connection](../diagrams/guide/05-views.svg)
 
+*Level 2: zooms into the views column of the app runtime lane of [one fragment in the lanes](01-architecture.md) (level 1).*
+
 The server part and the host services are dimmed: a view never reaches them except through an
 adapter ([adapters](03-adapters.md)). The view's code runs in the runtime half; the page only draws.
 
@@ -171,6 +173,8 @@ one `hello` frame, with the profile riding in A2UI's own extension points
 
 ![One A2UI surface step by step: 1 hello; 2 createSurface, updateComponents, updateDataModel at the root; 3 setData of the field /name, echoed to tab 2; 4 the action greet; 5 it runs the Greet command as tab 1's caller; 6 the command gets Greeter; 7 Greeter calls the server part over RPC; 8 the server part emits GreetingsChanged, republished to the views that declare it; 9 the hub reloads the object and sends the new message and count to every connection](../diagrams/guide/05-a2ui-exchange.svg)
 
+*Level 2: zooms into the clients lane and the views column of [one fragment in the lanes](01-architecture.md) (level 1); one surface as numbered steps.*
+
 The steps, as numbered:
 
 1. A connection sends **`hello { clientId, knownSurfaces }`**. A reconnecting page names the
@@ -294,6 +298,8 @@ by reference: a `uri` the page reads through the runtime's content route, as ima
 `Views.reload` by hand, and the server part never names a view.
 
 ![A change token to every view that declares it: 1 a Workflow's step calls the server part's greet; 2 the server part emits GreetingsChanged and the runtime half hears it; 3 the runtime half republishes it to every open view whose type lists it in on, hello's and any other fragment's; 4 each load reads through adapters again, as the runtime; 5 the hub sends each connection the values that changed](../diagrams/guide/05-change-reload.svg)
+
+*Level 2: zooms into the change arrows of [one fragment in the lanes](01-architecture.md) (level 1); from the server part to every view.*
 
 The token is declared in the contract, `fragments/org.statewalker.hello/src/api.ts`:
 

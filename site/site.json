@@ -98,6 +98,10 @@
         {
           "page": "guide/09-testing-and-demos",
           "label": "Testing and demos"
+        },
+        {
+          "page": "guide/10-for-agents",
+          "label": "For AI agents"
         }
       ]
     },
@@ -124,6 +128,7 @@
     "docs/guide/07-runtime-and-server-rpc.md": "guide/07-runtime-and-server-rpc",
     "docs/guide/08-loading-and-catalogs.md": "guide/08-loading-and-catalogs",
     "docs/guide/09-testing-and-demos.md": "guide/09-testing-and-demos",
+    "docs/guide/10-for-agents.md": "guide/10-for-agents",
     "fragments/README.md": "modules/fragments",
     "apps/README.md": "modules/apps"
   },
@@ -192,32 +197,102 @@
   "llms": {
     "sections": [
       {
+        "title": "Fragment guide",
+        "links": [
+          {
+            "link": "/guide/10-for-agents/",
+            "label": "Fragment guide for AI agents",
+            "description": "Start here to write a fragment: the parts and lanes in ten lines, the hard rules (runtime half and server part apart, adapters as the only gateway, commands through ctx, cloneable values over RPC, api.ts imports only the kernel, failed() across RPC), a table from 'I need X' to the API, complete file templates, a checklist, the commands that verify, common mistakes."
+          },
+          {
+            "link": "/guide/",
+            "label": "Fragment guide: overview",
+            "description": "The outline of the guide and its status markers (today, prototype, planned, in design): what is on main and what is a prototype of the declaration API on this branch."
+          },
+          {
+            "link": "/guide/legend/",
+            "label": "Fragment guide: legend",
+            "description": "The colours, glyphs, arrows, five lanes and names every diagram of the guide uses."
+          },
+          {
+            "link": "/guide/01-architecture/",
+            "label": "Architecture overview",
+            "description": "What runs where (clients, edge, app runtime, server parts, host services), one fragment's files in the lanes, who may call whom, one click end to end."
+          },
+          {
+            "link": "/guide/02-server-part/",
+            "label": "The server part",
+            "description": "The fragment's Durable Object: server methods and their context (kv, storage, envelope, access, emit), ServerOf<Api>, failed(), alarm and fetch, keyed instances (instancesOf), Workflows (workflow(), ctx.jobs), placement."
+          },
+          {
+            "link": "/guide/03-adapters/",
+            "label": "Adapters",
+            "description": "The only gateway to state: adapter(Token, forward(...)), composing adapters (f.server as the caller), ctx.get(Token), providers on workspace, mounts, projects and resources (provide), resource views, extension points, storage backends."
+          },
+          {
+            "link": "/guide/04-commands/",
+            "label": "Commands",
+            "description": "One declaration per command: tokens from declare(ID) with title, input, output and errors in the kernel's s.* schemas (or a library through ./schema), handlers command(Token, run, { menu }), via() forwards, ctx.command and commandsOf typed calls, fail/failed/isFail, access, agents, MCP, JSON API."
+          },
+          {
+            "link": "/guide/05-views-and-a2ui/",
+            "label": "Views and A2UI",
+            "description": "View types (viewType with title, icon, on, fields, data, load, components, actions), view objects and the hub, A2UI surfaces and components, who load and actions act as, change tokens that reload views, texts."
+          },
+          {
+            "link": "/guide/06-client-components/",
+            "label": "Client components",
+            "description": "The client half, only for React components on shadcn/ui: activate(renderer), registered components, client adapters, why most fragments need none."
+          },
+          {
+            "link": "/guide/07-runtime-and-server-rpc/",
+            "label": "Runtime and server over RPC",
+            "description": "How an adapter's call reaches the server part: the envelope naming the caller, cloned values, events, changes and questions back, waking instances, keyed instances' addresses, declared errors across RPC as data."
+          },
+          {
+            "link": "/guide/08-loading-and-catalogs/",
+            "label": "Loading and catalogs",
+            "description": "A fragment's package entries (., ./api, ./server, ./l10n) built alone and paired (withServer, fragmentPackage), its version from package.json, contributions read as data (declaredContributions), catalogs, install and remove while an app runs."
+          },
+          {
+            "link": "/guide/09-testing-and-demos/",
+            "label": "Testing and demos",
+            "description": "Contract tests (contractProblems), app tests on testApplication with a Subscriber for views, the cross-host scenario, screenshots, and the commands that run every demo."
+          }
+        ]
+      },
+      {
         "title": "Agents",
         "links": [
           {
             "link": "https://github.com/statewalker/statewalker-platform/tree/main/.claude/skills",
             "label": "Agent skills",
-            "description": "Step-by-step skills (Claude Code format, SKILL.md each) that take a developer, human or agent, from an empty folder to a fragment running in an application on every host. Read the one that matches the task."
+            "description": "Step-by-step skills (Claude Code format, SKILL.md each) that take a developer, human or agent, from an empty folder to a fragment running in an application on every host, on the declaration API. Read the one that matches the task; the guide's page for AI agents has their rules."
           },
           {
             "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/create-fragment/SKILL.md",
             "label": "Skill: create-fragment",
-            "description": "A new fragment in fragments/: package, api.ts contract, server and client halves, l10n sidecar, README and test application, red then green."
+            "description": "A new fragment in fragments/ from the template (.claude/skills/create-fragment/template): package with entries . ./api ./server ./l10n, api.ts built with declare(ID) and s.*, server part with ServerOf, runtime half with forward and via, sidecar, README and tests, red then green."
           },
           {
             "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-command/SKILL.md",
             "label": "Skill: add-command",
-            "description": "A command: its token in api.ts, a test through the command API, its handler, menu, exposure to agents and MCP, texts."
+            "description": "A command: its token in api.ts (declare(ID), title, input, output, errors in s.*), a red test through commandsOf, then its handler or via() forward, menu, exposure to agents and MCP, declared errors, texts."
           },
           {
             "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-view/SKILL.md",
             "label": "Skill: add-view",
-            "description": "A view: a view object (data, fields, actions) drawn as A2UI components or a React component of the client half on shadcn/ui, opened by a Show command."
+            "description": "A view: viewObject in api.ts, a viewType (title, icon, on, fields, data, load, components, actions) drawn as A2UI components or a React component of the client half on shadcn/ui, opened by a Show command; actions run commands through ctx.command."
           },
           {
             "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-adapter/SKILL.md",
             "label": "Skill: add-adapter",
-            "description": "An adapter: a typed service on the workspace, a mount, a project or a resource, or a files backend for a new kind of storage."
+            "description": "An adapter: the fragment's gateway adapter(Token, forward(...)) checked by ServerOf, a composing adapter, a provider on a mount, project or resource (provide), a files backend, or entries of another fragment's adapter."
+          },
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-server-part/SKILL.md",
+            "label": "Skill: add-server-part",
+            "description": "A fragment's server part: methods checked by ServerOf<Api>, state in kv or SQLite tables, changes announced with emit(changed(...)), declared errors as failed(), Workflows as jobs, keyed instances (instancesOf)."
           },
           {
             "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/compose-app/SKILL.md",
@@ -232,7 +307,7 @@
           {
             "link": "/api/core.kernel/commandtoken/",
             "label": "Commands reference: CommandToken",
-            "description": "A command's id with the types of its arguments and reply, its access level, its exposure to agents and MCP, its JSON Schema input and its HTTP route; with command() (the handler) and CommandScope (the caller)."
+            "description": "A command's id with the types of its arguments, result and declared errors, its title, access level, exposure to agents and MCP, its JSON Schema input and output and its HTTP route; with command() (the handler or a via() forward) and Ctx (the caller)."
           },
           {
             "link": "/modules/fragments/",

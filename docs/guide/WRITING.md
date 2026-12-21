@@ -67,7 +67,8 @@ repeats the inner four (diagram, explanation, code, reference).
 ## Diagrams
 
 - Draw with the kit, `site/scripts/diagram-kit.mjs`, in a script of your own:
-  `site/scripts/guide-diagrams/<NN>-<topic>.mjs`, which writes `docs/diagrams/guide/<NN>-<name>.svg`
+  `site/scripts/guide-diagrams/<NN>-<topic>.mjs` (one script may draw several pages' diagrams:
+  `01-02.mjs`, `05-06.mjs`, `07-09.mjs`), which writes `docs/diagrams/guide/<NN>-<name>.svg`
   through `writeSvg(OUT, ...)` (`OUT` from `./out.mjs`). `node site/scripts/guide-diagrams/index.mjs`
   runs every script; commit the script and the SVGs. `l0-l1.mjs` is the example to copy.
 - **The canonical lanes.** Every diagram calls `lanes(height, { focus, subtitles })` and places
@@ -84,12 +85,18 @@ repeats the inner four (diagram, explanation, code, reference).
 - **Colours, glyphs and arrows only from the kit.** One `part` kind per kind of thing
   (`KINDS`), one `arrow` kind per interaction (`ARROWS`): an adapter calling its server part is
   `rpc`, a lookup `lookup`, a view action running a command `call`, a change `emit`, a Workflow
-  `workflow`, A2UI `a2ui`, a client request `http`, code loading `load`. No colour written by
+  `workflow`, A2UI `a2ui`, a client request `http`, code loading `load`, a part using or holding
+  another `plain`. The runtime's own machinery (the link, the envelope, the loaded worker) is the
+  `runtime` kind; the host's other services (the catalog, placement) are `registry`. No colour written by
   hand. If a diagram needs a kind the kit lacks, add it to the kit and the legend in the same
   commit, and tell the other writers.
 - **Names from the legend.** A part's title uses the legend's name (*server part*, never *server
   half*; *view hub*, *gateway*, *keyed instance*), or the code's own name in backticks
   (`` `defineServer(methods)` ``). Labels are short; the prose explains.
+- **Name the parent.** Right under the image, one italic line names the diagram's level, its parent
+  and what it zooms into: `*Level 2: zooms into the commands column of the app runtime lane of
+  [one fragment in the lanes](01-architecture.md) (level 1).*` The parent is the overview (level 0)
+  or one fragment in the lanes (level 1); the diagram keeps that parent's places.
 - **Sequences** number their steps with `badge(n, x, y, kind)` in the colour of the step's arrow,
   and the page's text lists the same numbers.
 - **Accessible.** Each `writeSvg` gets a title and a description that says, in sentences, what

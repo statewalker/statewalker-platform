@@ -273,14 +273,13 @@
 </g>
 <text x="1122" y="326" font-size="13.5" font-weight="650" fill="#5e4320" text-anchor="start">Archive store</text>
 </g>
-<rect x="1110" y="400" width="140" height="124" rx="10" fill="#fdebef" stroke="#bb3b63" stroke-width="1.5" stroke-dasharray="6 4"/>
-<g transform="translate(1226 407) scale(0.6666666666666666)" fill="none" stroke="#bb3b63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-<circle cx="5" cy="6" r="2.5"/>
-<circle cx="19" cy="6" r="2.5"/>
-<circle cx="12" cy="18" r="2.5"/>
-<path d="M7.5 6h9M17.5 8.2l-4.3 7.6M6.5 8.2l4.3 7.6"/>
+<rect x="1110" y="400" width="140" height="124" rx="10" fill="#fbf4d6" stroke="#8a6d00" stroke-width="1.5" stroke-dasharray="6 4"/>
+<g transform="translate(1226 407) scale(0.6666666666666666)" fill="none" stroke="#8a6d00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4" y="3" width="16" height="18" rx="2"/>
+<path d="M8 8h8M8 12h8M8 16h5"/>
+<circle cx="16.5" cy="16.5" r="0.6"/>
 </g>
-<text x="1122" y="422" font-size="13.5" font-weight="650" fill="#982c4e" text-anchor="start">Placement</text>
+<text x="1122" y="422" font-size="13.5" font-weight="650" fill="#6b5400" text-anchor="start">Placement</text>
 <text x="1122" y="442" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">each name has a</text>
 <text x="1122" y="459" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">target node; on a</text>
 <text x="1122" y="476" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">move or a failure:</text>

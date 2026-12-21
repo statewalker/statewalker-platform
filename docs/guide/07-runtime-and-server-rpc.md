@@ -1,6 +1,6 @@
 ---
 title: Runtime and server over RPC
-description: "How a fragment's runtime half talks to its server part: the gateway's remote stub, the envelope that names the caller, acting as the runtime, cloneable values, events and changes back to the views, instances woken on their first call, keyed instances' names, moves and retries, and errors across RPC."
+description: "How a fragment's runtime half talks to its server part: the gateway over the server part's remote, the envelope that names the caller, acting as the runtime, cloneable values, events and changes back to the views, instances woken on their first call, keyed instances' names, moves and retries, and errors across RPC."
 ---
 
 # Runtime and server over RPC
@@ -17,12 +17,14 @@ server part to the views, and know what may cross.
 
 ![The boundary between the app runtime and the server parts zoomed: the gateway calls the server part (1), gets the answer (2), hears its events (3) and answers its questions (4); a typed change is republished to the views. Under the registry, the RPC in detail: the cloned values, the envelope, the link naming the instance, and FragmentCell.invoke building the server method's context](../diagrams/guide/07-rpc.svg)
 
-The diagram keeps the lanes of the [overview](legend.md) and zooms into the thin gap between the
+*Level 2: zooms into the boundary between the app runtime and server parts lanes of [one fragment in the lanes](01-architecture.md) (level 1).*
+
+The diagram keeps the lanes of the [overview](01-architecture.md) and zooms into the thin gap between the
 app runtime and the server parts. Four arrows cross it: the call and its answer (orange, RPC),
 an event the server part emits (violet, dashed), and a question it asks its runtime half
 (orange). Under the registry band, the call itself: what the link adds, and what arrives.
 
-## The gateway: a remote stub, as the caller
+## The gateway: the server part's remote, as the caller
 
 **Status: today** for `adapter(Token, (f) => impl)`, `f.server` and `f.asRuntime()`;
 **Status: prototype** for `forward(...)` and `ServerOf<Api>`.
@@ -57,7 +59,7 @@ in `api.ts`, which imports nothing from the server part. From
   },
 ```
 
-What `forward` builds is a remote stub. The kernel's `contribute` gives every fragment a `Proxy`
+What `forward` builds is a gateway over a remote. The kernel's `contribute` gives every fragment a `Proxy`
 whose properties are the server part's methods: each call goes to the runtime's link with the
 method's name, its arguments, the caller and the key. From
 `packages/core.kernel/src/fragment.ts`:
@@ -76,7 +78,7 @@ method's name, its arguments, the caller and the key. From
     });
 ```
 
-A stub has no `then`, so `await f.server` calls nothing, and every method answers a promise
+The remote has no `then`, so `await f.server` calls nothing, and every method answers a promise
 (`Remote<S>`), even one the server part writes as synchronous.
 
 A gateway that composes (it calls two methods, or adds a value only the runtime has) is written
@@ -97,6 +99,8 @@ by hand with the factory form. Its link (`AdapterLink`) holds both ways to the s
 **Status: today.**
 
 ![Who a call acts as: alice's page and an agent for alice reach the app runtime through the edge, which verifies their tokens; a view's action and a command act as the caller, a view's load as the runtime; the gateway's f.server acts as the caller and f.asRuntime().server as the runtime; the server part sees the envelope](../diagrams/guide/07-caller.svg)
+
+*Level 2: zooms into the path from the clients lane to the server parts lane of the [overview](01-architecture.md) (level 0); who each call acts as.*
 
 Every call to a server part carries an envelope that says who it is for, and the default is the
 caller (ADR fragment-declaration-api, point 3). Follow the arrows from left to right:
@@ -164,7 +168,7 @@ runtime's batched check of the principal's path rules), `ctx.kv`, `ctx.storage`,
 Arguments and results cross by structured clone, on every host: CellB's RPC in Node, Bun and the
 browser, workerd's and Cloudflare's Workers RPC. So they are plain data: objects, arrays, strings,
 numbers, `null`, `Date`, `Uint8Array`, `Map`, `Set`. Never a function, a class instance (it
-arrives as a plain object, its methods gone), a `Workspace` handle, a stream or a stub. The app
+arrives as a plain object, its methods gone), a `Workspace` handle, a stream or a remote. The app
 runtimes ADR (point 5) keeps it so on purpose: no stored stubs, `RpcTarget`s or callbacks, so an
 instance can sleep, move to another node or be called from a Workflow step, and the call means
 the same.
@@ -225,6 +229,8 @@ A server part answers its call, and it may also speak first:
 stored snapshots without loading the runtime half.
 
 ![Seven steps: a command gets the gateway; the first call makes the link, the host routes the name and wakes the instance, which reads its storage back and answers; later calls go direct; planned, a move sends an owner event to the runtime's link layer, which retries once if the call is safe](../diagrams/guide/07-wake.svg)
+
+*Level 2: zooms into the server parts lane of the [overview](01-architecture.md) (level 0); an instance woken by its first call.*
 
 The numbers in the diagram:
 

@@ -69,7 +69,16 @@ function backdrop({ server = true } = {}) {
   if (server)
     out.push(
       part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", ["its own"], dim),
-      part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", ["one DO per key"], dim),
+      part(
+        S.x + 20,
+        PLACES.keyed,
+        S.w - 26,
+        72,
+        "keyed",
+        "Keyed instances",
+        ["one DO per key"],
+        dim,
+      ),
     );
   return out.join("");
 }
@@ -262,7 +271,16 @@ function backdrop({ server = true } = {}) {
     backdrop({ server: false }),
     // the overview's columns, dimmed
     part(views.x, PLACES.top, views.w, 190, "view", "View hub", ["view objects"], dim),
-    part(commands.x, PLACES.top, commands.w, 190, "command", "Commands", ["use only adapters"], dim),
+    part(
+      commands.x,
+      PLACES.top,
+      commands.w,
+      190,
+      "command",
+      "Commands",
+      ["use only adapters"],
+      dim,
+    ),
     part(adapters.x, PLACES.top, adapters.w, 190, "adapter", "Adapters", ["by token"], dim),
     arrow(
       [
@@ -281,7 +299,15 @@ function backdrop({ server = true } = {}) {
       "Registry · the workspace tree",
       "`handle.get(Token)`: this level's best provider, else the parent's",
     ),
-    group(R.x, ws.y, R.w, ws.h, "registry", "Workspace `workspace://alice/notes`", "level workspace"),
+    group(
+      R.x,
+      ws.y,
+      R.w,
+      ws.h,
+      "registry",
+      "Workspace `workspace://alice/notes`",
+      "level workspace",
+    ),
     chips(ws.y + 50, [
       ["Greeter", "hello's gateway"],
       ["Nature", "build-astro"],
@@ -294,7 +320,15 @@ function backdrop({ server = true } = {}) {
       "builders, settings. Its parent is the",
       "workspace; its files are resources.",
     ]),
-    group(R.x + half + 10, row2.y, half, row2.h, "registry", "Mount `mount://notes`", "level mount"),
+    group(
+      R.x + half + 10,
+      row2.y,
+      half,
+      row2.h,
+      "registry",
+      "Mount `mount://notes`",
+      "level mount",
+    ),
     part(R.x + half + 20, row2.y + 55, half - 20, 54, "adapter", "ProjectFiles", [
       "system.files: a FilesApi",
     ]),
