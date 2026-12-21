@@ -7,14 +7,14 @@ Quick notes: a Notes view where people write, list, copy and remove short notes,
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.notes/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `list` | List Notes | read | agent, mcp |
-| `add` | Add Note | write | agent, mcp |
-| `new-note` | New Note… | write |  |
-| `remove` | Remove Note | write | agent, mcp |
-| `copy` | Copy Note | read |  |
-| `show` | Notes | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `list` | List Notes | read | agent, mcp |  |
+| `add` | Add Note | write | agent, mcp |  |
+| `new-note` | New Note… | write |  | `empty`, `unavailable` |
+| `remove` | Remove Note | write | agent, mcp | `not-found` |
+| `copy` | Copy Note | read |  | `not-found` |
+| `show` | Notes | read |  |  |
 
 **View types**
 

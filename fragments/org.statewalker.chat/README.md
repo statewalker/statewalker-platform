@@ -7,16 +7,16 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.chat/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `new` | New Chat | write |  |
-| `list` | Chats | read |  |
-| `send` | Send to the Chat | write |  |
-| `history` | Chat History | read |  |
-| `rename` | Rename Chat | write |  |
-| `delete` | Delete Chat | write |  |
-| `open` | Open Chat | read |  |
-| `sessions` | Chats | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `new` | New Chat | write |  |  |
+| `list` | Chats | read |  |  |
+| `send` | Send to the Chat | write |  | `not-found`, `empty`, `unavailable` |
+| `history` | Chat History | read |  | `not-found` |
+| `rename` | Rename Chat | write |  | `not-found`, `no-title` |
+| `delete` | Delete Chat | write |  | `not-found` |
+| `open` | Open Chat | read |  | `not-found` |
+| `sessions` | Chats | read |  |  |
 
 **View types**
 
