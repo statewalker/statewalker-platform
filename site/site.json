@@ -62,6 +62,42 @@
         {
           "page": "guide/legend",
           "label": "Legend"
+        },
+        {
+          "page": "guide/01-architecture",
+          "label": "Architecture overview"
+        },
+        {
+          "page": "guide/02-server-part",
+          "label": "The server part"
+        },
+        {
+          "page": "guide/03-adapters",
+          "label": "Adapters"
+        },
+        {
+          "page": "guide/04-commands",
+          "label": "Commands"
+        },
+        {
+          "page": "guide/05-views-and-a2ui",
+          "label": "Views and A2UI"
+        },
+        {
+          "page": "guide/06-client-components",
+          "label": "Client components"
+        },
+        {
+          "page": "guide/07-runtime-and-server-rpc",
+          "label": "Runtime and server over RPC"
+        },
+        {
+          "page": "guide/08-loading-and-catalogs",
+          "label": "Loading and catalogs"
+        },
+        {
+          "page": "guide/09-testing-and-demos",
+          "label": "Testing and demos"
         }
       ]
     },
@@ -79,6 +115,15 @@
     "docs/architecture.md": "parts",
     "docs/guide/README.md": "guide",
     "docs/guide/legend.md": "guide/legend",
+    "docs/guide/01-architecture.md": "guide/01-architecture",
+    "docs/guide/02-server-part.md": "guide/02-server-part",
+    "docs/guide/03-adapters.md": "guide/03-adapters",
+    "docs/guide/04-commands.md": "guide/04-commands",
+    "docs/guide/05-views-and-a2ui.md": "guide/05-views-and-a2ui",
+    "docs/guide/06-client-components.md": "guide/06-client-components",
+    "docs/guide/07-runtime-and-server-rpc.md": "guide/07-runtime-and-server-rpc",
+    "docs/guide/08-loading-and-catalogs.md": "guide/08-loading-and-catalogs",
+    "docs/guide/09-testing-and-demos.md": "guide/09-testing-and-demos",
     "fragments/README.md": "modules/fragments",
     "apps/README.md": "modules/apps"
   },

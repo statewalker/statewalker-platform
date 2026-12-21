@@ -1,0 +1,416 @@
+---
+title: Views and A2UI
+description: "How a fragment's views work: view types and view objects in the app runtime, the view hub serving each open object as an A2UI surface to every connection, fields written back, actions running commands as the connection's caller, and typed changes reloading open views."
+---
+
+# Views and A2UI
+
+A fragment's UI state lives in the app runtime, not in the page. The fragment declares **view
+types** in its runtime half (`viewType(...)`); the runtime's **view hub** keeps every open **view
+object** of those types and serves each one as an A2UI 1.0 **surface** to every connection that may
+see it: two tabs of a page, an AI agent. A client sends back field writes and **actions**; an action
+runs a command as that connection's caller, and the hub sends every connection what changed. After
+this page you can declare a view, open it with a command, bind its fields, run commands from its
+buttons, and have it reload when its data changes, without writing any code for the page.
+
+![The views column zoomed: three clients, two tabs and an AI agent, reach the view hub over A2UI through the edge; the hub serves the view object hello, made of the view type Hello found in the registry; ShowHello opens it with Views.open; an action runs the Greet command; load reaches the Greeter adapter as the runtime; the adapter announces GreetingsChanged; below, the three kinds of view object: shared, per member, per connection](../diagrams/guide/05-views.svg)
+
+The server part and the host services are dimmed: a view never reaches them except through an
+adapter ([adapters](03-adapters.md)). The view's code runs in the runtime half; the page only draws.
+
+## A view type
+
+**Status: today.** `viewType(...)` and its `title`, `icon`, `on`, `load(object, ctx)` and
+`actions` with `ctx` are on `main`. Hello's runtime half, in the shape below (`declare(ID)`,
+`forward(...)`), is a **prototype** on this branch.
+
+Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
+
+```ts
+    viewType({
+      type: Hello.type,
+      title: "Hello",
+      icon: "info",
+      on: [GreetingsChanged],
+      fields: ["name"],
+      data: ["labels", "message", "count"],
+      async load(object, ctx) {
+        const { count } = await ctx.get(Greeter).greetings();
+        object.data.labels = {
+          name: await ctx.t("view.name", "Your name"),
+          greet: await ctx.t("view.greet", "Greet"),
+          later: await ctx.t("view.later", "Greet later"),
+        };
+        object.data.count = await ctx.t("view.count", "Greetings so far: {count}", { count });
+        object.data.message ??= "";
+        object.fields.name ??= "";
+      },
+      components: () => [
+        column("root", ["title", "form", "message", "count"]),
+        text("title", bind("/title"), "h4"),
+        row("form", ["name", "greet", "later"]),
+        field("name", bind("/labels/name"), bind("/name")),
+        ...act("greet", bind("/labels/greet"), "greet", {}, "primary"),
+        ...act("later", bind("/labels/later"), "greetLater"),
+        text("message", bind("/message")),
+        text("count", bind("/count"), "caption"),
+      ],
+      actions: {
+        /** Greets the name in the field; a refused name shows why. */
+        async greet({ object, ctx }) {
+          const r = await ctx.command(Greet).settle({ name: String(object.fields.name) });
+          object.data.message = "value" in r ? r.value.message : r.error.message;
+        },
+        // …
+      },
+    }),
+```
+
+What each key does:
+
+- **`type`**: the view type's name, `<fragment id>/<local key>`. `Hello` comes from the contract:
+  `viewObject("hello")` in `api.ts` gives `{ id: "hello", type: "org.statewalker.hello/hello" }`.
+  A second fragment taking the same type name is refused.
+- **`title`** and **`icon`**: the tab's title in English and its icon. The title is translated as
+  `views.<local name>` (`views.hello`) and put in the object's data as `/title`. The icon is
+  stored; the page does not read it yet (see "Title and icon" below).
+- **`on`**: the change tokens that reload every open object of this type (see "Changes reload
+  views").
+- **`fields`**: keys subscribers write, two-way bound (here `name`, the text box). **`data`**: keys
+  only the app writes. A key in neither is not sent.
+- **`load(object, ctx)`**: fills `object.data` and the fields' first values, through adapters
+  (`ctx.get(Token)`), in the interface language (`ctx.t`).
+- **`components`**: the surface, as A2UI components built by `@statewalker/core.kernel/a2ui`.
+- **`actions`**: named handlers a client runs by name. Every object also has `close`. Hello's
+  `greet` runs the command `Greet` with `ctx.command(Greet).settle(args)`, which answers the result
+  or the declared error as data (**prototype**, the transparent command calls of
+  [commands](04-commands.md)); `ctx.runtime.run(Token, args)` is today's form, which throws.
+
+Two more keys exist for editors: `watches(object, uri)` (reload when that resource is written) and
+`autosave` (the action a pause in typing runs). See "Editors" below.
+
+### Who `load` and actions act as
+
+**Status: today** (ADR *fragment-declaration-api*, amendment to point 3).
+
+- **`load` acts as the runtime.** One view object serves every connection, so its load has no
+  caller. The kernel strips the caller from the scope before it calls `load`, from
+  `packages/core.kernel/src/fragment.ts`:
+
+  ```ts
+          async load(object: ViewObject, scope: CommandScope) {
+            // one view object serves every connection: its load acts as the runtime
+            const { caller: _, ask: __, ...runtime } = scope;
+            const ctx = ctxOf(runtime);
+            if (title) object.data.title = await ctx.t(`views.${local}`, title);
+            await load?.(object, ctx);
+          },
+  ```
+
+- **An action acts as the connection that sent it.** The hub runs it with that connection's token
+  (`withCaller`), so the `Greet` it runs is checked against that member's access, and a
+  greeting later becomes that member's job. A member who only reads (`read` access) gets the
+  surface read-only: their writes and actions are refused.
+
+Keep `load` to what every viewer may see. Data one member alone may see belongs in a view opened
+for that member (next section).
+
+## View objects and the view hub
+
+**Status: today.** The hub is `core.app-runtime`'s `RuntimeViews`
+(`packages/core.app-runtime/src/runtime-views.ts`), built on webrun-views' declarative views.
+
+A view object is one open view's state: its `id` (which is also its surface id), its `type`, its
+`params`, its `data` and its `fields`. The hub keeps every open object, loads it through its type,
+and serves it to each connection with webrun-views' `serve`. Fragments reach the hub through the
+`Views` adapter, from `packages/core.kernel/src/runtime-api.ts`:
+
+```ts
+export interface ViewsApi {
+  /** Publishes the object (loading it), or finds it open; returns its id (= its surface id). */
+  open(ref: ViewRef): Promise<string>;
+  reload(id: string): Promise<void>;
+  close(id: string): void;
+  /** The ids of the open objects. */
+  list(): Promise<string[]>;
+```
+
+The `ViewRef` an object is opened with decides who sees it:
+
+| Kind | Opened as | Seen by | Example |
+| --- | --- | --- | --- |
+| Shared | `{ id, type }` | every connection of the runtime | hello, notes |
+| Per member | `params.user` set | that member's connections only; the others are never sent it, and their writes and actions are refused | fsm-process, chat, wiki |
+| Per connection | `ViewRef.of` and `client` (`connectionViewId(of, client)`) | the one connection, gone when it ends | the explorer's window of rows |
+
+The hub saves the open objects' refs and fields in the runtime's storage, so after the runtime
+sleeps and wakes, every open view comes back, a draft included.
+
+### The Show command and `Views.open`
+
+**Status: today** (`ctx.get(Views)`: **prototype**, as `ctx.get` is).
+
+A view is opened by a command, so a menu item, an agent or a program can open it. From
+`fragments/org.statewalker.hello/src/index.ts`:
+
+```ts
+    command(ShowHello, async (ctx) => ({ surfaceId: await ctx.get(Views).open(Hello) }), {
+      menu: { menu: "view", group: "5", icon: "info" },
+    }),
+```
+
+`open` publishes the object (running its `load`) or finds it open, and answers its id. Every
+connection that may see it gets its surface at once; the page opens a tab for it. Closing the tab
+runs the object's `close` action for every connection.
+
+## Surfaces: the A2UI messages
+
+**Status: today.** The wire is webrun-views' "statewalker A2UI profile": A2UI 1.0 messages, plus
+one `hello` frame, with the profile riding in A2UI's own extension points
+(`createSurface.metadata.extensions.sw_views`).
+
+![One A2UI surface step by step: 1 hello; 2 createSurface, updateComponents, updateDataModel at the root; 3 setData of the field /name, echoed to tab 2; 4 the action greet; 5 it runs the Greet command as tab 1's caller; 6 the command gets Greeter; 7 Greeter calls the server part over RPC; 8 the server part emits GreetingsChanged, republished to the views that declare it; 9 the hub reloads the object and sends the new message and count to every connection](../diagrams/guide/05-a2ui-exchange.svg)
+
+The steps, as numbered:
+
+1. A connection sends **`hello { clientId, knownSurfaces }`**. A reconnecting page names the
+   surfaces it holds, and they are resumed rather than sent again.
+2. For each object the connection may see, the hub sends **`createSurface`** (with the profile:
+   which data paths the client may write, and their policies), **`updateComponents`** (the
+   components) and **`updateDataModel "/"`** (the whole data model).
+3. Typing in the name field sends **`callAgentFunction setData { path: "/name", value }`**. The hub
+   answers the writer (`agentFunctionResponse`) and sends **`updateDataModel /name`** to every
+   other connection.
+4. Pressing Greet sends **`action { name: "greet", context }`**.
+5. The hub runs the object's `greet` action as that connection's caller; it runs the `Greet`
+   command.
+6. The command gets its adapter, `ctx.get(Greeter)`.
+7. The adapter calls the server part over RPC as the caller
+   ([runtime and server over RPC](07-runtime-and-server-rpc.md)).
+8. The server part announces `GreetingsChanged`; the runtime half republishes it.
+9. The hub reloads the object and sends **`updateDataModel`** for each value that changed, then the
+   object's version at `/meta/version`, to every connection. The runner alone also gets the
+   action's outcome at `/meta/actions/greet` (`running`, `done` or `failed`) and an
+   `agentFunctionResponse`.
+
+If you know A2UI 0.8, its messages map onto 1.0's like this:
+
+| A2UI 0.8 | A2UI 1.0, as the hub sends it |
+| --- | --- |
+| `beginRendering` | `createSurface` |
+| `surfaceUpdate` | `updateComponents` |
+| `dataModelUpdate` | `updateDataModel` |
+| `deleteSurface` | `deleteSurface` |
+| `userAction` | `action` (and `callAgentFunction setData` for a field write) |
+
+A2UI is pinned at 1.0 (ADR *a2ui-client-spec-layer*, point 6; ADR *agent-and-ui-protocols*,
+point 7). Surfaces are untrusted input to the page: it renders only registered components, with
+`@a2ui/web_core`'s strict validation, never script or raw HTML.
+
+### Components
+
+**Status: today.** The builders are `packages/core.kernel/src/a2ui-messages.ts`, a thin layer over
+webrun-views' `ui`:
+
+| Builder | Draws |
+| --- | --- |
+| `column(id, children)`, `row(id, children)` | a column, a row of the named children |
+| `text(id, value, variant)` | text; `"h1"`…`"h5"` give the page's `Heading` |
+| `field(id, label, value)` | a `TextField`; bind `value` to a field to make it two-way |
+| `list(id, componentId, path)` | one `componentId` per item of the array at `path` |
+| `act(id, label, action, context)` | a button that runs an action of this object |
+| `button(id, label, Token, context)` | a button that runs a command; `context` is type-checked against its arguments |
+| `image(id, url)`, `divider(id)` | an image, a divider |
+| `bind(path)` | a binding: `{ "@path": "/pointer" }`, relative inside a list's template |
+
+A component may also be written by hand, `{ id, component: "<type>", ...props }`, to place a
+component a client half registers ([client components](06-client-components.md)). Dotted ids
+(`head.title`) are fine: the hub turns them into the identifiers `web_core` takes (`head_title`).
+
+The catalog the surfaces name is webrun-views' (`https://statewalker.dev/a2ui/views/v1/catalog.json`):
+ten basic types (`Text`, `Column`, `Row`, `Card`, `Button`, `TextField`, `ChoicePicker`,
+`CheckBox`, `Divider`, `Image`), the page's own (`Heading`, `Workbench`, `WorkbenchDialog`,
+`Toolbar`, `SettingsDialog`), and those client halves add.
+
+**Status: planned.** ADR *a2ui-client-spec-layer* (point 2) decides catalog components defined
+once, `defineComponent({ name, props, events, render })`: a light, static definition that loads its
+view lazily, its props bindable by default, `literalOnly` for props whose change means a new
+component. It is not built: today a client half registers a component by name with
+`renderer.component` or `renderer.define`.
+
+## Fields: two-way binding, drafts and races
+
+**Status: today** (webrun-views; ADR *surface-data-and-editor-races*).
+
+A key in `fields` is written by subscribers: the `TextField` bound to `/name` writes each change
+back as `setData`, and every other connection sees it. Each field has a write policy:
+
+- **`draft`** (the default): last writer wins, and only the kind of value is checked while it is
+  being typed. Hello's name and every editor's text are drafts.
+- **`versioned`**: the first write against a version wins. A write names the object version it saw
+  (`base`) and is refused `stale` when someone else changed a versioned field since.
+- **`continuous`**: one value written whole (a map's centre and zoom), checked against its full
+  schema; the client keeps one write in flight and coalesces the rest.
+
+A refused write is answered to its writer only, with its reason: `stale`, `invalid`,
+`not-writable`, `gone`, `disabled`, `unhandled`, `too-large`. An AI agent learns the same way that
+it lost.
+
+### Editors
+
+An editor is a view object per resource: its text is a draft field, `watches` reloads it when the
+file is written from anywhere, and `autosave` saves after a pause. From
+`fragments/org.statewalker.markdown/src/views.ts`:
+
+```ts
+  viewType({
+    type: EDITOR,
+    fields: ["text"],
+    data: ["uri", "title", "status", "outline", "labels"],
+    // …
+    watches: watchesOwn,
+    autosave: "save",
+```
+
+Three races are closed, each with a test (ADR *surface-data-and-editor-races*, point 3):
+
+- **typing not yet sent wins**: the client's `draftText` (in `@statewalker/core.kernel/client`)
+  sends it at once and drops another writer's text;
+- **an app write is compare-and-set**: a reload or an action writes a key only if its value is
+  still the one it started from;
+- **a file changed under unsaved typing**: autosave stops and the editor shows a conflict,
+  `editorConflict()`, with **Keep mine** and **Take theirs**.
+
+### The size guard
+
+**Status: today** (webrun-views' `wire/size.ts`). Values travel whole. A value above 256 KiB goes
+with a warning; above 960 KiB (under the 1 MiB WebSocket frame of Cloudflare Workers) a client's
+write or run is refused `too-large`, and an app's value is not sent. Large or binary content goes
+by reference: a `uri` the page reads through the runtime's content route, as images and PDFs do.
+
+## Changes reload views
+
+**Status: today.** A view names the change tokens it follows in `on`; nobody calls
+`Views.reload` by hand, and the server part never names a view.
+
+![A change token to every view that declares it: 1 a Workflow's step calls the server part's greet; 2 the server part emits GreetingsChanged and the runtime half hears it; 3 the runtime half republishes it to every open view whose type lists it in on, hello's and any other fragment's; 4 each load reads through adapters again, as the runtime; 5 the hub sends each connection the values that changed](../diagrams/guide/05-change-reload.svg)
+
+The token is declared in the contract, `fragments/org.statewalker.hello/src/api.ts`:
+
+```ts
+export const GreetingsChanged = change<Greetings>("greetings-changed");
+```
+
+The server part announces it after each greeting, from `fragments/org.statewalker.hello/src/server.ts`:
+
+```ts
+  greet: ({ kv, emit }, name: string): number => {
+    const count = (kv.get<number>("count") ?? 0) + 1;
+    kv.put("count", count);
+    kv.put("last", name);
+    emit(changed(GreetingsChanged, { count, last: name }));
+    return count;
+  },
+```
+
+The runtime half hears its server part's events and reloads the open views that declare the
+token, whichever fragment they belong to. From `packages/core.kernel/src/fragment.ts`:
+
+```ts
+/** Reloads the open views whose type declares change `id` (`viewType({ on })`). */
+export async function reloadOn(workspace: Workspace, id: string): Promise<void> {
+  const views = workspace.get(Views);
+  if (!views) return;
+  for (const open of await views.list()) {
+    const view = await views.get(open).catch(() => undefined);
+    const type =
+      view && (workspace.registry.viewType(view.type) as ViewTypeContribution | undefined);
+    if (type?.on?.includes(id)) void views.reload(open).catch(() => {});
+  }
+}
+```
+
+The steps, as numbered: (1) a command, or a Workflow's step such as greet-later's, calls the
+server part; (2) it emits the change; (3) the runtime half republishes it to every open view whose
+type lists it; (4) each `load` reads through its adapters again, as the runtime; (5) the hub sends
+each connection only the values that changed. Because the change comes from the server part, a
+greeting made by a Workflow while nobody's command runs still updates every open tab.
+
+## Texts in views
+
+**Status: today.** `ctx.t(key, english, params)` translates with the fragment's texts (its
+sidecar, such as `fragments/org.statewalker.notes/src/l10n/fr.json`), English as written when there
+is none. Put labels in `data` (hello's `/labels`) and bind them; put every word the surface shows
+there, the button labels included, so a language change reloads them. The view type's `title` is
+translated as `views.<local name>`. Write layout in logical terms only: under a right-to-left
+locale the page mirrors (ADR *rtl-and-white-labelling*).
+
+## Title and icon
+
+**Status: today** for `/title` in the data model; **planned** for the hub sending `title` and
+`icon` with the surface (ADR *fragment-declaration-api*, point 5 and its amendment). Until the
+page reads them from the surface, the tab's title and icon come from a client half's
+`renderer.surface(...)`: hello still has a three-line client half for that alone
+([client components](06-client-components.md)).
+
+## Examples
+
+- **Notes** (`fragments/org.statewalker.notes/src/views.ts`): a list drawn from the data model,
+  one row per note, each row's buttons running actions with the note's id; and one component
+  the client half registers, placed by name:
+
+  ```ts
+      // the client half's component: CodeMirror to write a note, sent back by `add`
+      { id: "composer", component: "NoteEditor" },
+      text("empty", bind("/empty"), "caption"),
+      list("withCopy", "note", "/withCopy"),
+      row("note", ["note.text", "note.copy", "note.remove"]),
+      text("note.text", bind("text")),
+      ...act("note.copy", bind("/copy"), "copy", { id: bind("id") }),
+      ...act("note.remove", bind("/remove"), "remove", { id: bind("id") }),
+  ```
+
+  Notes is not migrated to the declaration API yet: its view reads through `f.server` and
+  `workspace.require` and reloads by hand.
+- **Markdown's editor** (`fragments/org.statewalker.markdown/src/views.ts`): a view object per
+  note, `editorRef(EDITOR, uri)` as its ref (`editor:<uri>`), its text a draft field, `watches`,
+  `autosave`, `editorHead` and `editorConflict` from `@statewalker/core.kernel/a2ui`.
+- **Jobs** (`fragments/system.jobs/src/views.ts`): a list and a detail view, each drawn by one
+  client component (`{ id: "root", component: JOBS_PANEL }`), their actions refreshing as the
+  member.
+
+## Demo
+
+```sh
+cd apps/template && node scripts/run.ts serve   # then open http://127.0.0.1:8080/ in two tabs
+```
+
+Type a name in one tab: it appears in the other as you type (a draft field). Press **Greet**: both
+tabs show the greeting and the new count (the change reloads the view). Press **Greet later**: ten
+seconds later, with no command running, the count moves in both tabs (the Workflow's greeting
+announces the same change). The page builds the fragments' web code first (under a minute).
+
+The second tab, after the first typed "Grace" and pressed Greet; it typed and pressed nothing:
+
+![The template's Hello view in a second tab: the name field shows Grace, typed in the first tab, and the greeting Hello, Grace! with the count](../diagrams/guide/05-hello-second-tab.png)
+
+`node scripts/run.ts screenshots` takes the template's views on the browser host. The site's
+*Elements* page runs two panes on one view object live.
+
+## Reference
+
+| Name | Shape | Declared in | Status |
+| --- | --- | --- | --- |
+| `viewType` | `viewType({ type, title?, icon?, on?, fields?, data?, load?, components, actions?, watches?, autosave? })` | `packages/core.kernel/src/fragment.ts` | today |
+| `viewObject` | `declare(ID).viewObject(local)`: `{ id, type }` | `packages/core.kernel/src/tokens.ts` | prototype |
+| `change` / `changeToken` | `change<T>(local)`: a typed change id | `packages/core.kernel/src/tokens.ts` | today |
+| `changed` | `emit(changed(Token, payload))` in the server part | `packages/core.kernel/src/errors.ts` | today |
+| `Views` | adapter `runtime/views`: `open(ref)`, `reload(id)`, `close(id)`, `list()`, `get(id)`, `update(id, fields)` | `packages/core.kernel/src/runtime-api.ts` | today |
+| `ViewRef` | `{ id, type, params }`; `params.user` for one member; `of`, `client` for one connection | `@statewalker/webrun-views/declarative` | today |
+| A2UI builders | `column`, `row`, `text`, `field`, `list`, `act`, `button`, `image`, `divider`, `bind` | `packages/core.kernel/src/a2ui-messages.ts` | today |
+| Editor helpers | `Editor`, `editorRef`, `watchesOwn`, `editorHead`, `editorConflict` | `packages/core.kernel/src/a2ui-views.ts` | today |
+| View hub | `RuntimeViews`, `audienceOf` | `packages/core.app-runtime/src/runtime-views.ts` | today |
+| Field policies | `draft`, `versioned`, `continuous` | `@statewalker/webrun-views` | today |
+| Size guard | warn above 256 KiB, refuse above 960 KiB | `@statewalker/webrun-views` (`wire/size.ts`) | today |
+| Title and icon on the surface | the hub sends the view type's `title` and `icon` | ADR *fragment-declaration-api*, point 5 | planned |
+| `defineComponent` | catalog components defined once | ADR *a2ui-client-spec-layer*, point 2 | planned |
