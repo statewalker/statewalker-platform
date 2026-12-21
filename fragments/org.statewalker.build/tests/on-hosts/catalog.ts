@@ -4,13 +4,17 @@
 // packages' dist/ (node runs this folder's scripts).
 
 import type { Application } from "@statewalker/core.kernel";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import build from "@statewalker/fragment.build";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import upper from "../stand-in.ts";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 /** The runtime the scenario creates. */
 export const RT = "alice/build";

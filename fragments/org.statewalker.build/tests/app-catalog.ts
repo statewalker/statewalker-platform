@@ -5,11 +5,16 @@
 // hosting need the builders bring: a cross-origin isolated page.
 
 import type { AnyFragment, Application } from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import { withServer } from "@statewalker/core.kernel";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import build from "../src/index.js";
 import upper from "./stand-in.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 export const buildTestApp: Application = {
   id: "org.statewalker.build.tests",

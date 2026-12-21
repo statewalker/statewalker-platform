@@ -2,18 +2,23 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import peershare from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
+import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { peershareApp } from "./application.ts";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 
 export const catalog = newCatalog(
   [peershareApp],

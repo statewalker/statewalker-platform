@@ -4,23 +4,31 @@
 // several machines in one process, each on its own side of a mesh); the default one uses the
 // mesh the host's entry joined (@statewalker/fragment.file-sync/host).
 
-import { type AnyFragment, newCatalog } from "@statewalker/core.kernel";
+import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.kernel";
 import fileSync from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
-import git from "@statewalker/fragment.git";
+import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
+import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import peershare from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
+import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peers from "@statewalker/system.peers";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { fileSyncApp } from "./application.ts";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 
 export const catalogWith = (sync: AnyFragment) =>
   newCatalog(

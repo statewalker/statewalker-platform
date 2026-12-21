@@ -6,13 +6,16 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
-import search from "@statewalker/fragment.search";
+import searchRuntime from "@statewalker/fragment.search";
 import { Search, Status } from "@statewalker/fragment.search/api";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import agents from "@statewalker/system.agents";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -30,6 +33,10 @@ import {
   wikiView,
 } from "../src/api.js";
 import wiki from "../src/index.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
+const search = withServer(searchRuntime, searchServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

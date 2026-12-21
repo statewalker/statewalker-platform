@@ -5,13 +5,20 @@
 // and the Worker on every host (tests/hosts/) run it.
 
 import type { AnyFragment, Application } from "@statewalker/core.kernel";
-import search from "@statewalker/fragment.search";
+import { withServer } from "@statewalker/core.kernel";
+import searchRuntime from "@statewalker/fragment.search";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 // by its package name: node runs tests/hosts/ without a TypeScript resolver (its build, dist/)
 import wiki from "@statewalker/fragment.wiki";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
+const search = withServer(searchRuntime, searchServer);
 
 export const wikiTestApp: Application = {
   id: "org.statewalker.wiki.tests",

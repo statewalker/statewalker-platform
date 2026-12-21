@@ -7,17 +7,27 @@
 
 import { attenuate } from "@statewalker/core.app-runtime/access";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { adapterToken, command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import {
+  adapterToken,
+  command,
+  commandToken,
+  defineFragment,
+  withServer,
+} from "@statewalker/core.kernel";
 import notes from "@statewalker/fragment.notes";
 import { AddNote, ListNotes } from "@statewalker/fragment.notes/api";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { GetGrant, SetGrant, ShowSandbox } from "../src/api.js";
 import { checkGrant, inFolder, narrowing, type SandboxGrant } from "../src/grant.js";
 import sandbox from "../src/index.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

@@ -4,11 +4,16 @@
 // runs it (`tests/app.ts`), and workerd (`tests/hosts/entry-workerd.ts`).
 
 import type { AnyFragment, Application } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.kernel";
 import build from "@statewalker/fragment.build";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import bundler from "../src/index.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 export const bundleTestApp: Application = {
   id: "org.statewalker.build-bundle.tests",

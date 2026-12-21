@@ -4,13 +4,17 @@
 // every other host; with no way to ask, a check for a caller answers no access, never admin.
 
 import { DatabaseSync } from "node:sqlite";
-import { type AnyFragment, newCatalog } from "@statewalker/core.kernel";
+import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.kernel";
 import markdown from "@statewalker/fragment.markdown";
-import search from "@statewalker/fragment.search";
+import searchRuntime from "@statewalker/fragment.search";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import wiki from "@statewalker/fragment.wiki";
 import { expect, test } from "vitest";
 import { cloudflareConfig } from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const search = withServer(searchRuntime, searchServer);
 
 const RT = "alice/notes";
 const PUBLIC = "resource://notes/a.md";

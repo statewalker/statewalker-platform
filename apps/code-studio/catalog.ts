@@ -1,7 +1,7 @@
 // What the code studio's hosts can run: the application, every fragment it names, with their
 // languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
 import build from "@statewalker/fragment.build";
 import buildTexts from "@statewalker/fragment.build/l10n";
@@ -13,29 +13,40 @@ import chat from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import fileSync from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
-import git from "@statewalker/fragment.git";
+import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
+import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import markdown from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import peershare from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
-import search from "@statewalker/fragment.search";
+import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
+import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import typescript from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript/l10n";
 import agents from "@statewalker/system.agents";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
+import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peers from "@statewalker/system.peers";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { codeStudioApp } from "./application.ts";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
+const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 
 export const catalog = newCatalog(
   [codeStudioApp],

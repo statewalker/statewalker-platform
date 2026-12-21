@@ -7,13 +7,22 @@
 
 import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
-import { type AnyFragment, type Application, newCatalog } from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import {
+  type AnyFragment,
+  type Application,
+  newCatalog,
+  withServer,
+} from "@statewalker/core.kernel";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import typescript from "../src/index.js";
 import { useTypeScriptLibs } from "../src/libs.js";
 import { nodeLibs } from "../src/node.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 useTypeScriptLibs(nodeLibs);
 
