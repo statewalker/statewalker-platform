@@ -6,8 +6,10 @@ import { newCatalog, withServer } from "@statewalker/core.kernel";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
-import markdown from "@statewalker/fragment.markdown";
+import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import pdf from "@statewalker/fragment.pdf";
 import portableText from "@statewalker/fragment.portable-text";
 import explorer from "@statewalker/system.explorer";
@@ -29,6 +31,8 @@ import { filesApp } from "./application.ts";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 

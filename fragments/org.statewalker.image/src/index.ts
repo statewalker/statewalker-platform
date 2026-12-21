@@ -9,9 +9,8 @@ import { views } from "./views.js";
 
 export default defineFragment({
   id: IMAGE,
-  version: "1.0.0",
   title: "Images",
   requires: [FileContent, L10n],
-  contributes: () => [...views()],
+  contributes: views(),
   client: { source: "../client/client.tsx", components: [IMAGE_VIEWER] },
 });

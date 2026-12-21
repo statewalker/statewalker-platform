@@ -8,15 +8,19 @@ import chat from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
-import markdown from "@statewalker/fragment.markdown";
+import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import pdf from "@statewalker/fragment.pdf";
 import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
 import { server as searchServer } from "@statewalker/fragment.search/server";
-import wiki from "@statewalker/fragment.wiki";
+import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
+import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
+import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
@@ -35,6 +39,11 @@ import { chatApp } from "./application.ts";
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
+// wiki's halves are built apart: its runtime half, its server part, its package's version
+const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
+
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 // system.agents' halves are built apart: its runtime half, its server part, its version
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 

@@ -3,7 +3,7 @@
 // picks it), and its view object, the same shape as the Markdown editor's: the Markdown is a
 // draft field every connection shares, Save (or a pause in typing) writes it, a write from anywhere reloads it.
 
-import { Access, adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
+import { Access, declare, provide, type View, viewType } from "@statewalker/core.kernel";
 import {
   act,
   bind,
@@ -20,8 +20,8 @@ import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
 
-const EDITOR = `${PORTABLE_TEXT}/editor`;
-const RichText = adapterToken<View<ViewRef>>(EDITOR);
+const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
+const EDITOR = RichText.id;
 
 export const views = () => [
   provide(RichText, {

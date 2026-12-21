@@ -29,8 +29,10 @@ import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
 import { server as gitServer } from "@statewalker/fragment.git/server";
-import markdown from "@statewalker/fragment.markdown";
+import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import peershare from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import preview from "@statewalker/fragment.preview";
@@ -74,6 +76,8 @@ const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
 const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
   version: buildModulesPackage.version,
 });
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 
 // system.agents' halves are built apart: its runtime half, its server part, its version
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });

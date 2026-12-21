@@ -14,7 +14,6 @@ import { adapters } from "./adapters.js";
 import { ID } from "./api.js";
 import { start } from "./background.js";
 import { commands } from "./commands.js";
-import { server } from "./server.js";
 import { views } from "./views.js";
 
 /** What every agent session is told (sandclaw's wiki system-prompt block). */
@@ -25,15 +24,14 @@ export const INSTRUCTIONS =
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Wiki",
   // its index is the search fragment's (statewalker/statewalker-root#862)
   requires: [L10n, ProjectFiles, Views, Search],
-  // its Workflow, the background re-index, is the server part's (server.ts)
-  server,
+  // its server part (server.ts, the `./server` entry, with its Workflow, the background
+  // re-index) is built apart; the host pairs the two halves
   start,
   client: { source: "../client/client.tsx", components: ["WikiViewer"] },
-  contributes: () => [
+  contributes: [
     ...adapters(),
     ...views(),
     ...commands(),

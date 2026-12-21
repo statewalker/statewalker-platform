@@ -1,0 +1,591 @@
+{
+  "Ask": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/ask",
+    "title": "Ask the Wikis",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "The question"
+        },
+        "wiki": {
+          "type": "string",
+          "description": "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent"
+        }
+      },
+      "required": ["question"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "wiki": {
+                "type": "string"
+              },
+              "uri": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "section": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "startLine": {
+                "type": "number"
+              },
+              "endLine": {
+                "type": "number"
+              },
+              "snippet": {
+                "type": "string"
+              },
+              "cite": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "wiki",
+              "uri",
+              "path",
+              "section",
+              "title",
+              "startLine",
+              "endLine",
+              "snippet",
+              "cite"
+            ]
+          }
+        },
+        "mode": {
+          "enum": ["model", "extractive"],
+          "type": "string"
+        },
+        "wiki": {
+          "type": "string"
+        },
+        "at": {
+          "type": "number"
+        }
+      },
+      "required": ["question", "text", "citations", "mode", "at"]
+    },
+    "errors": {
+      "no-wiki": {
+        "type": "object",
+        "properties": {
+          "wiki": {
+            "type": "string"
+          }
+        },
+        "required": ["wiki"],
+        "description": "No wiki \"{wiki}\""
+      },
+      "no-question": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nothing to ask"
+      }
+    }
+  },
+  "DeleteSnapshot": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/delete-snapshot",
+    "title": "Delete",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "A saved answer's or report's id"
+        }
+      },
+      "required": ["id"]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": true
+        }
+      },
+      "required": ["ok"]
+    },
+    "errors": {
+      "no-snapshot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No snapshot \"{id}\""
+      }
+    }
+  },
+  "GetSnapshot": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/snapshot",
+    "title": "Answer or Report",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "A saved answer's or report's id"
+        }
+      },
+      "required": ["id"]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": ["answer", "report"],
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "at": {
+          "type": "number"
+        },
+        "answers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "citations": {
+                "type": "array",
+                "items": {}
+              }
+            },
+            "required": ["question", "text", "citations"]
+          }
+        }
+      },
+      "required": ["id", "kind", "title", "at", "answers"]
+    },
+    "errors": {
+      "no-snapshot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No snapshot \"{id}\""
+      }
+    }
+  },
+  "ID": "org.statewalker.wiki",
+  "ListSnapshots": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/snapshots",
+    "title": "Answers and Reports",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "snapshots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["answer", "report"],
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "at": {
+                "type": "number"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": ["id", "kind", "title", "at", "count"]
+          }
+        }
+      },
+      "required": ["snapshots"]
+    }
+  },
+  "ListWikis": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/wikis",
+    "title": "Wikis",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "wikis": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "uri": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "documents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sections": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "indexed": {
+                "type": "number"
+              }
+            },
+            "required": ["id", "uri", "title", "documents", "sections"]
+          }
+        }
+      },
+      "required": ["wikis"]
+    }
+  },
+  "REINDEX_FLOW": "reindex",
+  "Reindex": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/reindex",
+    "title": "Index the Wikis",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "wiki": {
+          "type": "string",
+          "description": "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Read every file again"
+        }
+      },
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "wikis": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "documents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "added": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "updated": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "removed": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": ["id", "documents", "added", "updated", "removed"]
+          }
+        }
+      },
+      "required": ["wikis"]
+    },
+    "errors": {
+      "no-wiki": {
+        "type": "object",
+        "properties": {
+          "wiki": {
+            "type": "string"
+          }
+        },
+        "required": ["wiki"],
+        "description": "No wiki \"{wiki}\""
+      }
+    }
+  },
+  "RunReport": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/run-report",
+    "title": "Run a Report",
+    "input": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The report's title"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The questions it asks"
+        },
+        "wiki": {
+          "type": "string",
+          "description": "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent"
+        }
+      },
+      "required": ["questions"]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The snapshot's id"
+        }
+      },
+      "required": ["id"]
+    },
+    "errors": {
+      "no-wiki": {
+        "type": "object",
+        "properties": {
+          "wiki": {
+            "type": "string"
+          }
+        },
+        "required": ["wiki"],
+        "description": "No wiki \"{wiki}\""
+      },
+      "no-questions": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A report needs a question"
+      }
+    }
+  },
+  "SaveAnswer": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/save-answer",
+    "title": "Save the Answer",
+    "input": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "description": "An answer, as org.statewalker.wiki/ask gave it"
+        }
+      },
+      "required": ["answer"]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The snapshot's id"
+        }
+      },
+      "required": ["id"]
+    },
+    "errors": {
+      "not-an-answer": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Not an answer"
+      }
+    }
+  },
+  "SearchWiki": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/search",
+    "title": "Search the Wikis",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words to look for"
+        },
+        "wiki": {
+          "type": "string",
+          "description": "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent"
+        },
+        "limit": {
+          "type": "number",
+          "description": "At most this many sections (default 10)"
+        }
+      },
+      "required": ["query"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "wiki": {
+                "type": "string"
+              },
+              "uri": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "section": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "startLine": {
+                "type": "number"
+              },
+              "endLine": {
+                "type": "number"
+              },
+              "snippet": {
+                "type": "string"
+              },
+              "cite": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "wiki",
+              "uri",
+              "path",
+              "section",
+              "title",
+              "startLine",
+              "endLine",
+              "snippet",
+              "cite",
+              "score"
+            ]
+          }
+        }
+      },
+      "required": ["results"]
+    },
+    "errors": {
+      "no-wiki": {
+        "type": "object",
+        "properties": {
+          "wiki": {
+            "type": "string"
+          }
+        },
+        "required": ["wiki"],
+        "description": "No wiki \"{wiki}\""
+      },
+      "no-query": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nothing to look for"
+      }
+    }
+  },
+  "ShowWiki": {
+    "kind": "command",
+    "id": "org.statewalker.wiki/show",
+    "title": "Wiki",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  },
+  "SnapshotsChanged": {
+    "kind": "change",
+    "id": "org.statewalker.wiki/snapshots-changed"
+  },
+  "WIKI_TYPE": "org.statewalker.wiki/viewer",
+  "WIKI_VIEWER": "WikiViewer",
+  "WIKI_VIEW_PREFIX": "wiki-",
+  "WikiStore": {
+    "kind": "adapter",
+    "id": "org.statewalker.wiki/store"
+  }
+}
