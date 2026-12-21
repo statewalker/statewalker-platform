@@ -150,7 +150,8 @@ export function openState<D extends StateDeclaration>(
       let map = maps.get(name);
       if (!map) {
         const at = (sub: string) => {
-          if (typeof sub !== "string" || !sub) throw new Error(`State "${name}": an empty key`);
+          // "" is a key too: `<name>/` (a member's data keyed by "", the runtime's own work)
+          if (typeof sub !== "string") throw new TypeError(`State "${name}": a key is a string`);
           return `${name}/${sub}`;
         };
         map = {

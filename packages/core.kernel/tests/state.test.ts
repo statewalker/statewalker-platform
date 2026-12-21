@@ -117,6 +117,10 @@ describe("state", () => {
     events.delete("a/1");
     expect(events.get("a/1")).toBeUndefined();
     expect(state.map("flags").get("any")).toBe(false);
+    // "" is a key of its own, `<name>/`, as data stored for the runtime's own work is
+    events.put("", []);
+    expect(kv.data.has("events/")).toBe(true);
+    expect(events.get("")).toEqual([]);
     expectTypeOf(events.get("b")).toEqualTypeOf<{ type: string; at: number }[] | undefined>();
     expectTypeOf(state.map("flags").get("any")).toEqualTypeOf<boolean>();
     expectTypeOf(events.list()).toEqualTypeOf<
