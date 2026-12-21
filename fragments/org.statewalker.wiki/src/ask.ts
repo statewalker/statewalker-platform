@@ -5,12 +5,11 @@
 // answer quotes the sections found. Either way only the citations that resolve to a section found are
 // kept, and an unresolved one leaves the text.
 
-import type { CommandScope } from "@statewalker/core.kernel";
+import { type Ctx, fail } from "@statewalker/core.kernel";
 import { Model } from "@statewalker/system.agents/api";
-import type { Answer, Citation, SearchResult } from "./api.js";
-import { find, textsOf } from "./find.js";
+import { type Answer, Ask, type Citation, type SearchResult } from "./api.js";
+import { find } from "./find.js";
 import { parseCitations } from "./index-core.js";
-import type { Link } from "./server.js";
 
 /** How many sections an answer draws on, and how much of each the model reads. */
 const SOURCES = 8;
@@ -18,10 +17,9 @@ const SOURCE_TEXT = 1500;
 const QUOTED = 3;
 
 /** The owner's model, when the application has system.agents and the owner set it up. */
-async function provider(scope: CommandScope) {
-  const ws = scope.workspace;
-  if (!ws.registry.has(Model.id)) return undefined;
-  const model = ws.require(Model);
+async function provider(ctx: Ctx) {
+  if (!ctx.workspace.registry.has(Model.id)) return undefined;
+  const model = ctx.get(Model);
   return (await model.ready()) ? model : undefined;
 }
 
@@ -55,25 +53,19 @@ export function verify(
   return { text: cleaned, citations: [...kept.values()] };
 }
 
-export async function ask(
-  f: Link,
-  scope: CommandScope,
-  question: string,
-  wiki?: string,
-): Promise<Answer> {
-  const t = await textsOf(scope.workspace);
+export async function ask(ctx: Ctx, question: string, wiki?: string): Promise<Answer> {
   const asked = question.trim();
-  if (!asked) throw new Error(t("error.question", "Nothing to ask"));
-  const found = await find(f, scope, asked, wiki, SOURCES);
+  if (!asked) fail(Ask, "no-question", {});
+  const found = await find(ctx, asked, wiki, SOURCES);
   const base = { question: asked, ...(wiki ? { wiki } : {}), at: Date.now() };
   if (!found.length)
     return {
       ...base,
-      text: t("ask.nothing", "Nothing in the wikis matches this question."),
+      text: await ctx.t("ask.nothing", "Nothing in the wikis matches this question."),
       citations: [],
       mode: "extractive",
     };
-  const model = await provider(scope);
+  const model = await provider(ctx);
   if (!model) {
     const quoted = found.slice(0, QUOTED);
     return {
@@ -89,7 +81,7 @@ export async function ask(
         { role: "user", text: asked },
       ],
     },
-    { caller: scope.caller ? (scope.runtime.principal().user ?? "") : "" },
+    { caller: ctx.caller ? (ctx.runtime.principal().user ?? "") : "" },
   );
   return { ...base, ...verify(String(answer.text ?? ""), found), mode: "model" };
 }

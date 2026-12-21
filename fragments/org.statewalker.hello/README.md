@@ -7,13 +7,13 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.hello/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `greet` | Greet | write | agent, mcp |
-| `greetings` | Greetings | read | agent, mcp |
-| `greet-later` | Greet later | write | agent, mcp |
-| `greeting-job` | Greeting job | read | agent, mcp |
-| `show` | Hello | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `greet` | Greet | write | agent, mcp |  |
+| `greetings` | Greetings | read | agent, mcp |  |
+| `greet-later` | Greet later | write | agent, mcp |  |
+| `greeting-job` | Greeting job | read | agent, mcp | `not-found` |
+| `show` | Hello | read |  |  |
 
 **View types**
 

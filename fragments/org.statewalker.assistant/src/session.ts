@@ -8,6 +8,7 @@
 
 import { asAgent } from "@statewalker/core.app-runtime/access";
 import {
+  type AdapterToken,
   type CommandScope,
   commandToken,
   Settings as SettingsApi,
@@ -28,6 +29,14 @@ import {
   TurnStreams,
 } from "./api.js";
 import type { Settings } from "./server.js";
+
+/** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
+ * `AgentGate` and a turn's host get a plain scope, not a `Ctx`. */
+export function use<T>(scope: CommandScope, token: AdapterToken<T>): T {
+  const value = scope.workspace.getFor(token, scope.caller);
+  if (value === undefined) throw new Error(`No adapter "${token.id}" on ${scope.workspace.uri}`);
+  return value;
+}
 
 const DEFAULTS: Settings = {
   "policy-read": "allow",
@@ -60,7 +69,7 @@ const asDecision = (v: unknown): Decision | undefined =>
  * setting may only make it stricter, since an editor of the runtime writes it (gate of #302). */
 async function decide(scope: CommandScope, level: string): Promise<Decision> {
   const key = `policy-${level}` as keyof Settings;
-  const scopes = await scope.workspace.require(SettingsApi).inspect(`${ID}/${key}`);
+  const scopes = await use(scope, SettingsApi).inspect(`${ID}/${key}`);
   const own = asDecision(scopes.user) ?? DEFAULTS[key] ?? "ask";
   const runtime = asDecision(scopes.workspace);
   return [own, runtime]
@@ -81,7 +90,7 @@ async function approve(scope: CommandScope, id: string, args: unknown): Promise<
   if (scope.ask) return (await scope.ask({ title, message })).accepted;
   try {
     const by = turnsUser(scope);
-    const answer = await scope.workspace.require(Workbench).ask({
+    const answer = await use(scope, Workbench).ask({
       // the call runs as the turn's user: only they answer, not whoever else is connected
       ...(by ? { answeredBy: by } : {}),
       title,
@@ -123,7 +132,7 @@ async function beforeRun(scope: CommandScope, text: string) {
 export function progressOf(scope: CommandScope, stream?: string) {
   const ws = scope.workspace;
   if (!stream || !ws.registry.has(TurnStreams.id)) return undefined;
-  const streams = ws.require(TurnStreams);
+  const streams = use(scope, TurnStreams);
   const user = turnsUser(scope) ?? "";
   return streams.has(stream, user)
     ? (events: SessionEvent[]) => streams.publish(stream, user, events)
@@ -153,7 +162,7 @@ async function ask(scope: CommandScope, title: string, message: string) {
   const by = turnsUser(scope);
   let answer: { choice?: string };
   try {
-    answer = await scope.workspace.require(Workbench).ask({
+    answer = await use(scope, Workbench).ask({
       ...(by ? { answeredBy: by } : {}),
       title,
       message,

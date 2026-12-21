@@ -9,7 +9,7 @@ A **view** is a view object the app runtime keeps and publishes to the page as a
 
 Two ways to draw it, one contract:
 
-- **A2UI components** in `src/views.ts` (`@statewalker/core.kernel/a2ui`: `column`, `row`, `text`, `field`, `list`, `divider`, `button`, `image`, `act`, `bind`), when a form, a list and buttons say it all. Models: `fragments/org.statewalker.todos/src/views.ts`, `org.statewalker.assistant/src/views.ts` (one per member).
+- **A2UI components** in `src/views.ts` (`@statewalker/core.kernel/a2ui`: `column`, `row`, `text`, `field`, `list`, `divider`, `button`, `image`, `act`, `bind`), when a form, a list and buttons say it all. Models: `fragments/org.statewalker.todos/src/index.ts` (its view type), `org.statewalker.assistant/src/views.ts` (one per member).
 - **A React component** of the client half, `client/client.tsx`, built only from `@statewalker/ui.view.shadcn` (its exports: `packages-react/ui.view.shadcn/src/index.ts`; Button, Card, Table, Badge, Alert, ScrollArea, Input, …) when a table, cards or richer layout is needed. The view's components are one node, `[{ id: "root", component: "<Name>" }]`. Models: `fragments/org.statewalker.build` (`client/client.tsx`, `src/views.ts`, `tests/client.test.tsx`), `org.statewalker.search`.
 
 Either way the view object is what an agent, a test and the page read: design its `data`, `fields` and `actions` first.

@@ -2,6 +2,7 @@
 // that id, and the client half and assets it declares are files of the package.
 
 import { existsSync } from "node:fs";
+import { contractProblems } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -35,4 +36,8 @@ test("its client half is the package's ./client entry", async () => {
     ),
   ) as { exports: Record<string, { source: string }> };
   expect(pkg.exports["./client"]?.source).toBe(`./src/${fragment.client?.source}`);
+});
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1010)", () => {
+  expect(contractProblems(api)).toEqual([]);
 });

@@ -1,6 +1,12 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
-// that id, and agents get list and add but never clear.
+// that id with its title, output and descriptions, agents get list and add but never clear, its
+// menu item is as before and its view's tab is its view type's (no client half).
 
+import {
+  contractProblems,
+  type MenuContribution,
+  type ViewTypeContribution,
+} from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -17,4 +23,24 @@ test("every command is under the fragment's id; agents get list and add, not cle
   expect(api.ListTodos.expose).toContain("agent");
   expect(api.AddTodo.expose).toContain("agent");
   expect(api.ClearTodos.expose).toBeUndefined();
+});
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1012)", () => {
+  expect(contractProblems(api)).toEqual([]);
+});
+
+test("its tokens are plain data: api.json is them as JSON", () => {
+  for (const [name, value] of Object.entries(api))
+    expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+});
+
+test("its menu item is as before; no client half: the Todos tab is the view type's", () => {
+  const contributions = fragment.contributes?.({} as never) ?? [];
+  const menus = contributions.flatMap((c) => (c as { menus?: MenuContribution[] }).menus ?? []);
+  expect(menus.map((m) => [m.menu, m.title, m.command, m.icon])).toEqual([
+    ["view", "Todos", api.ShowTodos.id, "list"],
+  ]);
+  expect(fragment.client).toBeUndefined();
+  const type = contributions.find((c): c is ViewTypeContribution => c.kind === "viewType");
+  expect(type).toMatchObject({ type: api.TODOS_TYPE, title: "Todos", icon: "list" });
 });

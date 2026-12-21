@@ -1,6 +1,6 @@
 {
   "error.empty": "Нечего отправлять",
-  "error.title": "Название не может быть пустым",
+  "error.no-title": "Название не может быть пустым",
   "session.agent": "Агент",
   "session.empty": "Начните разговор",
   "session.placeholder": "Спросите что угодно",
@@ -15,7 +15,9 @@
   "sessions.new": "Новый чат",
   "sessions.rename": "Переименовать",
   "sessions.save": "Сохранить",
-  "sessions.title": "Чаты",
+  "views.sessions": "Чаты",
   "menus.view.org.statewalker.chat/sessions": "Чаты",
-  "menus.file.org.statewalker.chat/new": "Новый чат"
+  "menus.file.org.statewalker.chat/new": "Новый чат",
+  "error.not-found": "Нет сессии «{id}»",
+  "views.session": "Чат"
 }
