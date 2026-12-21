@@ -77,7 +77,7 @@
     "typescript": "catalog:",
     "valibot": "catalog:",
     "vitest": "catalog:",
-    "zod": "4.6.6"
+    "zod": "catalog:"
   },
   "sideEffects": false
 }

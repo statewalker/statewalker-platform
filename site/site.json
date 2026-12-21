@@ -158,8 +158,8 @@
   "aliases": {
     "@statewalker/core.kernel": "../packages/core.kernel/dist/index.js",
     "@cfworker/json-schema": "../packages/core.kernel/node_modules/@cfworker/json-schema/dist/esm/index.js",
-    "valibot": "../fragments/org.statewalker.hello/node_modules/valibot/dist/index.mjs",
-    "@valibot/to-json-schema": "../fragments/org.statewalker.hello/node_modules/@valibot/to-json-schema/dist/index.mjs",
+    "valibot": "../fragments/org.statewalker.todos/node_modules/valibot/dist/index.mjs",
+    "@valibot/to-json-schema": "../fragments/org.statewalker.todos/node_modules/@valibot/to-json-schema/dist/index.mjs",
     "@statewalker/core.app-runtime": "../packages/core.app-runtime/dist/index.js",
     "@statewalker/core.app-runtime/testing": "../packages/core.app-runtime/dist/testing.js",
     "@statewalker/core.app-runtime/access": "../packages/core.app-runtime/dist/access/index.js",
