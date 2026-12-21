@@ -197,6 +197,9 @@ class Stream implements ProjectChangesApi {
     }
     const first = await poll();
     if (first.watching === "watcher") heard = (paths) => this.outside(key, paths);
+    // a storage already watched (another mount on it) answers what its watcher has seen since
+    // the last poll: delivered, not dropped; a scan's first poll is its baseline, none
+    if (first.paths.length) heard(first.paths);
     let busy = false;
     const timer = setInterval(async () => {
       if (busy) return;
