@@ -34,8 +34,7 @@ async function peerB(roles: string[]) {
   const urls: string[] = [];
   const mesh = defineFragment({
     id: "org.example.mesh",
-    version: "1.0.0",
-    contributes: () => [
+    contributes: [
       provide(GitMesh, {
         level: "workspace",
         create: () => ({

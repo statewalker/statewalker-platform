@@ -1,12 +1,13 @@
 // A fragment's Workflows (statewalker/statewalker-root#879): declared in its `bindings`, reached
-// as `ctx.workflows.<name>` with Cloudflare's instance API, every instance id scoped to the app
-// runtime that created it. Here over an in-memory stand-in for a host's Workflow binding; the hosts'
+// by value as `workflowOf(ctx, Flow)` with Cloudflare's instance API, every instance id scoped to
+// the app runtime that created it. Here over an in-memory stand-in for a host's Workflow binding; the hosts'
 // own tests run them on workerd's engine.
 
 import { expect, test } from "vitest";
 import {
   bindingsOf,
   defineFragment,
+  defineServer,
   MAX_WORKFLOW_ID,
   newCatalog,
   openWorkflowEvent,
@@ -17,6 +18,7 @@ import {
   type WorkflowStep,
   workflowBindingOf,
   workflowNameOf,
+  workflowOf,
   workflowScopeOf,
   workflowsOf,
 } from "../src/index.js";
@@ -29,10 +31,9 @@ class Flow extends WorkflowEntrypoint<{ n: number }> {
 
 const flows = defineFragment({
   id: "org.example.flows",
-  version: "1.0.0",
-  bindings: { workflows: [{ name: "flow", class: Flow }] },
+  server: defineServer({}, { workflows: { flow: Flow } }),
 });
-const plain = defineFragment({ id: "org.example.plain", version: "1.0.0" });
+const plain = defineFragment({ id: "org.example.plain" });
 
 /** A host's Workflow binding in memory: instances by id, ids checked as workerd checks them. */
 function memoryWorkflow() {
@@ -88,13 +89,12 @@ test("a fragment declares its Workflows; the catalog lists them with their host 
   expect(workflowBindingOf(flows.id, "flow")).toMatch(/^[A-Z0-9_]+$/);
 });
 
-test("ctx.workflows has the fragment's own Workflows only, its instances scoped to its app runtime", async () => {
+test("workflowOf(ctx, Flow) has the fragment's own Workflows only, its instances scoped to its app runtime", async () => {
   const { binding, instances } = memoryWorkflow();
   const host = { workflows: { [workflowBindingOf(flows.id, "flow")]: binding } };
   expect(bindingsOf(plain, host, "alice/rt").workflows).toBeUndefined();
 
-  const alice = bindingsOf(flows, host, "alice/rt").workflows?.flow;
-  if (!alice) throw new Error("no ctx.workflows.flow");
+  const alice = workflowOf(bindingsOf(flows, host, "alice/rt"), Flow);
   const created = await alice.create({ id: "job-1", params: { n: 21 } });
   expect(created.id).toBe("job-1");
   expect((await alice.get("job-1")).id).toBe("job-1");
@@ -117,8 +117,7 @@ test("ctx.workflows has the fragment's own Workflows only, its instances scoped 
   });
 
   // another app runtime reaches none of them, by its id or by the host's
-  const bob = bindingsOf(flows, host, "bob/rt").workflows?.flow;
-  if (!bob) throw new Error("no ctx.workflows.flow");
+  const bob = workflowOf(bindingsOf(flows, host, "bob/rt"), Flow);
   await expect(bob.get("job-1")).rejects.toThrow(/not_found/);
   await expect(bob.get(stored?.[0] ?? "")).rejects.toThrow();
   // its own instance of the same id is its own
@@ -146,8 +145,7 @@ test("any app runtime's name, however long, leaves the host's ids within its 100
   expect(new Set(scopes.map((s) => s.length))).toEqual(new Set([34]));
   expect(new Set(scopes).size).toBe(names.length);
   for (const name of names) {
-    const flow = bindingsOf(flows, host, name).workflows?.flow;
-    if (!flow) throw new Error("no ctx.workflows.flow");
+    const flow = workflowOf(bindingsOf(flows, host, name), Flow);
     const made = await flow.create({ params: { n: 1 } }); // a fresh UUID
     expect((await flow.get(made.id)).id).toBe(made.id);
   }
@@ -164,6 +162,21 @@ test("any app runtime's name, however long, leaves the host's ids within its 100
   ).toBeUndefined();
 });
 
-test("a host without the binding gives no ctx.workflows", () => {
+test("a host without the binding gives no ctx.workflows: workflowOf says so", () => {
   expect(bindingsOf(flows, {}, "alice/rt").workflows).toBeUndefined();
+  expect(() => workflowOf(bindingsOf(flows, {}, "alice/rt"), Flow)).toThrow(/runs no Workflows/);
+});
+
+test("a Workflow is reached by the value its fragment declares: another value throws", () => {
+  const { binding } = memoryWorkflow();
+  const host = { workflows: { [workflowBindingOf(flows.id, "flow")]: binding } };
+  class Other extends WorkflowEntrypoint<{ n: number }> {
+    async run() {
+      return 0;
+    }
+  }
+  const ctx = bindingsOf(flows, host, "alice/rt");
+  expect(() => workflowOf(ctx, Other)).toThrow(/has not declared the Workflow Other/);
+  // the same class is found by identity, whatever its name in the declaration
+  expect(workflowOf(ctx, Flow)).toBeDefined();
 });

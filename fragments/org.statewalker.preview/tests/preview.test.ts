@@ -76,6 +76,25 @@ test("a member's preview: theirs alone, of a project they see, its session origi
   expect((await app.run(app.bob, ShowPreview, { project: "nope" })).status).toBe(404);
 });
 
+test("arguments that do not fit its input are refused before it runs (statewalker/statewalker-root#1005)", async () => {
+  const app = await project();
+  const call = (args: object) =>
+    app.h
+      .fetch(
+        new Request("http://local/api/runtime/run", {
+          method: "POST",
+          headers: { authorization: `Bearer ${app.bob}` },
+          body: JSON.stringify({ name: RT, args: [ShowPreview.id, args] }),
+        }),
+      )
+      .then(async (res) => ({ status: res.status, body: (await res.json()) as Json }));
+  const number = await call({ project: 5 });
+  expect(number.status).toBe(400);
+  expect(number.body.error).toMatchObject({ code: "invalid-input" });
+  expect(number.body.error.message).toContain("A project's name or its folder's URI");
+  expect((await call({ project: "web", extra: true })).body.error.code).toBe("invalid-input");
+});
+
 test("editing a file rebuilds incrementally, and the preview updates", async () => {
   const app = await project();
   const tab = new Subscriber("bob", await app.h.connectWith(app.bob, RT));

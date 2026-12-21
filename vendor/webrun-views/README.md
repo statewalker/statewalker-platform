@@ -1,15 +1,20 @@
 # The views layer, pinned until its next release
 
-`webrun-views-0.3.0-82b35b2.tgz` and `webrun-views-react-0.5.0-82b35b2.tgz` are
+`webrun-views-0.3.0-2108d19.tgz` and `webrun-views-react-0.5.0-2108d19.tgz` are
 `@statewalker/webrun-views` and `@statewalker/webrun-views-react` packed from
 [webrun-views](https://github.com/statewalker/webrun-views) at commit
-`82b35b2478a9dbf37565f73ded2b1c45bea12baf` (main, 2026-12-19). That commit carries two changes
+`2108d191626942be9ea61070d2aa6c842df9afb7` (main, 2026-12-19). That commit carries these changes
 not yet on npm (releases are postponed):
 
 - statewalker/webrun-views#26: a write re-renders only the components bound to it, not the whole
   surface (statewalker/webrun-views#25), and `useTransfers` is exported;
 - statewalker/webrun-views#27: declarative views write as the app with compare-and-set, and show
-  a conflict instead of autosaving over an outside write (statewalker/statewalker-root#906).
+  a conflict instead of autosaving over an outside write (statewalker/statewalker-root#906);
+- statewalker/webrun-views#30: only versioned changes make a submit stale;
+- statewalker/webrun-views#31: `@a2ui/web_core` 0.15 → 0.18, still A2UI 1.0
+  (statewalker/statewalker-root#923);
+- statewalker/webrun-views#32: a size guard on the wire, a warning above 256 KiB a value and a
+  refusal above the cap (statewalker/statewalker-root#907).
 
 Their versions are still the last published ones (0.3.0, 0.5.0): the changesets that bump them
 wait in webrun-views until releases resume, so the tarballs carry newer code under those numbers.

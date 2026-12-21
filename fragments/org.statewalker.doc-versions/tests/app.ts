@@ -6,7 +6,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
 import {
@@ -14,11 +14,18 @@ import {
   type Application,
   type MountDeclaration,
   newCatalog,
+  withServer,
 } from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import versions from "../src/index.js";
+import versionsRuntime from "../src/index.js";
+import { server as versionsServer } from "../src/server.js";
+
+// the fragments' halves, built apart, paired as an application's catalog pairs them
+const files = withServer(filesRuntime, filesServer);
+const versions = withServer(versionsRuntime, versionsServer);
 
 export const testApp: Application = {
   id: "org.statewalker.doc-versions.tests",
@@ -35,6 +42,9 @@ export interface Reply<T> {
   status: number;
   value?: T;
   error?: string;
+  /** The failure's code (a declared one, `invalid-input`, `internal`). */
+  code?: string;
+  data?: unknown;
 }
 
 /** A folder of the machine for a project's files. */
@@ -92,8 +102,18 @@ export async function start(
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const body = (await res.json()) as { value?: T; error?: string };
-    return { status: res.status, ...body };
+    const body = (await res.json()) as {
+      value?: T;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return {
+      status: res.status,
+      value: body.value,
+      error: body.error?.message,
+      code: body.error?.code,
+      data: body.error?.data,
+    };
   };
   /** Runs a command as `token`'s holder: its reply (status, value or error). */
   const run = <T>(token: string, command: { id: string }, args: object) =>

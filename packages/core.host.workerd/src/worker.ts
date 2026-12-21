@@ -7,7 +7,7 @@
 // Simplified against kernel-legacy.core (docs/platform-notes.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
 // "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
-// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.edge):
+// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.app-runtime/edge):
 // the runtime's public methods, the content route and the WebSocket upgrades; the debug routes
 // only with DEBUG_API = "1".
 //
@@ -18,9 +18,9 @@
 // stays in memory while someone watches; hibernatable sockets are not tried here (docs/platform-notes.md §11).
 
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
-import { bearer } from "@statewalker/core.access";
-import type { Env } from "@statewalker/core.app-runtime";
+import type { AlarmPort, Env, RepositoryPort } from "@statewalker/core.app-runtime";
 import {
+  ArchiveStoreCell,
   connectionOf,
   dispatch,
   FragmentCell,
@@ -32,19 +32,32 @@ import {
   socketPort,
   workflowBindings,
 } from "@statewalker/core.app-runtime";
-import { edge } from "@statewalker/core.edge";
-import type { Catalog } from "@statewalker/core.kernel";
+import { bearer } from "@statewalker/core.app-runtime/access";
+import { edge } from "@statewalker/core.app-runtime/edge";
+import { type Catalog, objectBindings } from "@statewalker/core.kernel";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
+import {
+  fragmentSupervision,
+  loaderForwardClass,
+  type SupervisorEnv,
+  type SupervisorState,
+} from "./fragment-supervisor.js";
+import type { SharedModulesMap } from "./shared-modules.js";
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept(): void } };
 
 /** The app runtime's Worker for `catalog`: its three Durable Object classes and its fetch (the
  * edge). An application's entry binds its catalog and exports these under their names, as
  * workerd and wrangler expect (`export const { AppRuntimeDO, … } = runtimeWorker(catalog)`). */
-export function runtimeWorker(catalog: Catalog): RuntimeWorker {
+export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): RuntimeWorker {
   abstract class Cell extends DurableObject<Env> {
     abstract cell: object;
     abstract kind: Kind;
+
+    /** Where this object's alarm goes: the `alarms` option's port, else its own storage's. */
+    protected alarmPort(kind: "runtime" | "fragment"): AlarmPort {
+      return alarmPortOf(this.ctx, this.env, kind, options);
+    }
 
     call(method: string, args: unknown[] = []) {
       return dispatch(this.kind, this.cell, method, args);
@@ -53,10 +66,13 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
 
   class AppRuntimeDO extends Cell {
     kind = "runtime" as const;
-    cell = new RuntimeCell(this.ctx.storage, cellEnv(this.env), catalog, {
-      set: (at) => void this.ctx.storage.setAlarm(at),
-      delete: () => void this.ctx.storage.deleteAlarm(),
-    });
+    cell = new RuntimeCell(
+      this.ctx.storage,
+      cellEnv(this.env),
+      catalog,
+      this.alarmPort("runtime"),
+      options.repository?.({ ctx: this.ctx, env: this.env }),
+    );
 
     /** The Durable Object's alarm: a removed runtime's window closing (runtime-cell.ts). */
     alarm() {
@@ -72,7 +88,16 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
       if (!at) return new Response("expected /ws/<kind>/<runtime>", { status: 404 });
       // the edge checked the token; the runtime decides whether its user may connect
       const admitted = this.cell.admit(bearer(request) ?? "", at.name, at.kind);
-      if ("status" in admitted) return Response.json({ error: admitted.error }, admitted);
+      if ("status" in admitted)
+        return Response.json(
+          {
+            error: {
+              code: { 401: "unauthenticated", 403: "forbidden", 404: "not-found" }[admitted.status],
+              message: admitted.error,
+            },
+          },
+          admitted,
+        );
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
       server.accept();
@@ -91,13 +116,25 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
       this.ctx.storage,
       catalog,
       this.env.RUNTIME,
+      this.alarmPort("fragment"),
+      // the Worker's Worker Loader, Workflows and Durable Object classes, for the fragments that
+      // declare them (statewalker-platform#413, statewalker/statewalker-root#879, #940)
       {
-        set: (at) => void this.ctx.storage.setAlarm(at),
-        delete: () => void this.ctx.storage.deleteAlarm(),
+        loader: this.env.LOADER,
+        workflows: workflowBindings(catalog, this.env),
+        objects: objectBindings(catalog, this.env),
       },
-      // the Worker's Worker Loader and Workflows, for the fragments that declare them
-      // (statewalker-platform#413, statewalker/statewalker-root#879)
-      { loader: this.env.LOADER, workflows: workflowBindings(catalog, this.env) },
+      // its fragment's other instances (keyed fragment instances, statewalker-root#954)
+      cellEnv(this.env).FRAGMENT,
+      // the server halves its app runtime installed from the archive store, each in a facet
+      // (statewalker/statewalker-root#981): with the host's shared modules only
+      options.shared
+        ? fragmentSupervision(
+            this.ctx as unknown as SupervisorState,
+            this.env as unknown as SupervisorEnv,
+            options.shared,
+          )
+        : undefined,
     );
 
     /** The Durable Object's alarm: the instance's own (`ctx.alarm`, fragment-cell.ts). */
@@ -109,6 +146,13 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
   class ProfileDO extends Cell {
     kind = "profile" as const;
     cell = new ProfileCell(this.ctx.storage);
+  }
+
+  /** The host's archive store (statewalker/statewalker-root#980), one object named "host": an
+   * application binds it as `STORE` (`ARCHIVE_STORE_OBJECT`) to install fragments from it. */
+  class ArchiveStoreDO extends Cell {
+    kind = "store" as const;
+    cell = new ArchiveStoreCell(this.ctx.storage);
   }
 
   /** What a fragment Worker's binding back (RUNTIME_SERVICE) reaches on Cloudflare: only the
@@ -139,10 +183,64 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
     AppRuntimeDO,
     FragmentDO,
     ProfileDO,
+    ArchiveStoreDO,
     RuntimeEntrypoint,
+    LoaderForward: loaderForwardClass(),
     workflows,
     default: handler,
   };
+}
+
+/** What a Durable Object's alarm port is made from: its state, its env and its kind. */
+export interface AlarmContext {
+  ctx: {
+    id: { name?: string };
+    storage: { setAlarm(at: number): Promise<void>; deleteAlarm(): Promise<void> };
+  };
+  env: unknown;
+  kind: "runtime" | "fragment";
+}
+
+/** Options of `runtimeWorker` and `fragmentWorker`. */
+export interface WorkerOptions {
+  /**
+   * The alarm port of each app runtime and fragment instance: where a removed runtime's window
+   * and an instance's `ctx.alarm` are set and cleared. By default an object's own alarm
+   * (`ctx.storage.setAlarm`). A Durable Object facet cannot set alarms, so the supervisor that
+   * runs these classes in a facet passes a port that reaches the supervisor, whose own alarm then
+   * calls the facet's `call("alarm")` (statewalker/statewalker-root#995).
+   */
+  alarms?: (object: AlarmContext) => AlarmPort;
+  /**
+   * The host release's shared modules (shared-modules.ts; @statewalker/devkit.app-shell.node's
+   * `buildSharedModules`, with `FACET_SPECIFIER` among them). Given, a fragment instance whose app
+   * runtime installed the fragment from the archive store runs that archive's server half in a
+   * facet, loaded at run time (fragment-supervisor.ts, statewalker/statewalker-root#981); the
+   * Worker then binds `STORE` and `LOADER`, and its entry exports `LoaderForward`. Without it,
+   * every instance runs the catalog's compiled-in server part.
+   */
+  shared?: SharedModulesMap;
+  /**
+   * The app runtime's port to the supervisor that loads its code per repository version
+   * (runtime-supervisor.ts, statewalker/statewalker-root#982): what lets it install a fragment
+   * found only in the archive store. None by default: the runtime has its compiled-in catalog.
+   */
+  repository?: (object: Omit<AlarmContext, "kind">) => RepositoryPort;
+}
+
+/** The alarm port of the object `ctx`, by `options` (worker.ts, fragment-worker.ts). */
+export function alarmPortOf(
+  ctx: AlarmContext["ctx"],
+  env: unknown,
+  kind: AlarmContext["kind"],
+  options: WorkerOptions,
+): AlarmPort {
+  return (
+    options.alarms?.({ ctx, env, kind }) ?? {
+      set: (at) => void ctx.storage.setAlarm(at),
+      delete: () => void ctx.storage.deleteAlarm(),
+    }
+  );
 }
 
 /** A Durable Object class as workerd and wrangler construct it. */
@@ -153,12 +251,20 @@ export interface RuntimeWorker {
   AppRuntimeDO: DurableObjectClass;
   FragmentDO: DurableObjectClass;
   ProfileDO: DurableObjectClass;
+  /** The host's archive store: bound as `STORE` by an application that installs from it. */
+  ArchiveStoreDO: DurableObjectClass;
   /** The entrypoint a fragment Worker's binding back reaches on Cloudflare; an entry exports it
    * under this name. */
   RuntimeEntrypoint: new (
     ctx: never,
     env: never,
   ) => { call(name: string, method: string, args: unknown[]): Promise<unknown> };
+  /** The Worker Loader's forwarding entrypoint a loaded fragment that declares `bindings.loader`
+   * gets (fragment-supervisor.ts): an entry with `shared` exports it under this name. */
+  LoaderForward: new (
+    ctx: never,
+    env: never,
+  ) => object;
   /** The catalog's Workflows' entrypoint classes, by name (statewalker/statewalker-root#879): an
    * entry exports each under its name (an application's build generates those exports). */
   workflows: Record<string, FragmentWorkflowClass>;

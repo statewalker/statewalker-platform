@@ -3,35 +3,39 @@
 // reaches `httpeers://` remotes through it) over the mesh the host's entry joined (`./host`), and
 // serves its shares' repositories to their peers.
 //
-// `fileSync({ mesh })` makes the fragment over another mesh (a test's machines, several in one
-// process); the default export uses the host's (`./host`'s `hostMesh`).
+// In the fragment declaration API (ADR fragment-declaration-api): its store (./store.ts) is the
+// only gateway of its commands and its view to the server part; `GitMesh` reads the server part
+// as the runtime (a join's grant is the runtime's to send); its Sync view's tab is its type's, so
+// it has no client half.
+//
+// `fileSync({ mesh })` makes the runtime half over another mesh (a test's machines, several in one
+// process; paired with `./server` as the default export is); the default export uses the host's
+// (`./host`'s `hostMesh`).
 
-import { defineFragment, provide, Views } from "@statewalker/core.kernel";
-import { GitMesh } from "@statewalker/fragment.git/api";
+import { adapter, defineFragment, Views } from "@statewalker/core.kernel";
+import { GitMesh, type GitMeshApi } from "@statewalker/fragment.git/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, type MeshLink } from "./api.js";
-import { commands, menus } from "./commands.js";
+import { commands } from "./commands.js";
 import { hostMesh } from "./host.js";
 import { gitMesh } from "./mesh.js";
-import { server } from "./server.js";
+import type { server } from "./server.js";
+import { syncStore } from "./store.js";
 import { views } from "./views.js";
 
 export function fileSync(options: { mesh?: () => MeshLink | undefined } = {}) {
   const mesh = options.mesh ?? hostMesh;
   return defineFragment({
     id: ID,
-    version: "1.0.0",
     title: "File sync",
     requires: [L10n, ProjectFiles, Views],
-    server,
-    // its view's tab in the platform's page (src/client.ts)
-    client: { source: "client.ts", components: [] },
-    contributes: (f) => [
-      provide(GitMesh, { level: "workspace", create: () => gitMesh(f, mesh) }),
-      ...commands(f, mesh),
-      ...menus(),
-      ...views(f, mesh),
+    // its server part is the `./server` entry (src/server.ts), paired by the host
+    contributes: [
+      syncStore(),
+      adapter<GitMeshApi, typeof server>(GitMesh, (f) => gitMesh(f.asRuntime().server, mesh)),
+      ...commands(mesh),
+      ...views(mesh),
     ],
   });
 }

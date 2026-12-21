@@ -33,7 +33,7 @@ interface AnyFragment {
   assets?: readonly string[];
   bindings?: Record<string, unknown>;
   client?: { source: string; components: string[]; entries?: Record<string, string> };
-  contributes?: (f: unknown) => Contribution[];
+  contributes?: readonly Contribution[];
 }
 interface Application {
   id: string;
@@ -92,18 +92,18 @@ export function listModules(root: string): Module[] {
 export const LAYERS: { name: string; what: string; has: (m: Module) => boolean }[] = [
   {
     name: "Model",
-    what: "the fragment format, tokens, the registry, the workspace and rights; no host, no UI",
-    has: (m) => ["core.kernel", "core.access"].includes(m.folder),
+    what: "the fragment format, the registry, the workspace and the contracts of rights; no host, no UI",
+    has: (m) => m.folder === "core.kernel",
   },
   {
     name: "Runtime",
-    what: "the app runtime's cells (Durable Objects), their RPC and the view hub",
+    what: "the app runtime's cells (Durable Objects), their RPC, the view hub, tokens (./access) and the one HTTP entry (./edge)",
     has: (m) => m.folder === "core.app-runtime",
   },
   {
     name: "Edge",
-    what: "the one HTTP entry of every host: tokens, the JSON API, WebSockets, MCP, HTTPeers",
-    has: (m) => ["core.edge", "core.edge-peers"].includes(m.folder),
+    what: "the edge across a peer mesh: HTTPeers",
+    has: (m) => m.folder === "core.edge-peers",
   },
   {
     name: "Hosts",
@@ -169,18 +169,12 @@ export function layerPart(m: Module, all: Module[]): string {
 
 // ---- a fragment's provides ----------------------------------------------------------------------
 
-/** A fragment's contributions, read without running it: its instance is never called. */
+/** Where the kernel's `defineServer` keeps a server part's Workflows. */
+const WORKFLOWS = Symbol.for("statewalker.core.kernel.workflows");
+
+/** A fragment's contributions, read without running it: they are data (`contributes: [...]`). */
 export function contributionsOf(fragment: AnyFragment): Contribution[] {
-  const unused = () => Promise.reject(new Error("module-docs: no instance"));
-  const server = new Proxy({}, { get: () => unused });
-  const f = {
-    id: fragment.id,
-    server,
-    for: () => ({ server }),
-    setting: unused,
-    on: () => () => {},
-  };
-  return fragment.contributes?.(f) ?? [];
+  return [...(fragment.contributes ?? [])];
 }
 
 const code = (s: string) => `\`${s}\``;
@@ -212,16 +206,24 @@ export function fragmentPart(fragment: AnyFragment): string {
   };
 
   const commands = cs.flatMap((c) => (c.kind === "command" ? [c] : []));
+  // each command's declared errors (`errors` on its token), in a column of their own when any
+  // command of the fragment declares one (statewalker/statewalker-root#1010)
+  const errorsOf = (c: (typeof commands)[number]) =>
+    Object.keys(c.errors ?? {})
+      .map(code)
+      .join(", ");
+  const withErrors = commands.some((c) => errorsOf(c));
   section(
     "Commands",
     commands.length
       ? [
-          "| Command | Title | Access | Exposed to |",
-          "| --- | --- | --- | --- |",
+          `| Command | Title | Access | Exposed to |${withErrors ? " Errors |" : ""}`,
+          `| --- | --- | --- | --- |${withErrors ? " --- |" : ""}`,
           ...commands.map((c) => {
             const also = [...(c.expose ?? [])];
             if (c.http) also.push(`HTTP ${c.http.method} ${c.http.path}`);
-            return `| ${code(local(c.id, id))} | ${cell(c.title)} | ${c.access ?? "write"} | ${cell(also.join(", "))} |`;
+            const errors = withErrors ? ` ${cell(errorsOf(c))} |` : "";
+            return `| ${code(local(c.id, id))} | ${cell(c.title)} | ${c.access ?? "write"} | ${cell(also.join(", "))} |${errors}`;
           }),
         ]
       : [],
@@ -231,7 +233,10 @@ export function fragmentPart(fragment: AnyFragment): string {
   const views = cs.flatMap((c) => (c.kind === "viewType" ? [c] : []));
   section("View types", views.length ? [views.map((v) => code(v.type)).join(", ")] : []);
 
-  const menus = cs.flatMap((c) => (c.kind === "menu" ? [c] : []));
+  // a command's own items come in its declaration (`command(Token, run, { menu })`)
+  const menus = cs.flatMap((c) =>
+    c.kind === "menu" ? [c] : c.kind === "command" ? [...(c.menus ?? [])] : [],
+  );
   const menuNames = [...new Set(menus.map((m) => m.menu))];
   section(
     "Menu items and keys",
@@ -403,7 +408,7 @@ export async function partsOf(
     const setup = join(root, m.dir, "tests/setup.ts");
     if (existsSync(setup)) await (await import(pathToFileURL(setup).href)).default?.();
     const mod = await import(pathToFileURL(join(root, m.dir, "src/index.ts")).href);
-    parts.set("provides", fragmentPart(mod.default as AnyFragment));
+    parts.set("provides", fragmentPart(await withServerPart(root, m, mod.default as AnyFragment)));
   }
   if (m.kind === "app") {
     const apps = await applicationsOf(root, m);
@@ -416,6 +421,30 @@ export async function partsOf(
   }
   parts.set("layer", layerPart(m, all));
   return parts;
+}
+
+/** A runtime half built apart from its server part (its package's `./server` entry, which the
+ * runtime half never imports) paired with it, as the kernel's `withServer` pairs them: its server
+ * methods and the Workflows they declare. */
+async function withServerPart(root: string, m: Module, fragment: AnyFragment) {
+  const pkg = json(join(root, m.dir, "package.json"));
+  const source = pkg.exports?.["./server"]?.source;
+  if (fragment.server || !source) return fragment;
+  const server = (await import(pathToFileURL(join(root, m.dir, source)).href)).server as
+    | Record<string | symbol, unknown>
+    | undefined;
+  if (!server) return fragment;
+  const flows = Object.keys((server[WORKFLOWS] as Record<string, unknown> | undefined) ?? {});
+  const named = (fragment.bindings?.workflows as { name: string }[] | undefined) ?? [];
+  const workflows = [
+    ...named,
+    ...flows.filter((name) => !named.some((w) => w.name === name)).map((name) => ({ name })),
+  ];
+  return {
+    ...fragment,
+    server: server as Record<string, unknown>,
+    ...(workflows.length ? { bindings: { ...fragment.bindings, workflows } } : {}),
+  };
 }
 
 /** Every module's README as it should be: path -> { now, want }. */

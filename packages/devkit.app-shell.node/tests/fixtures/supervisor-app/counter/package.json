@@ -1,0 +1,7 @@
+{
+  "name": "@statewalker/fragment.supervised-counter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A fragment for tests/fragment-supervisor.test.ts: a counter per instance, an alarm, and what its env holds."
+}

@@ -10,12 +10,11 @@ import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { Search } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, REINDEX_FLOW } from "./api.js";
+import { adapters } from "./adapters.js";
+import { ID } from "./api.js";
 import { start } from "./background.js";
-import { commands, menus } from "./commands.js";
-import { server } from "./server.js";
+import { commands } from "./commands.js";
 import { views } from "./views.js";
-import { ReindexFlow } from "./workflow.js";
 
 /** What every agent session is told (sandclaw's wiki system-prompt block). */
 export const INSTRUCTIONS =
@@ -25,19 +24,17 @@ export const INSTRUCTIONS =
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Wiki",
   // its index is the search fragment's (statewalker/statewalker-root#862)
   requires: [L10n, ProjectFiles, Views, Search],
-  server,
-  // the background re-index, a job per batch of changed wikis (statewalker-platform#323)
-  bindings: { workflows: [{ name: REINDEX_FLOW, class: ReindexFlow }] },
+  // its server part (server.ts, the `./server` entry, with its Workflow, the background
+  // re-index) is built apart; the host pairs the two halves
   start,
   client: { source: "../client/client.tsx", components: ["WikiViewer"] },
-  contributes: (f) => [
-    ...views(f),
-    ...commands(f),
-    ...menus(),
+  contributes: [
+    ...adapters(),
+    ...views(),
+    ...commands(),
     provide(AgentPlugin, {
       level: "workspace",
       create: () => ({ name: "wiki", instructions: INSTRUCTIONS, skills: ["wiki-search"] }),

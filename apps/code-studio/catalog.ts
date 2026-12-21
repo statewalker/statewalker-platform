@@ -1,41 +1,105 @@
 // What the code studio's hosts can run: the application, every fragment it names, with their
 // languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
 
-import { newCatalog } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
-import build from "@statewalker/fragment.build";
-import buildTexts from "@statewalker/fragment.build.l10n";
-import buildBundle from "@statewalker/fragment.build-bundle";
-import buildBundleTexts from "@statewalker/fragment.build-bundle.l10n";
-import buildModules from "@statewalker/fragment.build-modules";
-import buildModulesTexts from "@statewalker/fragment.build-modules.l10n";
-import chat from "@statewalker/fragment.chat";
-import chatTexts from "@statewalker/fragment.chat.l10n";
-import fileSync from "@statewalker/fragment.file-sync";
-import fileSyncTexts from "@statewalker/fragment.file-sync.l10n";
-import git from "@statewalker/fragment.git";
-import gitTexts from "@statewalker/fragment.git.l10n";
-import markdown from "@statewalker/fragment.markdown";
-import markdownTexts from "@statewalker/fragment.markdown.l10n";
-import modelProxy from "@statewalker/fragment.model-proxy";
-import peershare from "@statewalker/fragment.peershare";
-import peershareTexts from "@statewalker/fragment.peershare.l10n";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import buildRuntime from "@statewalker/fragment.build";
+import buildTexts from "@statewalker/fragment.build/l10n";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import buildBundleRuntime from "@statewalker/fragment.build-bundle";
+import buildBundleTexts from "@statewalker/fragment.build-bundle/l10n";
+import buildBundlePackage from "@statewalker/fragment.build-bundle/package.json" with {
+  type: "json",
+};
+import { server as buildBundleServer } from "@statewalker/fragment.build-bundle/server";
+import buildModulesRuntime from "@statewalker/fragment.build-modules";
+import buildModulesTexts from "@statewalker/fragment.build-modules/l10n";
+import buildModulesPackage from "@statewalker/fragment.build-modules/package.json" with {
+  type: "json",
+};
+import { server as buildModulesServer } from "@statewalker/fragment.build-modules/server";
+import chatRuntime from "@statewalker/fragment.chat";
+import chatTexts from "@statewalker/fragment.chat/l10n";
+import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
+import { server as chatServer } from "@statewalker/fragment.chat/server";
+import fileSyncRuntime from "@statewalker/fragment.file-sync";
+import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
+import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
+import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import gitRuntime from "@statewalker/fragment.git";
+import gitTexts from "@statewalker/fragment.git/l10n";
+import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
+import { server as gitServer } from "@statewalker/fragment.git/server";
+import markdownRuntime from "@statewalker/fragment.markdown";
+import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import peershareRuntime from "@statewalker/fragment.peershare";
+import peershareTexts from "@statewalker/fragment.peershare/l10n";
+import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
+import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import preview from "@statewalker/fragment.preview";
-import previewTexts from "@statewalker/fragment.preview.l10n";
-import search from "@statewalker/fragment.search";
-import searchTexts from "@statewalker/fragment.search.l10n";
+import previewTexts from "@statewalker/fragment.preview/l10n";
+import searchRuntime from "@statewalker/fragment.search";
+import searchTexts from "@statewalker/fragment.search/l10n";
+import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import typescript from "@statewalker/fragment.typescript";
-import typescriptTexts from "@statewalker/fragment.typescript.l10n";
+import typescriptTexts from "@statewalker/fragment.typescript/l10n";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
-import explorerTexts from "@statewalker/system.explorer.l10n";
-import files from "@statewalker/system.files";
-import filesTexts from "@statewalker/system.files.l10n";
+import explorerTexts from "@statewalker/system.explorer/l10n";
+import filesRuntime from "@statewalker/system.files";
+import filesTexts from "@statewalker/system.files/l10n";
+import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
-import peers from "@statewalker/system.peers";
+import l10nTexts from "@statewalker/system.l10n/l10n";
+import peersRuntime from "@statewalker/system.peers";
+import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
+import { server as peersServer } from "@statewalker/system.peers/server";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { codeStudioApp } from "./application.ts";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSyncPackage.version });
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
+const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
+// the assistant's and the chat's halves are built apart: each runtime half, its server part, its
+// version
+const assistant = withServer(assistantRuntime, assistantServer, {
+  version: assistantPackage.version,
+});
+const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
+// PeerShare's halves are built apart: its runtime half, its server part, its version
+const peershare = withServer(peershareRuntime, peershareServer, {
+  version: peersharePackage.version,
+});
+// the builders' halves are built apart: each runtime half, its server part, its version
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
+  version: buildBundlePackage.version,
+});
+const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
+  version: buildModulesPackage.version,
+});
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
+
+// system.peers' halves are built apart: its runtime half, its server part, its version
+const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 
 export const catalog = newCatalog(
   [codeStudioApp],
@@ -50,8 +114,8 @@ export const catalog = newCatalog(
     buildBundle,
     buildModules,
     preview,
+    agents,
     assistant,
-    modelProxy,
     chat,
     git,
     search,

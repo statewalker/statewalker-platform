@@ -5,47 +5,51 @@
 
 import type { Port } from "@statewalker/core.app-runtime";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { command, defineFragment } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 import l10n from "@statewalker/system.l10n";
 import { Workbench } from "../src/api.js";
 import workbench from "../src/index.js";
 
 export const NOTIFIER = "test.notifier";
+const { command: token } = declare(NOTIFIER);
+
+const Ok = s.object({ ok: s.literal(true) });
 
 /** A text to everyone, or (`user`) to one member. */
-export const NotifyTo = commandToken<{ message: string; user?: string }, { ok: true }>(
-  `${NOTIFIER}/to`,
-);
+export const NotifyTo = token("to", {
+  title: "Notify",
+  input: s.object({
+    message: s.string({ description: "What it says" }),
+    user: s.optional(s.string({ description: "The member it is for alone" })),
+  }),
+  output: Ok,
+});
 /** To each member who may see `uri`: a text naming them; nobody else is told. */
-export const NotifySeen = commandToken<{ uri: string }, { ok: true }>(`${NOTIFIER}/seen`);
+export const NotifySeen = token("seen", {
+  title: "Notify those who see",
+  input: s.object({ uri: s.string({ description: "What they must see" }) }),
+  output: Ok,
+});
 
 const notifier = defineFragment({
   id: NOTIFIER,
-  version: "1.0.0",
   title: "Notifier",
   requires: [Workbench],
-  contributes: () => [
-    command(
-      NotifyTo,
-      async ({ workspace }, { message, user }) => {
-        workspace.require(Workbench).notify("info", message, {
-          ...(user ? { user } : {}),
-          actions: [{ label: "Again", command: NotifyTo.id, args: { message: "again" } }],
-        });
-        return { ok: true as const };
-      },
-      "Notify",
-    ),
-    command(
-      NotifySeen,
-      async ({ workspace }, { uri }) => {
-        workspace
-          .require(Workbench)
-          .notify("warning", ({ user, sees }) => (sees(uri) ? `${user} sees it` : undefined));
-        return { ok: true as const };
-      },
-      "Notify those who see",
-    ),
+  contributes: [
+    command(NotifyTo, async (ctx, { message, user }) => {
+      ctx.get(Workbench).notify("info", message, {
+        ...(user ? { user } : {}),
+        actions: [{ label: "Again", command: NotifyTo.id, args: { message: "again" } }],
+      });
+      return { ok: true as const };
+    }),
+    command(NotifySeen, async (ctx, { uri }) => {
+      ctx
+        .get(Workbench)
+        .notify("warning", ({ user, sees }) => (sees(uri) ? `${user} sees it` : undefined));
+      return { ok: true as const };
+    }),
   ],
 });
 

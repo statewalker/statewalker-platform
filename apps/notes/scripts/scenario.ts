@@ -4,8 +4,8 @@
 // workerd / CellB). Adapter and command ids come from the fragments' api.ts (their tokens).
 
 import assert from "node:assert/strict";
-import { attenuate } from "@statewalker/core.access";
 import type { Port } from "@statewalker/core.app-runtime";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { isRuntimeEvent, Vault } from "@statewalker/core.kernel";
@@ -676,7 +676,7 @@ export async function scenario({
   assert.equal(frenchAsk.title, "Supprimer data.json ?");
   await answer(frenchAsk.id, "cancel");
   await frenchDelete;
-  // The translations are sidecars (fragments/<id>.l10n, every locale), loaded with their fragments.
+  // The translations are sidecars (<id>.l10n, every locale, each its package's ./l10n), loaded with their fragments.
   // Removing the explorer's sidecar leaves the workbench French and the explorer English;
   // installing it back brings the French back.
   assert.ok(((await rt(A, "describe")) as Json).sidecars.includes(`${EXPLORER}.l10n`));

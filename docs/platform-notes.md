@@ -1227,7 +1227,7 @@ agents over commands, MCP), test-first.
   with schemas, calls, a page that sees the new file, an unknown tool, wrong arguments,
   "unavailable", a read-only agent and Bob refused. Scenario step 16 runs the same JSON-RPC on
   node, workerd and CellB (the browser run has no raw edge to post to).
-- **Since statewalker-root#921** the server speaks MCP 2026-07-28 (`packages/core.edge/src/mcp.ts`):
+- **Since statewalker-root#921** the server speaks MCP 2026-07-28 (`packages/core.edge/src/mcp.ts`, now `packages/core.app-runtime/src/edge/mcp.ts`):
   no `initialize` or `ping`; `server/discover`, `tools/list`, `tools/call`, each request with its
   version and capabilities in `_meta` and its method in headers; `ask-user` and Ask approvals come
   back as input requests. The official client is `@modelcontextprotocol/client` (v2).
@@ -1490,7 +1490,7 @@ each module can move to a package in a pull request of its own.
 **Decided by the human on 2026-12-14**, recorded in the root ADR `library-package-families`: the
 platform's libraries are `@statewalker/core.{domain}[.{aspect}]`, aspects none, `view`,
 `view-react`, `view-shadcn`, `browser`, `node`, `workerd`. §28's `access.core` is now
-`packages/core.access` (`@statewalker/core.access`); the split's names become `core.kernel`,
+`packages/core.access` (`@statewalker/core.app-runtime/access`); the split's names become `core.kernel`,
 `core.ui.view-shadcn`, `core.a2ui`, `core.runtime-storage`, `core.vault`, `core.app-runtime`.
 The old kernel stays `kernel-legacy.core` until it is retired (#760): published and retired names
 are not renamed.
@@ -1701,7 +1701,7 @@ view adapters); this round answers the rest. Tests: `packages/core.kernel/tests/
 statewalker-root#834): one URL space per runtime, commands over plain HTTP, the forwarded fetch to
 server halves (#813), discovery, and peers as a fragment. It updates N2 (§22: MCP) and N3 (the
 peers glue). Tests: `test/edge.test.ts`, `http.test.ts`, `forward.test.ts`, `discovery.test.ts`,
-`peers.test.ts`, and `packages/core.edge/tests/edge.test.ts`.
+`peers.test.ts`, and `packages/core.app-runtime/tests/edge/edge.test.ts`.
 
 - **One prefix.** Everything of runtime `<user>/<name>` is under `/runtimes/<user>/<name>/`:
   `api/<method>` (`{ args }`, the runtime named by the path), `content?uri=`, `attach`,

@@ -3,7 +3,7 @@
 // granted command passes and another is refused; revoking sends the narrowed token to the
 // runtime's `revoke` under the page's own token.
 
-import { authorize, hex, issueToken, revocationId } from "@statewalker/core.access";
+import { authorize, hex, issueToken, revocationId } from "@statewalker/core.app-runtime/access";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { narrower } from "../src/narrow.js";

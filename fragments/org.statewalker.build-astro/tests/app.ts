@@ -3,7 +3,7 @@
 // system.l10n, system.workbench), run in the Node host in one process and driven through the
 // runtime's command API at the edge, as a page or an agent calls it.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
 import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.kernel";
@@ -44,8 +44,12 @@ export async function start(
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const body = (await res.json()) as { value?: T; error?: string };
-    return { status: res.status, ...body };
+    const body = (await res.json()) as {
+      value?: T;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   const run = <T>(token: string, command: { id: string }, args: object) =>
     call<T>(token, "run", [command.id, args]);

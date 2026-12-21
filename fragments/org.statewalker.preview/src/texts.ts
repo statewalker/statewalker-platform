@@ -1,9 +1,8 @@
 // Every text the client half shows, by key, in English. The preview view translates them all
 // (`labels` in its data model); the sidecar `org.statewalker.preview.l10n` gives the other
-// languages under the same keys.
+// languages under the same keys, and the tab's title (`views.preview`, the view type's).
 
 export const TEXTS = {
-  "view.title": "Preview",
   "view.project": "Project",
   "view.reload": "Reload",
   "view.build": "Build",

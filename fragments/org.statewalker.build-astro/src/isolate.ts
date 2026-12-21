@@ -10,26 +10,18 @@
 // The runtime's side (`astro.ts`) asks `isolated` first, and sends the project when it is true;
 // on a host without a Worker Loader it builds in its own realm, if the host trusts its projects.
 
-import { defineServer, type ServerContext } from "@statewalker/core.kernel";
+import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
 import { esbuild } from "@statewalker/fragment.build-bundle/esbuild";
 import { chainPackages, nodeModulesPackages, npmPackages } from "@statewalker/webrun-bundler";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import type { AstroServerApi, IsolatedBuild, IsolatedFailure } from "./api.js";
 import { astroInLoader, type WorkerLoader } from "./vendor/astro-builder/loader.js";
 import { projectPeers } from "./vendor/platform-core/peers.js";
 import { unzip, zip } from "./vendor/platform-core/util.js";
 
-/** A build's failure, as it crosses the instance's RPC: esbuild's messages kept. */
-export interface IsolatedFailure {
-  message: string;
-  errors?: { text: string; location?: { file?: string; line?: number; column?: number } | null }[];
-}
+export type { IsolatedBuild, IsolatedFailure } from "./api.js";
 
-/** What a build in the isolate answers: the output (a ZIP) and its routes, or why it failed. */
-export type IsolatedBuild =
-  | { ok: true; files: Uint8Array; routes: number }
-  | { ok: false; error: IsolatedFailure };
-
-export const isolateServer = defineServer({
+const methods = {
   /** Whether this host gives the fragment a Worker Loader. */
   isolated: (ctx: ServerContext) => !!ctx.loader,
 
@@ -72,4 +64,6 @@ export const isolateServer = defineServer({
       };
     }
   },
-});
+} satisfies ServerOf<Pick<AstroServerApi, "isolated" | "build">>; // the gateway's own methods
+
+export const isolateServer = defineServer(methods);

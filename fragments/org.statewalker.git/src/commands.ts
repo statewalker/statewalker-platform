@@ -3,7 +3,7 @@
 // `.git` must be theirs to reach, a change to the working tree needs the whole project writable,
 // and what they read is only what they see.
 
-import { type CommandScope, command, menu } from "@statewalker/core.kernel";
+import { type CommandScope, command, fail } from "@statewalker/core.kernel";
 import type { Git } from "@statewalker/vcs-commands";
 import {
   type Branches,
@@ -144,119 +144,80 @@ export const commands = () => [
     ShowHistory,
     async (scope, { project }) => {
       const name = project ?? scope.workspace.mounts()[0]?.name;
-      if (!name) throw new Error("No project to show");
+      if (!name) return fail(ShowHistory, "no-project", {});
       projectOf(scope, name);
       return { surfaceId: await showHistory(scope, whose(scope), name) };
     },
-    "Git",
+    { menu: { menu: "view", group: "5", icon: "git-branch" } },
   ),
-  command(
-    Init,
-    async (scope, { project, branch }) => initRepository(scope, project, branch),
-    "Git: Init",
+  command(Init, async (scope, { project, branch }) => initRepository(scope, project, branch)),
+  command(GetStatus, async (scope, { project }) => withRepo(scope, project, "read", statusOf)),
+  command(Diff, async (scope, { project, path, staged }) =>
+    withRepo(scope, project, "read", async (repo) => {
+      const diff = repo.git.diff();
+      if (staged) diff.setCached(true);
+      if (path) diff.setPathFilter(clean(path));
+      return { text: visibleDiff(await diff.callText(), repo.visible) };
+    }),
   ),
-  command(
-    GetStatus,
-    async (scope, { project }) => withRepo(scope, project, "read", statusOf),
-    "Git: Status",
+  command(Commit, async (scope, { project, message, paths, author, email }) => {
+    // a message of some text: the input's schema says so
+    const text = message.trim();
+    return withRepo(scope, project, "tree", async ({ git }) => {
+      await stage(git, strings(paths).map(clean));
+      const who = authorOf(scope, author, email);
+      const c = await git
+        .commit()
+        .setMessage(text)
+        .setAuthor(who.name, who.email)
+        .setCommitter(who.name, who.email)
+        .call();
+      return { id: c.id };
+    });
+  }),
+  command(Log, async (scope, { project, max, path }) =>
+    withRepo(scope, project, "read", async (repo) => ({
+      commits: await logOf(repo, max, path),
+    })),
   ),
-  command(
-    Diff,
-    async (scope, { project, path, staged }) =>
-      withRepo(scope, project, "read", async (repo) => {
-        const diff = repo.git.diff();
-        if (staged) diff.setCached(true);
-        if (path) diff.setPathFilter(clean(path));
-        return { text: visibleDiff(await diff.callText(), repo.visible) };
-      }),
-    "Git: Diff",
+  command(ListBranches, async (scope, { project }) => withRepo(scope, project, "read", branchesOf)),
+  command(CreateBranch, async (scope, { project, name, from }) =>
+    withRepo(scope, project, "write", async ({ git }) => {
+      const create = git.branchCreate().setName(String(name));
+      if (from) create.setStartPoint(String(from));
+      await create.call();
+      return { name: String(name) };
+    }),
   ),
-  command(
-    Commit,
-    async (scope, { project, message, paths, author, email }) => {
-      const text = String(message ?? "").trim();
-      if (!text) throw new Error("A commit needs a message");
-      return withRepo(scope, project, "tree", async ({ git }) => {
-        await stage(git, strings(paths).map(clean));
-        const who = authorOf(scope, author, email);
-        const c = await git
-          .commit()
-          .setMessage(text)
-          .setAuthor(who.name, who.email)
-          .setCommitter(who.name, who.email)
-          .call();
-        return { id: c.id };
-      });
-    },
-    "Git: Commit",
+  command(DeleteBranch, async (scope, { project, name, force }) =>
+    withRepo(scope, project, "write", async ({ git }) => {
+      await git.branchDelete().setBranchNames(String(name)).setForce(!!force).call();
+      return { name: String(name) };
+    }),
   ),
-  command(
-    Log,
-    async (scope, { project, max, path }) =>
-      withRepo(scope, project, "read", async (repo) => ({
-        commits: await logOf(repo, max, path),
-      })),
-    "Git: Log",
+  command(Switch, async (scope, { project, name, create }) =>
+    withRepo(scope, project, "tree", async (repo) => {
+      const before = (await headOf(repo.git)).head;
+      const cmd = repo.git.checkout().setName(String(name));
+      if (create) cmd.setCreateBranch(true);
+      await cmd.call();
+      const after = await headOf(repo.git);
+      changed(repo, await changedBetween(repo.git, before, after.head));
+      return { branch: after.branch ?? String(name) };
+    }),
   ),
-  command(
-    ListBranches,
-    async (scope, { project }) => withRepo(scope, project, "read", branchesOf),
-    "Git: Branches",
-  ),
-  command(
-    CreateBranch,
-    async (scope, { project, name, from }) =>
-      withRepo(scope, project, "write", async ({ git }) => {
-        const create = git.branchCreate().setName(String(name));
-        if (from) create.setStartPoint(String(from));
-        await create.call();
-        return { name: String(name) };
-      }),
-    "Git: New Branch",
-  ),
-  command(
-    DeleteBranch,
-    async (scope, { project, name, force }) =>
-      withRepo(scope, project, "write", async ({ git }) => {
-        await git.branchDelete().setBranchNames(String(name)).setForce(!!force).call();
-        return { name: String(name) };
-      }),
-    "Git: Delete Branch",
-  ),
-  command(
-    Switch,
-    async (scope, { project, name, create }) =>
-      withRepo(scope, project, "tree", async (repo) => {
-        const before = (await headOf(repo.git)).head;
-        const cmd = repo.git.checkout().setName(String(name));
-        if (create) cmd.setCreateBranch(true);
-        await cmd.call();
-        const after = await headOf(repo.git);
-        changed(repo, await changedBetween(repo.git, before, after.head));
-        return { branch: after.branch ?? String(name) };
-      }),
-    "Git: Switch Branch",
-  ),
-  command(
-    Restore,
-    async (scope, { project, paths, source, staged }) => {
-      const list = strings(paths).map(clean);
-      if (!list.length) throw new Error("Restore needs paths");
-      return withRepo(scope, project, "tree", async (repo) => {
-        const cmd = repo.git.restore();
-        for (const p of list) cmd.addPath(p);
-        if (source) cmd.setSource(String(source));
-        if (staged) cmd.setStaged(true).setWorktree(false);
-        else cmd.setWorktree(true);
-        await cmd.call();
-        if (!staged) changed(repo, list);
-        return { paths: list };
-      });
-    },
-    "Git: Restore",
-  ),
-];
-
-export const menus = () => [
-  menu(ShowHistory, { menu: "view", title: "Git", group: "5", icon: "git-branch" }),
+  command(Restore, async (scope, { project, paths, source, staged }) => {
+    // at least one path: the input's schema says so
+    const list = strings(paths).map(clean);
+    return withRepo(scope, project, "tree", async (repo) => {
+      const cmd = repo.git.restore();
+      for (const p of list) cmd.addPath(p);
+      if (source) cmd.setSource(String(source));
+      if (staged) cmd.setStaged(true).setWorktree(false);
+      else cmd.setWorktree(true);
+      await cmd.call();
+      if (!staged) changed(repo, list);
+      return { paths: list };
+    });
+  }),
 ];

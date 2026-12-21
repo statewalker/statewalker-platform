@@ -18,7 +18,7 @@
 //
 // The engine is experimental in workerd: the config then needs `--experimental` (`args`).
 
-import { type Catalog, workflowsOf } from "@statewalker/core.kernel";
+import { type Catalog, objectsOf, workflowsOf } from "@statewalker/core.kernel";
 
 /** A Workflow a Worker runs: its binding in the Worker's env, its name, and the class extending
  * `WorkflowEntrypoint` the Worker exports. */
@@ -78,6 +78,56 @@ export const wranglerWorkflows = (
     name: w.name,
     class_name: w.className,
   }));
+
+/**
+ * A wrangler configuration with the catalog's fragments' Durable Object classes added
+ * (statewalker/statewalker-root#940; core.kernel `objectsOf`), for CellB on Node, on Bun and in a
+ * browser: each bound under its `objectBindingOf` name, its class created by a migration of its own
+ * (tag `object:<class>`), so a class added later adds a tag and the others stay as they were.
+ */
+export function withWranglerObjects<
+  C extends {
+    durable_objects?: { bindings?: { name: string; class_name: string }[] };
+    migrations?: { tag: string; new_sqlite_classes?: string[] }[];
+  },
+>(catalog: Catalog, config: C): C {
+  const objects = objectsOf(catalog);
+  if (!objects.length) return config;
+  const bindings = config.durable_objects?.bindings ?? [];
+  const migrations = config.migrations ?? [];
+  return {
+    ...config,
+    durable_objects: {
+      ...config.durable_objects,
+      bindings: [
+        ...bindings,
+        ...objects
+          .filter((o) => !bindings.some((b) => b.name === o.binding))
+          .map((o) => ({ name: o.binding, class_name: o.className })),
+      ],
+    },
+    migrations: [
+      ...migrations,
+      ...objects
+        .filter((o) => !migrations.some((m) => m.tag === `object:${o.className}`))
+        .map((o) => ({ tag: `object:${o.className}`, new_sqlite_classes: [o.className] })),
+    ],
+  };
+}
+
+/** The catalog's fragments' Durable Object classes (statewalker/statewalker-root#940, #942; core.kernel
+ * `objectsOf`), as the app runtime's Worker exports them (the devkit's build) and binds them under
+ * their `objectBindingOf` names, beside its own (`RUNTIME_DURABLE_OBJECTS`). */
+export const catalogObjects = (catalog: Catalog): DurableObjectDeclaration[] =>
+  objectsOf(catalog).map((o) => ({ binding: o.binding, className: o.className }));
+
+/** The host's archive store (worker.ts `ArchiveStoreDO`, statewalker/statewalker-root#980): an
+ * application that installs fragments from it binds it beside `RUNTIME_DURABLE_OBJECTS`. Not one
+ * of them by default: an entry that doesn't export the class would not start. */
+export const ARCHIVE_STORE_OBJECT: DurableObjectDeclaration = {
+  binding: "STORE",
+  className: "ArchiveStoreDO",
+};
 
 /** The app runtime Worker's Durable Objects (worker.ts). */
 export const RUNTIME_DURABLE_OBJECTS: DurableObjectDeclaration[] = [

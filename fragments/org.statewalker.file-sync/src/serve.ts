@@ -12,8 +12,8 @@
 // its files are brought to the new commit (git's `receive.denyCurrentBranch=updateInstead`,
 // safe here because the folder was just committed), and the change stream hears the paths.
 
-import { AuthError } from "@statewalker/core.access";
-import type { CommandScope } from "@statewalker/core.kernel";
+import { AuthError } from "@statewalker/core.app-runtime/access";
+import type { CommandScope, Ctx } from "@statewalker/core.kernel";
 import {
   accessOf,
   type GitProject,
@@ -30,16 +30,15 @@ import {
 } from "@statewalker/vcs-transport";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { ServeRequest, ServeResponse } from "./api.js";
-import { fromBase64, sha256, toBase64 } from "./bytes.js";
-import type { Link } from "./server.js";
+import { fromBase64, toBase64 } from "./bytes.js";
+import { SyncStore } from "./store.js";
 
 const GIT_HEADERS = ["content-type", "accept", "git-protocol", "content-encoding"];
 
 /** The share a serve command names, if the caller holds its grant; a 404 otherwise. */
-async function shareFor(f: Link, scope: CommandScope, id: string) {
-  const share = (await f.server.shares()).find((s) => s.id === id);
-  if (!share || !scope.caller || (await sha256(scope.caller)) !== share.grant)
-    throw new AuthError(404, `No share "${String(id)}"`);
+async function shareFor(ctx: Ctx, id: string) {
+  const share = await ctx.get(SyncStore).granted(id);
+  if (!share) throw new AuthError(404, `No share "${String(id)}"`);
   return share;
 }
 
@@ -184,12 +183,11 @@ function routeOf(request: ServeRequest) {
 }
 
 export async function serve(
-  f: Link,
-  scope: CommandScope,
+  scope: Ctx,
   request: ServeRequest,
   write: boolean,
 ): Promise<ServeResponse> {
-  const share = await shareFor(f, scope, request.share);
+  const share = await shareFor(scope, request.share);
   const { path, service, receives } = routeOf(request);
   if (receives && (!write || share.mode !== "write"))
     throw new AuthError(403, "This share is read-only");

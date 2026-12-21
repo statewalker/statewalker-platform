@@ -33,8 +33,9 @@ greeted, the count), [at phone width](tests/screenshots/3-phone.png), and the jo
 [a job's view](tests/screenshots/5-job.png) (its progress, log and result, and the notification
 that it is done), and both [at phone width](tests/screenshots/6-jobs-phone.png)
 ([the job](tests/screenshots/7-job-phone.png)), and [its brand in the dark theme](tests/screenshots/8-dark.png) (statewalker/statewalker-root#915: its logo, favicon, tokens and font, `branding` in `application.ts`, its files in `web/assets/`). The view is the runtime's view object, drawn from
-A2UI; its tab's title and icon come from the fragment's client half (`src/client.ts` of
-`org.statewalker.hello`), all a fragment of A2UI views needs on the page.
+A2UI; its tab's title and icon come from its view type (`viewType({ title, icon })` in
+`org.statewalker.hello`), which the hub sends with its surface, so a fragment of A2UI views needs
+no client half on the page (statewalker/statewalker-root#1007).
 
 ## Requires
 
@@ -70,7 +71,10 @@ host has a script of its own: `pnpm node`, `pnpm workerd`, `pnpm cloudflare`, `p
 - `tests/brand.test.ts`: `describe` gives the page the template's full brand, every file it
   names is in `web/assets/`, and its MCP server is named after the application, not the platform.
 - `tests/scenario.test.ts`: its part of the cross-host scenario, in process.
-- `tests/build.test.ts`: the build makes the Worker for each host and the page, with its assets.
+- `tests/build.test.ts`: the build makes the Worker for each host and the page, with its assets;
+  each fragment's Cloudflare Worker carries the checkers its own schemas need and no other (hello's
+  `s.*`: `@cfworker/json-schema`, no Valibot), since no host or cell installs a validator
+  (statewalker/statewalker-root#1031).
 
 The `tests/` files run on Node in the `ci` job. `node scripts/run.ts <host>` (the CI jobs
 `template (node)`, `template (workerd)`, `template (cellb)`, `template (bun)`,
@@ -109,8 +113,9 @@ opens on the Hello view, with the Jobs list beside it.
 3. **Write its fragments** as packages in the repository's `fragments/`, as
    [`org.statewalker.hello`](../../fragments/org.statewalker.hello) is: `src/api.ts` (`ID` and
    every key built from it), `src/index.ts` (`defineFragment`), one file per role (views,
-   commands, server), `src/client.ts`, its client half, naming its views' tabs (`client` in
-   `defineFragment`, a `./client` export; statewalker-platform#342), its README in the platform's module
+   commands, server), a client half (`src/client.ts`, `client` in `defineFragment`, a
+   `./client` export; statewalker-platform#342) only where a view needs React components or a
+   tab its view type cannot name (hello has none: its view type names its tab), its README in the platform's module
    template ([docs/module-readme.md](../../docs/module-readme.md)), `tests/` (its commands on a test application of its own, `tests/app.test.ts`). Add
    each to `web/styles.css`'s `@source` list. The repository's
    architecture test checks the layout and the keys. List each in `catalog.ts`, with its

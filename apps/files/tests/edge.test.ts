@@ -1,4 +1,4 @@
-// The edge (@statewalker/core.edge) and the methods each Durable Object answers (core.app-runtime rpc.ts):
+// The edge (@statewalker/core.app-runtime/edge) and the methods each Durable Object answers (core.app-runtime rpc.ts):
 // only the app runtime's public methods and its content route are reachable from outside; the
 // profile and the fragment instances only through their runtime; the debug routes only when the
 // edge serves them. The in-process host answers through the same edge as the Worker.
@@ -71,7 +71,10 @@ test("the debug routes answer only the methods a kind lists", async () => {
   ]) {
     const res = await post(path, name, []);
     expect(res.status, path).toBe(500);
-    expect((await res.json()).error, path).toMatch(/No method/);
+    expect((await res.json()).error, path).toMatchObject({
+      code: "internal",
+      message: expect.stringMatching(/No method/),
+    });
   }
 });
 

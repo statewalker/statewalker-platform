@@ -1,35 +1,74 @@
-// The todos fragment's public contract: its id, its commands and its view (the assistant
-// application, statewalker/statewalker-root#847). Agents list and add; only the user clears.
+// The todos fragment's public contract (the assistant application, statewalker/statewalker-root#847),
+// in the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012):
+// its id, its commands with their title, input and output (in the kernel's schema API, plain JSON
+// Schema as they are), its adapter, its typed change and its view. Every key is built by
+// `declare(ID)` from the id written once. Agents list and add; only the user clears.
 
-import { commandToken } from "@statewalker/core.kernel";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.todos";
+const { command, adapter, change, viewObject } = declare(ID);
 
 /** The longest todo, in characters. */
 export const MAX_TEXT = 200;
 
-/** The todos, oldest first. An agent's read. */
-export const ListTodos = commandToken<Record<string, never>, { items: string[] }>(`${ID}/list`, {
-  access: "read",
-  expose: ["agent", "mcp"],
-  input: { type: "object", properties: {}, additionalProperties: false },
-});
-/** Adds a todo (1 to 200 characters). An agent's write. */
-export const AddTodo = commandToken<{ text: string }, { items: string[] }>(`${ID}/add`, {
-  expose: ["agent", "mcp"],
-  input: {
-    type: "object",
-    properties: { text: { type: "string", description: "The todo (1 to 200 characters)" } },
-    required: ["text"],
-    additionalProperties: false,
-  },
-});
-/** Clears the list: the user's only (the view's button); no exposure, so no agent gets it. */
-export const ClearTodos = commandToken<Record<string, never>, { items: string[] }>(`${ID}/clear`);
-/** Opens the Todos view. */
-export const ShowTodos = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
-  access: "read",
+const ItemsSchema = s.object({
+  items: s.array(s.string(), { description: "The todos, oldest first" }),
 });
 
-export const TODOS_VIEW = "todos";
-export const TODOS_TYPE = `${ID}/todos`;
+/** The todos, oldest first. */
+export type TodoList = Infer<typeof ItemsSchema>;
+
+/** The todos, oldest first. An agent's read. */
+export const ListTodos = command("list", {
+  title: "List Todos",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {},
+  output: ItemsSchema,
+});
+/** Adds a todo (1 to 200 characters, trimmed). An agent's write. */
+export const AddTodo = command("add", {
+  title: "Add Todo",
+  expose: ["agent", "mcp"],
+  input: {
+    text: s.string({
+      pattern: /\S/,
+      maxLength: MAX_TEXT,
+      description: `The todo (1 to ${MAX_TEXT} characters)`,
+    }),
+  },
+  output: ItemsSchema,
+});
+/** Clears the list: the user's only (the view's button); no exposure, so no agent gets it. */
+export const ClearTodos = command("clear", {
+  title: "Clear Todos",
+  input: {},
+  output: ItemsSchema,
+});
+/** Opens the Todos view. */
+export const ShowTodos = command("show", {
+  title: "Todos",
+  access: "read",
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
+});
+
+/** The todos, as the commands, the view and the assistant's context reach them: the only part of
+ * the runtime half that knows the server part. It acts as its caller. The server part's methods
+ * are checked against it (`ServerOf<TodosApi>`, src/server.ts). */
+export interface TodosApi {
+  list(): Promise<string[]>;
+  /** Adds `text`, trimmed; the todos then. */
+  add(text: string): Promise<string[]>;
+  /** Clears the list; the todos then (none). */
+  clear(): Promise<string[]>;
+}
+export const Todos = adapter<TodosApi>("todos");
+
+/** The todos changed: one added, or the list cleared. */
+export const TodosChanged = change<TodoList>("changed");
+
+/** The Todos view's object (one per runtime) and its type. */
+export const TodosView = viewObject("todos");
+export const TODOS_VIEW = TodosView.id;
+export const TODOS_TYPE = TodosView.type;

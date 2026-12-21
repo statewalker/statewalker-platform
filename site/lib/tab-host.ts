@@ -2,7 +2,7 @@
 // (core.app-runtime) as the three Durable Object classes every host runs (AppRuntimeDO,
 // FragmentDO, ProfileDO), held by CellB's runtime in this page (createCellRuntime), each with its
 // own SQLite database: sqlite-wasm, in memory. Requests go through the platform's one edge
-// (core.edge), as on every host. This is core.host.node's in-process host (localHost), with
+// (core.app-runtime/edge), as on every host. This is core.host.node's in-process host (localHost), with
 // sqlite-wasm in place of node:sqlite and without its files and alarms bookkeeping. As there, the
 // Worker's configuration declares the catalog's Workflows (statewalker/statewalker-root#879),
 // which CellB runs on workerd's engine (createProjectRuntime), so a fragment's jobs run here too.
@@ -16,7 +16,6 @@ import {
   type WranglerConfig,
   wasmMemoryOpener,
 } from "@statewalker/cellb";
-import { hex } from "@statewalker/core.access";
 import {
   apiPath,
   dispatch,
@@ -28,8 +27,9 @@ import {
   RuntimeCell,
   workflowBindings,
 } from "@statewalker/core.app-runtime";
-import { edge } from "@statewalker/core.edge";
-import { type Catalog, workflowsOf } from "@statewalker/core.kernel";
+import { hex } from "@statewalker/core.app-runtime/access";
+import { edge } from "@statewalker/core.app-runtime/edge";
+import { type Catalog, failureOf, workflowsOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { catalog as templateCatalog } from "../../apps/template/catalog.ts";
@@ -136,7 +136,8 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
     throw new Error(`CellB does not run: ${project.unsupported.join("; ")}`);
   const runtime = project.runtime;
   const env = runtime.env as unknown as Env;
-  const stubOf = (kind: Kind, name: string) =>
+  // the tab host binds no archive store (STORE): the in-browser demo runs the compiled-in catalog
+  const stubOf = (kind: keyof typeof BINDINGS, name: string) =>
     (
       env[BINDINGS[kind].binding] as unknown as { getByName(n: string): DurableObjectStub }
     ).getByName(name);
@@ -169,8 +170,9 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
       body: { name, args },
       token: await login(userOf(name)),
     });
-    const reply = (await res.json()) as { value?: unknown; error?: string };
-    if (reply.error) throw new Error(reply.error);
+    const reply = (await res.json()) as { value?: unknown; error?: unknown };
+    if (reply.error)
+      throw failureOf(reply, res.status, method === "run" ? String(args[0]) : method);
     return reply.value as never;
   };
 

@@ -2,12 +2,27 @@
 // fragment's Worker serves only its own fragment's instances.
 
 import { DatabaseSync } from "node:sqlite";
-import { defineFragment, newCatalog, workflowBindingOf } from "@statewalker/core.kernel";
+import {
+  defineFragment,
+  defineServer,
+  type Fragment,
+  newCatalog,
+  objectBindingOf,
+  objectClassOf,
+  workflowBindingOf,
+} from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
-import { catalogWorkflows, cloudflareConfig, runtimeOf, workerdConfig } from "../src/index.js";
+import {
+  catalogWorkflows,
+  cloudflareConfig,
+  fragmentBinding,
+  fragmentsOverServices,
+  runtimeOf,
+  workerdConfig,
+} from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
 
-const notes = defineFragment({ id: "org.example.notes", version: "1.0.0", contributes: () => [] });
+const notes = defineFragment({ id: "org.example.notes", contributes: [] });
 const catalog = newCatalog([], [notes]);
 
 test("the runtime's Worker: its Durable Object classes, and the edge as its fetch", async () => {
@@ -36,6 +51,66 @@ test("a fragment's Worker refuses an instance of another fragment", async () => 
   expect(runtimeOf("alice/notes/org.example.notes", notes.id)).toBe("alice/notes");
 });
 
+test("a fragment's Worker reaches its keyed instances, the key the one the name says", async () => {
+  const { FragmentEntrypoint } = fragmentWorker(notes);
+  const calls: [string, string, unknown[]][] = [];
+  const entry = new (
+    FragmentEntrypoint as unknown as new (
+      ctx: unknown,
+      env: unknown,
+    ) => {
+      call(name: string, method: string, args?: unknown[]): Promise<unknown>;
+    }
+  )(
+    {},
+    {
+      INSTANCE: {
+        getByName: (name: string) => ({
+          call: async (method: string, args: unknown[]) => void calls.push([name, method, args]),
+        }),
+      },
+    },
+  );
+  expect(runtimeOf("alice/notes/org.example.notes:run-1", notes.id)).toBe("alice/notes");
+  await expect(entry.call("alice/notes/org.example.other:run-1", "invoke")).rejects.toThrow(
+    /is not an instance/,
+  );
+  // a caller naming another runtime, fragment or key is overruled by the name
+  await entry.call("alice/notes/org.example.notes:run-1", "invoke", [
+    "bob/x",
+    "org.example.other",
+    "get",
+    [],
+    { appRuntime: "bob/x" },
+    "run-2",
+  ]);
+  await entry.call("alice/notes/org.example.notes:run-1", "invoke", ["bob/x", "o", "get", []]);
+  await entry.call("alice/notes/org.example.notes", "invoke", ["a", "b", "get", [], {}, "run-2"]);
+  expect(calls).toEqual([
+    [
+      "alice/notes/org.example.notes:run-1",
+      "invoke",
+      ["alice/notes", notes.id, "get", [], { appRuntime: "bob/x" }, "run-1"],
+    ],
+    [
+      "alice/notes/org.example.notes:run-1",
+      "invoke",
+      ["alice/notes", notes.id, "get", [], undefined, "run-1"],
+    ],
+    ["alice/notes/org.example.notes", "invoke", ["alice/notes", notes.id, "get", [], {}]],
+  ]);
+});
+
+test("the runtime's namespace over services sends a keyed instance to its fragment's Worker", async () => {
+  const seen: string[] = [];
+  const ns = fragmentsOverServices({
+    [fragmentBinding(notes.id)]: { call: async (name: string) => void seen.push(name) },
+  });
+  await ns.getByName("alice/notes/org.example.notes:run-1").call("invoke", [] as never);
+  await ns.getByName("alice/notes/org.example.notes").call("invoke", [] as never);
+  expect(seen).toEqual(["alice/notes/org.example.notes:run-1", "alice/notes/org.example.notes"]);
+});
+
 test("the Cloudflare configurations come from the catalog", () => {
   const config = cloudflareConfig(catalog, { prefix: "pm", compatibilityDate: "2026-11-01" });
   expect(config.runtime.name).toBe("pm");
@@ -44,7 +119,6 @@ test("the Cloudflare configurations come from the catalog", () => {
 
 const builder = defineFragment({
   id: "org.example.builder",
-  version: "1.0.0",
   bindings: { loader: true },
   server: {
     loaded: async (ctx) =>
@@ -57,7 +131,7 @@ const builder = defineFragment({
           ).text()
         : "none",
   },
-  contributes: () => [],
+  contributes: [],
 });
 
 /** A Worker Loader whose loaded Workers answer "loaded". */
@@ -108,9 +182,35 @@ test("on Cloudflare, a fragment's Worker gives its LOADER to its fragment", asyn
   expect(await instance.call("invoke", ["alice/b", builder.id, "loaded", []])).toBe("loaded");
 });
 
+test("fragmentWorker's alarm port takes an instance's alarm instead of its storage (statewalker-root#995)", async () => {
+  const timer = defineFragment({
+    id: "org.example.timer",
+    server: { arm: (ctx: { alarm: { set(at: number): void } }, at: number) => ctx.alarm.set(at) },
+  });
+  const sent: unknown[] = [];
+  const own: number[] = [];
+  const ctx = doCtx();
+  ctx.storage.setAlarm = ((at: number) => void own.push(at)) as never;
+  const { FragmentDO } = fragmentWorker(timer, {
+    alarms: ({ ctx: c, kind }) => ({
+      set: (at) => void sent.push({ name: c.id.name, kind, at }),
+      delete: () => void sent.push({ name: c.id.name, kind, deleted: true }),
+    }),
+  });
+  const instance = new (
+    FragmentDO as unknown as new (
+      ctx: unknown,
+      env: unknown,
+    ) => { call(method: string, args: unknown[]): Promise<unknown> }
+  )({ ...ctx, id: { name: "alice/t/org.example.timer" } }, {});
+  await instance.call("invoke", ["alice/t", timer.id, "arm", [42]]);
+  expect(sent).toEqual([{ name: "alice/t/org.example.timer", kind: "fragment", at: 42 }]);
+  expect(own).toEqual([]);
+});
+
 test("the Cloudflare configuration binds a Worker Loader only on the Worker of a fragment that declares it", () => {
   const server = { ping: () => "pong" };
-  const plain = defineFragment({ id: "org.example.plain", version: "1.0.0", server });
+  const plain = defineFragment({ id: "org.example.plain", server });
   const config = cloudflareConfig(newCatalog([], [builder, plain]), {
     prefix: "pm",
     compatibilityDate: "2026-11-01",
@@ -119,6 +219,41 @@ test("the Cloudflare configuration binds a Worker Loader only on the Worker of a
   expect(of(builder.id)?.worker_loaders).toEqual([{ binding: "LOADER" }]);
   expect(of(plain.id)?.worker_loaders).toBeUndefined();
   expect(config.runtime.worker_loaders).toBeUndefined();
+});
+
+test("the Cloudflare configuration declares a fragment's Durable Object classes in its Worker", () => {
+  // statewalker/statewalker-root#942: the harness's objects live beside the fragment's instances
+  const holder = defineFragment({
+    id: "org.example.holder",
+    bindings: {
+      objects: [{ name: "COUNTER", module: "@example/holder/objects", export: "Counter" }],
+    },
+    server: { ping: () => "pong" },
+    contributes: [],
+  });
+  const plain = defineFragment({
+    id: "org.example.plain",
+    server: { ping: () => "pong" },
+  });
+  const config = cloudflareConfig(newCatalog([], [holder, plain]), {
+    prefix: "pm",
+    compatibilityDate: "2026-11-01",
+  });
+  const of = (id: string) => config.fragments.find((f) => f.id === id)?.config;
+  const className = objectClassOf(holder.id, "COUNTER");
+  expect(of(holder.id)?.durable_objects.bindings).toEqual([
+    { name: "INSTANCE", class_name: "FragmentDO" },
+    { name: objectBindingOf(holder.id, "COUNTER"), class_name: className },
+  ]);
+  expect(of(holder.id)?.migrations).toEqual([
+    { tag: "v1", new_sqlite_classes: ["FragmentDO"] },
+    { tag: `object:${className}`, new_sqlite_classes: [className] },
+  ]);
+  expect(of(holder.id)?.compatibility_flags).toEqual(["nodejs_compat"]);
+  expect(of(plain.id)?.durable_objects.bindings).toEqual([
+    { name: "INSTANCE", class_name: "FragmentDO" },
+  ]);
+  expect(config.runtime.durable_objects.bindings.map((b) => b.class_name)).not.toContain(className);
 });
 
 // Workflows on Cloudflare (statewalker/statewalker-root#877, #879): a fragment's Workflows run in
@@ -133,10 +268,8 @@ class Export {
 test("the Cloudflare configurations declare a fragment's Workflows in its Worker", () => {
   const exporter = defineFragment({
     id: "org.example.export",
-    version: "1.0.0",
-    bindings: { workflows: [{ name: "export", class: Export }] },
-    server: { ping: () => "pong" },
-    contributes: () => [],
+    server: defineServer({ ping: () => "pong" }, { workflows: { export: Export } }),
+    contributes: [],
   });
   const config = cloudflareConfig(newCatalog([], [notes, exporter]), {
     prefix: "pm",
@@ -150,12 +283,11 @@ test("the Cloudflare configurations declare a fragment's Workflows in its Worker
     },
   ]);
   expect(config.runtime.workflows).toBeUndefined();
-  // a fragment with no Worker (no server half) has nowhere to run them
-  const serverless = defineFragment({
+  // a fragment with no Worker (no server half) has nowhere to run them: one paired by hand
+  const serverless: Fragment = {
     id: "org.example.serverless",
-    version: "1.0.0",
     bindings: { workflows: [{ name: "x", class: Export }] },
-  });
+  };
   expect(() =>
     cloudflareConfig(newCatalog([], [serverless]), {
       prefix: "pm",
@@ -167,8 +299,7 @@ test("the Cloudflare configurations declare a fragment's Workflows in its Worker
 test("on workerd, the catalog's Workflows run in the app runtime's Worker", () => {
   const exporter = defineFragment({
     id: "org.example.export",
-    version: "1.0.0",
-    bindings: { workflows: [{ name: "export", class: Export }] },
+    server: defineServer({}, { workflows: { export: Export } }),
   });
   expect(catalogWorkflows(newCatalog([], [notes, exporter]))).toEqual([
     {

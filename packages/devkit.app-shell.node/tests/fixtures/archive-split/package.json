@@ -1,0 +1,15 @@
+{
+  "name": "@statewalker/fragment.archive-split",
+  "version": "2.0.1",
+  "private": true,
+  "type": "module",
+  "description": "A fragment for tests/archive.test.ts: halves built alone (a ./server entry), no version in its definition.",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts"
+    },
+    "./server": {
+      "source": "./src/server.ts"
+    }
+  }
+}

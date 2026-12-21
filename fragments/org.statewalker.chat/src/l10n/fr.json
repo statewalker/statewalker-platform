@@ -1,0 +1,23 @@
+{
+  "error.empty": "Rien à envoyer",
+  "error.no-title": "Un titre ne peut pas être vide",
+  "session.agent": "Agent",
+  "session.empty": "Commencez la conversation",
+  "session.placeholder": "Posez une question",
+  "session.send": "Envoyer",
+  "session.thinking": "Réflexion…",
+  "session.tool": "Outil",
+  "session.untitled": "Nouvelle discussion",
+  "session.you": "Vous",
+  "sessions.cancel": "Annuler",
+  "sessions.delete": "Supprimer",
+  "sessions.empty": "Aucune discussion pour l'instant",
+  "sessions.new": "Nouvelle discussion",
+  "sessions.rename": "Renommer",
+  "sessions.save": "Enregistrer",
+  "views.sessions": "Discussions",
+  "menus.view.org.statewalker.chat/sessions": "Discussions",
+  "menus.file.org.statewalker.chat/new": "Nouvelle discussion",
+  "error.not-found": "Pas de session « {id} »",
+  "views.session": "Discussion"
+}

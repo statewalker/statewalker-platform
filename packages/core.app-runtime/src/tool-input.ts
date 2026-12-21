@@ -25,7 +25,11 @@ export interface ToolInput {
 
 /** A tool call's outcome: its result, or the questions to answer before it is called again with
  * `state` (`ToolInput`). */
-export type ToolReply = { result: unknown } | { asks: Record<string, Question>; state: string };
+/** A tool call's reply: its result (`wrapped` when its `outputSchema` wraps a non-object result
+ * as `{ result }`), or the questions it waits on. */
+export type ToolReply =
+  | { result: unknown; wrapped?: true }
+  | { asks: Record<string, Question>; state: string };
 
 /** How long a state is good for: a person answers within it, or the call starts again. */
 export const STATE_LIFE_MS = 10 * 60 * 1000;

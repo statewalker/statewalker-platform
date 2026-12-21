@@ -6,9 +6,9 @@
 // one member's views never reach another member's connection. Driven through the commands, as
 // people, agents and the JSON API call them, signed in through the edge.
 
-import { asAgent, issueToken } from "@statewalker/core.access";
+import { asAgent, issueToken } from "@statewalker/core.app-runtime/access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
@@ -25,7 +25,9 @@ import {
   StartRun,
   TerminateRun,
 } from "../src/api.js";
-import fsmProcess from "../src/index.js";
+
+// its runtime half and its server part, paired from its package's entries (`.`, `./server`)
+const fsmProcess = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -45,8 +47,12 @@ async function processesRuntime() {
         body: JSON.stringify({ name: runtime, args: [command.id, args] }),
       }),
     );
-    const body = (await res.json()) as { value?: Json; error?: string };
-    if (res.status !== 200 || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+    const body = (await res.json()) as {
+      value?: Json;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    if (res.status !== 200 || body.error)
+      throw new Error(body.error?.message ?? `HTTP ${res.status}`);
     return body.value;
   };
   return {
@@ -233,6 +239,11 @@ test("path rules naming a process or a run narrow what members see and do there"
     runAs("bob", AnswerRequest, { run: open.run, key: "approved", value: true }),
   ).rejects.toThrow(/may not/);
   await expect(runAs("bob", OpenRun, { run: hidden.run })).rejects.toThrow(/No run/);
+  // as a declared code, with the engine's reason
+  await expect(runAs("bob", OpenRun, { run: hidden.run })).rejects.toMatchObject({
+    code: "not-found",
+    data: { reason: expect.stringMatching(/No run/) },
+  });
   await expect(
     runAs("bob", AnswerRequest, { run: hidden.run, key: "approved", value: true }),
   ).rejects.toThrow(/No run/);

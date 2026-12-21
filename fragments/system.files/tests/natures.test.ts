@@ -12,8 +12,7 @@ import { testRuntime } from "./app.js";
 let detections = 0;
 const web = defineFragment({
   id: "org.example.web",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     provide(Nature, {
       level: "workspace",
       create: () => ({
@@ -36,8 +35,8 @@ const web = defineFragment({
     }),
   ],
 });
-const preview = defineFragment({ id: "org.example.preview", version: "1.0.0" });
-const other = defineFragment({ id: "org.example.other", version: "1.0.0" });
+const preview = defineFragment({ id: "org.example.preview" });
+const other = defineFragment({ id: "org.example.other" });
 
 const setup = () => testRuntime({ fragments: [web], extra: [preview, other] });
 const manifest = (uri: string, m: object) => ({

@@ -1,0 +1,12 @@
+{
+  "ID": "org.statewalker.image",
+  "IMAGE_VIEWER": "ImageViewer",
+  "MetaView": {
+    "kind": "view",
+    "id": "meta"
+  },
+  "ThumbView": {
+    "kind": "view",
+    "id": "thumb"
+  }
+}

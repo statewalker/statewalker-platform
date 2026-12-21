@@ -8,12 +8,15 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { NOTICES, TEXTS } from "../src/texts.js";
 
-const SIDECAR = join(import.meta.dirname, "..", "..", "org.statewalker.build.l10n", "src");
+const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const KEYS = [
   ...Object.keys(TEXTS),
   ...Object.keys(NOTICES),
   "menus.view.org.statewalker.build/show",
   "menus.system.workbench/statusbar.org.statewalker.build/show",
+  // the declared error and the view type's tab title (statewalker/statewalker-root#1011)
+  "error.not-found",
+  "views.problems",
 ];
 const PLURALS: Record<string, string[]> = { ru: ["notify.failed.few", "notify.failed.many"] };
 
@@ -26,7 +29,9 @@ test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
   for (const [key, text] of Object.entries(texts)) {
     expect(text.trim(), key).not.toBe("");
     // a placeholder of the English text is kept
-    const english = (NOTICES as Record<string, string>)[key.replace(/\.(few|many)$/, ".other")];
+    const english = (
+      { ...NOTICES, "error.not-found": 'No project "{project}"' } as Record<string, string>
+    )[key.replace(/\.(few|many)$/, ".other")];
     for (const name of english?.match(/\{\w+\}/g) ?? []) expect(text, key).toContain(name);
   }
 });

@@ -1,0 +1,377 @@
+{
+  "Completions": {
+    "kind": "command",
+    "id": "org.statewalker.typescript/completions",
+    "title": "Completions",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file: resource://<mount>/<path>"
+        },
+        "text": {
+          "type": "string",
+          "description": "The file's text as an editor has it, when not yet saved"
+        },
+        "offset": {
+          "type": "number",
+          "description": "An offset into the file's text"
+        },
+        "line": {
+          "type": "number",
+          "description": "A 1-based line (with column, instead of offset)"
+        },
+        "column": {
+          "type": "number",
+          "description": "A 1-based column on that line"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "number",
+          "description": "Where the word being typed starts"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "insert": {
+                "type": "string"
+              }
+            },
+            "required": ["name", "kind"]
+          }
+        }
+      },
+      "required": ["from", "entries"]
+    },
+    "errors": {
+      "no-libs": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "TypeScript's libraries are not set up on this host: there is no language service"
+      }
+    }
+  },
+  "DefinitionAt": {
+    "kind": "command",
+    "id": "org.statewalker.typescript/definition",
+    "title": "Go to Definition",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file: resource://<mount>/<path>"
+        },
+        "text": {
+          "type": "string",
+          "description": "The file's text as an editor has it, when not yet saved"
+        },
+        "offset": {
+          "type": "number",
+          "description": "An offset into the file's text"
+        },
+        "line": {
+          "type": "number",
+          "description": "A 1-based line (with column, instead of offset)"
+        },
+        "column": {
+          "type": "number",
+          "description": "A 1-based column on that line"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "definitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "number"
+              },
+              "line": {
+                "type": "number"
+              },
+              "column": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "uri": {
+                "type": "string",
+                "description": "The file, in the project"
+              },
+              "lib": {
+                "type": "string",
+                "description": "One of TypeScript's libraries"
+              }
+            },
+            "required": ["offset", "line", "column", "name", "kind"]
+          }
+        }
+      },
+      "required": ["definitions"]
+    },
+    "errors": {
+      "no-libs": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "TypeScript's libraries are not set up on this host: there is no language service"
+      }
+    }
+  },
+  "Diagnostics": {
+    "kind": "command",
+    "id": "org.statewalker.typescript/diagnostics",
+    "title": "Problems",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file: resource://<mount>/<path>"
+        },
+        "text": {
+          "type": "string",
+          "description": "The file's text as an editor has it, when not yet saved"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "number"
+              },
+              "to": {
+                "type": "number"
+              },
+              "line": {
+                "type": "number"
+              },
+              "column": {
+                "type": "number"
+              },
+              "endLine": {
+                "type": "number"
+              },
+              "endColumn": {
+                "type": "number"
+              },
+              "severity": {
+                "enum": ["error", "warning", "info"],
+                "type": "string"
+              },
+              "code": {
+                "type": "number",
+                "description": "TypeScript's code: 2322 for a type mismatch"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "line",
+              "column",
+              "endLine",
+              "endColumn",
+              "severity",
+              "code",
+              "message"
+            ]
+          }
+        }
+      },
+      "required": ["diagnostics"]
+    },
+    "errors": {
+      "no-libs": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "TypeScript's libraries are not set up on this host: there is no language service"
+      }
+    }
+  },
+  "ID": "org.statewalker.typescript",
+  "QuickInfoAt": {
+    "kind": "command",
+    "id": "org.statewalker.typescript/quick-info",
+    "title": "Quick Info",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file: resource://<mount>/<path>"
+        },
+        "text": {
+          "type": "string",
+          "description": "The file's text as an editor has it, when not yet saved"
+        },
+        "offset": {
+          "type": "number",
+          "description": "An offset into the file's text"
+        },
+        "line": {
+          "type": "number",
+          "description": "A 1-based line (with column, instead of offset)"
+        },
+        "column": {
+          "type": "number",
+          "description": "A 1-based column on that line"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "info": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "number"
+            },
+            "to": {
+              "type": "number"
+            },
+            "line": {
+              "type": "number"
+            },
+            "column": {
+              "type": "number"
+            },
+            "text": {
+              "type": "string",
+              "description": "The symbol and its type, as TypeScript shows them"
+            },
+            "documentation": {
+              "type": "string"
+            }
+          },
+          "required": ["from", "to", "line", "column", "text"]
+        }
+      },
+      "required": []
+    },
+    "errors": {
+      "no-libs": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "TypeScript's libraries are not set up on this host: there is no language service"
+      }
+    }
+  },
+  "Symbols": {
+    "kind": "command",
+    "id": "org.statewalker.typescript/symbols",
+    "title": "Symbols",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file: resource://<mount>/<path>"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "symbols": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "number"
+              },
+              "line": {
+                "type": "number"
+              },
+              "column": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "endLine": {
+                "type": "number"
+              },
+              "children": {
+                "type": "array",
+                "items": {},
+                "description": "The declarations inside it, of the same shape"
+              }
+            },
+            "required": ["offset", "line", "column", "name", "kind", "endLine"]
+          }
+        }
+      },
+      "required": ["symbols"]
+    },
+    "errors": {
+      "no-libs": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "TypeScript's libraries are not set up on this host: there is no language service"
+      }
+    }
+  },
+  "TYPESCRIPT_EDITOR": "TypeScriptEditor"
+}

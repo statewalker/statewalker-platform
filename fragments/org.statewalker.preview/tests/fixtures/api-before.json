@@ -1,0 +1,33 @@
+{
+  "ID": "org.statewalker.preview",
+  "PREVIEW_PANEL": "PreviewPanel",
+  "PREVIEW_TYPE": "org.statewalker.preview/preview",
+  "PREVIEW_VIEW_PREFIX": "preview-",
+  "ShowPreview": {
+    "kind": "command",
+    "id": "org.statewalker.preview/show",
+    "title": "Preview",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "A project's name or its folder's URI"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The preview view's id"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  }
+}

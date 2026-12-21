@@ -6,7 +6,7 @@
 // apps/peershare's tests.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
@@ -24,7 +24,9 @@ import {
   sharerView,
   ToggleService,
 } from "../src/api.js";
-import peershare from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const peershare = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -77,7 +79,11 @@ test("a target a kind cannot share is refused, and says why", async () => {
   await expect(
     run(AddService, { name: " ", kind: "bridged", target: "http://localhost:3000" }),
   ).rejects.toThrow("A Service needs a name");
-  await expect(run(RemoveService, { id: "nope" })).rejects.toThrow("No such Service");
+  await expect(run(RemoveService, { id: "nope" })).rejects.toMatchObject({
+    code: "refused",
+    message: "No such Service",
+    data: { reason: "unknown-service", message: "No such Service" },
+  });
 });
 
 test("no command is an agent's tool", async () => {

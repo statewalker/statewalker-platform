@@ -4,6 +4,10 @@ import { type Rendition, viewToken } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.image";
 
+/** The viewer's component, drawn by the client half (client/client.tsx): the image named by the
+ * view's `uri`, its bytes read through the runtime's content route. */
+export const IMAGE_VIEWER = "ImageViewer";
+
 export interface ImageMeta {
   format: string;
   width: number;

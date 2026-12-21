@@ -1,19 +1,20 @@
-// The S3 fragment's commands. A connection is a project of the workspace (`s3-<id>`) whose
-// storage spec holds the whole connection. It is the user's mount, stored in their profile (every
-// runtime of theirs mounts it), and its secret key is in their vault: the spec holds a reference,
-// `vault:system.s3/s3-<id>.secret-access-key`, which the files fragment fills in for each call to its
-// instance, the one that opens the bucket (./backend.ts). Every answer leaves the
-// secret key out, and the dialogs never show it back: editing leaves it empty ("leave empty to
-// keep").
+// The S3 fragment's commands, each with its menu items. A connection is a project of the
+// workspace (`s3-<id>`) whose storage spec holds the whole connection. It is the user's mount,
+// stored in their profile (every runtime of theirs mounts it), and its secret key is in their
+// vault: the spec holds a reference, `vault:system.s3/s3-<id>.secret-access-key`, which the files
+// fragment fills in for each call to its instance, the one that opens the bucket (./backend.ts).
+// Every answer leaves the secret key out, and the dialogs never show it back: editing leaves it
+// empty ("leave empty to keep"). What a caller can act on fails with the token's declared error
+// (`fail`); the storages page and the explorer reload on the changes announced.
 //
 // Source: statewalker-platform apps/files fragments/system.s3/client/commands.ts and connections.ts
 // (add, edit, remove, test, list; the id from the name; a changed endpoint, bucket, prefix or key
 // id asks for the secret again).
 
-import type { Mount, Workspace } from "@statewalker/core.kernel";
-import { command, isVaultRef, Vault, Views } from "@statewalker/core.kernel";
+import type { CommandToken, Ctx, Mount, Workspace } from "@statewalker/core.kernel";
+import { command, fail, isVaultRef, Vault, Views } from "@statewalker/core.kernel";
+import { FilesRefreshed, TITLE_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
-import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";
 import {
   AddConnection,
@@ -25,15 +26,13 @@ import {
   type S3ConnectionInfo,
   type S3ConnectionInput,
   ShowStorages,
+  STORAGES_TYPE,
   STORAGES_VIEW,
+  StoragesChanged,
   TestConnection,
 } from "./api.js";
 
-export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(S3);
-
-export const STORAGES_TYPE = `${S3}/storages`;
 const PREFIX = "s3-";
-const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Changing one of these needs the secret key again. */
 const KEY_FIELDS = ["endpoint", "bucket", "prefix", "accessKeyId"] as const;
 
@@ -61,11 +60,15 @@ export const infoOf = (project: Mount): S3ConnectionInfo => {
   };
 };
 
-function projectOf(workspace: Workspace, id: string) {
-  const project = s3Projects(workspace).find((p) => p.name === `${PREFIX}${id}`);
-  if (!project) throw new Error(`No S3 storage "${id}"`);
-  return project;
-}
+const find = (workspace: Workspace, id: string) =>
+  s3Projects(workspace).find((p) => p.name === `${PREFIX}${id}`);
+
+/** The storage `id`, or the command's declared `not-found`. */
+const projectOf = <A, R>(
+  token: CommandToken<A, R, { "not-found": { id: string } }>,
+  workspace: Workspace,
+  id: string,
+): Mount => find(workspace, id) ?? fail(token, "not-found", { id });
 
 /** One listing of the bucket (under the prefix), with the stored key. */
 export async function test(project: Mount) {
@@ -85,50 +88,52 @@ const slug = (title: string) =>
     .slice(0, 40) || "storage";
 
 /** The connection's form: every field, the secret empty (a password field). */
-const inputs = (t: Translate, c: S3ConnectionInput, editing: boolean): DialogInput[] => [
-  { name: "title", label: t("form.name", "Name"), value: c.title ?? "" },
+const inputs = async (ctx: Ctx, c: S3ConnectionInput, editing: boolean): Promise<DialogInput[]> => [
+  { name: "title", label: await ctx.t("form.name", "Name"), value: c.title ?? "" },
   {
     name: "endpoint",
-    label: t("form.endpoint", "Endpoint"),
+    label: await ctx.t("form.endpoint", "Endpoint"),
     value: c.endpoint ?? "",
     placeholder: "https://s3.amazonaws.com",
   },
-  { name: "region", label: t("form.region", "Region"), value: c.region ?? "us-east-1" },
-  { name: "bucket", label: t("form.bucket", "Bucket"), value: c.bucket ?? "" },
+  { name: "region", label: await ctx.t("form.region", "Region"), value: c.region ?? "us-east-1" },
+  { name: "bucket", label: await ctx.t("form.bucket", "Bucket"), value: c.bucket ?? "" },
   {
     name: "prefix",
-    label: t("form.prefix", "Folder in the bucket (optional)"),
+    label: await ctx.t("form.prefix", "Folder in the bucket (optional)"),
     value: c.prefix ?? "",
   },
   {
     name: "pathStyle",
-    label: t("form.pathStyle", "Path-style addresses (MinIO, RustFS)"),
+    label: await ctx.t("form.pathStyle", "Path-style addresses (MinIO, RustFS)"),
     type: "checkbox",
     value: c.pathStyle !== false,
   },
   {
     name: "accessKeyId",
-    label: t("form.accessKeyId", "Access key ID"),
+    label: await ctx.t("form.accessKeyId", "Access key ID"),
     value: c.accessKeyId ?? "",
   },
   {
     name: "secretAccessKey",
-    label: t("form.secret", "Secret access key"),
+    label: await ctx.t("form.secret", "Secret access key"),
     type: "password",
     value: "",
-    ...(editing ? { placeholder: t("form.keep", "Leave empty to keep") } : {}),
+    ...(editing ? { placeholder: await ctx.t("form.keep", "Leave empty to keep") } : {}),
   },
 ];
 
-async function ask(workspace: Workspace, title: string, c: S3ConnectionInput, editing: boolean) {
-  const t = await textsOf(workspace);
-  const answer = await workspace.require(Workbench).ask({
+async function ask(ctx: Ctx, title: string, c: S3ConnectionInput, editing: boolean) {
+  const answer = await ctx.get(Workbench).ask({
     title,
-    message: t("form.message", "The secret key is kept in your vault and is never shown again."),
-    inputs: inputs(t, c, editing),
+    message: await ctx.t(
+      "form.message",
+      "The secret key is kept in your vault and is never shown again.",
+    ),
+    inputs: await inputs(ctx, c, editing),
     choices: [
-      { id: "save", label: t("form.save", "Save"), variant: "primary" },
-      { id: "cancel", label: t("form.cancel", "Cancel") },
+      { id: "save", label: await ctx.t("form.save", "Save"), variant: "primary" },
+      { id: "cancel", label: await ctx.t("form.cancel", "Cancel") },
     ],
   });
   if (answer.choice !== "save") return undefined;
@@ -146,10 +151,16 @@ async function ask(workspace: Workspace, title: string, c: S3ConnectionInput, ed
   };
 }
 
-function connectionOf(c: S3ConnectionInput): S3Connection {
-  for (const k of ["endpoint", "bucket", "accessKeyId", "secretAccessKey"] as const)
-    if (!c[k]) throw new Error(`S3 storage: ${k} is needed`);
-  if (!/^https?:\/\//.test(c.endpoint ?? "")) throw new Error(`Not an endpoint URL: ${c.endpoint}`);
+/** The connection the fields give (dialog answers included), or the declared error of what
+ * misses: a field, an endpoint URL. */
+function connectionOf<A, R>(
+  token: CommandToken<A, R, { missing: { field: string }; "not-endpoint": { endpoint: string } }>,
+  c: S3ConnectionInput,
+): S3Connection {
+  for (const field of ["endpoint", "bucket", "accessKeyId", "secretAccessKey"] as const)
+    if (!c[field]) fail(token, "missing", { field });
+  if (!/^https?:\/\//.test(c.endpoint ?? ""))
+    fail(token, "not-endpoint", { endpoint: String(c.endpoint) });
   return {
     endpoint: String(c.endpoint).replace(/\/+$/, ""),
     region: c.region || "us-east-1",
@@ -161,174 +172,177 @@ function connectionOf(c: S3ConnectionInput): S3Connection {
   };
 }
 
-async function refresh(workspace: Workspace) {
-  const views = workspace.require(Views);
-  for (const id of await views.list()) void views.reload(id);
+/** Puts the secret key of `project` in the caller's vault: its reference, or the declared `vault`
+ * error with the vault's reason (locked: no page to unseal it). */
+async function keep<A, R>(
+  token: CommandToken<A, R, { vault: { reason: string } }>,
+  ctx: Ctx,
+  project: string,
+  secret: string,
+): Promise<string> {
+  try {
+    return await ctx.get(Vault).put(secretKey(project), secret, { caller: ctx.caller });
+  } catch (e) {
+    return fail(token, "vault", { reason: String((e as Error)?.message ?? e) });
+  }
+}
+
+/** The storages changed: the storages page reloads, and the explorer's views (a mount came or
+ * went). */
+function changed(ctx: Ctx) {
+  ctx.workspace.publish(StoragesChanged, {});
+  ctx.workspace.publish(FilesRefreshed, {});
 }
 
 export const commands = () => [
   command(
     AddConnection,
-    async ({ workspace, runtime, caller }, given) => {
+    async (ctx, given) => {
+      const { workspace, runtime } = ctx;
       const complete = !!(
         given.endpoint &&
         given.bucket &&
         given.accessKeyId &&
         given.secretAccessKey
       );
-      const t = await textsOf(workspace);
       const c = complete
         ? given
-        : await ask(workspace, t("add.title", "Add S3 Storage"), given, false);
+        : await ask(ctx, await ctx.t("add.title", "Add S3 Storage"), given, false);
       if (!c) return { cancelled: true as const };
       const taken = new Set(workspace.mounts().map((p) => p.name));
+      // a given id is checked by the input's schema; one made from the name is always one
       let id = c.id ?? slug(c.title || c.bucket || "");
-      if (!ID.test(id)) throw new Error(`Not a storage id: "${id}"`);
       if (!c.id)
         for (let i = 2; taken.has(`${PREFIX}${id}`); i++)
           id = `${slug(c.title || c.bucket || "")}-${i}`;
-      if (taken.has(`${PREFIX}${id}`)) throw new Error(`S3 storage "${id}" exists`);
-      const s3 = connectionOf(c);
-      s3.secretAccessKey = await workspace
-        .require(Vault)
-        .put(secretKey(`${PREFIX}${id}`), s3.secretAccessKey, { caller });
+      if (taken.has(`${PREFIX}${id}`)) fail(AddConnection, "exists", { id });
+      const s3 = connectionOf(AddConnection, c);
+      s3.secretAccessKey = await keep(AddConnection, ctx, `${PREFIX}${id}`, s3.secretAccessKey);
       await runtime.addMount({
         name: `${PREFIX}${id}`,
         title: c.title || s3.bucket,
         files: { backend: "s3", s3 },
       });
-      const project = projectOf(workspace, id);
+      const project = find(workspace, id);
+      if (!project) throw new Error(`S3 storage "${id}" was not mounted`);
       const status = await test(project);
-      workspace.require(Workbench).notify(
+      ctx.get(Workbench).notify(
         status.ok ? "success" : "warning",
         status.ok
-          ? t("note.mounted", 'S3 storage "{id}" mounted', { id })
-          : t("note.unavailable", 'S3 storage "{id}" is unavailable: {error}', {
+          ? await ctx.t("note.mounted", 'S3 storage "{id}" mounted', { id })
+          : await ctx.t("note.unavailable", 'S3 storage "{id}" is unavailable: {error}', {
               id,
               error: status.error,
             }),
       );
-      await refresh(workspace);
+      changed(ctx);
       return { ...infoOf(project), status };
     },
-    "Add S3 Storage…",
+    {
+      menu: [
+        { menu: "file", group: "4" },
+        { menu: TITLE_MENU, title: "+ S3" },
+      ],
+    },
   ),
 
-  command(
-    EditConnection,
-    async ({ workspace, runtime, caller }, { id, ask: show = true, ...changes }) => {
-      const t = await textsOf(workspace);
-      const project = projectOf(workspace, id);
-      const old = infoOf(project);
-      const stored = specOf(project).s3 as S3Connection;
-      const c = show
-        ? await ask(
-            workspace,
-            t("edit.title", "Edit {title}", { title: old.title }),
-            { ...old, ...changes },
-            true,
-          )
-        : { ...old, ...changes };
-      if (!c) return { cancelled: true as const };
-      const keyChanged = KEY_FIELDS.some((k) => (c[k] ?? "") !== (old[k] ?? ""));
-      if (!c.secretAccessKey) {
-        if (keyChanged)
-          throw new Error(
-            t(
-              "error.secretAgain",
-              "A new endpoint, bucket, folder or key ID needs the secret key again",
-            ),
-          );
-        c.secretAccessKey = stored.secretAccessKey;
-      }
-      const s3 = connectionOf(c);
-      if (!isVaultRef(s3.secretAccessKey))
-        s3.secretAccessKey = await workspace
-          .require(Vault)
-          .put(secretKey(project.name), s3.secretAccessKey, { caller });
-      await runtime.removeMount(project.name);
-      await runtime.addMount({
-        name: project.name,
-        title: c.title || s3.bucket,
-        files: { backend: "s3", s3 },
+  command(EditConnection, async (ctx, { id, ask: show = true, ...changes }) => {
+    const { workspace, runtime } = ctx;
+    const project = projectOf(EditConnection, workspace, id);
+    const old = infoOf(project);
+    const stored = specOf(project).s3 as S3Connection;
+    const c = show
+      ? await ask(
+          ctx,
+          await ctx.t("edit.title", "Edit {title}", { title: old.title }),
+          { ...old, ...changes },
+          true,
+        )
+      : { ...old, ...changes };
+    if (!c) return { cancelled: true as const };
+    const keyChanged = KEY_FIELDS.some((k) => (c[k] ?? "") !== (old[k] ?? ""));
+    if (!c.secretAccessKey) {
+      if (keyChanged) fail(EditConnection, "secret-again", {});
+      c.secretAccessKey = stored.secretAccessKey;
+    }
+    const s3 = connectionOf(EditConnection, c);
+    if (!isVaultRef(s3.secretAccessKey))
+      s3.secretAccessKey = await keep(EditConnection, ctx, project.name, s3.secretAccessKey);
+    await runtime.removeMount(project.name);
+    await runtime.addMount({
+      name: project.name,
+      title: c.title || s3.bucket,
+      files: { backend: "s3", s3 },
+    });
+    const edited = find(workspace, id);
+    if (!edited) throw new Error(`S3 storage "${id}" was not mounted again`);
+    const status = await test(edited);
+    ctx
+      .get(Workbench)
+      .notify(
+        status.ok ? "success" : "warning",
+        status.ok
+          ? await ctx.t("note.saved", 'S3 storage "{id}" saved', { id })
+          : await ctx.t("note.failed", 'S3 storage "{id}": {error}', { id, error: status.error }),
+      );
+    changed(ctx);
+    return { ...infoOf(edited), status };
+  }),
+
+  command(RemoveConnection, async (ctx, { id, confirm = true }) => {
+    const { workspace, runtime, caller } = ctx;
+    const project = projectOf(RemoveConnection, workspace, id);
+    if (confirm) {
+      const answer = await ctx.get(Workbench).ask({
+        title: await ctx.t("remove.title", "Remove {title}?", { title: infoOf(project).title }),
+        message: await ctx.t(
+          "remove.message",
+          "It is unmounted and its keys are forgotten. The bucket is not touched.",
+        ),
+        choices: [
+          { id: "remove", label: await ctx.t("remove.ok", "Remove"), variant: "destructive" },
+          { id: "cancel", label: await ctx.t("form.cancel", "Cancel") },
+        ],
       });
-      const edited = projectOf(workspace, id);
-      const status = await test(edited);
-      workspace
-        .require(Workbench)
-        .notify(
-          status.ok ? "success" : "warning",
-          status.ok
-            ? t("note.saved", 'S3 storage "{id}" saved', { id })
-            : t("note.failed", 'S3 storage "{id}": {error}', { id, error: status.error }),
-        );
-      await refresh(workspace);
-      return { ...infoOf(edited), status };
-    },
-    "Edit S3 Storage…",
-  ),
+      if (answer.choice !== "remove") return { removed: false };
+    }
+    const views = ctx.get(Views);
+    for (const v of await views.list()) if (v.startsWith(`editor:${project.root}/`)) views.close(v);
+    await runtime.removeMount(project.name);
+    await ctx.get(Vault).remove(secretKey(project.name), { caller });
+    changed(ctx);
+    return { removed: true };
+  }),
 
-  command(
-    RemoveConnection,
-    async ({ workspace, runtime, caller }, { id, confirm = true }) => {
-      const project = projectOf(workspace, id);
-      if (confirm) {
-        const t = await textsOf(workspace);
-        const answer = await workspace.require(Workbench).ask({
-          title: t("remove.title", "Remove {title}?", { title: infoOf(project).title }),
-          message: t(
-            "remove.message",
-            "It is unmounted and its keys are forgotten. The bucket is not touched.",
-          ),
-          choices: [
-            { id: "remove", label: t("remove.ok", "Remove"), variant: "destructive" },
-            { id: "cancel", label: t("form.cancel", "Cancel") },
-          ],
-        });
-        if (answer.choice !== "remove") return { removed: false };
-      }
-      const views = workspace.require(Views);
-      for (const v of await views.list())
-        if (v.startsWith(`editor:${project.root}/`)) views.close(v);
-      await runtime.removeMount(project.name);
-      await workspace.require(Vault).remove(secretKey(project.name), { caller });
-      await refresh(workspace);
-      return { removed: true };
-    },
-    "Remove S3 Storage",
-  ),
+  command(TestConnection, async (ctx, { id }) => {
+    const status = await test(projectOf(TestConnection, ctx.workspace, id));
+    ctx
+      .get(Workbench)
+      .notify(
+        status.ok ? "success" : "error",
+        status.ok
+          ? await ctx.t("note.answers", 'S3 storage "{id}" answers', { id })
+          : await ctx.t("note.failed", 'S3 storage "{id}": {error}', { id, error: status.error }),
+      );
+    return status;
+  }),
 
-  command(
-    TestConnection,
-    async ({ workspace }, { id }) => {
-      const status = await test(projectOf(workspace, id));
-      const t = await textsOf(workspace);
-      workspace
-        .require(Workbench)
-        .notify(
-          status.ok ? "success" : "error",
-          status.ok
-            ? t("note.answers", 'S3 storage "{id}" answers', { id })
-            : t("note.failed", 'S3 storage "{id}": {error}', { id, error: status.error }),
-        );
-      return status;
-    },
-    "Test S3 Connection",
-  ),
-
-  command(
-    ListConnections,
-    async ({ workspace }) => ({ connections: s3Projects(workspace).map(infoOf) }),
-    "S3 storages",
-  ),
+  command(ListConnections, async (ctx) => ({
+    connections: s3Projects(ctx.workspace).map(infoOf),
+  })),
 
   command(
     ShowStorages,
-    async ({ workspace }) => ({
-      surfaceId: await workspace.require(Views).open({ id: STORAGES_VIEW, type: STORAGES_TYPE }),
+    async (ctx) => ({
+      surfaceId: await ctx.get(Views).open({ id: STORAGES_VIEW, type: STORAGES_TYPE }),
     }),
-    "S3 Storages",
+    {
+      menu: [
+        { menu: "view", group: "3" },
+        { menu: "settings", title: "S3 Storages…" },
+      ],
+    },
   ),
 ];
 
-export { s3Projects };
+export { STORAGES_TYPE, s3Projects };

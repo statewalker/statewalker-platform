@@ -6,9 +6,9 @@
 
 import {
   defineServer,
-  type FragmentLink,
   fromBase64,
   type MountDeclaration,
+  type ServerOf,
   toBase64,
 } from "@statewalker/core.kernel";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
@@ -17,22 +17,18 @@ import {
   type FilesRpcServer,
   newFilesRpcServer,
 } from "@statewalker/webrun-files-rpc";
+import type { StorageApi } from "./adapters.js";
 import type { FilesSpec } from "./api.js";
 import { scanner } from "./scan.js";
 
 const servers = new WeakMap<FilesApi, FilesRpcServer>();
 
-/** An outside change the instance saw with the host's watcher: to the runtime half (`f.on`). */
-export interface OutsideChange {
-  type: "outside";
-  /** The storage, as the runtime half named it (`poll`'s `key`: its spec before the vault filled
-   * it, so no secret travels back). */
-  key: string;
-  paths: string[];
-}
-
-/** How each open storage is watched in this instance: the host's watcher, or a scanner. */
-const watched = new WeakMap<FilesApi, { stop?: () => void; scan?: ReturnType<typeof scanner> }>();
+/** How each open storage is watched in this instance: the host's watcher (the paths it saw since
+ * the last poll), or a scanner. */
+const watched = new WeakMap<
+  FilesApi,
+  { stop?: () => void; seen?: Set<string>; scan?: ReturnType<typeof scanner> }
+>();
 
 /** The storage a project keeps in this instance, if it does (as adapters.ts `storageOf`). */
 const ownStorage = (project: string | MountDeclaration): FilesSpec | undefined => {
@@ -46,7 +42,7 @@ const nameOf = (project: string | MountDeclaration) =>
 /** project name -> path -> base64 bytes */
 export type FilesExport = Record<string, Record<string, string>>;
 
-export const server = defineServer({
+const methods = {
   rpc: async ({ files }, spec: FilesSpec, method: keyof FilesRpc, args: unknown[]) => {
     const fs = await files(spec);
     let rpc = servers.get(fs);
@@ -56,21 +52,26 @@ export const server = defineServer({
     }
     return (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
   },
-  /** Keeps `spec` watched for outside changes and answers how: by the host's watcher (whose
-   * changes come as events, `OutsideChange`), else by a scan, whose changes since the last poll
-   * this answers (the first poll is its baseline). The runtime half polls while the storage is
-   * open; a poll after the instance slept starts again. */
-  poll: async (ctx, spec: FilesSpec, key: string) => {
+  /** Keeps `spec` watched for outside changes and answers how, with the paths changed since the
+   * last poll: those the host's watcher saw, else those a scan finds (the first poll is its
+   * baseline). The runtime half polls while the storage is open; a poll after the instance
+   * slept starts again. */
+  poll: async (ctx, spec: FilesSpec) => {
     const fs = await ctx.files(spec);
     let state = watched.get(fs);
     if (!state) {
-      const stop = await ctx.watch(spec, (paths) =>
-        ctx.emit({ type: "outside", key, paths } satisfies OutsideChange),
-      );
-      state = stop ? { stop } : { scan: scanner(fs) };
+      const seen = new Set<string>();
+      const stop = await ctx.watch(spec, (paths) => {
+        for (const path of paths) seen.add(path);
+      });
+      state = stop ? { stop, seen } : { scan: scanner(fs) };
       watched.set(fs, state);
     }
-    if (state.stop) return { watching: "watcher" as const, paths: [] as string[] };
+    if (state.stop) {
+      const paths = [...(state.seen ?? [])];
+      state.seen?.clear();
+      return { watching: "watcher" as const, paths };
+    }
     return { watching: "scan" as const, paths: (await state.scan?.next()) ?? [] };
   },
   /** Stops watching `spec`. */
@@ -102,6 +103,6 @@ export const server = defineServer({
         await fs.write(path, [fromBase64(bytes)]);
     }
   },
-});
+} satisfies ServerOf<StorageApi>; // the gateway's methods, each with its context
 
-export type Link = FragmentLink<typeof server>;
+export const server = defineServer(methods);

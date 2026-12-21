@@ -1,19 +1,26 @@
-// The tally fragment's server half: the count, kept in the fragment's instance, so it survives
-// its sleep.
+// The tally fragment's server part (its Durable Object, one per app runtime), the package's
+// `./server` entry, built and loaded apart from the runtime half: the count, kept in the
+// fragment's instance, so it survives its sleep. It announces each change as `TallyChanged`, and
+// the views that declare it reload. It knows no view.
 
-import { defineServer, type FragmentLink } from "@statewalker/core.kernel";
+import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
+import { type TallyApi, TallyChanged } from "./api.js";
 
-export const server = defineServer({
-  count: ({ kv }): number => kv.get<number>("count") ?? 0,
-  add: ({ kv }, n: number): number => {
-    const count = (kv.get<number>("count") ?? 0) + n;
-    kv.put("count", count);
-    return count;
-  },
-  reset: ({ kv }): number => {
-    kv.put("count", 0);
-    return 0;
-  },
-});
+/** Its stored state: the count. */
+const state = { count: s.integer({ default: 0 }) };
+type Ctx = ServerContext<typeof state>;
 
-export type Link = FragmentLink<typeof server>;
+function save({ state, emit }: Ctx, count: number): number {
+  state.put("count", count);
+  emit(changed(TallyChanged, { count }));
+  return count;
+}
+
+const methods = {
+  count: ({ state }): number => state.get("count"),
+  add: (ctx, n: number): number => save(ctx, ctx.state.get("count") + n),
+  reset: (ctx): number => save(ctx, 0),
+} satisfies ServerOf<TallyApi, typeof state>; // checked against the gateway's interface in api.ts
+
+export const server = defineServer(methods, { state });

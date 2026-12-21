@@ -7,13 +7,13 @@ Full-text search over the files of every Project and Mount a user can see: peopl
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.search/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `search` | Search | read | agent, mcp |
-| `status` | Search Indexes | read | agent, mcp |
-| `reindex` | Index Again | read |  |
-| `block` |  | read |  |
-| `show` | Search | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `search` | Search | read | agent, mcp | `nothing-there` |
+| `status` | Search Indexes | read | agent, mcp | `nothing-there` |
+| `reindex` | Index Again | read |  | `nothing-there` |
+| `block` | Block | read |  |  |
+| `show` | Search | read |  |  |
 
 **View types**
 
@@ -22,6 +22,12 @@ Full-text search over the files of every Project and Mount a user can see: peopl
 **Menu items and keys**
 
 - View: Search (`show`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.search/index` | workspace | any |  |
 
 **Halves**
 
@@ -69,11 +75,11 @@ An application includes it by listing `org.statewalker.search` in its `Applicati
 ## Test
 
 - `tests/app-catalog.ts` and `tests/app.ts`: its test application (the fragment, `system.files`, `system.l10n` and `system.workbench` on the Node host), with alice the owner, bob a viewer and an agent acting for alice.
-- `tests/search.test.ts`: a search finds blocks with their lines and snippets; one index per Project; the indexes follow the change stream and are kept across a sleep; nothing the caller may not see is answered (viewers, hidden folders, agents); `search` and `status` are agents' reads and `reindex` is refused to agents and counts only what its caller sees; an empty query is refused; snippets pass the reply's redaction; the index's tables are the instance's own; a scan cut off at the file cap drops only what is gone.
+- `tests/search.test.ts`: a search finds blocks with their lines and snippets; one index per Project; the indexes follow the change stream and are kept across a sleep; nothing the caller may not see is answered (viewers, hidden folders, agents); `search` and `status` are agents' reads and `reindex` is refused to agents and counts only what its caller sees; an empty query is refused by the input schema; a folder no index holds is the declared error `nothing-there`; snippets pass the reply's redaction; the index's tables are the instance's own; a scan cut off at the file cap drops only what is gone.
 - `tests/views.test.ts`: the Search view searches as its member and opens a result.
 - `tests/blocks.test.ts`: Markdown split at its headings, text into paragraph chunks, which files are indexable, and the text hash.
 - `tests/client.test.tsx` (jsdom): `SearchPanel` searches what is typed, draws the blocks found and opens one, and says when nothing matches, while searching, and why it failed.
-- `tests/contract.test.ts`: its id and commands, agents get only reads. `tests/l10n.test.ts`: the sidecar has every key, and only those.
+- `tests/contract.test.ts`: its id and commands, agents get only reads, `contractProblems` is empty, its tokens are plain data, the menu item of `show`. `tests/l10n.test.ts`: the sidecar has every key, and only those.
 - `tests/workerd.test.ts` (workerd) and `tests/browser.test.ts` (a browser page, sqlite-wasm): a Project indexed in the instance's SQLite, searched per caller, and kept.
 
 ## Layer
@@ -81,6 +87,6 @@ An application includes it by listing `org.statewalker.search` in its `Applicati
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
 - Used by: [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

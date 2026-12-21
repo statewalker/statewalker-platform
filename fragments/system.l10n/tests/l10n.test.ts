@@ -27,12 +27,11 @@ function bundlesOf(...fragments: AnyFragment[]) {
 }
 
 test("a sidecar's texts are its main fragment's own: they win over a pack's", () => {
-  const chat = defineFragment({ id: CHAT, version: "1.0.0" });
+  const chat = defineFragment({ id: CHAT });
   const fr = defineSidecar({ of: CHAT, locale: "fr", messages: { send: "Envoyer" } });
   const pack = defineFragment({
     id: "com.example.pack",
-    version: "1.0.0",
-    contributes: () => [messages("fr", { send: "Expédier", clear: "Effacer" }, CHAT)],
+    contributes: [messages("fr", { send: "Expédier", clear: "Effacer" }, CHAT)],
   });
   expect(fr.id).toBe("com.example.chat.l10n-fr");
   const t = translator(bundlesOf(chat, pack, fr), CHAT, "fr-CA");
@@ -44,7 +43,7 @@ test("a sidecar's texts are its main fragment's own: they win over a pack's", ()
 test("an asset in a language is its sidecar's file, else the fragment's own", () => {
   const registry = new Registry();
   const scope = {} as Parameters<typeof contribute>[3];
-  const chat = defineFragment({ id: CHAT, version: "1.0.0", assets: ["bold.svg", "send.svg"] });
+  const chat = defineFragment({ id: CHAT, assets: ["bold.svg", "send.svg"] });
   const ru = defineSidecar({ of: CHAT, locale: "ru", messages: {}, assets: ["bold.svg"] });
   for (const f of [chat, ru]) contribute(registry, f, async () => undefined, scope);
   const url = (file: string, locale: string) => assetUrl(registry.assets(), CHAT, file, locale);
@@ -57,7 +56,7 @@ test("an asset in a language is its sidecar's file, else the fragment's own", ()
 test("a multi-locale sidecar's assets are per locale, under assets/<locale>/", () => {
   const registry = new Registry();
   const scope = {} as Parameters<typeof contribute>[3];
-  const chat = defineFragment({ id: CHAT, version: "1.0.0", assets: ["bold.svg"] });
+  const chat = defineFragment({ id: CHAT, assets: ["bold.svg"] });
   const all = defineSidecar({
     of: CHAT,
     locales: { ru: { send: "Отправить" }, de: { send: "Senden" } },
@@ -74,7 +73,7 @@ test("a multi-locale sidecar's assets are per locale, under assets/<locale>/", (
 test("a single-locale sidecar's asset wins over a multi-locale one's, whatever their order", () => {
   const registry = new Registry();
   const scope = {} as Parameters<typeof contribute>[3];
-  const chat = defineFragment({ id: CHAT, version: "1.0.0", assets: ["bold.svg"] });
+  const chat = defineFragment({ id: CHAT, assets: ["bold.svg"] });
   const all = defineSidecar({ of: CHAT, locales: { fr: {} }, assets: { fr: ["bold.svg"] } });
   const fr = defineSidecar({ of: CHAT, locale: "fr", messages: {}, assets: ["bold.svg"] });
   for (const f of [chat, all, fr]) contribute(registry, f, async () => undefined, scope);
@@ -96,10 +95,7 @@ test("a locale's chain goes from the most specific tag to its language", () => {
 test("a multi-locale sidecar `<host>.l10n` carries several locales; a single-locale one wins over it, and both over the host's own", () => {
   const chat = defineFragment({
     id: CHAT,
-    version: "1.0.0",
-    contributes: () => [
-      messages("fr", { send: "Envoi (hôte)", clear: "Vider (hôte)", copy: "Copier" }),
-    ],
+    contributes: [messages("fr", { send: "Envoi (hôte)", clear: "Vider (hôte)", copy: "Copier" })],
   });
   const all = defineSidecar({
     of: CHAT,
@@ -120,7 +116,7 @@ test("a multi-locale sidecar `<host>.l10n` carries several locales; a single-loc
 });
 
 test("a regional sidecar's id is lowercase; its texts still resolve for the region", () => {
-  const chat = defineFragment({ id: CHAT, version: "1.0.0" });
+  const chat = defineFragment({ id: CHAT });
   const br = defineSidecar({ of: CHAT, locale: "pt-BR", messages: { send: "Enviar" } });
   expect(br.id).toBe("com.example.chat.l10n-pt-br");
   expect(br.locale).toBe("pt-BR");
@@ -136,7 +132,7 @@ const appBundles = (messages: NonNullable<Application["messages"]>) =>
   applicationBundles({ id: "com.example.app", version: "1.0.0", fragments: [], messages });
 
 test("an application's messages reword a chrome text, above sidecars and packs", () => {
-  const wb = defineFragment({ id: WB, version: "1.0.0" });
+  const wb = defineFragment({ id: WB });
   const all = defineSidecar({ of: WB, locales: { de: { "page.host.browser": "CellB im Tab" } } });
   const de = defineSidecar({ of: WB, locale: "de", messages: { "page.host.browser": "CellB" } });
   const bundles = [
@@ -161,13 +157,12 @@ test("an application's messages reword a chrome text, above sidecars and packs",
 
 test("a protected text is translated, but neither an application, a default-locale sidecar nor a pack rewords it", () => {
   const KEY = "page.vault.unlockTitle";
-  const wb = defineFragment({ id: WB, version: "1.0.0" });
+  const wb = defineFragment({ id: WB });
   const all = defineSidecar({ of: WB, locales: { de: { [KEY]: "Tresor entsperren" } } });
   const en = defineSidecar({ of: WB, locale: "en", messages: { [KEY]: "Open sesame" } });
   const pack = defineFragment({
     id: "com.example.pack",
-    version: "1.0.0",
-    contributes: () => [messages("en", { [KEY]: "Unlock the safe" }, WB)],
+    contributes: [messages("en", { [KEY]: "Unlock the safe" }, WB)],
   });
   // a host catalog's application cannot be made to carry one: its bundle is forged here
   const forged = appBundles({ en: { [WB]: { "page.host.browser": "x" } } }).map((b) => ({
@@ -186,13 +181,12 @@ test("a protected text is translated, but neither an application, a default-loca
 
 test("regional English is the default language too: its sidecars and packs do not reword a protected text", () => {
   const KEY = "page.vault.unlockTitle";
-  const wb = defineFragment({ id: WB, version: "1.0.0" });
+  const wb = defineFragment({ id: WB });
   const us = defineSidecar({ of: WB, locale: "en-US", messages: { [KEY]: "Open sesame" } });
   const all = defineSidecar({ of: WB, locales: { en: { [KEY]: "Open the safe" } } });
   const pack = defineFragment({
     id: "com.example.pack",
-    version: "1.0.0",
-    contributes: () => [messages("en-GB", { [KEY]: "Unlock the safe" }, WB)],
+    contributes: [messages("en-GB", { [KEY]: "Unlock the safe" }, WB)],
   });
   const bundles = bundlesOf(wb, us, all, pack);
   for (const locale of ["en", "en-US", "en-GB"])

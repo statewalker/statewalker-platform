@@ -4,25 +4,13 @@
 
 import { checkServiceTarget } from "@statewalker/httpeers-share";
 import {
+  type Refusal,
   SERVICE_KINDS,
   type ServiceDraft,
   type ServiceKind,
   type SharedService,
   type Sharer,
 } from "./api.js";
-
-/** Why a draft is refused: a key of the fragment's texts (`refusal.<reason>`). */
-export type Refusal =
-  | "needs-name"
-  | "unknown-kind"
-  | "unknown-service"
-  | "not-a-url"
-  | "not-http"
-  | "needs-https"
-  | "needs-domain-name"
-  | "local-needs-bridge"
-  | "remote-is-direct"
-  | "not-local";
 
 export class Refused extends Error {
   readonly reason: Refusal;
@@ -31,6 +19,8 @@ export class Refused extends Error {
     this.reason = reason;
   }
 }
+
+export type { Refusal } from "./api.js";
 
 export const EMPTY: Sharer = { name: "", services: [] };
 

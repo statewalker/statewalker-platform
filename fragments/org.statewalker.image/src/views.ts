@@ -1,39 +1,34 @@
 // Three views of one image (statewalker-root#705: "a PNG as a smaller image, or as metadata
 // JSON"), plus its "editor", a view object that shows the image. A real image (PNG, JPEG, GIF,
-// WebP) is shown as a data: URL, its size read from a PNG's header; the scenario's stand-in image
-// is text "PNG <w>x<h>", so the thumbnail needs no codec.
+// WebP) is named by its `uri`, never its bytes (statewalker-root#907, ADR
+// surface-data-and-editor-races decision 2): the client half reads it through the content route.
+// Its size is read from a PNG's header; the scenario's stand-in image is text "PNG <w>x<h>", so
+// the thumbnail needs no codec.
 // Source of the viewer: statewalker-platform apps/files fragments/image-viewer (an <img> over the
 // file's blob URL). Dropped: zoom and pan.
 
 import type { Resource } from "@statewalker/core.kernel";
-import {
-  adapterToken,
-  provide,
-  type Rendition,
-  toBase64,
-  type View,
-  viewType,
-} from "@statewalker/core.kernel";
+import { declare, provide, type Rendition, type View, viewType } from "@statewalker/core.kernel";
+import type { Component } from "@statewalker/core.kernel/a2ui";
 import {
   bind,
   column,
   Editor,
   editorHead,
   editorRef,
-  image,
   text,
   watchesOwn,
 } from "@statewalker/core.kernel/a2ui";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { L10n } from "@statewalker/system.l10n/api";
-import { ID as IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.js";
+import { ID as IMAGE, IMAGE_VIEWER, type ImageMeta, MetaView, ThumbView } from "./api.js";
 import { decodePng, encodeJpeg, scale } from "./codec.js";
 
-const Meta = adapterToken<View<Rendition & { body: ImageMeta }>>(`${IMAGE}/meta`);
-const Thumbnail = adapterToken<View<Rendition>>(`${IMAGE}/thumbnail`);
-const VIEWER = `${IMAGE}/viewer`;
-const Viewer = adapterToken<View<ViewRef>>(VIEWER);
+const own = declare(IMAGE);
+const Meta = own.adapter<View<Rendition & { body: ImageMeta }>>("meta");
+const Thumbnail = own.adapter<View<Rendition>>("thumbnail");
+const Viewer = own.adapter<View<ViewRef>>("viewer");
+const VIEWER = Viewer.id;
 
 // The bitmaps this fragment reads (SIGNATURES); an SVG is text, opened by the text editor.
 const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -49,7 +44,7 @@ const formatOf = (b: Uint8Array) =>
   SIGNATURES.find(([, sig]) => sig.every((x, i) => b[i] === x))?.[0];
 
 const meta = (resource: Resource) =>
-  resource.memo(`${IMAGE}/meta`, async (): Promise<ImageMeta> => {
+  resource.memo(own.key("meta"), async (): Promise<ImageMeta> => {
     const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
     const format = formatOf(bytes);
     if (format === "PNG" && bytes.length >= 24) {
@@ -61,6 +56,16 @@ const meta = (resource: Resource) =>
     const [, f = "", w = "0", h = "0"] = content.match(/^(\w+) (\d+)x(\d+)/) ?? [];
     return { format: f, width: Number(w), height: Number(h) };
   });
+
+/** A short revision of the bytes (FNV-1a and the length): what changes when the file does. */
+function revisionOf(bytes: Uint8Array): string {
+  let h = 0x811c9dc5;
+  for (const b of bytes) h = Math.imul(h ^ b, 0x01000193);
+  return `${(h >>> 0).toString(16)}-${bytes.length}`;
+}
+
+/** The viewer's image: the client half's component, reading the view's `uri`. */
+const imageViewer = (id: string): Component => ({ id, component: IMAGE_VIEWER });
 
 export const views = () => [
   provide(Meta, {
@@ -106,27 +111,33 @@ export const views = () => [
   }),
   viewType({
     type: VIEWER,
-    data: ["title", "info", "src", "thumb"],
-    async load(object, { workspace }) {
-      const resource = workspace.resource(object.params.uri);
+    data: ["title", "info", "uri", "mime", "rev", "thumb", "labels"],
+    async load(object, ctx) {
+      const resource = ctx.workspace.resource(object.params.uri);
       const m = await meta(resource);
-      const real = formatOf((await resource.require(FileContent).bytes()) ?? new Uint8Array());
+      const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
+      const real = formatOf(bytes);
       object.data.title = resource.path;
-      const t = await workspace.require(L10n).translator(IMAGE);
       // the sizes as strings: a pixel count is not grouped ("1024", never "1,024")
       object.data.info = m.width
-        ? t("viewer.infoSized", "{format} image, {width} × {height}", {
+        ? await ctx.t("viewer.infoSized", "{format} image, {width} × {height}", {
             format: m.format,
             width: String(m.width),
             height: String(m.height),
           })
-        : t("viewer.info", "{format} image", { format: m.format });
-      object.data.src = real
-        ? `data:${resource.mime};base64,${toBase64((await resource.require(FileContent).bytes()) ?? new Uint8Array())}`
-        : "";
+        : await ctx.t("viewer.info", "{format} image", { format: m.format });
+      // by reference: the page reads the bytes through the content route
+      object.data.uri = real ? resource.uri : "";
+      object.data.mime = real ? resource.mime : "";
+      // the bytes' revision: a new one makes the page read them again (the uri stays the same)
+      object.data.rev = real ? revisionOf(bytes) : "";
+      object.data.labels = {
+        "viewer.loading": await ctx.t("viewer.loading", "Loading the image…"),
+        "viewer.failed": await ctx.t("viewer.failed", "The image could not be read."),
+      };
       object.data.thumb = real
         ? ""
-        : t("viewer.thumbnail", "Thumbnail: {thumb}", {
+        : await ctx.t("viewer.thumbnail", "Thumbnail: {thumb}", {
             thumb: (await resource.view(ThumbView, { w: "256" }).open()).body,
           });
     },
@@ -135,7 +146,7 @@ export const views = () => [
       column("root", ["head", "info", "image", "thumb"]),
       ...editorHead(bind("/title")),
       text("info", bind("/info")),
-      image("image", bind("/src")),
+      imageViewer("image"),
       text("thumb", bind("/thumb"), "caption"),
     ],
   }),

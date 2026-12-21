@@ -1,24 +1,25 @@
 // The project change stream (statewalker-root#857, ADR projects-natures-builders-and-history 8):
 // one stream per workspace, of batches of resource URIs. Writes inside the runtime feed it at once
 // (every `resource.changed()`, gathered for one microtask); changes from outside come from the
-// host's watcher of a storage (its instance's events, `OutsideChange`), else from a scan by size
+// host's watcher of a storage (the paths it saw, answered by its instance's polls), else from a scan by size
 // and modification time, while someone keeps the storage open (`open`, counted). An outside
 // change marks its resource changed too (its memos and views recompute), and one that only echoes
 // a write the runtime just made is dropped. Readers get only the URIs their caller sees.
 
 import type { Mount, Workspace } from "@statewalker/core.kernel";
-import { Access, command, isPageBackend, provide, Vault } from "@statewalker/core.kernel";
-import { storageOf } from "./adapters.js";
+import { Access, command, isPageBackend, provide, Settings, Vault } from "@statewalker/core.kernel";
+import { Storage, storageOf } from "./adapters.js";
 import {
   type ChangeBatch,
   Changes,
+  ID,
   ProjectChanges,
   type ProjectChangesApi,
   ProjectFiles,
   WatchFiles,
 } from "./api.js";
+import { refusing, resourceAt } from "./failures.js";
 import { scanner } from "./scan.js";
-import type { Link, OutsideChange } from "./server.js";
 
 /** How many batches a stream keeps for `since`. */
 export const KEPT = 1000;
@@ -48,7 +49,6 @@ interface Watch {
 
 class Stream implements ProjectChangesApi {
   #ws: Workspace;
-  #f: Link;
   #seq = 0;
   #log: ChangeBatch[] = [];
   #listeners = new Set<(batch: ChangeBatch) => void>();
@@ -59,9 +59,8 @@ class Stream implements ProjectChangesApi {
   #written = new Map<string, number>();
   #watches = new Map<string, Promise<Watch>>();
 
-  constructor(ws: Workspace, f: Link) {
+  constructor(ws: Workspace) {
     this.#ws = ws;
-    this.#f = f;
     ws.onChange((uri) => {
       if (this.#outsideNow.has(uri)) return;
       this.#written.set(uri, Date.now());
@@ -181,25 +180,33 @@ class Stream implements ProjectChangesApi {
   async #start(project: Mount): Promise<Watch> {
     const spec = storageOf(project);
     const key = JSON.stringify(spec);
-    const interval = Number(await this.#f.setting(project, "scan-interval")) || 2000;
+    const interval = Number(await project.require(Settings).get(`${ID}/scan-interval`)) || 2000;
     let poll: () => Promise<{ watching: "watcher" | "scan"; paths: string[] }>;
+    /** The paths a poll answered: a watcher's reach every mount on the storage. */
+    let heard = (paths: string[]) => this.#outside(project, paths);
     let stop = () => {};
     if (isPageBackend(spec.backend)) {
       const scan = scanner(project.require(ProjectFiles).files);
       poll = async () => ({ watching: "scan", paths: await scan.next() });
     } else {
       const vault = project.workspace.require(Vault);
-      poll = async () => this.#f.server.poll(await vault.fill(spec), key);
-      stop = () => void this.#f.server.unwatch(spec).catch(() => {});
+      // the runtime's own watch, whoever opened it
+      const storage = project.workspace.requireFor(Storage, undefined);
+      poll = async () => storage.poll(await vault.fill(spec));
+      stop = () => void storage.unwatch(spec).catch(() => {});
     }
     const first = await poll();
+    if (first.watching === "watcher") heard = (paths) => this.outside(key, paths);
+    // a storage already watched (another mount on it) answers what its watcher has seen since
+    // the last poll: delivered, not dropped; a scan's first poll is its baseline, none
+    if (first.paths.length) heard(first.paths);
     let busy = false;
     const timer = setInterval(async () => {
       if (busy) return;
       busy = true;
       try {
         const { paths } = await poll();
-        if (paths.length) this.#outside(project, paths);
+        if (paths.length) heard(paths);
       } catch (e) {
         console.error(`system.files: watching ${project.root} failed:`, e);
       } finally {
@@ -219,33 +226,47 @@ class Stream implements ProjectChangesApi {
   }
 }
 
-export const changes = (f: Link) => {
-  let stream: Stream | undefined;
+export const changes = () => {
+  // one stream per workspace (the contributions are data, shared by every runtime of the host)
+  const streams = new WeakMap<Workspace, Stream>();
   const streamOf = (ws: Workspace) => {
-    stream ??= new Stream(ws, f);
+    let stream = streams.get(ws);
+    if (!stream) {
+      stream = new Stream(ws);
+      streams.set(ws, stream);
+    }
     return stream;
   };
-  f.on((event) => {
-    const e = event as OutsideChange;
-    if (e?.type === "outside") stream?.outside(e.key, e.paths);
-  });
-  /** The watches the `watch` command opened, by mount: closed by `open: false`. */
-  const opened = new Map<string, (() => void)[]>();
+  /** The watches the `watch` command opened, per workspace by mount: closed by `open: false`. */
+  const watches = new WeakMap<Workspace, Map<string, (() => void)[]>>();
+  const openedIn = (ws: Workspace) => {
+    let opened = watches.get(ws);
+    if (!opened) {
+      opened = new Map();
+      watches.set(ws, opened);
+    }
+    return opened;
+  };
   return [
     provide(ProjectChanges, { level: "workspace", create: (ws) => streamOf(ws) }),
     command(Changes, async ({ workspace, caller }, { since }) =>
       streamOf(workspace).since(since ?? 0, { caller }),
     ),
-    command(WatchFiles, async ({ workspace, caller }, { uri, open = true }) => {
-      workspace.require(Access).assert(uri, "read", { caller });
-      const name = workspace.resource(uri).mount.name;
-      if (!open) {
-        for (const close of opened.get(name)?.splice(0) ?? []) close();
-        return { watching: "none" as const };
-      }
-      const w = await streamOf(workspace).open(uri);
-      opened.set(name, [...(opened.get(name) ?? []), w.close]);
-      return { watching: w.watching };
-    }),
+    command(
+      WatchFiles,
+      refusing(WatchFiles, async (ctx, { uri, open = true }) => {
+        const { workspace } = ctx;
+        ctx.get(Access).assert(uri, "read", ctx);
+        const name = resourceAt(workspace, uri).mount.name;
+        const opened = openedIn(workspace);
+        if (!open) {
+          for (const close of opened.get(name)?.splice(0) ?? []) close();
+          return { watching: "none" as const };
+        }
+        const w = await streamOf(workspace).open(uri);
+        opened.set(name, [...(opened.get(name) ?? []), w.close]);
+        return { watching: w.watching };
+      }),
+    ),
   ];
 };

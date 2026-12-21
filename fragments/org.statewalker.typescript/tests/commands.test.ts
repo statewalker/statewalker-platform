@@ -121,8 +121,10 @@ test("a member a file is hidden from: not in their project, never named, its own
   // the hidden file itself: refused exactly as a file that is not there, its text never shown
   const NONE = "resource://notes/web/src/nothere.ts";
   for (const command of [Symbols, Diagnostics, QuickInfoAt, DefinitionAt, Completions]) {
-    const r = await run(bob, command, { uri: SECRET, offset: 0 });
-    const missing = await run(bob, command, { uri: NONE, offset: 0 });
+    // the arguments each takes (an argument it does not take is refused before it runs)
+    const at = command === Symbols || command === Diagnostics ? {} : { offset: 0 };
+    const r = await run(bob, command, { uri: SECRET, ...at });
+    const missing = await run(bob, command, { uri: NONE, ...at });
     expect([r.status, missing.status], command.id).toEqual([404, 404]);
     expect(String(r.error).replace(SECRET, NONE)).toBe(String(missing.error));
     expect(String(r.error)).not.toMatch(/k-42/);
@@ -158,7 +160,9 @@ test("a host that gave no libraries: the commands say the service is not there",
   const { run, alice } = await project();
   useTypeScriptLibs(undefined);
   const r = await run(alice, Symbols, { uri: GREET });
-  expect(r.status).toBe(500);
+  // its declared error (statewalker/statewalker-root#1010): a code a caller can act on
+  expect(r.status).toBe(422);
+  expect(r.code).toBe("no-libs");
   expect(r.error).toMatch(/TypeScript's libraries are not set up on this host/);
 }, 60_000);
 

@@ -3,7 +3,7 @@
 // user across their runtimes; the runtime writes every view object, menu and dialog in it.
 //
 // A fragment's languages are its sidecar: `defineSidecar({ of, locales, assets })`, the fragment
-// `<id>.l10n` in its own folder with a <locale>.json each (fragments/system.explorer.l10n/), loaded
+// `<id>.l10n` with a <locale>.json each, its package's ./l10n entry (fragments/system.explorer/src/l10n/), loaded
 // by any runtime that has the main fragment; one language can also ship alone (`<id>.l10n-<locale>`). A fragment may also contribute bundles itself with
 // `messages(locale, texts)`, or translate another's (a language pack: `messages(locale, texts,
 // namespace)`, which only fills what the owner and its sidecars leave). English is the inline
@@ -17,11 +17,12 @@
 //   page.<…>                               the page's own texts (the workbench's)
 // Any other key is the fragment's own, read with `translator(namespace)`.
 
-import { adapterToken } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel";
 
 export const ID = "system.l10n";
+const { adapter, key } = declare(ID);
 /** The interface language's setting: a BCP 47 tag ("fr", "pt-BR"). */
-export const LOCALE_SETTING = `${ID}/locale`;
+export const LOCALE_SETTING = key("locale");
 /** The language of the inline texts. */
 export const DEFAULT_LOCALE = "en";
 
@@ -58,4 +59,4 @@ export interface L10nApi {
   languageName(tag: string): string;
 }
 
-export const L10n = adapterToken<L10nApi>(`${ID}/api`);
+export const L10n = adapter<L10nApi>("api");

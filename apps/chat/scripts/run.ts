@@ -61,7 +61,7 @@ else if (command === "browser") {
   await pageScreenshots(app, [
     // its layout: the explorer, the wiki and the chats
     { name: "1-start" },
-    // in use: a wiki of two files, a chat that asked its agent, the wiki's answer
+    // in use: a wiki of two files, a chat, the wiki's answer
     {
       name: "2-in-use",
       act: async (page) => {
@@ -76,7 +76,6 @@ else if (command === "browser") {
         const { id } = (await runIn(page, "org.statewalker.chat/new", { title: "Sky" })) as {
           id: string;
         };
-        await runIn(page, "org.statewalker.chat/send", { id, text: "plugins" });
         await runIn(page, "org.statewalker.chat/open", { id }); // in front of the wiki's group
         // the wiki back in front: its list names the guide, its answer cites it
         await page.locator(".dv-tab", { hasText: "Wiki" }).first().click();

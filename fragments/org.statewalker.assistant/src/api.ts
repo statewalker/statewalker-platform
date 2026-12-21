@@ -1,43 +1,117 @@
 // The assistant fragment's public contract (statewalker/statewalker-root#847, A3): an agent session
-// per member of the runtime (statewalker-platform#324) on a fake model, its tools the commands exposed to agents, its calls under the
-// user's policy. Only ask-user is exposed to agents: no agent drives a session.
+// per member of the runtime (statewalker-platform#324) on statewalker-ai's harness, through
+// system.agents (statewalker/statewalker-root#940-#945), its tools the commands exposed to agents,
+// its calls under the user's policy. Only ask-user and get-context are exposed to agents: no agent
+// drives a session. In the fragment declaration API (ADR fragment-declaration-api,
+// statewalker/statewalker-root#1012): its commands with their title, input, output and errors
+// (written in the kernel's schema API, plain JSON Schema as they are), its adapters, its typed
+// change and its view. Every key is `<id>/<local>`, built by `declare(ID)` from the id written
+// once.
 
-import { adapterToken, commandToken } from "@statewalker/core.kernel";
+import type { AdapterToken } from "@statewalker/core.kernel";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.assistant";
+const { command, adapter, change, key } = declare(ID);
 
+const EventSchema = s.object({
+  role: s.enum(["user", "agent", "tool"], { description: "Who: the user, the agent, a tool" }),
+  text: s.string({ description: "What was said, or the tool's call" }),
+  at: s.number({ description: "When (ms)" }),
+});
 /** One step of the session: what the user said, what the agent answered, a tool's call. */
-export interface SessionEvent {
-  role: "user" | "agent" | "tool";
-  text: string;
-  at: number;
-}
+export type SessionEvent = Infer<typeof EventSchema>;
 
 /** What the policy says for a command's access level. */
 export type Decision = "allow" | "ask" | "block";
 
+const Events = s.object({
+  events: s.array(EventSchema, { description: "The session's events" }),
+});
+const Said = s.string({ pattern: /\S/, description: "What the user says (not empty)" });
+const Stream = s.optional(
+  s.string({ description: "A key of TurnStreams the turn's progress goes to" }),
+);
+/** Where no agents run (plain Node, no model chosen): why, as the agents say. */
+const Unavailable = s.object({ reason: s.string() }, { description: "{reason}" });
+
+// a record of schemas is a strict object: `{ text: Said }` takes `text` and nothing else
+
 /** Sends the user's text to the caller's session's model and runs its turn: the events it added.
  * `stream`: a key of `TurnStreams` the turn's progress goes to while it runs. */
-export const Send = commandToken<{ text: string; stream?: string }, { events: SessionEvent[] }>(
-  `${ID}/send`,
-);
+export const Send = command("send", {
+  title: "Send to the Assistant",
+  input: { text: Said, stream: Stream },
+  output: Events,
+  errors: { unavailable: Unavailable },
+});
 /** The caller's session's events, oldest first. */
-export const History = commandToken<Record<string, never>, { events: SessionEvent[] }>(
-  `${ID}/history`,
-  { access: "read" },
-);
+export const History = command("history", {
+  title: "Session",
+  access: "read",
+  input: {},
+  output: Events,
+});
+/** The approvals the caller's agent waits on (statewalker/statewalker-root#941): a call their
+ * policy asks about, or a file change the harness asks about, kept while the runtime sleeps. */
+export const Approvals = command("approvals", {
+  title: "Waiting Approvals",
+  access: "read",
+  input: {},
+  output: s.object({
+    approvals: s.array(
+      s.object({
+        id: s.string(),
+        reason: s.string(),
+        action: s.optional(s.object({ method: s.string(), path: s.optional(s.string()) })),
+      }),
+      { description: "The approvals waiting" },
+    ),
+  }),
+});
+/** Answers one of the caller's approvals: allowed, the call runs once and the turn goes on; the
+ * events the turn adds. */
+export const AnswerApproval = command("answer-approval", {
+  title: "Answer an Approval",
+  access: "read",
+  input: {
+    id: s.string({ description: "The approval's id (from approvals)" }),
+    allow: s.boolean({ description: "Whether the call runs" }),
+    stream: Stream,
+  },
+  output: Events,
+  errors: { unavailable: Unavailable },
+});
+/** Stops the caller's running turn: whether one was running. */
+export const StopTurn = command("stop", {
+  title: "Stop",
+  access: "read",
+  input: {},
+  output: s.object({ stopped: s.boolean({ description: "Whether a turn was running" }) }),
+});
 /** A new session for the caller: their events go. */
-export const ClearSession = commandToken<Record<string, never>, { events: SessionEvent[] }>(
-  `${ID}/clear`,
-);
-/** One turn of a session another fragment keeps (A8: the chat fragment's sessions): its earlier
- * events and the user's text; answers the events the turn adds, the user's first. The tools, the
- * policy, the approvals, the agent plugins and the model provider are this fragment's, and the
- * calls run as the caller. Not exposed: no agent runs turns. */
-export const RunTurn = commandToken<
-  { history: SessionEvent[]; text: string; stream?: string },
-  { events: SessionEvent[] }
->(`${ID}/turn`);
+export const ClearSession = command("clear", {
+  title: "New Session",
+  input: {},
+  output: Events,
+});
+/** One turn of a session another fragment keeps (A8: the chat fragment's sessions): the user's
+ * text; answers the events the turn adds, the user's first. The tools, the policy, the approvals
+ * and the agent plugins are this fragment's, the model the owner's (system.agents), and the calls
+ * run as the caller. `thread` names the caller's harness session the turn goes to (one per chat
+ * session, statewalker/statewalker-root#943), which keeps its history; none, their current one.
+ * Fails `unavailable`, with why, where no agents run (plain Node, no model chosen). Not exposed:
+ * no agent runs turns. */
+export const RunTurn = command("turn", {
+  title: "Run a Turn",
+  input: {
+    text: Said,
+    stream: Stream,
+    thread: s.optional(s.string({ description: "The caller's harness session the turn goes to" })),
+  },
+  output: Events,
+  errors: { unavailable: Unavailable },
+});
 
 /** A running turn's progress (statewalker/statewalker-root#908): a view action that runs `Send`
  * or `RunTurn` with `stream: key` listens to `key` as its member and gets the turn's events so
@@ -53,7 +127,7 @@ export interface TurnStreamsApi {
   /** Whether `user` listens to `key` (a turn with no listener does not type its answer out). */
   has(key: string, user: string): boolean;
 }
-export const TurnStreams = adapterToken<TurnStreamsApi>(`${ID}/turn-streams`);
+export const TurnStreams = adapter<TurnStreamsApi>("turn-streams");
 
 /** The default: listeners by key, in the runtime. */
 export function turnStreams(): TurnStreamsApi {
@@ -109,9 +183,25 @@ export function throttled(flush: () => Promise<void>, ms = STREAM_MS) {
   };
 }
 /** Opens the caller's Chat view (`chatView`). */
-export const ShowChat = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
+export const ShowChat = command("show", {
+  title: "Chat",
   access: "read",
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });
+
+/** The Chat views' transcripts, kept by the server part (each member's, `user`; "" the runtime's
+ * own): the only part of the runtime half that knows the server part. It acts as its caller. */
+export interface TranscriptsApi {
+  events(user: string): Promise<SessionEvent[]>;
+  /** Appends a turn's events; the transcript then. */
+  append(user: string, events: SessionEvent[]): Promise<SessionEvent[]>;
+  /** Empties it; none. */
+  clear(user: string): Promise<SessionEvent[]>;
+}
+export const Transcripts = adapter<TranscriptsApi>("transcripts");
+
+/** A member's transcript changed (`user`): their Chat view reads again. */
+export const TranscriptChanged = change<{ user: string }>("transcript-changed");
 
 /** The Chat view of the runtime's own work (no caller: an in-process call). */
 export const CHAT_VIEW = "chat";
@@ -119,46 +209,56 @@ export const CHAT_VIEW = "chat";
  * connections (statewalker-platform#324). */
 export const chatView = (user: string) =>
   user ? `assistant-chat-${encodeURIComponent(user)}` : CHAT_VIEW;
-export const CHAT_TYPE = `${ID}/chat`;
+export const CHAT_TYPE = key("chat");
 
 /** An agent's question to the user, as a dialog form (A4): `fields` names its inputs, else one,
  * `answer`. Answers `{ answers }`, or `{ cancelled: true }`; with no page to ask, it fails
- * "unavailable". Exposed to agents as a read: it only asks. */
-export const AskUser = commandToken<
-  { title: string; question: string; fields?: string[] },
-  { answers: Record<string, string> } | { cancelled: true }
->(`${ID}/ask-user`, {
+ * `unavailable`. Exposed to agents as a read: it only asks. */
+export const AskUser = command("ask-user", {
+  title: "Ask the User",
   access: "read",
   expose: ["agent", "mcp"],
   input: {
-    type: "object",
-    properties: {
-      title: { type: "string", description: "The dialog's title" },
-      question: { type: "string", description: "What to ask" },
-      fields: { type: "array", items: { type: "string" }, description: "The answers' names" },
-    },
-    required: ["title", "question"],
-    additionalProperties: false,
+    title: s.string({ description: "The dialog's title" }),
+    question: s.string({ description: "What to ask" }),
+    fields: s.optional(s.array(s.string(), { description: "The answers' names" })),
+  },
+  // an object (one of the two properties), so MCP's structuredContent is the answer itself
+  output: s.object({
+    answers: s.optional(s.record(s.string(), { description: "The answers, by name" })),
+    cancelled: s.optional(s.literal(true, { description: "The user declined" })),
+  }),
+  errors: {
+    unavailable: s.object({}, { description: "No page to ask the user" }),
   },
 });
 
+/** What an agent context's `describe` runs with: the get-context call's context (core.kernel's
+ * `Ctx`), whose adapters act as its caller. */
+export interface AgentContextScope {
+  get<T>(token: AdapterToken<T>): T;
+}
+
 /** What a view tells an agent that asks (A7): a fragment provides one per view it describes, on
- * the workspace; `describe` gives what it shows now. */
+ * the workspace; `describe` gives what it shows now, read as the asking call's caller. */
 export interface AgentContextApi {
   view: string;
   description: string;
-  describe(): Promise<unknown>;
+  describe(ctx: AgentContextScope): Promise<unknown>;
 }
-export const AgentContext = adapterToken<AgentContextApi>(`${ID}/context`);
+export const AgentContext = adapter<AgentContextApi>("context");
 
 /** What the open views describe (A7): an agent's read. */
-export const GetContext = commandToken<
-  Record<string, never>,
-  { views: { view: string; description: string; content: unknown }[] }
->(`${ID}/get-context`, {
+export const GetContext = command("get-context", {
+  title: "What the Views Show",
   access: "read",
   expose: ["agent", "mcp"],
-  input: { type: "object", properties: {}, additionalProperties: false },
+  input: {},
+  output: s.object({
+    views: s.array(s.object({ view: s.string(), description: s.string(), content: s.unknown() }), {
+      description: "Each open view an agent may read: its id, what it is, what it shows",
+    }),
+  }),
 });
 
 /** An agent plugin a fragment carries (A6): instructions every session gets, the skills it
@@ -169,7 +269,7 @@ export interface AgentPluginApi {
   skills?: string[];
   agents?: string[];
 }
-export const AgentPlugin = adapterToken<AgentPluginApi>(`${ID}/plugin`);
+export const AgentPlugin = adapter<AgentPluginApi>("plugin");
 
 /** An agent's run (statewalker/statewalker-root#858): a turn that calls tools. Every hook provided
  * on the workspace (its provider's `create` gets the workspace) runs once, in order, before the
@@ -179,8 +279,8 @@ export const AgentPlugin = adapterToken<AgentPluginApi>(`${ID}/plugin`);
 export interface AgentRunHook {
   before(run: { text: string; user?: string }): Promise<void>;
 }
-export const AgentRunHooks = adapterToken<AgentRunHook>(`${ID}/run-hook`);
+export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
 
-/** The name an agent's calls carry in their token (core.access `asAgent`): path rules for agents
+/** The name an agent's calls carry in their token (core.app-runtime/access `asAgent`): path rules for agents
  * hold for them. */
 export const AGENT = "assistant";

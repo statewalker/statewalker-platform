@@ -1,0 +1,273 @@
+---
+title: Client components
+description: "A fragment's optional client half: React components on shadcn/ui that draw parts of its views, DOM components, client adapters and page-only menu items, how the page loads them, and what they must respect (one React, shared styles, right-to-left, branding)."
+---
+
+# Client components
+
+A fragment's **client half** (its `client.ts` or `client.tsx`) is the only part of a fragment that
+runs in the page. It is optional: most views are drawn entirely from the base A2UI components
+([views and A2UI](05-views-and-a2ui.md)), and a fragment whose views are all A2UI needs none. A
+client half adds what the base components cannot draw (an editor, a table of runs, a tree),
+describes its surfaces' tabs to the page, offers menu items only a page can run, and may provide
+adapters on the page's own workspace. Its components draw parts of a view object's surface; the
+view object, its data and its actions stay in the app runtime. After this page you can tell when a
+fragment needs a client half and write one.
+
+![The clients lane zoomed, top to bottom: the page (startPage, Dockview tabs and zones), the ClientStub holding the surfaces' state, the surfaces drawn by ViewsSurface over web_core, the component registry (A2UI basics, the page's own, the halves'), and two client halves, notes' client.tsx registering NoteEditor and markdown's client.ts defining its editor and contributing the client adapter Outline. The page reaches the view hub over A2UI through the edge; markdown's client adapter runs OutlineOf through the edge; the attach snapshot lists the client halves; the page imports each one from the page's files, one build per application](../diagrams/guide/06-client-half.svg)
+
+*Level 2: zooms into the clients lane of [one fragment in the lanes](01-architecture.md) (level 1).*
+
+The server parts are dimmed: a client half never reaches a server part, nor an adapter of the
+runtime. It talks to the runtime only through what the edge offers a client: surfaces, commands
+and resources' bytes.
+
+## When a fragment needs a client half
+
+**Status: today.**
+
+| The fragment needs… | Client half? | Example |
+| --- | --- | --- |
+| text, fields, buttons, lists, images | no: base A2UI components | hello, system.l10n, image |
+| a component the basics lack (an editor, a table, a tree, a chart) | yes: `renderer.component` (React) or `renderer.define` (DOM) | notes' `NoteEditor`, fsm-process's panels, markdown's editor |
+| its tab's title and icon | no: from `viewType({ title, icon })`, sent by the hub with the surface | hello |
+| its tab's zone or width | yes: `renderer.surface` | notes |
+| a menu item that needs a user gesture in the page (a folder picker) | yes: `renderer.pageItems` | system.explorer |
+| an adapter on the page's workspace | yes: `contributes(link)` | markdown's `Outline` |
+
+**Status: today** (statewalker/statewalker-root#1007). ADR *fragment-declaration-api* (point 5) has the hub send
+a view type's `title` and `icon` with its surface, and the page reads them: a fragment whose views
+are all A2UI, as hello, has no client half.
+
+## Declaring the client half
+
+**Status: today.** The fragment names its client module in `defineFragment`, with the component
+types it registers. From `fragments/org.statewalker.notes/src/index.ts`:
+
+```ts
+  client: { source: "../client/client.tsx", components: ["NoteEditor"] },
+```
+
+React client halves live in `client/client.tsx`, plain DOM ones in `src/client.ts`. The runtime
+lists the client halves of its fragments in the snapshot a page gets when it attaches
+(`clientModules()`: `fragments/<id>.js`); the page imports each one and calls its `activate`.
+
+## `activate(renderer)`
+
+**Status: today** (the contract, `packages/core.kernel/src/client-half.ts`, is on `main`; its
+header still calls it a prototype, as it may change before 0.1.0).
+
+A client module exports up to three functions. From `packages/core.kernel/src/client-half.ts`:
+
+```ts
+export interface ClientModule {
+  activate?(renderer: ClientRenderer): void;
+  contributes?(link: RuntimeLink): Contribution[];
+  /** Runs once the page shows its runtime, in the order of the snapshot's client halves (the
+   * explorer opens itself). */
+  start?(context: ClientContext): void | Promise<void>;
+}
+```
+
+`activate` gets the page's renderer:
+
+| Method | Registers | Used by |
+| --- | --- | --- |
+| `component(name, Component)` | a React component of the page's registry; it gets webrun-views-react's `ComponentProps` (`client`, `surfaceId`, `props`, `write`) and draws its view object's data model | notes, fsm-process, chat, wiki, explorer |
+| `define(name, render, props)` | a plain-DOM component: `render(props, context)` returns an element or `{ element, update, dispose }`; `props` are its bindable properties | markdown, system.files (`CodeEditor`), pdf |
+| `surface(info)` | a surface's tab: `match`, `title`, `shortTitle`, `icon`, `zone` (`main`, `side`, `aside`, `settings`), `width`, `group`, `home` | most client halves |
+| `pageItems(menu, items)` | menu items only a page can run | system.explorer |
+
+A view places a registered component by its type name, among the base components. Notes' view
+puts its editor above the list ([views and A2UI](05-views-and-a2ui.md)):
+`{ id: "composer", component: "NoteEditor" }`.
+
+### A React component: notes' `NoteEditor`
+
+From `fragments/org.statewalker.notes/client/client.tsx`:
+
+```tsx
+export function NoteEditor({ client, surfaceId }: ComponentProps) {
+  const labels = (useModel(client, surfaceId).labels ?? {}) as Record<string, string>;
+  // …
+  const add = () => {
+    const value = editor.current?.view.state.doc.toString() ?? "";
+    if (!value.trim()) return;
+    runOn(client, surfaceId, "add", { text: value });
+    // …
+  };
+  // …
+}
+
+export function activate(renderer: ClientRenderer): void {
+  renderer.component?.("NoteEditor", NoteEditor);
+  // the tab says the view's own title, already in the interface language
+  renderer.surface?.({
+    match: NOTES_VIEW,
+    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Notes"),
+    icon: "notebook-pen",
+    zone: "main",
+  });
+}
+```
+
+The pattern every React client component follows:
+
+- **read** the view object's data model with `useModel(client, surfaceId)`: its labels come
+  translated from the view's `load`, so the component holds no texts of its own;
+- **act** with `runOn(client, surfaceId, action, input)`: it runs the view object's action, which
+  runs a command as this connection's caller. The component never calls a command or an adapter
+  for its view's data;
+- **write** a field with `write(prop, value)` when it edits a bound value (a draft).
+
+### A DOM component and a client adapter: markdown
+
+`define` wraps plain DOM in a React component of the registry; the page builds the element once
+and calls `update` when a property changes, so an editor keeps its cursor while its text echoes
+back. Markdown's editor binds its text with `draftText` (unsent typing wins over another writer,
+ADR *surface-data-and-editor-races*). From `fragments/org.statewalker.markdown/src/client.ts`:
+
+```ts
+export function activate(renderer: ClientRenderer): void {
+  renderer.define(
+    MARKDOWN_EDITOR,
+    (props: MarkdownEditorProps, context) => {
+      const text = props.text ?? "";
+      // …
+      const draft = draftText(context, "text", text, (t) => {
+        editor.setText(t);
+        shown.later(t);
+      });
+```
+
+`contributes(link)` provides adapters on the **page's** workspace, with the same tokens as the
+runtime's, each over the runtime's commands (`proxyCommand`). Markdown's outline in the page runs
+the read command `OutlineOf` and memoizes it per resource:
+
+```ts
+export function contributes(link: RuntimeLink) {
+  const headings = proxyCommand(link, OutlineOf);
+  return [
+    provide(Outline, {
+      level: "resource",
+      mime: ["text/markdown"],
+      create: (resource) => ({
+        headings: () => resource.memo(`${ID}/outline`, () => headings({ uri: resource.uri })),
+      }),
+    }),
+  ];
+}
+```
+
+Only adapters: a client half contributes no commands, views or menus; those live in the runtime.
+
+### What a client half may reach
+
+`ClientContext` (`packages/core.kernel/src/client-half.ts`) is everything a client half gets from
+the page: `run(command, args)` (a command of the runtime, as the page's user), `content`
+(resources' bytes by URI, through the runtime's content route) and, optionally, `narrow(code)` (a
+link under a narrowed token). Never an adapter's method: the runtime's edge is closed to them.
+
+## One React, shared modules, prebuilt styles
+
+**Status: today.** The page is `core.workbench.view-shadcn`'s `startPage`: one React tree, Dockview
+for the tabs and zones, the components of `@statewalker/ui.view.shadcn` (shadcn/ui). Every client
+half renders in that tree, with the page's React. An application is built once
+(`devkit.app-shell.node`'s `appBuilder().buildWeb()`, one Rolldown build): the page, one
+`fragments/<id>.js` per client half, and what they share (React, ui.view.shadcn, CodeMirror) in
+`chunks/`, loaded once. One Tailwind build gives `app.css`; the application lists every source
+whose utilities it uses. From `apps/template/web/styles.css`:
+
+```css
+@import "tailwindcss";
+@import "@statewalker/core.workbench.view-shadcn/styles.css";
+
+@source "../../../fragments/org.statewalker.hello/src";
+@source "../../../fragments/system.jobs/src";
+@source "../../../fragments/system.jobs/client";
+```
+
+So a client half imports `react`, `@statewalker/ui.view.shadcn` and
+`@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`) and bundles none of them.
+
+**Status: planned, under review.** ADR *react-only-shell-with-shared-modules* decided an import map
+for the shared modules and prebuilt CSS per fragment, so a fragment's client half can be built and
+installed on its own. The code has one build per application instead; whether the ADR is amended
+or the code follows it is open with fragment archives and versions (statewalker-root #644, #842;
+research *fragment-ui-delivery*, §5). Write client halves that only import the shared modules and
+use only Tailwind utilities over the shared tokens: they work either way.
+
+## Right-to-left and branding
+
+**Status: today** (ADR *rtl-and-white-labelling*).
+
+- **Logical CSS only.** Use `ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `text-start`, never `ml-`,
+  `pl-`, `left-`, `text-left`. `tests/architecture.test.ts` refuses new physical utilities in our
+  client halves. The page sets `dir` from the locale; panel contents follow it.
+- **Icons by name.** Use `Icon` from ui.view.shadcn: directional icons mirror there, in one place.
+  ArrowLeft and ArrowRight swap in trees and lists.
+- **No colours of your own.** Use the shadcn tokens (`bg-muted`, `text-muted-foreground`,
+  `border`): an application's brand sets them as CSS variables. A fragment cannot contribute a
+  brand.
+- **No texts of your own.** Labels come from the view's data model, translated in `load`
+  (`ctx.t`); a tab title from `renderer.surface` can read the view's own `/title`.
+
+## Examples
+
+- **fsm-process** (`fragments/org.statewalker.fsm-process/client/client.tsx`): many React panels,
+  each drawing one view object's whole data model with shadcn tables, cards and dialogs, and
+  surfaces matched by id prefix, placed in zones and groups:
+
+  ```tsx
+  export function activate(renderer: ClientRenderer): void {
+    renderer.component?.(EXPLORER_COMPONENTS.library, ProcessLibrary);
+    renderer.component?.(EXPLORER_COMPONENTS.runs, RunList);
+    renderer.component?.(EXPLORER_COMPONENTS.run, RunView);
+    renderer.component?.(REQUEST_COMPONENT, RequestView);
+  ```
+
+  ```tsx
+    renderer.surface?.({
+      match: (id) => id.startsWith(viewPrefixes.library),
+      title: titleOf("Processes"),
+      icon: "workflow",
+      // the left column, the runs and each run beside it (not `home`: a page's home is one id, and
+      // these are one per member)
+      zone: "side",
+      width: 300,
+    });
+  ```
+
+- **system.files** (`fragments/system.files/src/client.ts`): `CodeEditor`, CodeMirror as a DOM
+  component, the editor every text format falls back to.
+- **system.jobs** (`fragments/system.jobs/client`): the Jobs list and a job's detail, each one
+  React component that its view places as its only child.
+
+## Demo
+
+```sh
+cd apps/notes && node scripts/run.ts serve   # then open http://127.0.0.1:8080/
+```
+
+The Notes view mixes base A2UI components (the title, the list, its Copy and Remove buttons) with
+the client half's `NoteEditor` (CodeMirror and its Add button). Add a note: the editor runs the
+view's `add` action, the command adds the note, and the list reloads in every open tab.
+`cd apps/processes && node scripts/run.ts serve` shows fsm-process's panels. The first start
+builds the application's web code.
+
+## Reference
+
+| Name | Shape | Declared in | Status |
+| --- | --- | --- | --- |
+| `client` (in `defineFragment`) | `{ source, components, entries? }` | `packages/core.kernel/src/fragment.ts` | today |
+| `ClientModule` | `{ activate?(renderer), contributes?(link), start?(context) }` | `packages/core.kernel/src/client-half.ts` | today |
+| `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)` | `packages/core.kernel/src/client-half.ts` | today |
+| `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home? }` | `packages/core.kernel/src/client-half.ts` | today |
+| `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.kernel/src/client-half.ts` | today |
+| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)` | `packages/core.kernel/src/client-half.ts` | today |
+| `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.kernel/src/client-half.ts` | today |
+| `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.kernel/src/client.ts` | today |
+| `useModel`, `runOn` | a view object's data model; run its action | `packages-react/core.workbench.view-shadcn` | today |
+| `pageRegistry` | the page's component registry | `packages-react/core.workbench.view-shadcn/src/components.tsx` | today |
+| Tab title and icon from `viewType` | no client half for A2UI-only fragments | ADR *fragment-declaration-api*, point 5 | planned |
+| Shared modules by import map, CSS per fragment | client halves built and installed apart | ADR *react-only-shell-with-shared-modules* | planned, under review |

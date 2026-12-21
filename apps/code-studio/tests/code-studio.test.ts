@@ -29,8 +29,8 @@ test("the code studio: explorer and editors, builders and the previewer, chats, 
     "org.statewalker.build-bundle",
     "org.statewalker.build-modules",
     "org.statewalker.preview",
+    "system.agents",
     "org.statewalker.assistant",
-    "org.statewalker.model-proxy",
     "org.statewalker.chat",
     "org.statewalker.git",
     "org.statewalker.search",
@@ -70,7 +70,7 @@ test("the code studio: explorer and editors, builders and the previewer, chats, 
   ]);
 });
 
-test("on the Node host: open, edit, build, preview, commit, push, and an agent's edit after a checkpoint", {
+test("on the Node host: open, edit, build, preview, commit, push, and edit again", {
   timeout: 240_000,
 }, async () => {
   const root = mkdtempSync(join(tmpdir(), "code-studio-remote-"));

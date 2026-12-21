@@ -6,7 +6,7 @@
 // going stale as a task changes, and its starter notified when it ends.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
 import {
   CancelJob,
@@ -19,7 +19,7 @@ import {
   ShowJobs,
 } from "../src/api.js";
 import { squatterTestApp, start } from "./app.js";
-import { AddTask, FinishTask, refusals, SOURCE, TryProvide } from "./source-stand-in.js";
+import { AddTask, FinishTask, refusals, SOURCE, TryProvide, WaitTask } from "./source-stand-in.js";
 import { StartWork } from "./stand-in.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -158,4 +158,39 @@ test("a fragment provides its own jobs only, and only from its start", async () 
   expect((await ok<{ error: string }>(alice, TryProvide)).error).toMatch(
     /from a fragment's start only/,
   );
+}, 60_000);
+
+// A fragment's own job may change (start waiting on a person) and keep its `updated`, as an FSM
+// run does: its open view still goes stale (statewalker/statewalker-platform#524, gate pass 1).
+test("a job's view goes stale when a fragment's own job starts waiting, its `updated` kept", async () => {
+  const { bob, ok, connect, add } = await sourcesApp();
+  const b = new Subscriber("bob", await connect(bob));
+  const task = await add(bob, "Bob's task");
+  const { surfaceId } = await ok<{ surfaceId: string }>(bob, OpenJob, { job: task });
+  await b.until(() => b.model(surfaceId)?.labels && b.model(surfaceId).job?.id === task);
+  const stale = b.model(surfaceId).stale ?? 0;
+  await ok(bob, WaitTask, { task: "t1" });
+  await b.until(() => (b.model(surfaceId).stale ?? 0) > stale);
+  expect(await b.act(surfaceId, "refresh")).toEqual({ ok: true });
+  await b.until(() => b.model(surfaceId).job.waitsOn === "request");
+}, 60_000);
+
+// The starter's notification is in the interface language when the job ends, not the one of the
+// first notification (statewalker/statewalker-platform#524, gate pass 1).
+test("a job's end is told in the language set since the last one", async () => {
+  const { alice, bob, ok, connect, add } = await sourcesApp();
+  const b = new Subscriber("bob", await connect(bob));
+  await ok(alice, ShowWorkbench);
+  const notes = () => ((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[];
+  await add(bob, "One");
+  await ok(bob, FinishTask, { task: "t1" });
+  await b.until(() => notes().length === 1);
+  expect(notes()[0].message).toContain("One");
+  expect(notes()[0].message).not.toContain("La tâche");
+  await ok(alice, SetSetting, { key: "system.l10n/locale", value: "fr" });
+  await add(bob, "Two");
+  await ok(bob, FinishTask, { task: "t2" });
+  await b.until(() => notes().length === 2);
+  expect(notes()[1].message).toBe("La tâche « Two » est terminée");
+  expect(notes()[1].actions[0].label).toBe("Ouvrir");
 }, 60_000);

@@ -9,6 +9,9 @@ Durable Object is an object with a name. Wherever it runs, there is one live cop
 handles one call at a time, keeps its own SQLite storage, and other code reaches it by name over
 RPC. It sleeps when idle and wakes on the next call, with its storage where it left it.
 
+How a fragment's parts (its server part, adapters, views, commands and Workflows) sit on these
+objects, and who may call whom, is drawn in [The parts and how they talk](/parts/).
+
 That gives the platform three things at once: **isolation** (an object's storage is its own),
 **persistence** (storage survives sleep, restarts and moves) and **RPC** (calls between objects,
 whose arguments and results are cloned, never shared).
@@ -67,15 +70,17 @@ whole server half:
 ```ts src="fragments/org.statewalker.hello/src/server.ts"
 ```
 
-The command that calls it runs in the app runtime. `f.server.greet(who)` is an RPC call to the
-fragment's instance; `f.setting(…)` and `Views` are the platform's, answered by the runtime itself:
+The commands that call it run in the app runtime. Each reaches the server half only through the
+fragment's adapter, `ctx.get(Greeter)`, which acts as the command's caller; the adapter's
+`server.greet(name)` is an RPC call to the fragment's instance. `f.setting(…)` and `Views` are the
+platform's, answered by the runtime itself:
 
-```ts src="fragments/org.statewalker.hello/src/commands.ts"
+```ts src="fragments/org.statewalker.hello/src/index.ts"
 ```
 
 ## Who calls whom
 
-- **The edge** is the one HTTP entry of every host (`@statewalker/core.edge`). It checks the
+- **The edge** is the one HTTP entry of every host (`@statewalker/core.app-runtime/edge`). It checks the
   caller's token, then calls the app runtime's `entry` (requests) or `admit` (live connections).
   Everything of a runtime is under `/runtimes/<user>/<name>/`: the JSON API, MCP, the OpenAPI
   description, commands exposed over HTTP, a fragment's own routes, the content of files.
@@ -96,9 +101,9 @@ objects, or a debug run may call (the edge's are `entry` and `admit`) ([`rpc.ts`
 | The platform | Where |
 | --- | --- |
 | Hosting: the same Worker on every host | `core.host.*`, `core.app-runtime` |
-| Routing: one prefix per runtime, the JSON API, MCP, OpenAPI, HTTP routes | `core.edge`, the app runtime |
+| Routing: one prefix per runtime, the JSON API, MCP, OpenAPI, HTTP routes | `core.app-runtime/edge`, the app runtime |
 | Storage: each object's SQLite; files through mounts (a directory, OPFS, S3, SQLite) | `core.app-runtime`, `system.files`, `system.s3` |
-| Access: Biscuit tokens, roles, path rules, agents narrowed to their user | `core.access`, the app runtime |
+| Access: Biscuit tokens, roles, path rules, agents narrowed to their user | `core.app-runtime/access`, the app runtime |
 | Settings: project, mount, workspace, user, application, fragment default | the app runtime, the profile |
 | Languages: every text by key, translations in sidecar fragments | `system.l10n` |
 | Views: view objects, their A2UI surfaces, one hub per runtime | the app runtime, `core.kernel/a2ui` |
@@ -126,9 +131,7 @@ The core is a fixed list: what every application needs and no fragment can provi
 | Package | Is |
 | --- | --- |
 | [`core.kernel`](/modules/core/core.kernel/) | the model: fragments, tokens, the registry, the workspace, A2UI |
-| [`core.access`](/modules/core/core.access/) | Biscuit tokens and the authorizer |
-| [`core.app-runtime`](/modules/core/core.app-runtime/) | the three Durable Objects, their RPC, the view hub |
-| [`core.edge`](/modules/core/core.edge/) | the one HTTP entry: sign-in, the token check, MCP, WebSockets |
+| [`core.app-runtime`](/modules/core/core.app-runtime/) | the three Durable Objects, their RPC, the view hub; Biscuit tokens and the authorizer (`./access`); the one HTTP entry: sign-in, the token check, MCP, WebSockets (`./edge`) |
 | [`core.host.node`](/modules/core/core.host.node/), [`core.host.workerd`](/modules/core/core.host.workerd/), [`core.host.browser`](/modules/core/core.host.browser/) | one host seam per runtime |
 | [`core.page.browser`](/modules/core/core.page.browser/) | the page's runtime, without React |
 | [`core.workbench.view-shadcn`](/modules/core/core.workbench.view-shadcn/), [`ui.view.shadcn`](/modules/core/ui.view.shadcn/) | the page's renderer and its shadcn/ui kit |
@@ -144,7 +147,7 @@ job resumes from its last step after the host restarts; workerd's Workflows engi
 workerd, on CellB (Node, Bun, a browser tab) and in the Node test host, and Cloudflare runs the
 same code on its own.
 
-A fragment's server half starts one with `ctx.jobs.start(name, { title, params })` and gets its id
+A fragment's server half starts one with `ctx.jobs.start(Flow, { title, params })` (the Workflow by its value) and gets its id
 at once. The app runtime keeps the job index (who started it, an agent's mark, its status), and
 the job reports its progress and log lines from inside a step (`this.env.job`), kept in the
 fragment's own instance. The [jobs fragment](/modules/fragments/system.jobs/) gives people, agents

@@ -1,44 +1,41 @@
-// The notes-export fragment's public contract (statewalker-root#831, N4).
+// The notes-export fragment's public contract (statewalker-root#831, N4), in the fragment
+// declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its id, its
+// commands with their title, input, output and errors (in the kernel's schema API, plain JSON
+// Schema as they are), its adapter (the only gateway to its server part), its typed change and its
+// view. Every key is `<id>/<local>`, built by `declare(ID)` from the id written once.
 
-import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 import type { Note } from "@statewalker/fragment.notes/api";
 
 export const ID = "org.statewalker.notes-export";
-/** The version that makes an export, stamped on it. */
+const { command, adapter, change, key } = declare(ID);
+/** The version that makes an export, stamped on it (data of the export, not the package's). */
 export const VERSION = "0.1.0";
 
-/** An export: the notes as they were, and the version that made it. */
-export interface Export {
-  id: string;
-  at: number;
-  version: string;
-  notes: Note[];
-}
-
+/** The Exports view's object (one per runtime) and its type: the object is "notes-exports", its
+ * type `<id>/exports`. */
 export const EXPORTS_VIEW = "notes-exports";
-export const EXPORTS_TYPE = `${ID}/exports`;
-
-const none: JsonSchema = { type: "object", properties: {}, additionalProperties: false };
-
-/** Exports the notes now. */
-export const ExportNotes = commandToken<
-  Record<string, never>,
-  { id: string; count: number; version: string }
->(`${ID}/export`, { expose: ["agent", "mcp"], input: none });
-/** Every export, oldest first. */
-export const ListExports = commandToken<Record<string, never>, { exports: Export[] }>(
-  `${ID}/list`,
-  { access: "read", expose: ["agent", "mcp"], input: none },
-);
-/** Opens the Exports view. */
-export const ShowExports = commandToken<Record<string, never>, { surfaceId: string }>(
-  `${ID}/show`,
-  { access: "read" },
-);
+export const EXPORTS_TYPE = key("exports");
 
 /** The most notes in a batch of `export-slowly`, and its longest pause between two, in ms. */
 export const MAX_BATCH = 100;
 export const MAX_DELAY_MS = 60_000;
+
+const NoteSchema = s.object({ id: s.string(), text: s.string(), at: s.number() });
+const ExportSchema = s.object({
+  id: s.string({ description: "The export's id" }),
+  at: s.number({ description: "When it was made (ms)" }),
+  version: s.string({ description: "The version that made it" }),
+  notes: s.array(NoteSchema, { description: "The notes as they were" }),
+});
+const Made = s.object({
+  id: s.string({ description: "The export's id" }),
+  count: s.integer({ minimum: 0, description: "How many notes" }),
+  version: s.string({ description: "The version that made it" }),
+});
+
+/** An export: the notes as they were, and the version that made it. */
+export type Export = Infer<typeof ExportSchema>;
 
 /** What an export job's Workflow ("export") is given: the notes as they were when it started,
  * the batch size, the pause between batches, the version that makes it, and its log's texts in
@@ -52,30 +49,67 @@ export interface ExportJobParams {
 }
 
 /** What an export job answers once complete: the export it made. */
-export interface ExportJobOutput {
-  id: string;
-  count: number;
-  version: string;
+export type ExportJobOutput = Infer<typeof Made>;
+
+/** The exports, for the fragment's commands, its view and the notes view's action: the only
+ * part of the runtime half that knows the server part. It acts as its caller. */
+export interface ExportsApi {
+  /** Every export, oldest first. */
+  list(): Promise<Export[]>;
+  /** Exports `notes` now, stamped with this version. */
+  add(notes: Note[]): Promise<Export>;
+  /** Starts an export job of the caller's (the Workflow "export"); its id. */
+  exportJob(title: string, params: ExportJobParams): Promise<string>;
 }
+export const Exports = adapter<ExportsApi>("exports");
+
+/** The exports changed: one made, by a command, the notes view's action or an export job. */
+export const ExportsChanged = change<{ id: string }>("changed");
+
+/** Exports the notes now. */
+export const ExportNotes = command("export", {
+  title: "Export Notes",
+  expose: ["agent", "mcp"],
+  input: {},
+  output: Made,
+});
+/** Every export, oldest first. */
+export const ListExports = command("list", {
+  title: "List Exports",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {},
+  output: s.object({ exports: s.array(ExportSchema) }),
+});
+/** Opens the Exports view. */
+export const ShowExports = command("show", {
+  title: "Exports",
+  access: "read",
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
+});
 
 /** Exports the notes as a job of the caller's (statewalker/statewalker-root#881): the notes as
  * they are now, `batch` at a time (10 by default), each batch a step of the fragment's Workflow
  * with its progress and a log line, `delay_ms` apart (none by default). Answers the job's id at
  * once; system.jobs lists, follows and cancels it. */
-export const ExportSlowly = commandToken<{ batch?: number; delay_ms?: number }, { job: string }>(
-  `${ID}/export-slowly`,
-  {
-    expose: ["agent", "mcp"],
-    input: {
-      type: "object",
-      properties: {
-        batch: { type: "number", description: "Notes per batch (1 to 100, 10 by default)" },
-        delay_ms: {
-          type: "number",
-          description: "The pause between two batches, in ms (0 to 60000, none by default)",
-        },
-      },
-      additionalProperties: false,
-    },
+export const ExportSlowly = command("export-slowly", {
+  title: "Export Notes as a Job",
+  expose: ["agent", "mcp"],
+  input: {
+    batch: s.optional(
+      s.integer({
+        minimum: 1,
+        maximum: MAX_BATCH,
+        description: `Notes per batch (1 to ${MAX_BATCH}, 10 by default)`,
+      }),
+    ),
+    delay_ms: s.optional(
+      s.integer({
+        minimum: 0,
+        maximum: MAX_DELAY_MS,
+        description: `The pause between two batches, in ms (0 to ${MAX_DELAY_MS}, none by default)`,
+      }),
+    ),
   },
-);
+  output: s.object({ job: s.string({ description: "The job's id" }) }),
+});

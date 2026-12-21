@@ -342,9 +342,10 @@ Every text a person reads is written by the runtime (menus, dialogs, notificatio
 so the runtime translates, in the language the setting `system.l10n/locale` gives. That
 setting, like the theme, is set in the User scope (the profile), so it follows the user to each
 of their runtimes. A change reloads every view, and every connection shows the new language.
-- **a fragment's languages are its sidecar**: the fragment `<id>.l10n`, a folder of its own with
-  a `<locale>.json` each (`defineSidecar({ of: EXPLORER, locales: { de, fr, ru } })`), the
-  platform's one package per fragment (statewalker-root#851); one language may also ship alone as
+- **a fragment's languages are its sidecar**: the fragment `<id>.l10n`, a folder with a
+  `<locale>.json` each (`defineSidecar({ of: EXPLORER, locales: { de, fr, ru } })`), one per
+  fragment (statewalker-root#851), shipped in the fragment's package as its `./l10n` entry,
+  `src/l10n/` (statewalker-root#951); one language may also ship alone as a package
   `<id>.l10n-<locale>` (`defineSidecar({ of: EXPLORER, locale: "fr", messages })`). A runtime that has the
   main fragment loads its sidecars without naming them; excluding one drops that language. A
   sidecar declares no keys: its texts count as the main fragment's own, a single-locale
@@ -457,6 +458,6 @@ await workspace.require(Workbench).ask({
 | `resource.memo(key, compute)` / `changed()` | `packages/core.kernel/src/workspace.ts` | derived values, recomputed after a change |
 | `Settings`, `Vault`, `RuntimeApi` | `packages/core.kernel/src/runtime-api.ts` | what every runtime provides |
 | `registerFilesBackend(name, open)`, `FilesSpec` | `packages/core.app-runtime/src/files-backends.ts` | FilesApi backends per host |
-| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `packages/core.app-runtime/src/runtime-cell.ts` | the client surface (the edge: `packages/core.edge/src/edge.ts`, the methods by caller: `packages/core.app-runtime/src/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
+| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `packages/core.app-runtime/src/runtime-cell.ts` | the client surface (the edge: `packages/core.edge/src/edge.ts`, the methods by caller: `packages/core.app-runtime/src/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.app-runtime/access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
 | `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `packages/core.kernel/src/fragment.ts`, `packages/core.kernel/src/runtime-api.ts` | view types and the hub, for fragments |
 | `ViewHub`, `serve(hub, port)`, `ViewClient` | `packages/core.app-runtime/src/` | the hub, one connection, a subscriber without a screen |

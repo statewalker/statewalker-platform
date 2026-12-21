@@ -1,11 +1,11 @@
 // The notes fragment on its own test application (statewalker-platform#338): the fragment and what
 // it requires (system.l10n's L10n, system.workbench's Workbench; the runtime's Views), driven
 // through its commands and its view, signed in through the edge: notes added, listed, copied,
-// removed and kept across a sleep; an empty note refused; the Notes view follows and adds; what
+// removed and kept across a sleep; an empty note and a missing one refused with their codes; the Notes view follows and adds; what
 // agents and MCP reach; a reader lists but adds nothing; a stranger is refused.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
@@ -18,7 +18,9 @@ import {
   RemoveNote,
   ShowNotes,
 } from "../src/api.js";
-import notes from "../src/index.js";
+
+// its runtime half and its server part, paired from its package's entries (`.`, `./server`)
+const notes = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -35,7 +37,16 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
   const bread = await run(AddNote, { text: "buy bread" });
   expect(bread).toMatchObject({ text: "buy bread", id: expect.any(String) });
   await run(NewNote, { text: "call Ada" });
-  await expect(run(AddNote, { text: "" })).rejects.toThrow();
+  await expect(run(AddNote, { text: "" })).rejects.toMatchObject({ code: "invalid-input" });
+  await expect(run(NewNote, { text: " " })).rejects.toMatchObject({
+    code: "empty",
+    message: "A note cannot be empty",
+  });
+  await expect(run(RemoveNote, { id: "n99" })).rejects.toMatchObject({
+    code: "not-found",
+    message: 'No note "n99"',
+    data: { id: "n99" },
+  });
   expect(texts(await run(ListNotes))).toEqual(["buy bread", "call Ada"]);
   expect(await run(CopyNote, { id: bread.id })).toEqual({ text: "buy bread" });
   app.sleep();

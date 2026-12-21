@@ -4,9 +4,10 @@
 // the runtime's authorizer (the command's access and its exposure), the caller's path rules, the
 // reply redacted.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { WriteFile } from "@statewalker/system.files/api";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
@@ -15,29 +16,39 @@ import { catalog as base } from "../catalog.ts";
 const RT = "alice/files";
 const WEB = "org.statewalker.web";
 
-const Echo = commandToken<{ x?: number }, unknown>(`${WEB}/echo`, {
+const Echo = commandToken(`${WEB}/echo`, {
+  title: "Echo",
   access: "read",
   expose: ["http"],
-  input: { type: "object", properties: { x: { type: "number" } } },
+  input: s.json<{ x?: number }>({ type: "object", properties: { x: { type: "number" } } }),
 });
-const Inside = commandToken<object, unknown>(`${WEB}/inside`, { access: "read" });
-const GetNote = commandToken<{ name: string }, unknown>(`${WEB}/get-note`, {
+const Inside = commandToken(`${WEB}/inside`, {
+  title: "Inside",
+  access: "read",
+  input: s.json<object>({ type: "object" }),
+});
+const GetNote = commandToken(`${WEB}/get-note`, {
+  title: "Get note",
   access: "read",
   http: { method: "GET", path: "notes/:name" },
+  input: s.json<{ name: string }>({ type: "object" }),
 });
-const PutNote = commandToken<{ name: string; text: string }, unknown>(`${WEB}/put-note`, {
+const PutNote = commandToken(`${WEB}/put-note`, {
+  title: "Put note",
   access: "write",
   http: { method: "PUT", path: "notes/:name" },
+  input: s.json<{ name: string; text: string }>({ type: "object" }),
 });
-const Peek = commandToken<{ uri: string }, unknown>(`${WEB}/peek`, {
+const Peek = commandToken(`${WEB}/peek`, {
+  title: "Peek",
   access: "read",
   expose: ["http"],
+  input: s.json<{ uri: string }>({ type: "object" }),
 });
 
 const web = defineFragment({
   id: WEB,
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(Echo, async (scope, args) => ({ args, caller: !!scope.caller })),
     command(Inside, async () => "inside"),
     command(GetNote, async (_, args) => ({ got: args })),
@@ -95,7 +106,11 @@ test("commands/<id>: an http-exposed command runs with its JSON body as its argu
   // its arguments are checked against its schema
   const bad = await post(alice, `commands/${Echo.id}`, { x: "one" });
   expect(bad.status).toBe(400);
-  expect(bad.body.error).toMatch(/Invalid arguments/);
+  expect(bad.body.error).toMatchObject({
+    code: "invalid-input",
+    message: expect.stringMatching(/Invalid arguments/),
+    data: { problems: [expect.any(Object)] },
+  });
 });
 
 test("commands/<id>: a command not exposed to http is not there", async () => {

@@ -2,198 +2,302 @@
 // decision 13): a project's history in its own `.git`, read and written as git's own layout on
 // webrun-vcs, so the git CLI and GitHub keep working with it. Every command names its project;
 // what it reads or writes in `.git` is the caller's to reach there (path rules: agents see no
-// `.git` unless the owner grants it).
+// `.git` unless the owner grants it). In the fragment declaration API (ADR
+// fragment-declaration-api, amended 2026-12-21; statewalker/statewalker-root#1020): every key
+// from `declare(ID)`, each command's title, input, output and errors in the kernel's schema
+// builders, plain JSON Schema as they are.
 
-import { adapterToken, commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.git";
+const { command, adapter, key } = declare(ID);
 
+/** The most commits (or checkpoints) one call lists. */
+export const MAX_LOG = 1000;
+
+// ---- the shapes the commands answer
+
+const FileStateSchema = s.enum([
+  "added",
+  "changed",
+  "modified",
+  "removed",
+  "missing",
+  "untracked",
+  "conflicting",
+]);
 /** A path's state in the working tree against HEAD and the index, as `git status` says it. */
-export type FileState =
-  | "added"
-  | "changed"
-  | "modified"
-  | "removed"
-  | "missing"
-  | "untracked"
-  | "conflicting";
+export type FileState = Infer<typeof FileStateSchema>;
 
-export interface StatusEntry {
+const StatusEntrySchema = s.object({
   /** The path in the project, without a leading slash ("src/a.ts"). */
-  path: string;
-  state: FileState;
-}
-
-export interface Status {
-  /** The current branch's short name; absent when HEAD is detached. */
-  branch?: string;
-  /** HEAD's commit; absent before the first commit. */
-  head?: string;
-  clean: boolean;
-  entries: StatusEntry[];
-}
-
-export interface CommitInfo {
-  id: string;
-  message: string;
-  author: string;
-  email: string;
-  /** The author's time (ms). */
-  at: number;
-  parents: string[];
-}
-
-export interface Branches {
-  current?: string;
-  branches: string[];
-}
-
-const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
+  path: s.string(),
+  state: FileStateSchema,
 });
-const project: JsonSchema = { type: "string", description: "The project's name" };
-const path: JsonSchema = { type: "string", description: "A path in the project (src/a.ts)" };
-const paths: JsonSchema = { type: "array", items: path, description: "Paths in the project" };
-const name: JsonSchema = { type: "string", description: "A branch's short name (main)" };
+export type StatusEntry = Infer<typeof StatusEntrySchema>;
+
+const StatusSchema = s.object({
+  /** The current branch's short name; absent when HEAD is detached. */
+  branch: s.optional(s.string()),
+  /** HEAD's commit; absent before the first commit. */
+  head: s.optional(s.string()),
+  clean: s.boolean(),
+  entries: s.array(StatusEntrySchema),
+});
+export type Status = Infer<typeof StatusSchema>;
+
+const CommitInfoSchema = s.object({
+  id: s.string(),
+  message: s.string(),
+  author: s.string(),
+  email: s.string(),
+  /** The author's time (ms). */
+  at: s.number(),
+  parents: s.array(s.string()),
+});
+export type CommitInfo = Infer<typeof CommitInfoSchema>;
+
+const BranchesSchema = s.object({
+  current: s.optional(s.string()),
+  branches: s.array(s.string()),
+});
+export type Branches = Infer<typeof BranchesSchema>;
+
+const RemoteSchema = s.object({ name: s.string(), url: s.string() });
+export type Remote = Infer<typeof RemoteSchema>;
+
+const CheckpointSchema = s.object({
+  id: s.string(),
+  message: s.string(),
+  /** When it was taken (ms). */
+  at: s.number(),
+});
+export type Checkpoint = Infer<typeof CheckpointSchema>;
+
+// ---- the arguments
+
+const described = (text: string) => s.string({ description: text });
+const project = s.string({
+  minLength: 1,
+  description: "The project: a mount's name (notes) or a project folder's URI",
+});
+const path = s.string({ minLength: 1, description: "A path in the project (src/a.ts)" });
+const paths = s.array(s.string({ minLength: 1 }), {
+  minItems: 1,
+  description: "Paths in the project (src/a.ts), at least one",
+});
+const branch = s.string({ minLength: 1, description: "A branch's short name (main)" });
+const flag = (text: string) => s.optional(s.boolean({ description: text }));
+const max = s.optional(
+  s.integer({
+    minimum: 1,
+    maximum: MAX_LOG,
+    description: `How many to list, the newest first (1 to ${MAX_LOG})`,
+  }),
+);
+/** A credential: a token sent as git hosts take it, or `vault:<key>` (the owner's vault). */
+const token = s.optional(described("A token for the remote (or vault:<key>)"));
+const remote = s.string({ minLength: 1, description: "A remote's name (origin)" });
+
+// ---- the errors: each command declares those it may end with (`fail`), its message the
+// description (`{field}` from the data), translated as `error.<code>`
+
+const errors = {
+  "unknown-project": s.object({ project: s.string() }, { description: 'No project "{project}"' }),
+  "not-a-repository": s.object(
+    { project: s.string() },
+    { description: "{project} is not a repository (git init)" },
+  ),
+  refused: s.object(
+    { project: s.string(), reason: s.string() },
+    { description: "Git refused it in {project}: {reason}" },
+  ),
+  "unknown-remote": s.object({ remote: s.string() }, { description: 'No remote "{remote}"' }),
+  detached: s.object({ project: s.string() }, { description: "HEAD is detached: name the branch" }),
+  "push-refused": s.object(
+    { updates: s.string() },
+    { description: "The push was refused: {updates}" },
+  ),
+  "not-merged": s.object(
+    { status: s.string() },
+    { description: "The pull did not merge: {status}" },
+  ),
+  "unknown-checkpoint": s.object(
+    { id: s.string(), project: s.string() },
+    { description: 'No checkpoint "{id}" of {project}' },
+  ),
+  "no-project": s.object({}, { description: "No project to show" }),
+};
+const { "unknown-project": unknownProject, "not-a-repository": notARepository, refused } = errors;
+/** What every command on a project's repository may end with. */
+const onRepo = { "unknown-project": unknownProject, "not-a-repository": notARepository, refused };
+
 const tools = { expose: ["agent", "mcp"] as const };
 
 /** Makes the project a repository (`git init`), or reopens the one it is. */
-export const Init = commandToken<{ project: string; branch?: string }, { created: boolean }>(
-  `${ID}/init`,
-  { ...tools, input: object({ project, branch: name }, ["project"]) },
-);
-export const GetStatus = commandToken<{ project: string }, Status>(`${ID}/status`, {
+export const Init = command("init", {
+  title: "Git: Init",
+  ...tools,
+  input: { project, branch: s.optional(branch) },
+  output: s.object({ created: s.boolean() }),
+  errors: { "unknown-project": unknownProject },
+});
+export const GetStatus = command("status", {
+  title: "Git: Status",
   access: "read",
   ...tools,
-  input: object({ project }, ["project"]),
+  input: { project },
+  output: StatusSchema,
+  errors: onRepo,
 });
 /** The working tree's changes against the index (`staged`: the index's against HEAD), as unified
  * diff text; `path` narrows it to one file. */
-export const Diff = commandToken<
-  { project: string; path?: string; staged?: boolean },
-  { text: string }
->(`${ID}/diff`, {
+export const Diff = command("diff", {
+  title: "Git: Diff",
   access: "read",
   ...tools,
-  input: object({ project, path, staged: { type: "boolean" } }, ["project"]),
+  input: {
+    project,
+    path: s.optional(path),
+    staged: flag("The index's changes against HEAD instead"),
+  },
+  output: s.object({ text: s.string() }),
+  errors: onRepo,
 });
 /** Records the changes: with `paths`, those paths; without, every change (`git add -A`). */
-export const Commit = commandToken<
-  { project: string; message: string; paths?: string[]; author?: string; email?: string },
-  { id: string }
->(`${ID}/commit`, {
+export const Commit = command("commit", {
+  title: "Git: Commit",
   ...tools,
-  input: object(
-    {
-      project,
-      message: { type: "string", description: "The commit message" },
-      paths,
-      author: { type: "string", description: "The author's name (the caller's by default)" },
-      email: { type: "string", description: "The author's email" },
-    },
-    ["project", "message"],
-  ),
+  input: {
+    project,
+    message: s.string({ pattern: /\S/, description: "The commit message (not empty)" }),
+    paths: s.optional(
+      s.array(s.string(), { description: "Paths in the project (every change if none)" }),
+    ),
+    author: s.optional(described("The author's name (the caller's by default)")),
+    email: s.optional(described("The author's email")),
+  },
+  output: s.object({ id: s.string() }),
+  errors: onRepo,
 });
-export const Log = commandToken<
-  { project: string; max?: number; path?: string },
-  { commits: CommitInfo[] }
->(`${ID}/log`, {
+export const Log = command("log", {
+  title: "Git: Log",
   access: "read",
   ...tools,
-  input: object({ project, max: { type: "number" }, path }, ["project"]),
+  input: { project, max, path: s.optional(path) },
+  output: s.object({ commits: s.array(CommitInfoSchema) }),
+  errors: onRepo,
 });
-export const ListBranches = commandToken<{ project: string }, Branches>(`${ID}/branches`, {
+export const ListBranches = command("branches", {
+  title: "Git: Branches",
   access: "read",
   ...tools,
-  input: object({ project }, ["project"]),
+  input: { project },
+  output: BranchesSchema,
+  errors: onRepo,
 });
-export const CreateBranch = commandToken<
-  { project: string; name: string; from?: string },
-  { name: string }
->(`${ID}/branch-create`, {
+export const CreateBranch = command("branch-create", {
+  title: "Git: New Branch",
   ...tools,
-  input: object({ project, name, from: { type: "string", description: "A commit or branch" } }, [
-    "project",
-    "name",
-  ]),
+  input: {
+    project,
+    name: branch,
+    from: s.optional(described("A commit or branch (HEAD by default)")),
+  },
+  output: s.object({ name: s.string() }),
+  errors: onRepo,
 });
-export const DeleteBranch = commandToken<
-  { project: string; name: string; force?: boolean },
-  { name: string }
->(`${ID}/branch-delete`, {
+export const DeleteBranch = command("branch-delete", {
+  title: "Git: Delete Branch",
   ...tools,
-  input: object({ project, name, force: { type: "boolean" } }, ["project", "name"]),
+  input: { project, name: branch, force: flag("Delete it even if it is not merged") },
+  output: s.object({ name: s.string() }),
+  errors: onRepo,
 });
 /** Checks a branch out (`git switch`); `create` makes it first, from HEAD. */
-export const Switch = commandToken<
-  { project: string; name: string; create?: boolean },
-  { branch: string }
->(`${ID}/switch`, {
+export const Switch = command("switch", {
+  title: "Git: Switch Branch",
   ...tools,
-  input: object({ project, name, create: { type: "boolean" } }, ["project", "name"]),
+  input: { project, name: branch, create: flag("Make the branch first, from HEAD") },
+  output: s.object({ branch: s.string() }),
+  errors: onRepo,
 });
 /** Puts paths back (`git restore`): from the index, or from `source` (a commit or branch);
  * `staged` restores the index instead of the working tree. */
-export const Restore = commandToken<
-  { project: string; paths: string[]; source?: string; staged?: boolean },
-  { paths: string[] }
->(`${ID}/restore`, {
+export const Restore = command("restore", {
+  title: "Git: Restore",
   ...tools,
-  input: object({ project, paths, source: { type: "string" }, staged: { type: "boolean" } }, [
-    "project",
-    "paths",
-  ]),
+  input: {
+    project,
+    paths,
+    source: s.optional(described("A commit or branch to restore from (the index by default)")),
+    staged: flag("Restore the index instead of the working tree"),
+  },
+  output: s.object({ paths: s.array(s.string()) }),
+  errors: onRepo,
 });
 
 // ---- remotes: push and pull over smart HTTP (`https://…`) and HTTPeers (`httpeers://<peer>/…`,
 // smart HTTP over the mesh, through the `GitMesh` adapter). A remote's URL is never a path or
 // `file://`: the host's own files are no remote.
 
-export interface Remote {
-  name: string;
-  url: string;
-}
-
-/** A credential: a token sent as git hosts take it, or `vault:<key>` (the owner's vault). */
-const token: JsonSchema = {
-  type: "string",
-  description: "A token for the remote (or vault:<key>)",
-};
-const remote: JsonSchema = { type: "string", description: "A remote's name (origin)" };
-
-export const ListRemotes = commandToken<{ project: string }, { remotes: Remote[] }>(
-  `${ID}/remotes`,
-  { access: "read", ...tools, input: object({ project }, ["project"]) },
-);
-export const AddRemote = commandToken<{ project: string; name: string; url: string }, Remote>(
-  `${ID}/remote-add`,
-  {
-    ...tools,
-    input: object({ project, name: remote, url: { type: "string" } }, ["project", "name", "url"]),
-  },
-);
-export const RemoveRemote = commandToken<{ project: string; name: string }, { name: string }>(
-  `${ID}/remote-remove`,
-  { ...tools, input: object({ project, name: remote }, ["project", "name"]) },
-);
-/** Pushes a branch (the current one by default) to the remote's branch of the same name. */
-export const Push = commandToken<
-  { project: string; remote?: string; branch?: string; force?: boolean; token?: string },
-  { updates: { ref: string; status: string }[] }
->(`${ID}/push`, {
+export const ListRemotes = command("remotes", {
+  title: "Git: Remotes",
+  access: "read",
   ...tools,
-  input: object({ project, remote, branch: name, force: { type: "boolean" }, token }, ["project"]),
+  input: { project },
+  output: s.object({ remotes: s.array(RemoteSchema) }),
+  errors: onRepo,
+});
+export const AddRemote = command("remote-add", {
+  title: "Git: Add Remote",
+  ...tools,
+  input: {
+    project,
+    name: remote,
+    url: described("The remote's URL (https://…, httpeers://<peer>/…)"),
+  },
+  output: RemoteSchema,
+  errors: onRepo,
+});
+export const RemoveRemote = command("remote-remove", {
+  title: "Git: Remove Remote",
+  ...tools,
+  input: { project, name: remote },
+  output: s.object({ name: s.string() }),
+  errors: onRepo,
+});
+/** Pushes a branch (the current one by default) to the remote's branch of the same name. */
+export const Push = command("push", {
+  title: "Git: Push",
+  ...tools,
+  input: {
+    project,
+    remote: s.optional(remote),
+    branch: s.optional(branch),
+    force: flag("Push even if the remote's branch is not an ancestor"),
+    token,
+  },
+  output: s.object({ updates: s.array(s.object({ ref: s.string(), status: s.string() })) }),
+  errors: {
+    ...onRepo,
+    "unknown-remote": errors["unknown-remote"],
+    detached: errors.detached,
+    "push-refused": errors["push-refused"],
+  },
 });
 /** Fetches the remote's branch (the current one's name by default) and merges it. */
-export const Pull = commandToken<
-  { project: string; remote?: string; branch?: string; token?: string },
-  { head?: string; status: string }
->(`${ID}/pull`, {
+export const Pull = command("pull", {
+  title: "Git: Pull",
   ...tools,
-  input: object({ project, remote, branch: name, token }, ["project"]),
+  input: { project, remote: s.optional(remote), branch: s.optional(branch), token },
+  output: s.object({ head: s.optional(s.string()), status: s.string() }),
+  errors: {
+    ...onRepo,
+    "unknown-remote": errors["unknown-remote"],
+    detached: errors.detached,
+    "not-merged": errors["not-merged"],
+  },
 });
 
 /** A mesh the runtime belongs to, for `httpeers://<peer>/<repo>` remotes: whatever joins the
@@ -204,44 +308,51 @@ export interface GitMeshApi {
   peerUrl(peer: string): string;
   token?(): Promise<string>;
 }
-export const GitMesh = adapterToken<GitMeshApi>(`${ID}/mesh`);
+export const GitMesh = adapter<GitMeshApi>("mesh");
 
 // ---- checkpoints: snapshots of a project taken before an agent runs, in a hidden repository of
 // the fragment's instance (never the project's `.git`). Not exposed to agents; their access is
 // the caller's at `<project>/.statewalker-checkpoints` (no file there), which the fragment's
 // default rule hides from agents, as `.git`.
 
-export interface Checkpoint {
-  id: string;
-  message: string;
-  /** When it was taken (ms). */
-  at: number;
+/** The server part's checkpoints storage, as the runtime half reaches it: the webrun-files-rpc
+ * protocol's calls on the instance's own FilesApi (src/checkpoints.ts makes it a FilesApi). The
+ * server part's methods are checked against it (`ServerOf<CheckpointStoreApi>`, src/server.ts). */
+export interface CheckpointStoreApi {
+  /** One webrun-files-rpc call (`method` one of its methods) and its answer. */
+  rpc(method: string, args: unknown[]): Promise<unknown>;
 }
 
 /** The URI checkpoints' access is decided at, in a project: `resource://<p>/<CHECKPOINTS>`. */
 export const CHECKPOINTS = ".statewalker-checkpoints";
 
-export const ListCheckpoints = commandToken<
-  { project: string; max?: number },
-  { checkpoints: Checkpoint[] }
->(`${ID}/checkpoints`, {
+export const ListCheckpoints = command("checkpoints", {
+  title: "Git: Checkpoints",
   access: "read",
-  input: object({ project, max: { type: "number" } }, ["project"]),
+  input: { project, max },
+  output: s.object({ checkpoints: s.array(CheckpointSchema) }),
+  errors: { "unknown-project": unknownProject },
 });
 /** Takes a checkpoint now; `taken` false when nothing changed since the last one (its id). */
-export const TakeCheckpoint = commandToken<
-  { project: string; message?: string },
-  { id: string; taken: boolean }
->(`${ID}/checkpoint`, {
-  input: object({ project, message: { type: "string" } }, ["project"]),
+export const TakeCheckpoint = command("checkpoint", {
+  title: "Git: Take a Checkpoint",
+  input: { project, message: s.optional(described("What the checkpoint is of")) },
+  output: s.object({ id: s.string(), taken: s.boolean() }),
+  errors: { "unknown-project": unknownProject },
 });
 /** Puts the project's files back as a checkpoint holds them; `before` is the checkpoint taken of
  * the state it replaced (restore it to undo). */
-export const RestoreCheckpoint = commandToken<
-  { project: string; id: string },
-  { before: string; paths: string[] }
->(`${ID}/checkpoint-restore`, {
-  input: object({ project, id: { type: "string" } }, ["project", "id"]),
+export const RestoreCheckpoint = command("checkpoint-restore", {
+  title: "Git: Restore a Checkpoint",
+  input: {
+    project,
+    id: s.string({ minLength: 1, description: "The checkpoint's id" }),
+  },
+  output: s.object({ before: s.string(), paths: s.array(s.string()) }),
+  errors: {
+    "unknown-project": unknownProject,
+    "unknown-checkpoint": errors["unknown-checkpoint"],
+  },
 });
 
 // ---- the history view: a member's (`params.user`), per project (`params.project`); its data
@@ -249,14 +360,17 @@ export const RestoreCheckpoint = commandToken<
 
 /** The history view's component (the client half's). */
 export const GIT_PANEL = "GitPanel";
-export const HISTORY_TYPE = `${ID}/history`;
+export const HISTORY_TYPE = key("history");
 /** A member's history view of a project; the runtime's own work has its own. */
 export const historyView = (user: string, project: string) =>
   `git-${user ? `${encodeURIComponent(user)}-` : ""}${encodeURIComponent(project)}`;
 export const HISTORY_VIEW_PREFIX = "git-";
 
 /** Opens the caller's history view of a project (the first project by default). */
-export const ShowHistory = commandToken<{ project?: string }, { surfaceId: string }>(`${ID}/show`, {
+export const ShowHistory = command("show", {
+  title: "Git",
   access: "read",
-  input: object({ project }),
+  input: { project: s.optional(project) },
+  output: s.object({ surfaceId: s.string() }),
+  errors: { "unknown-project": unknownProject, "no-project": errors["no-project"] },
 });

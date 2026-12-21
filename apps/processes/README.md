@@ -95,8 +95,11 @@ with its accent, the library, an empty title refused in the Start form, a run st
 approved in the run's view and the runs list following, another declined with a reason, Terminate
 behind its AlertDialog, the runs kept across a reload; then Expense by clicks (its questions, a
 receipt uploaded, the summary previewed, approved) and the debugger from View › Debugger (Steps
-started paused, Step into, the Data panel following). Screenshots go to `data/processes.png` and
-`data/processes-debugger.png`.
+started paused, Step into, the Data panel following, then the paused run cancelled from Run
+control and read-only within 2.4 s: statewalker/statewalker-fsm#391, on the page Worker).
+Screenshots go to `data/processes.png` and `data/processes-debugger.png`; a timed-out wait saves
+one of its own and fails with the run's engine status, and the `processes (browser)` job uploads
+`data/*.png` as an artifact when it fails (#551).
 
 ## Layer
 
@@ -135,7 +138,7 @@ in process in [tests/processes-app.test.ts](tests/processes-app.test.ts), on eve
 | debugger: downloads an instance's files as they were at a history entry | ported (the zip archive at each history entry) |
 | debugger: reopens a run left waiting after its engine restarted, and the run goes on | ported |
 | debugger: restarts from the cursor: the alternative run opens, live | ported |
-| debugger: cancels a live run; terminates a live run | ported |
+| debugger: cancels a live run; terminates a live run | ported; the paused cancel by clicks on the browser host too (#551) |
 | debugger: opens finished runs read-only, after a reload too; moves the cursor of a finished run with the commands, after a reload too | ported |
 | debugger: shows a run's sub-processes in the run tree, and the picked one's data | ported (Trio) |
 | debugger: groups a run's many sub-processes in the run tree and the timeline | ported (Crowd) |

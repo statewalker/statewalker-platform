@@ -1,0 +1,121 @@
+{
+  "Html": {
+    "kind": "view",
+    "id": "html"
+  },
+  "ID": "org.statewalker.markdown",
+  "MARKDOWN_EDITOR": "MarkdownEditor",
+  "Outline": {
+    "kind": "adapter",
+    "id": "org.statewalker.markdown/outline"
+  },
+  "OutlineOf": {
+    "kind": "command",
+    "id": "org.statewalker.markdown/outline",
+    "title": "Outline",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The note's URI (resource://…)"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["level", "text"]
+      }
+    }
+  },
+  "RecentNotes": {
+    "kind": "adapter",
+    "id": "org.statewalker.markdown/recent"
+  },
+  "RecentOf": {
+    "kind": "command",
+    "id": "org.statewalker.markdown/recent",
+    "title": "Recent notes",
+    "access": "read",
+    "expose": ["agent"],
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "A note's URI"
+      }
+    }
+  },
+  "SaveMarkdown": {
+    "kind": "command",
+    "id": "org.statewalker.markdown/save",
+    "title": "Save",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The note's URI (resource://…)"
+        },
+        "text": {
+          "type": "string",
+          "description": "The note's new Markdown text"
+        }
+      },
+      "required": ["uri", "text"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "outline": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "level": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              },
+              "text": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string",
+                "description": "The heading, indented by its level"
+              }
+            },
+            "required": ["level", "text", "label"]
+          }
+        },
+        "status": {
+          "type": "string",
+          "description": "What was saved, in the interface language"
+        }
+      },
+      "required": ["outline", "status"]
+    }
+  }
+}

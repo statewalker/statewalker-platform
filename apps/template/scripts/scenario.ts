@@ -81,6 +81,8 @@ export async function templateScenario(
   assert.deepEqual(state, { status: "complete", output: { message: "Hi, Lin!", count: 4 } });
   // the greeting step ran once, after the restart
   assert.deepEqual(await run(CountGreetings), { count: 4, last: "Lin" });
+  // a declared error the server part answered as data (`failed`), across the host's RPC
+  await assert.rejects(run(GreetingJob, { job: "nobody" }), /No greeting job "nobody"/);
   log(
     host === "cloudflare"
       ? "   the job greeted Lin once (4 greetings; no restart under wrangler dev)"

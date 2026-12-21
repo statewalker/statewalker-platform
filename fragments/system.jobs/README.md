@@ -37,7 +37,7 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 - A fragment whose jobs are its own, not its Workflows (an FSM process run: statewalker/statewalker-root#885), provides them to the runtime's `Jobs` from its runtime half's `start` (`jobs.provide(source)`, core.kernel's `JobSource`): they are listed, read and cancelled here as any job, each named `<fragment>:<id>`, under the same rules; a cancel goes to the fragment's source.
 - A job that waits on a person's answer says so (`JobInfo.waitsOn`, statewalker/statewalker-root#922; ADR agent-and-ui-protocols, decision 4): `ask-user` (an agent's question), `approval` (a write the Ask policy holds) or `request` (an FSM run's open request). A Workflow's run marks the wait with `this.env.job.waitOn(kind, wait)`; a `JobSource` sets it on its jobs. The Jobs list and a job's view show it as a badge beside the status ("Needs an answer", "Needs approval"); it is gone once the wait ends or the job ends.
 - Who: a job's starter sees and cancels it; admins (the runtime's owner) see and cancel every job. An agent's job runs as its user and is marked with the agent; an agent sees its user's jobs and cancels only the ones it started. A job a caller does not see answers 404, as a missing one; one they see but may not cancel, 403.
-- The Jobs list (`ShowJobs`, `jobsView(user)`) and a job's view (`OpenJob`, `jobView(user, job)`) are a member's own (`params.user`), filled as that member through the commands. When a job changes, the open views are marked `stale` and their panels read them again as their member; a job's view reads only the log lines after its last stamp. Their actions (refresh, open, cancel) run as the member.
+- The Jobs list (`ShowJobs`, `jobsView(user)`) and a job's view (`OpenJob`, `jobView(user, job)`) are a member's own (`params.user`), filled as that member through the commands. When a job changes, the fragment announces `JobsChanged` and the open views reload (`viewType({ on })`): the list is marked `stale`, a job's view only when its own job moved on, and their panels read them again as their member; a job's view reads only the log lines after its last stamp. Each view type carries its tab's title and icon ("Jobs", and a job's own title once read). Their actions (refresh, open, cancel) run as the member.
 - When a job ends (done, failed or cancelled), its starter alone is notified through the workbench's per-member notifications, in the workspace's language, with a button that opens the job's view.
 - The client half draws both views (`JobsList`, `JobView`) with the shadcn kit (Table, Badge, Progress, ScrollArea); below 36rem of its card the list stacks, a job per block. Its texts, menu and notifications are translated by the sidecar `system.jobs.l10n` (de, fr, ru).
 
@@ -52,8 +52,8 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 A fragment starts a job from its server half and reports from its Workflow; people and agents follow it through this fragment's commands.
 
 ```ts
-// the fragment's Workflow, declared in its manifest: bindings: { workflows: [{ name: "export", class: Export }] }
-export class Export extends WorkflowEntrypoint<{ notes: string[] }> {
+// the fragment's Workflow, declared by its server part under its name "export"
+export class ExportNotes extends WorkflowEntrypoint<{ notes: string[] }> {
   async run(event: WorkflowEvent<{ notes: string[] }>, step: WorkflowStep) {
     const { notes } = event.payload;
     for (let i = 0; i < notes.length; i++)
@@ -64,10 +64,10 @@ export class Export extends WorkflowEntrypoint<{ notes: string[] }> {
     return { exported: notes.length };
   }
 }
-// its server half, called as the caller (`f.for(scope.caller).server.export(notes)`)
+// its server half, called as the caller through its adapter (`ctx.get(Exports).export(notes)`)
 export const server = defineServer({
-  export: ({ jobs }, notes: string[]) => jobs?.start("export", { title: "Export notes", params: { notes } }),
-});
+  export: ({ jobs }, notes: string[]) => jobs?.start(ExportNotes, { title: "Export notes", params: { notes } }),
+}, { workflows: { export: ExportNotes } }); // started by its value, typed by its params
 
 // a member, or their agent
 const { jobs } = await app.run(ListJobs); // [{ id, title: "Export notes", status: "running", progress: { done: 3, total: 10 }, … }]
@@ -82,9 +82,9 @@ An application includes it by listing `system.jobs` in `Application.fragments`, 
 `tests/app.ts` is the fragment's test application: this fragment, `system.l10n`, `system.workbench`, a stand-in (`tests/stand-in.ts`) whose Workflow runs steps that log and report progress, wait at gates (on a person, with `ask`), run long until cancelled, or fail, a stand-in whose own tasks are jobs it provides, and one that tries to provide another's (`tests/source-stand-in.ts`); in the Node host (CellB in process, workerd's Workflows engine), driven through the edge as alice (the owner), bob and carol (editors) and alice's agents.
 
 - `tests/jobs.test.ts`: a job started and answered at once, its progress and log followed, a reader catching up from a stamp, after the host slept too; a waiting job cancelled at once; a running step aborted and no step after it; a failed step erroring the job; a job waiting on `ask-user` or an approval flagged until it moves on or ends; a job and its log seen and cancelled by their starter and admins only (404 for the others); an agent's job marked with it, an agent cancelling only its own (403).
-- `tests/views.test.ts`: a member's Jobs list, theirs alone, stale as a job moves on and read again; a job's view showing its progress and log, catching up from its stamp, and cancelling it; the starter alone notified when a job ends, with a button that opens it.
+- `tests/views.test.ts`: a member's Jobs list, theirs alone, stale as a job moves on and read again; a job's view showing its progress and log, catching up from its stamp, and cancelling it, stale when its own job moves on and not for another's; the starter alone notified when a job ends, with a button that opens it.
 - `tests/sources.test.ts`: a fragment's own jobs (`tests/source-stand-in.ts`, a `JobSource` from its `start`) listed beside the Workflows', read and cancelled by their starter and admins only, an agent's cancelled by it alone; a fragment refused another fragment's jobs, and a provide outside its start; a member's Jobs list stale as one changes, its starter notified when it ends.
-- `tests/client.test.tsx` (jsdom): the panels and their tabs. `tests/contract.test.ts`: the api. `tests/l10n.test.ts`: the sidecar.
+- `tests/client.test.tsx` (jsdom): the panels and their tabs. `tests/contract.test.ts`: the api, every command with its title, its output and descriptions, and the view types' tab titles. `tests/l10n.test.ts`: the sidecar.
 - On workerd and in Chromium: the template application's scenario (`apps/template/scripts/scenario.ts`) runs the hello fragment's greeting job through these commands on every host.
 
 `pnpm test`.

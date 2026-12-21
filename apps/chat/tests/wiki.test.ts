@@ -5,8 +5,6 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { Send } from "@statewalker/fragment.assistant/api";
-import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
 import {
   Ask,
   DeleteSnapshot,
@@ -109,23 +107,16 @@ test("the index follows the files: a change re-indexes that file, a deletion dro
   expect(wikis.find((w: Json) => w.id === "notes/guide")).toMatchObject({ documents: 1 });
 });
 
-test("search is an agent's and MCP's read; the agent is told to use it", async () => {
+test("search is an agent's and MCP's read", async () => {
   const { h, run } = await wikiRuntime();
   const tools = ((await h.api("runtime", RT, "tools")) as { name: string }[]).map((t) => t.name);
   expect(tools).toEqual(
     expect.arrayContaining(["org_statewalker_wiki__search", "org_statewalker_wiki__wikis"]),
   );
   expect(tools).not.toContain("org_statewalker_wiki__reindex");
-  // a chat session's agent calls it (a read: the policy allows it)
-  const { id } = await run(NewSession);
-  const { events } = await run(SendMessage, {
-    id,
-    text: 'call org.statewalker.wiki/search {"query":"rayleigh"}',
-  });
-  expect(events.at(-1).text).toContain("[[/faq/sky.txt#p");
-  // the plugin's instructions join every session
-  expect((await run(Send, { text: "plugins" })).events.at(-1).text).toContain(
-    "org.statewalker.wiki",
+  // a chat session's agent calls it, told by the wiki's instructions: tests/agents.test.ts
+  expect((await run(SearchWiki, { query: "rayleigh" })).results[0].cite).toContain(
+    "[[/faq/sky.txt#p",
   );
 });
 

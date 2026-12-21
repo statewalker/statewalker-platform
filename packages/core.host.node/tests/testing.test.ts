@@ -1,23 +1,45 @@
 // A fragment's test application (./testing): a minimal application of the given fragments, whose
 // commands run through the runtime's command API and whose instance keeps its data across a sleep.
 
-import { command, commandToken, defineFragment, defineServer } from "@statewalker/core.kernel";
+import {
+  adapter,
+  adapterToken,
+  command,
+  commandToken,
+  defineFragment,
+  defineServer,
+  type Remote,
+  type ServerContext,
+} from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import { testApplication } from "../src/testing.js";
 
-const Add = commandToken<{ n: number }, { total: number }>("org.example.counter/add");
-const server = defineServer({
-  add: ({ kv }, n: number) => {
-    const total = ((kv.get("total") as number | undefined) ?? 0) + n;
-    kv.put("total", total);
-    return total;
-  },
+const Add = commandToken("org.example.counter/add", {
+  title: "Add",
+  input: s.json<{ n: number }>({ type: "object" }),
+  output: s.json<{ total: number }>({ type: "object" }),
 });
+const state = { total: s.number({ default: 0 }) };
+type Ctx = ServerContext<typeof state>;
+const server = defineServer(
+  {
+    add: ({ state }: Ctx, n: number) => {
+      const total = state.get("total") + n;
+      state.put("total", total);
+      return total;
+    },
+  },
+  { state },
+);
+const Counter = adapterToken<Remote<typeof server>>("org.example.counter/server");
 const counter = defineFragment({
   id: "org.example.counter",
-  version: "1.0.0",
   server,
-  contributes: (f) => [command(Add, async (_scope, { n }) => ({ total: await f.server.add(n) }))],
+  contributes: [
+    adapter<Remote<typeof server>, typeof server>(Counter, (f) => f.server),
+    command(Add, async (ctx, { n }) => ({ total: await ctx.get(Counter).add(n) })),
+  ],
 });
 
 test("a test application runs only the fragments it is given, through their commands", async () => {

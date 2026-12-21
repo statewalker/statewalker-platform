@@ -11,14 +11,18 @@ import {
   defineFragment,
   newCatalog,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
-const Move = commandToken<{ name: string; mountPoint: string }, null>("org.example.none/move");
+const Move = commandToken("org.example.none/move", {
+  title: "Move",
+  input: s.json<{ name: string; mountPoint: string }>({ type: "object" }),
+  output: s.json<null>({}),
+});
 const none = defineFragment({
   id: "org.example.none",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(Move, async ({ runtime }, { name, mountPoint }) => {
       await runtime.updateMount(name, { mountPoint });
       return null;

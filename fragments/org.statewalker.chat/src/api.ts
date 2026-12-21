@@ -2,61 +2,155 @@
 // sessions on the platform. A session is its member's alone (a command acts on its caller's), a
 // list of events kept in the fragment's instance; each
 // turn runs through the assistant (`RunTurn`), so its tools, policy and model are the assistant's.
-// No command here is exposed to agents: no agent drives a chat.
+// No command here is exposed to agents: no agent drives a chat. In the fragment declaration API
+// (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its commands with their title,
+// input, output and errors (written in the kernel's schema API, plain JSON Schema as they are),
+// its adapter, its typed change and its views. Every key is `<id>/<local>`, built by `declare(ID)`
+// from the id written once.
 
-import { commandToken } from "@statewalker/core.kernel";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 import type { SessionEvent } from "@statewalker/fragment.assistant/api";
 
 export type { SessionEvent };
 
 export const ID = "org.statewalker.chat";
+const { command, adapter, change, key } = declare(ID);
 
+const SessionSchema = s.object({
+  id: s.string({ description: "The session's id" }),
+  title: s.string({ description: "Its title (empty until its first message)" }),
+  created: s.number({ description: "When it was created (ms since the epoch)" }),
+  updated: s.number({ description: "When it last changed (ms since the epoch)" }),
+});
 /** A session, as the list shows it. */
-export interface ChatSession {
-  id: string;
-  title: string;
-  /** When it was created and last changed (ms since the epoch). */
-  created: number;
-  updated: number;
-}
+export type ChatSession = Infer<typeof SessionSchema>;
 
-type Id = { id: string };
-type Events = { events: SessionEvent[] };
+const EventsSchema = s.object({
+  events: s.array(
+    s.object({ role: s.enum(["user", "agent", "tool"]), text: s.string(), at: s.number() }),
+    { description: "The session's events, oldest first" },
+  ),
+});
+const Id = s.string({ description: "The session's id (from list)" });
+const Surface = s.object({ surfaceId: s.string({ description: "The view's surface" }) });
+/** No session of the caller's with that id (another member's is not theirs). */
+const NotFound = s.object({ id: s.string() }, { description: 'No session "{id}"' });
+
+// a record of schemas is a strict object: `{ id: Id }` takes `id` and nothing else
 
 /** A new session (untitled: its first message names it), opened in its view. */
-export const NewSession = commandToken<{ title?: string }, Id & { surfaceId: string }>(`${ID}/new`);
+export const NewSession = command("new", {
+  title: "New Chat",
+  input: {
+    title: s.optional(s.string({ description: "Its title; none: its first message's" })),
+  },
+  output: s.object({
+    id: s.string({ description: "The new session's id" }),
+    surfaceId: s.string({ description: "Its view's surface" }),
+  }),
+});
 /** The sessions, the last changed first. */
-export const ListSessions = commandToken<Record<string, never>, { sessions: ChatSession[] }>(
-  `${ID}/list`,
-  { access: "read" },
-);
-/** Sends the user's text to a session and runs its turn: the events it added. */
-export const SendMessage = commandToken<Id & { text: string; stream?: string }, Events>(
-  `${ID}/send`,
-);
-/** A session's events, oldest first. */
-export const SessionHistory = commandToken<Id, Events>(`${ID}/history`, { access: "read" });
-export const RenameSession = commandToken<Id & { title: string }, ChatSession>(`${ID}/rename`);
-/** Deletes a session and closes its view. */
-export const DeleteSession = commandToken<Id, { ok: true }>(`${ID}/delete`);
-/** Opens a session's view. */
-export const OpenSession = commandToken<Id, { surfaceId: string }>(`${ID}/open`, {
+export const ListSessions = command("list", {
+  title: "Chats",
   access: "read",
+  input: {},
+  output: s.object({
+    sessions: s.array(SessionSchema, { description: "The sessions, the last changed first" }),
+  }),
+});
+/** Sends the user's text to a session and runs its turn: the events it added. */
+export const SendMessage = command("send", {
+  title: "Send to the Chat",
+  input: {
+    id: Id,
+    text: s.string({ description: "What the user says (not empty)" }),
+    stream: s.optional(
+      s.string({ description: "A key of TurnStreams the turn's progress goes to" }),
+    ),
+  },
+  output: EventsSchema,
+  errors: {
+    "not-found": NotFound,
+    empty: s.object({}, { description: "Nothing to send" }),
+    // the assistant's turn, where no agents run (plain Node, no model chosen): why
+    unavailable: s.object({ reason: s.string() }, { description: "{reason}" }),
+  },
+});
+/** A session's events, oldest first. */
+export const SessionHistory = command("history", {
+  title: "Chat History",
+  access: "read",
+  input: { id: Id },
+  output: EventsSchema,
+  errors: { "not-found": NotFound },
+});
+/** Renames a session. */
+export const RenameSession = command("rename", {
+  title: "Rename Chat",
+  input: { id: Id, title: s.string({ description: "Its new title (not empty)" }) },
+  output: SessionSchema,
+  errors: {
+    "not-found": NotFound,
+    "no-title": s.object({}, { description: "A title cannot be empty" }),
+  },
+});
+/** Deletes a session and closes its view. */
+export const DeleteSession = command("delete", {
+  title: "Delete Chat",
+  input: { id: Id },
+  output: s.object({ ok: s.literal(true, { description: "Deleted" }) }),
+  errors: { "not-found": NotFound },
+});
+/** Opens a session's view. */
+export const OpenSession = command("open", {
+  title: "Open Chat",
+  access: "read",
+  input: { id: Id },
+  output: Surface,
+  errors: { "not-found": NotFound },
 });
 /** Opens the Sessions view. */
-export const ShowSessions = commandToken<Record<string, never>, { surfaceId: string }>(
-  `${ID}/sessions`,
-  { access: "read" },
-);
+export const ShowSessions = command("sessions", {
+  title: "Chats",
+  access: "read",
+  output: Surface,
+});
+
+/** Each member's sessions, kept by the server part (`user`: whose, "" the runtime's own): the
+ * only part of the runtime half that knows the server part. It acts as its caller. The server
+ * part's methods are checked against it (`ServerOf<ChatsApi>`, src/server.ts). */
+export interface ChatsApi {
+  /** A member's sessions, the last changed first. */
+  list(user: string): Promise<ChatSession[]>;
+  create(user: string, title: string, now: number): Promise<ChatSession>;
+  /** A member's session; null for none of theirs with that id. */
+  find(user: string, id: string): Promise<ChatSession | null>;
+  rename(user: string, id: string, title: string, now: number): Promise<ChatSession>;
+  remove(user: string, id: string): Promise<void>;
+  events(user: string, id: string): Promise<SessionEvent[]>;
+  /** Adds a turn's events; an untitled session takes `title`. */
+  append(
+    user: string,
+    id: string,
+    events: SessionEvent[],
+    title: string,
+    now: number,
+  ): Promise<ChatSession>;
+}
+export const Chats = adapter<ChatsApi>("chats");
+
+/** A member's sessions changed (one created, renamed, removed, or its events grew): their
+ * Sessions view and the session's view read again. */
+export const ChatsChanged = change<{ user: string; id: string }>("changed");
 
 /** A member's part of a view id: lower case letters, digits and hyphens. */
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 /** The Sessions view: one per member (its `params.user`). */
 export const SESSIONS_VIEW_PREFIX = "chat-list-";
 export const sessionsView = (user: string) => `${SESSIONS_VIEW_PREFIX}${part(user)}`;
-export const SESSIONS_TYPE = `${ID}/sessions`;
+export const SESSIONS_TYPE = key("sessions");
 /** A session's view: one per session (`params.user`, `params.session`). */
-export const SESSION_TYPE = `${ID}/session`;
+export const SESSION_TYPE = key("session");
 export const SESSION_VIEW_PREFIX = "chat-session-";
 export const sessionView = (user: string, id: string) =>
   `${SESSION_VIEW_PREFIX}${part(user)}-${part(id)}`;

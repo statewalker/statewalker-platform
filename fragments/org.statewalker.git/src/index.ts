@@ -1,22 +1,21 @@
 // The git fragment (statewalker/statewalker-root#858; the projects ADR's decision 13): a
 // project's history in its own `.git` on webrun-vcs, interoperable with the git CLI, as commands
-// for people, agents (MCP) and the JSON API.
+// for people, agents (MCP) and the JSON API. In the fragment declaration API (ADR
+// fragment-declaration-api, amended 2026-12-21): its contributions are data (an array), its
+// settings inline; it never imports its server part (src/server.ts, the `./server` entry): the
+// host pairs the two halves.
 
 import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { Nature, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CHECKPOINTS, GIT_PANEL, ID } from "./api.js";
 import { checkpointCommands } from "./checkpoints.js";
-import { commands, menus } from "./commands.js";
+import { commands } from "./commands.js";
 import { remoteCommands } from "./remotes.js";
-import { type Settings, server } from "./server.js";
 import { views } from "./views.js";
-
-const defaults: Settings = { checkpoints: true };
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Git",
   requires: [L10n, ProjectFiles, Views],
   // Agents see no `.git` unless the owner grants it with a rule for agents (the access ADR as
@@ -26,16 +25,15 @@ export default defineFragment({
     { path: "resource://**/.git", mode: "hidden", agent: true },
     { path: `resource://**/${CHECKPOINTS}`, mode: "hidden", agent: true },
   ],
-  settings: defaults,
-  server,
-  // its client half: the history view's panel (client/client.tsx)
+  settings: { checkpoints: true },
+  // its client half: the history view's panel (client/client.tsx); the view's tab, its title and
+  // icon, comes with the view type
   client: { source: "../client/client.tsx", components: [GIT_PANEL] },
-  contributes: (f) => [
+  contributes: [
     ...commands(),
-    ...menus(),
     ...views(),
     ...remoteCommands(),
-    ...checkpointCommands(f),
+    ...checkpointCommands(),
     // a nature (#857): a project whose folder holds `.git` is a git repository; a manifest naming
     // it in a runtime without this fragment has the fragment proposed to the owner
     provide(Nature, {
@@ -48,7 +46,7 @@ export default defineFragment({
       }),
     }),
     settingsGroup({ id: "git", title: "Git", order: 50 }),
-    setting<Settings>({
+    setting({
       key: "checkpoints",
       group: "git",
       title: "Checkpoints",

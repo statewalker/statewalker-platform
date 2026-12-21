@@ -1,11 +1,14 @@
 # CellB, pinned until its next release
 
-`cellb-0.29.0-7ab9010.tgz` is `@statewalker/cellb` packed from
+`cellb-0.29.0-080ac8a.tgz` is `@statewalker/cellb` packed from
 [cellb.dev](https://github.com/statewalker/cellb.dev) at commit
-`7ab901042e9112ed3d9a6347189a830afb6ff46e` (main, 2026-12-18). That commit runs workerd's own
+`080ac8a015ed83b61f81e681ad9c02ceb9b87a4a` (main, 2026-12-21). It runs workerd's own
 Workflows engine (`/workerd/workflows.js`, vendored unchanged) in place of CellD's
 (cellb.dev#494, statewalker/statewalker-root#876), which the platform's CellB hosts need for
-fragments' Workflows (statewalker/statewalker-root#879). Its version is not on npm (releases are
+fragments' Workflows (statewalker/statewalker-root#879), and it runs the supervisors' dynamic
+workers (statewalker/statewalker-root#981, #982): a facet takes a new class after its abort, the
+browser loader links bare imports, and loaded code's computed `import("cloudflare:workers")` gets
+its own module (cellb.dev#500, #501, #556). Its version is not on npm (releases are
 postponed), and pnpm cannot install it from a git pin of the monorepo's subfolder: its `catalog:`
 dependencies resolve only in its own workspace, its exports point at `src/` until packed, and it
 has no `dist/` until built. `pnpm pack` writes both as published.

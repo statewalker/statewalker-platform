@@ -5,7 +5,7 @@
 // side (which projects, when, as whom) is `builds.ts`; this part runs anywhere a FilesApi does,
 // which the browser host test uses.
 
-import { defineServer, type FragmentLink } from "@statewalker/core.kernel";
+import { defineServer } from "@statewalker/core.kernel";
 import {
   type BuildEngine,
   type BuilderDef,
@@ -36,7 +36,7 @@ const servers = new WeakMap<FilesApi, FilesRpcServer>();
 export const STATE_STORAGE = { backend: "sqlite", root: "builds" } as const;
 
 /** A builder fragment's server half: its instance's storage as webrun-files-rpc
- * (`defineFragment({ server: stateServer, … })`). */
+ * (the builder package's `./server` entry: `export { stateServer as server } from "…/builder"`). */
 export const stateServer = defineServer({
   rpc: async ({ files }, method: keyof FilesRpc, args: unknown[]) => {
     const fs = await files(STATE_STORAGE);
@@ -48,10 +48,11 @@ export const stateServer = defineServer({
     return (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
   },
 });
-export type StateLink = FragmentLink<typeof stateServer>;
 
 /** The builder fragment's instance storage as a FilesApi in the runtime: each call goes to the
- * instance (the runtime's own work), so the state outlives the runtime's sleep. */
+ * instance, so the state outlives the runtime's sleep. `f`: the fragment's adapter link acting as
+ * the runtime, a build being the runtime's own work (`instanceStorage(f.asRuntime())` in its
+ * `adapter(…)`, ADR fragment-declaration-api). */
 export function instanceStorage(f: { server: { rpc(m: keyof FilesRpc, a: unknown[]): unknown } }) {
   const rpc = new Proxy({} as FilesRpc, {
     get:

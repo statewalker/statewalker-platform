@@ -19,7 +19,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID as EXPLORER, MOUNTS_VIEW } from "./api.js";
 import { commands } from "./commands.js";
-import { menus } from "./menus.js";
+import { laterMenus, menus } from "./menus.js";
 import { FilesState, MOUNTS_TYPE, State } from "./state.js";
 import { views } from "./views.js";
 
@@ -64,7 +64,6 @@ const settings = () => [
 
 export default defineFragment({
   id: EXPLORER,
-  version: "1.0.0",
   title: "Files",
   settings: defaults,
   // the toolbar's icons (Lucide's), served beside the page; a sidecar may replace any per language
@@ -72,13 +71,15 @@ export default defineFragment({
   // its views' React components and where the page places them (client/client.tsx)
   client: { source: "../client/client.tsx", components: ["FilesTree", "FilePanel", "MountsTable"] },
   requires: [ProjectFiles, FileContent, Views, Settings, Workbench, L10n],
-  contributes: () => [
+  contributes: [
     provide(State, { level: "workspace", create: (ws) => new FilesState(ws) }),
     // what the files commands act on when they get no `uri`
     provide(FileSelection, { level: "workspace", create: (ws) => ws.require(State) }),
     ...views(),
-    ...commands(),
+    // the files commands' items, then its own commands with theirs: each group keeps its order
     ...menus(),
+    ...commands(),
+    ...laterMenus(),
     ...settings(),
     // its own texts: English plural forms (the inline text is "other"); the other languages are
     // its sidecars (fragments/explorer.de, .fr, .ru)

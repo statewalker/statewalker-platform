@@ -1,7 +1,8 @@
 // The search fragment's client half (statewalker/statewalker-root#862): SearchPanel, a component
 // of webrun-views-react's tree that draws the search view's data model with the shadcn kit: the
 // query (everywhere, or under a folder), and the blocks found, each with its document, its lines
-// and its snippet, opening the document in its editor.
+// and its snippet, opening the document in its editor. The tab is the view type's (its title and
+// icon), not the client half's.
 
 import type { ClientRenderer } from "@statewalker/core.kernel/client";
 import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
@@ -19,7 +20,7 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useState } from "react";
-import { type Hit, SEARCH_PANEL, SEARCH_VIEW_PREFIX } from "../src/api.js";
+import { type Hit, SEARCH_PANEL } from "../src/api.js";
 
 type Labels = Record<string, string>;
 
@@ -114,12 +115,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** Registers SearchPanel; the view's tab (its title and icon) comes with its view type. */
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SEARCH_PANEL, SearchPanel);
-  renderer.surface?.({
-    match: (id) => id.startsWith(SEARCH_VIEW_PREFIX),
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Search"),
-    icon: "search",
-    zone: "main",
-  });
 }

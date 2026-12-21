@@ -2,11 +2,14 @@
 // views' buttons, the JSON API and agents alike. Each works through `ProjectFiles` (ops.ts), asks
 // through the workbench's dialogs only when an answer was not given as an argument, and tells the
 // workspace what changed, which reloads the views showing it. A command with no `uri` takes the
-// `FileSelection` (the explorer provides it); a new or renamed entry is revealed there.
+// `FileSelection` (the explorer provides it); a new or renamed entry is revealed there. A failure
+// the caller can act on is one of the token's declared errors (api.ts).
 
 import {
   Access,
+  type Ctx,
   command,
+  fail,
   fromBase64,
   mountPointOf,
   parseUri,
@@ -14,7 +17,6 @@ import {
   toBase64,
   type Workspace,
 } from "@statewalker/core.kernel";
-import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ConfigureDefaultEditor,
@@ -54,7 +56,9 @@ import {
   openRendition,
   parseAssociations,
 } from "./editors.js";
+import { Refusal, refusing, resourceAt } from "./failures.js";
 import {
+  ask,
   childUri,
   closeEditors,
   followEditors,
@@ -68,66 +72,63 @@ import {
 
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
-const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(FILES);
 
 /** Copy's and Cut's entries, per workspace (in memory: a runtime put to sleep forgets them). */
 const clipboards = new WeakMap<Workspace, { uris: string[]; cut: boolean }>();
 
-const selectionOf = (workspace: Workspace) => workspace.get(FileSelection);
+/** Whoever shows files to the caller, if anything does (the explorer). */
+const selectionOf = (ctx: Ctx) => ctx.workspace.getFor(FileSelection, ctx.caller);
 
-/** `uri`, else the selection's first entry; throws when there is none. */
-async function targetOf(workspace: Workspace, uri: string | undefined): Promise<string> {
-  const picked = uri ?? (await selectionOf(workspace)?.selection())?.[0];
-  if (!picked) throw new Error("Select a file or folder first");
+const noSelection = () => new Refusal("no-selection", {}, "Select a file or folder first");
+
+/** `uri`, else the selection's first entry; refused when there is none. */
+async function targetOf(ctx: Ctx, uri: string | undefined): Promise<string> {
+  const picked = uri ?? (await selectionOf(ctx)?.selection())?.[0];
+  if (!picked) throw noSelection();
   return picked;
 }
 
 /** `uris`, else [`uri`], else the selection. */
-async function targetsOf(workspace: Workspace, uri?: string, uris?: string[]): Promise<string[]> {
-  const picked = uris?.length
-    ? uris
-    : uri
-      ? [uri]
-      : ((await selectionOf(workspace)?.selection()) ?? []);
-  if (!picked.length) throw new Error("Select a file or folder first");
+async function targetsOf(ctx: Ctx, uri?: string, uris?: string[]): Promise<string[]> {
+  const picked = uris?.length ? uris : uri ? [uri] : ((await selectionOf(ctx)?.selection()) ?? []);
+  if (!picked.length) throw noSelection();
   return picked;
 }
 
 /** Where new entries go: the folder `uri` (or its parent when it is a file), else the
  * selection's, else the selection's own folder (a panel's), else the first project's root. */
-async function folderOf(workspace: Workspace, uri?: string): Promise<string> {
-  const selection = selectionOf(workspace);
+async function folderOf(ctx: Ctx, uri?: string): Promise<string> {
+  const selection = selectionOf(ctx);
   const picked = uri ?? (await selection?.selection())?.[0];
   if (!picked) {
     const folder = await selection?.folder();
     if (folder) return folder;
-    const first = workspace.mounts()[0];
-    if (!first) throw new Error("No project to create in");
+    const first = ctx.workspace.mounts()[0];
+    if (!first) throw new Refusal("no-project", {}, "No project to create in");
     return first.root;
   }
-  const at = locate(workspace, picked);
+  const at = locate(ctx, picked);
   return (await kindOf(at)) === "directory" ? at.uri : parentUri(at.uri);
 }
 
 /** Shows `uri` where the person picks files, if anything shows them. */
-const reveal = (workspace: Workspace, uri: string) => selectionOf(workspace)?.reveal(uri);
+const reveal = (ctx: Ctx, uri: string) => selectionOf(ctx)?.reveal(uri);
 
 /** A name from the arguments, or asked; undefined when the dialog was cancelled. */
 async function nameFor(
-  workspace: Workspace,
+  ctx: Ctx,
   given: string | undefined,
   title: string,
   value: string,
 ): Promise<string | undefined> {
-  const t = await textsOf(workspace);
   let name = given;
   if (name === undefined) {
-    const answer = await workspace.require(Workbench).ask({
+    const answer = await ask(ctx, {
       title,
-      inputs: [{ name: "name", label: t("dialog.name", "Name"), value }],
+      inputs: [{ name: "name", label: await ctx.t("dialog.name", "Name"), value }],
       choices: [
-        { id: "ok", label: t("dialog.ok", "OK"), variant: "primary" },
-        { id: "cancel", label: t("dialog.cancel", "Cancel") },
+        { id: "ok", label: await ctx.t("dialog.ok", "OK"), variant: "primary" },
+        { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
       ],
     });
     if (answer.choice !== "ok") return undefined;
@@ -135,7 +136,7 @@ async function nameFor(
   }
   name = name.trim();
   if (!name || name.includes("/") || name === "." || name === "..")
-    throw new Error(t("error.notName", 'Not a name: "{name}"', { name }));
+    throw new Refusal("not-a-name", { name }, 'Not a name: "{name}"');
   return name;
 }
 
@@ -145,42 +146,45 @@ const extOf = (uri: string) => {
   return dot > 0 ? name.slice(dot) : "";
 };
 
-const describe = (t: Translate, uris: string[]) =>
-  uris.length === 1 ? (uris[0] ?? "") : t("items", "{count} items", { count: uris.length });
+const describe = async (ctx: Ctx, uris: string[]) =>
+  uris.length === 1 ? (uris[0] ?? "") : ctx.t("items", "{count} items", { count: uris.length });
 
-const exists = (t: Translate, uri: string) => t("error.exists", "{uri} exists", { uri });
+/** The mount point `value` as stored; refused when it is not one. */
+function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: string) {
+  try {
+    return mountPointOf(value);
+  } catch {
+    return fail(token as typeof Mount, "not-a-mount-point", { mountPoint: value });
+  }
+}
 
 export const operations = () => [
   command(
     OpenResource,
-    async (scope, { uri, editor, reveal: show = true }) => {
-      const { workspace } = scope;
-      if (uri && parseUri(uri).kind === "view")
-        return { surfaceId: await openRendition(workspace, uri) };
-      const target = await targetOf(workspace, uri);
-      const at = locate(scope, target);
+    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true }) => {
+      if (uri && parseUri(uri).kind === "view") return { surfaceId: await openRendition(ctx, uri) };
+      const target = await targetOf(ctx, uri);
+      const at = locate(ctx, target);
       const kind = await kindOf(at);
-      if (!kind) throw new Error(`No ${at.uri}`);
-      if (kind === "directory") return { surfaceId: (await reveal(workspace, at.uri)) ?? "" };
-      const surfaceId = await openEditor(workspace, at.uri, editor);
-      if (show) await reveal(workspace, at.uri);
+      if (!kind) return fail(OpenResource, "not-found", { uri: at.uri });
+      if (kind === "directory") return { surfaceId: (await reveal(ctx, at.uri)) ?? "" };
+      const surfaceId = await openEditor(ctx, at.uri, editor);
+      if (show) await reveal(ctx, at.uri);
       return { surfaceId };
-    },
-    "Open",
+    }),
   ),
 
   command(
     OpenWith,
-    async (scope, { uri, editor }) => {
-      const { workspace, runtime } = scope;
-      const target = await targetOf(workspace, uri);
-      const resource = workspace.resource(target);
+    refusing(OpenWith, async (ctx, { uri, editor }) => {
+      const { workspace, runtime } = ctx;
+      const target = await targetOf(ctx, uri);
+      const resource = resourceAt(workspace, target);
       let chosen = editor;
       if (!chosen) {
-        const t = await textsOf(workspace);
         const def = await defaultEditor(workspace, resource);
-        const answer = await workspace.require(Workbench).ask({
-          title: t("openWith.title", "Open {name} with…", { name: nameOf(target) }),
+        const answer = await ask(ctx, {
+          title: await ctx.t("openWith.title", "Open {name} with…", { name: nameOf(target) }),
           choices: [
             ...(await Promise.all(
               editorsOf(resource).map(async (e) => {
@@ -189,7 +193,7 @@ export const operations = () => [
                   id: e.id,
                   label:
                     e.id === def
-                      ? t("openWith.default", "{editor} (default)", { editor: name })
+                      ? await ctx.t("openWith.default", "{editor} (default)", { editor: name })
                       : name,
                   variant: e.id === def ? ("primary" as const) : ("default" as const),
                 };
@@ -197,11 +201,13 @@ export const operations = () => [
             )),
             {
               id: "configure",
-              label: t("openWith.configure", "Configure Default Editor for '{pattern}'…", {
-                pattern: `*${extOf(target)}`,
-              }),
+              label: await ctx.t(
+                "openWith.configure",
+                "Configure Default Editor for '{pattern}'…",
+                { pattern: `*${extOf(target)}` },
+              ),
             },
-            { id: "cancel", label: t("dialog.cancel", "Cancel") },
+            { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice === "cancel") return cancelled;
@@ -211,52 +217,49 @@ export const operations = () => [
         }
         chosen = answer.choice;
       }
-      return { surfaceId: await openEditor(workspace, target, chosen) };
-    },
-    "Open With…",
+      return { surfaceId: await openEditor(ctx, target, chosen) };
+    }),
   ),
 
   command(
     OpenFile,
-    async (scope, { path }) => {
-      const { workspace, runtime } = scope;
+    refusing(OpenFile, async (ctx, { path }) => {
+      const { workspace, runtime } = ctx;
       let uri = path;
       if (uri === undefined) {
-        const t = await textsOf(workspace);
-        const answer = await workspace.require(Workbench).ask({
-          title: t("openFile.title", "Open File"),
-          message: t("openFile.message", "A resource URI: resource://<project>/<path>"),
+        const answer = await ask(ctx, {
+          title: await ctx.t("openFile.title", "Open File"),
+          message: await ctx.t("openFile.message", "A resource URI: resource://<project>/<path>"),
           inputs: [
             {
               name: "uri",
-              label: t("openFile.uri", "URI"),
+              label: await ctx.t("openFile.uri", "URI"),
               value: `${workspace.mounts()[0]?.root ?? "resource://"}/`,
             },
           ],
           choices: [
-            { id: "ok", label: t("openFile.open", "Open"), variant: "primary" },
-            { id: "cancel", label: t("dialog.cancel", "Cancel") },
+            { id: "ok", label: await ctx.t("openFile.open", "Open"), variant: "primary" },
+            { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice !== "ok") return cancelled;
         uri = String(answer.values.uri ?? "");
       }
       return runtime.run(OpenResource, { uri });
-    },
-    "Open File…",
+    }),
   ),
 
   command(
     ViewsOf,
-    async ({ workspace }, { uri }) => ({ views: workspace.resource(uri).views() }),
-    "Views of a file",
+    refusing(ViewsOf, async ({ workspace }, { uri }) => ({
+      views: resourceAt(workspace, uri).views(),
+    })),
   ),
 
   command(
     EditorsFor,
-    async (scope, { uri }) => {
-      const { workspace } = scope;
-      const resource = workspace.resource(uri);
+    refusing(EditorsFor, async ({ workspace }, { uri }) => {
+      const resource = resourceAt(workspace, uri);
       const def = await defaultEditor(workspace, resource);
       return {
         editors: await Promise.all(
@@ -268,364 +271,318 @@ export const operations = () => [
           })),
         ),
       };
-    },
-    "Editors for a file",
+    }),
   ),
 
   command(
     ConfigureDefaultEditor,
-    async (scope, { uri, editor }) => {
-      const { workspace } = scope;
-      const target = await targetOf(workspace, uri);
-      const resource = workspace.resource(target);
+    refusing(ConfigureDefaultEditor, async (ctx, { uri, editor }) => {
+      const { workspace } = ctx;
+      const target = await targetOf(ctx, uri);
+      const resource = resourceAt(workspace, target);
       const pattern = extOf(target) ? `*${extOf(target)}` : resource.mime;
       let chosen = editor;
       if (!chosen) {
-        const t = await textsOf(workspace);
-        const answer = await workspace.require(Workbench).ask({
-          title: t("defaultEditor.title", "Default editor for '{pattern}'", { pattern }),
+        const answer = await ask(ctx, {
+          title: await ctx.t("defaultEditor.title", "Default editor for '{pattern}'", {
+            pattern,
+          }),
           choices: [
             ...(await editorChoices(workspace, resource)).map((e) => ({
               id: e.value,
               label: e.label,
             })),
-            { id: "cancel", label: t("dialog.cancel", "Cancel") },
+            { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice === "cancel") return cancelled;
         chosen = answer.choice;
       }
       if (!editorsOf(resource).some((e) => e.id === chosen))
-        throw new Error(`${chosen} does not open ${target}`);
-      const settings = workspace.require(Settings);
+        return fail(ConfigureDefaultEditor, "not-its-editor", { uri: target, editor: chosen });
+      const settings = ctx.get(Settings);
       const rest = parseAssociations(await settings.get(ASSOCIATIONS)).filter(
         ([p]) => p !== pattern,
       );
       settings.set(ASSOCIATIONS, [...rest, [pattern, chosen]].map((a) => a.join("=")).join(", "));
       return { pattern, editor: chosen };
-    },
-    "Configure Default Editor…",
+    }),
   ),
 
   command(
     NewFile,
-    async (scope, { uri, name }) => {
-      const { workspace } = scope;
-      const folder = await folderOf(workspace, uri);
-      const t = await textsOf(workspace);
-      const picked = await nameFor(workspace, name, t("newFile.title", "New File"), "untitled.md");
+    refusing(NewFile, async (ctx, { uri, name }) => {
+      const folder = await folderOf(ctx, uri);
+      const title = await ctx.t("newFile.title", "New File");
+      const picked = await nameFor(ctx, name, title, "untitled.md");
       if (!picked) return cancelled;
-      const at = locate(scope, childUri(folder, picked));
-      if (await at.files.exists(at.path)) throw new Error(exists(t, at.uri));
+      const at = locate(ctx, childUri(folder, picked));
+      if (await at.files.exists(at.path)) return fail(NewFile, "exists", { uri: at.uri });
       await at.files.write(at.path, []);
       at.resource.changed();
-      await reveal(workspace, at.uri);
-      await openEditor(workspace, at.uri);
+      await reveal(ctx, at.uri);
+      await openEditor(ctx, at.uri);
       return { uri: at.uri };
-    },
-    "New File…",
+    }),
   ),
 
   command(
     NewFolder,
-    async (scope, { uri, name }) => {
-      const { workspace } = scope;
-      const folder = await folderOf(workspace, uri);
-      const t = await textsOf(workspace);
-      const picked = await nameFor(workspace, name, t("newFolder.title", "New Folder"), "folder");
+    refusing(NewFolder, async (ctx, { uri, name }) => {
+      const folder = await folderOf(ctx, uri);
+      const title = await ctx.t("newFolder.title", "New Folder");
+      const picked = await nameFor(ctx, name, title, "folder");
       if (!picked) return cancelled;
-      const at = locate(scope, childUri(folder, picked));
-      if (await at.files.exists(at.path)) throw new Error(exists(t, at.uri));
+      const at = locate(ctx, childUri(folder, picked));
+      if (await at.files.exists(at.path)) return fail(NewFolder, "exists", { uri: at.uri });
       await at.files.mkdir(at.path);
       at.resource.changed();
-      await reveal(workspace, at.uri);
+      await reveal(ctx, at.uri);
       return { uri: at.uri };
-    },
-    "New Folder…",
+    }),
   ),
 
   command(
     Rename,
-    async (scope, { uri, name }) => {
-      const { workspace } = scope;
-      const from = locate(scope, await targetOf(workspace, uri));
-      const t = await textsOf(workspace);
-      if (isRoot(from)) throw new Error(t("error.renameRoot", "A project's root is not renamed"));
-      const title = t("rename.title", "Rename {name}", { name: from.name });
-      const picked = await nameFor(workspace, name, title, from.name);
+    refusing(Rename, async (ctx, { uri, name }) => {
+      const { workspace } = ctx;
+      const from = locate(ctx, await targetOf(ctx, uri));
+      if (isRoot(from)) return fail(Rename, "rename-root", { uri: from.uri });
+      const title = await ctx.t("rename.title", "Rename {name}", { name: from.name });
+      const picked = await nameFor(ctx, name, title, from.name);
       if (!picked) return cancelled;
       if (picked === from.name) return { uri: from.uri };
-      const to = locate(scope, childUri(parentUri(from.uri), picked));
-      if (await to.files.exists(to.path)) throw new Error(exists(t, to.uri));
+      const to = locate(ctx, childUri(parentUri(from.uri), picked));
+      if (await to.files.exists(to.path)) return fail(Rename, "exists", { uri: to.uri });
       if (!(await from.files.move(from.path, to.path)))
-        throw new Error(`Cannot rename ${from.uri}`);
+        return fail(Rename, "cannot-move", { from: from.uri, to: to.uri });
       await followEditors(workspace, from.uri, to.uri);
       from.resource.changed();
       to.resource.changed();
-      await selectionOf(workspace)?.moved(from.uri, to.uri);
-      await reveal(workspace, to.uri);
+      await selectionOf(ctx)?.moved(from.uri, to.uri);
+      await reveal(ctx, to.uri);
       return { uri: to.uri };
-    },
-    "Rename…",
+    }),
   ),
 
   command(
     Move,
-    async (scope, { from, to }) => {
-      const { workspace } = scope;
-      const target = locate(scope, to);
+    refusing(Move, async (ctx, { from, to }) => {
+      const target = locate(ctx, to);
       if ((await kindOf(target)) === "directory") {
-        const [moved] = await transfer(scope, [from], target.uri, true, "skip");
-        if (!moved) throw new Error(`${from} was not moved`);
-        return { uri: moved };
+        const [moved] = await transfer(ctx, [from], target.uri, true, "skip");
+        return moved ? { uri: moved } : fail(Move, "not-moved", { uri: from });
       }
-      const source = locate(scope, from);
+      const source = locate(ctx, from);
       if (source.resource.mount !== target.resource.mount) {
-        const [moved] = await transfer(scope, [from], parentUri(target.uri), true, "skip");
-        if (!moved) throw new Error(`${from} was not moved`);
-        return { uri: moved };
+        const [moved] = await transfer(ctx, [from], parentUri(target.uri), true, "skip");
+        return moved ? { uri: moved } : fail(Move, "not-moved", { uri: from });
       }
-      if (await target.files.exists(target.path)) throw new Error(`${target.uri} exists`);
+      if (await target.files.exists(target.path)) return fail(Move, "exists", { uri: target.uri });
       if (!(await source.files.move(source.path, target.path)))
-        throw new Error(`Cannot move ${source.uri} to ${target.uri}`);
-      await followEditors(workspace, source.uri, target.uri);
+        return fail(Move, "cannot-move", { from: source.uri, to: target.uri });
+      await followEditors(ctx.workspace, source.uri, target.uri);
       source.resource.changed();
       target.resource.changed();
       return { uri: target.uri };
-    },
-    "Move",
+    }),
   ),
 
   command(
     Delete,
-    async (scope, { uri, uris, confirm }) => {
-      const { workspace } = scope;
-      const targets = await targetsOf(workspace, uri, uris);
+    refusing(Delete, async (ctx, { uri, uris, confirm }) => {
+      const { workspace } = ctx;
+      const targets = await targetsOf(ctx, uri, uris);
       // the first target's settings: a project's manifest may turn the confirmation off
       const settings = targets[0]
-        ? workspace.resource(targets[0]).require(Settings)
-        : workspace.require(Settings);
-      const ask = confirm ?? (await settings.get(CONFIRM_DELETE)) !== false;
-      const t = await textsOf(workspace);
-      if (ask) {
-        const answer = await workspace.require(Workbench).ask({
+        ? resourceAt(workspace, targets[0]).require(Settings)
+        : ctx.get(Settings);
+      const asked = confirm ?? (await settings.get(CONFIRM_DELETE)) !== false;
+      if (asked) {
+        const answer = await ask(ctx, {
           title:
             targets.length === 1
-              ? t("delete.title", "Delete {name}?", { name: nameOf(targets[0] ?? "") })
-              : t("delete.titleMany", "Delete {count} items?", { count: targets.length }),
-          message: `${targets.join("\n")}\n\n${t("delete.message", "This cannot be undone.")}`,
+              ? await ctx.t("delete.title", "Delete {name}?", { name: nameOf(targets[0] ?? "") })
+              : await ctx.t("delete.titleMany", "Delete {count} items?", {
+                  count: targets.length,
+                }),
+          message: `${targets.join("\n")}\n\n${await ctx.t("delete.message", "This cannot be undone.")}`,
           choices: [
-            { id: "delete", label: t("delete.ok", "Delete"), variant: "destructive" },
-            { id: "cancel", label: t("dialog.cancel", "Cancel") },
+            { id: "delete", label: await ctx.t("delete.ok", "Delete"), variant: "destructive" },
+            { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice !== "delete") return cancelled;
       }
       const deleted: string[] = [];
       for (const target of targets) {
-        const at = locate(scope, target);
-        if (isRoot(at))
-          throw new Error(
-            t("error.deleteRoot", "{uri} is a project's root (Unmount it instead)", {
-              uri: at.uri,
-            }),
-          );
-        if (!(await at.files.remove(at.path))) throw new Error(`Cannot delete ${at.uri}`);
+        const at = locate(ctx, target);
+        if (isRoot(at)) return fail(Delete, "delete-root", { uri: at.uri });
+        if (!(await at.files.remove(at.path))) return fail(Delete, "not-deleted", { uri: at.uri });
         await closeEditors(workspace, at.uri);
         at.resource.changed();
         deleted.push(at.uri);
       }
-      await selectionOf(workspace)?.removed(deleted);
+      await selectionOf(ctx)?.removed(deleted);
       return { deleted };
-    },
-    "Delete",
+    }),
   ),
 
   command(
     Duplicate,
-    async (scope, { uri }) => {
-      const { workspace } = scope;
-      const target = await targetOf(workspace, uri);
-      const [copy] = await transfer(scope, [target], parentUri(target), false);
-      if (!copy) throw new Error(`${target} was not duplicated`);
-      await reveal(workspace, copy);
+    refusing(Duplicate, async (ctx, { uri }) => {
+      const target = await targetOf(ctx, uri);
+      const [copy] = await transfer(ctx, [target], parentUri(target), false);
+      if (!copy) return fail(Duplicate, "not-duplicated", { uri: target });
+      await reveal(ctx, copy);
       return { uri: copy };
-    },
-    "Duplicate",
+    }),
   ),
 
   command(
     Copy,
-    async (scope, { uri, uris }) => {
-      const { workspace } = scope;
-      const picked = await targetsOf(workspace, uri, uris);
-      clipboards.set(workspace, { uris: picked, cut: false });
-      const t = await textsOf(workspace);
-      workspace
-        .require(Workbench)
-        .notify("info", t("copied", "Copied {what}", { what: describe(t, picked) }));
+    refusing(Copy, async (ctx, { uri, uris }) => {
+      const picked = await targetsOf(ctx, uri, uris);
+      clipboards.set(ctx.workspace, { uris: picked, cut: false });
+      const what = await describe(ctx, picked);
+      ctx.get(Workbench).notify("info", await ctx.t("copied", "Copied {what}", { what }));
       return { clipboard: picked };
-    },
-    "Copy",
+    }),
   ),
 
   command(
     Cut,
-    async (scope, { uri, uris }) => {
-      const { workspace } = scope;
-      const picked = await targetsOf(workspace, uri, uris);
-      clipboards.set(workspace, { uris: picked, cut: true });
-      const t = await textsOf(workspace);
-      workspace
-        .require(Workbench)
-        .notify("info", t("cut", "Cut {what}", { what: describe(t, picked) }));
+    refusing(Cut, async (ctx, { uri, uris }) => {
+      const picked = await targetsOf(ctx, uri, uris);
+      clipboards.set(ctx.workspace, { uris: picked, cut: true });
+      const what = await describe(ctx, picked);
+      ctx.get(Workbench).notify("info", await ctx.t("cut", "Cut {what}", { what }));
       return { clipboard: picked };
-    },
-    "Cut",
+    }),
   ),
 
   command(
     Paste,
-    async (scope, { uri, onClash }) => {
-      const { workspace } = scope;
+    refusing(Paste, async (ctx, { uri, onClash }) => {
+      const { workspace } = ctx;
       const clipboard = clipboards.get(workspace);
-      if (!clipboard)
-        throw new Error(
-          (await textsOf(workspace))("error.nothingToPaste", "Nothing to paste: copy or cut first"),
-        );
-      const folder = await folderOf(workspace, uri);
-      const done = await transfer(scope, clipboard.uris, folder, clipboard.cut, onClash);
+      if (!clipboard) return fail(Paste, "nothing-to-paste", {});
+      const folder = await folderOf(ctx, uri);
+      const done = await transfer(ctx, clipboard.uris, folder, clipboard.cut, onClash);
       if (clipboard.cut) clipboards.delete(workspace);
       return { done };
-    },
-    "Paste",
+    }),
   ),
 
   command(
     CopyTo,
-    async (scope, { from, to, onClash }) => ({
-      done: await transfer(scope, from, to, false, onClash),
-    }),
-    "Copy to a folder",
+    refusing(CopyTo, async (ctx, { from, to, onClash }) => ({
+      done: await transfer(ctx, from, to, false, onClash),
+    })),
   ),
 
   command(
     MoveTo,
-    async (scope, { from, to, onClash }) => ({
-      done: await transfer(scope, from, to, true, onClash),
-    }),
-    "Move to a folder",
+    refusing(MoveTo, async (ctx, { from, to, onClash }) => ({
+      done: await transfer(ctx, from, to, true, onClash),
+    })),
   ),
 
   command(
     Upload,
-    async (scope, { uri, files }) => {
-      const { workspace } = scope;
-      const folder = await folderOf(workspace, uri);
+    refusing(Upload, async (ctx, { uri, files }) => {
+      const folder = await folderOf(ctx, uri);
       const uris: string[] = [];
       for (const file of files) {
         const target = childUri(folder, file.name);
-        workspace.require(Access).assert(target, "write", scope);
-        await workspace.resource(target).require(FileContent).write(fromBase64(file.base64));
+        ctx.get(Access).assert(target, "write", ctx);
+        await resourceAt(ctx.workspace, target).require(FileContent).write(fromBase64(file.base64));
         uris.push(target);
       }
-      if (uris[0]) await reveal(workspace, uris[0]);
+      if (uris[0]) await reveal(ctx, uris[0]);
       return { uris };
-    },
-    "Upload Files…",
+    }),
   ),
 
   command(
     Download,
-    async (scope, { uri }) => {
-      const { workspace } = scope;
-      const target = await targetOf(workspace, uri);
-      const at = locate(scope, target);
-      if ((await kindOf(at)) !== "file") throw new Error(`Not a file: ${target}`);
-      const bytes = await workspace.resource(target).require(FileContent).bytes();
+    refusing(Download, async (ctx, { uri }) => {
+      const target = await targetOf(ctx, uri);
+      const at = locate(ctx, target);
+      if ((await kindOf(at)) !== "file") return fail(Download, "not-a-file", { uri: target });
+      const bytes = await at.resource.require(FileContent).bytes();
       return { name: nameOf(target), base64: toBase64(bytes ?? new Uint8Array()) };
-    },
-    "Download",
+    }),
   ),
 
   command(
     CopyPath,
-    async (scope, { uri }) => {
-      const { workspace } = scope;
-      const target = await targetOf(workspace, uri);
-      const t = await textsOf(workspace);
-      workspace.require(Workbench).notify("info", t("path", "Path: {uri}", { uri: target }));
+    refusing(CopyPath, async (ctx, { uri }) => {
+      const target = await targetOf(ctx, uri);
+      ctx.get(Workbench).notify("info", await ctx.t("path", "Path: {uri}", { uri: target }));
       return { uri: target };
-    },
-    "Copy Path",
+    }),
   ),
 
-  command(
-    Mount,
-    async (scope, { name, backend, root, handle, title, mountPoint }) => {
-      const { workspace, runtime } = scope;
-      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name ?? ""))
-        throw new Error(`Mount: a project name of a-z, 0-9 and "-", please (not "${name}")`);
-      if (workspace.mounts().some((p) => p.name === name)) throw new Error(`"${name}" is mounted`);
-      const at = mountPointOf(mountPoint ?? name);
-      const taken = workspace.mounts().find((p) => p.mountPoint === at);
-      if (taken) throw new Error(`"${at}" is the mount point of ${taken.title}`);
-      await runtime.addMount({
-        name,
-        ...(title ? { title } : {}),
-        ...(mountPoint ? { mountPoint: at } : {}),
-        // a database's tables are the mount's own, as a declared project's are (its id)
-        files: {
-          backend,
-          ...(root || backend === "sqlite" ? { root: root || name } : {}),
-          ...(handle ? { handle } : {}),
-        },
-      });
-      await selectionOf(workspace)?.refresh();
-      return { projects: workspace.mounts().map((p) => p.name) };
-    },
-    "Mount a project",
-  ),
+  command(Mount, async (ctx, { name, backend, root, handle, title, mountPoint: point }) => {
+    const { workspace, runtime } = ctx;
+    if (workspace.mounts().some((p) => p.name === name)) return fail(Mount, "mounted", { name });
+    const at = mountPoint(Mount, point ?? name);
+    const taken = workspace.mounts().find((p) => p.mountPoint === at);
+    if (taken) return fail(Mount, "mount-point-taken", { mountPoint: at, title: taken.title });
+    await runtime.addMount({
+      name,
+      ...(title ? { title } : {}),
+      ...(point ? { mountPoint: at } : {}),
+      // a database's tables are the mount's own, as a declared project's are (its id)
+      files: {
+        backend,
+        ...(root || backend === "sqlite" ? { root: root || name } : {}),
+        ...(handle ? { handle } : {}),
+      },
+    });
+    await selectionOf(ctx)?.refresh();
+    return { projects: workspace.mounts().map((p) => p.name) };
+  }),
 
-  command(
-    EditMount,
-    async (scope, { name, title, mountPoint }) => {
-      const { workspace, runtime } = scope;
-      const before = workspace.mount(name);
-      const at = mountPoint === undefined ? before.mountPoint : mountPointOf(mountPoint);
-      const from = before.root;
-      await runtime.updateMount(name, {
-        ...(title === undefined ? {} : { title: title.trim() || name }),
-        ...(mountPoint === undefined ? {} : { mountPoint: at }),
-      });
-      const after = workspace.mount(name);
-      if (after.root !== from) {
-        await selectionOf(workspace)?.moved(from, after.root);
-        await followEditors(workspace, from, after.root);
-      }
-      await selectionOf(workspace)?.refresh();
-      return { name, title: after.title, mountPoint: after.mountPoint };
-    },
-    "Edit Mount",
-  ),
+  command(EditMount, async (ctx, { name, title, mountPoint: point }) => {
+    const { workspace, runtime } = ctx;
+    const before = workspace.mounts().find((p) => p.name === name);
+    if (!before) return fail(EditMount, "no-mount", { name });
+    const at = point === undefined ? before.mountPoint : mountPoint(EditMount, point);
+    const taken = workspace.mounts().find((p) => p.name !== name && p.mountPoint === at);
+    if (taken) return fail(EditMount, "mount-point-taken", { mountPoint: at, title: taken.title });
+    const from = before.root;
+    await runtime.updateMount(name, {
+      ...(title === undefined ? {} : { title: title.trim() || name }),
+      ...(point === undefined ? {} : { mountPoint: at }),
+    });
+    const after = workspace.mount(name);
+    if (after.root !== from) {
+      await selectionOf(ctx)?.moved(from, after.root);
+      await followEditors(workspace, from, after.root);
+    }
+    await selectionOf(ctx)?.refresh();
+    return { name, title: after.title, mountPoint: after.mountPoint };
+  }),
 
   command(
     Unmount,
-    async (scope, { name: given, uri, confirm = true }) => {
-      const { workspace, runtime } = scope;
-      const name = given ?? (uri ? workspace.resource(uri).mount.name : "");
-      if (!workspace.mounts().some((p) => p.name === name)) throw new Error(`No project "${name}"`);
+    refusing(Unmount, async (ctx, { name: given, uri, confirm = true }) => {
+      const { workspace, runtime } = ctx;
+      const name = given ?? (uri ? resourceAt(workspace, uri).mount.name : "");
+      if (!workspace.mounts().some((p) => p.name === name))
+        return fail(Unmount, "no-mount", { name });
       if (confirm) {
-        const t = await textsOf(workspace);
-        const answer = await workspace.require(Workbench).ask({
-          title: t("unmount.title", "Unmount {name}?", { name }),
-          message: t(
+        const answer = await ask(ctx, {
+          title: await ctx.t("unmount.title", "Unmount {name}?", { name }),
+          message: await ctx.t(
             "unmount.message",
             "Its files stay in their storage; it leaves this workspace.",
           ),
           choices: [
-            { id: "unmount", label: t("unmount.ok", "Unmount"), variant: "destructive" },
-            { id: "cancel", label: t("dialog.cancel", "Cancel") },
+            { id: "unmount", label: await ctx.t("unmount.ok", "Unmount"), variant: "destructive" },
+            { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice !== "unmount") return { projects: workspace.mounts().map((p) => p.name) };
@@ -633,10 +590,9 @@ export const operations = () => [
       const mounted = workspace.mount(name).root;
       await closeEditors(workspace, mounted);
       await runtime.removeMount(name);
-      await selectionOf(workspace)?.removed([mounted]);
-      await selectionOf(workspace)?.refresh();
+      await selectionOf(ctx)?.removed([mounted]);
+      await selectionOf(ctx)?.refresh();
       return { projects: workspace.mounts().map((p) => p.name) };
-    },
-    "Unmount",
+    }),
   ),
 ];

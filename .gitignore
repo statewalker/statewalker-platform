@@ -8,3 +8,6 @@ dist-browser/
 
 # vitest run output (a json reporter run writes it)
 .vitest/
+
+# research measurements (packages/*/tests/*.measure.ts)
+.measure/

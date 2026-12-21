@@ -10,6 +10,7 @@ The interface language of an application and the texts in it: the user picks a l
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `system.l10n/api` | workspace | any |  |
+| `runtime/texts` | workspace | any |  |
 
 **Settings**
 
@@ -38,20 +39,24 @@ An application may reword the chrome (the `system.*` fragments' texts) with `App
 ## Use
 
 ```ts
-import { command, commandToken, defineFragment, messages } from "@statewalker/core.kernel";
+import { command, defineFragment, messages } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import { L10n } from "@statewalker/system.l10n/api";
 
-const Count = commandToken<{ count: number }, string>("my.files/count");
+const Count = declare("my.files").command("count", {
+  title: "Count files",
+  input: { count: s.integer({ minimum: 0 }) },
+  output: s.string(),
+});
 const mine = defineFragment({
   id: "my.files",
-  version: "1.0.0",
   requires: [L10n],
-  contributes: () => [
+  contributes: [
     messages("fr", { "files.one": "{count} fichier", "files.other": "{count} fichiers" }),
-    command(Count, async ({ workspace }, { count }) =>
-      (await workspace.require(L10n).translator("my.files"))("files", "{count} files", { count })),
+    command(Count, async (ctx, { count }) =>
+      (await ctx.get(L10n).translator("my.files"))("files", "{count} files", { count })),
   ],
 });
 const app = await testApplication([l10n, mine], { settings: { "system.l10n/locale": "fr" } });

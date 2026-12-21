@@ -12,38 +12,39 @@
 //   notify      the addressee is told once per request (`Workbench.notify`, theirs alone), with a
 //               button that opens it; the instance keeps which requests were told, so a request is
 //               told once whether the runtime half hears of it after an act or a timer.
-//   when        after every act (views.ts `refresh`), at the runtime's start, and when the instance
-//               says its runs moved by themselves (its alarm: `RUNS_MOVED`), which wakes the
-//               runtime: a request a timer opens is told with nobody acting on the runtime, and a
+//   when        after every act and when the instance says its runs moved by themselves (its
+//               alarm), each announced as `RunsChanged`, and at the runtime's start; the alarm
+//               wakes the runtime: a request a timer opens is told with nobody acting on the runtime, and a
 //               run a timer ends tells its starter (jobs.ts; statewalker-platform#454).
 //
 // Beside statewalker-platform#149 (`ask-user` on shared views, the Workbench's dialogs): those are
 // ephemeral questions of a call in progress, answered on the page that waits; an engine request is
 // the run's durable form data, kept by the engine until it is answered, and it is answered here.
 
-import { Access, type CommandScope, Views, type Workspace } from "@statewalker/core.kernel";
+import { Access, type Ctx, Views } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID, OpenRequestView, REQUEST_TYPE, runUri, viewPrefixes } from "./api.js";
-import { serverOf } from "./link.js";
-import type { AddressedRequest, Link } from "./server.js";
-import { RUNS_MOVED } from "./server.js";
-import { type RequestRef, refresh, textsOf, viewIds } from "./views.js";
-
-/** What brings the request views in line, per workspace (views.ts `refresh` calls it). */
-const syncs = new WeakMap<Workspace, () => Promise<void>>();
-
-/** The runs of `workspace` changed: their requests' views and notifications follow. */
-export function requestsChanged(workspace: Workspace): Promise<void> {
-  return syncs.get(workspace)?.() ?? Promise.resolve();
-}
+import {
+  type AddressedRequest,
+  Engine,
+  ID,
+  OpenRequestView,
+  REQUEST_TYPE,
+  RunsChanged,
+  runUri,
+  viewPrefixes,
+} from "./api.js";
+import { type RequestRef, viewIds } from "./views.js";
 
 const same = (q: AddressedRequest, p: Partial<RequestRef>) =>
   q.run === p.run && q.instance === p.instance && q.key === p.key;
 
 /** Opens each open request's view for its addressee, closes those answered, and tells each
  * addressee of their new requests. */
-async function sync(f: Link, workspace: Workspace) {
-  const { open, fresh } = await (await serverOf(f, workspace)).requests();
+async function sync(scope: Ctx) {
+  const { workspace } = scope;
+  // the runtime's own work: its own adapter and the runtime's views, as the runtime
+  const { open, fresh } = await scope.get(Engine).requests();
   const views = workspace.require(Views);
   const access = workspace.registry.has(Access.id) ? workspace.require(Access) : undefined;
   /** Whether a rule hides the request's run from its addressee. */
@@ -67,7 +68,7 @@ async function sync(f: Link, workspace: Workspace) {
   }
   const workbench = workspace.get(Workbench);
   if (!workbench || !fresh.length) return;
-  const t = await textsOf(workspace);
+  const t = await workspace.require(L10n).translator(ID);
   for (const q of fresh) {
     if (hidden(q)) continue;
     workbench.notify(
@@ -92,23 +93,20 @@ async function sync(f: Link, workspace: Workspace) {
 }
 
 /** The runs' requests as their addressees' views and notifications: its runtime half's `start`. */
-export function startRequests(scope: CommandScope, f: Link): () => void {
+export function startRequests(scope: Ctx): () => void {
   const { workspace } = scope;
   // one sync at a time, each reading the requests when its turn comes
   let syncing = Promise.resolve();
   const next = () => {
     syncing = syncing
-      .then(() => sync(f, workspace))
+      .then(() => sync(scope))
       .catch((e) => console.error(`${ID}: its requests were not brought in line:`, e));
     return syncing;
   };
-  syncs.set(workspace, next);
-  const off = f.on((event) => {
-    if ((event as { type?: string } | undefined)?.type === RUNS_MOVED.type) void refresh(workspace);
+  // the runs moved (an act, a timer): their requests' views and notifications follow
+  const off = workspace.onPublish((change) => {
+    if (change === RunsChanged.id) void next();
   });
   void next();
-  return () => {
-    off();
-    syncs.delete(workspace);
-  };
+  return off;
 }

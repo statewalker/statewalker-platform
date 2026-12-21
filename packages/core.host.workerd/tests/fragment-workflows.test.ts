@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hex } from "@statewalker/core.access";
+import { hex } from "@statewalker/core.app-runtime/access";
 import { flowsTokens } from "@statewalker/core.app-runtime/testing";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { rolldown } from "rolldown";
@@ -112,8 +112,12 @@ async function call(user: string, runtime: string, method: string, ...args: unkn
     headers: { authorization: `Bearer ${token}` },
     body: JSON.stringify({ name: runtime, args }),
   });
-  const body = (await res.json()) as { value?: Json; error?: string };
-  if (res.status !== 200 || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+  const body = (await res.json()) as {
+    value?: Json;
+    error?: { code: string; message: string; data?: unknown };
+  };
+  if (res.status !== 200 || body.error)
+    throw new Error(body.error?.message ?? `HTTP ${res.status}`);
   return body.value;
 }
 

@@ -5,7 +5,8 @@
 // symbol index), built by the builders (server bundles, client modules) into its output folder,
 // previewed on a session origin of its own, kept in git with checkpoints before every agent run,
 // searched, and shared over HTTPeers (system.peers, PeerShare, file-sync). The assistant's chats
-// work on it with the tools fragments expose to agents. Every fragment uses the workbench's menus,
+// work on it with the tools fragments expose to agents, on statewalker-ai's harness wherever the
+// host runs it (system.agents, statewalker/statewalker-root#942). Every fragment uses the workbench's menus,
 // dock panels, dialogs, notifications and settings. SandClaw's branding comes later.
 
 import type { Application } from "@statewalker/core.kernel";
@@ -17,11 +18,11 @@ import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
-import { ID as MODEL_PROXY } from "@statewalker/fragment.model-proxy/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
 import { ID as PREVIEW, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
+import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
@@ -45,9 +46,9 @@ export const codeStudioApp: Application = {
     BUILD_BUNDLE,
     BUILD_MODULES,
     PREVIEW,
-    // the assistant's chats, on the user's model provider
+    // the assistant's chats: agents on the harness (system.agents), else on the user's model provider
+    AGENTS,
     ASSISTANT,
-    MODEL_PROXY,
     CHAT,
     // history, with checkpoints before agent runs (statewalker/statewalker-root#858)
     GIT,

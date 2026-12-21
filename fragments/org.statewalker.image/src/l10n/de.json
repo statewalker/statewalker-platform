@@ -1,0 +1,7 @@
+{
+  "viewer.infoSized": "{format}-Bild, {width} × {height}",
+  "viewer.info": "{format}-Bild",
+  "viewer.thumbnail": "Vorschaubild: {thumb}",
+  "viewer.loading": "Das Bild wird geladen…",
+  "viewer.failed": "Das Bild konnte nicht gelesen werden."
+}

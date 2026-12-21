@@ -6,14 +6,19 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import { connectionViewOf } from "@statewalker/core.kernel/views";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { Drop, NewPanel, Properties, Reveal, ShowExplorer } from "../src/api.js";
 import explorer from "../src/index.js";
+
+// system.files' halves are built apart: its runtime half and its server part, paired
+const files = withServer(filesRuntime, filesServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -85,6 +90,17 @@ test("a drop copies files where it lands, and a stranger is refused", async () =
   await expect(app.runAs("mallory", ShowExplorer)).rejects.toThrow();
 }, 60_000);
 
+test("a URI no mount holds is a declared error: its code, its data, its message", async () => {
+  const { run } = await explorerRuntime();
+  const uri = "resource://nowhere/a.md";
+  await expect(run(Reveal, { uri })).rejects.toMatchObject({
+    code: "not-found",
+    data: { uri },
+    message: `"${uri}" is in no mount of this workspace`,
+  });
+  await expect(run(NewPanel, { uri })).rejects.toMatchObject({ code: "not-found" });
+}, 60_000);
+
 test("two tabs scroll the same explorer independently, each its own window (#909)", async () => {
   const { app, run, tab } = await explorerRuntime();
   for (let i = 0; i < 40; i++)
@@ -126,3 +142,14 @@ test("two tabs scroll the same explorer independently, each its own window (#909
   await other.until(() => (other.model(surfaceId)?.total ?? 99) < 40);
   await other.until(() => (other.model(own(other) as string)?.rows ?? []).length < 3);
 }, 60_000);
+
+test("a drop's failure reaches its caller as copy-to's or move-to's code, not internal", async () => {
+  const { run } = await explorerRuntime();
+  await expect(
+    run(Drop, { from: ["resource://notes/docs"], to: "resource://notes/docs", op: "move" }),
+  ).rejects.toMatchObject({
+    code: "into-itself",
+    data: { name: "docs" },
+    message: "Cannot put docs inside itself",
+  });
+});

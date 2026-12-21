@@ -4,15 +4,23 @@
 // `node scripts/build.ts` builds workerd/ and web/build/; `node scripts/build.ts cloudflare` the
 // Cloudflare deployment in cloudflare/.
 
+import { existsSync } from "node:fs";
 import { appBuilder } from "@statewalker/devkit.app-shell.node";
 import type { HostApp } from "@statewalker/devkit.app-shell.node/hosts";
 import { catalog } from "../catalog.ts";
 
 export const root = new URL("..", import.meta.url).pathname;
 
-/** The folder holding a fragment's index.ts: its package's `fragments/<id>/src` in the repository. */
-export const fragmentFolder = (id: string): string =>
-  new URL(`../../../fragments/${id}/src`, import.meta.url).pathname;
+/** The folder holding a fragment's index.ts: its package's `fragments/<id>/src` in the repository;
+ * for a fragment's default translation sidecar (`<host>.l10n`), its host package's `./l10n` entry,
+ * `fragments/<host>/src/l10n` (statewalker/statewalker-root#951). */
+export const fragmentFolder = (id: string): string => {
+  const own = new URL(`../../../fragments/${id}/src`, import.meta.url).pathname;
+  const host = /^(.+)\.l10n$/.exec(id)?.[1];
+  return host && !existsSync(own)
+    ? new URL(`../../../fragments/${host}/src/l10n`, import.meta.url).pathname
+    : own;
+};
 
 export const { buildWorkerd, buildWeb, buildCloudflare, catalogFragments } = appBuilder({
   root,

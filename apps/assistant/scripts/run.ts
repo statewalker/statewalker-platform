@@ -44,7 +44,7 @@ else if (command === "browser") {
   await pageScreenshots(app, [
     // its layout: the chat, with the todos and the tally aside
     { name: "1-start" },
-    // in use: two todos, the tally at 2, a turn in the chat that lists the tools
+    // in use: two todos, the tally at 2
     {
       name: "2-in-use",
       act: async (page) => {
@@ -57,7 +57,6 @@ else if (command === "browser") {
         await run("org.statewalker.todos/add", { text: "Write the report" });
         await run("org.statewalker.tally/increment");
         await run("org.statewalker.tally/increment");
-        await run("org.statewalker.assistant/send", { text: "tools" });
       },
     },
     // at phone width: one view at a time

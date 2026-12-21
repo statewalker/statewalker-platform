@@ -14,6 +14,7 @@ import {
   type Workspace,
 } from "@statewalker/core.kernel";
 
+import { s } from "@statewalker/core.kernel/schema";
 export const SOURCE = "test.jobs-source";
 
 type Task = Omit<JobInfo, "fragment"> & { log: string[] };
@@ -34,20 +35,33 @@ const of = (workspace: Workspace) => {
 
 const info = ({ log: _, ...task }: Task) => task;
 
-export const AddTask = commandToken<{ title: string }, { job: string }>(`${SOURCE}/add`, {
+export const AddTask = commandToken(`${SOURCE}/add`, {
+  title: "Add",
   access: "read",
   expose: ["agent"],
+  input: s.json<{ title: string }>({ type: "object" }),
+  output: s.json<{ job: string }>({ type: "object" }),
 });
-export const FinishTask = commandToken<{ task: string }, { ok: true }>(`${SOURCE}/finish`, {
+export const FinishTask = commandToken(`${SOURCE}/finish`, {
+  title: "Finish",
   access: "read",
+  input: s.json<{ task: string }>({ type: "object" }),
+  output: s.json<{ ok: true }>({ type: "object" }),
+});
+
+/** The task starts waiting on a person's answer, its `updated` kept (as an FSM run's wait is). */
+export const WaitTask = commandToken(`${SOURCE}/wait`, {
+  title: "Wait",
+  access: "read",
+  input: s.json<{ task: string }>({ type: "object" }),
+  output: s.json<{ ok: true }>({ type: "object" }),
 });
 
 export const sourceStandIn = defineFragment({
   id: SOURCE,
-  version: "1.0.0",
   title: "Tasks (tests)",
   requires: [Jobs],
-  contributes: () => [
+  contributes: [
     command(
       AddTask,
       async (scope, { title }) => {
@@ -70,7 +84,7 @@ export const sourceStandIn = defineFragment({
         s.tell?.(task);
         return { job: `${SOURCE}:${id}` };
       },
-      "Add task",
+      { title: "Add task" },
     ),
     command(
       FinishTask,
@@ -84,7 +98,18 @@ export const sourceStandIn = defineFragment({
         s.tell?.(found, true);
         return { ok: true as const };
       },
-      "Finish task",
+      { title: "Finish task" },
+    ),
+    command(
+      WaitTask,
+      async (scope, { task }) => {
+        const found = of(scope.workspace).tasks.get(String(task));
+        if (!found) throw new RangeError(`No task ${task}`);
+        found.waitsOn = "request";
+        of(scope.workspace).tell?.(found);
+        return { ok: true as const };
+      },
+      { title: "Wait on a request" },
     ),
   ],
   start: ({ workspace }) => {
@@ -130,10 +155,12 @@ export const sourceStandIn = defineFragment({
 export const SQUATTER = "test.jobs-squatter";
 export const refusals: string[] = [];
 
-export const TryProvide = commandToken<Record<string, never>, { error: string }>(
-  `${SQUATTER}/try`,
-  { access: "read" },
-);
+export const TryProvide = commandToken(`${SQUATTER}/try`, {
+  title: "Try",
+  access: "read",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<{ error: string }>({ type: "object" }),
+});
 
 const squat = (fragment: string): JobSource => ({
   fragment,
@@ -156,10 +183,9 @@ const squat = (fragment: string): JobSource => ({
 
 export const squatter = defineFragment({
   id: SQUATTER,
-  version: "1.0.0",
   title: "Squatter (tests)",
   requires: [Jobs],
-  contributes: () => [
+  contributes: [
     command(
       TryProvide,
       async (scope) => {
@@ -170,7 +196,7 @@ export const squatter = defineFragment({
           return { error: (e as Error).message };
         }
       },
-      "Try to provide",
+      { title: "Try to provide" },
     ),
   ],
   start: ({ workspace }) => {

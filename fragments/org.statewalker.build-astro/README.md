@@ -9,6 +9,7 @@ Builds an Astro site from a Project's sources into what Astro's Cloudflare build
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.build-astro/server` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 
@@ -22,7 +23,7 @@ Builds an Astro site from a Project's sources into what Astro's Cloudflare build
 `system.files/nature` (adapter), `org.statewalker.build/build` (command)
 <!-- provides:end -->
 
-- A builder (`Builder`, id `org.statewalker.build-astro`, "Astro site"), its state in its own instance (`stateServer`), using cellb.dev's astro-builder, vendored in `src/vendor/` (see its `PROVENANCE.md`; MIT).
+- A builder (`Builder`, id `org.statewalker.build-astro`, "Astro site"), its state in its own instance (`stateServer`), reached with its isolated build through its own adapter `AstroServer` as the runtime (a build is the runtime's own work), using cellb.dev's astro-builder, vendored in `src/vendor/` (see its `PROVENANCE.md`; MIT).
   - **What it writes** to the manifest's output folder: `wrangler.json`, with `main` → `server/entry.mjs` and `assets` → `client`; `server/entry.mjs`, one Worker module holding Astro's App, its routes and pages; `client/`, which holds `public/` and the client bundles.
   - **When it rebuilds**: it reads the project through a FilesApi that hears every path the build asks for, so editing a page or a component builds the site again, and editing a file the build never read does not; adding or removing a file builds it again (the build finds pages, components and public files by listing folders).
   - **How it replaces a site**: a new site is written before the files the last build wrote and this one did not are removed, so the old site serves meanwhile.
@@ -49,9 +50,12 @@ Builds an Astro site from a Project's sources into what Astro's Cloudflare build
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import build from "@statewalker/fragment.build";
+import { withServer } from "@statewalker/core.kernel";
+import buildRuntime from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
-import astro from "@statewalker/fragment.build-astro";
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import astroRuntime from "@statewalker/fragment.build-astro";
+import { server as astroServer } from "@statewalker/fragment.build-astro/server";
 import { trustProjectCode } from "@statewalker/fragment.build-astro/trust";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
@@ -59,6 +63,9 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
 trustProjectCode(); // the host's entry: every writer of its projects is trusted
+// each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
+const build = withServer(buildRuntime, buildServer);
+const astro = withServer(astroRuntime, astroServer);
 const app = await testApplication([l10n, workbench, files, build, astro]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/site/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "site" }));
@@ -76,7 +83,7 @@ An application includes it by listing `org.statewalker.build-astro` in `Applicat
 `tests/app.ts` is the fragment's test application (its catalog host-free in `tests/app-catalog.ts`).
 
 - `tests/astro.test.ts` (Node): an Astro project built into Astro's Cloudflare output, its Worker rendering its pages and `public/` copied; without the host's trust, one problem and no project code run; an edit building the site again, and a page that does not compile as a problem with the last good site kept; a page or a public file added building it again; a project with no `astro.config` not built.
-- `tests/contract.test.ts`: the fragment contributes its builder and its nature, its state in its instance, and declares the Worker Loader. `tests/l10n.test.ts`: the sidecar. `tests/setup.ts` generates the loaded builder's source when no build has.
+- `tests/contract.test.ts`: the fragment contributes its adapter, its builder and its nature, its state in its instance, and declares the Worker Loader. `tests/l10n.test.ts`: the sidecar. `tests/setup.ts` generates the loaded builder's source when no build has.
 - `tests/workerd.test.ts`: under `workerd serve`. With a Worker Loader (`tests/hosts/entry-workerd-loader.ts`, `LOADER` bound, `--experimental`), on a host that does not trust its projects' writers: a minimal site built in a loaded Worker (packages from the registry) whose Worker renders its page; and a config that reports what it reaches, which finds its Worker's env (`cloudflare:workers`), the globals and `process.env` empty, and no credential among the realm's strings (not the host's keys, no token). Without one (`tests/hosts/entry-workerd.ts`): the one problem that says the host evaluates no code, and nothing written.
 - `tests/browser.test.ts`: a headless Chromium page served cross-origin isolated by the devkit's `servePage` builds a minimal site from its sources (packages from the registry), and its Worker module renders the page.
 

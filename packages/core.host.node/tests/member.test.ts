@@ -5,7 +5,7 @@
 // (`AccessApi.ofMember`). A level changed since is the new one; a team's grant counts; one who
 // is no longer a member is refused.
 
-import { issueToken } from "@statewalker/core.access";
+import { issueToken } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type Application,
@@ -18,17 +18,20 @@ import {
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import "../src/backends.js";
+
+import { s } from "@statewalker/core.kernel/schema";
 import { localHost } from "../src/index.js";
 
 /** The member `user` as the runtime knows them now, and what they may do at `uri`. */
-const MemberOf = commandToken<
-  { user: string; uri: string },
-  { principal: Principal; access: ResourceAccess }
->("org.example.members/member-of", { access: "read" });
+const MemberOf = commandToken("org.example.members/member-of", {
+  title: "Member of",
+  access: "read",
+  input: s.json<{ user: string; uri: string }>({ type: "object" }),
+  output: s.json<{ principal: Principal; access: ResourceAccess }>({ type: "object" }),
+});
 const members = defineFragment({
   id: "org.example.members",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     command(MemberOf, async (scope, { user, uri }) => ({
       principal: scope.runtime.member(user),
       access: (scope.workspace.require(Access).ofMember?.(user) ?? (() => "admin"))(uri),
@@ -55,8 +58,12 @@ async function setUp() {
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const body = (await res.json()) as { value?: unknown; error?: string };
-    return { status: res.status, ...body };
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   const memberOf = async (user: string, uri = "fsm-example://a/b") =>
     call(alice, "run", [MemberOf.id, { user, uri }]);

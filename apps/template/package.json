@@ -31,11 +31,8 @@
     "@statewalker/devkit.app-shell.node": "workspace:^",
     "@statewalker/fragment.hello": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
-    "@statewalker/system.jobs.l10n": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/system.l10n.l10n": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
-    "@statewalker/system.workbench.l10n": "workspace:^"
+    "@statewalker/system.workbench": "workspace:^"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

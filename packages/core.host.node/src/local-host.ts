@@ -8,7 +8,7 @@
 //
 // The helpers stay a layer on top: `connect(runtime)` is a subscriber connection to a runtime's
 // view hub over a MessageChannel, `sleep()` closes them, as eviction closes a Durable Object's
-// sockets. `fetch(request)` is the edge (@statewalker/core.edge), as the Worker answers it;
+// sockets. `fetch(request)` is the edge (@statewalker/core.app-runtime/edge), as the Worker answers it;
 // `debug` serves its debug routes. `api` calls a Durable Object directly (the tests' inspection),
 // and like every host answers only the methods its kind lists (core.app-runtime rpc.ts). Alarms are
 // the objects' own (`ctx.storage.setAlarm`), fired by CellB when they come, after an eviction or a
@@ -28,10 +28,10 @@ import {
   type WranglerConfig,
 } from "@statewalker/cellb";
 import { nodeSqliteOpener } from "@statewalker/cellb/node";
-import { hex, verifyToken } from "@statewalker/core.access";
 import type { Env, Port } from "@statewalker/core.app-runtime";
 import {
   type AlarmPort,
+  ArchiveStoreCell,
   type ConnectionKind,
   dispatch,
   FragmentCell,
@@ -41,7 +41,8 @@ import {
   RuntimeCell,
   workflowBindings,
 } from "@statewalker/core.app-runtime";
-import { edge } from "@statewalker/core.edge";
+import { hex, verifyToken } from "@statewalker/core.app-runtime/access";
+import { edge } from "@statewalker/core.app-runtime/edge";
 import { type Catalog, type HostBindings, workflowsOf } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
@@ -54,6 +55,7 @@ const BINDINGS = {
   runtime: { binding: "RUNTIME", className: "AppRuntimeDO" },
   fragment: { binding: "FRAGMENT", className: "FragmentDO" },
   profile: { binding: "PROFILE", className: "ProfileDO" },
+  store: { binding: "STORE", className: "ArchiveStoreDO" },
 } as const satisfies Record<Kind, { binding: keyof Env; className: string }>;
 
 /** The host's own database: the alarms the objects set, "<kind>:<name>" by object id, which
@@ -214,12 +216,20 @@ export function localHost(
         // the catalog's Workflows, by binding (each fragment gets its own: core.kernel bindingsOf)
         workflows: workflowBindings(catalog, this.env),
       },
+      // its fragment's other instances (keyed fragment instances, statewalker-root#954)
+      this.env.FRAGMENT,
     );
   }
 
   class ProfileDO extends Cell {
     kind = "profile" as const;
     cell = new ProfileCell((this.ctx as unknown as Ctx).storage);
+  }
+
+  /** The host's archive store, one object named "host" (statewalker-root#980). */
+  class ArchiveStoreDO extends Cell {
+    kind = "store" as const;
+    cell = new ArchiveStoreCell((this.ctx as unknown as Ctx).storage);
   }
 
   const keys = generateKeypair();
@@ -271,6 +281,7 @@ export function localHost(
         AppRuntimeDO,
         FragmentDO,
         ProfileDO,
+        ArchiveStoreDO,
         ...workflowClasses,
       },
       {

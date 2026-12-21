@@ -3,21 +3,33 @@
 // `remove` are the app runtime's own methods: the runtime re-assembles its registry from the
 // fragments it now has, and the view hub drops the views of fragments that left. `state` reads
 // back what the runtime says it runs, the commands it answers, and the views each fragment opens.
-import { newCatalog } from "@statewalker/core.kernel";
-import hello from "@statewalker/fragment.hello";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
+import helloRuntime from "@statewalker/fragment.hello";
 import { ShowHello } from "@statewalker/fragment.hello/api";
-import tally from "@statewalker/fragment.tally";
+import helloPackage from "@statewalker/fragment.hello/package.json" with { type: "json" };
+import { server as helloServer } from "@statewalker/fragment.hello/server";
+import tallyRuntime from "@statewalker/fragment.tally";
 import { ShowTally } from "@statewalker/fragment.tally/api";
-import todos from "@statewalker/fragment.todos";
+import tallyPackage from "@statewalker/fragment.tally/package.json" with { type: "json" };
+import { server as tallyServer } from "@statewalker/fragment.tally/server";
+import todosRuntime from "@statewalker/fragment.todos";
 import { ShowTodos } from "@statewalker/fragment.todos/api";
+import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
+import { server as todosServer } from "@statewalker/fragment.todos/server";
 import jobs from "@statewalker/system.jobs";
-import jobsTexts from "@statewalker/system.jobs.l10n";
+import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { templateApp } from "../../../apps/template/application.ts";
 import { startTabHost } from "../tab-host.ts";
+
+// each fragment's halves are built apart (prototype P1): its runtime half, its server part, its
+// version
+const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
+const tally = withServer(tallyRuntime, tallyServer, { version: tallyPackage.version });
+const todos = withServer(todosRuntime, todosServer, { version: todosPackage.version });
 
 /** The fragments the reader may add: in the catalog, not in the application. */
 export const OPTIONAL = [

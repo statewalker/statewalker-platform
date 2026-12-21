@@ -21,7 +21,7 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { ID, type OfferedCommand, SANDBOX_VIEW } from "../src/api.js";
+import { ID, type OfferedCommand } from "../src/api.js";
 import { EMPTY_GRANT, type SandboxGrant as Grant } from "../src/grant.js";
 import { createSandboxBroker, type SandboxBroker } from "./broker.js";
 import { openSandboxFrame, type SandboxFrame } from "./frame.js";
@@ -325,7 +325,7 @@ function SandboxGuide() {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 text-sm">
-        <ol className="list-decimal space-y-1 pl-4">
+        <ol className="list-decimal space-y-1 ps-4">
           <li>Pick an example: it fills the grant and the script.</li>
           <li>
             <strong>Apply</strong> the grant.
@@ -339,7 +339,7 @@ function SandboxGuide() {
             <Button
               key={example.title}
               variant="outline"
-              className="h-auto flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
+              className="h-auto flex-col items-start gap-0.5 whitespace-normal py-2 text-start"
               onClick={() => pick(example)}
             >
               <span className="font-medium">
@@ -369,12 +369,7 @@ export function SandboxWorkspace(props: ComponentProps) {
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("SandboxWorkspace", SandboxWorkspace);
-  renderer.surface?.({
-    match: SANDBOX_VIEW,
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Sandbox"),
-    icon: "app-window",
-    zone: "main",
-  });
+  // the view's tab is its view type's (title and icon)
 }
 
 /** Keeps what the page gives (its `narrow`). The sandbox view opens by the application's layout

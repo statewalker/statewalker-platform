@@ -1,90 +1,120 @@
-// The hello fragment's public contract: its id, its commands and its view (the template's
-// fragment, statewalker/statewalker-root#763). Copy it to start a fragment: every key is built from
-// `ID`, `<id>/<local>` in kebab-case.
+// The hello fragment's public contract (the template's fragment, statewalker/statewalker-root#763),
+// in the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004):
+// its id, its commands with their title, input, output and errors (written in the kernel's schema
+// API, plain JSON Schema as they are), its adapter, its typed change and its view. Copy it to start a fragment:
+// every key is `<id>/<local>` in kebab-case, built by `declare(ID)` from the id written once. It
+// imports only the kernel's declaration and schema API, so a build can evaluate it
+// into `api.json`.
 
-import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import type { Failed } from "@statewalker/core.kernel";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.hello";
+const { command, adapter, change, viewObject } = declare(ID);
 
 /** The longest name greeted, in characters. */
 export const MAX_NAME = 100;
 
-/** How many greetings, and the last name greeted. */
-export interface Greetings {
-  count: number;
-  last: string | null;
-}
-
-/** Its length (1 to MAX_NAME) is checked by the command: the kernel's schema has no lengths. */
-const name: JsonSchema = { type: "string", description: "Who to greet (1 to 100 characters)" };
-
-/** Greets `name` with the greeting setting ("Hello" by default) and counts it. */
-export const Greet = commandToken<{ name: string }, { message: string; count: number }>(
-  `${ID}/greet`,
-  {
-    expose: ["agent", "mcp"],
-    input: {
-      type: "object",
-      properties: { name },
-      required: ["name"],
-      additionalProperties: false,
-    },
-  },
-);
-
-/** The count of greetings and the last name, kept by the server half. */
-export const CountGreetings = commandToken<Record<string, never>, Greetings>(`${ID}/greetings`, {
-  access: "read",
-  expose: ["agent", "mcp"],
-  input: { type: "object", properties: {}, additionalProperties: false },
-});
-
 /** The longest wait of a greeting later, in seconds. */
 export const MAX_WAIT = 3600;
 
+const Name = s.string({
+  pattern: /\S/,
+  maxLength: MAX_NAME,
+  description: `Who to greet (1 to ${MAX_NAME} characters)`,
+});
+const Count = s.integer({ minimum: 0 });
+const Greeting = s.object({ message: s.string(), count: Count });
+const GreetingsSchema = s.object({ count: Count, last: s.nullable(s.string()) });
+const Status = s.object({
+  status: s.string(),
+  output: s.optional(Greeting),
+  error: s.optional(s.unknown()),
+});
+
+/** How many greetings, and the last name greeted. */
+export type Greetings = Infer<typeof GreetingsSchema>;
+
 /** A greeting job's status, as its Workflow's instance has it, with its greeting once done. */
-export interface GreetingJobStatus {
-  status: string;
-  output?: { message: string; count: number };
-  error?: unknown;
-}
+export type GreetingJobStatus = Infer<typeof Status>;
 
-/** Greets `name` later, as a job of the caller's (statewalker/statewalker-root#879, #880): the
- * fragment's Workflow "greet-later" waits `seconds`, then greets once. Answers with the job's id at
- * once; system.jobs lists, follows and cancels it. */
-export const GreetLater = commandToken<{ name: string; seconds: number }, { job: string }>(
-  `${ID}/greet-later`,
-  {
-    expose: ["agent", "mcp"],
-    input: {
-      type: "object",
-      properties: {
-        name,
-        seconds: { type: "number", description: "How long to wait first (1 to 3600 seconds)" },
-      },
-      required: ["name", "seconds"],
-      additionalProperties: false,
-    },
-  },
-);
+// a record of schemas is a strict object: `{ name: Name }` takes `name` and nothing else
 
-/** A greeting job's status: its Workflow instance's, and its greeting once complete. */
-export const GreetingJob = commandToken<{ job: string }, GreetingJobStatus>(`${ID}/greeting-job`, {
+/** Greets `name` with the greeting setting ("Hello" by default) and counts it. */
+export const Greet = command("greet", {
+  title: "Greet",
+  expose: ["agent", "mcp"],
+  input: { name: Name },
+  output: Greeting,
+});
+
+/** The count of greetings and the last name, kept by the server part. */
+export const CountGreetings = command("greetings", {
+  title: "Greetings",
   access: "read",
   expose: ["agent", "mcp"],
+  input: {},
+  output: GreetingsSchema,
+});
+
+/** Greets `name` later, as a job of the caller's (statewalker/statewalker-root#879, #880): the
+ * server part's Workflow "greet-later" waits `seconds`, then greets once. Answers with the job's
+ * id at once; system.jobs lists, follows and cancels it. */
+export const GreetLater = command("greet-later", {
+  title: "Greet later",
+  expose: ["agent", "mcp"],
   input: {
-    type: "object",
-    properties: { job: { type: "string", description: "The job's id, as greet-later gave it" } },
-    required: ["job"],
-    additionalProperties: false,
+    name: Name,
+    seconds: s.integer({
+      minimum: 1,
+      maximum: MAX_WAIT,
+      description: `How long to wait first (1 to ${MAX_WAIT} seconds)`,
+    }),
+  },
+  output: s.object({ job: s.string({ description: "The job's id" }) }),
+});
+
+/** A greeting job's status: its Workflow instance's, and its greeting once complete. */
+export const GreetingJob = command("greeting-job", {
+  title: "Greeting job",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { job: s.string({ description: "The job's id, as greet-later gave it" }) },
+  output: Status,
+  errors: {
+    "not-found": s.object({ job: s.string() }, { description: 'No greeting job "{job}"' }),
   },
 });
 
 /** Opens the Hello view. */
-export const ShowHello = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
+export const ShowHello = command("show", {
+  title: "Hello",
   access: "read",
+  output: s.object({ surfaceId: s.string() }),
 });
 
+/** The greetings, as the commands, the Hello view and other fragments reach them: the only part
+ * of the runtime half that knows the server part. It acts as its caller. The server part's
+ * methods are checked against it (`ServerOf<GreeterApi>`, src/server.ts). */
+export interface GreeterApi {
+  greetings(): Promise<Greetings>;
+  /** Counts a greeting of `name`; the new count. */
+  greet(name: string): Promise<number>;
+  /** Starts a greeting later as a job of the caller's; its id. */
+  greetLater(
+    title: string,
+    params: { name: string; seconds: number; greeting: string },
+  ): Promise<string>;
+  /** A greeting job's status; `GreetingJob`'s declared error "not-found", as data, for no such
+   * job (an error crossing RPC keeps none of its fields). */
+  greetingJob(job: string): Promise<GreetingJobStatus | Failed<"not-found", { job: string }>>;
+}
+export const Greeter = adapter<GreeterApi>("greeter");
+
+/** The greetings changed: a greeting counted, by a command or by a greeting later's Workflow. */
+export const GreetingsChanged = change<Greetings>("greetings-changed");
+
 /** The Hello view's object (one per runtime) and its type. */
-export const HELLO_VIEW = "hello";
-export const HELLO_TYPE = `${ID}/hello`;
+export const Hello = viewObject("hello");
+export const HELLO_VIEW = Hello.id;
+export const HELLO_TYPE = Hello.type;

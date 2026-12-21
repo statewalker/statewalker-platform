@@ -11,18 +11,21 @@
 // Source: statewalker-platform apps/files fragments/system.files/client/selection.ts.
 
 import type { Workspace } from "@statewalker/core.kernel";
-import { adapterToken, Views } from "@statewalker/core.kernel";
+import { Views } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel/schema";
 import type { FileSelectionApi } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { EXPLORER_VIEW, ID, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW } from "./api.js";
+import { EXPLORER_VIEW, FilesRefreshed, ID, isExplorerId, ShownChanged } from "./api.js";
 import { kindOf, locate, parentUri, within } from "./paths.js";
 
-export const EXPLORER_TYPE = `${ID}/explorer`;
-export const PROPERTIES_TYPE = `${ID}/properties`;
-export const PANEL_TYPE = `${ID}/panel`;
-export const MOUNTS_TYPE = `${ID}/mounts`;
+const { adapter, key } = declare(ID);
+
+export const EXPLORER_TYPE = key("explorer");
+export const PROPERTIES_TYPE = key("properties");
+export const PANEL_TYPE = key("panel");
+export const MOUNTS_TYPE = key("mounts");
 /** One connection's window of an explorer's rows (a connection view, `<explorer>@<client>`). */
-export const EXPLORER_WINDOW_TYPE = `${ID}/explorer-window`;
+export const EXPLORER_WINDOW_TYPE = key("explorer-window");
 
 /** Publishes the main explorer (every project a root), or finds it open. */
 export const showExplorer = (workspace: Workspace) =>
@@ -53,7 +56,7 @@ export class FilesState implements FileSelectionApi {
       if (!view || !(file || isExplorerId(id) || view.type === PANEL_TYPE)) return;
       this.active = id;
       if (!file) this.lastView = id;
-      void views.reload(PROPERTIES_VIEW);
+      workspace.publish(ShownChanged, { view: id });
     });
   }
 
@@ -166,18 +169,12 @@ export class FilesState implements FileSelectionApi {
     }
   }
 
-  /** Reloads the explorers, the panels, File Properties and the mounts. */
+  /** Lists the files again: the cached trees are stale, and the explorers, the panels, File
+   * Properties and the mounts reload (their types declare `FilesRefreshed`). */
   async refresh(): Promise<void> {
-    const views = this.#workspace.require(Views);
-    for (const id of await views.list())
-      if (
-        isExplorerId(id) ||
-        id === PROPERTIES_VIEW ||
-        id === MOUNTS_VIEW ||
-        id.startsWith("panel-")
-      )
-        void views.reload(id);
+    this.generation++;
+    this.#workspace.publish(FilesRefreshed, {});
   }
 }
 
-export const State = adapterToken<FilesState>(`${ID}/state`);
+export const State = adapter<FilesState>("state");

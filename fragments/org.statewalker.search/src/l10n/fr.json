@@ -1,0 +1,13 @@
+{
+  "error.nothing-there": "Rien à chercher ici",
+  "menus.view.org.statewalker.search/show": "Recherche",
+  "view.empty": "Saisissez des mots pour les trouver dans les fichiers des projets.",
+  "view.lines": "lignes {start}–{end}",
+  "view.none": "Aucun résultat.",
+  "view.open": "Ouvrir",
+  "view.query": "Rechercher dans les projets",
+  "view.search": "Rechercher",
+  "view.searching": "Recherche…",
+  "view.under": "Dans un dossier (resource://…), partout si vide",
+  "views.view": "Recherche"
+}

@@ -3,6 +3,7 @@
 // server half and offers a command. The Elements page runs this in the reader's tab.
 import {
   type AnyFragment,
+  adapter,
   adapterToken,
   type CommandScope,
   checkRequires,
@@ -11,14 +12,18 @@ import {
   contribute,
   defineFragment,
   defineServer,
+  forward,
   type Kv,
   newCatalog,
+  openState,
   provide,
   Registry,
   type RuntimeApi,
   type ServerContext,
+  stateDeclarationOf,
   Workspace,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 
 // --- the greeter fragment: its contract (api.ts) and the fragment ---
 
@@ -29,50 +34,48 @@ export const Greeter = adapterToken<Greeter>("org.example.greeter/api");
 
 export const greeter = defineFragment({
   id: "org.example.greeter",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     provide(Greeter, { level: "workspace", create: () => ({ greet: (n) => `Hello, ${n}!` }) }),
   ],
 });
 
 // --- the welcome fragment: a command for people, agents and MCP, a server half with a count ---
 
-export const Welcome = commandToken<{ name: string }, { message: string; count: number }>(
-  "org.example.welcome/welcome",
+export const Welcome = commandToken("org.example.welcome/welcome", {
+  title: "Welcome",
+  expose: ["agent", "mcp"],
+  input: s.object({ name: s.string({ description: "Who to welcome" }) }),
+  output: s.object({ message: s.string(), count: s.integer() }),
+});
+
+/** The welcome fragment's gateway to its server half: the only way its command reaches it. */
+export const Counter = adapterToken<{ bump(): Promise<number> }>("org.example.welcome/counter");
+
+// What the server half stores: the count, kept in the fragment's instance (its own Durable Object).
+const state = { count: s.integer({ default: 0 }) };
+type Ctx = ServerContext<typeof state>;
+
+const server = defineServer(
   {
-    expose: ["agent", "mcp"],
-    input: {
-      type: "object",
-      properties: { name: { type: "string" } },
-      required: ["name"],
-      additionalProperties: false,
+    bump: ({ state }: Ctx) => {
+      const n = state.get("count") + 1;
+      state.put("count", n);
+      return n;
     },
   },
+  { state },
 );
-
-const server = defineServer({
-  // Runs in the fragment's instance, its own Durable Object: `kv` is that object's storage.
-  bump: ({ kv }) => {
-    const n = (kv.get<number>("count") ?? 0) + 1;
-    kv.put("count", n);
-    return n;
-  },
-});
 
 export const welcome = defineFragment({
   id: "org.example.welcome",
-  version: "1.0.0",
   requires: [Greeter],
   server,
-  contributes: (f) => [
-    command(
-      Welcome,
-      async ({ workspace }, { name }) => ({
-        message: workspace.require(Greeter).greet(name),
-        count: await f.server.bump(),
-      }),
-      "Welcome",
-    ),
+  contributes: [
+    adapter(Counter, forward("bump")),
+    command(Welcome, async (ctx, { name }) => ({
+      message: ctx.get(Greeter).greet(name),
+      count: await ctx.get(Counter).bump(),
+    })),
   ],
 });
 
@@ -100,10 +103,13 @@ export function assemble(fragments: AnyFragment[]) {
   const link = (id: string) => async (method: string, args: unknown[]) => {
     const kv = storage.get(id) ?? memoryKv();
     storage.set(id, kv);
-    const run = catalog.fragments.get(id)?.server?.[method];
+    const server = catalog.fragments.get(id)?.server;
+    const run = server?.[method];
     if (!run) throw new Error(`${id} has no server method ${method}`);
-    const ctx = { kv, appRuntime: "demo/tab", envelope: { appRuntime: "demo/tab" } };
-    return structuredClone(await run(ctx as ServerContext, ...structuredClone(args)));
+    // its declared state over the instance's storage, as a host opens it
+    const state = openState(kv, stateDeclarationOf(server));
+    const ctx = { state, appRuntime: "demo/tab", envelope: { appRuntime: "demo/tab" } };
+    return structuredClone(await run(ctx as unknown as ServerContext, ...structuredClone(args)));
   };
   const registry = new Registry();
   const workspace = new Workspace({ id: "demo/tab", registry });

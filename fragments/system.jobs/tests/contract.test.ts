@@ -1,7 +1,9 @@
 // The jobs fragment's contract: its id, every command under it, and which ones agents and MCP
 // reach (list, get, cancel; not the views).
 
+import { contractProblems } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
+import * as api from "../src/api.js";
 import {
   CancelJob,
   GetJob,
@@ -43,4 +45,18 @@ test("a job's views are told by their job, whoever's they are", () => {
   expect(isJobView(jobView("alice", "j1"), "j2")).toBe(false);
   expect(isJobView(jobView("alice", "xj1"), "j1")).toBe(false);
   expect(isJobView(jobsView("alice"), "j1")).toBe(false);
+});
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
+  expect(contractProblems(api)).toEqual([]);
+});
+
+test("no client half names its tabs: the view types carry their title and icon", () => {
+  const types = (jobs.contributes ?? []).filter((c) => c.kind === "viewType");
+  expect(types.map((t) => [(t as { type: string }).type, (t as { title?: string }).title])).toEqual(
+    [
+      [api.JOBS_TYPE, "Jobs"],
+      [api.JOB_TYPE, "Job"],
+    ],
+  );
 });

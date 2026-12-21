@@ -1,33 +1,32 @@
 // The versioned documents fragment (statewalker/statewalker-root#863; the projects ADR's decision
 // 15, last step): a document taken apart into its parts, each version a commit of them in a hidden
 // repository of the fragment's instance; versions listed, compared part by part and reconstructed,
-// as commands for people, agents (MCP) and the JSON API.
+// as commands for people, agents (MCP) and the JSON API. Its contributions are data (an array); it
+// never imports its server part (src/server.ts, the package's `./server` entry): the host pairs
+// the two halves.
 
 import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { DocumentFormat, ID, VERSIONS_PANEL } from "./api.js";
 import { commands } from "./commands.js";
+import { SETTINGS, type Settings } from "./documents.js";
 import { FORMATS } from "./formats.js";
-import { type Settings, server } from "./server.js";
 import { views } from "./views.js";
 
 /** The choices of `keep`. */
 const KEEP = ["10", "50", "100", "500", "all"];
 
-const defaults: Settings = { auto: true, keep: "100" };
-
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Versioned documents",
   requires: [L10n, ProjectFiles, Views],
-  settings: defaults,
-  server,
-  // its client half: the versions view's panel (client/client.tsx)
+  settings: SETTINGS,
+  // its client half: the versions view's panel (client/client.tsx); the view's tab, its title and
+  // icon, comes with the view type
   client: { source: "../client/client.tsx", components: [VERSIONS_PANEL] },
-  contributes: (f) => [
-    ...commands(f),
+  contributes: [
+    ...commands(),
     ...views(),
     // the formats it ships, by MIME type or extension; another fragment adds one the same way
     ...FORMATS.map(({ format, mime, extensions }) =>
