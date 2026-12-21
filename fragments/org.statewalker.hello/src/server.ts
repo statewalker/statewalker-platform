@@ -1,10 +1,16 @@
-// The hello fragment's server part (its Durable Object, one per app runtime): the count of
-// greetings and the last name, which survive its sleep, and its Workflow, a greeting later (ADR
+// The hello fragment's server part (its Durable Object, one per app runtime), its package's
+// `./server` entry, built and loaded apart from the runtime half: the count of greetings and the
+// last name, which survive its sleep, and its Workflow, a greeting later (ADR
 // fragment-declaration-api, point 4: Workflows only here). It knows no view: it announces each
 // greeting as the typed change `GreetingsChanged`, and the views that declare it reload.
 
-import { changed, defineServer, type ServerMethods, workflow } from "@statewalker/core.kernel";
-import { type GreetingJobStatus, type Greetings, GreetingsChanged } from "./api.js";
+import { changed, defineServer, type ServerOf, workflow } from "@statewalker/core.kernel";
+import {
+  type GreeterApi,
+  type GreetingJobStatus,
+  type Greetings,
+  GreetingsChanged,
+} from "./api.js";
 
 export interface GreetLaterParams {
   name: string;
@@ -42,7 +48,7 @@ const methods = {
       ...(error ? { error } : {}),
     };
   },
-} satisfies ServerMethods;
+} satisfies ServerOf<GreeterApi>; // the gateway's methods, each with its context
 
 /** A greeting later: it sleeps, then greets once in a step. A host that restarts while it sleeps
  * runs it again from its last completed step, so the greeting is counted once. Its step logs a
@@ -61,5 +67,3 @@ const greetLater = workflow<GreetLaterParams, typeof methods>(
 );
 
 export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
-
-export type Settings = { greeting: string };

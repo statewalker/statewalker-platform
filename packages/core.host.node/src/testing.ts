@@ -5,8 +5,40 @@
 // fragment's own tests use it to test it through its commands, red/green, without any
 // application of apps/.
 
-import { type AnyFragment, type Application, newCatalog } from "@statewalker/core.kernel";
+import { readFileSync } from "node:fs";
+import {
+  type AnyFragment,
+  type Application,
+  newCatalog,
+  withServer,
+} from "@statewalker/core.kernel";
 import { localHost } from "./local-host.js";
+
+type Entry = string | { source?: string; import?: string; default?: string };
+
+/**
+ * A fragment package's halves, paired by its entries (prototype P1, H5 and H8): its runtime half
+ * (`.`, the default export) and its server part (`./server`, the export `server`), each a module
+ * of its own, and its version from its `package.json`. `dir`: the package's folder (a `file:`
+ * URL, `new URL("..", import.meta.url)` from its tests). The sources are imported (`source`
+ * condition) when the package declares them, as its tests run them; else the built files.
+ */
+export async function fragmentPackage(dir: URL): Promise<AnyFragment> {
+  const pkg = JSON.parse(readFileSync(new URL("package.json", dir), "utf8")) as {
+    version?: string;
+    exports?: Record<string, Entry>;
+  };
+  const fileOf = (entry: Entry | undefined) =>
+    typeof entry === "string" ? entry : (entry?.source ?? entry?.import ?? entry?.default);
+  const load = async (name: string) => {
+    const file = fileOf(pkg.exports?.[name]);
+    return file ? ((await import(new URL(file, dir).href)) as Record<string, unknown>) : undefined;
+  };
+  const runtime = (await load("."))?.default as AnyFragment | undefined;
+  if (!runtime) throw new Error(`fragmentPackage: ${dir.href} has no default export at "."`);
+  const server = (await load("./server"))?.server as AnyFragment["server"];
+  return withServer(runtime, server, { version: pkg.version });
+}
 
 export interface TestApplicationOptions {
   /** The runtime's owner (default `test`): the user the calls run as. */

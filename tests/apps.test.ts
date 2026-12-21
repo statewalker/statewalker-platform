@@ -116,7 +116,8 @@ describe("every application is a folder of configuration, hosts and tests", () =
     const catalog = readFileSync(join(APPS, app, "catalog.ts"), "utf8");
     // a fragment's default sidecar is its package's ./l10n entry (statewalker-root#951)
     const named = [...catalog.matchAll(/from "(@statewalker\/(?:fragment|system)\.[^"]+)"/g)].map(
-      (m) => (m[1] ?? "").replace(/\/l10n$/, ""),
+      // its server part, `./server`, and its manifest, `./package.json` (prototype P1)
+      (m) => (m[1] ?? "").replace(/\/(l10n|server|package\.json)$/, ""),
     );
     expect(named.length).toBeGreaterThan(1);
     expect(named.filter((pkg) => !idOfPackage.has(pkg))).toEqual([]);
@@ -244,7 +245,7 @@ describe("the import rules between fragments", () => {
   test("an api.ts imports only the platform's types and tokens and other fragments' api", () => {
     // and the schema library its contracts are written in (ADR fragment-declaration-api, 11)
     const allowed =
-      /^@statewalker\/(core\.kernel|core\.a2ui|core\.runtime-storage)$|\/api$|^valibot$|^@valibot\/to-json-schema$/;
+      /^@statewalker\/(core\.kernel|core\.kernel\/valibot|core\.a2ui|core\.runtime-storage)$|\/api$|^valibot$|^@valibot\/to-json-schema$/;
     const offences: string[] = [];
     // any package for its types; for values, only the model and other fragments' api
     for (const file of apis)
@@ -269,6 +270,8 @@ describe("the import rules between fragments", () => {
       ...exported("storage.ts"),
       // the jobs' data types (JobInfo, JobDetail, …: statewalker/statewalker-root#880)
       ...exported("jobs.ts"),
+      // the token constructors with Valibot schemas (prototype P1)
+      ...exported("valibot.ts"),
     ]);
     expect(allowed.has("commandToken")).toBe(true);
     expect(apis.length).toBeGreaterThan(5);
@@ -279,7 +282,7 @@ describe("the import rules between fragments", () => {
         ),
       ]
         .flatMap((m) =>
-          m[2]
+          m[2] && m[2] !== "/valibot"
             ? [`@statewalker/core.kernel${m[2]}`]
             : (m[1] ?? "")
                 .split(",")

@@ -189,6 +189,8 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
         if (!existsSync(join(ROOT, m.dir, entry))) errors.push(`${subpath}: ${entry} is missing`);
         continue;
       }
+      // A fragment's manifest, read where its halves are paired for its version (prototype P1).
+      if (subpath === "./package.json" && entry === "./package.json") continue;
       if (typeof entry !== "object" || entry === null) {
         errors.push(`${subpath} is not {source, types, import, default}`);
         continue;

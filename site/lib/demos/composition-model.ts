@@ -3,9 +3,11 @@
 // `remove` are the app runtime's own methods: the runtime re-assembles its registry from the
 // fragments it now has, and the view hub drops the views of fragments that left. `state` reads
 // back what the runtime says it runs, the commands it answers, and the views each fragment opens.
-import { newCatalog } from "@statewalker/core.kernel";
-import hello from "@statewalker/fragment.hello";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
+import helloRuntime from "@statewalker/fragment.hello";
 import { ShowHello } from "@statewalker/fragment.hello/api";
+import helloPackage from "@statewalker/fragment.hello/package.json" with { type: "json" };
+import { server as helloServer } from "@statewalker/fragment.hello/server";
 import tally from "@statewalker/fragment.tally";
 import { ShowTally } from "@statewalker/fragment.tally/api";
 import todos from "@statewalker/fragment.todos";
@@ -18,6 +20,9 @@ import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { templateApp } from "../../../apps/template/application.ts";
 import { startTabHost } from "../tab-host.ts";
+
+// hello's halves are built apart (prototype P1): its runtime half, its server part, its version
+const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
 
 /** The fragments the reader may add: in the catalog, not in the application. */
 export const OPTIONAL = [
