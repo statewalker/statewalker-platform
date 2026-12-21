@@ -8,7 +8,7 @@
 // own (`@statewalker/fsm.process`'s `explorer/contract.ts`, statewalker-root#785); the view ids,
 // component names and actions keep the engine explorer's names.
 
-import type { Principal } from "@statewalker/core.kernel";
+import type { CommandAccess } from "@statewalker/core.kernel";
 import { declare, s } from "@statewalker/core.kernel/schema";
 import type {
   Actor,
@@ -253,6 +253,15 @@ export type RunFixture = {
 export type DebuggerPanelRead = Omit<DebuggerRead, "models"> & {
   models: { [P in DebuggerPanel]?: DebuggerModels[P] };
 };
+
+/** A caller as the engine sees it: the kernel's `Principal`, written here because an api.ts
+ * takes only tokens, schema and storage types from the kernel. */
+export interface Principal {
+  user: string;
+  teams?: string[];
+  level: CommandAccess;
+  agent?: string;
+}
 
 /** The engine of the app runtime, as the commands, the views and the runtime half's own work
  * reach it: the runtime half's only gateway to the server part (its adapter `Engine`, link.ts),
