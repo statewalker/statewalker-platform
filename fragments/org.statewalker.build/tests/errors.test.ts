@@ -3,7 +3,7 @@
 // `not-found`, told in the interface language from the fragment's `error.not-found` (here its
 // sidecar's French); a project name over the schema's limit is refused before the command runs.
 
-import { fragmentPackage, testApplication, testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.kernel";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";

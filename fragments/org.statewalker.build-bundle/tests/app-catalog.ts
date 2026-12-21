@@ -4,7 +4,6 @@
 // runs it (`tests/app.ts`), and workerd (`tests/hosts/entry-workerd.ts`).
 
 import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
-import build from "@statewalker/fragment.build";
 import buildRuntime from "@statewalker/fragment.build";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";

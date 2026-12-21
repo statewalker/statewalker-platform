@@ -5,11 +5,9 @@
 // declares the hosting need the builders bring: a cross-origin isolated page.
 
 import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
-import build from "@statewalker/fragment.build";
 import buildRuntime from "@statewalker/fragment.build";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";
-import modules from "@statewalker/fragment.build-modules";
 import modulesRuntime from "@statewalker/fragment.build-modules";
 import modulesPackage from "@statewalker/fragment.build-modules/package.json" with { type: "json" };
 import { server as modulesServer } from "@statewalker/fragment.build-modules/server";

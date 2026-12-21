@@ -5,7 +5,6 @@
 
 import type { Application } from "@statewalker/core.kernel";
 import { newCatalog, withServer } from "@statewalker/core.kernel";
-import build from "@statewalker/fragment.build";
 import buildRuntime from "@statewalker/fragment.build";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";
