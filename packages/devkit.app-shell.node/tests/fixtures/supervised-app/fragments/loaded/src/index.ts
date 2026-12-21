@@ -8,11 +8,16 @@ const ANSWER = "loaded v1";
 export default defineFragment({
   id: ID,
   title: "Loaded",
-  contributes: () => [
+  contributes: [
     command(
-      commandToken<Record<string, never>, string>(`${ID}/hello`, { access: "read" }),
+      // plain JSON Schema: the archive's shared modules hold the kernel, not its `./schema`
+      commandToken(`${ID}/hello`, {
+        title: "Hello",
+        access: "read",
+        input: { type: "object" },
+        output: { type: "string" },
+      }),
       async () => ANSWER,
-      "Hello",
     ),
   ],
 });

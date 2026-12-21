@@ -132,7 +132,7 @@ test("consent and resolution are unchanged; a fragment this host can't run yet i
 }, 60_000);
 
 test("several fragments install in one call (statewalker-root#982)", async () => {
-  const plain = defineFragment({ id: "org.example.plain", version: "1.0.0", title: "Plain" });
+  const plain = defineFragment({ id: "org.example.plain", title: "Plain" });
   const app = await testApplication([], { offered: [counted, plain] });
   const h1 = ((await app.call("uploadArchive", v1)) as { hash: string }).hash;
   expect(await app.call("install", [ID, plain.id, ID])).toEqual([ID, plain.id]);
