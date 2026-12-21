@@ -89,17 +89,26 @@ export const commands = () => [
     const sameFolder = from.every((f) => parentUri(f) === target);
     let picked = op ?? (sameFolder ? "copy" : undefined);
     if (!picked) {
-      const answer = await ctx.get(Workbench).ask({
-        title: await ctx.t("drop.title", "Copy or move {what}?", {
-          what: await describe(ctx, from),
-        }),
+      const title = await ctx.t("drop.title", "Copy or move {what}?", {
+        what: await describe(ctx, from),
+      });
+      const answer = await ctx
+        .get(Workbench)
+        .ask({
+          title,
         message: await ctx.t("drop.message", "Into {folder}", { folder: target }),
         choices: [
           { id: "copy", label: await ctx.t("drop.copy", "Copy"), variant: "primary" },
           { id: "move", label: await ctx.t("drop.move", "Move") },
           { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
         ],
-      });
+        })
+        .catch((e: unknown) => {
+          // no page to ask (the workbench's "unavailable"): the caller passes `op` instead
+          if (e instanceof Error && e.message.startsWith("unavailable"))
+            fail(Drop, "unavailable", { title });
+          throw e;
+        });
       if (answer.choice !== "copy" && answer.choice !== "move") return cancelled;
       picked = answer.choice;
     }

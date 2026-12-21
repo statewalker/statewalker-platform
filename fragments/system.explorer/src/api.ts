@@ -35,6 +35,24 @@ const None = v.object({});
 const NotFound = json(
   v.pipe(v.object({ uri: v.string() }), v.description('"{uri}" is in no mount of this workspace')),
 );
+const failure = (entries: v.ObjectEntries, message: string) =>
+  json(v.pipe(v.object(entries), v.description(message)));
+/** What a drop fails with besides: what copying or moving fails with (system.files' copy-to and
+ * move-to, run by it: a nested command's code reaches the caller only if declared here), with
+ * system.files' messages, and the dialog with no page to show it. */
+const Transferring = {
+  "bad-uri": failure({ uri: v.string() }, "Not a resource URI of this workspace: {uri}"),
+  "storage-unavailable": failure(
+    { storage: v.string() },
+    "This storage is kept by a browser ({storage}): open the app there",
+  ),
+  unavailable: failure({ title: v.string() }, 'unavailable: no page to ask "{title}"'),
+  "not-a-folder": failure({ uri: v.string() }, "{uri} is not a folder"),
+  "move-root": failure({ uri: v.string() }, "{uri} is a project's root"),
+  "into-itself": failure({ name: v.string() }, "Cannot put {name} inside itself"),
+  "cannot-move": failure({ from: v.string(), to: v.string() }, "Cannot move {from} to {to}"),
+  "cannot-copy": failure({ from: v.string(), to: v.string() }, "Cannot copy {from} to {to}"),
+};
 const NoMount = json(v.pipe(v.object({}), v.description("Nothing is mounted to show")));
 
 export const ShowExplorer = commandToken(`${ID}/show-explorer`, {
@@ -71,7 +89,7 @@ export const Drop = commandToken(`${ID}/drop`, {
       v.object({ cancelled: v.literal(true) }),
     ]),
   ),
-  errors: { "not-found": NotFound },
+  errors: { "not-found": NotFound, ...Transferring },
 });
 
 export const Refresh = commandToken(`${ID}/refresh`, {

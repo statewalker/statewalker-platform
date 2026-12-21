@@ -104,5 +104,13 @@
   "views.properties": "Свойства",
   "views.panel": "Файловая панель",
   "views.mounts": "Подключения",
-  "error.notFolder": "{uri} — не папка"
+  "error.notFolder": "{uri} — не папка",
+  "error.bad-uri": "Не URI ресурса этого рабочего пространства: {uri}",
+  "error.storage-unavailable": "Это хранилище находится в браузере ({storage}): откройте приложение там",
+  "error.unavailable": "недоступно: нет страницы, чтобы спросить «{title}»",
+  "error.not-a-folder": "{uri} — не папка",
+  "error.move-root": "{uri} — корень проекта",
+  "error.into-itself": "Нельзя поместить {name} внутрь себя",
+  "error.cannot-move": "Не удаётся переместить {from} в {to}",
+  "error.cannot-copy": "Не удаётся скопировать {from} в {to}"
 }

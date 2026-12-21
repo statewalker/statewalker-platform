@@ -132,3 +132,14 @@ test("two tabs scroll the same explorer independently, each its own window (#909
   await other.until(() => (other.model(surfaceId)?.total ?? 99) < 40);
   await other.until(() => (other.model(own(other) as string)?.rows ?? []).length < 3);
 }, 60_000);
+
+test("a drop's failure reaches its caller as copy-to's or move-to's code, not internal", async () => {
+  const { run } = await explorerRuntime();
+  await expect(
+    run(Drop, { from: ["resource://notes/docs"], to: "resource://notes/docs", op: "move" }),
+  ).rejects.toMatchObject({
+    code: "into-itself",
+    data: { name: "docs" },
+    message: "Cannot put docs inside itself",
+  });
+});

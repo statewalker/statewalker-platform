@@ -102,5 +102,13 @@
   "views.properties": "Eigenschaften",
   "views.panel": "Dateifenster",
   "views.mounts": "Einhängungen",
-  "error.notFolder": "{uri} ist kein Ordner"
+  "error.notFolder": "{uri} ist kein Ordner",
+  "error.bad-uri": "Keine Ressourcen-URI dieses Arbeitsbereichs: {uri}",
+  "error.storage-unavailable": "Dieser Speicher wird von einem Browser gehalten ({storage}): Öffnen Sie die App dort",
+  "error.unavailable": "nicht verfügbar: keine Seite, um „{title}“ zu fragen",
+  "error.not-a-folder": "{uri} ist kein Ordner",
+  "error.move-root": "{uri} ist die Wurzel eines Projekts",
+  "error.into-itself": "{name} kann nicht in sich selbst abgelegt werden",
+  "error.cannot-move": "{from} kann nicht nach {to} verschoben werden",
+  "error.cannot-copy": "{from} kann nicht nach {to} kopiert werden"
 }

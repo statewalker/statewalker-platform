@@ -10,7 +10,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `show-explorer` | Explorer | write |  |  |
-| `drop` | Drop | write |  | `not-found` |
+| `drop` | Drop | write |  | `not-found`, `bad-uri`, `storage-unavailable`, `unavailable`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
 | `refresh` | Refresh | write |  |  |
 | `collapse-all` | Collapse All | write |  |  |
 | `reveal` | Reveal in Explorer | write |  | `not-found` |
