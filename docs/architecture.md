@@ -239,9 +239,8 @@ they declare; the old forms are removed (statewalker/statewalker-root#1014). Wha
 moving:
 
 - **Facets are an experiment**: fragments loaded at run time and one facet per fragment are
-  measured in statewalker-root's research notes (statewalker-root#957); on CellB, replacing a
-  facet's code needs cellb.dev#500. Workflows are fixed when the host starts, so a fragment
-  loaded later needs one generic Workflow class.
+  measured in statewalker-root's research notes (statewalker-root#957). Workflows are fixed
+  when the host starts, so a fragment loaded later needs one generic Workflow class.
 
 ## Read next
 

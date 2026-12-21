@@ -58,6 +58,7 @@
     "rolldown": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/core.host.browser": "workspace:^",
     "@types/node": "catalog:platform",
     "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",

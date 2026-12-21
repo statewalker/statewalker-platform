@@ -5,16 +5,16 @@
 // worker, code id `<fragment id>@<server hash>`, and runs the server half in a facet. Its data and
 // its alarm survive a restart of the host, an upgrade, and a remove followed by a reinstall; keyed
 // instances keep their own data and alarms; the server half's env holds only the loader it declares,
-// a forwarding stub of the host's; a removal with its data purges the facet's storage.
-//
-// CellB on Node and in the browser join once statewalker/cellb.dev#500 and #501 are fixed.
+// a forwarding stub of the host's; a removal with its data purges the facet's storage. It runs on
+// workerd, CellB on Node and CellB in a browser tab (tests/worker-tab.ts, no page): cellb.dev#500,
+// #501 and #556 made the same Worker run there.
 
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { StoredArchive } from "@statewalker/core.app-runtime";
 import { FACET_SPECIFIER } from "@statewalker/core.host.workerd";
 import { afterAll, expect, test } from "vitest";
-import { type HostApp, runOnHost } from "../src/hosts/index.js";
+import { type HostApp, runOnHost, type Scenario } from "../src/hosts/index.js";
 import { appBuilder, buildFragmentArchive, buildSharedModules } from "../src/index.js";
 import {
   catalog,
@@ -22,6 +22,7 @@ import {
   supervisorApp,
   counterTokens as t,
 } from "./fixtures/supervisor-app/catalog.js";
+import { runOnWorkerTab } from "./worker-tab.js";
 
 const root = new URL("./fixtures/supervisor-app/", import.meta.url).pathname;
 const app: HostApp = {
@@ -74,7 +75,7 @@ async function writeShared(imports: string[]) {
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 
-const scenario = async (host: "workerd") => {
+const scenario = async (host: "workerd" | "cellb" | "browser") => {
   const v1 = await archiveOf("v1");
   const v2 = await archiveOf("v2");
   await writeShared([
@@ -84,7 +85,9 @@ const scenario = async (host: "workerd") => {
     ]),
   ]);
   const out: Record<string, unknown> = {};
-  await runOnHost(app, host, async (run) => {
+  const onHost = (scenario: Scenario) =>
+    host === "browser" ? runOnWorkerTab(app, scenario) : runOnHost(app, host, scenario);
+  await onHost(async (run) => {
     const api = (method: string, ...args: unknown[]) => run.api("runtime", RT, method, ...args);
     // a command's answer (null comes back as nothing)
     const cmd = async (c: { id: string }, args: object = {}) =>
@@ -160,7 +163,9 @@ const scenario = async (host: "workerd") => {
   return out;
 };
 
-for (const host of ["workerd"] as const)
+const BUDGET_MS = { workerd: 22, cellb: 48, browser: 48 };
+
+for (const host of ["workerd", "cellb", "browser"] as const)
   test(`on ${host}: each instance runs its server half from the store in a facet`, async () => {
     const r = await scenario(host);
     const s1 = r.stats1 as { code: string; workers: string[] };
@@ -187,5 +192,10 @@ for (const host of ["workerd"] as const)
     expect(k1?.workers).toEqual([s2.code]);
     expect(k2?.workers).toEqual([s2.code]);
     expect(r.purged).toEqual({ main: 0, k2: 0 });
+    // within 2x of the prototype's warm call on the host (fragment-do-limits.md: workerd 11 ms,
+    // CellB on Node and in the browser 24 ms); in the browser it includes the test's own hop into
+    // the tab. Only logged on CI: its runners share their cores with the other packages' tests
+    // (a workerd median of 27 ms there), so the bar is a measurement on a quiet machine.
+    if (!process.env.CI) expect(r.warmMs).toBeLessThan(BUDGET_MS[host]);
     console.log(`${host}: a warm call through the runtime, median of 20: ${r.warmMs} ms`);
   }, 300_000);
