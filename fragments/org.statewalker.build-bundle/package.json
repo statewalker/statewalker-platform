@@ -31,12 +31,25 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
     "./esbuild": {
       "source": "./src/esbuild.ts",
       "types": "./dist/esbuild.d.ts",
       "import": "./dist/esbuild.js",
       "default": "./dist/esbuild.js"
-    }
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -62,7 +75,6 @@
     "esbuild-wasm": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",

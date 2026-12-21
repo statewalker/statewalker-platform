@@ -1,20 +1,25 @@
 // The wiki on its own test application (statewalker-platform#338): the fragment, the files whose
 // projects' top-level folders are its wikis, the assistant and the chat whose sessions it joins
-// (an agent plugin), and what they require (system.l10n, system.workbench, the model proxy).
+// (an agent plugin), and what they require (system.l10n, system.workbench, system.agents).
 // Tested through its commands, as every caller runs them, signed in through the edge (its
 // language, with its sidecar: apps/chat's tests).
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
-import assistant from "@statewalker/fragment.assistant";
-import { Send } from "@statewalker/fragment.assistant/api";
-import chat from "@statewalker/fragment.chat";
-import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
-import modelProxy from "@statewalker/fragment.model-proxy";
-import search from "@statewalker/fragment.search";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { isFail, withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import chatRuntime from "@statewalker/fragment.chat";
+import { server as chatServer } from "@statewalker/fragment.chat/server";
+import searchRuntime from "@statewalker/fragment.search";
 import { Search, Status } from "@statewalker/fragment.search/api";
-import files from "@statewalker/system.files";
+import { server as searchServer } from "@statewalker/fragment.search/server";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
+import filesRuntime from "@statewalker/system.files";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -31,11 +36,22 @@ import {
   ShowWiki,
   wikiView,
 } from "../src/api.js";
-import wiki from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const wiki = await fragmentPackage(new URL("..", import.meta.url));
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
+const search = withServer(searchRuntime, searchServer);
+// the assistant's and the chat's runtime halves and their server parts, built apart: paired
+const assistant = withServer(assistantRuntime, assistantServer);
+const chat = withServer(chatRuntime, chatServer);
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
-const fragments = () => [l10n, workbench, files, search, modelProxy, assistant, chat, wiki];
+const fragments = () => [l10n, workbench, files, search, agents, assistant, chat, wiki];
 
 async function wikiRuntime() {
   const app = await testApplication(fragments());
@@ -60,7 +76,7 @@ async function wikiRuntime() {
 
 test("an application with the wiki but not the search fragment fails clearly", async () => {
   await expect(
-    testApplication([l10n, workbench, files, modelProxy, assistant, chat, wiki]),
+    testApplication([l10n, workbench, files, agents, assistant, chat, wiki]),
   ).rejects.toThrow(/requires command "org\.statewalker\.search\/search"/);
 });
 
@@ -133,23 +149,16 @@ test("the wiki's index is the search fragment's: what one indexed, the other fin
   expect(indexes[0]).toMatchObject({ project: "resource://notes", documents: 2 });
 });
 
-test("search is an agent's and MCP's read; the agent is told to use it", async () => {
+test("search is an agent's and MCP's read", async () => {
   const { app, run } = await wikiRuntime();
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
   expect(tools).toEqual(
     expect.arrayContaining(["org_statewalker_wiki__search", "org_statewalker_wiki__wikis"]),
   );
   expect(tools).not.toContain("org_statewalker_wiki__reindex");
-  // a chat session's agent calls it (a read: the policy allows it)
-  const { id } = await run(NewSession);
-  const { events } = await run(SendMessage, {
-    id,
-    text: 'call org.statewalker.wiki/search {"query":"rayleigh"}',
-  });
-  expect(events.at(-1).text).toContain("[[/faq/sky.txt#p");
-  // the plugin's instructions join every session
-  expect((await run(Send, { text: "plugins" })).events.at(-1).text).toContain(
-    "org.statewalker.wiki",
+  // a chat session's agent calls it, told by the wiki's instructions: apps/chat/tests/agents.test.ts
+  expect((await run(SearchWiki, { query: "rayleigh" })).results[0].cite).toContain(
+    "[[/faq/sky.txt#p",
   );
 });
 
@@ -193,6 +202,10 @@ test("a search answers only what the caller may read: hidden documents and wikis
   expect((await run(alice, ListSnapshots)).snapshots).toHaveLength(1);
   expect((await run(bob, ListSnapshots)).snapshots).toEqual([]);
   await expect(run(bob, GetSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  // the server part answers it as data, which crosses RPC: the declared error, with its data
+  const refused = await run(bob, GetSnapshot, { id: saved.id }).catch((e: unknown) => e);
+  expect(isFail(refused, GetSnapshot, "no-snapshot")).toBe(true);
+  expect(refused).toMatchObject({ code: "no-snapshot", data: { id: saved.id } });
   // carol, an editor, may delete her own only
   const carol = "carol";
   await call(alice, "share", "carol", "editor");

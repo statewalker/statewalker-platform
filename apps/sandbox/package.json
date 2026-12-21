@@ -17,7 +17,7 @@
     "screenshots": "node scripts/run.ts screenshots"
   },
   "dependencies": {
-    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
@@ -25,14 +25,10 @@
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/devkit.app-shell.node": "workspace:^",
     "@statewalker/fragment.notes": "workspace:^",
-    "@statewalker/fragment.notes.l10n": "workspace:^",
     "@statewalker/fragment.sandbox": "workspace:^",
     "@statewalker/system.files": "workspace:^",
-    "@statewalker/system.files.l10n": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/system.l10n.l10n": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
-    "@statewalker/system.workbench.l10n": "workspace:^"
+    "@statewalker/system.workbench": "workspace:^"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

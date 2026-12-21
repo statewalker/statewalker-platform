@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
-const SIDECAR = join(import.meta.dirname, "..", "..", "org.statewalker.build-bundle.l10n", "src");
+const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
   const texts = JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<

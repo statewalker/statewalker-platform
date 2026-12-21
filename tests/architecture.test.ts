@@ -51,6 +51,7 @@ type Rule =
   | "barrel"
   | "api"
   | "readme"
+  | "l10n"
   | "core-list"
   | "core-deps"
   | "core-imports"
@@ -85,7 +86,7 @@ const sourcesOf = (dir: string): string[] =>
 
 function modules(): Module[] {
   const found: Module[] = [];
-  for (const parent of ["packages", "packages-react"]) {
+  for (const parent of ["packages"]) {
     for (const folder of readdirSync(join(ROOT, parent))) {
       const dir = join(ROOT, parent, folder);
       if (!existsSync(join(dir, "package.json"))) continue;
@@ -124,10 +125,12 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
     const base = ["README.md", "package.json", "src/index.ts", "tsconfig.json", "tsdown.config.ts"];
     const need = m.kind === "sidecar" ? base : [...base, "vitest.config.ts", "tests"];
     const missing = need.filter((f) => !existsSync(join(ROOT, m.dir, f)));
-    // a fragment's translations are one sidecar, `<id>.l10n`, a `<locale>.json` per language (the
-    // human, statewalker-root#851)
+    // a fragment's default translations are one sidecar, `<id>.l10n`, a `<locale>.json` per
+    // language (the human, statewalker-root#851), shipped as its package's ./l10n entry (rule
+    // "l10n", statewalker-root#951): a sidecar package gives one more language, `<id>.l10n-<locale>`
     if (m.kind === "sidecar") {
-      if (!m.folder.endsWith(".l10n")) missing.push("the folder <host id>.l10n");
+      if (!/\.l10n-[a-z0-9-]+$/.test(m.folder))
+        missing.push("the folder <host id>.l10n-<locale> (a default sidecar is its host's ./l10n)");
       const src = join(ROOT, m.dir, "src");
       if (!isDir(src) || !readdirSync(src).some((f) => /^[a-z]{2,3}(-[a-z0-9]+)*\.json$/.test(f)))
         missing.push("src/<locale>.json");
@@ -186,6 +189,8 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
         if (!existsSync(join(ROOT, m.dir, entry))) errors.push(`${subpath}: ${entry} is missing`);
         continue;
       }
+      // A fragment's manifest, read where its halves are paired for its version (prototype P1).
+      if (subpath === "./package.json" && entry === "./package.json") continue;
       if (typeof entry !== "object" || entry === null) {
         errors.push(`${subpath} is not {source, types, import, default}`);
         continue;
@@ -241,6 +246,28 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
     // and their generated parts are tests/module-docs.test.ts's (docs/module-readme.md)
     if (m.kind === "sidecar" && headings.length > 0)
       errors.push("a sidecar's README is its title and one line");
+    return errors;
+  },
+  l10n(m) {
+    // A fragment's default sidecar (`<id>.l10n`) is its package's ./l10n entry, src/l10n/: its
+    // sidecar's index.ts and a `<locale>.json` per language (ADR packaging-and-first-publish 7,
+    // statewalker-root#951). It is still installed and removed on its own, so nothing else of
+    // the fragment imports it.
+    if (m.kind !== "fragment") return [];
+    const dir = join(ROOT, m.dir, "src/l10n");
+    const entry = json(join(ROOT, m.dir, "package.json")).exports?.["./l10n"];
+    if (!isDir(dir)) return entry ? ["a ./l10n export without src/l10n/"] : [];
+    const errors: string[] = [];
+    if (entry?.source !== "./src/l10n/index.ts")
+      errors.push("no ./l10n export of src/l10n/index.ts");
+    const index = join(dir, "index.ts");
+    if (!existsSync(index) || !read(index).includes("defineSidecar("))
+      errors.push("src/l10n/index.ts defines no sidecar");
+    if (!readdirSync(dir).some((f) => /^[a-z]{2,3}(-[a-z0-9]+)*\.json$/.test(f)))
+      errors.push("no src/l10n/<locale>.json");
+    for (const file of sourcesOf(join(ROOT, m.dir, "src")).filter((f) => !f.startsWith(dir)))
+      if (/(?:from|import)\s*\(?\s*["']\.\/l10n\//.test(read(file)))
+        errors.push(`${file.slice(join(ROOT, m.dir).length + 1)} imports the sidecar`);
     return errors;
   },
   "core-list"(m) {
@@ -305,7 +332,9 @@ describe("the platform's one structure", () => {
   it("finds the modules", () => {
     expect(ALL.filter((m) => m.kind === "library").length).toBeGreaterThan(5);
     expect(ALL.filter((m) => m.kind === "fragment").length).toBeGreaterThan(5);
-    expect(ALL.filter((m) => m.kind === "sidecar").length).toBeGreaterThan(5);
+    expect(
+      ALL.filter((m) => m.kind === "fragment" && isDir(join(ROOT, m.dir, "src/l10n"))).length,
+    ).toBeGreaterThan(5);
   });
 
   for (const rule of RULES) {
@@ -336,9 +365,12 @@ describe("the platform's one structure", () => {
 
   it("the map lists each translated fragment's languages, from its sidecar's <locale>.json files", () => {
     const map = repoMap(ROOT);
-    const wrong = ALL.filter((m) => m.kind === "sidecar").flatMap((m) => {
-      const host = m.folder.replace(/\.l10n$/, "");
-      const want = readdirSync(join(ROOT, m.dir, "src"))
+    const translated = ALL.filter(
+      (m) => m.kind === "fragment" && isDir(join(ROOT, m.dir, "src/l10n")),
+    );
+    const wrong = translated.flatMap((m) => {
+      const host = m.folder;
+      const want = readdirSync(join(ROOT, m.dir, "src/l10n"))
         .filter((f) => f.endsWith(".json"))
         .map((f) => f.replace(/\.json$/, ""))
         .sort()
@@ -361,11 +393,7 @@ describe("the platform's one structure", () => {
   });
 
   it("every core package exists, apart from those listed as still to be created", () => {
-    const missing = CORE.filter(
-      (name) =>
-        !existsSync(join(ROOT, "packages", name)) &&
-        !existsSync(join(ROOT, "packages-react", name)),
-    );
+    const missing = CORE.filter((name) => !existsSync(join(ROOT, "packages", name)));
     expect(missing).toEqual(TO_CREATE);
   });
 });
@@ -418,8 +446,8 @@ function logicalCssSources(): string[] {
     join(ROOT, "fragments", f, "client"),
   );
   return [
-    join(ROOT, "packages-react/ui.view.shadcn/src"),
-    join(ROOT, "packages-react/core.workbench.view-shadcn/src"),
+    join(ROOT, "packages/ui.view.shadcn/src"),
+    join(ROOT, "packages/core.workbench.view-shadcn/src"),
     ...fragments,
   ].flatMap(walk);
 }
@@ -427,15 +455,15 @@ function logicalCssSources(): string[] {
 /** File (from the repository's root) → the physical CSS it keeps, exactly (the matches, without
  * their lines), and why. */
 const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }> = {
-  "packages-react/ui.view.shadcn/src/internal/components/alert-dialog.tsx": {
+  "packages/ui.view.shadcn/src/internal/components/alert-dialog.tsx": {
     why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
     expect: ["left-[50%]"],
   },
-  "packages-react/ui.view.shadcn/src/internal/components/dialog.tsx": {
+  "packages/ui.view.shadcn/src/internal/components/dialog.tsx": {
     why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
     expect: ["left-[50%]"],
   },
-  "packages-react/ui.view.shadcn/src/internal/components/radio-group.tsx": {
+  "packages/ui.view.shadcn/src/internal/components/radio-group.tsx": {
     why: "the dot centred with left-1/2 and -translate-x-1/2",
     expect: ["left-1/2"],
   },
@@ -443,7 +471,7 @@ const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }>
     why: "the debugger's time axis, drawn left to right (dir=ltr): x from the time and the pointer's clientX",
     expect: Array(8).fill("style={{ left:"),
   },
-  "packages-react/ui.view.shadcn/src/internal/components/point-menu.tsx": {
+  "packages/ui.view.shadcn/src/internal/components/point-menu.tsx": {
     why: "opens at the pointer's clientX, a physical coordinate",
     expect: ["style={{ left:"],
   },

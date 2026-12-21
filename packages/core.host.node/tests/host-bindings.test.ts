@@ -5,19 +5,29 @@
 
 import {
   type Application,
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
   newCatalog,
+  type Remote,
   type WorkerLoader,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
-const Probe = (id: string) => commandToken<Record<string, never>, string>(`${id}/probe`);
+const Probe = (id: string) =>
+  commandToken(`${id}/probe`, {
+    title: "Probe",
+    input: s.json<Record<string, never>>({ type: "object" }),
+    output: s.json<string>({}),
+  });
 
+/** Each fragment's gateway to its server part. */
+const Server = (id: string) => adapterToken<Remote<typeof server>>(`${id}/server`);
 const server = defineServer({
   probe: async (ctx) => {
     if (!ctx.loader) return "none";
@@ -29,11 +39,11 @@ const server = defineServer({
 const probing = (id: string, declares: boolean) =>
   defineFragment({
     id,
-    version: "1.0.0",
     ...(declares ? { bindings: { loader: true as const } } : {}),
     server,
-    contributes: (f: FragmentLink<typeof server>) => [
-      command(Probe(id), async () => f.server.probe()),
+    contributes: [
+      adapter<Remote<typeof server>, typeof server>(Server(id), (f) => f.server),
+      command(Probe(id), async (ctx) => ctx.get(Server(id)).probe()),
     ],
   });
 

@@ -29,7 +29,6 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
-  SESSION_VIEW_PREFIX,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
@@ -269,6 +268,7 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(CHAT_SESSION, ChatSession);
   renderer.component?.(CHAT_SESSIONS, ChatSessions);
+  // the Sessions view's place: the aside column (its title and icon are its view type's too)
   renderer.surface?.({
     match: (id) => id.startsWith(SESSIONS_VIEW_PREFIX),
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Chats"),
@@ -276,11 +276,5 @@ export function activate(renderer: ClientRenderer): void {
     zone: "aside",
     width: 280,
   });
-  // each session's tab says its title, already in the interface language
-  renderer.surface?.({
-    match: (id) => id.startsWith(SESSION_VIEW_PREFIX),
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Chat"),
-    icon: "messages-square",
-    zone: "main",
-  });
+  // each session's tab is its view type's: its title (the session's, as its load says) and icon
 }

@@ -5,12 +5,13 @@
 // Workflows on workerd's engine), driven through the runtime's command API at the edge, as a page
 // or an agent calls it. alice owns the runtime (an admin); bob and carol are editors.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { type Application, newCatalog } from "@statewalker/core.kernel";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import jobs from "../src/index.js";
+import jobsTexts from "../src/l10n/index.js";
 import { sourceStandIn, squatter } from "./source-stand-in.js";
 import { standIn } from "./stand-in.js";
 
@@ -21,7 +22,8 @@ export const jobsTestApp: Application = {
   fragments: [l10n.id, workbench.id, jobs.id, standIn.id, sourceStandIn.id],
 };
 
-export const FRAGMENTS = [l10n, workbench, jobs, standIn, sourceStandIn];
+// with its sidecar: the starter's notifications in the interface language
+export const FRAGMENTS = [l10n, workbench, jobs, jobsTexts, standIn, sourceStandIn];
 
 /** The same with a fragment that tries to provide another's jobs (source-stand-in.ts). */
 export const squatterTestApp: Application = {
@@ -57,8 +59,16 @@ export async function start(application: Application = jobsTestApp) {
         body: JSON.stringify({ name: RT, args: [cmd.id, args] }),
       }),
     );
-    const body = (await res.json()) as { value?: T; error?: string };
-    return { status: res.status, ...body } as Reply<T>;
+    const body = (await res.json()) as {
+      value?: T;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return {
+      status: res.status,
+      ...body,
+      ...(body.error ? { error: body.error.message } : {}),
+    } as Reply<T>;
   };
   /** Runs a command as `token`'s holder; its value, or throws with the error. */
   const ok = async <T>(token: string, cmd: { id: string }, args: object = {}): Promise<T> => {

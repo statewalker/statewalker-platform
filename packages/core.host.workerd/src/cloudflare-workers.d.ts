@@ -2,6 +2,7 @@
 declare module "cloudflare:workers" {
   export abstract class DurableObject<Env = unknown> {
     protected ctx: {
+      id: { name?: string };
       storage: import("@statewalker/db-sqlite-do").DoSqlStorage & {
         setAlarm(at: number): Promise<void>;
         deleteAlarm(): Promise<void>;
@@ -17,6 +18,9 @@ declare module "cloudflare:workers" {
     protected env: Env;
     constructor(ctx: unknown, env: Env);
   }
+
+  /** An object passed by reference over RPC (fragment-supervisor.ts: a call's host). */
+  export abstract class RpcTarget {}
 
   /** A named entrypoint other Workers call over a service binding (fragment-worker.ts). */
   export abstract class WorkerEntrypoint<Env = unknown> {

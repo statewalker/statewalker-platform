@@ -1,7 +1,7 @@
 // PROTOTYPE: the methods each Durable Object answers, by who may call them (the consolidated
 // spec's T1: one edge, explicit RPC interfaces instead of calling any method of a cell by name).
 //
-//   edge      what the edge calls (core.edge), with the request's token: `entry` runs one
+//   edge      what the edge calls (./edge), with the request's token: `entry` runs one
 //             of `public` once the authorizer allows it, `admit` lets a connection in
 //   public    the public API (/api/runtime/<method>, the content route): reached through `entry`
 //             only from outside; the in-process host's `api` calls them directly (tests)
@@ -35,6 +35,10 @@ export const METHODS = {
       "install",
       "remove",
       "upgrade",
+      "upgradeFragment",
+      "archives",
+      "uploadArchive",
+      "removeArchive",
       "removeRuntime",
       "restoreRuntime",
       "exportRuntime",
@@ -46,14 +50,51 @@ export const METHODS = {
       "readContent",
       "writeContent",
     ],
-    internal: ["alarm", "accessCheck", "instanceEvent", "jobStarted", "jobUpdate", "jobStep"],
-    debug: ["call", "open", "adapters", "setting", "setSetting", "views", "dump", "audit"],
+    internal: [
+      "alarm",
+      "accessCheck",
+      "instanceEvent",
+      "objectCall",
+      "resolvedOf",
+      "jobStarted",
+      "jobUpdate",
+      "jobStep",
+      "settle",
+    ],
+    debug: [
+      "call",
+      "open",
+      "adapters",
+      "setting",
+      "setSetting",
+      "views",
+      "dump",
+      "audit",
+      "supervision",
+    ],
   },
   fragment: {
     edge: [],
     public: [],
-    internal: ["invoke", "purge", "alarm", "jobReport", "jobRead", "jobCancel", "jobStep"],
+    internal: [
+      "invoke",
+      "purge",
+      "alarm",
+      "jobReport",
+      "jobRead",
+      "jobCancel",
+      "jobStep",
+      "instanceAdd",
+      "instanceKeys",
+      "instanceDelete",
+    ],
     debug: ["stats", "dump"],
+  },
+  store: {
+    edge: [],
+    public: [],
+    internal: ["put", "list", "get", "latest", "remove", "use", "release"],
+    debug: [],
   },
   profile: {
     edge: [],

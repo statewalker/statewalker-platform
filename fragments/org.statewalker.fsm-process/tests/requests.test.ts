@@ -6,7 +6,7 @@
 // on the fragment's own test application.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -20,7 +20,9 @@ import {
   StartRun,
   viewPrefixes,
 } from "../src/api.js";
-import fsmProcess from "../src/index.js";
+
+// its runtime half and its server part, paired from its package's entries (`.`, `./server`)
+const fsmProcess = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers and views are any JSON
 type Json = any;

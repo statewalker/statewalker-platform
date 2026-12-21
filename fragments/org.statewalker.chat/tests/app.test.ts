@@ -1,15 +1,20 @@
-// The chat on its own test application (statewalker-platform#338): the fragment, the assistant whose turns it runs (`RunTurn`) and what they require (system.l10n,
-// system.workbench, the model proxy). Tested through its commands, as every caller runs them,
-// signed in as the runtime's owner: many sessions, each turn through the assistant, a view per
-// session, each member's own sessions (its language, with its sidecar: apps/chat's tests).
+// The chat on its own test application (statewalker-platform#338) on plain Node: the fragment,
+// the assistant whose turns it runs (`RunTurn`) and what they require (system.l10n,
+// system.workbench, system.agents). Tested through its commands, as every caller runs them, signed
+// in as the runtime's owner: many sessions, a view per session, each member's own sessions. Plain
+// Node runs no agents (the ADR platform-ai-on-statewalker-ai), so a turn says so plainly; turns on
+// the harness, a chat session's thread, streaming and compaction: apps/chat/tests/agents.test.ts.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
-import assistant from "@statewalker/fragment.assistant";
-import modelProxy from "@statewalker/fragment.model-proxy";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   DeleteSession,
@@ -23,48 +28,39 @@ import {
   sessionsView,
   sessionView,
 } from "../src/api.js";
-import chat from "../src/index.js";
+
+// each fragment's runtime half and its server part, paired (this one by its package's entries)
+const chat = await fragmentPackage(new URL("..", import.meta.url));
+const assistant = withServer(assistantRuntime, assistantServer);
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
+
 async function chatRuntime() {
-  const app = await testApplication([l10n, workbench, modelProxy, assistant, chat]);
+  const app = await testApplication([l10n, workbench, agents, assistant, chat]);
   return { app, run: app.run as (command: { id: string }, args?: object) => Promise<Json> };
 }
 
-const last = (r: Json) => String(r.events.at(-1)?.text ?? "");
-
-test("sessions are created, kept apart, and survive a sleep", async () => {
+test("sessions are created, kept apart, and survive a sleep; where no agents run a turn says why", async () => {
   const { app, run } = await chatRuntime();
   const a = await run(NewSession);
   const b = await run(NewSession, { title: "Second" });
   expect(a.id).not.toBe(b.id);
-  expect(last(await run(SendMessage, { id: a.id, text: "tools" }))).toContain("My tools");
-  await run(SendMessage, { id: b.id, text: "plugins" });
-  app.sleep();
-  const history = await run(SessionHistory, { id: a.id });
-  expect(history.events.map((e: Json) => e.role)).toEqual(["user", "agent"]);
-  expect((await run(SessionHistory, { id: b.id })).events[0].text).toBe("plugins");
-  // the first message names an untitled session; a given title stays
-  const { sessions } = await run(ListSessions);
-  expect(sessions.map((s: Json) => s.title)).toEqual(["Second", "tools"]); // newest first
-  await expect(run(SendMessage, { id: "nope", text: "hi" })).rejects.toThrow(/no session/i);
-  await expect(run(SendMessage, { id: a.id, text: "  " })).rejects.toThrow(/nothing/i);
-});
-
-test("a session's tools are the agent-exposed commands, under the assistant's policy", async () => {
-  const { run } = await chatRuntime();
-  const { id } = await run(NewSession);
-  const tools = last(await run(SendMessage, { id, text: "tools" }));
-  expect(tools).toContain("org.statewalker.assistant/get-context");
-  expect(tools).not.toMatch(/org\.statewalker\.chat\//); // no agent drives a chat
-  // the assistant's policy: blocking reads blocks them in a chat's turn too
-  await run(SetSetting, { key: "org.statewalker.assistant/policy-read", value: "block" });
-  const blocked = await run(SendMessage, {
-    id,
-    text: "call org.statewalker.assistant/get-context",
+  await expect(run(SendMessage, { id: a.id, text: "hello" })).rejects.toMatchObject({
+    code: "unavailable",
   });
-  expect(last(blocked)).toMatch(/blocked/i);
+  app.sleep();
+  expect((await run(SessionHistory, { id: a.id })).events).toEqual([]);
+  const { sessions } = await run(ListSessions);
+  expect(sessions.map((s: Json) => s.id).sort()).toEqual([a.id, b.id].sort());
+  expect(sessions.find((s: Json) => s.id === b.id).title).toBe("Second");
+  await expect(run(SendMessage, { id: "nope", text: "hi" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+  await expect(run(SendMessage, { id: a.id, text: "  " })).rejects.toMatchObject({ code: "empty" });
 });
 
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {
@@ -72,15 +68,15 @@ test("sessions are renamed and deleted; the commands are not agents' tools", asy
   const { id } = await run(NewSession);
   await run(RenameSession, { id, title: "Plans" });
   expect((await run(ListSessions)).sessions[0]).toMatchObject({ id, title: "Plans" });
-  await expect(run(RenameSession, { id, title: " " })).rejects.toThrow(/title/i);
+  await expect(run(RenameSession, { id, title: " " })).rejects.toMatchObject({ code: "no-title" });
   await run(DeleteSession, { id });
   expect((await run(ListSessions)).sessions).toEqual([]);
-  await expect(run(SessionHistory, { id })).rejects.toThrow(/no session/i);
+  await expect(run(SessionHistory, { id })).rejects.toMatchObject({ code: "not-found" });
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
   expect(tools.filter((t) => t.startsWith("org_statewalker_chat"))).toEqual([]);
 });
 
-test("the sessions view lists the sessions; a session's view sends what is typed", async () => {
+test("the sessions view lists the sessions; a session's view shows why a turn cannot run", async () => {
   const { app, run } = await chatRuntime();
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId: list } = await run(ShowSessions);
@@ -94,17 +90,14 @@ test("the sessions view lists the sessions; a session's view sends what is typed
   expect([sessionView("test", id), sessionView("", id)]).toContain(surfaceId);
   await tab.until(() => tab.model(surfaceId)?.labels);
   expect(tab.model(surfaceId).events).toEqual([]);
-  await tab.act(surfaceId, "send", { text: "tools" });
-  await tab.until(() => (tab.model(surfaceId).events ?? []).length === 2);
-  expect(tab.model(surfaceId).events[1].text).toContain("My tools");
-  // the list follows: the session is named by its first message
-  await tab.until(() => tab.model(list).sessions[0].title === "tools");
+  await tab.act(surfaceId, "send", { text: "hello" });
+  await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
+  expect(tab.model(surfaceId).busy).toBe(false);
+  expect(tab.model(surfaceId).events).toEqual([]);
   // deleting closes its view
   await tab.act(list, "delete", { id });
   await tab.until(() => tab.model(list).sessions.length === 0);
-  expect(await app.run("org.statewalker.chat/list")).toEqual({
-    sessions: [],
-  });
+  expect(await app.run("org.statewalker.chat/list")).toEqual({ sessions: [] });
   app.sleep();
 });
 
@@ -128,61 +121,21 @@ test("each member has their own sessions: another member neither lists nor reads
     app.runAs(user, command, args);
   const alice = "test";
   const bob = "bob";
-  const { id } = await run(alice, NewSession);
-  await run(alice, SendMessage, { id, text: "my secret plans" });
+  const { id } = await run(alice, NewSession, { title: "my secret plans" });
   expect((await run(alice, ListSessions)).sessions.map((s: Json) => s.title)).toEqual([
     "my secret plans",
   ]);
   // bob sees none of them, and cannot reach one by its id
   expect((await run(bob, ListSessions)).sessions).toEqual([]);
-  await expect(run(bob, SessionHistory, { id })).rejects.toThrow(/no session/i);
-  await expect(run(bob, RenameSession, { id, title: "Mine" })).rejects.toThrow(/no session/i);
-  await expect(run(bob, DeleteSession, { id })).rejects.toThrow(/no session/i);
-  await expect(run(bob, SendMessage, { id, text: "hi" })).rejects.toThrow(/no session/i);
+  await expect(run(bob, SessionHistory, { id })).rejects.toMatchObject({ code: "not-found" });
+  await expect(run(bob, RenameSession, { id, title: "Mine" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+  await expect(run(bob, DeleteSession, { id })).rejects.toMatchObject({ code: "not-found" });
+  await expect(run(bob, SendMessage, { id, text: "hi" })).rejects.toMatchObject({
+    code: "not-found",
+  });
   // his own are his
   const his = await run(bob, NewSession, { title: "Bob's" });
   expect((await run(bob, ListSessions)).sessions.map((s: Json) => s.id)).toEqual([his.id]);
-  expect((await run(alice, SessionHistory, { id })).events).toHaveLength(2);
 });
-
-test("a turn streams into the view: busy and the growing text before it ends, events once (#908)", async () => {
-  const { app, run } = await chatRuntime();
-  const { id } = await run(NewSession);
-  const { surfaceId } = await run(OpenSession, { id });
-  const tab = new Subscriber("tab", await app.connect());
-  await tab.until(() => tab.model(surfaceId)?.labels);
-  // what the wire carries for the view, in order
-  const frames: { path: string; value: Json }[] = [];
-  tab.stub.onFrame((direction, frame) => {
-    const u = (frame as { updateDataModel?: { surfaceId: string; path: string; value: Json } })
-      .updateDataModel;
-    if (direction === "in" && u && u.surfaceId === surfaceId)
-      frames.push({ path: u.path, value: structuredClone(u.value) });
-  });
-  let ended = false;
-  const sent = tab.act(surfaceId, "send", { text: "say hello" }).then((r) => {
-    ended = true;
-    return r;
-  });
-  // busy and the turn's events so far reach the page while the action runs
-  await tab.until(() => tab.model(surfaceId)?.busy === true);
-  await tab.until(() =>
-    (tab.model(surfaceId)?.current ?? []).some((e: Json) => e.role === "agent"),
-  );
-  expect(ended).toBe(false);
-  expect(tab.model(surfaceId).current[0]).toMatchObject({ role: "user", text: "say hello" });
-  expect(await sent).toEqual({ ok: true });
-  const agent = (v: Json) =>
-    String((Array.isArray(v) ? v : []).find((e: Json) => e.role === "agent")?.text ?? "");
-  // the agent's text grew over several writes of `current`, each a whole small value
-  const partial = frames.filter((f) => f.path === "/current").map((f) => agent(f.value));
-  const grown = [...new Set(partial.filter(Boolean))];
-  expect(grown.length).toBeGreaterThan(1);
-  for (let i = 1; i < grown.length; i++)
-    expect(grown[i]?.startsWith(grown[i - 1] as string)).toBe(true);
-  // events written once, at the end, with the whole turn; busy and current cleared
-  expect(frames.filter((f) => f.path === "/events")).toHaveLength(1);
-  expect(tab.model(surfaceId).events.map((e: Json) => e.role)).toEqual(["user", "agent"]);
-  expect(tab.model(surfaceId).busy).toBe(false);
-  expect(tab.model(surfaceId).current ?? null).toBeNull();
-}, 60_000);

@@ -3,7 +3,7 @@
 // a command whose `expose` does not name "agent" is refused (403) to a token narrowed for an agent,
 // whatever its user may run. Its user runs it as before.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import {
   type Application,
   command,
@@ -11,24 +11,32 @@ import {
   defineFragment,
   newCatalog,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
-const Tool = commandToken<{ id?: string }, unknown>("org.example.tools/tool", {
+const Tool = commandToken("org.example.tools/tool", {
+  title: "Tool",
   access: "read",
   expose: ["agent", "mcp"],
+  input: s.json<{ id?: string }>({ type: "object" }),
 });
-const Hidden = commandToken<Record<string, never>, string>("org.example.tools/hidden", {
+const Hidden = commandToken("org.example.tools/hidden", {
+  title: "Hidden",
   access: "read",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<string>({}),
 });
-const McpOnly = commandToken<Record<string, never>, string>("org.example.tools/mcp-only", {
+const McpOnly = commandToken("org.example.tools/mcp-only", {
+  title: "Mcp only",
   access: "read",
   expose: ["mcp"],
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<string>({}),
 });
 const tools = defineFragment({
   id: "org.example.tools",
-  version: "1.0.0",
-  contributes: () => [
+  contributes: [
     // a tool; with `id`, it runs that command for its own caller
     command(Tool, async (scope, { id }) =>
       id ? scope.runtime.run({ id } as never, {} as never) : "tool",
@@ -52,7 +60,11 @@ async function setUp() {
         body: JSON.stringify({ name: RT, args: [id, args] }),
       }),
     );
-    return { status: res.status, ...((await res.json()) as { value?: unknown; error?: string }) };
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    return { status: res.status, value: body.value, error: body.error?.message };
   };
   return { alice, agent: asAgent(alice, "assistant"), run };
 }

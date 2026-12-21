@@ -8,27 +8,44 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type Application,
+  adapter,
+  adapterToken,
   type CommandToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
-  type FragmentLink,
   type InstallProposal,
   newCatalog,
+  type Remote,
+  type Workspace,
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import "../src/backends.js";
+
+import { s } from "@statewalker/core.kernel/schema";
 import { localHost } from "../src/index.js";
 
-const Ping = commandToken<{ text: string }, null>("org.example.events/ping");
-const Heard = commandToken<Record<string, never>, unknown[]>("org.example.events/heard");
-const Watch = commandToken<{ root?: string; backend?: string }, boolean>(
-  "org.example.events/watch",
-);
-const Propose = commandToken<{ ids: string[]; reason?: string }, string[]>(
-  "org.example.events/propose",
-);
+const Ping = commandToken("org.example.events/ping", {
+  title: "Ping",
+  input: s.json<{ text: string }>({ type: "object" }),
+  output: s.json<null>({}),
+});
+const Heard = commandToken("org.example.events/heard", {
+  title: "Heard",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<unknown[]>({}),
+});
+const Watch = commandToken("org.example.events/watch", {
+  title: "Watch",
+  input: s.json<{ root?: string; backend?: string }>({ type: "object" }),
+  output: s.json<boolean>({}),
+});
+const Propose = commandToken("org.example.events/propose", {
+  title: "Propose",
+  input: s.json<{ ids: string[]; reason?: string }>({ type: "object" }),
+  output: s.json<string[]>({}),
+});
 
 const server = defineServer({
   ping: (ctx, text: string) => {
@@ -41,26 +58,30 @@ const server = defineServer({
   },
 });
 
+const Events = adapterToken<Remote<typeof server>>("org.example.events/server");
+/** What each assembled runtime half heard from its instance (its `start`). */
+const heard = new WeakMap<Workspace, unknown[]>();
 const events = defineFragment({
   id: "org.example.events",
-  version: "1.0.0",
   server,
-  contributes: (f: FragmentLink<typeof server>) => {
-    const heard: unknown[] = [];
-    f.on((event) => heard.push(event));
-    return [
-      command(Ping, async (_scope, { text }) => f.server.ping(text)),
-      command(Heard, async () => heard),
-      command(Watch, async (_scope, { root, backend = "node" }) =>
-        f.server.watch({ backend, root }),
-      ),
-      command(Propose, async ({ runtime }, { ids, reason }) =>
-        runtime.proposeInstall(ids, { reason }),
-      ),
-    ];
+  contributes: [
+    adapter<Remote<typeof server>, typeof server>(Events, (f) => f.server),
+    command(Ping, async (ctx, { text }) => ctx.get(Events).ping(text)),
+    command(Heard, async ({ workspace }) => heard.get(workspace) ?? []),
+    command(Watch, async (ctx, { root, backend = "node" }) =>
+      ctx.get(Events).watch({ backend, root }),
+    ),
+    command(Propose, async ({ runtime }, { ids, reason }) =>
+      runtime.proposeInstall(ids, { reason }),
+    ),
+  ],
+  start: ({ workspace }, f) => {
+    const list: unknown[] = [];
+    heard.set(workspace, list);
+    return f.on((event) => list.push(event));
   },
 });
-const extra = defineFragment({ id: "org.example.extra", version: "1.0.0" });
+const extra = defineFragment({ id: "org.example.extra" });
 const app: Application = { id: "org.example.app.events", version: "1.0.0", fragments: [events.id] };
 const catalog = newCatalog([app], [events, extra]);
 

@@ -1,0 +1,235 @@
+// The chat's sessions on statewalker-ai's harness (statewalker/statewalker-root#943): where the
+// agents run, each chat session is a harness session of its member. The owner keeps the model's
+// key in her vault and names the model in her own settings; the model is statewalker-ai's scripted
+// model, served by this test as an OpenAI-compatible endpoint (it answers "OK"); a session grown past
+// the harness's budget is compacted. Run as it is on CellB on Node and workerd; `AGENTS_HOSTS` names other hosts.
+
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
+import { apiPath } from "@statewalker/core.app-runtime";
+import { servePageFiles } from "@statewalker/core.app-runtime/page";
+import { createVault, vaultAgent } from "@statewalker/core.page.browser/vault";
+import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app-shell.node/hosts";
+import {
+  DeleteSession,
+  ListSessions,
+  NewSession,
+  SendMessage,
+  SessionHistory,
+} from "@statewalker/fragment.chat/api";
+import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
+import { WriteFile } from "@statewalker/system.files/api";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { chatApp } from "../application.ts";
+import { app } from "../scripts/build.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: the runtime's answers, as JSON
+type Json = any;
+
+const RT = "alice/chat-agents";
+const KEY = "owner-model-key-4e8f";
+const PASSWORD = "correct horse";
+const HOSTS = (process.env.AGENTS_HOSTS ?? "cellb,workerd").split(",") as Host[];
+
+let model: ScriptedModel;
+let endpoint: { server: Server; base: string };
+
+beforeAll(async () => {
+  model = scriptedModel();
+  const server = createServer(async (req, res) => {
+    // CellB in a page reaches the model from the page's origin
+    const cors = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "*",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+    };
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const response = await model.fetch(
+      new Request(`http://127.0.0.1${req.url ?? "/"}`, {
+        method: req.method,
+        headers: Object.entries(req.headers).flatMap(([k, v]) =>
+          typeof v === "string" ? [[k, v] as [string, string]] : [],
+        ),
+        body: chunks.length ? Buffer.concat(chunks) : undefined,
+      }),
+    );
+    res.writeHead(response.status, { ...Object.fromEntries(response.headers), ...cors });
+    if (response.body) for await (const c of response.body) res.write(c);
+    res.end();
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  endpoint = { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+});
+
+afterAll(() => {
+  endpoint?.server.close();
+});
+
+/** A runtime method run as `user`, through the host's edge. */
+const as =
+  (h: HostRun, user: string) =>
+  async (method: string, ...args: unknown[]): Promise<Json> => {
+    // the page's own API, as its owner, where the host has no edge (CellB in a page)
+    if (!h.edge) {
+      if (user !== "alice") throw new Error("no edge: only the owner's page");
+      return h.api("runtime", RT, method, ...args);
+    }
+    const res = await h.edge.fetch(
+      new Request(`http://local${apiPath("runtime", method, RT)}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${await h.edge.login(user)}` },
+        body: JSON.stringify({ name: RT, args }),
+      }),
+    );
+    const body = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    if (body.error) throw new Error(body.error.message);
+    return body.value;
+  };
+
+const texts = (events: Json[]) => events.map((e) => `${e.role}: ${e.text}`);
+/** The user messages a model request carried. */
+const asked = (from: number) =>
+  model.requests
+    .slice(from)
+    .filter((r) => !r.summary && !r.classifier)
+    .map((r) => r.messages.filter((m) => m.role === "user").map((m) => m.text));
+
+test.each(HOSTS)(
+  "%s: each chat session is a harness session of its member",
+  async (host) => {
+    await runOnHost(app, host, async (h) => {
+      await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: chatApp.id });
+      const alice = as(h, "alice");
+      const bob = as(h, "bob");
+      await alice("share", "bob", "write");
+      const run = (token: { id: string }, args: object = {}) => alice("run", token.id, args);
+      expect(await run(GetAgentsStatus)).toMatchObject({ available: true });
+
+      // a session from before the owner chose the model: its turn says why it cannot run
+      const old = await run(NewSession);
+      await expect(run(SendMessage, { id: old.id, text: "fig" })).rejects.toThrow(/model provider/);
+      expect((await run(SessionHistory, { id: old.id })).events).toEqual([]);
+
+      // the owner's model: her vault's key (a page holding her password), her own settings
+      const { header } = await createVault(PASSWORD);
+      await h.api("profile", "alice", "vaultCreate", header);
+      servePageFiles(
+        (await h.connect(RT, "storage")) as never,
+        async () => {
+          throw new Error("no storages here");
+        },
+        vaultAgent(async () => PASSWORD),
+      );
+      await run(SetProviderKey, { key: KEY });
+      for (const [key, value] of Object.entries({
+        provider: "openai",
+        endpoint: `${endpoint.base}/v1`,
+        model: "scripted-model",
+      }))
+        await run(SetSetting, { key: `${AGENTS}/${key}`, value, scope: "user" });
+
+      // two sessions, each its own conversation on the harness: a turn sends only its own message,
+      // and the model gets the session's earlier ones from the harness
+      const a = await run(NewSession);
+      const b = await run(NewSession, { title: "Second" });
+      let from = model.requests.length;
+      expect(texts((await run(SendMessage, { id: a.id, text: "apple" })).events)).toEqual([
+        "user: apple",
+        "agent: OK",
+      ]);
+      expect(texts((await run(SendMessage, { id: b.id, text: "banana" })).events)).toEqual([
+        "user: banana",
+        "agent: OK",
+      ]);
+      await run(SendMessage, { id: a.id, text: "cherry" });
+      const [first, second, third] = asked(from);
+      expect(first).toEqual(["apple"]);
+      expect(second).toEqual(["banana"]); // session b knows nothing of a
+      expect(third).toEqual(["apple", "cherry"]);
+      expect(texts((await run(SessionHistory, { id: a.id })).events)).toEqual([
+        "user: apple",
+        "agent: OK",
+        "user: cherry",
+        "agent: OK",
+      ]);
+
+      // the session from before runs on the harness now, from its first turn there
+      from = model.requests.length;
+      expect(texts((await run(SendMessage, { id: old.id, text: "grape" })).events)).toEqual([
+        "user: grape",
+        "agent: OK",
+      ]);
+      expect(asked(from)[0]).toEqual(["grape"]);
+
+      // the wiki joins every session: its instructions are the agent's, its search a tool the
+      // agent calls (a read: allowed), which finds the cited section
+      await run(WriteFile, {
+        uri: "resource://notes/physics/sky.md",
+        text: "# Sky\nThe sky is blue because of Rayleigh scattering.",
+      });
+      const w = await run(NewSession);
+      from = model.requests.length;
+      const searched = texts(
+        (
+          await run(SendMessage, {
+            id: w.id,
+            text: 'CALL org_statewalker_wiki_search {"query":"rayleigh"}',
+          })
+        ).events,
+      );
+      const step = model.requests.slice(from).find((r) => !r.summary && !r.classifier);
+      expect(step?.system).toContain("org.statewalker.wiki/search");
+      expect(step?.tools).toEqual(
+        expect.arrayContaining(["org_statewalker_wiki_search", "org_statewalker_wiki_ask"]),
+      );
+      expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
+
+      // a member sees only their own sessions (through the edge: a page is its owner's alone)
+      if (h.edge) {
+        expect((await bob("run", ListSessions.id, {})).sessions).toEqual([]);
+        await expect(bob("run", SessionHistory.id, { id: a.id })).rejects.toThrow(/no session/i);
+        await expect(bob("run", SendMessage.id, { id: a.id, text: "mine?" })).rejects.toThrow(
+          /no session/i,
+        );
+        const theirs = await bob("run", NewSession.id, {});
+        from = model.requests.length;
+        await bob("run", SendMessage.id, { id: theirs.id, text: "date" });
+        expect(asked(from)[0]).toEqual(["date"]);
+      }
+
+      // a session past the harness's budget (100k tokens, a token about 4 characters) is
+      // compacted: its oldest messages become a summary, the last 8 stay whole, and it keeps
+      // answering
+      const long = `LONG ${"x".repeat(420_000)}`;
+      from = model.requests.length;
+      await run(SendMessage, { id: a.id, text: long });
+      for (let i = 1; i <= 6; i++)
+        expect(texts((await run(SendMessage, { id: a.id, text: `note ${i}` })).events).at(-1)).toBe(
+          "agent: OK",
+        );
+      const since = model.requests.slice(from);
+      expect(since.some((r) => r.summary)).toBe(true);
+      const lastAsked = since.filter((r) => !r.summary && !r.classifier).at(-1);
+      expect(lastAsked?.messages.some((m) => m.text.startsWith("LONG"))).toBe(false);
+      expect(lastAsked?.messages.at(-1)?.text).toBe("note 6");
+
+      // a deleted session is gone from the list
+      await run(DeleteSession, { id: b.id });
+      expect((await run(ListSessions)).sessions.map((s: Json) => s.id).sort()).toEqual(
+        [a.id, old.id, w.id].sort(),
+      );
+    });
+  },
+  600_000,
+);

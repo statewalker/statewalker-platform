@@ -36,12 +36,40 @@ export class Adaptable {
     return value;
   }
 
+  /** The adapter `token` as `caller` would have it (ADR fragment-declaration-api): a fragment's
+   * own gateway (`adapter(Token, …)`) is created for the caller, acting as them (as the runtime
+   * without one); any other provider gives what `get` gives. */
+  getFor<T>(token: AdapterToken<T>, caller: string | undefined): T | undefined {
+    const providers = this.registry.match(this, token.id);
+    if (!providers.some((p) => p.perCaller))
+      return (providers.length ? this.get(token) : this.parent?.getFor(token, caller)) as
+        | T
+        | undefined;
+    for (const p of providers) {
+      const value = p.perCaller ? p.create(this, { caller }) : p.create(this);
+      if (value !== undefined) return value as T;
+    }
+    return this.parent?.getFor(token, caller);
+  }
+
+  /** `getFor`, throwing when nothing provides `token`: a fragment's gateway as `caller`, or as
+   * the runtime with none (a provider's `create`, the runtime's own work). */
+  requireFor<T>(token: AdapterToken<T>, caller: string | undefined): T {
+    const value = this.getFor(token, caller);
+    if (value === undefined) throw new Error(`No adapter "${token.id}" on ${this.uri}`);
+    return value;
+  }
+
   /** Untyped lookup, for ids that arrive as strings (the JSON API). */
   getById(id: string): unknown {
     const hit = this.#cache.get(id);
     if (hit && hit.revision === this.registry.revision) return hit.value;
     let value: unknown;
     for (const p of this.registry.match(this, id)) {
+      if (p.perCaller)
+        throw new Error(
+          `Adapter "${id}" is a fragment's gateway: reach it as a caller, with ctx.get(Token)`,
+        );
       value = p.create(this);
       if (value !== undefined) break;
     }

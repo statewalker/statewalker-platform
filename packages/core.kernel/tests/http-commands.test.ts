@@ -11,14 +11,11 @@ const ID = "org.example.web";
 const fragment = (...http: { method: string; path: string }[]) =>
   defineFragment({
     id: ID,
-    version: "1.0.0",
-    contributes: () =>
-      http.map((h, i) =>
-        command(commandToken(`${ID}/c${i}`, { http: h as HttpRoute }), async () => i),
-      ),
+    contributes: http.map((h, i) =>
+      command(commandToken(`${ID}/c${i}`, { title: `C${i}`, http: h as HttpRoute }), async () => i),
+    ),
   });
-const assemble = (f: ReturnType<typeof fragment>) =>
-  checkKeys(f, f.contributes?.({} as never) ?? []);
+const assemble = (f: ReturnType<typeof fragment>) => checkKeys(f, f.contributes ?? []);
 
 test("a declared route: a method and a path of [a-z0-9.-] segments or :params", () => {
   expect(() => assemble(fragment({ method: "GET", path: "notes/:name" }))).not.toThrow();
@@ -47,14 +44,13 @@ test("the registry keeps a command's route, and a route exposes it to http", () 
   const registry = new Registry();
   const f = defineFragment({
     id: ID,
-    version: "1.0.0",
-    contributes: () => [
+    contributes: [
       command(
-        commandToken(`${ID}/get`, { http: { method: "GET", path: "notes/:name" } }),
+        commandToken(`${ID}/get`, { title: "Get", http: { method: "GET", path: "notes/:name" } }),
         async () => 1,
       ),
-      command(commandToken(`${ID}/run`, { expose: ["http", "mcp"] }), async () => 2),
-      command(commandToken(`${ID}/page`), async () => 3),
+      command(commandToken(`${ID}/run`, { title: "Run", expose: ["http", "mcp"] }), async () => 2),
+      command(commandToken(`${ID}/page`, { title: "Page" }), async () => 3),
     ],
   });
   contribute(registry, f, async () => undefined, {} as never);

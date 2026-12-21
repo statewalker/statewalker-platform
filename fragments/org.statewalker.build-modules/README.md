@@ -9,6 +9,7 @@ Builds a web page's sources into ES modules a browser loads, with no bundler: ea
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.build-modules/state` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 
@@ -21,7 +22,7 @@ Builds a web page's sources into ES modules a browser loads, with no bundler: ea
 `system.files/nature` (adapter), `org.statewalker.build/build` (command)
 <!-- provides:end -->
 
-- A builder (`Builder`, id `org.statewalker.build-modules`, "Client modules"), its state in its own instance (`stateServer`): one task per source, each reading only its own file, so an edit transforms that file alone. A module (`MODULE_EXTENSIONS`) goes through webrun-modules' ESM transform (sucrase; imports rewritten in place: a relative import of a `.ts` file points at its `.js`, a package at the CDN) to its path with `.js` (`main.ts` → `main.js`); any other file (HTML, CSS, images) is copied. A removed source's output goes.
+- A builder (`Builder`, id `org.statewalker.build-modules`, "Client modules"), its state in its own instance (`stateServer`), reached through its own adapter `State` as the runtime (a build is the runtime's own work): one task per source, each reading only its own file, so an edit transforms that file alone. A module (`MODULE_EXTENSIONS`) goes through webrun-modules' ESM transform (sucrase; imports rewritten in place: a relative import of a `.ts` file points at its `.js`, a package at the CDN) to its path with `.js` (`main.ts` → `main.js`); any other file (HTML, CSS, images) is copied. A removed source's output goes.
 - Configured by the manifest's entry for it (`ModulesConfig`): `cdn` (default `https://esm.sh/`; `false` leaves packages bare, for an import map), `production` (JSX for production; development by default).
 - A syntax error is the file's problem, at its line and column; its last good output stays.
 - A nature, "Web page": `index.html` at the project's root. A project with it, or whose manifest's `builders` name this builder, is built by it.
@@ -36,14 +37,20 @@ Builds a web page's sources into ES modules a browser loads, with no bundler: ea
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import build from "@statewalker/fragment.build";
+import { withServer } from "@statewalker/core.kernel";
+import buildRuntime from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
-import modules from "@statewalker/fragment.build-modules";
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import modulesRuntime from "@statewalker/fragment.build-modules";
+import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
 import files from "@statewalker/system.files";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
+// each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
+const build = withServer(buildRuntime, buildServer);
+const modules = withServer(modulesRuntime, modulesServer);
 const app = await testApplication([l10n, workbench, files, build, modules]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/site/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "site" }));
@@ -61,7 +68,7 @@ An application includes it by listing `org.statewalker.build-modules` in `Applic
 `tests/app.ts` is the fragment's test application (its catalog host-free in `tests/app-catalog.ts`).
 
 - `tests/modules.test.ts`: a web page has the nature, its modules transformed path for path, its other files copied; the config (bare packages, production JSX); an edit transforming that file alone, a syntax error as its problem, a removed file's output gone.
-- `tests/contract.test.ts`: the fragment contributes its builder and its nature, its state in its instance. `tests/l10n.test.ts`: the sidecar.
+- `tests/contract.test.ts`: the fragment contributes its adapter, its builder and its nature, its state in its instance. `tests/l10n.test.ts`: the sidecar.
 - `tests/workerd.test.ts`: the same under `workerd serve`.
 - `tests/browser.test.ts`: in a headless Chromium page, which imports what it built.
 

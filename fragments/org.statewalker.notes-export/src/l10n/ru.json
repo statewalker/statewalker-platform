@@ -1,0 +1,12 @@
+{
+  "exported": "Экспортировано заметок: {count}",
+  "job.title": "Экспорт заметок: {count}",
+  "job.batch": "Заметки с {from} по {to} из {total}",
+  "job.done": "Экспортировано заметок: {count}",
+  "views.exports": "Экспорты",
+  "view.exportNow": "Экспортировать сейчас",
+  "view.exportJob": "Экспортировать как задание",
+  "view.empty": "Экспортов пока нет",
+  "view.summary": "Заметок: {count}, версия {version}, {at}",
+  "menus.view.org.statewalker.notes-export/show": "Экспорты"
+}

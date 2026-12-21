@@ -1,0 +1,744 @@
+// The page (an application's, through its web/main.tsx: `startPage`). It holds no application logic: it connects to its app runtime's view hub
+// as one subscriber (another tab or an agent is another), and shows every surface the hub sends.
+//
+//   - the state: webrun-views' ClientStub (writes and runs, pending, refusals), mirrored into
+//     web_core and drawn by webrun-views-react (shadcn/ui on Tailwind), with this page's
+//     components (components.tsx);
+//   - the chrome: the workbench object's surface, drawn in the header as the menu bar, with its
+//     dialogs and notifications (workbench.tsx); the settings object, while open, as a modal
+//     (settings-dialog.tsx);
+//   - the layout: DockView, themed by the same shadcn tokens (web/styles.css). Where a surface
+//     goes is what its fragment's client half says (core.kernel/client's `SurfaceInfo`, surfaces.ts): a
+//     side column on the left (the explorer), an aside on the right (File Properties), the
+//     settings dialog, or, by default, the editors' group. Closing a panel runs the object's `close` action: it closes for every
+//     connection, as the objects are shared. A surface the hub deletes closes its panel;
+//   - phones (#635): below 768 px wide, or below 1024 and 480 high (landscape), no docking: one
+//     surface at a time, chosen in a tab strip; on a touch screen 44 px targets and long presses.
+//
+// What only a page can do it does itself, as items of the menus the client halves give (the
+// explorer's: mount a folder the person picks, re-grant access) and its own (lock the vault). The
+// storages this browser holds the page serves to the runtime, on every host
+// (@statewalker/core.page.browser).
+
+import { folderHandles } from "@statewalker/core.host.browser";
+import {
+  type AttachSnapshot,
+  attachWorkspace,
+  type Branding,
+  type ClientHalf,
+  isRuntimeEvent,
+  type LayoutView,
+  type RuntimeLink,
+} from "@statewalker/core.kernel";
+import type { ClientModule } from "@statewalker/core.kernel/client";
+import {
+  APPLICATION,
+  BASE,
+  BOOT,
+  call,
+  configurePage,
+  connect,
+  content,
+  HOST,
+  narrow,
+  pageStorages,
+  pageVault,
+  RUNTIME,
+  rt,
+  run,
+  runPageItem,
+  servePageStorages,
+} from "@statewalker/core.page.browser";
+import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
+import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
+import { Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
+import { ClientStub, type Port } from "@statewalker/webrun-views";
+import {
+  type SurfaceMirror,
+  useSurfaceMirror,
+  ViewsSurface,
+} from "@statewalker/webrun-views-react";
+import {
+  type DockviewApi,
+  DockviewReact,
+  type DockviewReadyEvent,
+  type IDockviewPanelHeaderProps,
+  type IDockviewPanelProps,
+} from "dockview-react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createRoot } from "react-dom/client";
+import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
+import { pageRegistry } from "./components.js";
+import { PageDirection, type TextDirection, textDirection } from "./direction.js";
+import { openLayout } from "./layout.js";
+import {
+  type DeviceMode,
+  deviceMode,
+  layouts,
+  placeOf,
+  pruneLayout,
+  stackFront,
+} from "./layouts.js";
+import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
+import { VaultDialog } from "./vault.js";
+import {
+  ActivityBar,
+  type MenuItem,
+  PageItems,
+  PageTexts,
+  runOn,
+  StatusBar,
+  useCoarse,
+  useModel,
+  useNarrow,
+  useT,
+} from "./workbench.js";
+
+const WORKBENCH = "workbench";
+const SETTINGS = "settings";
+/** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
+ * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
+ * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
+ * read by its view's components. */
+const notPanel = (id: string) =>
+  id === WORKBENCH ||
+  (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
+  id === SETTINGS ||
+  id.startsWith(DIALOGS_VIEW_PREFIX) ||
+  pageSurfaces.info(id)?.zone === "settings";
+const zoneOf = (id: string) => pageSurfaces.zone(id);
+const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
+/** This page's client stub: whose connection views are not panels. */
+let pageClient: ClientStub | undefined;
+
+/** The surface in front on this page (the status bar's items follow it), as the dock or the
+ * phone's stack reports it, and told to the runtime too. */
+const front = {
+  id: "",
+  listeners: new Set<() => void>(),
+  set(client: ClientStub, id: string) {
+    if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id });
+    if (id === front.id) return;
+    front.id = id;
+    for (const l of front.listeners) l();
+  },
+  subscribe(l: () => void) {
+    front.listeners.add(l);
+    return () => void front.listeners.delete(l);
+  },
+};
+const useFront = () => useSyncExternalStore(front.subscribe, () => front.id);
+/** The project whose files' tabs need not name it (`PageOptions.homeProject`). */
+let HOME_PROJECT: string | undefined;
+/** The running application's brand in the header, as the runtime describes it (brand.tsx). */
+let BRAND: PageBrand = { title: "" };
+
+/** A tab's title: what the surface's client half says, else an editor's file
+ * ("editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor"). */
+const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
+  const known = pageSurfaces.title(surfaceId, client?.model(surfaceId), t);
+  if (known !== undefined) return known;
+  // a file of another project than the home one says which
+  const m = surfaceId.match(/^editor:resource:\/\/([^/]+)\/([^#]+)(?:#.*\/(.*))?$/);
+  return m
+    ? `${m[2]}${m[1] !== HOME_PROJECT ? ` · ${m[1]}` : ""}${m[3] ? ` · ${m[3]}` : ""}`
+    : surfaceId;
+};
+
+/** A tab's icon: what its client half says, else its view type's (sent with the surface), else
+ * its file's type. */
+const iconOf = (surfaceId: string, client?: ClientStub) =>
+  pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
+  fileIconName(surfaceId.replace(/#.*$/, ""));
+
+/** A panel's tab: DockView's default tab (its classes), with the surface's icon. */
+function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
+  const [title, setTitle] = useState(api.title);
+  const [icon, setIcon] = useState(() => iconOf(params.surfaceId, pageClient));
+  useEffect(() => {
+    const off = api.onDidTitleChange((e) => setTitle(e.title));
+    return () => off.dispose();
+  }, [api]);
+  // the view type's icon comes with the surface's data model, perhaps after the tab
+  useEffect(
+    () =>
+      pageClient?.onChange((id) => {
+        if (id === params.surfaceId) setIcon(iconOf(id, pageClient));
+      }),
+    [params.surfaceId],
+  );
+  return (
+    <div className="dv-default-tab gap-1.5" title={title}>
+      <Icon name={icon} className="size-3.5" />
+      <span className="dv-default-tab-content" dir="auto">
+        {title}
+      </span>
+      <button
+        type="button"
+        className="dv-default-tab-action"
+        tabIndex={-1}
+        aria-label="Close"
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.preventDefault();
+          api.close();
+        }}
+      >
+        <Icon name="x" plain className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+/** The surfaces the mirror shows, in arrival order; re-renders on every create and delete.
+ * `which`: those to keep (default: the panels). */
+function useSurfaceIds(
+  mirror: SurfaceMirror | undefined,
+  which: (id: string) => boolean = (id) => !notPanel(id),
+): string[] {
+  const subscribe = (cb: () => void) => mirror?.onChange(cb) ?? (() => {});
+  const snapshot = () => mirror?.surfaceIds().join("\n") ?? "";
+  return useSyncExternalStore(subscribe, snapshot)
+    .split("\n")
+    .filter((id) => id && which(id));
+}
+
+/** This member's own dialogs (an approval of their call, an agent's question in their turn): the
+ * runtime sends this page only its user's (#328); each is drawn as a modal, not as a panel. */
+function MemberDialogs({ mirror }: { mirror: SurfaceMirror }) {
+  const ids = useSurfaceIds(mirror, (id) => id.startsWith(DIALOGS_VIEW_PREFIX));
+  return (
+    <>
+      {ids.map((id) => (
+        <ViewsSurface key={id} mirror={mirror} surfaceId={id} />
+      ))}
+    </>
+  );
+}
+
+function SurfacePanel({ params }: IDockviewPanelProps<{ surfaceId: string }>) {
+  const mirror = useContext(MirrorCtx);
+  // the dock is left-to-right (statewalker-root#912); a panel's contents follow the document
+  const dir = textDirection(useContext(PageTexts).locale);
+  return (
+    <div
+      dir={dir}
+      className="h-full overflow-auto bg-background p-4 max-md:p-3"
+      data-panel={params.surfaceId}
+    >
+      {mirror ? <ViewsSurface mirror={mirror} surfaceId={params.surfaceId} /> : null}
+    </div>
+  );
+}
+
+/** Calls `show` with each view the runtime brings to the front (the workbench's `focus`: an
+ * editor opened again), from now on. */
+function useFocus(client: ClientStub, show: (id: string) => void) {
+  const latest = useRef(show);
+  latest.current = show;
+  useEffect(() => {
+    let seen = Number(
+      (client.model(WORKBENCH) as { focus?: { id: string; n: number } } | undefined)?.focus?.n ?? 0,
+    );
+    return client.onChange((id) => {
+      const focus =
+        id === WORKBENCH &&
+        (client.model(WORKBENCH) as { focus?: { id: string; n: number } } | undefined)?.focus;
+      if (!focus || focus.n <= seen) return;
+      seen = focus.n;
+      latest.current(String(focus.id));
+    });
+  }, [client]);
+}
+
+function Dock({
+  mirror,
+  client,
+  mode,
+  dir,
+}: {
+  mirror: SurfaceMirror;
+  client: ClientStub;
+  mode: DeviceMode;
+  /** The page's direction: the zones are placed for it, and its arrangement kept apart. */
+  dir: TextDirection;
+}) {
+  const t = useT();
+  const [api, setApi] = useState<DockviewApi>();
+  const ids = useSurfaceIds(mirror);
+  const [closing] = useState(() => new Set<string>());
+  const restored = useRef(false);
+  useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
+
+  // This mode's arrangement, kept as it changes (N7).
+  useEffect(() => {
+    const off = api?.onDidLayoutChange(() => {
+      if (restored.current) layouts.save(RUNTIME, mode, api.toJSON(), dir);
+    });
+    return () => off?.dispose();
+  }, [api, mode, dir]);
+
+  // Panels follow the surfaces: one per surface, gone with it. The first ones come back where
+  // this mode's saved arrangement had them.
+  useEffect(() => {
+    if (!api) return;
+    if (!restored.current && ids.length) {
+      restored.current = true;
+      const saved = pruneLayout(layouts.load(RUNTIME, mode, dir), ids);
+      if (saved) {
+        api.fromJSON(saved);
+        // titled in today's language, not the saved one
+        for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
+      }
+    }
+    for (const id of ids) {
+      if (api.getPanel(id)) continue;
+      const homeId = pageSurfaces.home();
+      const home = homeId ? api.getPanel(homeId) : undefined;
+      const zone = zoneOf(id);
+      const info = pageSurfaces.info(id);
+      const groupOf = (panel: string) =>
+        zoneOf(panel) === "main" ? pageSurfaces.info(panel)?.group?.id : undefined;
+      const placed = api.panels.map((p) => ({
+        id: p.id,
+        zone: zoneOf(p.id),
+        group: groupOf(p.id),
+      }));
+      const editor = placed.find((p) => p.zone === "main" && !p.group);
+      const group = zone === "main" ? info?.group : undefined;
+      const position = placeOf(id, zone, group, placed, homeId, dir);
+      api.addPanel({
+        id,
+        component: "surface",
+        title: titleOf(id, t, client),
+        tabComponent: "surface",
+        params: { surfaceId: id },
+        ...(position ? { position } : {}),
+      });
+      const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
+      if (homeId && homeWidth && (id === homeId || (!editor && home)))
+        api.getPanel(homeId)?.group.api.setSize({ width: homeWidth });
+      if (zone === "aside" && info?.width)
+        api.getPanel(id)?.group.api.setSize({ width: info.width });
+    }
+    for (const panel of api.panels)
+      if (!ids.includes(panel.id)) {
+        closing.add(panel.id);
+        panel.api.close();
+      }
+  }, [api, ids, closing, t, client, dir]);
+
+  // A change of language retitles the panels.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
+  useEffect(() => {
+    for (const panel of api?.panels ?? []) panel.api.setTitle(titleOf(panel.id, t, client));
+  }, [api, useContext(PageTexts)]);
+  // A title computed from the view's model (an explorer names its folder), or its view type's
+  // (sent with the surface), known once it arrives.
+  useEffect(
+    () =>
+      client.onChange((id) => {
+        const title = pageSurfaces.info(id)?.title;
+        if (typeof title === "function" || !title) {
+          const panel = api?.getPanel(id);
+          const next = titleOf(id, t, client);
+          if (panel && panel.api.title !== next) panel.api.setTitle(next);
+        }
+      }),
+    [api, client, t],
+  );
+
+  // The panel in front, told to the runtime (File Properties shows its file).
+  useEffect(() => {
+    const off = api?.onDidActivePanelChange(({ panel }) => {
+      if (panel) front.set(client, panel.id);
+    });
+    return () => off?.dispose();
+  }, [api, client]);
+
+  // A panel the person closes: the object's `close` (the explorer only hides).
+  useEffect(() => {
+    const off = api?.onDidRemovePanel((panel) => {
+      if (closing.delete(panel.id) || pageSurfaces.info(panel.id)?.home) return;
+      if (client.surface(panel.id)) void client.run(panel.id, { name: "close" });
+    });
+    return () => off?.dispose();
+  }, [api, client, closing]);
+
+  // DockView stays left-to-right under a right-to-left page (statewalker-root#912: its drop
+  // targets, tab reordering and tab overflow break under dir="rtl"); only the zones are mirrored.
+  return (
+    <div dir="ltr" className="contents">
+      <DockviewReact
+        className="min-w-0 flex-1"
+        theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
+        components={{ surface: SurfacePanel }}
+        tabComponents={{ surface: SurfaceTab }}
+        onReady={(e: DockviewReadyEvent) => setApi(e.api)}
+      />
+    </div>
+  );
+}
+
+/** Phones: one surface at a time; a new editor comes to the front. */
+function Stack({
+  mirror,
+  client,
+  dir,
+}: {
+  mirror: SurfaceMirror;
+  client: ClientStub;
+  dir: TextDirection;
+}) {
+  const t = useT();
+  const ids = useSurfaceIds(mirror);
+  const home = pageSurfaces.home() ?? "";
+  const [active, setActive] = useState(home);
+  useFocus(client, (id) => ids.includes(id) && setActive(id));
+  const [seen, setSeen] = useState<string[]>([]);
+  // the view on screen, told to the runtime (File Properties shows its file); the phone's layout
+  // is the view in front, kept and restored as the dock's are (N7)
+  const restored = useRef(false);
+  useEffect(() => {
+    front.set(client, active);
+    if (restored.current) layouts.save(RUNTIME, "phone", { active }, dir);
+  }, [active, client, dir]);
+  // one decision per change of the surfaces: the first ones bring back the saved tab
+  useEffect(() => {
+    if (ids.join("\n") === seen.join("\n")) return;
+    const first = !restored.current && ids.length > 0;
+    const saved = first
+      ? (layouts.load(RUNTIME, "phone", dir) as { active?: string } | undefined)?.active
+      : undefined;
+    setActive(stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() }));
+    if (first) restored.current = true;
+    setSeen(ids);
+  }, [ids, seen, active, home]);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <nav
+        className="flex gap-1 overflow-x-auto border-b bg-muted px-2 py-1.5"
+        aria-label={t("views", "Views")}
+      >
+        {ids.map((id) => (
+          <Button
+            key={id}
+            size="sm"
+            variant={id === active ? "secondary" : "ghost"}
+            className={cn(id === active && "bg-background shadow-xs")}
+            onClick={() => setActive(id)}
+          >
+            {(() => {
+              const short = pageSurfaces.info(id)?.shortTitle;
+              return short ? t(...short) : titleOf(id, t, client);
+            })()}
+          </Button>
+        ))}
+      </nav>
+      <div className="min-h-0 flex-1 overflow-auto p-3" data-panel={active}>
+        <ViewsSurface mirror={mirror} surfaceId={active} />
+      </div>
+    </div>
+  );
+}
+
+/** The workbench's status bar or activity bar: the items fragments put there, run as a menu
+ * item is. */
+function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity" }) {
+  const wb = useModel(client, WORKBENCH);
+  const active = useFront();
+  const items = (wb.menus?.[kind] ?? []) as MenuItem[];
+  const run = (item: MenuItem) =>
+    runPageItem(item) ||
+    runOn(client, WORKBENCH, "run", { command: item.command, args: item.args ?? {} });
+  return kind === "status" ? (
+    <StatusBar items={items} active={active} run={run} />
+  ) : (
+    <ActivityBar items={items} run={run} />
+  );
+}
+
+function Header({ children }: { children: React.ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
+      <BrandMark brand={BRAND} />
+      {children}
+      <HostBadges host={HOST} runtime={RUNTIME} brand={BRAND} />
+    </header>
+  );
+}
+
+/** What only a page can do, as menu items: the client halves' (the explorer mounts the storages
+ * this browser holds; a folder the person picks is a user gesture) and the page's own (lock the
+ * vault). */
+function usePageItems(): Record<string, PointMenuEntry[]> {
+  const t = useT();
+  const given = pageItems.all();
+  const entries = (menu: string): PointMenuEntry[] =>
+    (given[menu] ?? []).map((item) => ({
+      label: t(...item.label),
+      ...(item.icon ? { icon: item.icon } : {}),
+      onSelect: () => void item.run(),
+    }));
+  const menus = Object.fromEntries(Object.keys(given).map((menu) => [menu, entries(menu)]));
+  return {
+    ...menus,
+    file: [
+      ...(menus.file ?? []),
+      {
+        label: t("menu.lockVault", "Lock Vault"),
+        icon: "lock",
+        onSelect: () => pageVault.lock(),
+      },
+    ],
+  };
+}
+
+/** The user's preferences, from the workbench object (the settings it reads): the texts and the
+ * language for everything under it, the theme, and `lang` and `dir` on the document. */
+function Preferences({ client, children }: { client: ClientStub; children: React.ReactNode }) {
+  const wb = useModel(client, WORKBENCH);
+  const locale = String(wb.locale ?? "en");
+  const texts = wb.texts as Record<string, string> | undefined;
+  const value = useMemo(() => ({ locale, texts: texts ?? {} }), [locale, texts]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", wb.theme === "dark");
+  }, [wb.theme]);
+  return (
+    <PageDirection locale={locale}>
+      <PageTexts.Provider value={value}>{children}</PageTexts.Provider>
+    </PageDirection>
+  );
+}
+
+type AppProps = {
+  client: ClientStub;
+  registry: ReturnType<typeof pageRegistry>["registry"];
+};
+
+function App(props: AppProps) {
+  return (
+    <Preferences client={props.client}>
+      <Shell {...props} />
+    </Preferences>
+  );
+}
+
+function Shell({ client, registry }: AppProps) {
+  const mirror = useSurfaceMirror(client, { registry });
+  const narrow = useNarrow();
+  const mode = deviceMode({ narrow, coarse: useCoarse() });
+  const dir = textDirection(useContext(PageTexts).locale);
+  // For checks from outside (scripts/run.ts): what web_core refused is `pm.mirror.errors`.
+  useEffect(
+    () => void Object.assign((window as unknown as { pm: object }).pm, { mirror }),
+    [mirror],
+  );
+  const items = usePageItems();
+  const ids = useSurfaceIds(mirror);
+  // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
+  const [dockKey, setDockKey] = useState(0);
+  const homeOpen = useRef(true);
+  useEffect(() => {
+    const home = pageSurfaces.home();
+    if (!home) return;
+    const open = ids.includes(home);
+    if (open && !homeOpen.current) setDockKey((k) => k + 1);
+    homeOpen.current = open;
+  }, [ids]);
+  return (
+    <MirrorCtx.Provider value={mirror}>
+      <PageItems.Provider value={items}>
+        <div className="flex h-dvh flex-col">
+          <Header>
+            {mirror && client.surface(WORKBENCH) ? (
+              <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
+            ) : null}
+          </Header>
+          {mirror && client.surface(SETTINGS) ? (
+            <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />
+          ) : null}
+          {mirror ? <MemberDialogs mirror={mirror} /> : null}
+          {mirror ? (
+            narrow ? (
+              <Stack key={dir} mirror={mirror} client={client} dir={dir} />
+            ) : (
+              <div className="flex min-h-0 flex-1">
+                <Bar client={client} kind="activity" />
+                <Dock
+                  key={`${dockKey}:${mode}:${dir}`}
+                  mirror={mirror}
+                  client={client}
+                  mode={mode}
+                  dir={dir}
+                />
+              </div>
+            )
+          ) : null}
+          <Bar client={client} kind="status" />
+          <VaultDialog />
+        </div>
+      </PageItems.Provider>
+    </MirrorCtx.Provider>
+  );
+}
+
+async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["afterStart"]) {
+  const start = (): PageStart => ({
+    rt,
+    run,
+    hasOpfs: !!pageStorages.opfs,
+    application: APPLICATION,
+  });
+  type Described = {
+    branding?: Partial<Branding>;
+    layout?: LayoutView[];
+    fragments?: string[];
+  };
+  let described: Described;
+  try {
+    described = (await rt("describe")) as Described;
+  } catch {
+    const [owner] = RUNTIME.split("/");
+    await rt("create", { id: RUNTIME, owner, application: APPLICATION });
+    await onCreate?.(start());
+    described = (await rt("describe")) as Described;
+  }
+  // the application's brand: the header, the tab's title and favicon, its tokens and fonts
+  BRAND = applyBrand(described.branding, BASE);
+  // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
+  // Each defines its components before the first surface arrives, and gives the adapters it
+  // provides on this page's own Workspace, built with the same tokens as the runtime's.
+  const link: RuntimeLink = { run: (command, args) => rt("run", command, args), content };
+  const page = pageRegistry(link);
+  const snapshot = (await rt("attach")) as AttachSnapshot;
+  const halves: ClientHalf[] = [];
+  const starts: NonNullable<ClientModule["start"]>[] = [];
+  for (const { id, module } of snapshot.clients) {
+    const url = new URL(module, BASE).href; // the build holds the client halves
+    const half = (await import(/* @vite-ignore */ url)) as ClientModule;
+    half.activate?.(page);
+    halves.push({ id, contributes: half.contributes });
+    if (half.start) starts.push(half.start);
+  }
+  const attached = attachWorkspace(snapshot, link, halves);
+  // what the runtime reports (another tab's write, an agent's): this page's memos recompute
+  const changes: string[] = [];
+  attached.workspace.onChange((uri) => changes.push(uri));
+  // A closed socket (the runtime slept, the server restarted): connect again until it answers,
+  // then recompute everything, since events of the gap are lost.
+  const again = () => setTimeout(() => void events(true).catch(again), 1000);
+  const events = async (reconnect = false) => {
+    const port = await connect(RUNTIME, again, "events");
+    port.addEventListener("message", (e) => {
+      const event = JSON.parse(String(e.data));
+      if (isRuntimeEvent(event)) attached.apply(event);
+    });
+    port.start?.();
+    if (reconnect) attached.reset();
+  };
+  await events();
+  Object.assign((window as unknown as { pm: object }).pm, {
+    workspace: attached.workspace,
+    changes,
+  });
+  const client = new ClientStub(`page-${Math.random().toString(36).slice(2, 8)}`);
+  pageClient = client;
+  const attach = async () => {
+    // A closed socket (the runtime slept, the server restarted): connect again, keeping the
+    // surfaces; the hello names them and the hub resumes them.
+    client.connect(await connect(RUNTIME, () => setTimeout(() => void attach(), 1000)));
+  };
+  await attach();
+  // the storages this browser holds, served to the runtime wherever it runs
+  await servePageStorages(RUNTIME);
+  // the application's initial layout (statewalker-platform#340): its views open, each in its dock
+  // area, before the dock is drawn, so each lands where the layout puts it
+  const laidOut = await openLayout(
+    described.layout ?? [],
+    described.fragments ?? [],
+    (command, args) => rt("run", command, args),
+    (surfaceId, zone) => pageSurfaces.place(surfaceId, zone),
+  );
+  pageSurfaces.laidOut(laidOut);
+  // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
+  // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
+  // `narrow`) before any of its views mounts
+  for (const begin of starts) await begin({ run: link.run, content, narrow });
+  createRoot(document.getElementById("root") as HTMLElement).render(
+    <App client={client} registry={page.registry} />,
+  );
+  await run(ShowWorkbench, {});
+  // what the application does once the page runs (apps/files' data carried over, for one)
+  await afterStart?.(start());
+}
+
+// For the scenario run in a browser (scripts/run.ts browser): the same JSON API as every other
+// host, and connections of this page's own kind, bridged: each frame received goes to
+// `window.pmFrame(id, data)`, which the runner exposes; `send` posts one.
+const bridged: Port[] = [];
+
+/** What an application's page entry (web/main.tsx) gives: where its build is (`base`: the entry's
+ * own URL, as `new URL(".", import.meta.url)`), its default runtime and application (the address's
+ * `?runtime=` and `?app=` win), what it does with a runtime it has just created (seed files), and
+ * the project whose files' tabs need not name it. */
+export interface PageOptions {
+  base: URL;
+  runtime: string;
+  application: string;
+  /** Runs once when the page creates its runtime: an application's first data. */
+  onCreate?(page: PageStart): Promise<void> | void;
+  homeProject?: string;
+  /** Runs once the page shows its runtime: an application's own start (it may carry data over). */
+  afterStart?(page: PageStart): Promise<void> | void;
+}
+
+/** What `afterStart` is given: the page's runtime methods and commands, whether this browser
+ * holds an OPFS storage, and the application the runtime runs. */
+export interface PageStart {
+  rt(method: string, ...args: unknown[]): Promise<unknown>;
+  run: typeof run;
+  hasOpfs: boolean;
+  application: string;
+}
+
+/** Starts the page: connects to its app runtime (creating it, seeded, when it does not exist),
+ * serves this browser's storages to it, and draws every surface its view hub sends. */
+export function startPage({
+  base,
+  runtime,
+  application,
+  onCreate,
+  homeProject,
+  afterStart,
+}: PageOptions): void {
+  configurePage({ base, runtime, application });
+  HOME_PROJECT = homeProject;
+  // Asset icons are files of the build.
+  setAssetBase(base);
+  Object.assign(window, {
+    pm: {
+      call,
+      async connect(name: string, kind?: "runtime" | "events" | "storage") {
+        const p = await connect(name, undefined, kind);
+        const id = bridged.push(p) - 1;
+        p.addEventListener("message", (e) =>
+          (window as unknown as { pmFrame(i: number, d: unknown): void }).pmFrame(id, e.data),
+        );
+        p.start?.();
+        return id;
+      },
+      send: (id: number, data: string) => bridged[id]?.postMessage(data),
+      handles: folderHandles,
+      booted: BOOT ? boot(onCreate, afterStart) : Promise.resolve(),
+    },
+  });
+}

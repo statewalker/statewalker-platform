@@ -9,7 +9,7 @@ first. Projects can also be shared and kept in sync with peers over HTTPeers.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.code-studio`, "Code studio", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.typescript`](../../fragments/org.statewalker.typescript), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.build-bundle`](../../fragments/org.statewalker.build-bundle), [`org.statewalker.build-modules`](../../fragments/org.statewalker.build-modules), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.model-proxy`](../../fragments/org.statewalker.model-proxy), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`system.peers`](../../fragments/system.peers), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.typescript`](../../fragments/org.statewalker.typescript), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.build-bundle`](../../fragments/org.statewalker.build-bundle), [`org.statewalker.build-modules`](../../fragments/org.statewalker.build-modules), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`system.peers`](../../fragments/system.peers), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync).
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.preview/show`, `org.statewalker.build/show`, `org.statewalker.git/show`, `org.statewalker.chat/sessions`.
 
@@ -20,7 +20,7 @@ Its fragments, by what a person does with them:
 
 - **Files and editors:** the files and the explorer; [`org.statewalker.typescript`](../../fragments/org.statewalker.typescript), the TypeScript editor on TypeScript's language service, which is the code studio's symbol source (there is no symbol index); [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown).
 - **Builders and the previewer:** [`org.statewalker.build`](../../fragments/org.statewalker.build) with [`build-bundle`](../../fragments/org.statewalker.build-bundle) (server bundles) and [`build-modules`](../../fragments/org.statewalker.build-modules) (client modules), and [`org.statewalker.preview`](../../fragments/org.statewalker.preview), which shows a project's output folder on a session origin of its own.
-- **Chats:** [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`model-proxy`](../../fragments/org.statewalker.model-proxy) and [`chat`](../../fragments/org.statewalker.chat): agent sessions whose tools are the commands fragments expose to agents.
+- **Chats:** [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant) and [`chat`](../../fragments/org.statewalker.chat): agent sessions whose tools are the commands fragments expose to agents, on statewalker-ai's harness on every host but plain Node, under the model the owner chose.
 - **History:** [`org.statewalker.git`](../../fragments/org.statewalker.git): the project's own `.git`, with a checkpoint before every agent run in a hidden repository.
 - **Search:** [`org.statewalker.search`](../../fragments/org.statewalker.search).
 - **HTTPeers:** [`system.peers`](../../fragments/system.peers), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare) and [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync).
@@ -52,7 +52,9 @@ renderer. The editor is CodeMirror. Gaps seen there, each filed in statewalker-p
   the loopback ([scripts/git-server.ts](scripts/git-server.ts)), and its tests run the scenario.
 - Chromium for `browser` and `screenshots`: the machine's Chrome if there is one, else
   Playwright's (`pnpm exec playwright-core install chromium`); `CHROME=/path` picks another.
-- No model key: the agent's step in the scenario runs on the fake model.
+- No model key: the agent's turn runs on statewalker-ai's scripted model, served by the test, in
+  `tests/agents.test.ts`. Plain Node runs no agents, so the scenario has no agent step.
+- `wrangler` (a dev dependency) for that test's Cloudflare host.
 
 ## Use
 
@@ -77,9 +79,10 @@ pnpm screenshots      # its views into tests/screenshots/
   3. It builds: client modules go into `build/`, with imports pointing at `.js`, and there are no problems.
   4. It previews: the preview of `web` is built from `build/`.
   5. It commits and pushes: `git init`, a commit, a remote, a push; the bare repository's log holds the commit.
-  6. An agent edits it after a checkpoint. The owner's policy lets the agent write. A checkpoint "Before an agent run of alice" is taken, then the agent's `system.files/write` runs. Git sees the change, the build follows the change stream, and the agent made no commit.
-  7. In the browser only: the editor's tab, and the preview's frame showing "Hi, Alice and Bob!", the agent's edit rebuilt.
+  6. It is edited again: git sees the change, the build follows the change stream, and nothing else is committed. An agent's edit after a checkpoint is in `tests/agents.test.ts`, where agents run.
+  7. In the browser only: the editor's tab, and the preview's frame showing "Hi, Alice and Bob!", the edit rebuilt.
 - `tests/code-studio.test.ts`: its fragments, its catalog with their translations, its layout, and the scenario on the Node host.
+- `tests/agents.test.ts`, on CellB on Node and on Bun, workerd, Cloudflare (`wrangler dev`) and CellB in a page (CellB on Node and workerd as it is, the others in CI's `apps` matrix; `AGENTS_HOSTS` names the hosts): the agent's turn on statewalker-ai's harness, with the owner's model and key; it writes `src/greet.ts` through `system.files/write` after the checkpoint "Before an agent run".
 - `tests/build.test.ts`: the build makes the Worker for each host and the page, with `esbuild.wasm` and TypeScript's libraries beside it.
 
 The `tests/` files run on Node in the `ci` job. The CI jobs `code-studio (node)` and
@@ -90,7 +93,7 @@ The `tests/` files run on Node in the `ci` job. The CI jobs `code-studio (node)`
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.build-bundle`](../../fragments/org.statewalker.build-bundle), [`org.statewalker.build-modules`](../../fragments/org.statewalker.build-modules), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.model-proxy`](../../fragments/org.statewalker.model-proxy), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.typescript`](../../fragments/org.statewalker.typescript), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.peers`](../../fragments/system.peers), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.build-bundle`](../../fragments/org.statewalker.build-bundle), [`org.statewalker.build-modules`](../../fragments/org.statewalker.build-modules), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.typescript`](../../fragments/org.statewalker.typescript), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.peers`](../../fragments/system.peers), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 
@@ -105,7 +108,7 @@ wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrang
 web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
 scripts/build.ts        workerd/ and web/build/ (with esbuild.wasm, TypeScript's libraries in
                         typescript/, and PeerShare's session shell for the preview's origins)
-scripts/code-studio.ts  the scenario: open, edit, build, preview, commit, push, an agent's edit
+scripts/code-studio.ts  the scenario: open, edit, build, preview, commit, push, edit again
 scripts/git-server.ts   the remote it pushes to: git's http-backend on the loopback, with CORS
 scripts/run.ts          `browser`: its layout, then the scenario through the page; `node`; `serve`; `screenshots`
 tests/                  the application and its scenario on the Node host; tests/screenshots/ its views
@@ -118,7 +121,7 @@ tests/                  the application and its scenario on the Node host; tests
   - The worker fetches `esbuild.wasm` and TypeScript's libraries from beside it in the build.
   - It pushes to the loopback remote, which answers CORS. GitHub's smart HTTP does not, which is statewalker-platform#392.
   - The preview's frame shows the built page on its session origin.
-- **workerd, CellB and Cloudflare** are not in the matrix. Their Worker entries give the builders no esbuild and the language service no libraries, so those commands say so. The Worker bundle is about 18 MB unminified, and the TypeScript fragment's own workerd test shows a minified Worker with TypeScript at 1.1 MB gzipped. Setting them up, as the fragments' workerd tests do, is a follow-up.
+- **workerd, CellB and Cloudflare** are not in the scenario's matrix; `tests/agents.test.ts` runs the agent's turn on them. Their Worker entries give the builders no esbuild and the language service no libraries, so those commands say so. The Worker bundle is about 18 MB unminified, and the TypeScript fragment's own workerd test shows a minified Worker with TypeScript at 1.1 MB gzipped. Setting them up, as the fragments' workerd tests do, is a follow-up.
 
 ## Parity with cellb.dev's sandbox
 
@@ -141,7 +144,6 @@ SandClaw's branding comes later.
 - Ship, a deployable folder (#386);
 - publishing to a hub over HTTPeers (#387);
 - per-run agent modes and folder scopes (#388);
-- a real model provider and `AGENTS.md` (#389);
 - delegation, Python, WASIX and budgets (#390);
 - an `edit_file` patch tool and WebMCP (#391);
 - git push from a browser host to GitHub (#392);

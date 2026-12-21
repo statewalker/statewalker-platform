@@ -38,13 +38,15 @@ it("is the client half the fragment declares, with its runtime and the iframe's 
   expect(page).toContain('src="../runtime.js"');
 });
 
-it("registers its components and the sandbox view's tab", () => {
+it("registers its components, and leaves the sandbox view's tab to its view type", () => {
   const component = vi.fn();
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith("SandboxGrant", SandboxGrant);
   expect(component).toHaveBeenCalledWith("SandboxScript", SandboxScript);
-  expect(surface.mock.calls[0]?.[0]).toMatchObject({ match: SANDBOX_VIEW, zone: "main" });
+  expect(surface).not.toHaveBeenCalled();
+  const type = fragment.contributes?.find((c) => c.kind === "viewType");
+  expect(type).toMatchObject({ title: "Sandbox", icon: "app-window" });
 });
 
 it("shows an empty grant as none, the offered commands unchecked", () => {

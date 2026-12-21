@@ -1,6 +1,6 @@
 // The wiki's background re-index, as a job (statewalker-platform#323, statewalker/statewalker-root#883):
-// its Workflow `REINDEX_FLOW` (Cloudflare's API, `run(event, step)`), started by the runtime half
-// (background.ts) when a wiki's pages change, as the runtime's own work. One step per wiki: the
+// its Workflow `ReindexFlow`, named `REINDEX_FLOW` (Cloudflare's API, `run(event, step)`),
+// started by the runtime half (background.ts) when a wiki's pages change, as the runtime's own work. One step per wiki: the
 // step asks the fragment's instance (`this.env.server("requestIndex")`), which tells the runtime
 // half (`ServerContext.emit`); the runtime half brings that wiki's part of the search index up to
 // date (the search fragment's `reindex`, on the runtime: only the runtime cell reaches the

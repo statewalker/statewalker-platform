@@ -3,11 +3,17 @@
 // the app runtime calls it, by the caller's level. The tests of the stand-in it replaced (#783)
 // run on it unchanged in what they check, and a run that sleeps wakes its evicted instance.
 
-import type { Kv, Principal, ServerContext } from "@statewalker/core.kernel";
+import {
+  openState,
+  type Principal,
+  type ServerContext,
+  stateDeclarationOf,
+} from "@statewalker/core.kernel";
 import type { Act } from "@statewalker/fsm.process";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
-import { grants } from "../src/engine.js";
+import { engineOf, grants, HOST, ownRunsOnly } from "../src/engine.js";
+import { LIBRARIES } from "../src/library/index.js";
 import { server } from "../src/server.js";
 
 test("levels map onto the engine's acts: read reads, write starts, answers and cancels its own, admin all", () => {
@@ -39,25 +45,56 @@ type Disk = {
   files: MemFilesApi;
   alarm: { at?: number; timer?: ReturnType<typeof setTimeout> };
   awake?: ServerContext;
+  /** The main instance's keyed instances (each run's own, statewalker-root#793), by key. */
+  keyed: Map<string, Disk>;
 };
-const disk = (): Disk => ({ store: new Map(), files: new MemFilesApi(), alarm: {} });
+const disk = (): Disk => ({
+  store: new Map(),
+  files: new MemFilesApi(),
+  alarm: {},
+  keyed: new Map(),
+});
 
-/** The host evicts the instance: its next call, or its alarm, wakes a new one. */
+/** The host evicts the instance and its keyed ones: the next call, or an alarm, wakes new ones. */
 const evict = (d: Disk) => {
   delete d.awake;
+  for (const k of d.keyed.values()) delete k.awake;
 };
+
+/** A server method called in another instance, as the host's RPC does: its arguments and its
+ * answer cloned. */
+const across = (ctxOf: () => ServerContext) =>
+  new Proxy({} as Record<string, (...args: unknown[]) => Promise<unknown>>, {
+    get:
+      (_, method) =>
+      async (...args: unknown[]) =>
+        structuredClone(
+          // biome-ignore lint/suspicious/noExplicitAny: a server method by name, as RPC calls it
+          await (server as any)[method](ctxOf(), ...structuredClone(args)),
+        ),
+  });
 
 /** The server half as the app runtime calls it, on an instance over `d` (a new instance of the
  * same storage after an eviction: `instance(d)` again). */
-function instance(d = disk()) {
-  const kv: Kv = {
+function instance(d = disk(), key?: string, main?: Disk) {
+  const root = main ?? d;
+  const keyedDisk = (k: string) => {
+    let child = root.keyed.get(k);
+    if (!child) {
+      child = disk();
+      root.keyed.set(k, child);
+    }
+    return child;
+  };
+  // the instance's key-value storage, under its declared state
+  const kv: Parameters<typeof openState>[0] = {
     get: <T>(key: string) => d.store.get(key) as T | undefined,
     put: (key, value) => void d.store.set(key, structuredClone(value)),
     delete: (key) => void d.store.delete(key),
     list: (prefix = "") => [...d.store].filter(([k]) => k.startsWith(prefix)),
   };
   const ctx: ServerContext = {
-    kv,
+    state: openState(kv, stateDeclarationOf(server)),
     // the engine keeps nothing in SQL tables of its own
     storage: {
       sql: {
@@ -68,11 +105,23 @@ function instance(d = disk()) {
       transaction: (closure) => closure(),
     },
     appRuntime: "alice/processes",
+    ...(key !== undefined ? { key } : {}),
+    // the main instance and one keyed instance per run, each over its own storage
+    instances: {
+      main: across(() => root.awake ?? instance(root).ctx) as never,
+      get: (k: string) => {
+        const child = keyedDisk(k);
+        return across(() => child.awake ?? instance(child, k, root).ctx) as never;
+      },
+      keys: async () => [...root.keyed.keys()].sort(),
+      delete: async (k: string) => void root.keyed.delete(k),
+    },
     envelope: { appRuntime: "alice/processes" },
     access: { check: async (uris) => Object.fromEntries(uris.map((u) => [u, "admin" as const])) },
     files: async () => d.files,
     // no events and no watcher: this instance stands alone
     emit: () => {},
+    ask: async () => undefined,
     watch: async () => undefined,
     // the host's alarm, as a Durable Object's: when it comes, the instance awake over the storage,
     // or a new one, runs the server's `alarm`
@@ -83,7 +132,7 @@ function instance(d = disk()) {
         d.alarm.timer = setTimeout(
           () => {
             delete d.alarm.at;
-            void server.alarm(d.awake ?? instance(d).ctx);
+            void server.alarm(d.awake ?? instance(d, key, main).ctx);
           },
           Math.max(at - Date.now(), 0),
         );
@@ -185,6 +234,7 @@ test("the runs left running are resumed by the next instance, and their requests
   const first = instance();
   const run = await first.call("start", bob, "review", { title: "Q4" });
   // evicted: a new instance over the same storage
+  evict(first.disk);
   const next = instance(first.disk);
   expect((await next.call("runs", bob)).map((r) => [r.run, r.status, r.live])).toEqual([
     [run.run, "running", true],
@@ -198,14 +248,17 @@ test("a run that sleeps wakes its evicted instance with the instance's alarm, an
   const first = instance();
   const run = await first.call("start", bob, "nap", {});
   expect(run.status).toBe("running");
-  const due = first.disk.alarm.at ?? 0;
+  // the run sleeps in its own instance: that instance's alarm is set
+  const own = first.disk.keyed.get(run.run) as Disk;
+  const asleep = own.awake;
+  const due = own.alarm.at ?? 0;
   expect(due).toBeGreaterThan(Date.now());
   evict(first.disk);
   // the alarm comes: the host wakes a new instance over the storage, whose engine fires the timer
   await new Promise((resolve) => setTimeout(resolve, due - Date.now() + 300));
-  const woken = first.disk.awake;
+  const woken = own.awake;
   expect(woken).toBeDefined();
-  expect(woken).not.toBe(first.ctx);
+  expect(woken).not.toBe(asleep);
   const until = Date.now() + 10_000;
   while (Date.now() < until && (await server.run(woken as ServerContext, bob, run.run)).run.live)
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -213,7 +266,7 @@ test("a run that sleeps wakes its evicted instance with the instance's alarm, an
     status: "completed",
     live: false,
   });
-  expect(first.disk.alarm.at).toBeUndefined();
+  expect(own.alarm.at).toBeUndefined();
 }, 30_000);
 
 // ---- the debugger (#786): its panels' reads and actions, an owner's ---------------------------
@@ -275,6 +328,53 @@ test("a definition starts paused from the debugger; Run control steps, continues
   expect((await read("tree")).models.tree?.tree).toMatchObject({ instance: "root" });
 }, 30_000);
 
+test("a definition's Start and a Restart from here each make their run in an instance of its own", async () => {
+  const { call, disk: d } = instance();
+  const { started } = await call("debugAct", alice, { process: "Steps" }, "toolbar", "start", {
+    paused: false,
+  });
+  const original = started as string;
+  expect([...d.keyed.keys()]).toEqual([original]);
+  const target = { run: original };
+  const until = Date.now() + 10_000;
+  while (
+    Date.now() < until &&
+    (await call("debugRead", alice, target, "toolbar")).context.live !== false
+  )
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  await call("debugAct", alice, target, "toolbar", "back", {});
+  const restarted = await call("debugAct", alice, target, "toolbar", "restart", {});
+  const alternative = restarted.started as string;
+  expect(alternative).toMatch(/./);
+  expect(alternative).not.toBe(original);
+  // the alternative lives in its own instance, the original's instance holds the original alone
+  expect([...d.keyed.keys()].sort()).toEqual([original, alternative].sort());
+  const own = (run: string) => server.runs(d.keyed.get(run)?.awake as ServerContext, alice);
+  expect((await own(original)).map((r) => r.run)).toEqual([original]);
+  expect((await own(alternative)).map((r) => r.run)).toEqual([alternative]);
+  expect(await call("run", alice, alternative)).toMatchObject({
+    run: { run: alternative, process: "Steps" },
+  });
+  expect((await call("runs", alice)).map((r) => r.run).sort()).toEqual(
+    [original, alternative].sort(),
+  );
+  // evicted and woken again, the alternative's instance still lists and advances its run alone
+  evict(d);
+  expect((await call("runs", alice)).map((r) => r.run).sort()).toEqual(
+    [original, alternative].sort(),
+  );
+  expect((await own(alternative)).map((r) => r.run)).toEqual([alternative]);
+}, 30_000);
+
+test("a run's own instance leases that run alone; the main instance leases any", async () => {
+  const lease = { run: "r0002", held: true, onLost: () => () => {}, release: async () => {} };
+  const lock = { acquire: async () => lease };
+  expect(ownRunsOnly(undefined, lock)).toBe(lock);
+  const own = ownRunsOnly("r0002", lock);
+  expect(await own.acquire("r0002")).toBe(lease);
+  expect(await own.acquire("r0001")).toBeUndefined();
+});
+
 test("an upload is staged for the request of the instance it names, not another's of the same key", async () => {
   const { call } = instance();
   const run = await call("start", bob, "review", { title: "Q4" });
@@ -323,9 +423,43 @@ test("an import is checked whole before anything is written: paths, hashes, ids,
   expect((await call("run", alice, started.run)).run.status).toBe("running");
 }, 30_000);
 
-test("a library set switches only while no run is live in the instance's engine", async () => {
+test("a library set switches while a run is live in its own instance, which keeps its set", async () => {
   const { call } = instance();
-  await call("start", alice, "review", { title: "Q4" });
-  await expect(call("useLibrary", "examples")).rejects.toThrow(/live/);
-  expect((await call("processes", alice)).map((p) => p.name)).toContain("review");
+  const run = await call("start", alice, "review", { title: "Q4" });
+  await call("useLibrary", "examples");
+  expect((await call("processes", alice)).map((p) => p.name)).not.toContain("review");
+  // the live run's own engine runs the set it started with: it is answered and ends
+  expect(await call("answer", alice, run.run, "approved", true)).toMatchObject({
+    status: "completed",
+  });
+}, 30_000);
+
+test("a new run never takes the id of a run the main instance holds (imported, or started before runs had instances)", async () => {
+  const { call, disk: d } = instance();
+  await call("processes", bob);
+  const host = await engineOf(d.awake as ServerContext);
+  const greet = LIBRARIES.apps.BUNDLES.find((b) => b.manifest.name === "greet")?.manifest.hash;
+  await host.api.start(HOST, { process: greet as string, runId: "r0001" });
+  // the next instance over the same storage numbers past it
+  evict(d);
+  const again = instance(d).call;
+  const started = await again("start", bob, "greet", {});
+  expect(started.run).toBe("r0002");
+  expect((await again("runs", bob)).map((r) => r.run).sort()).toEqual(["r0001", "r0002"]);
+  expect(await again("run", bob, "r0001")).toMatchObject({
+    run: { run: "r0001", process: "greet" },
+  });
+}, 30_000);
+
+test("each run lives in its own instance: the main one holds none, and the runs list joins them", async () => {
+  const { call, disk: d } = instance();
+  const a = await call("start", bob, "review", { title: "A" });
+  const b = await call("start", bob, "greet", {});
+  expect([...d.keyed.keys()].sort()).toEqual([a.run, b.run].sort());
+  expect((await call("runs", bob)).map((r) => r.run)).toEqual([b.run, a.run]);
+  // each run's instance holds that run alone
+  const own = (run: string) => server.runs(d.keyed.get(run)?.awake as ServerContext, bob);
+  expect((await own(a.run)).map((r) => r.run)).toEqual([a.run]);
+  expect((await own(b.run)).map((r) => r.run)).toEqual([b.run]);
+  expect((await call("jobRuns", bob)).map((j) => j.run).sort()).toEqual([a.run, b.run].sort());
 }, 30_000);

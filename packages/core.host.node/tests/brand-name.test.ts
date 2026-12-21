@@ -17,9 +17,7 @@ const app: Application = {
 const RT = "alice/acme";
 
 test("the card and the MCP server carry the brand's title, the application's id and version", async () => {
-  const h = localHost(
-    newCatalog([app], [defineFragment({ id: "com.acme.empty", version: "1.0.0" })]),
-  );
+  const h = localHost(newCatalog([app], [defineFragment({ id: "com.acme.empty" })]));
   await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id });
   expect(await h.api("runtime", RT, "card")).toMatchObject({
     title: "Acme",

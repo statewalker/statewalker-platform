@@ -4,13 +4,14 @@
 // output as its member, through the content route: what they may not read, the preview does
 // not show. The view reloads when the change stream touches the output.
 
-import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.preview";
+const { command, key } = declare(ID);
 
 /** The preview view's component (the client half's). */
 export const PREVIEW_PANEL = "PreviewPanel";
-export const PREVIEW_TYPE = `${ID}/preview`;
+export const PREVIEW_TYPE = key("preview");
 export const PREVIEW_VIEW_PREFIX = "preview-";
 /** A member's preview view (one per member: it shows one project at a time). */
 export const previewView = (user: string) =>
@@ -27,18 +28,12 @@ export function sessionName(user: string, project: string): string {
   return `pv-${(h >>> 0).toString(36)}`;
 }
 
-const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
-
 /** Opens the caller's preview of a project (its name or folder URI; the first project they see
- * by default). */
-export const ShowPreview = commandToken<{ project?: string }, { surfaceId: string }>(`${ID}/show`, {
+ * by default). A project they do not see, or whose output folder they may not read, is a refusal
+ * (404); an agent's call too (403): neither is a failure of the command. */
+export const ShowPreview = command("show", {
+  title: "Preview",
   access: "read",
-  input: object({
-    project: { type: "string", description: "A project's name or its folder's URI" },
-  }),
+  input: { project: s.optional(s.string({ description: "A project's name or its folder's URI" })) },
+  output: s.object({ surfaceId: s.string({ description: "The preview view's id" }) }),
 });

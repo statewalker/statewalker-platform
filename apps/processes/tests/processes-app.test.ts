@@ -5,6 +5,7 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
+import { instanceName } from "@statewalker/core.kernel";
 import {
   DownloadFiles,
   ID as FSM,
@@ -39,8 +40,8 @@ test("a run that sleeps wakes with its app runtime: the instance's alarm, after 
   const { h, run } = await processes();
   const napping = await run(StartRun, { process: "nap", params: {} });
   expect(napping).toMatchObject({ process: "nap", status: "running", live: true });
-  // its timer is the fragment instance's alarm, kept by the host
-  const instance = `fragment:alice/processes/${FSM}`;
+  // its timer is the alarm of the run's own instance (statewalker-root#793), kept by the host
+  const instance = `fragment:${instanceName("alice/processes", FSM, napping.run)}`;
   const due = h.alarms()[instance] as number;
   expect(due).toBeGreaterThan(Date.now());
   // every object evicted while it sleeps: the alarm wakes the instance, whose engine fires the timer

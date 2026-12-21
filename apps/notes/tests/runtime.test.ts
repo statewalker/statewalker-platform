@@ -2,6 +2,7 @@
 
 import { localHost } from "@statewalker/core.host.node";
 import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as FILES } from "@statewalker/system.files/api";
@@ -12,9 +13,15 @@ import { catalog as notesCatalog } from "../catalog.ts";
 // A fragment declaring a command under the markdown fragment's id.
 const clash = defineFragment({
   id: "org.example.clash",
-  version: "1.0.0",
-  contributes: () => [
-    command(commandToken<{ uri: string }, string>("org.statewalker.markdown/save"), async () => ""),
+  contributes: [
+    command(
+      commandToken("org.statewalker.markdown/save", {
+        title: "Save",
+        input: s.json<{ uri: string }>({ type: "object" }),
+        output: s.json<string>({}),
+      }),
+      async () => "",
+    ),
   ],
 });
 

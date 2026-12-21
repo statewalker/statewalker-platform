@@ -4,13 +4,24 @@
 // The Node host runs it (`tests/app.ts`), and workerd (`tests/hosts/entry-workerd.ts`). It
 // declares the hosting need the builders bring: a cross-origin isolated page.
 
-import type { AnyFragment, Application } from "@statewalker/core.kernel";
-import build from "@statewalker/fragment.build";
-import modules from "@statewalker/fragment.build-modules";
-import files from "@statewalker/system.files";
+import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
+import buildRuntime from "@statewalker/fragment.build";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import modulesRuntime from "@statewalker/fragment.build-modules";
+import modulesPackage from "@statewalker/fragment.build-modules/package.json" with { type: "json" };
+import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import preview from "../src/index.js";
+
+// system.files' halves are built apart: its runtime half and its server part, paired
+const files = withServer(filesRuntime, filesServer);
+// the builders' halves are built apart: each runtime half, its server part, its version
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const modules = withServer(modulesRuntime, modulesServer, { version: modulesPackage.version });
 
 export const previewTestApp: Application = {
   id: "org.statewalker.preview.tests",

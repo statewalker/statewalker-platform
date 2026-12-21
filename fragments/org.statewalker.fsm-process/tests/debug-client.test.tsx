@@ -6,7 +6,7 @@
 
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { ProcessDebugger } from "../client/debug/debugger.js";
 import { runOf } from "../src/debug-model.js";
@@ -20,9 +20,9 @@ beforeAll(() => {
   } as never;
 });
 
-afterEach(() => {
-  document.body.innerHTML = "";
-});
+// unmounts every tree drawn: React's scheduled work never outlives jsdom (the CI's
+// "window is not defined")
+afterEach(cleanup);
 
 const stamp = (ms: number, n = 0) =>
   `20261219T1658${String(49 + Math.floor(ms / 1000)).padStart(2, "0")}${String(ms % 1000).padStart(3, "0")}Z-${String(n).padStart(6, "0")}`;

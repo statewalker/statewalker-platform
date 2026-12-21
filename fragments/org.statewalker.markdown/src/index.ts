@@ -8,24 +8,21 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { adapters } from "./adapters.js";
 import { ID as MARKDOWN, MARKDOWN_EDITOR } from "./api.js";
 import { commands } from "./commands.js";
-import { server, settings } from "./server.js";
 import { views } from "./views.js";
 
 export default defineFragment({
   id: MARKDOWN,
-  version: "1.0.0",
   title: "Markdown",
-  settings,
+  settings: { theme: "plain" },
   requires: [FileContent, L10n],
-  server,
   client: { source: "client.ts", components: [MARKDOWN_EDITOR] },
-  contributes: (f) => [
-    ...adapters(f),
-    ...views(f),
-    ...commands(f),
+  contributes: [
+    ...adapters(),
+    ...views(),
+    ...commands(),
     settingsGroup({ id: "editor", title: "Editor", order: 20 }),
     settingsGroup({ id: "editor.markdown", title: "Markdown" }),
-    setting<typeof settings>({
+    setting({
       key: "theme",
       group: "editor.markdown",
       title: "Preview theme",

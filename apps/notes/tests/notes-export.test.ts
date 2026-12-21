@@ -56,7 +56,7 @@ test("installed live, notes-export adds Export to the notes view; removed, its d
 
   await api("remove", EXPORT);
   await tab.until(() => tab.model(NOTES_VIEW).actions.length === 0);
-  await expect(run(ListExports)).rejects.toThrow(/No command/);
+  await expect(run(ListExports)).rejects.toThrow(/was removed/); // contribution-removed (statewalker-root#982)
   h.sleep();
   await api("install", EXPORT);
   expect((await run(ListExports)).exports.length).toBe(2);
@@ -65,16 +65,14 @@ test("installed live, notes-export adds Export to the notes view; removed, its d
 test("each action on the point runs, also two from one fragment", async () => {
   const two = defineFragment({
     id: "org.example.two-actions",
-    version: "1.0.0",
     requires: [Notes],
-    contributes: () =>
-      ["first", "second"].map((name) =>
-        provide(NoteActions, {
-          level: "workspace",
-          title: name,
-          create: () => ({ run: async () => ({ message: `ran ${name}` }) }),
-        }),
-      ),
+    contributes: ["first", "second"].map((name) =>
+      provide(NoteActions, {
+        level: "workspace",
+        title: name,
+        create: () => ({ run: async () => ({ message: `ran ${name}` }) }),
+      }),
+    ),
   });
   const app = { ...notesApp, fragments: [...notesApp.fragments, two.id] };
   const h = localHost(newCatalog([app], [...catalog.fragments.values(), two]));

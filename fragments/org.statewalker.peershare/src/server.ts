@@ -1,38 +1,85 @@
-// The PeerShare fragment's server half: each member's Sharer (the name Guests see and the
-// Services), kept in the fragment's instance (one per app runtime), so it survives the runtime's
-// sleep. A runtime is shared by its members; a Sharer is its member's alone: every method takes
-// whose (`user`), the principal the command acts for or the view was opened for.
+// The PeerShare fragment's server part, its package's `./server` entry, built and loaded apart
+// from the runtime half: each member's Sharer (the name Guests see and the Services), kept in the
+// fragment's instance (one per app runtime), so it survives the runtime's sleep, announcing each
+// change as `SharerChanged`. A runtime is shared by its members; a Sharer is its member's alone:
+// every method takes whose (`user`), the principal the command acts for or the view was opened
+// for. A refused draft is answered as data, `failed("refused", { reason })`: an error crossing
+// RPC keeps none of its fields.
 
-import { defineServer, type FragmentLink, type Kv } from "@statewalker/core.kernel";
-import type { ServiceDraft, Settings, SharedService, Sharer } from "./api.js";
+import {
+  changed,
+  defineServer,
+  failed,
+  type ServerContext,
+  type ServerOf,
+} from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
+import {
+  type RefusedDraft,
+  SERVICE_KINDS,
+  type ServiceDraft,
+  type SharedService,
+  type Sharer,
+  SharerChanged,
+  type SharersApi,
+} from "./api.js";
 import * as rules from "./services.js";
 
-const key = (user: string) => `sharer/${user}`;
-const load = (kv: Kv, user: string): Sharer => kv.get<Sharer>(key(user)) ?? rules.EMPTY;
-const keep = (kv: Kv, user: string, sharer: Sharer): Sharer => {
-  kv.put(key(user), sharer);
+const Service = s.object({
+  id: s.string(),
+  name: s.string(),
+  kind: s.enum(SERVICE_KINDS),
+  target: s.string(),
+  enabled: s.boolean(),
+  isDefault: s.boolean(),
+});
+
+/** Its stored state: each member's Sharer (`sharer/<user>`), none shared until set. */
+const state = {
+  sharer: s.map(
+    s.object({ name: s.string(), services: s.array(Service) }, { default: rules.EMPTY }),
+  ),
+};
+type Ctx = ServerContext<typeof state>;
+
+const load = ({ state }: Ctx, user: string): Sharer => state.map("sharer").get(user);
+/** Keeps `user`'s Sharer, and announces it (`SharerChanged`): the views that declare it reload. */
+const keep = ({ state, emit }: Ctx, user: string, sharer: Sharer): Sharer => {
+  state.map("sharer").put(user, sharer);
+  emit(changed(SharerChanged, { user }));
   return sharer;
 };
 const one = (sharer: Sharer, id: string) =>
   sharer.services.find((s) => s.id === id) as SharedService;
 
-export const server = defineServer({
-  sharer: ({ kv }, user: string): Sharer => load(kv, user),
-  setName: ({ kv }, user: string, name: string): Sharer =>
-    keep(kv, user, { ...load(kv, user), name: name.trim() }),
-  add: ({ kv }, user: string, draft: ServiceDraft): { id: string } => {
-    const { sharer, id } = rules.add(load(kv, user), draft);
-    keep(kv, user, sharer);
-    return { id };
-  },
-  edit: ({ kv }, user: string, id: string, draft: ServiceDraft): SharedService =>
-    one(keep(kv, user, rules.edit(load(kv, user), id, draft)), id),
-  remove: ({ kv }, user: string, id: string): Sharer =>
-    keep(kv, user, rules.remove(load(kv, user), id)),
-  toggle: ({ kv }, user: string, id: string, enabled: boolean): SharedService =>
-    one(keep(kv, user, rules.toggle(load(kv, user), id, enabled)), id),
-  setDefault: ({ kv }, user: string, id: string): Sharer =>
-    keep(kv, user, rules.setDefault(load(kv, user), id)),
-});
+/** `change`'s answer, or the reason the rules refused it, as data. */
+function refusable<T>(change: () => T): T | RefusedDraft {
+  try {
+    return change();
+  } catch (e) {
+    if (e instanceof rules.Refused) return failed("refused", { reason: e.reason });
+    throw e;
+  }
+}
 
-export type Link = FragmentLink<typeof server, Settings>;
+const methods = {
+  sharer: (ctx, user: string): Sharer => load(ctx, user),
+  setName: (ctx, user: string, name: string): Sharer =>
+    keep(ctx, user, { ...load(ctx, user), name: name.trim() }),
+  add: (ctx, user: string, draft: ServiceDraft) =>
+    refusable(() => {
+      const { sharer, id } = rules.add(load(ctx, user), draft);
+      keep(ctx, user, sharer);
+      return { id };
+    }),
+  edit: (ctx, user: string, id: string, draft: ServiceDraft) =>
+    refusable(() => one(keep(ctx, user, rules.edit(load(ctx, user), id, draft)), id)),
+  remove: (ctx, user: string, id: string) =>
+    refusable(() => keep(ctx, user, rules.remove(load(ctx, user), id))),
+  toggle: (ctx, user: string, id: string, enabled: boolean) =>
+    refusable(() => one(keep(ctx, user, rules.toggle(load(ctx, user), id, enabled)), id)),
+  setDefault: (ctx, user: string, id: string) =>
+    refusable(() => keep(ctx, user, rules.setDefault(load(ctx, user), id))),
+} satisfies ServerOf<SharersApi, typeof state>; // the gateway's methods, each with its context
+
+export const server = defineServer(methods, { state });

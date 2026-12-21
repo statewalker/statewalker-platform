@@ -6,13 +6,12 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import notes from "@statewalker/fragment.notes";
 import { AddNote, NOTES_VIEW, ShowNotes } from "@statewalker/fragment.notes/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { EXPORTS_VIEW, ExportNotes, ListExports, ShowExports, VERSION } from "../src/api.js";
-import notesExport from "../src/index.js";
+import { notes, notesExport } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

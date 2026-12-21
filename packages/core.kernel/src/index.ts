@@ -4,14 +4,23 @@
 
 export * from "./adaptable.js";
 export * from "./base64.js";
+export * from "./calls.js";
 export * from "./catalog.js";
 export * from "./client.js";
+export * from "./contract.js";
+export * from "./errors.js";
 export * from "./fragment.js";
+export * from "./instances.js";
 export * from "./jobs.js";
 export * from "./json-schema.js";
 export * from "./keys.js";
+export * from "./objects.js";
 export * from "./registry.js";
 export * from "./runtime-api.js";
+// every check is the schema's own `~standard.validate` (statewalker/statewalker-root#1031)
+export { validate, validateAsync } from "./schema.js";
+export * from "./standard.js";
+export * from "./state.js";
 export * from "./storage.js";
 export * from "./tokens.js";
 export * from "./uris.js";

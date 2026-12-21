@@ -1,0 +1,476 @@
+// The runtime side of system.agents (statewalker/statewalker-root#940): the `Agents` adapter the
+// assistant sends through. Before each turn it puts the member's grant in the realm's registry
+// (host.ts: their projects as their agent may reach them, their role, the owner's model and key)
+// and mints a short-lived token naming them; then it talks to the harness through the fragment's
+// instance (server.ts): their current session (a new one when they have none or it is gone), the
+// message, and the turn followed to its end, its items read as they come.
+
+import { asAgent } from "@statewalker/core.app-runtime/access";
+import {
+  declare,
+  isVaultRef,
+  Settings,
+  Vault,
+  vaultRef,
+  type Workspace,
+} from "@statewalker/core.kernel";
+import { ProjectFiles } from "@statewalker/system.files/api";
+import type { FilesApi } from "@statewalker/webrun-files";
+import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import {
+  type AgentApproval,
+  type AgentEvent,
+  type AgentMember,
+  type AgentsApi,
+  type AgentsStatus,
+  type AgentTurnHost,
+  ID,
+  VAULT_KEY,
+} from "./api.js";
+import { type HarnessRole, type MemberGrant, mint, registry, workspaceOf } from "./host.js";
+import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
+
+/** What the owner's provider kinds speak, and their defaults. */
+const PROVIDERS = {
+  anthropic: {
+    api: "anthropic-messages",
+    endpoint: "https://api.anthropic.com",
+    model: "claude-opus-5-5",
+  },
+  openai: { api: "openai-completions", endpoint: "https://api.openai.com/v1", model: "" },
+} as const;
+export type ProviderKind = keyof typeof PROVIDERS;
+type Model = NonNullable<Awaited<ReturnType<typeof ownerModel>>>;
+export const isProvider = (p: string): p is ProviderKind => Object.hasOwn(PROVIDERS, p);
+
+/** The harness's secret holding the owner's key. */
+export const SECRET = "SYSTEM_AGENTS_MODEL_KEY";
+/** The agent a member's turns run as, in their token's narrowing. */
+const AGENT = ID;
+/** The project a session is in when the runtime has none (a chat with no files). */
+const SCRATCH = "assistant";
+/** How often a running turn is read. */
+const POLL_MS = 150;
+/** A turn followed longer than this is left running and reported. */
+const TURN_MS = 10 * 60_000;
+
+const ROLES: Record<AgentMember["level"], HarnessRole> = {
+  admin: "owner",
+  write: "editor",
+  read: "reader",
+};
+
+/** The owner's model: their provider, endpoint and model, from their own settings only. */
+export async function ownerModel(workspace: Workspace) {
+  const own = async (key: string) => {
+    const { user } = await workspace.require(Settings).inspect(declare(ID).key(key));
+    return typeof user === "string" ? user.trim() : "";
+  };
+  const provider = await own("provider");
+  if (!isProvider(provider)) return undefined;
+  const kind = PROVIDERS[provider];
+  const endpoint = (await own("endpoint")) || kind.endpoint;
+  const model = (await own("model")) || kind.model;
+  if (!endpoint || !model) return undefined;
+  let host: string;
+  try {
+    host = new URL(endpoint).hostname;
+  } catch {
+    return undefined;
+  }
+  return { provider, api: kind.api, endpoint, model, host };
+}
+
+/** Whether the owner's vault holds the provider's key (its value is not read). */
+export async function hasOwnerKey(workspace: Workspace): Promise<boolean> {
+  return (await workspace.require(Vault).keys()).includes(VAULT_KEY);
+}
+
+/** The provider's key from the owner's vault, when it is there and a page can open it. */
+export async function ownerKey(workspace: Workspace): Promise<string | undefined> {
+  if (!(await hasOwnerKey(workspace))) return undefined;
+  const filled = await workspace.require(Vault).fill(vaultRef(VAULT_KEY));
+  return typeof filled === "string" && filled && !isVaultRef(filled) ? filled : undefined;
+}
+
+/** The turn statuses that are still going. */
+const RUNNING = new Set(["queued", "running"]);
+
+// biome-ignore lint/suspicious/noExplicitAny: the harness's items, as JSON
+type Item = any;
+
+/** A harness item as the assistant shows it, if it shows it. */
+function eventOf(item: Item, at: number): AgentEvent | undefined {
+  if (item.kind === "message" && typeof item.text === "string")
+    return { role: item.role === "user" ? "user" : "agent", text: item.text, at };
+  if (item.kind === "tool_call")
+    return { role: "tool", text: `${item.name} ${JSON.stringify(item.args ?? {})}`, at };
+  // a call left waiting on an approval: the approval's own item says so
+  if (item.kind === "tool_result" && item.isError && /^waiting on /.test(String(item.output ?? "")))
+    return undefined;
+  if (item.kind === "tool_result")
+    return {
+      role: "tool",
+      text: `${item.isError ? "failed" : "answered"}: ${item.output ?? ""}`,
+      at,
+    };
+  if (item.kind === "approval" || item.kind === "question")
+    return { role: "agent", text: String(item.request?.reason ?? "waiting for an answer"), at };
+  return undefined;
+}
+
+const eventsOf = (items: Item[], at: number) =>
+  items.map((i) => eventOf(i, at)).filter((e): e is AgentEvent => !!e);
+
+/** What a runtime's agents keep while it is awake, whichever caller its adapter is made for. */
+interface AgentsState {
+  /** Scratch projects, per member. */
+  scratch: Map<string, FilesApi>;
+  /** The turn each member's agent runs now. */
+  turns: Map<string, string>;
+  /** A message being posted: its turn id once the harness accepts it, so that a stop asked while
+   * the post is on its way (the model may already run) still finds the turn. */
+  posting: Map<string, Promise<string | undefined>>;
+}
+const states = new WeakMap<Workspace, AgentsState>();
+const stateOf = (workspace: Workspace): AgentsState => {
+  let state = states.get(workspace);
+  if (!state) {
+    state = { scratch: new Map(), turns: new Map(), posting: new Map() };
+    states.set(workspace, state);
+  }
+  return state;
+};
+
+/** The `Agents` adapter of `workspace`, reaching the fragment's instance through `server`. Its
+ * turns and scratch projects are the workspace's, kept while it is awake: every adapter made for
+ * it (one per caller) shares them. */
+export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
+  const { scratch, turns, posting } = stateOf(workspace);
+  const call = async (c: HarnessCall): Promise<HarnessAnswer & { status: number }> => {
+    const answer = await server.harness(c);
+    if (answer.status === 0) throw new Error("unavailable: this host does not run agents");
+    return answer;
+  };
+  const ok = async <T>(c: HarnessCall): Promise<T> => {
+    const answer = await call(c);
+    if (answer.status >= 400) {
+      const body = answer.body as { error?: { message?: string } | string } | undefined;
+      const error = body?.error;
+      throw new Error(
+        typeof error === "string"
+          ? error
+          : (error?.message ?? `the agent answered ${answer.status}`),
+      );
+    }
+    return answer.body as T;
+  };
+
+  /** Puts the member's grant in the registry: their projects as their agent may reach them and
+   * their role, with the owner's model and key when given (a turn's). Their workspace's token and
+   * first project. */
+  async function grant(member: AgentMember, model?: Model, turn?: AgentTurnHost) {
+    let key = "";
+    if (model) {
+      key = (await ownerKey(workspace)) ?? "";
+      if (!key) throw new Error("The owner has not set the model provider's key");
+    }
+    const agent = asAgent(member.caller, AGENT);
+    const files = new CompositeFilesApi(new MemFilesApi());
+    const projects: string[] = [];
+    for (const m of workspace.mounts()) {
+      let own: FilesApi;
+      try {
+        // path rules for agents hold, folder copies, moves and removes too (system.files)
+        own = m.require(ProjectFiles).as(agent);
+      } catch {
+        continue;
+      }
+      files.mount(`/${m.name}`, own);
+      projects.push(m.name);
+    }
+    if (!projects.length) {
+      const own = scratch.get(member.user) ?? new MemFilesApi();
+      scratch.set(member.user, own);
+      files.mount(`/${SCRATCH}`, own);
+      projects.push(SCRATCH);
+    }
+    const ws = workspaceOf(await server.runtime(), member.user);
+    // without a model (a read of the history), a turn running now keeps its model and key
+    const running = model ? undefined : registry().grants.get(ws);
+    const entry: MemberGrant = {
+      user: member.user,
+      role: ROLES[member.level],
+      admin: member.level === "admin",
+      files,
+      ...(model
+        ? {
+            models: {
+              providers: [{ id: "owner", api: model.api, baseUrl: model.endpoint, secret: SECRET }],
+              models: [{ id: `owner/${model.model}`, alias: "default" }],
+              default: `owner/${model.model}`,
+            },
+            secrets: { [SECRET]: { value: key, plugins: ["model-gateway"], hosts: [model.host] } },
+          }
+        : {
+            ...(running?.models ? { models: running.models } : {}),
+            ...(running?.secrets ? { secrets: running.secrets } : {}),
+          }),
+      // a read without a turn's host keeps the running turn's
+      ...(turn ? { turn } : running?.turn ? { turn: running.turn } : {}),
+    };
+    registry().grants.set(ws, entry);
+    return { token: mint(member.user, ws), project: projects[0] as string };
+  }
+
+  async function startSession(user: string, token: string, project: string, thread?: string) {
+    const session = await ok<{ id: string }>({
+      method: "POST",
+      path: "/v1/sessions",
+      token,
+      body: { project },
+    });
+    await server.setSession(user, session.id, thread);
+    return session.id;
+  }
+
+  /** The member's grant for a turn: the harness runs, the owner's model and key, the mode. */
+  async function ready(member: AgentMember, host?: AgentTurnHost) {
+    if (!member.user) throw new Error("An agent session is a member's: no caller");
+    if (!(await server.available())) throw new Error("unavailable: this host does not run agents");
+    const model = await ownerModel(workspace);
+    if (!model) throw new Error("The owner has not chosen a model provider");
+    const granted = await grant(member, model, host);
+    if (host?.mode)
+      await ok({
+        method: "PUT",
+        path: "/v1/me/mode",
+        token: granted.token,
+        body: { mode: host.mode },
+      });
+    return granted;
+  }
+
+  /** The approvals the member's turns wait on. */
+  async function pendingOf(token: string): Promise<AgentApproval[]> {
+    const { approvals } = await ok<{ approvals: Item[] }>({
+      method: "GET",
+      path: "/v1/approvals",
+      token,
+    });
+    return (approvals ?? [])
+      .filter((a: Item) => a.status === "pending")
+      .map((a: Item) => ({
+        id: String(a.id),
+        reason: String(a.reason ?? ""),
+        ...(a.action?.method
+          ? {
+              action: {
+                method: String(a.action.method),
+                ...(a.action.path ? { path: String(a.action.path) } : {}),
+              },
+            }
+          : {}),
+      }));
+  }
+
+  /** Answers one approval and follows the turn it continues. */
+  async function answerOne(
+    member: AgentMember,
+    token: string,
+    approval: string,
+    allow: boolean,
+    at: number,
+    before: AgentEvent[],
+    progress?: (events: AgentEvent[]) => void,
+    host?: AgentTurnHost,
+  ): Promise<AgentEvent[]> {
+    const answered = await ok<{ accepted?: { turn_id?: string } }>({
+      method: "POST",
+      path: `/v1/approvals/${encodeURIComponent(approval)}`,
+      token,
+      body: { decision: allow ? "allow" : "deny", scope: "once" },
+    });
+    const next = answered.accepted?.turn_id;
+    if (!next) return [];
+    return follow(member, token, String(next), at, before, progress, host);
+  }
+
+  /** Follows a turn to its end, its events (no user message); a turn that waits on approvals asks
+   * `host.approve` for each and follows the turn the answer continues. */
+  async function follow(
+    member: AgentMember,
+    token: string,
+    turnId: string,
+    at: number,
+    before: AgentEvent[],
+    progress?: (events: AgentEvent[]) => void,
+    host?: AgentTurnHost,
+  ): Promise<AgentEvent[]> {
+    turns.set(member.user, turnId);
+    const deadline = Date.now() + TURN_MS;
+    let shown = 0;
+    let events: AgentEvent[] = [];
+    let turn: Item;
+    for (;;) {
+      turn = await ok<Item>({
+        method: "GET",
+        path: `/v1/turns/${encodeURIComponent(turnId)}`,
+        token,
+      });
+      events = eventsOf(
+        (turn.items ?? []).filter((i: Item) => !(i.kind === "message" && i.role === "user")),
+        at,
+      );
+      if (events.length > shown) {
+        shown = events.length;
+        progress?.([...before, ...events]);
+      }
+      if (!RUNNING.has(turn.status)) break;
+      if (Date.now() > deadline) return events;
+      await new Promise((r) => setTimeout(r, POLL_MS));
+    }
+    if (turns.get(member.user) === turnId) turns.delete(member.user);
+    if (turn.status === "failed") throw new Error(String(turn.error ?? "the agent's turn failed"));
+    const waiting: string[] =
+      turn.status === "waiting" ? (turn.stop_reason?.approval_ids ?? []) : [];
+    if (!waiting.length || !host?.approve) return events;
+    const pending = await pendingOf(token);
+    for (const id of waiting) {
+      const approval = pending.find((a) => a.id === id) ?? { id: String(id), reason: "" };
+      const allow = await host.approve(approval);
+      if (allow === undefined) return events;
+      const more = await answerOne(
+        member,
+        token,
+        approval.id,
+        allow,
+        at,
+        [...before, ...events],
+        progress,
+        host,
+      );
+      return [...events, ...more];
+    }
+    return events;
+  }
+
+  return {
+    async status(): Promise<AgentsStatus> {
+      const available = await server.available();
+      const configured = !!(await ownerModel(workspace));
+      return {
+        available,
+        configured,
+        ...(!available
+          ? { reason: "unavailable: this host does not run agents" }
+          : !configured
+            ? { reason: "The owner has not chosen a model provider" }
+            : {}),
+      };
+    },
+
+    async send(member, text, progress, host, thread) {
+      const { token, project } = await ready(member, host);
+      const at = Date.now();
+      const mine: AgentEvent = { role: "user", text, at };
+      progress?.([mine]);
+      let session = await server.session(member.user, thread);
+      const post = (id: string) =>
+        call({
+          method: "POST",
+          path: `/v1/sessions/${encodeURIComponent(id)}/messages`,
+          token,
+          body: { content: text },
+        });
+      let posted!: (turnId: string | undefined) => void;
+      posting.set(member.user, new Promise((r) => (posted = r)));
+      let accepted: Awaited<ReturnType<typeof post>> | undefined;
+      try {
+        accepted = session ? await post(session) : undefined;
+        if (!session || (accepted && accepted.status === 404)) {
+          session = await startSession(member.user, token, project, thread);
+          accepted = await post(session);
+        }
+      } finally {
+        const id = (accepted?.body as { turn_id?: string } | undefined)?.turn_id;
+        posted(accepted && accepted.status < 400 && id ? String(id) : undefined);
+        posting.delete(member.user);
+      }
+      if (!accepted || accepted.status >= 400)
+        throw new Error(
+          String(
+            (accepted?.body as { error?: { message?: string } })?.error?.message ??
+              `the agent answered ${accepted?.status}`,
+          ),
+        );
+      const turnId = String((accepted.body as { turn_id: string }).turn_id);
+      return [mine, ...(await follow(member, token, turnId, at, [mine], progress, host))];
+    },
+
+    async approvals(member) {
+      if (!(await server.available())) return [];
+      const { token } = await grant(member);
+      return pendingOf(token);
+    },
+
+    async answer(member, approval, allow, progress, host) {
+      const { token } = await ready(member, host);
+      const at = Date.now();
+      return answerOne(member, token, approval, allow, at, [], progress, host);
+    },
+
+    async stop(member) {
+      if (!member.user || !(await server.available())) return false;
+      const { token } = await grant(member);
+      // the turn this runtime follows, else the session's last one: the harness keeps it, so a
+      // stop finds the turn even when the send was followed elsewhere (another wake, another call)
+      let current = (await posting.get(member.user)) ?? turns.get(member.user);
+      const session = await server.session(member.user);
+      if (!current && session) {
+        const last = await call({
+          method: "GET",
+          path: `/v1/sessions/${encodeURIComponent(session)}/items?order=desc&limit=1`,
+          token,
+        });
+        const items = (last.body as { items?: Item[] } | undefined)?.items ?? [];
+        current = last.status < 400 && items[0]?.turn ? String(items[0].turn) : undefined;
+      }
+      if (!current) return false;
+      const turn = await call({
+        method: "GET",
+        path: `/v1/turns/${encodeURIComponent(current)}`,
+        token,
+      });
+      const status = String((turn.body as Item | undefined)?.status);
+      if (turn.status >= 400 || !(RUNNING.has(status) || status === "waiting")) return false;
+      const answer = await call({
+        method: "POST",
+        path: `/v1/turns/${encodeURIComponent(current)}/cancel`,
+        token,
+      });
+      return answer.status < 400;
+    },
+
+    async history(member, thread) {
+      const session = await server.session(member.user, thread);
+      if (!session || !(await server.available())) return [];
+      const { token } = await grant(member);
+      const page = await ok<{ items: Item[] }>({
+        method: "GET",
+        path: `/v1/sessions/${encodeURIComponent(session)}/items`,
+        token,
+      });
+      return eventsOf(page.items ?? [], 0);
+    },
+
+    async hasThread(user, thread) {
+      return !!(await server.session(user, thread));
+    },
+
+    async clear(user, thread) {
+      await server.setSession(user, undefined, thread);
+    },
+  };
+}

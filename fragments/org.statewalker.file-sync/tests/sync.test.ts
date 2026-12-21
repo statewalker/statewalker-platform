@@ -5,9 +5,10 @@
 // left for a person, never overwritten. Who may sync what: only the share's peer, only with its
 // grant, only what its mode allows, and nothing once the share ends.
 
+import { CommandFailure } from "@statewalker/core.kernel";
 import { GetStatus } from "@statewalker/fragment.git/api";
 import { afterEach, expect, test } from "vitest";
-import { Join, ListSync, ServeRead, ShareProject, Sync, Unshare } from "../src/api.js";
+import { Join, Leave, ListSync, ServeRead, ShareProject, Sync, Unshare } from "../src/api.js";
 import { type Machine, mesh } from "./app.js";
 
 const SHARED = "resource://notes/shared";
@@ -95,6 +96,7 @@ test("a read share pulls, and refuses a push", async () => {
   expect(await bob.read(`${JOINED}/a.md`)).toBe("# A\n\none\n");
   await bob.write(`${JOINED}/b.md`, "from bob\n");
   await expect(sync(bob)).rejects.toThrow(/push/i);
+  expect((await failure(sync(bob))).code).toBe("push-refused");
   await expect(alice.read(`${SHARED}/b.md`)).rejects.toThrow();
 });
 
@@ -141,6 +143,70 @@ test("an ended share answers nothing", async () => {
   await bob.write(`${JOINED}/b.md`, "late\n");
   await expect(sync(bob)).rejects.toThrow();
   await expect(alice.read(`${SHARED}/b.md`)).rejects.toThrow();
+});
+
+/** What `call` failed with: its code, data and message. */
+async function failure(call: Promise<unknown>) {
+  const e = await call.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(e).toBeInstanceOf(CommandFailure);
+  const { code, data, message } = e as CommandFailure;
+  return { code, data, message };
+}
+
+test("what a caller can act on fails with a declared error: its code, data and message", async () => {
+  const { alice, bob, link } = await shared();
+  expect(await failure(alice.run(Unshare, { id: "nope" }))).toEqual({
+    code: "not-found",
+    data: { id: "nope" },
+    message: 'No share "nope"',
+  });
+  await bob.run(Join, { link, project: JOINED });
+  expect(await failure(bob.run(Join, { link, project: JOINED }))).toEqual({
+    code: "joined-already",
+    data: { project: JOINED },
+    message: `${JOINED} is joined already`,
+  });
+  await bob.write("resource://notes/full/x.md", "x\n");
+  expect(await failure(bob.run(Join, { link, project: "resource://notes/full" }))).toMatchObject({
+    code: "not-empty",
+    data: { project: "resource://notes/full" },
+  });
+  expect(await failure(bob.run(Leave, { project: "resource://notes/other" }))).toEqual({
+    code: "not-joined",
+    data: { project: "resource://notes/other" },
+    message: "resource://notes/other is not joined",
+  });
+  expect(await failure(alice.run(Sync, { project: "resource://notes" }))).toMatchObject({
+    code: "not-synced",
+    message: "resource://notes is neither shared nor joined",
+  });
+  expect(await failure(alice.run(ShareProject, { project: "nope", peer: "peer-bob" }))).toEqual({
+    code: "unknown-project",
+    data: { project: "nope" },
+    message: 'No project "nope"',
+  });
+  // what the input says is refused before the command runs
+  expect(
+    (await failure(alice.run(ShareProject, { project: SHARED, peer: "not a peer" }))).code,
+  ).toBe("invalid-input");
+  expect((await failure(bob.run(Join, { link: "https://x/a/b/c#g", project: "x" }))).code).toBe(
+    "invalid-input",
+  );
+});
+
+test("a host on no mesh shares and joins nothing: no-mesh", async () => {
+  const { alice, bob, link, links } = await shared();
+  links["peer-alice"] = undefined;
+  links["peer-bob"] = undefined;
+  expect(await failure(alice.run(ShareProject, { project: SHARED, peer: "peer-bob" }))).toEqual({
+    code: "no-mesh",
+    data: {},
+    message: "This host is on no mesh: its host entry joins one (./host)",
+  });
+  expect((await failure(bob.run(Join, { link, project: JOINED }))).code).toBe("no-mesh");
 });
 
 test("only the owner shares; no command but the list is an agent's", async () => {

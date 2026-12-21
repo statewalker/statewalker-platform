@@ -14,8 +14,8 @@ import { Projects as KernelProjects, type Mount, type Workspace } from "@statewa
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { type FilesApi, readText } from "@statewalker/webrun-files";
 import type { IndexReport } from "./api.js";
-import { blocksOf, entered, hashOf, indexable } from "./blocks.js";
-import { at, type Link, type StoredDoc } from "./server.js";
+import { at, blocksOf, entered, hashOf, indexable } from "./blocks.js";
+import type { ServerPart, StoredDoc } from "./server.js";
 
 /** The largest file indexed, and the most files an index holds. */
 const MAX_SIZE = 2 * 1024 * 1024;
@@ -132,13 +132,12 @@ export interface Synced extends IndexReport {
 
 /** Brings a project's index up to date with its files at or under `prefix`. */
 export async function sync(
-  f: Link,
+  /** The server part as the runtime: the index is not the caller's. */
+  server: ServerPart,
   scope: ProjectScope,
   prefix = "",
   force = false,
 ): Promise<Synced> {
-  // the runtime's own work: the index is not the caller's
-  const { server } = f;
   const [{ files, truncated }, stored] = await Promise.all([
     filesOf(scope, prefix),
     server.docs({ project: scope.project, prefix }),
@@ -200,15 +199,15 @@ export async function sync(
  * change stream reported since, and one piece of work at a time per index. */
 export class Indexes {
   #ws: Workspace;
-  #f: Link;
+  #server: ServerPart;
   #scanned = new Map<string, number>();
   #dirty = new Set<string>();
   #queues = new Map<string, Promise<unknown>>();
   #flushing: Promise<void> | undefined;
 
-  constructor(ws: Workspace, f: Link) {
+  constructor(ws: Workspace, server: ServerPart) {
     this.#ws = ws;
-    this.#f = f;
+    this.#server = server;
     if (ws.registry.has(ProjectChanges.id))
       ws.require(ProjectChanges).subscribe((batch) => {
         for (const uri of batch.uris) this.#dirty.add(uri);
@@ -250,7 +249,7 @@ export class Indexes {
             // a path under another reported is covered by it
             const all = [...paths].sort();
             for (const path of all.filter((p, i) => !all.slice(0, i).some((q) => at(q)(p))))
-              await sync(this.#f, scope, path).catch((e) =>
+              await sync(this.#server, scope, path).catch((e) =>
                 console.error(`${scope.project}: indexing ${path} failed:`, e),
               );
           });
@@ -278,7 +277,7 @@ export class Indexes {
   /** Brings an index up to date with the files at or under `prefix` (all: a scan). */
   reindex(scope: ProjectScope, prefix = "", force = false): Promise<Synced> {
     return this.#serial(scope.project, async () => {
-      const report = await sync(this.#f, scope, prefix, force);
+      const report = await sync(this.#server, scope, prefix, force);
       if (!prefix) this.#scanned.set(scope.project, Date.now());
       return report;
     });
@@ -286,11 +285,12 @@ export class Indexes {
 }
 
 const byWorkspace = new WeakMap<Workspace, Indexes>();
-/** The workspace's indexes, following its change stream from their first use. */
-export function indexesOf(ws: Workspace, f: Link): Indexes {
+/** The workspace's indexes, following its change stream from their first use; `server` is the
+ * server part acting as the runtime. */
+export function indexesOf(ws: Workspace, server: ServerPart): Indexes {
   let indexes = byWorkspace.get(ws);
   if (!indexes) {
-    indexes = new Indexes(ws, f);
+    indexes = new Indexes(ws, server);
     byWorkspace.set(ws, indexes);
   }
   return indexes;

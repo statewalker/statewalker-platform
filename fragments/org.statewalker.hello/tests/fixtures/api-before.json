@@ -1,0 +1,183 @@
+{
+  "ID": "org.statewalker.hello",
+  "MAX_NAME": 100,
+  "MAX_WAIT": 3600,
+  "Greet": {
+    "kind": "command",
+    "id": "org.statewalker.hello/greet",
+    "title": "Greet",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 100,
+          "description": "Who to greet (1 to 100 characters)"
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["message", "count"]
+    }
+  },
+  "CountGreetings": {
+    "kind": "command",
+    "id": "org.statewalker.hello/greetings",
+    "title": "Greetings",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["count", "last"]
+    }
+  },
+  "GreetLater": {
+    "kind": "command",
+    "id": "org.statewalker.hello/greet-later",
+    "title": "Greet later",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 100,
+          "description": "Who to greet (1 to 100 characters)"
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "How long to wait first (1 to 3600 seconds)"
+        }
+      },
+      "required": ["name", "seconds"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "string",
+          "description": "The job's id"
+        }
+      },
+      "required": ["job"]
+    }
+  },
+  "GreetingJob": {
+    "kind": "command",
+    "id": "org.statewalker.hello/greeting-job",
+    "title": "Greeting job",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "string",
+          "description": "The job's id, as greet-later gave it"
+        }
+      },
+      "required": ["job"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["message", "count"]
+        },
+        "error": {}
+      },
+      "required": ["status"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string"
+          }
+        },
+        "required": ["job"],
+        "description": "No greeting job \"{job}\""
+      }
+    }
+  },
+  "ShowHello": {
+    "kind": "command",
+    "id": "org.statewalker.hello/show",
+    "title": "Hello",
+    "access": "read",
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  },
+  "Greeter": {
+    "kind": "adapter",
+    "id": "org.statewalker.hello/greeter"
+  },
+  "GreetingsChanged": {
+    "kind": "change",
+    "id": "org.statewalker.hello/greetings-changed"
+  },
+  "HELLO_VIEW": "hello",
+  "HELLO_TYPE": "org.statewalker.hello/hello"
+}

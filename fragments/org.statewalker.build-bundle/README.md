@@ -9,6 +9,7 @@ Bundles a server or Worker project: its entry module and everything it imports b
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.build-bundle/state` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 
@@ -21,7 +22,7 @@ Bundles a server or Worker project: its entry module and everything it imports b
 `system.files/nature` (adapter), `org.statewalker.build/build` (command)
 <!-- provides:end -->
 
-- A builder (`Builder`, id `org.statewalker.build-bundle`, "Server bundle"), its state in its own instance (`stateServer`). Configured by the manifest's entry for it (`BundleConfig`): `entry` (default the first of `DEFAULT_ENTRIES`: `src/worker.ts`, `src/server.ts`, `src/index.ts`, `worker.ts`, `server.ts`, `index.ts`), `out` (default the entry's name with `.js`, in the output folder, its source map beside it), `conditions` (default workerd, worker, browser), `external` (default `cloudflare:*`, `node:*`), `minify`, `npm` (packages from the registry too; by default only the project's `node_modules`), `platform` (default neutral). `entry` and `out` must stay inside the project and its output folder (`insideProject`: no `..`, absolute path, URI or dot folder), else the build does not start and the manifest has the problem.
+- A builder (`Builder`, id `org.statewalker.build-bundle`, "Server bundle"), its state in its own instance (`stateServer`), reached through its own adapter `State` as the runtime (a build is the runtime's own work). Configured by the manifest's entry for it (`BundleConfig`): `entry` (default the first of `DEFAULT_ENTRIES`: `src/worker.ts`, `src/server.ts`, `src/index.ts`, `worker.ts`, `server.ts`, `index.ts`), `out` (default the entry's name with `.js`, in the output folder, its source map beside it), `conditions` (default workerd, worker, browser), `external` (default `cloudflare:*`, `node:*`), `minify`, `npm` (packages from the registry too; by default only the project's `node_modules`), `platform` (default neutral). `entry` and `out` must stay inside the project and its output folder (`insideProject`: no `..`, absolute path, URI or dot folder), else the build does not start and the manifest has the problem.
 - Incremental: the entry's task reads the project through a FilesApi that hears every path esbuild asks for, so editing a file the bundle imports bundles it again, editing another file does not, and a module it looked for and missed bundles it again when it appears.
 - esbuild's errors and warnings are problems at their file, line and column; a failed bundle keeps the last good output. No entry is the project's problem.
 - A nature, "Server bundle": a Worker project (`wrangler.json`, `wrangler.jsonc` or `wrangler.toml` at its root), built with the defaults without naming the builder.
@@ -37,14 +38,20 @@ Bundles a server or Worker project: its entry module and everything it imports b
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import build from "@statewalker/fragment.build";
+import { withServer } from "@statewalker/core.kernel";
+import buildRuntime from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
-import bundle from "@statewalker/fragment.build-bundle";
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import bundleRuntime from "@statewalker/fragment.build-bundle";
+import { server as bundleServer } from "@statewalker/fragment.build-bundle/server";
 import files from "@statewalker/system.files";
 import { ListFiles, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
+// each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
+const build = withServer(buildRuntime, buildServer);
+const bundle = withServer(bundleRuntime, bundleServer);
 const app = await testApplication([l10n, workbench, files, build, bundle]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/api/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "api" }));
@@ -62,7 +69,7 @@ An application includes it by listing `org.statewalker.build-bundle` in `Applica
 `tests/app.ts` is the fragment's test application (its catalog host-free in `tests/app-catalog.ts`).
 
 - `tests/bundle.test.ts`: the entry bundled with its imports (its own modules and a `node_modules` package) into the output folder, the bundle run, its source map; an edit of an imported file bundling again, of another file not; esbuild's error at its file and line, gone when fixed; a missing module that appears; a Worker project's nature; an entry or a bundle path outside the project refused, nothing read or written; a source made narrower than the output folder taking every output away.
-- `tests/contract.test.ts`: the fragment contributes its builder and its nature, its state in its instance. `tests/l10n.test.ts`: the sidecar.
+- `tests/contract.test.ts`: the fragment contributes its adapter, its builder and its nature, its state in its instance. `tests/l10n.test.ts`: the sidecar.
 - `tests/workerd.test.ts`: under `workerd serve`, esbuild's WASM a module of the Worker (`tests/hosts/entry-workerd.ts`).
 - `tests/browser.test.ts`: in a headless Chromium page, esbuild-wasm from a URL.
 

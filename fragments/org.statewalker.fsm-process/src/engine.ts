@@ -12,7 +12,7 @@
 // Who may do what (point 5): the engine owns no users or roles; the policy grants by the caller's
 // level on the app runtime, which each call names (`Principal`).
 
-import type { Kv, Principal, ServerContext } from "@statewalker/core.kernel";
+import { instancesOf, type Principal } from "@statewalker/core.kernel";
 import {
   type AccessPolicy,
   type Act,
@@ -37,6 +37,7 @@ import {
   type ProcessLoader,
   type ProcessModule,
   type RunFiles,
+  type RunLock,
   readBundleFiles,
   recordedAdapter,
   recordedCalls,
@@ -50,6 +51,8 @@ import { ID } from "./api.js";
 import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
 import { instanceFiles, instanceLoader } from "./ports.js";
+import type { RunMethods } from "./runs.js";
+import type { FsmContext } from "./stored.js";
 
 export type { Actor };
 
@@ -86,9 +89,6 @@ export const addressedTo = (who: { user: string; level: string }, owner: string)
 /** The library sets an app runtime runs one of (the fragment's setting `library`). */
 export type LibrarySet = keyof typeof LIBRARIES;
 export const isLibrarySet = (name: string): name is LibrarySet => Object.hasOwn(LIBRARIES, name);
-
-/** The key in the instance's kv naming the set its app runtime runs (`useLibrary`). */
-export const LIBRARY_KEY = "library";
 
 /** Every parameter of every set's processes: the Start form's drafts (views.ts). A view type
  * declares its fields once, so a published process's new parameters need fields per view (#200). */
@@ -142,6 +142,9 @@ export interface EngineHost {
   files: RunFiles;
   /** The engine API as this principal, their level granted for the call. */
   as(who: Principal): ActorApi;
+  /** The principal an actor of `as` or `actor` was bound for; null for the host's own actor
+   * (`HOST`), undefined for an actor no call bound. */
+  principal(actor: Actor): Principal | null | undefined;
   /** This principal as an actor for one call, its level granted to it alone (#336): what the
    * engine's own calls that take an actor (an upload, an archive) are given. */
   actor(who: Principal): Actor;
@@ -150,8 +153,12 @@ export interface EngineHost {
   settle(run: string): Promise<void>;
   /** The alarm came: the due timers fire. */
   wake(): Promise<void>;
-  /** The id of the next run (`r0001`, …). */
+  /** The id of the next run (`r0001`, …), never one of `held`. */
   nextRun(): string;
+  /** The runs this instance's own store holds (an imported run and its scenarios, a run started
+   * before runs had instances of their own): a new run never takes their ids
+   * (statewalker-root#793). */
+  held: Set<string>;
   /** The library set it runs. */
   library: LibrarySet;
   /** The debuggers of this engine (#786): each member's Debug session per target, while the
@@ -169,37 +176,49 @@ export type DebuggerState = {
 
 const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The engines, one per awake instance (its kv: a new instance has a new one). */
-const hosts = new WeakMap<Kv, Promise<EngineHost>>();
+/** The engines, one per awake instance (its stored state: a new instance has a new one). */
+const hosts = new WeakMap<object, Promise<EngineHost>>();
 
-/** Makes the instance run `set` (its app runtime's `library` setting): kept in its kv; an engine
+/** Makes the instance run `set` (its app runtime's `library` setting): kept in its stored state; an engine
  * of another set already made is dropped, and the next call makes one of this set. Refused while
  * runs are live in that engine. */
-export async function useLibrary(ctx: ServerContext, set: string) {
+export async function useLibrary(ctx: FsmContext, set: string) {
   if (!isLibrarySet(set)) throw new RangeError(`No library ${set}`);
-  if ((ctx.kv.get<string>(LIBRARY_KEY) ?? "apps") === set) return;
+  if ((ctx.state.get("library") ?? "apps") === set) return;
   // an engine with live runs holds their leases: it is never dropped (its runs would stand still)
-  const host = await hosts.get(ctx.kv)?.catch(() => undefined);
+  const host = await hosts.get(ctx.state)?.catch(() => undefined);
   if (host && (await host.api.runs(HOST)).some((r) => r.live))
     throw new Error(`Runs are live in this instance: it keeps its library set`);
-  ctx.kv.put(LIBRARY_KEY, set);
-  hosts.delete(ctx.kv);
+  ctx.state.put("library", set);
+  hosts.delete(ctx.state);
 }
 
 /** This instance's engine, made at its first call (it publishes the library and resumes the runs
  * left running, their due timers firing). */
-export function engineOf(ctx: ServerContext): Promise<EngineHost> {
-  let host = hosts.get(ctx.kv);
+export function engineOf(ctx: FsmContext): Promise<EngineHost> {
+  let host = hosts.get(ctx.state);
   if (!host) {
     host = makeHost(ctx);
-    host.catch(() => hosts.delete(ctx.kv));
-    hosts.set(ctx.kv, host);
+    host.catch(() => hosts.delete(ctx.state));
+    hosts.set(ctx.state, host);
   }
   return host;
 }
 
-async function makeHost(ctx: ServerContext): Promise<EngineHost> {
-  const { kv } = ctx;
+/** `lock`, which in a run's own instance (`key`, statewalker-root#793) leases that run alone. */
+export function ownRunsOnly(key: string | undefined, lock: RunLock): RunLock {
+  if (key === undefined) return lock;
+  return { acquire: async (run) => (run === key ? lock.acquire(run) : undefined) };
+}
+
+async function makeHost(ctx: FsmContext): Promise<EngineHost> {
+  const { state } = ctx;
+  // a run's own instance (statewalker-root#793) runs its main instance's library set and agents
+  if (ctx.key !== undefined && state.get("library") === undefined) {
+    const { library, agents } = await instancesOf<RunMethods>(ctx).main.settings();
+    state.put("library", library);
+    if (agents !== undefined) state.put("agents", agents);
+  }
   const files = await instanceFiles(ctx);
   const store = filesRunStore(files);
   const clock = alarmClock({
@@ -208,7 +227,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   });
   const history = createHistory(store, { vcs: webrunVcs({ reflog: false }) });
   const views = createStateViews({ surfaces: requestSurfaces });
-  const set = kv.get<string>(LIBRARY_KEY) ?? "apps";
+  const set = state.get("library") ?? "apps";
   const library = isLibrarySet(set) ? set : "apps";
   const loader = libraryLoader(
     library,
@@ -217,6 +236,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   // each call's level, on the actor object that call binds (#336): a concurrent call of the same
   // user at another level (a stale panel) never changes it; an actor no call bound has none
   const levels = new WeakMap<Actor, Level>();
+  const principals = new WeakMap<Actor, Principal>();
   let api: EngineApi | undefined;
   const ownerOf = async (run: string) => (await api?.run(HOST, run))?.owner;
   const policy: AccessPolicy = {
@@ -248,7 +268,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     // `recorded` replays the calls of the run an alternative branched from (Restart from here, a
     // registered run's scenarios)
     agents: createAgents({
-      adapters: { ...adapters, application: defaultAdapter(kv, adapters) },
+      adapters: { ...adapters, application: defaultAdapter(state, adapters) },
       default: "application",
     }),
   });
@@ -256,12 +276,15 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     engine,
     history,
     library: { ...filesProcessLibrary(files), loader },
-    // the instance's own lock: an engine made over the same storage after an eviction takes over
-    lock: durableObjectRunLock(kv),
+    // the instance's own lock: an engine made over the same storage after an eviction takes over;
+    // a run's own instance advances that run alone (a Restart from here keeps the original's copy
+    // there, never resumed: the original's own instance advances it)
+    lock: ownRunsOnly(ctx.key, durableObjectRunLock(state)),
     actor: HOST,
     bundles: Promise.resolve(LIBRARIES[library].BUNDLES),
   });
   api = hosted.api;
+  const held = new Set((await hosted.api.runs(HOST)).map((r) => r.run));
   // a run rests when it ended, or nothing is at work on it and it waits: for a person, a timer,
   // its data, or (paused by a debugger) with a proposal held
   const rests = (run: string) => {
@@ -285,13 +308,17 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     actor(who) {
       const actor = actorOf(who);
       levels.set(actor, who.level as Level);
+      principals.set(actor, who);
       return actor;
     },
     as(who) {
       const actor = actorOf(who);
       levels.set(actor, who.level as Level);
+      principals.set(actor, who);
       return bindActor(hosted.api, actor);
     },
+    principal: (actor) =>
+      actor.kind === HOST.kind && actor.id === HOST.id ? null : principals.get(actor),
     settle,
     async wake() {
       clock.fire();
@@ -299,10 +326,14 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     },
     debuggers: new Map(),
     library,
+    held,
     nextRun() {
-      const seq = (kv.get<number>("seq") ?? 0) + 1;
-      kv.put("seq", seq);
-      return `r${String(seq).padStart(4, "0")}`;
+      for (;;) {
+        const seq = state.get("seq") + 1;
+        state.put("seq", seq);
+        const run = `r${String(seq).padStart(4, "0")}`;
+        if (!held.has(run)) return run;
+      }
     },
   };
 }

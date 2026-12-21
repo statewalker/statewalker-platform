@@ -29,7 +29,6 @@ import { editorChoices } from "./editors.js";
 import { natures } from "./natures.js";
 import { operations } from "./operations.js";
 import { projects } from "./projects.js";
-import { server } from "./server.js";
 import { views } from "./views.js";
 
 const defaults = {
@@ -83,23 +82,23 @@ const settings = () => [
 ];
 
 /** Projects, with the natures their fragments contribute. */
-const withNatures = (f: Parameters<typeof projects>[0]) => {
+const withNatures = () => {
   const n = natures();
-  return [...projects(f, n.describe, n.suggest), ...n.contributions];
+  return [...projects(n.describe, n.suggest), ...n.contributions];
 };
 
 export default defineFragment({
   id: FILES,
-  version: "1.0.0",
   title: "Files",
   settings: defaults,
   requires: [L10n, Settings, Views, Workbench],
-  server,
   client: { source: "client.ts", components: [CODE_EDITOR] },
-  contributes: (f) => [
-    ...adapters(f),
-    ...changes(f),
-    ...withNatures(f),
+  // its contributions as data (an array), read without running anything; its server part is the
+  // package's `./server` entry (src/server.ts), paired by the host
+  contributes: [
+    ...adapters(),
+    ...changes(),
+    ...withNatures(),
     ...views(),
     ...commands(),
     ...operations(),

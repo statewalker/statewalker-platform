@@ -142,7 +142,7 @@ else if (command === "browser" || command === "node") {
   await pageScreenshots(app, [
     // its layout: the explorer, the Git view, the chats, the problems
     { name: "1-start" },
-    // in use: the web app edited, built, previewed, committed, pushed, and edited by an agent
+    // in use: the web app edited, built, previewed, committed, pushed, and edited again
     {
       name: "2-in-use",
       act: async (page) => {

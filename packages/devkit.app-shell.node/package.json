@@ -49,7 +49,6 @@
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
     "@statewalker/cellb": "catalog:platform",
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
@@ -59,11 +58,16 @@
     "rolldown": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/core.host.browser": "workspace:^",
     "@types/node": "catalog:platform",
+    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "valibot": "catalog:",
+    "vitest": "catalog:",
+    "workerd": "catalog:",
+    "wrangler": "catalog:"
   },
   "sideEffects": false
 }

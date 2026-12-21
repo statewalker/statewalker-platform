@@ -1,18 +1,27 @@
 // A scripted stand-in of the platform's model provider, for the FSM process fragment's agent
-// tests (statewalker/statewalker-root#789): a test fragment providing the model proxy's token
-// (`ModelProxy`, org.statewalker.model-proxy's api) in place of the model proxy, so an agent state
-// running on the platform's agent path reaches it as it would reach a provider. It plays the agents
+// tests (statewalker/statewalker-root#789): a test fragment providing system.agents' `Model` token
+// in place of system.agents (statewalker/statewalker-root#944), so an agent state running on the
+// platform's agent path reaches it as it would reach the owner's model. endpoint.ts serves the
+// same script as a model endpoint, for system.agents itself. It plays the agents
 // of fsm.process's Summarize/Draft (it reads the run's data, writes `summary.md` for the source's
 // audience and finishes with a title) and Triage/Classify (it calls a tool it lacks, asks a person, then classifies);
 // every step it is given is kept, for the tests to read (`ModelSteps`). Only the test applications have it: the fragment ships without it.
 
 import { command, commandToken, defineFragment, provide } from "@statewalker/core.kernel";
-import { ModelProxy, type Step, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
+import {
+  Model,
+  type ModelStep as Step,
+  type ModelStepAnswer as StepAnswer,
+} from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.fsm-process.model-stand-in";
 
 /** The steps the stand-in was given, in order. */
-export const ModelSteps = commandToken<Record<string, never>, Step[]>(`${ID}/steps`);
+export const ModelSteps = commandToken(`${ID}/steps`, {
+  title: "Model steps",
+  input: { type: "object", properties: {}, additionalProperties: false },
+  output: { type: "array", description: "Every step it was given, in order" },
+});
 
 /** The steps it was given, per runtime (one test application, one runtime at a time). */
 const seen: Step[] = [];
@@ -28,7 +37,7 @@ const COMPONENT = {
  * agent of Summarize/Draft reads the source, writes the summary and finishes. */
 export function standInStep(step: Step): StepAnswer {
   const tools = step.messages.filter((m) => m.role === "tool");
-  const offered = new Set(step.tools.map((t) => t.name));
+  const offered = new Set((step.tools ?? []).map((t) => t.name));
   if (!offered.has("finish")) return { text: "I have no way to finish." };
   if (offered.has("ask")) {
     // first a tool it does not have (the adapter answers with an error), then the question
@@ -68,10 +77,9 @@ export function standInStep(step: Step): StepAnswer {
 
 export default defineFragment({
   id: ID,
-  version: "0.0.0",
   title: "Model stand-in",
-  contributes: () => [
-    provide(ModelProxy, {
+  contributes: [
+    provide(Model, {
       level: "workspace",
       create: () => ({
         ready: async () => true,
@@ -81,7 +89,7 @@ export default defineFragment({
         },
       }),
     }),
-    command(ModelSteps, async () => structuredClone(seen), "Model steps"),
+    command(ModelSteps, async () => structuredClone(seen) as never),
   ],
 });
 

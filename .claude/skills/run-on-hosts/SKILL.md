@@ -13,13 +13,13 @@ The platform is **isomorphic**: one application's Worker runs on every **host**,
 | `workerd` | the Worker under `workerd serve`, Durable Objects on disk |
 | `cellb` / `bun` | CellB, the Worker in Node / in Bun |
 | `browser` | CellB in a headless Chromium's tab, every call through the page |
-| `cloudflare` | the cloud configuration: one Worker per fragment with a server half, under `wrangler dev` in local mode |
+| `cloudflare` | the cloud configuration: one Worker per fragment with a server part, under `wrangler dev` in local mode |
 
-An application runs its part of the cross-host scenario (`scripts/scenario.ts`) through `scripts/run.ts`; a fragment whose server half uses something a host may lack (SQLite tables, WebAssembly, a parser) also has host tests of its own (section "A fragment's own host tests").
+An application runs its part of the cross-host scenario (`scripts/scenario.ts`) through `scripts/run.ts`; a fragment whose server part uses something a host may lack (SQLite tables, WebAssembly, a parser) also has host tests of its own (section "A fragment's own host tests"). The guide's page is `docs/guide/09-testing-and-demos.md`; the rules for fragments, `docs/guide/10-for-agents.md`.
 
 ## Steps
 
-1. **Build what it uses**, from the root: `pnpm --filter "@statewalker/<name>.app^..." run build`. Done when it exits 0. Rebuild after changing a fragment: the hosts bundle the packages' `dist/`.
+1. **Build what it uses**, from the root: `pnpm --filter "@statewalker/<name>.app^..." run build`. Done when it exits 0. Rebuild after changing a fragment or the kernel: the hosts bundle the packages' `dist/`, and a stale kernel `dist/` makes every token `any` in the fragments built on it.
 
 2. **Run its scenario on each host**, in `apps/<name>`:
 
@@ -45,15 +45,15 @@ The browser host and screenshots launch `$CHROME` when set, else Chrome, else Pl
 Models (statewalker-platform#344): `fragments/org.statewalker.search/tests/workerd.test.ts` and `browser.test.ts`, with `tests/hosts/entry-workerd.ts` and `entry-browser.ts`.
 
 - **workerd**: `tests/hosts/entry-workerd.ts` is the fragment's test application on `runtimeWorker(newCatalog([app], fragments))` (`@statewalker/core.host.workerd/worker`); the test bundles it with Rolldown (`platform: "browser"`, conditions `source, browser, import, module, default`), writes a `config.capnp`, starts `workerd serve`, signs in at `/auth/dev-login` and runs commands at `/runtimes/<user>/<name>/api/run`.
-- **browser**: `tests/hosts/entry-browser.ts` runs the fragment's server half in a `FragmentCell` (`@statewalker/core.app-runtime`) over sqlite-wasm, as CellB's browser host keeps an instance, and leaves its answer on `globalThis`; the test bundles it, opens it in Chromium (`playwright-core`) and checks the answer.
+- **browser**: `tests/hosts/entry-browser.ts` runs the fragment's server part in a `FragmentCell` (`@statewalker/core.app-runtime`) over sqlite-wasm, as CellB's browser host keeps an instance, and leaves its answer on `globalThis`; the test bundles it, opens it in Chromium (`playwright-core`) and checks the answer.
 
-The fragment then has `workerd`, `rolldown`, `playwright-core`, `@statewalker/core.host.workerd`, `@statewalker/core.access`, `@statewalker/webrun-biscuit` and `@sqlite.org/sqlite-wasm` as `devDependencies`, as search has them. Done when both tests pass with `pnpm --filter @statewalker/fragment.<name> test`.
+The fragment then has `workerd`, `rolldown`, `playwright-core`, `@statewalker/core.host.workerd`, `@statewalker/core.app-runtime/access`, `@statewalker/webrun-biscuit` and `@sqlite.org/sqlite-wasm` as `devDependencies`, as search has them. Done when both tests pass with `pnpm --filter @statewalker/fragment.<name> test`.
 
 ## A fragment's test application on every host
 
 When the scenario needs the whole platform (jobs, Workflows, the change stream, several users), run the fragment's own test application through `runOnHost` on all six hosts, as an application of apps/ runs. The models are `fragments/org.statewalker.wiki/tests/hosts/` (all six hosts) and `fragments/org.statewalker.fsm-process/tests/conformance/` (five).
 
-1. **Its application, host-free.** Put it in `tests/app-catalog.ts` (the `Application` and its fragments). `tests/hosts/catalog.ts` makes it a `newCatalog`. `tests/app.ts` runs it on `localHost` for the vitest tests.
+1. **Its application, host-free.** Put it in `tests/app-catalog.ts` (the `Application` and its fragments; a fragment split into `.` and `./server` paired with `withServer`, as `compose-app` step 3 shows). `tests/hosts/catalog.ts` makes it a `newCatalog`. `tests/app.ts` runs it on `localHost` for the vitest tests.
 2. **Its build and hosts.** In `tests/hosts/`, write the same files an application has: `build.ts` (`appBuilder` with `root` this folder and `fragmentFolder(id)` = `../../../<id>/src`; it exports the `HostApp`), `src/hosts/entry-workerd.ts`, `entry-node.ts` and `entry-browser.ts` (export `workflows` from `runtimeWorker` when a fragment declares Workflows), `web/` (`cellb-host.ts`, `index.html`, `main.tsx`, `styles.css`), `wrangler.jsonc`, and a `.gitignore` listing `data/`, `workerd/`, `web/build/` and `cloudflare/`.
 3. **Its scenario.** `tests/hosts/scenario.ts` takes `HostRun`'s `api`, `restart` and, optionally, `edge`. `edge` is the only way to call as another user, and the browser host has none, so skip that step there. `tests/hosts/run.ts <host>` runs it through `runOnHost`. `tests/hosts.test.ts` runs it in process (`localHost`, `viaFetch`, `devLogin`).
 4. **No TypeScript resolver.** `node tests/hosts/run.ts` strips types but does not map `./x.js` to `./x.ts`, and a fragment's `src/` imports `.js`. So everything run.ts loads imports with `.ts` extensions (set `allowImportingTsExtensions` in the fragment's tsconfig), and imports the fragment itself by its package name (`@statewalker/fragment.<name>`, its `dist/`). Build the fragment before running: `pnpm --filter "@statewalker/fragment.<name>..." run build`.

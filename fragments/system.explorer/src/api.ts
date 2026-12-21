@@ -1,16 +1,18 @@
-// The explorer fragment's public contract: its view objects' ids and the commands of its layouts
-// (explorers, panels, File Properties). The commands on files themselves (open, create, rename,
-// move, delete, the clipboard, mounts) are the files fragment's (fragments/system.files/api.ts); the
-// explorer provides their selection (`FileSelection`) and puts them in its menus.
+// The explorer fragment's public contract: its view objects' ids, the commands of its layouts
+// (explorers, panels, File Properties) with their title, input, output and errors (the kernel's
+// schema builders, plain JSON Schema; ADR fragment-declaration-api), and the typed changes that reload its
+// views. The commands on files themselves (open, create, rename, move, delete, the clipboard,
+// mounts) are the files fragment's (fragments/system.files/api.ts); the explorer provides their
+// selection (`FileSelection`) and puts them in its menus.
 
-import { commandToken } from "@statewalker/core.kernel";
-import type { OnClash } from "@statewalker/system.files/api";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "system.explorer";
+const { command, change, key } = declare(ID);
 
 /** The explorer's menus other fragments add items to: its toolbar and its rows' context menu. */
-export const TITLE_MENU = `${ID}/title`;
-export const CONTEXT_MENU = `${ID}/context`;
+export const TITLE_MENU = key("title");
+export const CONTEXT_MENU = key("context");
 
 /** The main explorer's view object (every project a root): its id is its surface id. More
  * explorers, each on its own folder, are `explorer-<n>` (`NewExplorer`). */
@@ -23,28 +25,121 @@ export const MOUNTS_VIEW = "mounts";
 /** File Properties (one per workspace): follows the selection. */
 export const PROPERTIES_VIEW = "properties";
 
-type Shown = { surfaceId: string };
-type At = { uri?: string };
-type Transfer = { from: string[]; to: string; onClash?: OnClash };
+const Shown = s.object({ surfaceId: s.string({ description: "The view's surface id" }) });
+const Ok = s.object({ ok: s.literal(true) });
+/** A command's optional `uri`: the selection's when absent (a context menu gives its row's). */
+const At = (what: string) => s.object({ uri: s.optional(s.string({ description: what })) });
+/** No arguments of its own (a menu item may pass more). */
+const None = s.object({});
+const NotFound = s.object(
+  { uri: s.string() },
+  { description: '"{uri}" is in no mount of this workspace' },
+);
+const failure = (properties: Record<string, ReturnType<typeof s.string>>, message: string) =>
+  s.object(properties, { description: message });
+/** What a drop fails with besides: what copying or moving fails with (system.files' copy-to and
+ * move-to, run by it: a nested command's code reaches the caller only if declared here), with
+ * system.files' messages, and the dialog with no page to show it. */
+const Transferring = {
+  "bad-uri": failure({ uri: s.string() }, "Not a resource URI of this workspace: {uri}"),
+  "storage-unavailable": failure(
+    { storage: s.string() },
+    "This storage is kept by a browser ({storage}): open the app there",
+  ),
+  unavailable: failure({ title: s.string() }, 'unavailable: no page to ask "{title}"'),
+  "not-a-folder": failure({ uri: s.string() }, "{uri} is not a folder"),
+  "move-root": failure({ uri: s.string() }, "{uri} is a project's root"),
+  "into-itself": failure({ name: s.string() }, "Cannot put {name} inside itself"),
+  "cannot-move": failure({ from: s.string(), to: s.string() }, "Cannot move {from} to {to}"),
+  "cannot-copy": failure({ from: s.string(), to: s.string() }, "Cannot copy {from} to {to}"),
+};
+const NoMount = s.object({}, { description: "Nothing is mounted to show" });
 
-export const ShowExplorer = commandToken<Record<string, never>, Shown>(`${ID}/show-explorer`);
+export const ShowExplorer = command("show-explorer", {
+  title: "Explorer",
+  input: None,
+  output: Shown,
+});
 
 /** A drop: asks Copy or Move (or takes `op`), then copy-to or move-to. */
-export const Drop = commandToken<
-  Transfer & { op?: "copy" | "move" },
-  { done: string[] } | { cancelled: true }
->(`${ID}/drop`);
+export const Drop = command("drop", {
+  title: "Drop",
+  input: {
+    from: s.array(s.string(), { description: "The dropped entries' URIs" }),
+    to: s.string({
+      minLength: 1,
+      description: "Where they were dropped: a folder, or a file of the folder",
+    }),
+    op: s.optional(s.enum(["copy", "move"], { description: "Copy or move; asked when absent" })),
+    onClash: s.optional(
+      s.enum(["replace", "keep", "skip"], {
+        description: "When the target has an entry of that name; asked in a dialog when absent",
+      }),
+    ),
+  },
+  output: s.union([
+    s.object({ done: s.array(s.string()) }),
+    s.object({ cancelled: s.literal(true) }),
+  ]),
+  errors: { "not-found": NotFound, ...Transferring },
+});
 
-export const Refresh = commandToken<Record<string, never>, { ok: true }>(`${ID}/refresh`);
-export const CollapseAll = commandToken<Record<string, never>, { ok: true }>(`${ID}/collapse-all`);
+export const Refresh = command("refresh", {
+  title: "Refresh",
+  input: None,
+  output: Ok,
+});
+
+export const CollapseAll = command("collapse-all", {
+  title: "Collapse All",
+  input: None,
+  output: Ok,
+});
+
 /** One more explorer, rooted at the folder `uri` (or the selection's folder): `explorer-<n>`,
  * with its own open folders, selection and scroll window. */
-export const NewExplorer = commandToken<At, Shown>(`${ID}/new-explorer`);
+export const NewExplorer = command("new-explorer", {
+  title: "New Explorer",
+  input: At("The folder it is rooted at (a file's folder); the selection's when absent"),
+  output: Shown,
+  errors: { "not-found": NotFound, "no-mount": NoMount },
+});
+
 /** Selects `uri` in the explorer last used that holds it (else the main one), its folders
  * expanded. */
-export const Reveal = commandToken<{ uri: string }, { ok: true }>(`${ID}/reveal`);
-export const Properties = commandToken<At, Shown>(`${ID}/properties`);
+export const Reveal = command("reveal", {
+  title: "Reveal in Explorer",
+  input: s.object({ uri: s.string({ minLength: 1, description: "The entry to select" }) }),
+  output: Ok,
+  errors: { "not-found": NotFound },
+});
+
+export const Properties = command("properties", {
+  title: "Properties",
+  input: At("The entry to show; the selection's when absent"),
+  output: Shown,
+  errors: { "not-found": NotFound },
+});
+
 /** A file panel on the folder `uri` (or the first project's root), beside the others. */
-export const NewPanel = commandToken<At, Shown>(`${ID}/new-panel`);
+export const NewPanel = command("new-panel", {
+  title: "New File Panel",
+  input: At("The folder it shows; the first mount's root when absent"),
+  output: Shown,
+  errors: { "not-found": NotFound, "no-mount": NoMount },
+});
+
 /** A file panel on the selection's folder. */
-export const OpenPanel = commandToken<At, Shown>(`${ID}/open-panel`);
+export const OpenPanel = command("open-panel", {
+  title: "Open in File Panel",
+  input: At("The folder it shows (a file's folder); the selection's when absent"),
+  output: Shown,
+  errors: { "not-found": NotFound, "no-mount": NoMount },
+});
+
+/** What File Properties shows changed: the view in front, or the selection of the view last
+ * used (`view`). */
+export const ShownChanged = change<{ view: string }>("shown-changed");
+/** The explorer's views list their files again (Refresh, a storage added or removed): the
+ * explorers, the file panels, File Properties and the mounts reload. */
+export const FilesRefreshed = change("files-refreshed");

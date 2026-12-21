@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { registerFilesBackend } from "@statewalker/core.app-runtime";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import {
   type AnyFragment,
   type Application,
@@ -19,9 +20,11 @@ import {
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { NodeFilesApi } from "@statewalker/webrun-files-node";
-import files from "../src/index.js";
 
 export const RT = "alice/files";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const files = await fragmentPackage(new URL("..", import.meta.url));
 
 // A directory with no watcher on any host: what a storage without one (S3, workerd's) looks like
 // to the files fragment, which then scans it.

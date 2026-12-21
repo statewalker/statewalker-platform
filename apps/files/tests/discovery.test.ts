@@ -2,7 +2,7 @@
 // runtime and /.well-known/host.json per host, both filtered to what the caller may see: the
 // runtime lists only what the caller's token and role let them call there.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import {
   command,
@@ -11,6 +11,7 @@ import {
   defineServer,
   type JsonSchema,
   newCatalog,
+  withServer,
 } from "@statewalker/core.kernel";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
@@ -22,34 +23,48 @@ const RT = "alice/files";
 const WEB = "org.statewalker.web";
 const INPUT: JsonSchema = { type: "object", properties: { q: { type: "string" } } };
 
-const web = defineFragment({
-  id: WEB,
-  version: "1.0.0",
-  server: defineServer({ fetch: async () => ({ body: "ok" }) }),
-  contributes: () => [
-    command(
-      commandToken(`${WEB}/search`, { access: "read", expose: ["http"], input: INPUT }),
-      async () => [],
-      "Search",
-    ),
-    command(commandToken(`${WEB}/clear`, { access: "write", expose: ["http"] }), async () => 0),
-    command(
-      commandToken(`${WEB}/get-note`, {
-        access: "read",
-        http: { method: "GET", path: "notes/:name" },
-      }),
-      async () => "",
-    ),
-    command(
-      commandToken(`${WEB}/put-note`, {
-        access: "write",
-        http: { method: "PUT", path: "notes/:name" },
-      }),
-      async () => "",
-    ),
-    command(commandToken(`${WEB}/inside`, { access: "read" }), async () => 0),
-  ],
-});
+// its version, as a host pairs a package's halves (`withServer`): the package's
+const web = withServer(
+  defineFragment({
+    id: WEB,
+    server: defineServer({ fetch: async () => ({ body: "ok" }) }),
+    contributes: [
+      command(
+        commandToken(`${WEB}/search`, {
+          title: "Search",
+          access: "read",
+          expose: ["http"],
+          input: INPUT,
+        }),
+        async () => [],
+        { title: "Search" },
+      ),
+      command(
+        commandToken(`${WEB}/clear`, { title: "Clear", access: "write", expose: ["http"] }),
+        async () => 0,
+      ),
+      command(
+        commandToken(`${WEB}/get-note`, {
+          title: "Get note",
+          access: "read",
+          http: { method: "GET", path: "notes/:name" },
+        }),
+        async () => "",
+      ),
+      command(
+        commandToken(`${WEB}/put-note`, {
+          title: "Put note",
+          access: "write",
+          http: { method: "PUT", path: "notes/:name" },
+        }),
+        async () => "",
+      ),
+      command(commandToken(`${WEB}/inside`, { title: "Inside", access: "read" }), async () => 0),
+    ],
+  }),
+  undefined,
+  { version: "1.0.0" },
+);
 const catalog = newCatalog(
   [...base.applications.values()],
   [...base.fragments.values(), web as never],

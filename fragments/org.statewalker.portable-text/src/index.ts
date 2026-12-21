@@ -13,9 +13,8 @@ import { views } from "./views.js";
 
 export default defineFragment({
   id: PORTABLE_TEXT,
-  version: "1.0.0",
   title: "Rich Text",
   requires: [FileContent, L10n],
   client: { source: "../client/client.tsx", components: [RICH_TEXT_EDITOR] },
-  contributes: () => views(),
+  contributes: views(),
 });

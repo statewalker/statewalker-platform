@@ -49,7 +49,6 @@ import {
   type Checkpoint,
   type CommitInfo,
   GIT_PANEL,
-  HISTORY_VIEW_PREFIX,
   type Remote,
   type Status,
 } from "../src/api.js";
@@ -368,12 +367,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
 }
 
 export function activate(renderer: ClientRenderer): void {
+  // the tab (its title, already in the interface language, and its icon) comes with the view
+  // type: no surface to register
   renderer.component?.(GIT_PANEL, GitPanel);
-  // the tab says the view's own title, already in the interface language
-  renderer.surface?.({
-    match: (id) => id.startsWith(HISTORY_VIEW_PREFIX),
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Git"),
-    icon: "git-branch",
-    zone: "main",
-  });
 }

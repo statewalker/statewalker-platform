@@ -14,9 +14,8 @@ import { views } from "./views.js";
 
 export default defineFragment({
   id: PDF,
-  version: "1.0.0",
   title: "PDF",
   requires: [FileContent],
   client: { source: "client.ts", components: [PDF_VIEWER] },
-  contributes: () => views(),
+  contributes: views(),
 });

@@ -1,0 +1,6 @@
+---
+"@statewalker/core.kernel": minor
+"@statewalker/core.app-runtime": patch
+---
+
+The fragment declaration API beside the old one (statewalker-root#1004, ADR fragment-declaration-api): `commandToken(id, { title, input, output, errors, … })` takes plain JSON Schema or Standard JSON Schema objects (Valibot, zod 4, TypeBox, ArkType), converted once to plain JSON Schema 2020-12 (a refinement or a transform throws), its handler's types inferred; `command(Token, run, { title?, menu? })` with its menu items; `adapter(Token, factory)` created for each caller, reached as `ctx.get(Token)` (the caller crosses fragments; `workspace.require` acts as the runtime); `Ctx` (`get`, `t`) for handlers, views' `load` and actions; `viewType({ title, icon, on })`, `changeToken`, `changed` and `reloadOn`; `fail(Token, code, data)` and `CommandFailure`; `defineServer(methods, { workflows })` and `workflow(fn)`, the fragment's `bindings.workflows` derived from them; `contractProblems` for contract tests; the runtime token `Texts`. `validate(schema, value)` runs `@cfworker/json-schema` and answers problems `{ at, message }` in place of the hand-written subset's lines; `JsonSchema` takes any keyword. The old forms (`commandToken<A, R>` without a title, `command(token, run, title)`, `f.server` and `f.for` in `contributes`, hand-written `bindings.workflows`) stay, deprecated.

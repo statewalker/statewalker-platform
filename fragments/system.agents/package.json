@@ -1,0 +1,93 @@
+{
+  "name": "@statewalker/system.agents",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The agents core fragment (id `system.agents`): statewalker-ai's agent harness (Flue's loop, pi-ai's model connectors) bound in the application's Worker as Durable Objects, given the runtime's members, its files under the path rules for agents, and the owner's model settings and vault key; a member's agent session, sent to, read and started anew by the assistant.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/system.agents#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/system.agents"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
+    "./objects": {
+      "source": "./src/objects.ts",
+      "types": "./dist/objects.d.ts",
+      "import": "./dist/objects.js",
+      "default": "./dist/objects.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "catalog:",
+    "@flue/runtime": "catalog:",
+    "@statewalker/ai-environment": "catalog:",
+    "@statewalker/ai-host-do": "catalog:",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-composite": "catalog:",
+    "@statewalker/webrun-files-mem": "catalog:",
+    "@statewalker/webrun-files-rpc": "catalog:"
+  },
+  "devDependencies": {
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/core.page.browser": "workspace:^",
+    "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/fragment.assistant": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@types/node": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": [
+    "./src/objects.ts",
+    "./dist/objects.js"
+  ]
+}

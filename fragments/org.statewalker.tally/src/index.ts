@@ -1,101 +1,79 @@
-// The tally fragment (the assistant application, statewalker/statewalker-root#847): a count its
-// server half keeps, a view with +1 and Reset, and commands for them. On the old line its server
-// half sent its own surface; on the platform every view is the runtime's, drawn from its data.
+// The tally fragment (the assistant application, statewalker/statewalker-root#847), in the
+// fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): a
+// count its server part keeps, reached only through its `Tally` adapter; a view with +1 and
+// Reset, its tab's title and icon its view type's (so no client half), reloaded by the change
+// the server part announces; and commands for them. Its contributions are data (an array). It
+// never imports the server part (src/server.ts, the `./server` entry): the host pairs the two
+// halves.
 
 import {
+  adapter,
   command,
   defineFragment,
-  menu,
+  forward,
   Views,
   viewType,
-  type Workspace,
 } from "@statewalker/core.kernel";
 import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
-import { CountTally, ID, Increment, ResetTally, ShowTally, TALLY_TYPE, TALLY_VIEW } from "./api.js";
-import { type Link, server } from "./server.js";
-
-const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
-
-async function refresh(workspace: Workspace) {
-  const views = workspace.require(Views);
-  if ((await views.list()).includes(TALLY_VIEW)) void views.reload(TALLY_VIEW).catch(() => {});
-}
-
-const commands = (f: Link) => [
-  command(
-    Increment,
-    async (scope) => {
-      const count = await f.server.add(1);
-      await refresh(scope.workspace);
-      return { count };
-    },
-    "+1",
-  ),
-  command(
-    ResetTally,
-    async (scope) => {
-      const count = await f.server.reset();
-      await refresh(scope.workspace);
-      return { count };
-    },
-    "Reset Tally",
-  ),
-  command(CountTally, async () => ({ count: await f.server.count() }), "Tally"),
-  command(
-    ShowTally,
-    async (scope) => ({
-      surfaceId: await scope.workspace.require(Views).open({ id: TALLY_VIEW, type: TALLY_TYPE }),
-    }),
-    "Tally",
-  ),
-];
-
-const views = (f: Link) => [
-  viewType({
-    type: TALLY_TYPE,
-    data: ["title", "count", "shown", "labels"],
-    async load(object, { workspace }) {
-      const t = await textsOf(workspace);
-      const count = await f.server.count();
-      object.data.title = t("view.title", "Tally");
-      object.data.count = count;
-      object.data.shown = String(count);
-      object.data.labels = {
-        increment: t("view.increment", "+1"),
-        reset: t("view.reset", "Reset"),
-      };
-    },
-    components: () => [
-      column("root", ["title", "count", "buttons"]),
-      text("title", bind("/title"), "h4"),
-      text("count", bind("/shown"), "h2"),
-      row("buttons", ["increment", "reset"]),
-      ...act("increment", bind("/labels/increment"), "increment", {}, "primary"),
-      ...act("reset", bind("/labels/reset"), "reset"),
-    ],
-    actions: {
-      async increment({ scope }) {
-        await scope.runtime.run(Increment, {});
-      },
-      async reset({ scope }) {
-        await scope.runtime.run(ResetTally, {});
-      },
-    },
-  }),
-];
+import {
+  CountTally,
+  ID,
+  Increment,
+  ResetTally,
+  ShowTally,
+  Tally,
+  TallyChanged,
+  TallyView,
+} from "./api.js";
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
-  // its view's tab in the platform's page (src/client.ts, statewalker-platform#342)
-  client: { source: "client.ts", components: [] },
   title: "Tally",
   requires: [L10n, Views],
-  server,
-  contributes: (f) => [
-    ...views(f),
-    ...commands(f),
-    menu(ShowTally, { menu: "view", title: "Tally", group: "5", icon: "check" }),
+  contributes: [
+    // the gateway: forwards these methods to the server part, as each call's caller
+    adapter(Tally, forward("count", "add", "reset")),
+
+    // handlers: each answers the count as `{ count }`
+    command(Increment, async (ctx) => ({ count: await ctx.get(Tally).add(1) })),
+    command(ResetTally, async (ctx) => ({ count: await ctx.get(Tally).reset() })),
+    command(CountTally, async (ctx) => ({ count: await ctx.get(Tally).count() })),
+    command(ShowTally, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TallyView) }), {
+      menu: { menu: "view", group: "5", icon: "check" },
+    }),
+
+    viewType({
+      type: TallyView.type,
+      title: "Tally",
+      icon: "check",
+      on: [TallyChanged],
+      data: ["count", "shown", "labels"],
+      async load(object, ctx) {
+        const count = await ctx.get(Tally).count();
+        object.data.count = count;
+        object.data.shown = String(count);
+        object.data.labels = {
+          increment: await ctx.t("view.increment", "+1"),
+          reset: await ctx.t("view.reset", "Reset"),
+        };
+      },
+      components: () => [
+        column("root", ["title", "count", "buttons"]),
+        text("title", bind("/title"), "h4"),
+        text("count", bind("/shown"), "h2"),
+        row("buttons", ["increment", "reset"]),
+        ...act("increment", bind("/labels/increment"), "increment", {}, "primary"),
+        ...act("reset", bind("/labels/reset"), "reset"),
+      ],
+      actions: {
+        async increment({ ctx }) {
+          await ctx.runtime.run(Increment, {});
+        },
+        async reset({ ctx }) {
+          await ctx.runtime.run(ResetTally, {});
+        },
+      },
+    }),
   ],
 });

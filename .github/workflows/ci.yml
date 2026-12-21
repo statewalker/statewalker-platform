@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+# A pull request's newer push cancels its older runs: only the latest commit's checks gate a merge,
+# and the runners are shared by every open pull request. A push to main is never cancelled: each
+# merge keeps its own run (its group is the commit), and so does the publish job below.
+concurrency:
+  group: ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   ci:
     uses: statewalker/statewalker-ci/.github/workflows/ci.yml@main
@@ -91,6 +98,10 @@ jobs:
           - { app: template, host: bun }
           - { app: template, host: browser }
           - { app: template, host: cloudflare }
+          # Valibot and s.* schemas, for commands and stored state, on the Worker hosts (node: the `ci`
+          # job's vitest run of the devkit's tests/standard-schema/; statewalker/statewalker-root#1031)
+          - { app: standard schema, host: workerd, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/standard-schema/run.ts }
+          - { app: standard schema, host: cloudflare, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/standard-schema/run.ts }
           - { app: fsm-process conformance, host: node, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: workerd, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: cellb, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
@@ -110,6 +121,23 @@ jobs:
           - { app: build on hosts, host: cellb, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
           - { app: build on hosts, host: bun, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
           - { app: build on hosts, host: browser, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
+          # agents on statewalker-ai's harness (statewalker/statewalker-root#942): the hosts the `ci`
+          # job's vitest run does not cover (CellB on Node and workerd), by `vitest` and AGENTS_HOSTS
+          - { app: assistant agents, host: bun, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
+          - { app: assistant agents, host: browser, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
+          - { app: assistant agents, host: cloudflare, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
+          - { app: code-studio agents, host: bun, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
+          - { app: code-studio agents, host: browser, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
+          - { app: code-studio agents, host: cloudflare, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
+          - { app: chat agents, host: bun, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
+          - { app: chat agents, host: browser, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
+          - { app: chat agents, host: cloudflare, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
+          - { app: agents tools, host: bun, dir: fragments/system.agents, package: "@statewalker/system.agents", self: true, vitest: tests/tools.test.ts }
+          # the limits of the app runtime's supervisor (statewalker/statewalker-root#982, ADR
+          # generic-fragment-do-and-run-time-loaded-code point 9): 500 fragments from the archive
+          # store in one app runtime, against its memory and restart budgets (CellB in the
+          # browser once statewalker/cellb.dev#501 is fixed)
+          - { app: runtime supervisor limits, host: workerd, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/limits/runtime-fragments.ts }
     defaults:
       run:
         working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}
@@ -142,7 +170,25 @@ jobs:
           bun-version: "1.4.4"
 
       - name: Host ${{ matrix.host }}
+        if: ${{ !matrix.vitest }}
         run: node ${{ matrix.script || 'scripts/run.ts' }} ${{ matrix.host }}
+
+      - name: Host ${{ matrix.host }} (vitest)
+        if: ${{ matrix.vitest }}
+        env:
+          AGENTS_HOSTS: ${{ matrix.host }}
+        run: pnpm exec vitest run ${{ matrix.vitest }}
+
+      # the evidence of a failed page check: its screenshots (a timed-out wait saves one,
+      # statewalker-platform#551)
+      - name: Screenshots of a failure
+        if: ${{ failure() && matrix.app == 'processes' && matrix.host == 'browser' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-processes-browser
+          path: apps/processes/data/*.png
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
@@ -276,7 +322,7 @@ jobs:
         run: pnpm run --if-present build
 
       # `pnpm pack` writes the published manifest: workspace: and catalog: become version ranges.
-      # Public packages live in packages/, packages-react/ and fragments/ (apps/ are private);
+      # Public packages live in packages/ and fragments/ (apps/ are private);
       # tests/release-coverage.test.ts checks this loop covers every public package. A glob that
       # matches nothing stays literal, hence the package.json test.
       - name: Pack what npm lacks
@@ -284,7 +330,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           on_npm=()
-          for dir in packages/*/ packages-react/*/ fragments/*/; do
+          for dir in packages/*/ fragments/*/; do
             [ -f "${dir}package.json" ] || continue
             read -r name version private < <(node -p "const p=require('./${dir}package.json');[p.name,p.version,!!p.private].join(' ')")
             [ "$private" = true ] && continue

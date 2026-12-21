@@ -54,9 +54,7 @@
   },
   "dependencies": {
     "@statewalker/cellb": "catalog:platform",
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
-    "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
@@ -65,9 +63,12 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
+    "ajv": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": [

@@ -1,0 +1,95 @@
+// What the fragments' client halves tell the page of their surfaces (core.kernel/client's `SurfaceInfo`:
+// titles, icons, where they go) and the menu items only a page runs (`PageItem`), so the page
+// names no fragment's views (statewalker/statewalker-root#836, ADR minimal-core). A surface no
+// client half names takes its tab's title and icon from its view type, which the hub sends in the
+// surface's data model at `/surface` (statewalker/statewalker-root#1007): an A2UI-only fragment
+// needs no client half.
+
+import type { PageItem, PageTranslate, SurfaceInfo } from "@statewalker/core.kernel/client";
+import { connectionViewOf } from "@statewalker/core.kernel/views";
+
+/** Whether `id` is this page's own connection view (`<view>@<client>`: its state of a view it
+ * shows, the explorer's window of rows; statewalker/statewalker-root#909): its view is a surface
+ * the page has (`has`), and its client is this page's id (`clientId`), alone or under its user
+ * (`<user>/<clientId>`). Such a surface is read by its view's components, never a panel. An id
+ * that merely holds an `@` (an editor of `logo@2x.png`) is not one. */
+export function isOwnConnectionView(
+  id: string,
+  clientId: string,
+  has: (surfaceId: string) => boolean,
+): boolean {
+  const view = connectionViewOf(id);
+  if (!view || !clientId || !has(view.of)) return false;
+  return view.client === clientId || view.client.endsWith(`/${clientId}`);
+}
+
+/** The tab the hub sent with a surface (core.app-runtime's `SurfaceTab`): its view type's title,
+ * translated, and icon. */
+function tabOf(model: unknown): { title?: unknown; icon?: unknown } | undefined {
+  const tab = (model as { surface?: unknown } | undefined)?.surface;
+  return tab && typeof tab === "object" ? tab : undefined;
+}
+
+const surfaces: SurfaceInfo[] = [];
+const items = new Map<string, PageItem[]>();
+/** The dock areas the application's layout gives its views (statewalker-platform#340). */
+const placed = new Map<string, NonNullable<SurfaceInfo["zone"]>>();
+/** The surfaces the application's layout opened, in its order (the phone's first tab in front). */
+let laidOut: readonly string[] = [];
+
+export const pageSurfaces = {
+  add(info: SurfaceInfo): void {
+    surfaces.push(info);
+  },
+  /** The first description that matches `surfaceId`. */
+  info(surfaceId: string): SurfaceInfo | undefined {
+    return surfaces.find((s) =>
+      typeof s.match === "string" ? s.match === surfaceId : s.match(surfaceId),
+    );
+  },
+  /** Places a surface in a dock area, over what its client half declares (an application's
+   * layout). */
+  place(surfaceId: string, zone: NonNullable<SurfaceInfo["zone"]>): void {
+    placed.set(surfaceId, zone);
+  },
+  /** Records the surfaces the application's layout opened, in its order. */
+  laidOut(ids?: readonly string[]): readonly string[] {
+    if (ids) laidOut = [...ids];
+    return laidOut;
+  },
+  /** Where a surface goes: the layout's area, else its client half's, else `main`. */
+  zone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> {
+    return placed.get(surfaceId) ?? this.info(surfaceId)?.zone ?? "main";
+  },
+  /** The id of the page's home view, if a client half named one. */
+  home(): string | undefined {
+    const home = surfaces.find((s) => s.home && typeof s.match === "string");
+    return typeof home?.match === "string" ? home.match : undefined;
+  },
+  /** A tab's title: what its client half says, else its view type's (`/surface`). */
+  title(surfaceId: string, model: unknown, t: PageTranslate): string | undefined {
+    const title = this.info(surfaceId)?.title;
+    if (title) return typeof title === "function" ? title(surfaceId, model, t) : t(...title);
+    const typed = tabOf(model)?.title;
+    return typeof typed === "string" ? typed : undefined;
+  },
+  /** A tab's icon: what its client half says, else its view type's (`/surface`). */
+  icon(surfaceId: string, model: unknown): string | undefined {
+    const icon = this.info(surfaceId)?.icon;
+    if (icon) return icon;
+    const typed = tabOf(model)?.icon;
+    return typeof typed === "string" ? typed : undefined;
+  },
+};
+
+export const pageItems = {
+  add(menu: string, more: readonly PageItem[]): void {
+    items.set(menu, [...(items.get(menu) ?? []), ...more]);
+  },
+  /** The items of every menu this page offers. */
+  all(): Record<string, PageItem[]> {
+    return Object.fromEntries(
+      [...items].map(([menu, list]) => [menu, list.filter((i) => i.available?.() ?? true)]),
+    );
+  },
+};

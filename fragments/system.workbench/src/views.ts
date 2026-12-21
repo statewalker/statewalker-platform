@@ -28,21 +28,22 @@
 // system.settings (categories, the settings page), as apps/files uses them; the settings dialog
 // after Theia's preferences view (groups as a tree, search, User and Workspace scopes, reset).
 
-import type { Workspace } from "@statewalker/core.kernel";
-import { commandToken, Settings, Views, viewType } from "@statewalker/core.kernel";
-import type { ActionContext } from "@statewalker/core.kernel/views";
+import type { CommandToken, Ctx, Workspace } from "@statewalker/core.kernel";
+import { declare, Settings, Views, viewType } from "@statewalker/core.kernel";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import {
   ACTIVITYBAR,
+  DialogsChanged,
   SetSetting,
   STATUSBAR,
   THEME_SETTING,
   ID as WORKBENCH,
   Workbench,
+  WorkbenchChanged,
 } from "./api.js";
 import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
-export const SETTINGS_TYPE = `${WORKBENCH}/settings`;
+export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow. */
 const BAR: Record<string, string> = { file: "File", edit: "Edit", view: "View", help: "Help" };
@@ -54,7 +55,10 @@ const pageKeys = (workspace: Workspace) =>
     .filter((b) => b.namespace === WORKBENCH)
     .flatMap((b) => Object.keys(b.messages).filter((k) => k.startsWith("page.")));
 
-const stateOf = (workspace: Workspace) => workspace.require(Workbench) as WorkbenchState;
+const stateOf = (ctx: Ctx) => ctx.get(Workbench) as WorkbenchState;
+
+/** The command a menu item or a button names, by its id: the runtime runs it as the caller. */
+const byId = (id: string) => ({ kind: "command", id }) as CommandToken<object, unknown>;
 
 const message = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -63,9 +67,9 @@ const memberOf = (object: { params: Record<string, unknown> }) =>
   typeof object.params.user === "string" && object.params.user ? object.params.user : undefined;
 
 /** Answers a dialog as the action's caller (none: the runtime's own). */
-async function answer({ input, scope }: ActionContext) {
-  const by = scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
-  stateOf(scope.workspace).answer(
+async function answer({ input, ctx }: { input: Record<string, unknown>; ctx: Ctx }) {
+  const by = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+  stateOf(ctx).answer(
     String(input.id),
     {
       choice: String(input.choice ?? "cancel"),
@@ -78,9 +82,11 @@ async function answer({ input, scope }: ActionContext) {
 export const views = () => [
   viewType({
     type: WORKBENCH_TYPE,
+    on: [WorkbenchChanged],
     data: ["menus", "dialog", "notifications", "focus", "locale", "texts", "theme"],
-    async load(object, { workspace }) {
-      const l10n = workspace.require(L10n);
+    async load(object, ctx) {
+      const { workspace } = ctx;
+      const l10n = ctx.get(L10n);
       const t = await l10n.translator(WORKBENCH);
       const items = await l10n.menus(workspace.registry.menus());
       const names = [...new Set(items.map((m) => m.menu))];
@@ -104,7 +110,7 @@ export const views = () => [
         status: items.filter((m) => m.menu === STATUSBAR).map((m) => ({ align: "start", ...m })),
         activity: items.filter((m) => m.menu === ACTIVITYBAR),
       };
-      const state = stateOf(workspace);
+      const state = stateOf(ctx);
       object.data.dialog = state.current();
       object.data.notifications = state.notifications;
       object.data.focus = state.focused;
@@ -117,34 +123,34 @@ export const views = () => [
           return text ? [[key, text]] : [];
         }),
       );
-      object.data.theme = (await workspace.require(Settings).get(THEME_SETTING)) ?? "light";
+      object.data.theme = (await ctx.get(Settings).get(THEME_SETTING)) ?? "light";
     },
     components: () => [{ id: "root", component: "Workbench" }],
     actions: {
-      async run({ input, scope }) {
-        const command = String(input.command);
-        const state = stateOf(scope.workspace);
-        void scope.runtime
-          .run(commandToken<object, unknown>(command), (input.args ?? {}) as object)
+      async run({ input, ctx }) {
+        const state = stateOf(ctx);
+        void ctx.runtime
+          .run(byId(String(input.command)), (input.args ?? {}) as object)
           .catch((e) => state.notify("error", message(e)));
       },
       answer,
-      async dismiss({ input, scope }) {
-        stateOf(scope.workspace).dismiss(String(input.id));
+      async dismiss({ input, ctx }) {
+        stateOf(ctx).dismiss(String(input.id));
       },
       /** The page shows this view in front (`{ id }`). */
-      async activate({ input, scope }) {
-        if (input.id) stateOf(scope.workspace).activate(String(input.id));
+      async activate({ input, ctx }) {
+        if (input.id) stateOf(ctx).activate(String(input.id));
       },
     },
   }),
 
   viewType({
     type: DIALOGS_TYPE,
+    on: [DialogsChanged],
     data: ["dialog", "notifications"],
-    async load(object, { workspace }) {
+    async load(object, ctx) {
       const user = object.params.user;
-      const state = stateOf(workspace);
+      const state = stateOf(ctx);
       const member = typeof user === "string" && user ? user : undefined;
       object.data.dialog = member ? state.current(member) : null;
       object.data.notifications = member ? state.notificationsOf(member) : [];
@@ -154,16 +160,15 @@ export const views = () => [
       answer,
       // a notification's button: its command, run as whoever clicks it (the member); its
       // failure is theirs alone
-      async run({ input, scope, object }) {
-        const state = stateOf(scope.workspace);
-        void scope.runtime
-          .run(commandToken<object, unknown>(String(input.command)), (input.args ?? {}) as object)
+      async run({ input, ctx, object }) {
+        const state = stateOf(ctx);
+        void ctx.runtime
+          .run(byId(String(input.command)), (input.args ?? {}) as object)
           .catch((e) => state.notify("error", message(e), { user: memberOf(object) }));
       },
-      async dismiss({ input, scope, object }) {
+      async dismiss({ input, ctx, object }) {
         const user = object.params.user;
-        if (typeof user === "string" && user)
-          stateOf(scope.workspace).dismiss(String(input.id), user);
+        if (typeof user === "string" && user) stateOf(ctx).dismiss(String(input.id), user);
       },
     },
   }),
@@ -171,9 +176,10 @@ export const views = () => [
   viewType({
     type: SETTINGS_TYPE,
     data: ["groups", "settings", "pages"],
-    async load(object, { workspace }) {
-      const settings = workspace.require(Settings);
-      const l10n = workspace.require(L10n);
+    async load(object, ctx) {
+      const { workspace } = ctx;
+      const settings = ctx.get(Settings);
+      const l10n = ctx.get(L10n);
       const { groups, settings: specs } = workspace.registry.settings();
       // each group and setting in its contributor's texts
       const texts = new Map<string, Translate>();
@@ -224,23 +230,24 @@ export const views = () => [
       object.data.pages = await l10n.menus(workspace.registry.menus("settings"));
       // the views groups show, open while the dialog is (not waited for: a view's load may read
       // the settings, and this load holds them)
-      const views = workspace.require(Views);
+      const views = ctx.get(Views);
       for (const g of groups) if (g.view) void views.open(g.view);
     },
-    // A setting set elsewhere (a command, an agent) shows here at the next reload.
+    // A setting set elsewhere (a command, an agent) shows here at once: the runtime's `Settings`
+    // reloads every open view when one is set.
     components: () => [{ id: "root", component: "SettingsDialog" }],
     actions: {
-      async set({ input, scope }) {
-        await scope.runtime.run(SetSetting, {
+      async set({ input, ctx }) {
+        await ctx.runtime.run(SetSetting, {
           key: String(input.key),
           value: input.value ?? null,
           scope: input.scope === "user" ? "user" : "workspace",
         });
       },
-      async run({ input, scope }) {
-        const state = stateOf(scope.workspace);
-        void scope.runtime
-          .run(commandToken<object, unknown>(String(input.command)), {})
+      async run({ input, ctx }) {
+        const state = stateOf(ctx);
+        void ctx.runtime
+          .run(byId(String(input.command)), {})
           .catch((e) => state.notify("error", message(e)));
       },
     },

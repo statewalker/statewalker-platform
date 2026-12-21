@@ -5,14 +5,19 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import * as api from "../src/api.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
-const SIDECAR = join(import.meta.dirname, "..", "..", "org.statewalker.typescript.l10n", "src");
+const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const asked = readdirSync(SRC)
   .filter((f) => f.endsWith(".ts"))
   .flatMap((f) => [...readFileSync(join(SRC, f), "utf8").matchAll(/\bt\(\s*"([^"]+)"/g)])
   .map((m) => m[1] as string);
-const KEYS = [...new Set(asked)].sort();
+// and each declared error's message, `error.<code>` (statewalker/statewalker-root#1010)
+const errors = Object.values(api).flatMap((v) =>
+  typeof v === "object" && v && "errors" in v ? Object.keys(v.errors ?? {}) : [],
+);
+const KEYS = [...new Set([...asked, ...errors.map((code) => `error.${code}`)])].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
   const texts = JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<

@@ -1,23 +1,29 @@
 // The runtime half of the agents' path (statewalker/statewalker-root#789; agents.ts holds the
 // server half's): it hears each step an agent state's call asks for (`AgentStepRequest`, emitted
-// by the instance) and answers it with the application's model provider, the model proxy's
-// `ModelProxy` (org.statewalker.model-proxy, #847), which fills the key from the runtime owner's
-// vault for that call alone. No key, endpoint or token of anyone's reaches the instance: only the
-// step goes out, and only the provider's answer (the key cut out of it) comes back.
+// by the instance) and answers it with the owner's model, system.agents' `Model` (a one-shot request
+// through the harness's model gateway, statewalker/statewalker-root#944), which fills the key from
+// the runtime owner's vault for that request alone. No key, endpoint or token of anyone's reaches
+// the instance: only the step goes out, and only the model's answer (the key cut out of it) comes
+// back.
 //
 // An agent gets no more than its user: a step runs only while the run's owner is a member who may
 // write the run (their level on the runtime, narrowed by its path rules on the run, as members.ts
 // reads them), so an owner removed since, or a rule leaving them read-only there, stops it.
 //
-// `ModelProxy` is used where the application has it, as org.statewalker.assistant uses it, not
-// `requires`d: an application whose agent states play their scripted stand-ins (the setting
-// `agents`, "scripted" by default) needs no provider. Without one, a step fails with the reason.
+// `Model` is used where the application has it (system.agents), not `requires`d: an application
+// whose agent states play their scripted stand-ins (the setting `agents`, "scripted" by default)
+// needs no model. Without one, a step fails with the reason.
 
-import { Access, type CommandScope, type ResourceAccess } from "@statewalker/core.kernel";
-import { ModelProxy, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
+import {
+  Access,
+  type CommandScope,
+  type Ctx,
+  type FragmentLink,
+  type ResourceAccess,
+} from "@statewalker/core.kernel";
+import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
 import { type AgentStepRequest, isAgentStepRequest } from "./agents.js";
-import { ID, runUri } from "./api.js";
-import type { Link } from "./server.js";
+import { Engine, ID, runUri } from "./api.js";
 
 /** The run's owner's access to it now: their level, narrowed by the rules on the run. Throws for
  * one who is no longer a member. */
@@ -33,24 +39,24 @@ function ownerAccess(scope: CommandScope, request: AgentStepRequest): ResourceAc
 export async function agentStep(
   scope: CommandScope,
   request: AgentStepRequest,
-): Promise<StepAnswer> {
+): Promise<ModelStepAnswer> {
   const access = ownerAccess(scope, request);
   if (access !== "write" && access !== "admin")
     throw new Error(
       `${request.owner} may not write run ${request.run}: its agent takes no step for them`,
     );
   const ws = scope.workspace;
-  if (!ws.registry.has(ModelProxy.id))
+  if (!ws.registry.has(Model.id))
     throw new Error("No model provider in this application: the agent takes no step");
-  const proxy = ws.require(ModelProxy);
-  if (!(await proxy.ready()))
-    throw new Error("The model provider is not set: an endpoint and a key are needed");
-  return proxy.step(request.step);
+  const model = ws.require(Model);
+  if (!(await model.ready()))
+    throw new Error("The model provider is not set: the owner's model and key are needed");
+  return model.step(request.step, { caller: request.owner });
 }
 
 /** Answers the instance's agent steps while the workspace is assembled (the runtime half's
  * `start`); returns what stops it. */
-export function startAgents(scope: CommandScope, f: Link): () => void {
+export function startAgents(scope: Ctx, f: FragmentLink): () => void {
   return f.on((event) => {
     if (!isAgentStepRequest(event)) return;
     void (async () => {
@@ -58,7 +64,8 @@ export function startAgents(scope: CommandScope, f: Link): () => void {
         (answer) => ({ answer }),
         (e) => ({ error: String((e as Error)?.message ?? e) }),
       );
-      await f.server.agentStep(event.id, answer);
+      // its own adapter, as the runtime: the step's answer is the runtime half's own work
+      await scope.get(Engine).agentStep(event.id, answer, event.run);
     })().catch((e) => console.error(`${ID}: an agent's step was not answered:`, e));
   });
 }

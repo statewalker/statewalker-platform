@@ -23,3 +23,4 @@ export abstract class WorkflowEntrypoint<Env = unknown> {
     this.env = env;
   }
 }
+export abstract class RpcTarget {}

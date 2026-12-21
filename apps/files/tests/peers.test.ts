@@ -6,7 +6,7 @@
 // has system.peers and its list admits that peer. Only HTTP routes cross. Two peers in one process
 // over MessageChannel links (httpeers-bridge/ports).
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { pairedLinks } from "@statewalker/httpeers-bridge/ports";

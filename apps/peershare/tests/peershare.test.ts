@@ -191,6 +191,9 @@ test("every text PeerShare shows is in each of its languages", async () => {
   const keys = [
     ...Object.keys(TEXTS),
     ...Object.keys(REFUSALS).map((r) => `refusal.${r}`),
+    "views.sharer",
+    "views.guest",
+    "error.refused",
     "menus.view.org.statewalker.peershare/show",
     "menus.view.org.statewalker.peershare/guest",
     "settingsGroups.peershare.title",
@@ -201,7 +204,7 @@ test("every text PeerShare shows is in each of its languages", async () => {
   ].sort();
   for (const locale of ["de", "fr", "ru"]) {
     const { default: texts } = await import(
-      `../../../fragments/org.statewalker.peershare.l10n/src/${locale}.json`
+      `../../../fragments/org.statewalker.peershare/src/l10n/${locale}.json`
     );
     expect(Object.keys(texts).sort(), locale).toEqual(keys);
   }

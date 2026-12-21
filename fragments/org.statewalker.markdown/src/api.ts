@@ -1,8 +1,14 @@
-// The markdown fragment's public contract: types and tokens only.
+// The markdown fragment's public contract, in the amended fragment declaration API (ADR
+// fragment-declaration-api, amendment of 2026-12-21; statewalker/statewalker-root#1021): its id,
+// its commands with their title, input and output (the kernel's schema builders, plain JSON
+// Schema as they are), its adapters and its views. Every key is built by `declare(ID)`. It imports
+// only the kernel's declaration and schema API, so a build can evaluate it into `api.json`.
 
-import { adapterToken, commandToken, type Rendition, viewToken } from "@statewalker/core.kernel";
+import { type Rendition, viewToken } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.markdown";
+const { command, adapter } = declare(ID);
 
 /** The page component of the Markdown editor (client.ts): CodeMirror beside a live preview, in
  * one of three layouts the person picks (kept by the page). `text` is bound to the view object's
@@ -26,32 +32,61 @@ export interface Outline {
   headings(): Promise<Heading[]>;
 }
 
-/** The notes opened most recently in this workspace (kept by the markdown instance). */
+/** The notes opened most recently in this workspace (kept by the markdown instance), as its
+ * caller may read them: the only gateway to the server part, which is checked against it
+ * (`ServerOf<RecentNotes>`, src/server.ts). */
 export interface RecentNotes {
+  /** The notes opened last that the caller may read. */
   list(): Promise<string[]>;
+  /** Puts `uri` first in the list; the list. */
   opened(uri: string): Promise<string[]>;
 }
 
-export const Outline = adapterToken<Outline>(`${ID}/outline`);
-export const RecentNotes = adapterToken<RecentNotes>(`${ID}/recent`);
+export const Outline = adapter<Outline>("outline");
+export const RecentNotes = adapter<RecentNotes>("recent");
 
 /** resource+html://… : the note as an HTML article. */
 export const Html = viewToken<Rendition>("html");
 
+const Uri = s.string({ description: "The note's URI (resource://…)" });
+const HeadingShape = {
+  level: s.integer({ minimum: 1, maximum: 6 }),
+  text: s.string(),
+};
+const HeadingSchema = s.object(HeadingShape);
+
 /** A note's headings, for clients: what the client half's `Outline` runs (client.ts). */
-export const OutlineOf = commandToken<{ uri: string }, Heading[]>(`${ID}/outline`, {
+export const OutlineOf = command("outline", {
+  title: "Outline",
   access: "read",
+  input: { uri: Uri },
+  output: s.array(HeadingSchema),
 });
 
 /** The notes opened last that the caller may read: the markdown instance keeps the list for the
  * workspace and checks it for the caller (`access/check`) before answering. */
-export const RecentOf = commandToken<Record<string, never>, string[]>(`${ID}/recent`, {
+export const RecentOf = command("recent", {
+  title: "Recent notes",
   access: "read",
   expose: ["agent"],
+  input: {},
+  output: s.array(s.string({ description: "A note's URI" })),
 });
 
 /** For agents and the JSON API; the editor saves through its own view object. */
-export const SaveMarkdown = commandToken<
-  { uri: string; text: string },
-  { outline: { label: string }[]; status: string }
->(`${ID}/save`);
+export const SaveMarkdown = command("save", {
+  title: "Save",
+  input: {
+    uri: Uri,
+    text: s.string({ description: "The note's new Markdown text" }),
+  },
+  output: s.object({
+    outline: s.array(
+      s.object({
+        ...HeadingShape,
+        label: s.string({ description: "The heading, indented by its level" }),
+      }),
+    ),
+    status: s.string({ description: "What was saved, in the interface language" }),
+  }),
+});

@@ -89,6 +89,18 @@ export interface ContentApi {
 }
 export const Content = adapterToken<ContentApi>("runtime/content");
 
+/** The texts of the interface language, as a declaration's `ctx.t` reads them (`Ctx`): the
+ * runtime's, provided by its l10n fragment (system.l10n). */
+export interface TextsApi {
+  /** The texts of `namespace` (a fragment id): `key`'s text, `english` without one, `{name}`
+   * filled from `params`. */
+  translator(
+    namespace: string,
+  ): Promise<(key: string, english: string, params?: Readonly<Record<string, unknown>>) => string>;
+}
+
+export const Texts = adapterToken<TextsApi>("runtime/texts");
+
 /** The runtime's view hub, as fragments reach it: publish a view object (every subscriber
  * connection gets its surface), reload or close one. */
 export interface ViewsApi {
@@ -208,7 +220,7 @@ export interface AccessApi {
    * runtime guards. */
   assert(uri: string, need: "read" | "write", options: CallerOptions): void;
   /** Whether whoever may read something under `to` may read `from` too, for every member and
-   * agent under the runtime's path rules (core.access `covers`, conservative): what the runtime's
+   * agent under the runtime's path rules (core.app-runtime/access `covers`, conservative): what the runtime's
    * own work may copy from `from` into `to` (a build's output, statewalker/statewalker-root#859)
    * without showing it to more people. Absent where no runtime checks: everything is covered. */
   covers?(from: string, to: string): boolean;

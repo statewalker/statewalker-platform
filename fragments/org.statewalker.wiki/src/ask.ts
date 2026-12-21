@@ -1,27 +1,26 @@
 // A question answered from the wikis (wiki.core's WikiQuery, its lean path: retrieve, compose,
-// verify). The sections a search finds go to the model provider (the model proxy) as one step: the
-// sources as a system message, the question as the user's. With no provider set, the answer
-// quotes the sections found. Either way only the citations that resolve to a section found are
+// verify). The sections a search finds go to the owner's model (system.agents' `Model`, a one-shot
+// request through the harness's model gateway, statewalker/statewalker-root#944) as one step: the
+// sources as a system message, the question as the user's. With no model chosen or no key set, the
+// answer quotes the sections found. Either way only the citations that resolve to a section found are
 // kept, and an unresolved one leaves the text.
 
-import type { CommandScope } from "@statewalker/core.kernel";
-import { ModelProxy } from "@statewalker/fragment.model-proxy/api";
-import type { Answer, Citation, SearchResult } from "./api.js";
-import { find, textsOf } from "./find.js";
+import { type Ctx, fail } from "@statewalker/core.kernel";
+import { Model } from "@statewalker/system.agents/api";
+import { type Answer, Ask, type Citation, type SearchResult } from "./api.js";
+import { find } from "./find.js";
 import { parseCitations } from "./index-core.js";
-import type { Link } from "./server.js";
 
 /** How many sections an answer draws on, and how much of each the model reads. */
 const SOURCES = 8;
 const SOURCE_TEXT = 1500;
 const QUOTED = 3;
 
-/** The model proxy, when the application has one and the user set it. */
-async function provider(scope: CommandScope) {
-  const ws = scope.workspace;
-  if (!ws.registry.has(ModelProxy.id)) return undefined;
-  const proxy = ws.require(ModelProxy);
-  return (await proxy.ready()) ? proxy : undefined;
+/** The owner's model, when the application has system.agents and the owner set it up. */
+async function provider(ctx: Ctx) {
+  if (!ctx.workspace.registry.has(Model.id)) return undefined;
+  const model = ctx.get(Model);
+  return (await model.ready()) ? model : undefined;
 }
 
 export const INSTRUCTIONS =
@@ -54,26 +53,20 @@ export function verify(
   return { text: cleaned, citations: [...kept.values()] };
 }
 
-export async function ask(
-  f: Link,
-  scope: CommandScope,
-  question: string,
-  wiki?: string,
-): Promise<Answer> {
-  const t = await textsOf(scope.workspace);
+export async function ask(ctx: Ctx, question: string, wiki?: string): Promise<Answer> {
   const asked = question.trim();
-  if (!asked) throw new Error(t("error.question", "Nothing to ask"));
-  const found = await find(f, scope, asked, wiki, SOURCES);
+  if (!asked) fail(Ask, "no-question", {});
+  const found = await find(ctx, asked, wiki, SOURCES);
   const base = { question: asked, ...(wiki ? { wiki } : {}), at: Date.now() };
   if (!found.length)
     return {
       ...base,
-      text: t("ask.nothing", "Nothing in the wikis matches this question."),
+      text: await ctx.t("ask.nothing", "Nothing in the wikis matches this question."),
       citations: [],
       mode: "extractive",
     };
-  const proxy = await provider(scope);
-  if (!proxy) {
+  const model = await provider(ctx);
+  if (!model) {
     const quoted = found.slice(0, QUOTED);
     return {
       ...base,
@@ -81,12 +74,14 @@ export async function ask(
       mode: "extractive",
     };
   }
-  const answer = await proxy.step({
-    messages: [
-      { role: "system", text: `${INSTRUCTIONS}\n\n${sourcesOf(found)}` },
-      { role: "user", text: asked },
-    ],
-    tools: [],
-  });
+  const answer = await model.step(
+    {
+      messages: [
+        { role: "system", text: `${INSTRUCTIONS}\n\n${sourcesOf(found)}` },
+        { role: "user", text: asked },
+      ],
+    },
+    { caller: ctx.caller ? (ctx.runtime.principal().user ?? "") : "" },
+  );
   return { ...base, ...verify(String(answer.text ?? ""), found), mode: "model" };
 }

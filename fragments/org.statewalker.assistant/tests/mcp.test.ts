@@ -7,21 +7,34 @@
 // client, which answers input requests through its elicitation handler.
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
+  adapter,
+  adapterToken,
   command,
   commandToken,
   defineFragment,
   defineServer,
+  forward,
+  type ServerContext,
   toolName,
+  withServer,
 } from "@statewalker/core.kernel";
-import modelProxy from "@statewalker/fragment.model-proxy";
+import { s } from "@statewalker/core.kernel/schema";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { AskUser } from "../src/api.js";
-import assistant from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const assistant = await fragmentPackage(new URL("..", import.meta.url));
+
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -29,40 +42,59 @@ const V = "2026-07-28";
 
 // ---- the test's notebook: an agent's read and write --------------------------------------------
 const NB = "org.example.notebook";
-const ListNotes = commandToken<Record<string, never>, { items: string[] }>(`${NB}/list`, {
+const ListNotes = commandToken(`${NB}/list`, {
+  title: "List",
   access: "read",
   expose: ["agent", "mcp"],
-  input: { type: "object", properties: {}, additionalProperties: false },
+  input: s.json<Record<string, never>>({
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  }),
+  output: s.json<{ items: string[] }>({ type: "object" }),
 });
-const AddNote = commandToken<{ text: string }, { items: string[] }>(`${NB}/add`, {
+const AddNote = commandToken(`${NB}/add`, {
+  title: "Add",
   expose: ["agent", "mcp"],
-  input: {
+  input: s.json<{ text: string }>({
     type: "object",
     properties: { text: { type: "string" } },
     required: ["text"],
     additionalProperties: false,
-  },
+  }),
+  output: s.json<{ items: string[] }>({ type: "object" }),
 });
-const notesServer = defineServer({
-  list: ({ kv }): string[] => kv.get<string[]>("items") ?? [],
-  add: ({ kv }, text: string): string[] => {
-    const items = [...(kv.get<string[]>("items") ?? []), text];
-    kv.put("items", items);
-    return items;
+/** The notebook's stored state: its items. */
+const notesState = { items: s.array(s.string(), { default: [] }) };
+type NotesCtx = ServerContext<typeof notesState>;
+const notesServer = defineServer(
+  {
+    list: ({ state }: NotesCtx): string[] => state.get("items"),
+    add: ({ state }: NotesCtx, text: string): string[] => {
+      const items = [...state.get("items"), text];
+      state.put("items", items);
+      return items;
+    },
   },
-});
+  { state: notesState },
+);
+/** The notebook's gateway to its server part. */
+const Notebook = adapterToken<{
+  list(): Promise<string[]>;
+  add(text: string): Promise<string[]>;
+}>(`${NB}/notebook`);
 const notebook = defineFragment({
   id: NB,
-  version: "1.0.0",
   server: notesServer,
-  contributes: (f) => [
-    command(ListNotes, async () => ({ items: await f.server.list() })),
-    command(AddNote, async (_s, { text }) => ({ items: await f.server.add(text) })),
+  contributes: [
+    adapter(Notebook, forward("list", "add")),
+    command(ListNotes, async (ctx) => ({ items: await ctx.get(Notebook).list() })),
+    command(AddNote, async (ctx, { text }) => ({ items: await ctx.get(Notebook).add(text) })),
   ],
 });
 
 async function setUp() {
-  const app = await testApplication([l10n, workbench, modelProxy, assistant, notebook as never]);
+  const app = await testApplication([l10n, workbench, agents, assistant, notebook as never]);
   const token = await app.host.login("test");
   const url = `http://local/runtimes/${app.runtime}/mcp`;
   let id = 0;

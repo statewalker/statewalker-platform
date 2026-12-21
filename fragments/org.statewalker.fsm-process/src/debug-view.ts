@@ -8,10 +8,18 @@
 // engine's Run control instead, and the breakpoints are the engine's too. An owner's, as every
 // debugger: opened from a run's Debug.
 
-import { type CommandScope, viewType } from "@statewalker/core.kernel";
+import { type Ctx, viewType } from "@statewalker/core.kernel";
 import type { View } from "@statewalker/core.kernel/views";
 import { evaluateCel } from "@statewalker/fsm.process";
-import { DEBUG_COMPONENT, DEBUG_TYPE, viewPrefixes as P, RUN_TYPE } from "./api.js";
+import {
+  DEBUG_COMPONENT,
+  DEBUG_TYPE,
+  type DebugControl,
+  Engine,
+  viewPrefixes as P,
+  RUN_TYPE,
+  RunsChanged,
+} from "./api.js";
 import {
   type DebugBreakpoint,
   type Evaluate,
@@ -23,10 +31,8 @@ import {
   snapshotsOf,
   stepTarget,
 } from "./debug-run.js";
-import { serverOf } from "./link.js";
 import { callerOf, onRun } from "./members.js";
-import type { DebugControl, Link } from "./server.js";
-import { loadAs, openFor, refresh, textsOf, viewIds } from "./views.js";
+import { loadAs, openFor, viewIds } from "./views.js";
 
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
@@ -34,8 +40,8 @@ const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 export const debugViewId = (user: string, run: string) => `${P.debugger}${part(user)}-${part(run)}`;
 
 /** Opens the debugger of `run` for the caller of `scope`; resolves its id. */
-export async function openRunDebugger(f: Link, scope: CommandScope, run: string): Promise<string> {
-  await onRun(f, scope.workspace, callerOf(scope), run);
+export async function openRunDebugger(scope: Ctx, run: string): Promise<string> {
+  await onRun(scope.get(Engine), scope.workspace, callerOf(scope), run);
   return openFor(scope, DEBUG_TYPE, (u) => debugViewId(u, run), { run });
 }
 
@@ -99,13 +105,13 @@ const atEdge = (s: Session, run: Run) => s.cursor === run.steps.length - 1;
 
 let breakpointIds = 0;
 
-export const debugView = (f: Link) => {
+function debugViewType() {
   /** Runs a live act of the run, its refusal in the view's status. */
-  const control = async (object: View, scope: CommandScope, act: DebugControl) => {
+  const control = async (object: View, scope: Ctx, act: DebugControl) => {
     const run = String(object.params.run);
-    const who = await onRun(f, scope.workspace, callerOf(scope), run);
-    await (await serverOf(f, scope.workspace)).debugControl(who, run, act);
-    await refresh(scope.workspace, object.id);
+    const who = await onRun(scope.get(Engine), scope.workspace, callerOf(scope), run);
+    // the engine's act announces RunsChanged (link.ts): this view and the run's reload
+    await scope.get(Engine).debugControl(who, run, act);
   };
 
   /** Moves the cursor to `target`, stopping on the first breakpoint on the way (F's moveTo). */
@@ -138,17 +144,17 @@ export const debugView = (f: Link) => {
         run: Run,
         input: Record<string, unknown>,
         object: View,
-        scope: CommandScope,
+        scope: Ctx,
       ) => unknown,
     ) =>
     async ({
       object,
       input,
-      scope,
+      ctx: scope,
     }: {
       object: View;
       input: Record<string, unknown>;
-      scope: CommandScope;
+      ctx: Ctx;
     }) => {
       const s = sessionOf(object);
       try {
@@ -177,18 +183,16 @@ export const debugView = (f: Link) => {
     });
 
   /** Changes the breakpoints, and the engine's while the run is live. */
-  const setBreakpoints = async (
-    s: Session,
-    list: DebugBreakpoint[],
-    object: View,
-    scope: CommandScope,
-  ) => {
+  const setBreakpoints = async (s: Session, list: DebugBreakpoint[], object: View, scope: Ctx) => {
     s.breakpoints = list;
     if (s.live) await control(object, scope, engineBreakpoints(list));
   };
 
   return viewType({
     type: DEBUG_TYPE,
+    title: "Debugger",
+    icon: "eye",
+    on: [RunsChanged],
     data: [
       "title",
       "labels",
@@ -209,23 +213,23 @@ export const debugView = (f: Link) => {
     ],
     async load(object, scope) {
       const { workspace } = scope;
-      const t = await textsOf(workspace);
+      const debugger_ = await scope.t("debug.title", "Debugger");
       const run = String(object.params.run);
-      object.data.labels = { title: t("debug.title", "Debugger") };
-      object.data.title ??= `${t("debug.title", "Debugger")} · ${run}`;
+      object.data.labels = { title: debugger_ };
+      object.data.title ??= `${debugger_} · ${run}`;
       object.data.status ??= "";
       object.data.breakpoints ??= [];
       object.data.watches ??= [];
       object.data.pinned ??= null;
       object.data.selectedPath ??= null;
       await loadAs(object, scope, { run: null, watchValues: [], held: [] }, async (member) => {
-        const who = await onRun(f, workspace, member, run);
-        const read = await (await serverOf(f, workspace)).debugRun(who, run);
+        const who = await onRun(scope.get(Engine), workspace, member, run);
+        const read = await scope.get(Engine).debugRun(who, run);
         const s = sessionOf(object);
         const model = read.model;
         const last = model.steps.length - 1;
         const first = s.run === null || s.run === undefined;
-        object.data.title = `${t("debug.title", "Debugger")} · ${model.label}`;
+        object.data.title = `${debugger_} · ${model.label}`;
         s.run = model;
         s.live = read.live;
         // a live run is followed from its live edge; a recorded one starts before its first step
@@ -412,4 +416,6 @@ export const debugView = (f: Link) => {
       }),
     },
   });
-};
+}
+
+export const debugView = debugViewType();

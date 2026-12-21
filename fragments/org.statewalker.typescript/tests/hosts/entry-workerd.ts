@@ -4,12 +4,16 @@
 // test serves them (an application serves them beside its page).
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { newCatalog } from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import { newCatalog, withServer } from "@statewalker/core.kernel";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import typescript from "../../src/index.js";
 import { fetchLibs, useTypeScriptLibs } from "../../src/libs.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 declare const __TS_LIBS__: string;
 useTypeScriptLibs(fetchLibs(__TS_LIBS__));

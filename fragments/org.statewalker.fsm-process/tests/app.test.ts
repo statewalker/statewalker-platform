@@ -6,7 +6,7 @@
 // (apps/processes) drive the same through its catalog, the debugger and the examples.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
@@ -14,6 +14,7 @@ import {
   AnswerRequest,
   CancelRun,
   DeclineRequest,
+  DownloadFiles,
   ListProcesses,
   ListRuns,
   OpenRun,
@@ -22,7 +23,9 @@ import {
   StartRun,
   TerminateRun,
 } from "../src/api.js";
-import fsmProcess from "../src/index.js";
+
+// its runtime half and its server part, paired from its package's entries (`.`, `./server`)
+const fsmProcess = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -40,8 +43,14 @@ test("the library, a run started by command and its views, cancelled, kept acros
   const { app, run } = await processesRuntime();
   const names = ((await run(ListProcesses)) as Json[]).map((p) => p.name);
   expect(names).toEqual(expect.arrayContaining(["review", "greet", "Hello"]));
-  // a required parameter missing: refused, with the reason
+  // a required parameter missing: refused, with the reason, as the declared code `refused`
   await expect(run(StartRun, { process: "review" })).rejects.toThrow(/title is required/);
+  await expect(run(StartRun, { process: "review" })).rejects.toMatchObject({
+    code: "refused",
+    data: { reason: expect.stringMatching(/title is required/) },
+  });
+  // an input the contract refuses never reaches the engine
+  await expect(run(StartRun, {})).rejects.toMatchObject({ code: "invalid-input" });
 
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId: library } = await run(ShowProcesses);
@@ -97,6 +106,20 @@ test("a request answered, another declined with a reason", async () => {
   expect(after).toMatchObject({ run: declined.run, status: "completed" });
   const listed = ((await run(ListRuns)) as Json[]).find((r) => r.run === declined.run);
   expect(listed.requests).toEqual([]);
+}, 60_000);
+
+test("the engine's coded refusals keep their reason, as declared errors (gate pass 1 of #525)", async () => {
+  const { run } = await processesRuntime();
+  const { run: uri } = await run(StartRun, { process: "review", params: { title: "Q4" } });
+  // a file transfer's refusal (FileTransferError, its own `code`): not `internal`
+  const refused = await run(DownloadFiles, { run: uri, instance: "nope", format: "zip" }).catch(
+    (e) => e,
+  );
+  expect(["not-found", "refused"]).toContain(refused.code);
+  expect(refused.data.reason).toMatch(/nope/);
+  await expect(run(AnswerRequest, { run: uri, key: "zzz", value: true })).rejects.toMatchObject({
+    code: "not-found",
+  });
 }, 60_000);
 
 test("members by level: a reader sees, a writer starts and cancels only its own, the owner terminates", async () => {

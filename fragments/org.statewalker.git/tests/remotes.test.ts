@@ -115,7 +115,7 @@ test("a vault secret is the owner's to name as a token: an editor's or an agent'
   const { dir } = await served();
   const { h, alice, bob, agent, ok, run } = await start([onDisk(dir)]);
   await ok(alice, AddRemote, { project: "p", name: "x", url: "https://example.invalid/r.git" });
-  const leak = { project: "p", remote: "x", token: "vault:org.statewalker.model-proxy/api-key" };
+  const leak = { project: "p", remote: "x", token: "vault:SYSTEM_AGENTS_MODEL_KEY" };
   const byBob = await run(bob, Push, leak);
   expect(byBob.status).toBe(403);
   expect(byBob.error).toMatch(/owner names a vault secret/);

@@ -19,12 +19,10 @@ on:
       - "packages/*/package.json"
       - "packages/*/tsconfig.json"
       - "packages/*/README.md"
-      - "packages-react/*/README.md"
       - "fragments/*/README.md"
       # Pages show code from main with `src=` fences (a missing file fails the build), from the
       # fragments' and the React packages' sources.
       - "fragments/*/src/**"
-      - "packages-react/*/src/**"
       # The concept pages show the template application's files and run its scenario in the tab.
       - "apps/template/**"
       # What the setup's builds and `tsc -p site` read: the cells import the built modules
@@ -33,11 +31,12 @@ on:
       - "packages/*/tsdown.config.ts"
       - "fragments/*/package.json"
       - "fragments/*/tsdown.config.ts"
-      - "packages-react/*/package.json"
       - "fragments/README.md"
       - "apps/*/README.md"
       - "apps/README.md"
       - "docs/modules.md"
+      - "docs/architecture.md"
+      - "docs/diagrams/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -70,8 +69,7 @@ jobs:
       setup: >-
         npm install --prefix site --no-audit --no-fund
         && pnpm --filter "@statewalker/template.app^..." --filter "@statewalker/core.kernel..."
-        --filter "@statewalker/core.access..." --filter "@statewalker/core.app-runtime..."
-        --filter "@statewalker/core.edge..." --filter "@statewalker/core.host.node..."
+        --filter "@statewalker/core.app-runtime..." --filter "@statewalker/core.host.node..."
         --filter "@statewalker/core.host.workerd..." --filter "@statewalker/core.host.browser..."
         --filter "@statewalker/core.page.browser..."
         --filter "@statewalker/fragment.tally..." --filter "@statewalker/fragment.todos..." run build

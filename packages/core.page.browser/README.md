@@ -5,7 +5,7 @@ What a page needs to work with its app runtime, without React: it reaches the ru
 ## Provides
 
 - The page and its runtime (`platform.ts`): the host (`HOST`, `?host=server` or `browser`), `RUNTIME`, `APPLICATION`, `BASE` and `configurePage`; `call`, `rt` and `run(token, args)` over the runtime's JSON API; `content` (a resource's bytes); `connect` (the view hub's and the storages' sockets). On the browser host the page starts `cellb-host.js` beside the build, passing on `?debug=1`, and `?mesh=<file>.json` (the tab's mesh configuration, system.peers' `./browser`) only as a plain file name.
-- `narrow(code, params)` (and `narrower`): a link to the page's runtime under the page's session token narrowed by one more Biscuit block (core.access `attenuate`), whose `revoke()` revokes it on the runtime. The page gives it to client halves as `ClientContext.narrow`; a sandbox's broker runs its grant with it.
+- `narrow(code, params)` (and `narrower`): a link to the page's runtime under the page's session token narrowed by one more Biscuit block (core.app-runtime/access `attenuate`), whose `revoke()` revokes it on the runtime. The page gives it to client halves as `ClientContext.narrow`; a sandbox's broker runs its grant with it.
 - Storages: `servePageStorages(runtime)` (OPFS directories and picked folders, served over `core.app-runtime/page`), `pageStorages` (what this browser can keep), `grantFolder(handle)`.
 - `runPageItem(item, uri?)`: the page's part of a menu item that needs a page. "upload" picks files in the click and passes them to the item's command as base64; "download" saves the `{ name, base64 }` the command answers; "copy" writes the text it answers (`text`, else `uri`) to the clipboard. An error becomes a notification.
 - The vault's client half: `createVault`, `unlockVault`, `seal`, `unseal`, `vaultAgent`, and `pageVault` with `vaultPrompts` (the password a dialog asks for, or the passkey this browser remembers). A passkey on this device unlocks the vault too: `addPasskey`, `unlockWithPasskey`, `passkeyStore` and `webauthnPrf` (WebAuthn's PRF extension) keep the data key wrapped by the passkey in this browser, never in the profile. The key never leaves the page.
@@ -13,7 +13,7 @@ What a page needs to work with its app runtime, without React: it reaches the ru
 
 ## Requires
 
-- `@statewalker/core.app-runtime/page` (the storage connection's page end, the API paths), `@statewalker/core.access` (`attenuate`), `@statewalker/core.kernel` (types, base64; `./client`'s `NarrowedLink`), `@statewalker/core.host.browser` (picked folders' handles), `@statewalker/webrun-files` and `webrun-files-browser`.
+- `@statewalker/core.app-runtime/page` (the storage connection's page end, the API paths), `@statewalker/core.app-runtime/access` (`attenuate`), `@statewalker/core.kernel` (types, base64; `./client`'s `NarrowedLink`), `@statewalker/core.host.browser` (picked folders' handles), `@statewalker/webrun-files` and `webrun-files-browser`.
 - A browser: `location`, `fetch`, `WebSocket`, WebCrypto, OPFS and the File System Access API where available.
 
 ## Use
@@ -43,6 +43,6 @@ Node with fakes, `pnpm test`:
 <!-- layer:begin (pnpm run docs) -->
 **Page**, layer 5 of 8: the page's runtime and the React renderer that draws the view objects.
 
-- Builds on: [`core.access`](../core.access), [`core.app-runtime`](../core.app-runtime), [`core.host.browser`](../core.host.browser), [`core.kernel`](../core.kernel).
-- Used by: [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.explorer`](../../fragments/system.explorer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
+- Builds on: [`core.app-runtime`](../core.app-runtime), [`core.host.browser`](../core.host.browser), [`core.kernel`](../core.kernel).
+- Used by: [`core.workbench.view-shadcn`](../core.workbench.view-shadcn), [`system.explorer`](../../fragments/system.explorer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

@@ -3,8 +3,8 @@
 // tool) and from a view connection's actions (the token kept at admission) down to the profile
 // write, which authorizes it. No client ever receives a token.
 
-import { attenuate } from "@statewalker/core.access";
 import { type Port, RuntimeViews, USER_MOUNTS } from "@statewalker/core.app-runtime";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";

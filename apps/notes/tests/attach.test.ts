@@ -32,8 +32,11 @@ function edgeLink(h: ReturnType<typeof localHost>, token: string) {
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const reply = (await res.json()) as { value?: unknown; error?: string };
-    if (!res.ok) throw Object.assign(new Error(reply.error), { status: res.status });
+    const reply = (await res.json()) as {
+      value?: unknown;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    if (!res.ok) throw Object.assign(new Error(reply.error?.message), { status: res.status });
     return reply.value ?? undefined;
   };
   const contentUrl = (uri: string) =>

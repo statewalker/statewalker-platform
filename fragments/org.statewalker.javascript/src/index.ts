@@ -8,8 +8,7 @@ import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "JavaScript",
   requires: [Text],
-  contributes: () => views(),
+  contributes: views(),
 });

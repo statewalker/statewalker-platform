@@ -7,17 +7,17 @@ The file explorer every files application shows: the projects' files as a tree, 
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`system.explorer/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `show-explorer` | Explorer | write |  |
-| `drop` | Drop | write |  |
-| `refresh` | Refresh | write |  |
-| `collapse-all` | Collapse All | write |  |
-| `reveal` | Reveal in Explorer | write |  |
-| `properties` | Properties | write |  |
-| `new-explorer` | New Explorer | write |  |
-| `new-panel` | New File Panel | write |  |
-| `open-panel` | Open in File Panel | write |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `show-explorer` | Explorer | write |  |  |
+| `drop` | Drop | write |  | `not-found`, `bad-uri`, `storage-unavailable`, `unavailable`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
+| `refresh` | Refresh | write |  |  |
+| `collapse-all` | Collapse All | write |  |  |
+| `reveal` | Reveal in Explorer | write |  | `not-found` |
+| `properties` | Properties | write |  | `not-found` |
+| `open-panel` | Open in File Panel | write |  | `not-found`, `no-mount` |
+| `new-explorer` | New Explorer | write |  | `not-found`, `no-mount` |
+| `new-panel` | New File Panel | write |  | `not-found`, `no-mount` |
 
 **View types**
 
@@ -25,11 +25,11 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 **Menu items and keys**
 
-- File: New File… (`system.files/new-file`, key `Alt+N`); New Folder… (`system.files/new-folder`, key `Alt+Shift+N`); Open File… (`system.files/open-file`, key `Alt+O`); Upload Files… (`system.files/upload`); Download (`system.files/download`); New Explorer (`new-explorer`); New File Panel (`new-panel`); Refresh (`refresh`)
+- File: New File… (`system.files/new-file`, key `Alt+N`); New Folder… (`system.files/new-folder`, key `Alt+Shift+N`); Open File… (`system.files/open-file`, key `Alt+O`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Refresh (`refresh`); New Explorer (`new-explorer`); New File Panel (`new-panel`)
 - Edit: Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`, key `Ctrl+D`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`, key `Alt+C`)
-- View: Explorer (`show-explorer`, key `Alt+E`); File Properties (`properties`, key `Alt+Enter`); Collapse All (`collapse-all`)
 - `system.explorer/title`: New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Refresh (`refresh`); Collapse All (`collapse-all`)
-- `system.explorer/context`: Open (`system.files/open`); Open With… (`system.files/open-with`); Open in File Panel (`open-panel`); Open in New Explorer (`new-explorer`); New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`); Properties (`properties`); Configure Default Editor… (`system.files/configure-default-editor`); Unmount… (`system.files/unmount`)
+- `system.explorer/context`: Open (`system.files/open`); Open With… (`system.files/open-with`); New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`); Properties (`properties`); Open in File Panel (`open-panel`); Open in New Explorer (`new-explorer`); Configure Default Editor… (`system.files/configure-default-editor`); Unmount… (`system.files/unmount`)
+- View: Explorer (`show-explorer`, key `Alt+E`); Collapse All (`collapse-all`); File Properties (`properties`, key `Alt+Enter`)
 
 **Adapters and resource views**
 
@@ -103,6 +103,6 @@ The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` 
 <!-- layer:begin (pnpm run docs) -->
 **Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.host.browser`](../../packages/core.host.browser), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.host.browser`](../../packages/core.host.browser), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
 - Used by: [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare).
 <!-- layer:end -->

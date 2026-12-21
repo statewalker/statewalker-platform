@@ -6,10 +6,10 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { defineSidecar, type JobDetail } from "@statewalker/core.kernel";
-import notes from "@statewalker/fragment.notes";
-import { AddNote } from "@statewalker/fragment.notes/api";
+import { AddNote, ShowNotes } from "@statewalker/fragment.notes/api";
 import jobs from "@statewalker/system.jobs";
 import { GetJob } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
@@ -17,14 +17,32 @@ import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { ExportSlowly, ID } from "../src/api.js";
-import notesExport from "../src/index.js";
-import { TEXTS } from "../src/texts.js";
+import { notes, notesExport } from "./app.js";
 
-const SIDECAR = join(import.meta.dirname, "..", "..", "org.statewalker.notes-export.l10n", "src");
-const ENGLISH: Record<string, string> = TEXTS;
+const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
+/** Every text of the fragment in English, by key, as its code gives them (`ctx.t`). */
+const ENGLISH: Record<string, string> = {
+  exported: "Exported {count} notes",
+  "job.title": "Export {count} notes",
+  "job.batch": "Notes {from} to {to} of {total}",
+  "job.done": "Exported {count} notes",
+  "views.exports": "Exports",
+  "view.exportNow": "Export Now",
+  "view.exportJob": "Export as a job",
+  "view.empty": "No exports yet",
+  "view.summary": "{count} notes, version {version}, {at}",
+};
 const read = (locale: string) =>
   JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<string, string>;
 const KEYS = [...Object.keys(ENGLISH), "menus.view.org.statewalker.notes-export/show"].sort();
+
+test("the code says each English text the table holds", () => {
+  const code = ["index.ts", "workflow.ts"]
+    .map((f) => readFileSync(join(import.meta.dirname, "..", "src", f), "utf8"))
+    .join("\n");
+  for (const [key, english] of Object.entries(ENGLISH))
+    if (!key.startsWith("views.")) expect(code, key).toContain(JSON.stringify(english));
+});
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
   const texts = read(locale);
@@ -57,4 +75,19 @@ test("in French, an export job's title and log are French", async () => {
   }
   expect(detail?.title).toBe("Exporter 1 notes");
   expect(detail?.log.map((l) => l.text)).toEqual(["Notes 1 à 1 sur 1", "1 notes exportées"]);
+}, 60_000);
+
+test("in French, the notes view's Export says its message in the fragment's own French", async () => {
+  const app = await testApplication(
+    [l10n, workbench, notes, notesExport, defineSidecar({ of: ID, locales: { fr: read("fr") } })],
+    { owner: "alice", settings: { [LOCALE_SETTING]: "fr" } },
+  );
+  await app.run(AddNote, { text: "pain" });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await app.run(ShowNotes);
+  await tab.until(() => tab.model(surfaceId)?.actions?.length);
+  const [action] = tab.model(surfaceId).actions as { key: string }[];
+  await tab.act(surfaceId, "action", { key: action?.key });
+  await tab.until(() => tab.model(surfaceId).status);
+  expect(tab.model(surfaceId).status).toBe("1 notes exportées");
 }, 60_000);

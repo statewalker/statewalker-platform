@@ -19,10 +19,9 @@ function modules(repoRoot: string, base: string, prefix: string): Item[] {
 }
 
 export default function generate({ repoRoot }: GenerateContext): GenerateResult {
-  const packages = [
-    ...modules(repoRoot, "packages", "modules/core"),
-    ...modules(repoRoot, "packages-react", "modules/core"),
-  ].sort((a, b) => a.label.localeCompare(b.label));
+  const packages = modules(repoRoot, "packages", "modules/core").sort((a, b) =>
+    a.label.localeCompare(b.label),
+  );
   const all = modules(repoRoot, "fragments", "modules/fragments");
   // A translation sidecar (`<id>.l10n`) is listed apart from the fragments it translates.
   const sidecars = all.filter((m) => m.label.endsWith(".l10n"));

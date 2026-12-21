@@ -12,9 +12,7 @@ export const END = "<!-- repo-map:end -->";
 /** The core (ADR minimal-core, 1), in its order. */
 export const CORE = [
   "core.kernel",
-  "core.access",
   "core.app-runtime",
-  "core.edge",
   "core.host.node",
   "core.host.workerd",
   "core.host.browser",
@@ -41,7 +39,7 @@ const line = (m) => `- [\`${m.pkg.name}\`](${m.dir}): ${firstSentence(m.pkg.desc
 
 /** The map's markdown, without its markers. */
 export function repoMap(root) {
-  const libraries = [...packages(root, "packages"), ...packages(root, "packages-react")];
+  const libraries = packages(root, "packages");
   const core = CORE.map((name) => libraries.find((m) => m.folder === name)).filter(Boolean);
   const other = libraries.filter((m) => m.folder.startsWith("core.") && !CORE.includes(m.folder));
   const tooling = libraries.filter((m) => m.folder.startsWith("devkit."));
@@ -49,19 +47,21 @@ export function repoMap(root) {
   const sidecar = (m) => /\.l10n(-[a-z]{2,3})?$/.test(m.folder) && m.folder !== "system.l10n";
   const fragments = modelFragments.filter((m) => !sidecar(m));
   const locales = new Map();
+  const add = (host, own) => locales.set(host, [...(locales.get(host) ?? []), ...own]);
+  // a fragment's default sidecar `<host>.l10n` is its package's ./l10n entry, a
+  // `src/l10n/<locale>.json` each (statewalker/statewalker-root#951)
+  for (const m of fragments) {
+    const dir = join(root, m.dir, "src", "l10n");
+    if (!existsSync(dir)) continue;
+    const own = readdirSync(dir)
+      .filter((f) => /^[a-z]{2,3}(-[a-z0-9]+)*\.json$/.test(f))
+      .map((f) => f.slice(0, -".json".length));
+    add(m.folder, own);
+  }
+  // a sidecar package `<host>.l10n-<locale>` gives one more language
   for (const m of modelFragments.filter(sidecar)) {
-    // `<host>.l10n-<locale>` gives one language; `<host>.l10n` a `src/<locale>.json` each
     const single = /^(.*)\.l10n-([a-z0-9-]+)$/.exec(m.folder);
-    const host = single ? single[1] : m.folder.slice(0, -".l10n".length);
-    const src = join(root, m.dir, "src");
-    const own = single
-      ? [single[2]]
-      : existsSync(src)
-        ? readdirSync(src)
-            .filter((f) => /^[a-z]{2,3}(-[a-z0-9]+)*\.json$/.test(f))
-            .map((f) => f.slice(0, -".json".length))
-        : [];
-    locales.set(host, [...(locales.get(host) ?? []), ...own]);
+    if (single) add(single[1], [single[2]]);
   }
   return [
     "**The core** (ADR minimal-core: what every application needs and no fragment can provide):",

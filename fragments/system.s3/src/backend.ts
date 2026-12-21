@@ -11,7 +11,7 @@
 // storage spec, inside the app runtime and the files fragment's instance only.
 
 import { S3Client } from "@aws-sdk/client-s3";
-import { registerFilesBackend } from "@statewalker/core.app-runtime";
+import { type FilesBackend, registerFilesBackend } from "@statewalker/core.app-runtime";
 import { S3FilesApi } from "@statewalker/webrun-files-s3";
 import { installDomParser } from "./dom-parser.js";
 
@@ -48,7 +48,11 @@ export function describeS3Error(error: unknown): string {
   return String(error);
 }
 
-registerFilesBackend("s3", async (spec) => {
+/** The "s3" backend's opener: a bucket's FilesApi from a project's storage spec (`{ backend: "s3",
+ * s3: S3Connection }`), checked by one listing. Exported by name so a host can register it from a
+ * declaration (`bindings.backends`, ADR fragment-declaration-api, amended 2026-12-21); importing
+ * the module registers it as well, until the hosts read that declaration. */
+export const openS3: FilesBackend = async (spec) => {
   const s3 = spec.s3 as S3Connection | undefined;
   if (!s3) throw new Error('The "s3" backend needs a connection ({ s3: { endpoint, bucket, … } })');
   // A browser's Worker (CellB in a tab) and workerd have no DOMParser; the SDK's XML parser needs one.
@@ -71,4 +75,6 @@ registerFilesBackend("s3", async (spec) => {
     throw new Error(`S3 ${s3.bucket} at ${s3.endpoint}: ${describeS3Error(error)}`);
   }
   return files;
-});
+};
+
+registerFilesBackend("s3", openS3);

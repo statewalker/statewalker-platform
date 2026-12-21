@@ -12,10 +12,19 @@ export interface ScenarioInfo {
 }
 
 /** The suite's scenarios, as the instance has them. */
-export const ListScenarios = commandToken<Record<string, never>, ScenarioInfo[]>(
-  `${ID}/scenarios`,
-  { access: "read", input: { type: "object", properties: {}, additionalProperties: false } },
-);
+export const ListScenarios = commandToken(`${ID}/scenarios`, {
+  title: "Conformance scenarios",
+  access: "read",
+  input: { type: "object", properties: {}, additionalProperties: false },
+  output: {
+    type: "array",
+    items: {
+      type: "object",
+      properties: { name: { type: "string" }, replay: { type: "boolean" } },
+      required: ["name", "replay"],
+    },
+  } as const,
+});
 
 /** What a scenario that passed answers: its name, its mode and how long it ran (ms). */
 export interface ScenarioRun {
@@ -25,11 +34,10 @@ export interface ScenarioRun {
 }
 
 /** Runs one scenario in the instance (with `replay`, in the replay-everything mode), its build's
- * bundler the HTTP bundler at `bundler`; throws the scenario's error when it fails. */
-export const RunScenario = commandToken<
-  { scenario: string; replay?: boolean; bundler: string },
-  ScenarioRun
->(`${ID}/run`, {
+ * bundler the HTTP bundler at `bundler`; fails `failed` with the scenario's error when it fails
+ * (an unknown scenario too). */
+export const RunScenario = commandToken(`${ID}/run`, {
+  title: "Run a conformance scenario",
   access: "admin",
   input: {
     type: "object",
@@ -40,5 +48,22 @@ export const RunScenario = commandToken<
     },
     required: ["scenario", "bundler"],
     additionalProperties: false,
+  },
+  output: {
+    type: "object",
+    properties: {
+      scenario: { type: "string" },
+      replay: { type: "boolean" },
+      ms: { type: "number" },
+    },
+    required: ["scenario", "replay", "ms"],
+  },
+  errors: {
+    failed: {
+      type: "object",
+      properties: { message: { type: "string" } },
+      required: ["message"],
+      description: "{message}",
+    },
   },
 });

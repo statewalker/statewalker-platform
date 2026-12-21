@@ -5,15 +5,24 @@
 // (mount `notes`), `bob` is a viewer, `agent` is alice's token narrowed for an agent. TypeScript's
 // libraries come from Node (`./node`).
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
-import { type AnyFragment, type Application, newCatalog } from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import {
+  type AnyFragment,
+  type Application,
+  newCatalog,
+  withServer,
+} from "@statewalker/core.kernel";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import typescript from "../src/index.js";
 import { useTypeScriptLibs } from "../src/libs.js";
 import { nodeLibs } from "../src/node.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 useTypeScriptLibs(nodeLibs);
 
@@ -34,6 +43,8 @@ export interface Reply<T> {
   status: number;
   value?: T;
   error?: string;
+  /** The failure's code (`invalid-input`, a declared one, `internal`). */
+  code?: string;
 }
 
 /** A runtime of the test application, owned by alice, with the mount `notes`; `bob` a viewer. */
@@ -57,8 +68,16 @@ export async function start() {
         body: JSON.stringify({ name: RT, args }),
       }),
     );
-    const body = (await res.json()) as { value?: T; error?: string };
-    return { status: res.status, ...body } as Reply<T>;
+    const body = (await res.json()) as {
+      value?: T;
+      error?: { code: string; message: string; data?: unknown };
+    };
+    // the envelope's message (statewalker/statewalker-root#1006)
+    return {
+      status: res.status,
+      ...body,
+      ...(body.error ? { error: body.error.message, code: body.error.code } : {}),
+    } as Reply<T>;
   };
   /** Runs a command as `token`'s holder: its reply (status, value or error). */
   const run = <T = Json>(token: string, command: { id: string }, args: object = {}) =>

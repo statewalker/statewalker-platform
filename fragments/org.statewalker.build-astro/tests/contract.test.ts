@@ -2,11 +2,16 @@
 // that id, which the build fragment runs, and the nature of an Astro site; its server half keeps
 // the builder's state and builds in a Worker its host's Worker Loader loads, which it declares.
 
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
+import { declaredContributions } from "@statewalker/core.kernel";
 import { Builder } from "@statewalker/fragment.build/api";
 import { Nature } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { ID } from "../src/api.js";
-import fragment from "../src/index.js";
+import { AstroServer, ID } from "../src/api.js";
+import runtimeHalf from "../src/index.js";
+
+const fragment = await fragmentPackage(new URL("..", import.meta.url));
+const contributed = declaredContributions(runtimeHalf) ?? [];
 
 test("the fragment is org.statewalker.build-astro, its api's ID", () => {
   expect(ID).toBe("org.statewalker.build-astro");
@@ -14,13 +19,33 @@ test("the fragment is org.statewalker.build-astro, its api's ID", () => {
 });
 
 test("it contributes its builder and its nature, keeping its state in its instance", () => {
-  const f = { server: { rpc: async () => undefined } } as never;
-  const contributed = fragment.contributes?.(f) ?? [];
   const ids = contributed.map((c) => (c as { id?: string }).id);
-  expect(ids).toEqual([Builder.id, Nature.id]);
+  // its own adapter first: its instance, as the runtime (ADR fragment-declaration-api)
+  expect(ids).toEqual([AstroServer.id, Builder.id, Nature.id]);
   expect(Object.keys(fragment.server ?? {})).toEqual(["rpc", "isolated", "build"]);
 });
 
 test("it declares the host's Worker Loader, for its server half (ctx.loader)", () => {
   expect(fragment.bindings).toEqual({ loader: true });
+});
+
+// the amended declaration API (statewalker/statewalker-root#1022): its Nature and Builder facts
+// are data on `provide`, read with no link, nothing created and nothing run
+test("its builder's and its nature's facts are data, read with nothing created", () => {
+  const facts = Object.fromEntries(
+    contributed.map((c) => [(c as { id?: string }).id, (c as { facts?: unknown }).facts]),
+  );
+  expect(facts[Builder.id]).toEqual({ id: ID, title: "Astro site", version: "1" });
+  expect(facts[Nature.id]).toEqual({
+    id: ID,
+    title: "Astro site",
+    fragments: ["org.statewalker.build", ID],
+  });
+  expect(JSON.parse(JSON.stringify(facts))).toEqual(facts);
+});
+
+test("the runtime half stands alone; the package pairs it with its server part and version", () => {
+  expect(runtimeHalf.server).toBeUndefined();
+  expect(runtimeHalf.version).toBeUndefined();
+  expect(fragment.version).toBe("0.0.0");
 });

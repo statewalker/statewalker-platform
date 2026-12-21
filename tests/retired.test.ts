@@ -32,7 +32,8 @@ const DELETED: Record<string, string> = {
   "packages/host-cloudflare.core": "@statewalker/host-cloudflare.core",
   // R8: the old line's core fragments (with a fragment.jsonc), which only the old apps loaded (statewalker-root#760).
   "fragments/system.a2ui": "@statewalker/system.a2ui",
-  "fragments/system.agents": "@statewalker/system.agents",
+  // ("fragments/system.agents" was one too, private and never published: its name is reused by the
+  // agents core fragment on statewalker-ai, statewalker/statewalker-root#940.)
   "fragments/system.appearance": "@statewalker/system.appearance",
   "fragments/system.commands": "@statewalker/system.commands",
   "fragments/system.fragments": "@statewalker/system.fragments",
@@ -74,6 +75,10 @@ const DELETED: Record<string, string> = {
   // Merged into core.kernel as its ./a2ui and ./client entries (statewalker-root#851): private,
   // never published.
   "packages/core.a2ui": "@statewalker/core.a2ui",
+  // Merged into core.app-runtime as its ./access and ./edge entries (statewalker-root#948, ADR
+  // packaging-and-first-publish 4): private, never published.
+  "packages/core.access": "@statewalker/core.access",
+  "packages/core.edge": "@statewalker/core.edge",
   // One translation sidecar per fragment, with every locale (the human, statewalker-root#851):
   // the single-locale sidecars were private and never published.
   "fragments/org.statewalker.image.l10n-de": "@statewalker/fragment.image.l10n-de",
@@ -98,6 +103,33 @@ const DELETED: Record<string, string> = {
   "fragments/system.workbench.l10n-fr": "@statewalker/system.workbench.l10n-fr",
   "fragments/system.workbench.l10n-ru": "@statewalker/system.workbench.l10n-ru",
   "fragments/org.statewalker.notes.l10n-fr": "@statewalker/fragment.notes.l10n-fr",
+  // Each fragment's default sidecar became its package's ./l10n entry (ADR
+  // packaging-and-first-publish 7, statewalker/statewalker-root#951): private, never published.
+  "fragments/org.statewalker.build-astro.l10n": "@statewalker/fragment.build-astro.l10n",
+  "fragments/org.statewalker.build-bundle.l10n": "@statewalker/fragment.build-bundle.l10n",
+  "fragments/org.statewalker.build-modules.l10n": "@statewalker/fragment.build-modules.l10n",
+  "fragments/org.statewalker.build-notebooks.l10n": "@statewalker/fragment.build-notebooks.l10n",
+  "fragments/org.statewalker.build.l10n": "@statewalker/fragment.build.l10n",
+  "fragments/org.statewalker.chat.l10n": "@statewalker/fragment.chat.l10n",
+  "fragments/org.statewalker.doc-versions.l10n": "@statewalker/fragment.doc-versions.l10n",
+  "fragments/org.statewalker.file-sync.l10n": "@statewalker/fragment.file-sync.l10n",
+  "fragments/org.statewalker.fsm-process.l10n": "@statewalker/fragment.fsm-process.l10n",
+  "fragments/org.statewalker.git.l10n": "@statewalker/fragment.git.l10n",
+  "fragments/org.statewalker.image.l10n": "@statewalker/fragment.image.l10n",
+  "fragments/org.statewalker.markdown.l10n": "@statewalker/fragment.markdown.l10n",
+  "fragments/org.statewalker.notes-export.l10n": "@statewalker/fragment.notes-export.l10n",
+  "fragments/org.statewalker.notes.l10n": "@statewalker/fragment.notes.l10n",
+  "fragments/org.statewalker.peershare.l10n": "@statewalker/fragment.peershare.l10n",
+  "fragments/org.statewalker.preview.l10n": "@statewalker/fragment.preview.l10n",
+  "fragments/org.statewalker.search.l10n": "@statewalker/fragment.search.l10n",
+  "fragments/org.statewalker.typescript.l10n": "@statewalker/fragment.typescript.l10n",
+  "fragments/org.statewalker.wiki.l10n": "@statewalker/fragment.wiki.l10n",
+  "fragments/system.explorer.l10n": "@statewalker/system.explorer.l10n",
+  "fragments/system.files.l10n": "@statewalker/system.files.l10n",
+  "fragments/system.jobs.l10n": "@statewalker/system.jobs.l10n",
+  "fragments/system.l10n.l10n": "@statewalker/system.l10n.l10n",
+  "fragments/system.s3.l10n": "@statewalker/system.s3.l10n",
+  "fragments/system.workbench.l10n": "@statewalker/system.workbench.l10n",
 };
 
 const manifests = () =>
@@ -188,5 +220,30 @@ describe("the catalog", () => {
     const root = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     for (const name of Object.keys(root.devDependencies ?? {})) used.add(name);
     expect(entries.filter((name) => !used.has(name))).toEqual([]);
+  });
+});
+
+describe("packages-react/", () => {
+  // Folded into packages/ by statewalker-root#949 (ADR packaging-and-first-publish 2): a package's
+  // name, not its folder, says whether it may use React (scripts/check-no-react.mjs).
+  it("is gone, with its workspace glob, its place in the release job and its site source", () => {
+    const named = [
+      "pnpm-workspace.yaml",
+      ".github/workflows/ci.yml",
+      ".github/workflows/site.yml",
+      "site/site.json",
+    ].filter((f) => readFileSync(join(ROOT, f), "utf8").includes("packages-react"));
+    // a clone that had it may keep its packages' ignored node_modules/ and dist/: no source is left
+    const dir = join(ROOT, "packages-react");
+    const left = existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory()
+            ? readdirSync(join(dir, e.name))
+                .filter((f) => !["node_modules", "dist", ".turbo"].includes(f))
+                .map((f) => `${e.name}/${f}`)
+            : [e.name],
+        )
+      : [];
+    expect({ left, named }).toEqual({ left: [], named: [] });
   });
 });

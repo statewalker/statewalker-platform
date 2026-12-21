@@ -9,7 +9,7 @@ import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import { Badge, Button, Checkbox, Input, Label, Textarea } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { ID, type OfferedCommand, SANDBOX_VIEW } from "../src/api.js";
+import { ID, type OfferedCommand } from "../src/api.js";
 import { EMPTY_GRANT, type SandboxGrant as Grant } from "../src/grant.js";
 import { createSandboxBroker, type SandboxBroker } from "./broker.js";
 import { openSandboxFrame, type SandboxFrame } from "./frame.js";
@@ -205,12 +205,7 @@ export function SandboxScript({ client, surfaceId }: ComponentProps) {
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("SandboxGrant", SandboxGrant);
   renderer.component?.("SandboxScript", SandboxScript);
-  renderer.surface?.({
-    match: SANDBOX_VIEW,
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Sandbox"),
-    icon: "app-window",
-    zone: "main",
-  });
+  // the view's tab is its view type's (title and icon)
 }
 
 /** Keeps what the page gives (its `narrow`). The sandbox view opens by the application's layout

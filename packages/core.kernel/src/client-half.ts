@@ -13,7 +13,7 @@ export interface ClientContext extends RuntimeLink {
   /** Resources' bytes, by URI, through the runtime's content route. */
   content: ResourceContent;
   /** A link to the same runtime under the page's token narrowed by `code`: a Biscuit block of
-   * facts and checks (core.access `attenuate`), its values in `params`, never spliced into the
+   * facts and checks (core.app-runtime/access `attenuate`), its values in `params`, never spliced into the
    * text. A narrowing can only take rights away, so what the runtime allows the link is what both
    * the page's user and the checks allow. What a sandbox's broker runs a grant with
    * (statewalker/statewalker-root#848). Optional: a page without session tokens has none. */

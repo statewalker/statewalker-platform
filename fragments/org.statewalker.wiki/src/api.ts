@@ -2,13 +2,21 @@
 // and wiki-viewer): every top-level folder of a project is a wiki (`<project>/<folder>`), which
 // indexes itself when used. Its search is a read for agents and MCP; a section is cited as
 // `[[/<path>#<section>]]`, its path relative to the wiki.
+//
+// In the amended fragment declaration API (ADR fragment-declaration-api, amendment of 2026-12-21;
+// statewalker/statewalker-root#1021): every key built by `declare(ID)`, the schemas the kernel's
+// builders (plain JSON Schema as they are). It imports only the kernel's declaration and schema API.
 
-import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import type { Failed } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.wiki";
+const { command, adapter, change, key } = declare(ID);
 
-/** The Workflow that re-indexes wikis in the background, as a job of the runtime's own: started
- * by a change to their pages, one step per wiki (statewalker-platform#323). */
+/** The name of the Workflow that re-indexes wikis in the background, as a job of the runtime's
+ * own: started by a change to their pages, one step per wiki (statewalker-platform#323). Its
+ * identity on the hosts and in the jobs that run it (`JobInfo.workflow`): the server part
+ * declares it under this name and starts it by value (`ReindexFlow`). */
 export const REINDEX_FLOW = "reindex";
 
 /** What a re-index job is given: the wikis' folders (`resource://<project>/<folder>`). */
@@ -57,46 +65,6 @@ export interface IndexReport {
   removed: number;
 }
 
-const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
-const wiki = {
-  type: "string",
-  description:
-    "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent",
-} as const;
-
-/** The wikis: every top-level folder of every project. */
-export const ListWikis = commandToken<Record<string, never>, { wikis: Wiki[] }>(`${ID}/wikis`, {
-  access: "read",
-  expose: ["agent", "mcp"],
-  input: object({}),
-});
-/** The sections that match a query best, in one wiki or all; each wiki indexes itself first. */
-export const SearchWiki = commandToken<
-  { query: string; wiki?: string; limit?: number },
-  { results: SearchResult[] }
->(`${ID}/search`, {
-  access: "read",
-  expose: ["agent", "mcp"],
-  input: object(
-    {
-      query: { type: "string", description: "Words to look for" },
-      wiki,
-      limit: { type: "number", description: "At most this many sections (default 10)" },
-    },
-    ["query"],
-  ),
-});
-/** Brings a wiki's index (or every one's) up to date with its files; `force` reads every file. */
-export const Reindex = commandToken<{ wiki?: string; force?: boolean }, { wikis: IndexReport[] }>(
-  `${ID}/reindex`,
-  { access: "read" },
-);
-
 /** A section an answer cites. */
 export type Citation = Omit<SearchResult, "score">;
 
@@ -123,37 +91,218 @@ export interface Snapshot {
 }
 export type SnapshotInfo = Omit<Snapshot, "answers"> & { count: number };
 
-/** Answers a question from the wikis' sections (one wiki, or all). */
-export const Ask = commandToken<{ question: string; wiki?: string }, Answer>(`${ID}/ask`, {
+// ---- the schemas (the kernel's builders, plain JSON Schema: ADR fragment-declaration-api)
+
+const WikiId = s.string({
+  description:
+    "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent",
+});
+const Count = s.integer({ minimum: 0 });
+const WikiSchema = s.object({
+  id: s.string(),
+  uri: s.string(),
+  title: s.string(),
+  documents: Count,
+  sections: Count,
+  indexed: s.optional(s.number()),
+});
+const CitationShape = {
+  wiki: s.string(),
+  uri: s.string(),
+  path: s.string(),
+  section: s.string(),
+  title: s.string(),
+  startLine: s.number(),
+  endLine: s.number(),
+  snippet: s.string(),
+  cite: s.string(),
+};
+const CitationSchema = s.object(CitationShape);
+const SearchResultSchema = s.object({ ...CitationShape, score: s.number() });
+const ReportSchema = s.object({
+  id: s.string(),
+  documents: Count,
+  added: Count,
+  updated: Count,
+  removed: Count,
+});
+const AnswerSchema = s.object({
+  question: s.string(),
+  text: s.string(),
+  citations: s.array(CitationSchema),
+  mode: s.enum(["model", "extractive"]),
+  wiki: s.optional(s.string()),
+  at: s.number(),
+});
+const SnapshotInfoSchema = s.object({
+  id: s.string(),
+  kind: s.enum(["answer", "report"]),
+  title: s.string(),
+  at: s.number(),
+  count: Count,
+});
+const SnapshotSchema = s.object({
+  id: s.string(),
+  kind: s.enum(["answer", "report"]),
+  title: s.string(),
+  at: s.number(),
+  // as saved: an answer the save took is checked only as far as save-answer checks it
+  answers: s.array(
+    s.object({ question: s.string(), text: s.string(), citations: s.array(s.unknown()) }),
+  ),
+});
+const SnapshotId = s.string({ description: "A saved answer's or report's id" });
+const Saved = s.object({ id: s.string({ description: "The snapshot's id" }) });
+
+/** The failures a caller can act on. */
+const NoWiki = s.object({ wiki: s.string() }, { description: 'No wiki "{wiki}"' });
+const NoSnapshot = s.object({ id: s.string() }, { description: 'No snapshot "{id}"' });
+const NoQuestion = s.object({}, { description: "Nothing to ask" });
+
+// ---- the commands
+
+/** The wikis: every top-level folder of every project. */
+export const ListWikis = command("wikis", {
+  title: "Wikis",
   access: "read",
   expose: ["agent", "mcp"],
-  input: object({ question: { type: "string", description: "The question" }, wiki }, ["question"]),
+  input: {},
+  output: s.object({ wikis: s.array(WikiSchema) }),
+});
+/** The sections that match a query best, in one wiki or all; each wiki indexes itself first. */
+export const SearchWiki = command("search", {
+  title: "Search the Wikis",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    query: s.string({ description: "Words to look for" }),
+    wiki: s.optional(WikiId),
+    limit: s.optional(s.number({ description: "At most this many sections (default 10)" })),
+  },
+  output: s.object({ results: s.array(SearchResultSchema) }),
+  errors: {
+    "no-wiki": NoWiki,
+    "no-query": s.object({}, { description: "Nothing to look for" }),
+  },
+});
+/** Brings a wiki's index (or every one's) up to date with its files; `force` reads every file. */
+export const Reindex = command("reindex", {
+  title: "Index the Wikis",
+  access: "read",
+  input: s.object({
+    wiki: s.optional(WikiId),
+    force: s.optional(s.boolean({ description: "Read every file again" })),
+  }),
+  output: s.object({ wikis: s.array(ReportSchema) }),
+  errors: { "no-wiki": NoWiki },
+});
+
+/** Answers a question from the wikis' sections (one wiki, or all). */
+export const Ask = command("ask", {
+  title: "Ask the Wikis",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    question: s.string({ description: "The question" }),
+    wiki: s.optional(WikiId),
+  },
+  output: AnswerSchema,
+  errors: { "no-wiki": NoWiki, "no-question": NoQuestion },
 });
 /** Saves an answer as a snapshot. */
-export const SaveAnswer = commandToken<{ answer: Answer }, { id: string }>(`${ID}/save-answer`);
-/** Asks each question and saves the answers as one report. */
-export const RunReport = commandToken<
-  { title: string; questions: string[]; wiki?: string },
-  { id: string }
->(`${ID}/run-report`);
-/** The saved answers and reports, the newest first. */
-export const ListSnapshots = commandToken<Record<string, never>, { snapshots: SnapshotInfo[] }>(
-  `${ID}/snapshots`,
-  { access: "read" },
-);
-export const GetSnapshot = commandToken<{ id: string }, Snapshot>(`${ID}/snapshot`, {
-  access: "read",
+export const SaveAnswer = command("save-answer", {
+  title: "Save the Answer",
+  input: s.object({
+    answer: s.object({}, { description: "An answer, as org.statewalker.wiki/ask gave it" }),
+  }),
+  output: Saved,
+  errors: {
+    "not-an-answer": s.object({}, { description: "Not an answer" }),
+  },
 });
-export const DeleteSnapshot = commandToken<{ id: string }, { ok: true }>(`${ID}/delete-snapshot`);
+/** Asks each question and saves the answers as one report. */
+export const RunReport = command("run-report", {
+  title: "Run a Report",
+  input: s.object({
+    title: s.optional(s.string({ description: "The report's title" })),
+    questions: s.array(s.string(), { description: "The questions it asks" }),
+    wiki: s.optional(WikiId),
+  }),
+  output: Saved,
+  errors: {
+    "no-wiki": NoWiki,
+    "no-questions": s.object({}, { description: "A report needs a question" }),
+  },
+});
+/** The saved answers and reports, the newest first. */
+export const ListSnapshots = command("snapshots", {
+  title: "Answers and Reports",
+  access: "read",
+  input: s.object({}),
+  output: s.object({ snapshots: s.array(SnapshotInfoSchema) }),
+});
+/** A saved answer or report, without the answers that cite what the caller may no longer read. */
+export const GetSnapshot = command("snapshot", {
+  title: "Answer or Report",
+  access: "read",
+  input: s.object({ id: SnapshotId }),
+  output: SnapshotSchema,
+  errors: { "no-snapshot": NoSnapshot },
+});
+/** Deletes a saved answer or report of the caller's. */
+export const DeleteSnapshot = command("delete-snapshot", {
+  title: "Delete",
+  input: s.object({ id: SnapshotId }),
+  output: s.object({ ok: s.literal(true) }),
+  errors: { "no-snapshot": NoSnapshot },
+});
 
 /** Opens the wiki viewer. */
-export const ShowWiki = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
+export const ShowWiki = command("show", {
+  title: "Wiki",
   access: "read",
+  input: s.object({}),
+  output: s.object({ surfaceId: s.string() }),
 });
+
+// ---- the adapter, the change and the viewer
+
+/** The wiki's server part as its commands, views and background reach it: the only part of the
+ * runtime half that knows it. It acts as its caller; the background re-index acts as the
+ * runtime, explicitly. Each member's snapshots are named by `user` (`""`: the runtime's). */
+export interface WikiStoreApi {
+  /** Which of `uris` the caller may read. */
+  visible(uris: string[]): Promise<string[]>;
+  saveSnapshot(
+    user: string,
+    kind: Snapshot["kind"],
+    title: string,
+    answers: Answer[],
+  ): Promise<{ id: string }>;
+  snapshots(user: string): Promise<SnapshotInfo[]>;
+  /** `GetSnapshot`'s declared error "no-snapshot", as data, for no such snapshot of `user`'s (an
+   * error crossing RPC keeps none of its fields). */
+  snapshot(user: string, id: string): Promise<Snapshot | Failed<"no-snapshot", { id: string }>>;
+  /** Whether there was one to delete. */
+  deleteSnapshot(user: string, id: string): Promise<boolean>;
+  /** Starts a re-index job of `params.wikis`, the runtime's own: its id. */
+  startReindex(title: string, params: ReindexParams): Promise<string>;
+  /** The runtime half's answer to step `step` of job `job`. */
+  indexed(
+    job: string,
+    step: number,
+    report: IndexReport | { id: string; error: string },
+  ): Promise<void>;
+}
+export const WikiStore = adapter<WikiStoreApi>("store");
+
+/** A member's saved answers and reports changed: their viewer reloads. */
+export const SnapshotsChanged = change<{ user: string }>("snapshots-changed");
+
 /** The wiki viewer (wiki-viewer's pages in one view): one per member (`params.user`). */
 export const WIKI_VIEW_PREFIX = "wiki-";
 export const wikiView = (user: string) =>
   `${WIKI_VIEW_PREFIX}${user.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}`;
-export const WIKI_TYPE = `${ID}/viewer`;
+export const WIKI_TYPE = key("viewer");
 /** The client half's component, which draws the viewer's whole data model. */
 export const WIKI_VIEWER = "WikiViewer";

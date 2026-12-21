@@ -34,14 +34,8 @@
 // file-panel.tsx, panel.ts, properties.tsx, selection.ts). Simplified: the explorer selects one
 // entry (a panel several); no keyboard navigation inside the tree.
 
-import type { CommandScope, Mount as MountHandle, Workspace } from "@statewalker/core.kernel";
-import {
-  type CommandToken,
-  commandToken,
-  Settings,
-  Views,
-  viewType,
-} from "@statewalker/core.kernel";
+import type { Ctx, Mount as MountHandle } from "@statewalker/core.kernel";
+import { type CommandToken, Settings, Views, viewType } from "@statewalker/core.kernel";
 import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
 import { connectionViewId, type View } from "@statewalker/core.kernel/views";
 import {
@@ -55,10 +49,18 @@ import {
   ProjectFiles,
   Unmount,
 } from "@statewalker/system.files/api";
-import { L10n, type Translate } from "@statewalker/system.l10n/api";
+import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import type { FileInfo } from "@statewalker/webrun-files";
-import { Drop, ID as EXPLORER, PROPERTIES_VIEW, Reveal } from "./api.js";
+import {
+  CONTEXT_MENU,
+  Drop,
+  ID as EXPLORER,
+  FilesRefreshed,
+  Reveal,
+  ShownChanged,
+  TITLE_MENU,
+} from "./api.js";
 import { childUri, kindOf, locate, nameOf, parentUri, within } from "./paths.js";
 import {
   EXPLORER_TYPE,
@@ -83,22 +85,33 @@ const windowOf = (input: Record<string, unknown>) => ({
 
 /** The rows of `window` (at most MAX_WINDOW) cut from an explorer's whole tree, as the page gets
  * them, and where they start. */
-function cut(t: Translate, all: Row[], explorer: View, window: { start: number; count: number }) {
+async function cut(ctx: Ctx, all: Row[], explorer: View, window: { start: number; count: number }) {
+  const locale = await ctx.get(L10n).locale();
   const selected: string = explorer.fields.selected ?? "";
   const selection = new Set<string>(explorer.fields.selection ?? []);
   const offset = Math.max(0, Math.min(Number(window.start) || 0, all.length - 1));
-  const rows = all
-    .slice(offset, offset + Math.min(MAX_WINDOW, Number(window.count) || WINDOW.count))
-    .map(
-      ({ size, lastModified, ...r }): ShownRow => ({
+  const rows = await Promise.all(
+    all.slice(offset, offset + Math.min(MAX_WINDOW, Number(window.count) || WINDOW.count)).map(
+      async ({ size, lastModified, ...r }): Promise<ShownRow> => ({
         ...r,
         selected: selection.has(r.uri),
         cursor: r.uri === selected,
-        size: size === undefined ? "" : formatSize(t, size),
-        modified: compactDate(t, lastModified),
+        size: size === undefined ? "" : await formatSize(ctx, size),
+        modified: compactDate(locale, lastModified),
       }),
-    );
+    ),
+  );
   return { offset, rows };
+}
+
+/** Texts by name, each awaited (`ctx.t` answers a promise). */
+async function texts<K extends string>(
+  pending: Record<K, Promise<string>>,
+): Promise<Record<K, string>> {
+  const entries = await Promise.all(
+    Object.entries<Promise<string>>(pending).map(async ([k, p]) => [k, await p] as const),
+  );
+  return Object.fromEntries(entries) as Record<K, string>;
 }
 
 interface Row {
@@ -150,21 +163,21 @@ const ICONS: Record<string, string> = {
 const projectUri = (p: MountHandle) => p.root;
 
 /** "7 B", "1.2 KB", "3.4 MB", in the interface language ("1,2 Ko"). */
-export const formatSize = (t: Translate, n: number) =>
+export const formatSize = (ctx: Ctx, n: number) =>
   n < 1024
-    ? t("size.B", "{n} B", { n })
+    ? ctx.t("size.B", "{n} B", { n })
     : n < 1048576
-      ? t("size.KB", "{n} KB", { n: Math.round(n / 102.4) / 10 })
-      : t("size.MB", "{n} MB", { n: Math.round(n / 104857.6) / 10 });
+      ? ctx.t("size.KB", "{n} KB", { n: Math.round(n / 102.4) / 10 })
+      : ctx.t("size.MB", "{n} MB", { n: Math.round(n / 104857.6) / 10 });
 
-/** A date and time in the interface language's short form. */
-const formatDate = (t: Translate, time?: number) =>
+/** A date and time in the interface language's (`locale`) short form. */
+const formatDate = (locale: string, time?: number) =>
   time
-    ? new Intl.DateTimeFormat(t.locale, { dateStyle: "short", timeStyle: "short" }).format(time)
+    ? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(time)
     : "";
 
 /** A date as short as it can be: the time today, the day this year, else the short date. */
-export const compactDate = (t: Translate, time?: number, now = Date.now()) => {
+export const compactDate = (locale: string, time?: number, now = Date.now()) => {
   if (!time) return "";
   const [d, n] = [new Date(time), new Date(now)];
   const options: Intl.DateTimeFormatOptions =
@@ -173,7 +186,7 @@ export const compactDate = (t: Translate, time?: number, now = Date.now()) => {
       : d.getFullYear() === n.getFullYear()
         ? { day: "numeric", month: "short" }
         : { dateStyle: "short" };
-  return new Intl.DateTimeFormat(t.locale, options).format(d);
+  return new Intl.DateTimeFormat(locale, options).format(d);
 };
 
 /** apps/files' icons by type (the page draws and colours them: `Icon` of @statewalker/ui.view.shadcn). */
@@ -196,8 +209,8 @@ const order = (foldersFirst: boolean) => (a: { kind: string; name: string }, b: 
       : 1
     : a.name.localeCompare(b.name, undefined, { numeric: true });
 
-async function settingsOf(workspace: Workspace) {
-  const settings = workspace.require(Settings);
+async function settingsOf(ctx: Ctx) {
+  const settings = ctx.get(Settings);
   return {
     showHidden: (await settings.get(`${EXPLORER}/show-hidden`)) === true,
     foldersFirst: (await settings.get(`${EXPLORER}/folders-first`)) !== false,
@@ -205,18 +218,19 @@ async function settingsOf(workspace: Workspace) {
 }
 
 /** An explorer's roots: the folder it is rooted at, else every project's root. */
-const rootsOf = (workspace: Workspace, object: View): string[] =>
+const rootsOf = ({ workspace }: Ctx, object: View): string[] =>
   object.params.root ? [object.params.root] : workspace.mounts().map(projectUri);
 
 /** The whole tree: each root, then its open folders' entries (not yet marked selected). */
-async function treeRows(workspace: Workspace, object: View): Promise<Row[]> {
-  const { showHidden, foldersFirst } = await settingsOf(workspace);
+async function treeRows(ctx: Ctx, object: View): Promise<Row[]> {
+  const { workspace } = ctx;
+  const { showHidden, foldersFirst } = await settingsOf(ctx);
   const expanded = new Set<string>(object.fields.expanded ?? []);
   const closed = new Set<string>(object.fields.closed ?? []);
   const out: Row[] = [];
   const push = (r: Omit<Row, "index" | "selected">) =>
     out.push({ ...r, index: out.length, selected: false });
-  for (const rootUri of rootsOf(workspace, object)) {
+  for (const rootUri of rootsOf(ctx, object)) {
     const open = !closed.has(rootUri);
     let at: ReturnType<typeof locate>;
     try {
@@ -283,7 +297,7 @@ const grantOf = (spec: FilesSpec) =>
 
 /** The list mode's folder: `fields.folder` while it is a folder this explorer holds, else its
  * top ("": the main explorer's projects, else the folder it is rooted at). */
-async function listFolder(workspace: Workspace, object: View): Promise<string> {
+async function listFolder({ workspace }: Ctx, object: View): Promise<string> {
   const folder: string = object.fields.folder || "";
   const top = object.params.root ?? "";
   if (!folder || folder === top) return top;
@@ -300,16 +314,17 @@ async function listFolder(workspace: Workspace, object: View): Promise<string> {
 
 /** The list mode's rows: `..` (but at the top), then the folder's entries; at the main
  * explorer's top, every project's root. */
-async function listRows(workspace: Workspace, object: View): Promise<Row[]> {
-  const folder = await listFolder(workspace, object);
+async function listRows(ctx: Ctx, object: View): Promise<Row[]> {
+  const { workspace } = ctx;
+  const folder = await listFolder(ctx, object);
   if (!folder) {
-    const roots = await treeRows(workspace, {
+    const roots = await treeRows(ctx, {
       ...object,
-      fields: { ...object.fields, closed: rootsOf(workspace, object) },
+      fields: { ...object.fields, closed: rootsOf(ctx, object) },
     });
     return roots.map((r) => ({ ...r, expanded: false }));
   }
-  const { showHidden, foldersFirst } = await settingsOf(workspace);
+  const { showHidden, foldersFirst } = await settingsOf(ctx);
   const out: Row[] = [];
   const push = (r: Omit<Row, "index" | "selected" | "depth" | "root" | "expanded">) =>
     out.push({ ...r, depth: 0, root: false, expanded: false, index: out.length, selected: false });
@@ -340,8 +355,8 @@ async function listRows(workspace: Workspace, object: View): Promise<Row[]> {
 }
 
 /** Where the breadcrumb points: the list's folder, else the folder of the tree's cursor. */
-async function crumbBase(workspace: Workspace, object: View, rows: Row[]): Promise<string> {
-  if (object.fields.mode === "list") return listFolder(workspace, object);
+async function crumbBase(ctx: Ctx, object: View, rows: Row[]): Promise<string> {
+  if (object.fields.mode === "list") return listFolder(ctx, object);
   const cursor = rows.find((r) => r.uri === object.fields.selected);
   if (!cursor) return object.params.root ?? "";
   return cursor.kind === "file" ? parentUri(cursor.uri) : cursor.uri;
@@ -356,10 +371,11 @@ interface Crumb {
 
 /** The breadcrumb from the explorer's top to `base`: a crumb per folder, each with the folders
  * beside it (the projects beside a project's root, in the main explorer). */
-async function crumbsOf(workspace: Workspace, object: View, base: string): Promise<Crumb[]> {
+async function crumbsOf(ctx: Ctx, object: View, base: string): Promise<Crumb[]> {
+  const { workspace } = ctx;
   const top = object.params.root ?? "";
   if (!base) return [];
-  const { showHidden } = await settingsOf(workspace);
+  const { showHidden } = await settingsOf(ctx);
   const at = locate(workspace, base);
   const project = at.resource.mount;
   const projects = workspace.mounts().map((p) => ({ uri: p.root, label: p.title }));
@@ -388,9 +404,10 @@ async function crumbsOf(workspace: Workspace, object: View, base: string): Promi
 }
 
 /** The whole tree, from the cache while nothing it depends on changed. */
-async function cachedTree(workspace: Workspace, object: View): Promise<Row[]> {
-  const state = workspace.require(State);
-  const { showHidden, foldersFirst } = await settingsOf(workspace);
+async function cachedTree(ctx: Ctx, object: View): Promise<Row[]> {
+  const { workspace } = ctx;
+  const state = ctx.get(State);
+  const { showHidden, foldersFirst } = await settingsOf(ctx);
   const key = JSON.stringify([
     state.generation,
     object.params.root,
@@ -405,24 +422,22 @@ async function cachedTree(workspace: Workspace, object: View): Promise<Row[]> {
   const cached = state.trees.get(object.id);
   if (cached?.key === key) return cached.rows as Row[];
   const rows =
-    object.fields.mode === "list"
-      ? await listRows(workspace, object)
-      : await treeRows(workspace, object);
+    object.fields.mode === "list" ? await listRows(ctx, object) : await treeRows(ctx, object);
   state.trees.set(object.id, { key, rows });
   return rows;
 }
 
 /** Runs a command without waiting for it: a failure becomes an error notification. */
-function detach<A>(scope: CommandScope, token: CommandToken<A, unknown>, args: A) {
-  const workbench = scope.workspace.require(Workbench);
-  void scope.runtime
+function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A) {
+  const workbench = ctx.get(Workbench);
+  void ctx.runtime
     .run(token, args)
     .catch((e) => workbench.notify("error", String((e as Error)?.message ?? e)));
 }
 
 /** A menu item's command, on `uri` (a context menu's entry) when given. */
-const runItem = (scope: CommandScope, input: Record<string, unknown>) =>
-  detach(scope, commandToken<object, unknown>(String(input.command)), {
+const runItem = (ctx: Ctx, input: Record<string, unknown>) =>
+  detach(ctx, { kind: "command", id: String(input.command) } as CommandToken<object, unknown>, {
     ...((input.args as object) ?? {}),
     ...(input.uri ? { uri: String(input.uri) } : {}),
   });
@@ -442,8 +457,8 @@ function enter(object: View, uri: string) {
 }
 
 /** A tree's folder opens or closes (a root's state is kept in `closed`). */
-function toggle(scope: CommandScope, object: View, uri: string) {
-  const root = rootsOf(scope.workspace, object).includes(uri);
+function toggle(ctx: Ctx, object: View, uri: string) {
+  const root = rootsOf(ctx, object).includes(uri);
   const key = root ? "closed" : "expanded";
   const set = new Set<string>(object.fields[key] ?? []);
   if (!set.delete(uri)) set.add(uri);
@@ -451,13 +466,16 @@ function toggle(scope: CommandScope, object: View, uri: string) {
 }
 
 /** This explorer is the view last used: commands take its selection, and File Properties shows
- * it once the action is done (the reload waits behind it). */
-async function activate(scope: CommandScope, object: View) {
-  const state = scope.workspace.require(State);
+ * it once the action is done: the action's own object reloads behind it, and only then is the
+ * change announced (an action works on a copy of the object, written back when it ends). */
+async function activate(ctx: Ctx, object: View) {
+  const state = ctx.get(State);
   state.lastView = object.id;
   state.active = object.id;
-  const views = scope.workspace.require(Views);
-  void views.reload(object.id).then(() => views.reload(PROPERTIES_VIEW));
+  void ctx
+    .get(Views)
+    .reload(object.id)
+    .then(() => ctx.workspace.publish(ShownChanged, { view: object.id }));
 }
 
 const fromList = (v: unknown) =>
@@ -466,45 +484,51 @@ const fromList = (v: unknown) =>
 export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
+    title: "Explorer",
+    icon: "files",
+    // Refresh lists the files again (any change of any resource reloads it too: `watches`)
+    on: [FilesRefreshed],
     fields: ["selected", "selection", "anchor", "expanded", "closed", "mode", "folder"],
     data: ["rows", "total", "offset", "selectedIndex", "crumbs", "toolbar", "menu", "labels"],
-    async load(object, { workspace }) {
-      const l10n = workspace.require(L10n);
-      const t = await l10n.translator(EXPLORER);
+    async load(object, ctx) {
+      const { workspace } = ctx;
+      const l10n = ctx.get(L10n);
       object.fields.selected ??= "";
       object.fields.selection ??= [];
       object.fields.mode ??= "tree";
-      const all = await cachedTree(workspace, object);
+      const all = await cachedTree(ctx, object);
       const selected: string = object.fields.selected;
       object.data.total = all.length;
       // the first window, the same for every connection (a connection's own: EXPLORER_WINDOW_TYPE)
-      Object.assign(object.data, cut(t, all, object, WINDOW));
+      Object.assign(object.data, await cut(ctx, all, object, WINDOW));
       const row = all.find((r) => r.uri === selected);
       object.data.selectedIndex = row ? row.index : -1;
-      if (object.fields.mode === "list") object.fields.folder = await listFolder(workspace, object);
-      const crumbs: Crumb[] = await crumbsOf(
-        workspace,
-        object,
-        await crumbBase(workspace, object, all),
-      ).catch(() => []);
+      if (object.fields.mode === "list") object.fields.folder = await listFolder(ctx, object);
+      const crumbs: Crumb[] = await crumbsOf(ctx, object, await crumbBase(ctx, object, all)).catch(
+        () => [],
+      );
       // the list of the main explorer starts above the projects
       if (object.fields.mode === "list" && !object.params.root)
-        crumbs.unshift({ uri: "", label: t("explorer.allProjects", "All projects"), siblings: [] });
+        crumbs.unshift({
+          uri: "",
+          label: await ctx.t("explorer.allProjects", "All projects"),
+          siblings: [],
+        });
       object.data.crumbs = crumbs;
-      object.data.toolbar = await l10n.menus(workspace.registry.menus(`${EXPLORER}/title`));
-      object.data.menu = await l10n.menus(workspace.registry.menus(`${EXPLORER}/context`));
-      object.data.labels = {
+      object.data.toolbar = await l10n.menus(workspace.registry.menus(TITLE_MENU));
+      object.data.menu = await l10n.menus(workspace.registry.menus(CONTEXT_MENU));
+      object.data.labels = await texts({
         title: object.params.root
-          ? t("explorer.titleAt", "Explorer: {folder}", { folder: nameOf(object.params.root) })
-          : t("explorer.title", "Explorer"),
-        empty: t("explorer.empty", "Nothing here"),
-        tree: t("explorer.treeMode", "Tree"),
-        list: t("explorer.listMode", "List"),
-        more: t("explorer.more", "More actions"),
-        breadcrumb: t("panel.breadcrumb", "Breadcrumb"),
-        all: t("explorer.allProjects", "All projects"),
-        grant: t("explorer.grant", "Grant Access"),
-      };
+          ? ctx.t("explorer.titleAt", "Explorer: {folder}", { folder: nameOf(object.params.root) })
+          : ctx.t("explorer.title", "Explorer"),
+        empty: ctx.t("explorer.empty", "Nothing here"),
+        tree: ctx.t("explorer.treeMode", "Tree"),
+        list: ctx.t("explorer.listMode", "List"),
+        more: ctx.t("explorer.more", "More actions"),
+        breadcrumb: ctx.t("panel.breadcrumb", "Breadcrumb"),
+        all: ctx.t("explorer.allProjects", "All projects"),
+        grant: ctx.t("explorer.grant", "Grant Access"),
+      });
     },
     // Any change of any resource may change the tree.
     watches: () => true,
@@ -515,28 +539,28 @@ export const views = () => [
       // the toolbar's items, icons from the explorer's assets (core.workbench.view-shadcn/src/workbench.tsx `Toolbar`)
       { id: "tools", component: "Toolbar", menu: "toolbar" },
       // the breadcrumb, the mode switch and the window of rows, drawn by the page as a list as
-      // tall as the whole tree (core.workbench.view-shadcn/src/files-components.tsx `FilesTree`), which sends the actions
+      // tall as the whole tree (client/files-components.tsx `FilesTree`), which sends the actions
       { id: "tree", component: "FilesTree" },
     ],
     actions: {
       /** A row clicked (or Enter on the cursor): a file opens; in the tree a folder opens or
        * closes, in the list it is entered (`..` goes up). */
-      async click({ object, input, scope }) {
+      async click({ object, input, ctx }) {
         const uri = String(input.uri);
-        await activate(scope, object);
+        await activate(ctx, object);
         if (input.kind === "up") return enter(object, uri);
         object.fields.selected = uri;
         object.fields.selection = [uri];
         object.fields.anchor = uri;
-        if (input.kind === "file") detach(scope, OpenResource, { uri, reveal: false });
+        if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
         else if (object.fields.mode === "list") enter(object, uri);
-        else if (input.kind === "directory" || input.kind === "mount") toggle(scope, object, uri);
+        else if (input.kind === "directory" || input.kind === "mount") toggle(ctx, object, uri);
       },
       /** The cursor moves `by` rows (or to "first", "last"); `extend` (Shift) selects from the
        * anchor to it, else it selects only the row it lands on. */
-      async move({ object, input, scope }) {
-        await activate(scope, object);
-        const all = (await cachedTree(scope.workspace, object)).filter((r) => r.kind !== "error");
+      async move({ object, input, ctx }) {
+        await activate(ctx, object);
+        const all = (await cachedTree(ctx, object)).filter((r) => r.kind !== "error");
         if (!all.length) return;
         const at = all.findIndex((r) => r.uri === object.fields.selected);
         const by = input.by;
@@ -562,23 +586,23 @@ export const views = () => [
       },
       /** Right: in the tree a closed folder opens, an open one steps into its first entry; in
        * the list a folder is entered. */
-      async right({ object, scope }) {
-        await activate(scope, object);
-        const all = await cachedTree(scope.workspace, object);
+      async right({ object, ctx }) {
+        await activate(ctx, object);
+        const all = await cachedTree(ctx, object);
         const i = all.findIndex((r) => r.uri === object.fields.selected);
         const row = all[i];
         if (!row || !(row.kind === "directory" || row.kind === "mount" || row.kind === "up"))
           return;
         if (object.fields.mode === "list") return enter(object, row.uri);
-        if (!row.expanded) return toggle(scope, object, row.uri);
+        if (!row.expanded) return toggle(ctx, object, row.uri);
         const child = all[i + 1];
         if (child && child.depth > row.depth && child.kind !== "error") select(object, child.uri);
       },
       /** Left: in the tree an open folder closes, else the cursor goes to the folder above; in
        * the list, the folder above is entered. */
-      async left({ object, scope }) {
-        await activate(scope, object);
-        const all = await cachedTree(scope.workspace, object);
+      async left({ object, ctx }) {
+        await activate(ctx, object);
+        const all = await cachedTree(ctx, object);
         if (object.fields.mode === "list") {
           const up = all.find((r) => r.kind === "up");
           if (up) enter(object, up.uri);
@@ -587,14 +611,14 @@ export const views = () => [
         const row = all.find((r) => r.uri === object.fields.selected);
         if (!row) return;
         if ((row.kind === "directory" || row.kind === "mount") && row.expanded)
-          return toggle(scope, object, row.uri);
+          return toggle(ctx, object, row.uri);
         const parent = all.find((r) => r.uri === parentUri(row.uri));
         if (parent && !row.root) select(object, parent.uri);
       },
       /** Space (the cursor's row) or Ctrl+click (`uri`): in or out of the selection; the
        * cursor goes there. */
-      async toggle({ object, input, scope }) {
-        await activate(scope, object);
+      async toggle({ object, input, ctx }) {
+        await activate(ctx, object);
         const uri: string = input.uri ? String(input.uri) : object.fields.selected;
         object.fields.selected = uri;
         if (!uri) return;
@@ -604,20 +628,20 @@ export const views = () => [
         object.fields.anchor = uri;
       },
       /** Selects `uris` (every row, without `..` and errors, when absent; none with []). */
-      async select({ object, input, scope }) {
-        await activate(scope, object);
+      async select({ object, input, ctx }) {
+        await activate(ctx, object);
         object.fields.selection = Array.isArray(input.uris)
           ? input.uris.map(String)
-          : (await cachedTree(scope.workspace, object))
+          : (await cachedTree(ctx, object))
               .filter((r) => r.kind !== "up" && r.kind !== "error")
               .map((r) => r.uri);
       },
       /** A breadcrumb's folder: the list enters it; the tree opens down to it and selects it. */
-      async go({ object, input, scope }) {
-        await activate(scope, object);
+      async go({ object, input, ctx }) {
+        await activate(ctx, object);
         const uri = String(input.uri);
         if (object.fields.mode === "list") return enter(object, uri);
-        const roots = rootsOf(scope.workspace, object);
+        const roots = rootsOf(ctx, object);
         const root = roots.find((r) => within(uri, r));
         if (!root) return;
         const expanded = new Set<string>(object.fields.expanded ?? []);
@@ -627,46 +651,43 @@ export const views = () => [
         select(object, uri);
       },
       /** "tree" or "list"; the list starts at the folder the breadcrumb shows. */
-      async mode({ object, input, scope }) {
+      async mode({ object, input, ctx }) {
         const mode = input.mode === "list" ? "list" : "tree";
         if (mode === object.fields.mode) return;
         if (mode === "list")
-          object.fields.folder = await crumbBase(
-            scope.workspace,
-            object,
-            await cachedTree(scope.workspace, object),
-          );
+          object.fields.folder = await crumbBase(ctx, object, await cachedTree(ctx, object));
         object.fields.mode = mode;
       },
       /** A connection's first scroll: opens its own window (it runs the next ones there). */
-      async scroll({ object, input, by, scope }) {
-        const views = scope.workspace.require(Views);
+      async scroll({ object, input, by, ctx }) {
+        const views = ctx.get(Views);
         const id = connectionViewId(object.id, by);
         const window = windowOf(input);
         if (await views.get(id)) return views.update(id, { window });
         await views.open({ id, type: EXPLORER_WINDOW_TYPE, of: object.id, client: by, params: {} });
         await views.update(id, { window });
       },
-      async run({ object, input, scope }) {
-        await activate(scope, object);
+      async run({ object, input, ctx }) {
+        await activate(ctx, object);
         if (input.uri && !(object.fields.selection ?? []).includes(String(input.uri)))
           select(object, String(input.uri));
-        runItem(scope, input);
+        runItem(ctx, input);
       },
-      async drop({ input, scope }) {
-        detach(scope, Drop, { from: fromList(input.from), to: String(input.to) });
+      async drop({ input, ctx }) {
+        detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
       },
     },
   }),
 
-  // One connection's window of an explorer: the rows its page shows (a connection view).
+  // One connection's window of an explorer: the rows its page shows (a connection view, never a
+  // tab of its own).
   viewType({
     type: EXPLORER_WINDOW_TYPE,
     fields: ["window"],
     data: ["offset", "rows", "at"],
-    async load(view, { workspace }) {
+    async load(view, ctx) {
       view.fields.window ??= WINDOW;
-      const explorer = view.of ? await workspace.require(Views).get(view.of) : undefined;
+      const explorer = view.of ? await ctx.get(Views).get(view.of) : undefined;
       if (!explorer) {
         Object.assign(view.data, { offset: 0, rows: [], at: "" });
         return;
@@ -675,9 +696,8 @@ export const views = () => [
       const at = JSON.stringify([explorer.fields.mode, explorer.fields.folder ?? ""]);
       if (view.data.at !== undefined && view.data.at !== at) view.fields.window = WINDOW;
       view.data.at = at;
-      const t = await workspace.require(L10n).translator(EXPLORER);
-      const all = await cachedTree(workspace, explorer);
-      Object.assign(view.data, cut(t, all, explorer, view.fields.window));
+      const all = await cachedTree(ctx, explorer);
+      Object.assign(view.data, await cut(ctx, all, explorer, view.fields.window));
     },
     // reloaded after every change of its explorer, and of any resource (its rows may change)
     watches: () => true,
@@ -690,13 +710,16 @@ export const views = () => [
   }),
 
   // Every mount: its name, its mount point, its storage; edited, added and unmounted by the
-  // page's table in the settings dialog (core.workbench.view-shadcn/src/files-components.tsx `MountsTable`), each through
+  // page's table in the settings dialog (client/files-components.tsx `MountsTable`), each through
   // its command (EditMount, Mount, Unmount), which agents call the same way.
   viewType({
     type: MOUNTS_TYPE,
+    title: "Mounts",
+    icon: "hard-drive",
+    on: [FilesRefreshed],
     data: ["mounts", "backends", "labels"],
-    async load(object, { workspace, runtime }) {
-      const t = await workspace.require(L10n).translator(EXPLORER);
+    async load(object, ctx) {
+      const { workspace, runtime } = ctx;
       object.data.mounts = workspace.mounts().map((p) => {
         const { spec } = p.require(ProjectFiles);
         return {
@@ -712,34 +735,36 @@ export const views = () => [
         .backends()
         .filter((b) => b === "sqlite" || b === "node" || b === "opfs");
       object.data.labels = {
-        name: t("mounts.name", "Name"),
-        mountPoint: t("mounts.mountPoint", "Mount point"),
-        storage: t("mounts.storage", "Storage"),
-        save: t("mounts.save", "Save"),
-        unmount: t("mounts.unmount", "Unmount…"),
-        add: t("mounts.add", "Add Mount"),
-        root: t("mounts.root", "Folder or name in the storage"),
-        backend: {
-          sqlite: t("mounts.backend.sqlite", "Database (this runtime)"),
-          node: t("mounts.backend.node", "A folder of the server"),
-          opfs: t("mounts.backend.opfs", "The browser's private storage (in this tab)"),
-          "page-opfs": t("mounts.backend.pageOpfs", "This browser's private storage"),
-          "page-local": t("mounts.backend.pageLocal", "A folder of this computer…"),
-        },
+        ...(await texts({
+          name: ctx.t("mounts.name", "Name"),
+          mountPoint: ctx.t("mounts.mountPoint", "Mount point"),
+          storage: ctx.t("mounts.storage", "Storage"),
+          save: ctx.t("mounts.save", "Save"),
+          unmount: ctx.t("mounts.unmount", "Unmount…"),
+          add: ctx.t("mounts.add", "Add Mount"),
+          root: ctx.t("mounts.root", "Folder or name in the storage"),
+        })),
+        backend: await texts({
+          sqlite: ctx.t("mounts.backend.sqlite", "Database (this runtime)"),
+          node: ctx.t("mounts.backend.node", "A folder of the server"),
+          opfs: ctx.t("mounts.backend.opfs", "The browser's private storage (in this tab)"),
+          "page-opfs": ctx.t("mounts.backend.pageOpfs", "This browser's private storage"),
+          "page-local": ctx.t("mounts.backend.pageLocal", "A folder of this computer…"),
+        }),
       };
     },
     components: () => [{ id: "root", component: "MountsTable" }],
     actions: {
-      async save({ input, scope }) {
-        detach(scope, EditMount, {
+      async save({ input, ctx }) {
+        detach(ctx, EditMount, {
           name: String(input.name),
           title: String(input.title ?? ""),
           mountPoint: String(input.mountPoint ?? ""),
         });
       },
-      async add({ input, scope }) {
+      async add({ input, ctx }) {
         const str = (k: string) => (input[k] ? String(input[k]) : undefined);
-        detach(scope, Mount, {
+        detach(ctx, Mount, {
           name: String(input.name),
           backend: String(input.backend),
           ...(str("title") ? { title: str("title") } : {}),
@@ -748,80 +773,101 @@ export const views = () => [
           ...(str("handle") ? { handle: str("handle") } : {}),
         });
       },
-      async unmount({ input, scope }) {
-        detach(scope, Unmount, { name: String(input.name) });
+      async unmount({ input, ctx }) {
+        detach(ctx, Unmount, { name: String(input.name) });
       },
     },
   }),
 
   viewType({
     type: PROPERTIES_TYPE,
+    title: "Properties",
+    icon: "info",
+    // the view in front, the selection of the view last used, a Refresh
+    on: [ShownChanged, FilesRefreshed],
     data: ["uri", "title", "lines", "editors", "isFile", "labels"],
-    async load(object, { workspace, runtime }) {
-      const t = await workspace.require(L10n).translator(EXPLORER);
-      const [uri] = await workspace.require(State).shown();
+    async load(object, ctx) {
+      const { workspace, runtime } = ctx;
+      const locale = await ctx.get(L10n).locale();
+      const [uri] = await ctx.get(State).shown();
       object.data.uri = uri ?? "";
       object.data.editors = [];
       object.data.isFile = false;
-      object.data.labels = {
-        open: t("properties.open", "Open"),
-        copyPath: t("properties.copyPath", "Copy Path"),
-        reveal: t("properties.reveal", "Reveal"),
-      };
+      object.data.labels = await texts({
+        open: ctx.t("properties.open", "Open"),
+        copyPath: ctx.t("properties.copyPath", "Copy Path"),
+        reveal: ctx.t("properties.reveal", "Reveal"),
+      });
       if (!uri) {
-        object.data.title = t("properties.none", "Nothing selected");
+        object.data.title = await ctx.t("properties.none", "Nothing selected");
         object.data.lines = [];
         return;
       }
       const at = locate(workspace, uri);
+      let failure: string | undefined;
       const stats =
         at.path === "/"
           ? { kind: "directory" as const }
           : await at.files.stats(at.path).catch((e: Error) => {
-              object.data.lines = [
-                { text: t("properties.unavailable", "Unavailable: {error}", { error: e.message }) },
-              ];
+              failure = e.message;
               return null;
             });
-      if (stats === null) return;
+      if (stats === null) {
+        object.data.lines = [
+          {
+            text: await ctx.t("properties.unavailable", "Unavailable: {error}", {
+              error: failure,
+            }),
+          },
+        ];
+        return;
+      }
       object.data.title = at.name;
       if (!stats) {
-        object.data.lines = [{ text: t("properties.gone", "{uri} is gone", { uri }) }];
+        object.data.lines = [{ text: await ctx.t("properties.gone", "{uri} is gone", { uri }) }];
         return;
       }
       const storage = at.resource.mount.require(ProjectFiles);
       const kind =
         at.path === "/"
-          ? t("kind.project", "project")
+          ? await ctx.t("kind.project", "project")
           : stats.kind === "directory"
-            ? t("kind.folder", "folder")
-            : t("kind.file", "file");
+            ? await ctx.t("kind.folder", "folder")
+            : await ctx.t("kind.file", "file");
       const lines = [
-        t("properties.uri", "URI: {uri}", { uri: at.uri }),
-        t("properties.kind", "Kind: {kind}", { kind }),
-        t("properties.storage", "Storage: {storage}", { storage: describeStorage(storage.spec) }),
+        await ctx.t("properties.uri", "URI: {uri}", { uri: at.uri }),
+        await ctx.t("properties.kind", "Kind: {kind}", { kind }),
+        await ctx.t("properties.storage", "Storage: {storage}", {
+          storage: describeStorage(storage.spec),
+        }),
       ];
       if (stats.kind === "file") {
         // the files fragment knows the editors (each fragment declares its own)
         const { editors } = await runtime.run(EditorsFor, { uri: at.uri });
         const def = editors.find((e) => e.default);
         lines.push(
-          t("properties.size", "Size: {size}", { size: formatSize(t, stats.size) }),
-          t("properties.modified", "Modified: {date}", {
-            date: formatDate(t, stats.lastModified),
+          await ctx.t("properties.size", "Size: {size}", {
+            size: await formatSize(ctx, stats.size),
           }),
-          t("properties.type", "Type: {type}", { type: at.resource.mime }),
-          t("properties.opensIn", "Opens in: {editor}", {
-            editor: def ? def.name : t("properties.nothing", "nothing"),
+          await ctx.t("properties.modified", "Modified: {date}", {
+            date: formatDate(locale, stats.lastModified),
+          }),
+          await ctx.t("properties.type", "Type: {type}", { type: at.resource.mime }),
+          await ctx.t("properties.opensIn", "Opens in: {editor}", {
+            editor: def ? def.name : await ctx.t("properties.nothing", "nothing"),
           }),
         );
         object.data.isFile = true;
-        object.data.editors = editors.map((e) => ({
-          id: e.id,
-          label: e.default
-            ? t("properties.openWithDefault", "Open with {editor} (default)", { editor: e.name })
-            : t("properties.openWith", "Open with {editor}", { editor: e.name }),
-        }));
+        object.data.editors = await Promise.all(
+          editors.map(async (e) => ({
+            id: e.id,
+            label: e.default
+              ? await ctx.t("properties.openWithDefault", "Open with {editor} (default)", {
+                  editor: e.name,
+                })
+              : await ctx.t("properties.openWith", "Open with {editor}", { editor: e.name }),
+          })),
+        );
       }
       object.data.lines = lines.map((line) => ({ text: line }));
     },
@@ -839,26 +885,30 @@ export const views = () => [
       ...act("editor", bind("label"), "openWith", { editor: bind("id") }, "borderless"),
     ],
     actions: {
-      async open({ object, scope }) {
-        if (object.data.uri) detach(scope, OpenResource, { uri: object.data.uri });
+      async open({ object, ctx }) {
+        if (object.data.uri) detach(ctx, OpenResource, { uri: object.data.uri });
       },
-      async openWith({ object, input, scope }) {
-        detach(scope, OpenWith, { uri: object.data.uri, editor: String(input.editor) });
+      async openWith({ object, input, ctx }) {
+        detach(ctx, OpenWith, { uri: object.data.uri, editor: String(input.editor) });
       },
-      async copyPath({ object, scope }) {
-        detach(scope, CopyPath, { uri: object.data.uri });
+      async copyPath({ object, ctx }) {
+        detach(ctx, CopyPath, { uri: object.data.uri });
       },
-      async reveal({ object, scope }) {
-        if (object.data.uri) detach(scope, Reveal, { uri: object.data.uri });
+      async reveal({ object, ctx }) {
+        if (object.data.uri) detach(ctx, Reveal, { uri: object.data.uri });
       },
     },
   }),
 
   viewType({
     type: PANEL_TYPE,
+    title: "File Panel",
+    icon: "columns-2",
+    on: [FilesRefreshed],
     fields: ["folder", "sort", "selection"],
     data: ["title", "crumbs", "rows", "status", "menu"],
-    async load(object, { workspace }) {
+    async load(object, ctx) {
+      const { workspace } = ctx;
       object.fields.folder ||= object.params.folder;
       object.fields.sort ??= { by: "name", desc: false };
       object.fields.selection ??= [];
@@ -869,9 +919,9 @@ export const views = () => [
         object.fields.folder = folder.uri;
         object.fields.selection = [];
       }
-      const { showHidden, foldersFirst } = await settingsOf(workspace);
-      const l10n = workspace.require(L10n);
-      const t = await l10n.translator(EXPLORER);
+      const { showHidden, foldersFirst } = await settingsOf(ctx);
+      const l10n = ctx.get(L10n);
+      const locale = await l10n.locale();
       const entries: FileInfo[] = [];
       for await (const e of folder.files.list(folder.path))
         if (showHidden || !e.name.startsWith(".")) entries.push(e);
@@ -904,6 +954,7 @@ export const views = () => [
       );
       object.fields.selection = (object.fields.selection as string[]).filter((u) => live.has(u));
       const selection = new Set(object.fields.selection);
+      const folderKind = await ctx.t("kind.folder", "folder");
       object.data.rows = [
         ...(folder.path === "/"
           ? []
@@ -918,18 +969,20 @@ export const views = () => [
                 selected: false,
               },
             ]),
-        ...entries.map((e) => {
-          const uri = `${folder.uri}/${e.name}`;
-          return {
-            uri,
-            name: e.name,
-            kind: e.kind,
-            size: e.kind === "file" ? formatSize(t, e.size) : "",
-            modified: e.kind === "file" ? formatDate(t, e.lastModified) : "",
-            type: e.kind === "file" ? workspace.resource(uri).mime : t("kind.folder", "folder"),
-            selected: selection.has(uri),
-          };
-        }),
+        ...(await Promise.all(
+          entries.map(async (e) => {
+            const uri = `${folder.uri}/${e.name}`;
+            return {
+              uri,
+              name: e.name,
+              kind: e.kind,
+              size: e.kind === "file" ? await formatSize(ctx, e.size) : "",
+              modified: e.kind === "file" ? formatDate(locale, e.lastModified) : "",
+              type: e.kind === "file" ? workspace.resource(uri).mime : folderKind,
+              selected: selection.has(uri),
+            };
+          }),
+        )),
       ];
       const segments = folder.resource.path ? folder.resource.path.split("/") : [];
       const project = folder.resource.mount;
@@ -942,41 +995,37 @@ export const views = () => [
       ];
       object.data.title = folder.uri;
       object.data.status = selection.size
-        ? t("panel.selected", "{selected} of {count} selected", {
+        ? await ctx.t("panel.selected", "{selected} of {count} selected", {
             selected: selection.size,
             count: entries.length,
           })
-        : t("items", "{count} items", { count: entries.length });
-      object.data.menu = await l10n.menus(workspace.registry.menus(`${EXPLORER}/context`));
+        : await ctx.t("items", "{count} items", { count: entries.length });
+      object.data.menu = await l10n.menus(workspace.registry.menus(CONTEXT_MENU));
     },
     watches: () => true,
     components: () => [{ id: "root", component: "FilePanel" }],
     actions: {
-      async navigate({ object, input, scope }) {
-        scope.workspace.require(State).lastView = object.id;
-        const target = locate(scope.workspace, String(input.uri));
+      async navigate({ object, input, ctx }) {
+        ctx.get(State).lastView = object.id;
+        const target = locate(ctx.workspace, String(input.uri));
         if ((await kindOf(target)) !== "directory")
           throw new Error(
-            (await scope.workspace.require(L10n).translator(EXPLORER))(
-              "error.notFolder",
-              "{uri} is not a folder",
-              { uri: target.uri },
-            ),
+            await ctx.t("error.notFolder", "{uri} is not a folder", { uri: target.uri }),
           );
         object.fields.folder = target.uri;
         object.fields.selection = [];
       },
-      async open({ object, input, scope }) {
-        scope.workspace.require(State).lastView = object.id;
+      async open({ object, input, ctx }) {
+        ctx.get(State).lastView = object.id;
         const uri = String(input.uri);
-        if (input.kind === "file") detach(scope, OpenResource, { uri, reveal: false });
+        if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
         else {
           object.fields.folder = uri;
           object.fields.selection = [];
         }
       },
-      async select({ object, input, scope }) {
-        scope.workspace.require(State).lastView = object.id;
+      async select({ object, input, ctx }) {
+        ctx.get(State).lastView = object.id;
         object.fields.selection = fromList(input.uris);
       },
       async sort({ object, input }) {
@@ -984,14 +1033,14 @@ export const views = () => [
         const { by: was, desc } = object.fields.sort ?? {};
         object.fields.sort = { by, desc: was === by ? !desc : false };
       },
-      async run({ object, input, scope }) {
-        scope.workspace.require(State).lastView = object.id;
+      async run({ object, input, ctx }) {
+        ctx.get(State).lastView = object.id;
         if (input.uri && !(object.fields.selection as string[]).includes(String(input.uri)))
           object.fields.selection = [String(input.uri)];
-        runItem(scope, input);
+        runItem(ctx, input);
       },
-      async drop({ input, scope }) {
-        detach(scope, Drop, { from: fromList(input.from), to: String(input.to) });
+      async drop({ input, ctx }) {
+        detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
       },
     },
   }),

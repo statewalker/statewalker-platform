@@ -10,7 +10,7 @@
 //   `fragments`) is only ever asked for "<app runtime>/<fragment id>";
 // - no code but the edge matches a `fragments` path segment, and the edge only under a runtime's
 //   prefix (its own tests send the old routes and see a 404 that reaches no instance:
-//   packages/core.edge/tests/edge.test.ts).
+//   packages/core.app-runtime/tests/edge/edge.test.ts).
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the planted and kept examples are source text
 import { execFileSync } from "node:child_process";
@@ -19,7 +19,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const PARENTS = ["packages", "packages-react", "fragments", "apps"];
+const PARENTS = ["packages", "fragments", "apps"];
 const SOURCE = /\.(ts|tsx|mts|js|mjs)$/;
 
 /** The sources git keeps (never a build's output) of the packages, fragments and applications. */
@@ -64,13 +64,14 @@ function isBareId(arg: string): boolean {
  * a Workflow's `fragments`. */
 const FRAGMENT_NAMESPACE = /(^|\.)(FRAGMENT|INSTANCE|fragments)$/;
 
-/** The platform's namespaces (the app runtime's `RUNTIME`, `FRAGMENT` and `PROFILE`, a fragment
+/** The platform's namespaces (the app runtime's `RUNTIME`, `FRAGMENT` and `PROFILE`, the host's
+ * archive store `STORE` (statewalker-root#980, its one object named by `STORE_OBJECT`), a fragment
  * Worker's `INSTANCE`, a Workflow's `fragments`, an instance's `runtimes`), or one picked by kind
  * (`env[BINDINGS[kind]]`): a namespace of its own, a fragment's binding, is the old model. */
 const isPlatformNamespace = (file: string, receiver: string) =>
   /[\])]$/.test(receiver) ||
   BY_KIND[file] === receiver ||
-  /^(RUNTIME|FRAGMENT|PROFILE|INSTANCE|fragments|runtimes)$/.test(
+  /^(RUNTIME|FRAGMENT|PROFILE|STORE|INSTANCE|fragments|runtimes)$/.test(
     (receiver.split(".").pop() ?? "").replace(/[?!]+$/, ""),
   );
 
@@ -80,8 +81,11 @@ const BY_KIND: Record<string, string> = {
   "packages/core.host.node/src/local-host.ts": "ns",
 };
 
-/** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts. */
-const isInstanceName = (arg: string) => /^(["'`]).+\/.+\1$/s.test(arg);
+/** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts, or
+ * core.kernel's `instanceName(<app runtime>, <fragment id>[, <key>])`, which names a fragment's
+ * main or keyed instance (statewalker/statewalker-root#954). */
+const isInstanceName = (arg: string) =>
+  /^(["'`]).+\/.+\1$/s.test(arg) || /^instanceName\([^,]+,[^,]+(,[^,]+)?\)$/.test(arg);
 
 /** Where a fragment-instance namespace takes a name it was given, and what checks it: an entry
  * here names its guard, which its own tests cover. */
@@ -107,7 +111,7 @@ const FRAGMENTS_ROUTE = new RegExp(
 );
 const ROUTE_OWNERS: Record<string, RegExp> = {
   // routeOf: `head === "fragments"` on the parts after a runtime's prefix (runtimeRoute)
-  "packages/core.edge/src/edge.ts": /head === "fragments"/,
+  "packages/core.app-runtime/src/edge/edge.ts": /head === "fragments"/,
   // the OpenAPI document's paths, relative to the runtime's prefix (its `servers`)
   "packages/core.app-runtime/src/runtime-cell.ts": /`\/fragments\/\$\{id\}\/\{path\}`/,
 };
@@ -170,6 +174,8 @@ describe("a fragment instance is reached only through its app runtime (statewalk
       "this.#env.PROFILE.getByName(config.owner)",
       "env[BINDINGS[kind]].getByName(name)",
       'env.FRAGMENT.getByName("alice/notes/system.files")',
+      "this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key))",
+      "this.#env.FRAGMENT.getByName(instanceName(config.id, id))",
       "this.#runtimes?.getByName(appRuntime)",
       "(await cells()).env[BINDINGS[kind].binding].getByName(name)",
       'input[`fragments/${fragment.id}`] = "x";',

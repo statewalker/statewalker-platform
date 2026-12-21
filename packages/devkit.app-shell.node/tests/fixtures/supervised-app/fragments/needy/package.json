@@ -1,0 +1,7 @@
+{
+  "name": "@statewalker/fragment.needy-example",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A fragment for tests/runtime-supervisor.test.ts that requires what nothing provides."
+}

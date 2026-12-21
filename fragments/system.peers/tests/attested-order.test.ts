@@ -3,12 +3,17 @@
 // a test application with this fragment, reached as a Worker host reaches it: its edge without a
 // peer argument, the peer attested in the request with the host's gateway key.
 
-import { attenuate } from "@statewalker/core.access";
-import { attestPeer } from "@statewalker/core.edge/peer";
+import { attenuate } from "@statewalker/core.app-runtime/access";
+import { attestPeer } from "@statewalker/core.app-runtime/edge/peer";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import { Expose, ListPeers } from "../src/api.js";
-import peers from "../src/index.js";
+import runtime from "../src/index.js";
+import { server } from "../src/server.js";
+
+// its runtime half and its server part, built apart, paired as a host pairs them
+const peers = withServer(runtime, server);
 
 async function setup() {
   const app = await testApplication([peers], { owner: "alice" });

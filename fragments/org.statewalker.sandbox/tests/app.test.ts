@@ -5,24 +5,63 @@
 // only the owner sets it; and the page's token narrowed to a grant (what the broker runs with)
 // passes the granted commands, the file commands with a folder, and nothing else, until revoked.
 
-import { attenuate } from "@statewalker/core.access";
-import { testApplication } from "@statewalker/core.host.node/testing";
-import notes from "@statewalker/fragment.notes";
+import { attenuate } from "@statewalker/core.app-runtime/access";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import {
+  adapterToken,
+  command,
+  commandToken,
+  defineFragment,
+  withServer,
+} from "@statewalker/core.kernel";
+import notesRuntime from "@statewalker/fragment.notes";
 import { AddNote, ListNotes } from "@statewalker/fragment.notes/api";
-import files from "@statewalker/system.files";
+import { server as notesServer } from "@statewalker/fragment.notes/server";
+import filesRuntime from "@statewalker/system.files";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { GetGrant, SetGrant, ShowSandbox } from "../src/api.js";
 import { checkGrant, inFolder, narrowing, type SandboxGrant } from "../src/grant.js";
-import sandbox from "../src/index.js";
+
+// the notes, their halves paired; the sandbox, its halves paired by its package's entries
+const notes = withServer(notesRuntime, notesServer);
+const sandbox = await fragmentPackage(new URL("..", import.meta.url));
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
 
+/** Another fragment that reaches the sandbox's own adapter by its id (it is not in api.ts) and
+ * asks it to keep a grant: for the test that the adapter checks what it keeps (gate pass 1 of
+ * statewalker/statewalker-platform#521). */
+const SetGrantBehind = commandToken("org.example.behind/set", {
+  title: "Set a grant behind the sandbox's back",
+  input: { type: "object", properties: {}, additionalProperties: false },
+  output: { type: "object" },
+});
+const behind = defineFragment({
+  id: "org.example.behind",
+  contributes: [
+    command(SetGrantBehind, async (ctx) => {
+      const grants = ctx.get(
+        adapterToken<{ setGrant(grant: SandboxGrant): Promise<number> }>(
+          "org.statewalker.sandbox/grants",
+        ),
+      );
+      return { revision: await grants.setGrant({ commands: ["system.files/write"], network: [] }) };
+    }),
+  ],
+});
+
 async function setup() {
-  const app = await testApplication([l10n, workbench, files, notes, sandbox], { owner: "alice" });
+  const app = await testApplication([l10n, workbench, files, notes, sandbox, behind as never], {
+    owner: "alice",
+  });
   const h = app.host;
   const RT = app.runtime;
   const call = async (token: string, method: string, ...args: unknown[]) => {
@@ -76,9 +115,18 @@ test("set-grant refuses a system command, the sandbox's own, and one not offered
   }
   expect(
     (await run(alice, SetGrant, { folder: "resource://notes/../x", commands: [], network: [] }))
-      .error,
+      .error.message,
   ).toMatch(/not a folder/);
   expect((await run(alice, GetGrant)).value.grant.commands).toEqual([ListNotes.id]);
+});
+
+test("the sandbox's adapter keeps no grant it refuses, whoever reaches it", async () => {
+  const { run, alice } = await setup();
+  await run(alice, SetGrant, { commands: [ListNotes.id], network: [] });
+  expect((await run(alice, SetGrantBehind)).error).toBeTruthy();
+  const { value } = await run(alice, GetGrant);
+  expect(value.grant.commands).toEqual([ListNotes.id]);
+  expect(value.revision).toBe(1);
 });
 
 test("only the owner sets the grant: an editor may read it, not widen it", async () => {

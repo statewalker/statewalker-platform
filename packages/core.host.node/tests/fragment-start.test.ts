@@ -4,27 +4,30 @@
 // old one's stops run before the new one's starts; a sleep starts it again on the next call.
 
 import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { expect, test } from "vitest";
 import { testApplication } from "../src/testing.js";
 
 const log: string[] = [];
 let workspaces = 0;
 
-const Ping = commandToken<Record<string, never>, string>("org.example.starts/ping", {
+const Ping = commandToken("org.example.starts/ping", {
+  title: "Ping",
   access: "read",
+  input: s.json<Record<string, never>>({ type: "object" }),
+  output: s.json<string>({}),
 });
 const starts = defineFragment({
   id: "org.example.starts",
-  version: "1.0.0",
   title: "Starts",
-  contributes: () => [command(Ping, async () => "pong", "Ping")],
+  contributes: [command(Ping, async () => "pong", { title: "Ping" })],
   start: (scope, f) => {
     const n = ++workspaces;
     log.push(`start ${n} ${f.id} ${scope.caller === undefined ? "runtime" : "caller"}`);
     return () => log.push(`stop ${n}`);
   },
 });
-const other = defineFragment({ id: "org.example.other", version: "1.0.0", title: "Other" });
+const other = defineFragment({ id: "org.example.other", title: "Other" });
 
 test("start runs once per assembled workspace; a replaced one stops first; a sleep starts again", async () => {
   log.length = 0;

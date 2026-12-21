@@ -21,9 +21,15 @@ import {
   type MethodOf,
   workflowBindings,
 } from "@statewalker/core.app-runtime";
-import { type AnyFragment, newCatalog, type WorkerLoader } from "@statewalker/core.kernel";
+import {
+  type AnyFragment,
+  instanceOf,
+  newCatalog,
+  objectBindings,
+  type WorkerLoader,
+} from "@statewalker/core.kernel";
 import { type FragmentService, type RuntimeService, runtimeOf } from "./cloudflare.js";
-import type { DurableObjectClass } from "./worker.js";
+import { alarmPortOf, type DurableObjectClass, type WorkerOptions } from "./worker.js";
 
 interface FragmentEnv {
   INSTANCE: CellNamespace<FragmentCell, MethodOf<"fragment">>;
@@ -57,7 +63,7 @@ export interface FragmentWorker {
   workflows: Record<string, FragmentWorkflowClass>;
 }
 
-export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
+export function fragmentWorker(fragment: AnyFragment, options: WorkerOptions = {}): FragmentWorker {
   const catalog = newCatalog([], [fragment]);
 
   class FragmentDO extends DurableObject<FragmentEnv> {
@@ -65,12 +71,16 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
       this.ctx.storage,
       catalog,
       runtimesOver(this.env.RUNTIME_SERVICE),
+      alarmPortOf(this.ctx, this.env, "fragment", options),
+      // its Worker Loader, Workflows and Durable Object classes, bound when the fragment declares
+      // them (cloudflare.ts `cloudflareConfig`)
       {
-        set: (at) => void this.ctx.storage.setAlarm(at),
-        delete: () => void this.ctx.storage.deleteAlarm(),
+        loader: this.env.LOADER,
+        workflows: workflowBindings(catalog, this.env),
+        objects: objectBindings(catalog, this.env),
       },
-      // its Worker Loader and Workflows, bound when the fragment declares them
-      { loader: this.env.LOADER, workflows: workflowBindings(catalog, this.env) },
+      // its other instances (keyed fragment instances, statewalker-root#954), in this Worker
+      this.env.INSTANCE,
     );
 
     call(method: string, args: unknown[] = []) {
@@ -83,16 +93,30 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
     }
   }
 
-  const PINNED = ["invoke", "jobReport", "jobRead", "jobCancel", "jobStep"];
+  const PINNED = [
+    "invoke",
+    "jobReport",
+    "jobRead",
+    "jobCancel",
+    "jobStep",
+    "instanceAdd",
+    "instanceDelete",
+  ];
   class FragmentEntrypoint extends WorkerEntrypoint<FragmentEnv> implements FragmentService {
     async call(name: string, method: string, args: unknown[] = []) {
       const runtime = runtimeOf(name, fragment.id);
       if (!runtime) throw new Error(`"${name}" is not an instance of "${fragment.id}"`);
       // the methods whose first arguments name the instance's runtime and fragment: those the
-      // binding's name says, never the caller's (a job's: statewalker/statewalker-root#880)
+      // binding's name says, never the caller's (a job's: statewalker/statewalker-root#880); an
+      // invoke's key too (its sixth argument), the one the name says or none
+      const key = instanceOf(name)?.key;
       const sent = PINNED.includes(method)
         ? [runtime, fragment.id, ...(args as unknown[]).slice(2)]
         : args;
+      if (method === "invoke") {
+        sent.length = Math.min(sent.length, 5);
+        if (key !== undefined) sent.push(...Array(5 - sent.length).fill(undefined), key);
+      }
       // biome-ignore lint/suspicious/noExplicitAny: the method arrives as a string; the instance checks it
       return this.env.INSTANCE.getByName(name).call(method as any, sent as any);
     }

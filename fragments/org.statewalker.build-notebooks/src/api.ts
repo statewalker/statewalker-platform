@@ -5,7 +5,19 @@
 // stages; other files are copied. Configured by the manifest's entry for it:
 // `builders: [{ "id": "org.statewalker.build-notebooks", "cdn": "https://esm.sh/" }]`.
 
+import { declare } from "@statewalker/core.kernel";
+import type { FilesApi } from "@statewalker/webrun-files";
+
 export const ID = "org.statewalker.build-notebooks";
+const { adapter } = declare(ID);
+
+/** The fragment's own gateway to its server part (ADR fragment-declaration-api): the storage its
+ * builder's engines keep their state in, its instance's, reached as the runtime (a build is the
+ * runtime's own work). */
+export interface BuilderState {
+  storage: FilesApi;
+}
+export const State = adapter<BuilderState>("state");
 
 export interface NotebooksConfig {
   /** Where an `npm:` import goes (`npm:d3` → `<cdn>d3`; default `https://esm.sh/`). */

@@ -1,16 +1,16 @@
 // The explorer's commands: its layouts (explorers, file panels, File Properties) and a drop onto
-// a folder. The commands on files are the files fragment's (its operations); the explorer gives
-// them the selection (state.ts, `FileSelection`) and puts them in its menus (menus.ts).
+// a folder, each with its menu items (ADR fragment-declaration-api, point 1). The commands on
+// files are the files fragment's (its operations); the explorer gives them the selection
+// (state.ts, `FileSelection`) and puts them in its menus (menus.ts). Their order here keeps the
+// order of the menus' items (contribution order, within each group).
 
-import type { Workspace } from "@statewalker/core.kernel";
-import { command, Views } from "@statewalker/core.kernel";
+import { type CommandToken, type Ctx, command, fail, Views } from "@statewalker/core.kernel";
 import { CopyTo, MoveTo } from "@statewalker/system.files/api";
-import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  CONTEXT_MENU,
   CollapseAll,
   Drop,
-  ID as EXPLORER,
   EXPLORER_VIEW,
   NewExplorer,
   NewPanel,
@@ -20,150 +20,203 @@ import {
   Refresh,
   Reveal,
   ShowExplorer,
+  ShownChanged,
+  TITLE_MENU,
 } from "./api.js";
-import { kindOf, locate, parentUri } from "./paths.js";
+import { kindOf, type Located, locate, parentUri } from "./paths.js";
 import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State, showExplorer } from "./state.js";
 
 const cancelled = { cancelled: true as const };
-const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(EXPLORER);
+const FOLDERS = ["directory", "mount"];
+const ANY = ["file", "directory", "mount"];
 
-const describe = (t: Translate, uris: string[]) =>
-  uris.length === 1 ? (uris[0] ?? "") : t("items", "{count} items", { count: uris.length });
+/** `uri` located, or the command's declared `not-found` (no mount holds it). */
+function found<A, R>(
+  token: CommandToken<A, R, { "not-found": { uri: string } }>,
+  ctx: Ctx,
+  uri: string,
+): Located {
+  try {
+    return locate(ctx.workspace, uri);
+  } catch {
+    return fail(token, "not-found", { uri });
+  }
+}
+
+const describe = async (ctx: Ctx, uris: string[]) =>
+  uris.length === 1 ? (uris[0] ?? "") : ctx.t("items", "{count} items", { count: uris.length });
 
 /** One more explorer on `folder`: `explorer-<n>`, n one more than the highest open. */
-async function openExplorer(workspace: Workspace, folder: string) {
-  const views = workspace.require(Views);
+async function openExplorer(ctx: Ctx, folder: string) {
+  const views = ctx.get(Views);
   const n =
     Math.max(
       0,
       ...(await views.list()).map((id) => Number(id.match(/^explorer-(\d+)$/)?.[1] ?? 0)),
     ) + 1;
   const id = `explorer-${n}`;
-  workspace.require(State).lastView = id;
+  ctx.get(State).lastView = id;
   return views.open({ id, type: EXPLORER_TYPE, params: { root: folder } });
 }
 
 /** A new file panel on `folder`: `panel-<n>`, n one more than the highest open. */
-async function openPanel(workspace: Workspace, folder: string) {
-  const views = workspace.require(Views);
+async function openPanel(ctx: Ctx, folder: string) {
+  const views = ctx.get(Views);
   const n =
     Math.max(0, ...(await views.list()).map((id) => Number(id.match(/^panel-(\d+)$/)?.[1] ?? 0))) +
     1;
   const id = `panel-${n}`;
-  workspace.require(State).lastView = id;
+  ctx.get(State).lastView = id;
   return views.open({ id, type: PANEL_TYPE, params: { folder } });
 }
 
-export const commands = () => [
-  command(
-    ShowExplorer,
-    async ({ workspace }) => ({ surfaceId: await showExplorer(workspace) }),
-    "Explorer",
-  ),
+/** The folder `uri` names (a file's folder), else the selection's: `not-found` for a URI no mount
+ * holds, `no-mount` when nothing is mounted. */
+async function folderOf(token: typeof NewExplorer | typeof OpenPanel, ctx: Ctx, uri?: string) {
+  if (!ctx.workspace.mounts().length) fail(token, "no-mount", {});
+  if (uri) found(token, ctx, uri);
+  return ctx.get(State).folder(uri);
+}
 
-  command(
-    Drop,
-    async ({ workspace, runtime }, { from, to, op, onClash }) => {
-      const folder = locate(workspace, to);
-      const target = (await kindOf(folder)) === "directory" ? folder.uri : parentUri(folder.uri);
-      const sameFolder = from.every((f) => parentUri(f) === target);
-      let picked = op ?? (sameFolder ? "copy" : undefined);
-      if (!picked) {
-        const t = await textsOf(workspace);
-        const answer = await workspace.require(Workbench).ask({
-          title: t("drop.title", "Copy or move {what}?", { what: describe(t, from) }),
-          message: t("drop.message", "Into {folder}", { folder: target }),
-          choices: [
-            { id: "copy", label: t("drop.copy", "Copy"), variant: "primary" },
-            { id: "move", label: t("drop.move", "Move") },
-            { id: "cancel", label: t("dialog.cancel", "Cancel") },
-          ],
-        });
-        if (answer.choice !== "copy" && answer.choice !== "move") return cancelled;
-        picked = answer.choice;
-      }
-      return runtime.run(picked === "move" ? MoveTo : CopyTo, {
-        from,
-        to: target,
-        ...(onClash ? { onClash } : {}),
+export const commands = () => [
+  command(ShowExplorer, async (ctx) => ({ surfaceId: await showExplorer(ctx.workspace) }), {
+    menu: { menu: "view", group: "1", key: "Alt+E", icon: "files" },
+  }),
+
+  command(Drop, async (ctx, { from, to, op, onClash }) => {
+    const folder = found(Drop, ctx, to);
+    const target = (await kindOf(folder)) === "directory" ? folder.uri : parentUri(folder.uri);
+    const sameFolder = from.every((f) => parentUri(f) === target);
+    let picked = op ?? (sameFolder ? "copy" : undefined);
+    if (!picked) {
+      const title = await ctx.t("drop.title", "Copy or move {what}?", {
+        what: await describe(ctx, from),
       });
-    },
-    "Drop",
-  ),
+      const answer = await ctx
+        .get(Workbench)
+        .ask({
+          title,
+          message: await ctx.t("drop.message", "Into {folder}", { folder: target }),
+          choices: [
+            { id: "copy", label: await ctx.t("drop.copy", "Copy"), variant: "primary" },
+            { id: "move", label: await ctx.t("drop.move", "Move") },
+            { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
+          ],
+        })
+        .catch((e: unknown) => {
+          // no page to ask (the workbench's "unavailable"): the caller passes `op` instead
+          if (e instanceof Error && e.message.startsWith("unavailable"))
+            fail(Drop, "unavailable", { title });
+          throw e;
+        });
+      if (answer.choice !== "copy" && answer.choice !== "move") return cancelled;
+      picked = answer.choice;
+    }
+    return ctx.runtime.run(picked === "move" ? MoveTo : CopyTo, {
+      from,
+      to: target,
+      ...(onClash ? { onClash } : {}),
+    });
+  }),
 
   command(
     Refresh,
-    async ({ workspace }) => {
-      await workspace.require(State).refresh();
+    async (ctx) => {
+      await ctx.get(State).refresh();
       return { ok: true as const };
     },
-    "Refresh",
+    {
+      menu: [
+        { menu: "file", group: "8", icon: "refresh-cw" },
+        { menu: TITLE_MENU, icon: "asset:refresh.svg" },
+      ],
+    },
   ),
 
   command(
     CollapseAll,
-    async ({ workspace }) => {
-      const views = workspace.require(Views);
-      const view = await views.get(workspace.require(State).lastExplorer);
-      if (!view) await showExplorer(workspace);
+    async (ctx) => {
+      const views = ctx.get(Views);
+      const view = await views.get(ctx.get(State).lastExplorer);
+      if (!view) await showExplorer(ctx.workspace);
       await views.update(view?.id ?? EXPLORER_VIEW, {
         expanded: [],
-        closed: view?.params.root ? [view.params.root] : workspace.mounts().map((p) => p.root),
+        closed: view?.params.root ? [view.params.root] : ctx.workspace.mounts().map((p) => p.root),
       });
       return { ok: true as const };
     },
-    "Collapse All",
+    {
+      menu: [
+        { menu: "view", group: "2", icon: "chevrons-down-up" },
+        { menu: TITLE_MENU, icon: "asset:collapse.svg" },
+      ],
+    },
   ),
 
-  command(
-    Reveal,
-    async ({ workspace }, { uri }) => {
-      await workspace.require(State).reveal(locate(workspace, uri).uri);
-      return { ok: true as const };
-    },
-    "Reveal in Explorer",
-  ),
+  command(Reveal, async (ctx, { uri }) => {
+    await ctx.get(State).reveal(found(Reveal, ctx, uri).uri);
+    return { ok: true as const };
+  }),
 
   command(
     Properties,
-    async ({ workspace }, { uri }) => {
-      const state = workspace.require(State);
+    async (ctx, { uri }) => {
+      const state = ctx.get(State);
       if (uri) {
+        found(Properties, ctx, uri);
         await state.reveal(uri);
         state.active = state.lastView; // the file named, not the editor in front
       }
-      const views = workspace.require(Views);
-      // An open panel is not loaded again by open: it shows the selection reveal just made.
-      if (await views.get(PROPERTIES_VIEW)) await views.reload(PROPERTIES_VIEW);
-      const surfaceId = await views.open({ id: PROPERTIES_VIEW, type: PROPERTIES_TYPE });
-      workspace.require(Workbench).focus(surfaceId);
+      // An open panel is not loaded again by open: the change reloads it, with the selection
+      // reveal just made.
+      ctx.workspace.publish(ShownChanged, { view: state.active });
+      const surfaceId = await ctx.get(Views).open({ id: PROPERTIES_VIEW, type: PROPERTIES_TYPE });
+      ctx.get(Workbench).focus(surfaceId);
       return { surfaceId };
     },
-    "Properties",
-  ),
-
-  command(
-    NewExplorer,
-    async ({ workspace }, { uri }) => ({
-      surfaceId: await openExplorer(workspace, await workspace.require(State).folder(uri)),
-    }),
-    "New Explorer",
-  ),
-
-  command(
-    NewPanel,
-    async ({ workspace }, { uri }) => {
-      const folder = uri ? locate(workspace, uri).uri : (workspace.mounts()[0]?.root ?? "");
-      return { surfaceId: await openPanel(workspace, folder) };
+    {
+      menu: [
+        { menu: "view", title: "File Properties", group: "1", key: "Alt+Enter", icon: "info" },
+        { menu: CONTEXT_MENU, group: "5", when: ANY, icon: "info" },
+      ],
     },
-    "New File Panel",
   ),
 
   command(
     OpenPanel,
-    async ({ workspace }, { uri }) => ({
-      surfaceId: await openPanel(workspace, await workspace.require(State).folder(uri)),
+    async (ctx, { uri }) => ({
+      surfaceId: await openPanel(ctx, await folderOf(OpenPanel, ctx, uri)),
     }),
-    "Open in File Panel",
+    { menu: { menu: CONTEXT_MENU, group: "1", when: FOLDERS, icon: "columns-2" } },
+  ),
+
+  command(
+    NewExplorer,
+    async (ctx, { uri }) => ({
+      surfaceId: await openExplorer(ctx, await folderOf(NewExplorer, ctx, uri)),
+    }),
+    {
+      menu: [
+        { menu: "file", group: "3", icon: "folder-tree" },
+        {
+          menu: CONTEXT_MENU,
+          title: "Open in New Explorer",
+          group: "1",
+          when: FOLDERS,
+          icon: "folder-tree",
+        },
+      ],
+    },
+  ),
+
+  command(
+    NewPanel,
+    async (ctx, { uri }) => {
+      const folder = uri
+        ? found(NewPanel, ctx, uri).uri
+        : (ctx.workspace.mounts()[0]?.root ?? fail(NewPanel, "no-mount", {}));
+      return { surfaceId: await openPanel(ctx, folder) };
+    },
+    { menu: { menu: "file", group: "3", icon: "columns-2" } },
   ),
 ];

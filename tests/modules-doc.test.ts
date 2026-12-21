@@ -21,9 +21,13 @@ const folders = (parent: string) =>
         .map((e) => e.name)
     : [];
 
-const libraries = [...folders("packages"), ...folders("packages-react")];
-/** Fragments, without the translation sidecars (`<host>.l10n`), which §5 lists by host. */
-const fragments = folders("fragments").filter((f) => !/\.l10n(-[a-z]+)?$/.test(f));
+const libraries = folders("packages");
+/** Fragments, without the translation sidecar packages (`<host>.l10n-<locale>`), which §5 lists by host. */
+const fragments = folders("fragments").filter((f) => !/\.l10n-[a-z]+$/.test(f));
+/** The default sidecars (`<host>.l10n`): their hosts' `./l10n` entries, `src/l10n/` (statewalker-root#951). */
+const sidecars = fragments
+  .filter((f) => existsSync(join(ROOT, "fragments", f, "src", "l10n")))
+  .map((f) => `${f}.l10n`);
 const apps = folders("apps");
 
 describe("docs/modules.md", () => {
@@ -39,7 +43,7 @@ describe("docs/modules.md", () => {
   });
 
   it("names no module that does not exist", () => {
-    const known = new Set([...libraries, ...folders("fragments"), ...PLANNED]);
+    const known = new Set([...libraries, ...folders("fragments"), ...sidecars, ...PLANNED]);
     const named = new Set(
       [...text.matchAll(/`((?:core|devkit|ui|system|org\.statewalker)\.[a-z0-9.-]+)`/g)].map(
         (m) => m[1] as string,

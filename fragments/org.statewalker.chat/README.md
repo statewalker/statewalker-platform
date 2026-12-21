@@ -7,16 +7,16 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.chat/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `new` | New Chat | write |  |
-| `list` | Chats | read |  |
-| `send` | Send to the Chat | write |  |
-| `history` |  | read |  |
-| `rename` | Rename Chat | write |  |
-| `delete` | Delete Chat | write |  |
-| `open` |  | read |  |
-| `sessions` | Chats | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `new` | New Chat | write |  |  |
+| `list` | Chats | read |  |  |
+| `send` | Send to the Chat | write |  | `not-found`, `empty`, `unavailable` |
+| `history` | Chat History | read |  | `not-found` |
+| `rename` | Rename Chat | write |  | `not-found`, `no-title` |
+| `delete` | Delete Chat | write |  | `not-found` |
+| `open` | Open Chat | read |  | `not-found` |
+| `sessions` | Chats | read |  |  |
 
 **View types**
 
@@ -24,12 +24,18 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 **Menu items and keys**
 
-- View: Chats (`sessions`)
 - File: New Chat (`new`, key `Ctrl+Alt+C`)
+- View: Chats (`sessions`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.chat/chats` | workspace | any |  |
 
 **Halves**
 
-- Server half (its fragment instance): `list`, `create`, `get`, `rename`, `remove`, `events`, `append`.
+- Server half (its fragment instance): `list`, `create`, `get`, `find`, `rename`, `remove`, `events`, `append`.
 - Client half (`../client/client.tsx`): the components `ChatSession`, `ChatSessions`.
 
 **Requires**
@@ -38,41 +44,52 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 <!-- provides:end -->
 
 - `NewSession` (`{ title? }`) creates a session and opens its view; an untitled one is named by its first message's first line (at most 60 characters). `ListSessions` answers the sessions, the last changed first; `SendMessage` (`{ id, text }`) runs a turn and answers the events it added; `SessionHistory`, `RenameSession`, `DeleteSession` (which closes its view) and `OpenSession` act on one session; `ShowSessions` opens the Sessions view. None is exposed to agents: no agent drives a chat.
-- Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins and model provider (the model proxy; with none, the fake model).
+- Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins; it runs on statewalker-ai's agents (`system.agents`) under the model the owner chose. Where no agents run (plain Node, or before the owner chose a model), `SendMessage` fails `unavailable` with why (the assistant's code, which it declares) and the session's view shows it. A command on a session that is not the caller's fails `not-found`; an empty message `empty`; an empty title `no-title`.
+- Each session is a harness session of its member (statewalker/statewalker-root#943): `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session's turns from before it had a thread (on the retired fake model or model proxy, statewalker/statewalker-root#945) stay readable in its view, and its next turn starts its thread without them.
 - Sessions are each member's own: a command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `sessionsView(user)` (`chat-list-<user>`) and `sessionView(user, id)` (`chat-session-<user>-<id>`), each loading as the member it was opened for.
+- The views' tabs are their view types' ("Chats" and "Chat", a session's tab its title); the client half places the Sessions view in the aside column. The server part announces each change of a member's sessions (`ChatsChanged`), which reloads both views; the commands and views reach the sessions only through the `Chats` adapter.
 - The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line); `ChatSessions` draws the list with New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `ui.view.shadcn`, inside `webrun-views-react`'s tree.
 - A turn streams into its session's view while it runs (statewalker/statewalker-root#908): `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events.
-- The server half keeps each member's sessions and each one's last 500 events across the runtime's sleep.
+- The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's sessions and each one's last 500 events across the runtime's sleep; its methods are checked against `ChatsApi` (`ServerOf<ChatsApi>`), and the `Chats` adapter forwards to them (`forward(...)`).
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Its texts in other languages are in the sidecar `org.statewalker.chat.l10n`.
 
 ## Requires
 
-- `@statewalker/fragment.assistant` (`RunTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.workbench`.
+- `@statewalker/fragment.assistant` (`RunTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.agents` and `system.workbench`.
 - `@statewalker/core.kernel`; for the client half `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import assistant from "@statewalker/fragment.assistant";
-import chat from "@statewalker/fragment.chat";
+import { withServer } from "@statewalker/core.kernel";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import chatRuntime from "@statewalker/fragment.chat";
 import { ListSessions, NewSession, SendMessage } from "@statewalker/fragment.chat/api";
+import { server as chatServer } from "@statewalker/fragment.chat/server";
+import agents from "@statewalker/system.agents";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
-const app = await testApplication([l10n, workbench, assistant, chat]);
-const { id } = await app.run(NewSession); // { id: "s1", surfaceId: … }
-await app.run(SendMessage, { id, text: "tools" });
-// { events: [{ role: "user", text: "tools" }, { role: "agent", text: "My tools: …" }] }
-await app.run(ListSessions); // { sessions: [{ id: "s1", title: "tools", … }] }
+// each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
+const assistant = withServer(assistantRuntime, assistantServer);
+const chat = withServer(chatRuntime, chatServer);
+const app = await testApplication([l10n, workbench, agents, assistant, chat]);
+const { id } = await app.run(NewSession, { title: "Plans" }); // { id: "s1", surfaceId: … }
+await app.run(ListSessions); // { sessions: [{ id: "s1", title: "Plans", … }] }
+await app.run(SendMessage, { id, text: "hello" });
+// on plain Node: throws "unavailable: this host does not run agents"; where agents run, once the
+// owner chose a model: { events: [{ role: "user", text: "hello" }, { role: "agent", … }] }
 ```
 
-An application includes it by listing `org.statewalker.chat` in `Application.fragments`, beside the assistant and the model proxy (as `apps/chat/application.ts` does).
+Its tests pair its halves by its package's entries and take its version from `package.json`: `await fragmentPackage(new URL("..", import.meta.url))` (`@statewalker/core.host.node/testing`). An application includes it by listing `org.statewalker.chat` in `Application.fragments`, beside the assistant and `system.agents` (as `apps/chat/application.ts` does), and its catalog pairs the halves with `withServer(runtime, server, { version })` (`apps/chat/catalog.ts`).
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application (the fragment, the assistant, `system.l10n`, `system.workbench` and the model proxy), through its commands: sessions created, kept apart and kept across a sleep; their tools and the assistant's policy; renamed and deleted, and not agents' tools; the Sessions view and a session's view sending what is typed; each member's own sessions; a turn streamed into its session's view (`busy` and the agent's text growing on the wire before the action ends, `events` written once).
-- `tests/contract.test.ts`: the fragment and its api, no agent exposure, the assistant's turn required, a session named by its first message.
+- `tests/app.test.ts`, on its own test application on plain Node (the fragment, the assistant, `system.agents`, `system.l10n` and `system.workbench`), through its commands: sessions created, kept apart and kept across a sleep, a turn saying why no agents run; renamed and deleted, and not agents' tools; the Sessions view and a session's view showing that reason; a session's view brought to the front; each member's own sessions. Turns on the harness (each session its thread, compaction, the wiki's tools) are in `apps/chat/tests/agents.test.ts`, on CellB.
+- `tests/contract.test.ts`: the fragment and its api, no agent exposure, the assistant's turn required, a session named by its first message; its tokens byte for byte those of the API before `declare(ID)` (`tests/fixtures/api-before.json`); the runtime half alone has no server part and no version, and its package pairs it with both.
 - `tests/client.test.tsx`: the client half in jsdom.
 
 Its language, with its sidecar, runs in `apps/chat/tests/chat.test.ts`. All on Node: `pnpm test`.
@@ -82,6 +99,6 @@ Its language, with its sidecar, runs in `apps/chat/tests/chat.test.ts`. All on N
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

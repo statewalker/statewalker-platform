@@ -4,12 +4,14 @@
 // from the run's view (Debug), on the fragment's test application with the engine running.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { OpenRun, StartRun } from "../src/api.js";
-import fsmProcess from "../src/index.js";
+
+// the fragment with its server part, as a host loads it
+const fsmProcess = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: the views' models are JSON
 type Json = any;

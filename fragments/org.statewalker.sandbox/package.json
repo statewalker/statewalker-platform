@@ -36,7 +36,14 @@
       "types": "./dist/grant.d.ts",
       "import": "./dist/grant.js",
       "default": "./dist/grant.js"
-    }
+    },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -64,7 +71,7 @@
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/fragment.notes": "workspace:^",
     "@statewalker/system.files": "workspace:^",

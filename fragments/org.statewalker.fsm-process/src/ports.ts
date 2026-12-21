@@ -19,7 +19,10 @@ import {
 } from "@statewalker/fsm.process/durable-object";
 
 /** The engine's files in the instance's storage, under `root` (the engine's: `fsm-process`). */
-export async function instanceFiles(ctx: ServerContext, root = "fsm-process"): Promise<RunFiles> {
+export async function instanceFiles(
+  ctx: Pick<ServerContext, "files">,
+  root = "fsm-process",
+): Promise<RunFiles> {
   return (await ctx.files({ backend: "sqlite", root })) as unknown as RunFiles;
 }
 

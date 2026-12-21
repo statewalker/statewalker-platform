@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { hex } from "@statewalker/core.access";
+import { hex } from "@statewalker/core.app-runtime/access";
 import { type WorkflowDeclaration, workerdConfig } from "@statewalker/core.host.workerd";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { rolldown } from "rolldown";
@@ -142,8 +142,12 @@ export async function startWorkerd(
         headers: { authorization: `Bearer ${token}` },
         body: JSON.stringify({ name: runtime, args }),
       });
-      const body = (await res.json()) as { value?: T; error?: string };
-      return { status: res.status, ...body };
+      const body = (await res.json()) as {
+        value?: T;
+        error?: { code: string; message: string; data?: unknown };
+      };
+      // the envelope's message (statewalker/statewalker-root#1006)
+      return { status: res.status, value: body.value, error: body.error?.message };
     },
     async restart() {
       await stop();

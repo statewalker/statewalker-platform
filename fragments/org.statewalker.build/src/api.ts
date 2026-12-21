@@ -6,11 +6,12 @@
 // output folder, and shows problems in a Problems view and progress through notifications and
 // status. What a caller reads (status, problems) is only what they see.
 
-import { adapterToken, commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 import type { BuilderDef } from "@statewalker/webrun-builder";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "org.statewalker.build";
+const { command, adapter, change, viewObject } = declare(ID);
 
 /** The output folder when the manifest names none, under the project's folder. */
 export const DEFAULT_OUTPUT = "build";
@@ -48,51 +49,63 @@ export const SOURCES = "sources";
  * leaves no row, so a fixed problem goes away by itself. */
 export const PROBLEMS = "problems";
 
-export type Severity = "error" | "warning";
+const SeveritySchema = s.enum(["error", "warning"]);
+export type Severity = Infer<typeof SeveritySchema>;
+
+const Count = s.integer({ minimum: 0 });
+
+const problemFields = {
+  /** The builder that found it (its id). */
+  builder: s.string(),
+  /** The path in the project ("src/a.ts"); empty when it is not about one file. */
+  path: s.string(),
+  line: s.optional(s.number()),
+  column: s.optional(s.number()),
+  severity: SeveritySchema,
+  message: s.string(),
+};
+const ProblemSchema = s.object(problemFields);
 
 /** A problem a build found: where (a path in the project, a line and column from 1), and what. */
-export interface Problem {
-  /** The builder that found it (its id). */
-  builder: string;
-  /** The path in the project ("src/a.ts"); empty when it is not about one file. */
-  path: string;
-  line?: number;
-  column?: number;
-  severity: Severity;
-  message: string;
-}
+export type Problem = Infer<typeof ProblemSchema>;
+
+const ProjectProblemSchema = s.object({
+  ...problemFields,
+  /** The project's folder URI. */
+  project: s.string(),
+  /** The URI it is about: the file's, else the project's. */
+  uri: s.string(),
+});
 
 /** A problem as a caller reads it: with its project, and the URI it is about (the file's, else
  * the project's), so the runtime's reply redaction drops it for a caller who may not read that. */
-export interface ProjectProblem extends Problem {
-  /** The project's folder URI. */
-  project: string;
-  uri: string;
-}
+export type ProjectProblem = Infer<typeof ProjectProblemSchema>;
 
 /** Where a build of one project by one builder stands. */
-export type BuildState = "idle" | "queued" | "running" | "ok" | "failed";
+const State = s.enum(["idle", "queued", "running", "ok", "failed"]);
+export type BuildState = Infer<typeof State>;
 
-export interface BuildInfo {
+const BuildInfoSchema = s.object({
   /** The project's folder URI. */
-  project: string;
+  project: s.string({ description: "The project's folder URI" }),
   /** The project's name. */
-  name: string;
-  builder: string;
-  title: string;
-  state: BuildState;
+  name: s.string(),
+  builder: s.string({ description: "The builder's id" }),
+  title: s.string({ description: "The builder's title" }),
+  state: State,
   /** When the last run ended (ms). */
-  at?: number;
+  at: s.optional(s.number()),
   /** The last run's tasks: run, and run in this run so far while running. */
-  executed?: number;
+  executed: s.optional(Count),
   /** How many problems it has now (errors and warnings). */
-  problems: number;
-  errors: number;
+  problems: Count,
+  errors: Count,
   /** The output folder's URI. */
-  output: string;
+  output: s.string(),
   /** Why the last run could not run at all (no esbuild, a config that does not hold). */
-  error?: string;
-}
+  error: s.optional(s.string()),
+});
+export type BuildInfo = Infer<typeof BuildInfoSchema>;
 
 /** One project as a builder builds it. Its files are read as the runtime (the build's own work),
  * its output is written there too, and reported to the change stream. */
@@ -129,62 +142,103 @@ export interface BuilderSpec {
   pipeline(target: BuildTarget): BuilderDef[];
 }
 
-export const Builder = adapterToken<BuilderSpec>(`${ID}/builder`);
+export const Builder = adapter<BuilderSpec>("builder");
 
-const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
+/** The longest project name or URI a command takes, in characters. */
+export const MAX_PROJECT = 2048;
+/** The longest builder id a command takes, in characters. */
+export const MAX_BUILDER = 256;
+
+const project = s.string({
+  minLength: 1,
+  maxLength: MAX_PROJECT,
+  description: `A project's name or its folder's URI (resource://…), at most ${MAX_PROJECT} characters`,
 });
-const project: JsonSchema = {
-  type: "string",
-  description: "A project's name or its folder's URI (resource://…)",
-};
-const builder: JsonSchema = { type: "string", description: "A builder's id" };
+const builder = s.string({
+  minLength: 1,
+  maxLength: MAX_BUILDER,
+  description: `A builder's id (org.statewalker.build-bundle), at most ${MAX_BUILDER} characters`,
+});
+const Builds = s.object({ builds: s.array(BuildInfoSchema) });
+/** A project the caller does not see, or that does not exist: the same answer. */
+const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });
 const tools = { expose: ["agent", "mcp"] as const };
 
 /** Builds a project now (every builder it has, or `builder`), and waits for the builds; `full`
  * runs every task again. From now on, its changes build it again by themselves. */
-export const Build = commandToken<
-  { project: string; builder?: string; full?: boolean },
-  { builds: BuildInfo[] }
->(`${ID}/build`, {
+export const Build = command("build", {
+  title: "Build: Build a Project",
   ...tools,
-  input: object({ project, builder, full: { type: "boolean" } }, ["project"]),
+  input: {
+    project,
+    builder: s.optional(builder),
+    full: s.optional(s.boolean({ description: "Run every task again, not only what changed" })),
+  },
+  output: Builds,
+  errors: { "not-found": notFound },
 });
 /** Where the builds of the projects the caller sees stand (one project's, with `project`). */
-export const BuildStatus = commandToken<{ project?: string }, { builds: BuildInfo[] }>(
-  `${ID}/status`,
-  { access: "read", ...tools, input: object({ project }) },
-);
+export const BuildStatus = command("status", {
+  title: "Build: Status",
+  access: "read",
+  ...tools,
+  input: { project: s.optional(project) },
+  output: Builds,
+  errors: { "not-found": notFound },
+});
 /** The problems of the projects the caller sees (one project's, with `project`), those of files
  * they may not read left out. */
-export const ListProblems = commandToken<{ project?: string }, { problems: ProjectProblem[] }>(
-  `${ID}/problems`,
-  { access: "read", ...tools, input: object({ project }) },
-);
-/** Forgets a project's build state and empties its output folder; the next build is full. */
-export const CleanBuild = commandToken<
-  { project: string; builder?: string },
-  { cleaned: string[] }
->(`${ID}/clean`, {
+export const ListProblems = command("problems", {
+  title: "Build: Problems",
+  access: "read",
   ...tools,
-  input: object({ project, builder }, ["project"]),
+  input: { project: s.optional(project) },
+  output: s.object({ problems: s.array(ProjectProblemSchema) }),
+  errors: { "not-found": notFound },
 });
+/** Forgets a project's build state and empties its output folder; the next build is full. */
+export const CleanBuild = command("clean", {
+  title: "Build: Clean",
+  ...tools,
+  input: { project, builder: s.optional(builder) },
+  output: s.object({
+    cleaned: s.array(s.string(), { description: "The output folders' URIs it emptied" }),
+  }),
+  errors: { "not-found": notFound },
+});
+
+/** The build fragment's own gateway to its server part (ADR fragment-declaration-api): it starts
+ * a build's job as the caller it was created for, and keeps, as the runtime, which job runs each
+ * build. */
+export interface BuildJobsApi {
+  /** Starts build `key` as a job of the caller's (none: the runtime's own): its id. */
+  start(title: string, key: string, params: { builder: string; project: string }): Promise<string>;
+  /** The job that runs build `key` now, if one was started and has not been told it ended. */
+  active(key: string): Promise<string | null>;
+  /** Build `key`'s job `id` ended: it runs no more. */
+  ended(key: string, id: string): Promise<null>;
+}
+export const BuildJobs = adapter<BuildJobsApi>("jobs");
+
+/** Where the builds stand changed (a build queued, moved on, ended or cleaned): the open Problems
+ * views reload, and their panels read them again as their members. `version` counts the changes. */
+export const BuildsChanged = change<{ version: number }>("builds-changed");
 
 // ---- the Problems view: a member's (`params.user`), filled as that member by the Show command
 // and by each of its actions.
 
 /** The Problems view's component (the client half's). */
 export const PROBLEMS_PANEL = "BuildProblems";
-export const PROBLEMS_TYPE = `${ID}/problems`;
+/** The Problems view type (one object per member, `problemsView(user)`). */
+export const PROBLEMS_TYPE = viewObject("problems").type;
 export const PROBLEMS_VIEW_PREFIX = "build-problems-";
 export const problemsView = (user: string) =>
   `${PROBLEMS_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
 
 /** Opens the caller's Problems view. */
-export const ShowProblems = commandToken<Record<string, never>, { surfaceId: string }>(
-  `${ID}/show`,
-  { access: "read", input: object({}) },
-);
+export const ShowProblems = command("show", {
+  title: "Problems",
+  access: "read",
+  input: {},
+  output: s.object({ surfaceId: s.string() }),
+});

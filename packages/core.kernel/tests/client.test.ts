@@ -14,11 +14,17 @@ import {
 import { provide } from "../src/fragment.js";
 import { Registry } from "../src/registry.js";
 import { Content } from "../src/runtime-api.js";
+import { s } from "../src/schema.js";
 import { adapterToken, commandToken } from "../src/tokens.js";
 import { Workspace } from "../src/workspace.js";
 
 const Words = adapterToken<{ count(): Promise<number> }>("x.words/count");
-const CountWords = commandToken<{ uri: string }, number>("x.words/count", { access: "read" });
+const CountWords = commandToken("x.words/count", {
+  title: "Count",
+  access: "read",
+  input: s.json<{ uri: string }>({ type: "object" }),
+  output: s.json<number>({}),
+});
 
 /** A runtime as a client sees it: commands by id, and bytes by URI. */
 function fakeRuntime(files: Record<string, string>) {

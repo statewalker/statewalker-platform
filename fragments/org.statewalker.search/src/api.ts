@@ -1,11 +1,18 @@
 // The search fragment's public contract (statewalker/statewalker-root#862; ADR
-// projects-natures-builders-and-history, decision 12): full-text search of the projects' files,
-// one index per project, fed by the change stream, filtered per caller. Its search is a read for
-// views, people, agents and MCP.
+// projects-natures-builders-and-history, decision 12), in the fragment declaration API (ADR
+// fragment-declaration-api, statewalker/statewalker-root#1009): full-text search of the projects'
+// files, one index per project, fed by the change stream, filtered per caller. Its search is a
+// read for views, people, agents and MCP. It imports only the kernel's declaration and schema API
+// (plain JSON Schema), so a build can evaluate it into `api.json`.
 
-import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.search";
+const { command, key } = declare(ID);
+
+/** The default and the largest number of results a search answers. */
+export const LIMIT = 10;
+export const MAX_LIMIT = 100;
 
 /** A block of a document an index holds: a Markdown section (at its headings) or a chunk of text
  * (at blank lines). `key` names it in the document: a heading's slug ("vector-index", "" for a
@@ -52,78 +59,132 @@ export interface IndexReport {
   removed: number;
 }
 
-const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
+/** A document's block with its text, as `GetBlock` answers it. */
+export type BlockText = Block & { uri: string; project: string; path: string; text: string };
+
+const Count = s.integer({ minimum: 0 });
+const blockShape = {
+  key: s.string(),
+  title: s.string(),
+  startLine: Count,
+  endLine: Count,
+};
+const HitSchema = s.object({
+  ...blockShape,
+  uri: s.string(),
+  project: s.string(),
+  path: s.string(),
+  score: s.number(),
+  snippet: s.string(),
+  text: s.optional(s.string()),
 });
+const IndexStatusSchema = s.object({
+  project: s.string(),
+  documents: Count,
+  blocks: Count,
+  indexed: s.optional(s.number()),
+});
+const IndexReportSchema = s.object({
+  project: s.string(),
+  documents: Count,
+  added: Count,
+  updated: Count,
+  removed: Count,
+});
+const BlockTextSchema = s.object({
+  ...blockShape,
+  uri: s.string(),
+  project: s.string(),
+  path: s.string(),
+  text: s.string(),
+});
+
+const Under = (description: string) => s.optional(s.string({ description }));
+
+/** A folder the caller may not see, or that no index holds: nothing to them. Its data names no
+ * URI: a message naming a resource hidden from the caller is dropped on its way. */
+const NothingThere = s.object({}, { description: "Nothing to search there" });
 
 /** The blocks that match a query best, in every project the caller sees or under one folder.
  * Only what the caller may read is answered; each index is brought up to date first. */
-export const Search = commandToken<
-  {
-    query: string;
-    /** A folder (or a project's) to search under: `resource://…`; every project when absent. */
-    under?: string;
-    limit?: number;
-    /** Only documents with these extensions ("md", "txt"). */
-    extensions?: string[];
-    /** With each block's text. */
-    text?: boolean;
-  },
-  { results: Hit[] }
->(`${ID}/search`, {
+export const Search = command("search", {
+  title: "Search",
   access: "read",
   expose: ["agent", "mcp"],
-  input: object(
-    {
-      query: { type: "string", description: "Words to look for" },
-      under: {
-        type: "string",
-        description: "Only under this folder (resource://<mount>/<path>); everywhere when absent",
-      },
-      limit: { type: "number", description: "At most this many results (default 10)" },
-      extensions: {
-        type: "array",
-        items: { type: "string" },
-        description: 'Only files with these extensions ("md", "ts")',
-      },
-      text: { type: "boolean", description: "With each block's whole text" },
-    },
-    ["query"],
-  ),
+  input: {
+    query: s.string({ pattern: /\S/, description: "Words to look for (not blank)" }),
+    under: Under("Only under this folder (resource://<mount>/<path>); everywhere when absent"),
+    limit: s.optional(
+      s.integer({
+        minimum: 1,
+        maximum: MAX_LIMIT,
+        description: `At most this many results (1 to ${MAX_LIMIT}, default ${LIMIT})`,
+      }),
+    ),
+    extensions: s.optional(
+      s.array(s.string(), { description: 'Only files with these extensions ("md", "ts")' }),
+    ),
+    text: s.optional(s.boolean({ description: "With each block's whole text" })),
+  },
+  output: s.object({ results: s.array(HitSchema) }),
+  errors: { "nothing-there": NothingThere },
 });
 
 /** The indexes (those under a folder when given), as the caller sees their projects; counts under
  * the folder only. */
-export const Status = commandToken<{ under?: string }, { indexes: IndexStatus[] }>(`${ID}/status`, {
+export const Status = command("status", {
+  title: "Search Indexes",
   access: "read",
   expose: ["agent", "mcp"],
-  input: object({ under: { type: "string", description: "Only under this folder" } }),
+  input: { under: Under("Only under this folder") },
+  output: s.object({ indexes: s.array(IndexStatusSchema) }),
+  errors: { "nothing-there": NothingThere },
 });
 
 /** Brings the indexes (or those of the files under a folder) up to date with their files;
  * `force` reads every file again. */
-export const Reindex = commandToken<
-  { under?: string; force?: boolean },
-  { indexes: IndexReport[] }
->(`${ID}/reindex`, { access: "read" });
+export const Reindex = command("reindex", {
+  title: "Index Again",
+  access: "read",
+  input: {
+    under: Under("Only the indexes of the files under this folder"),
+    force: s.optional(s.boolean({ description: "Read every file again" })),
+  },
+  output: s.object({ indexes: s.array(IndexReportSchema) }),
+  errors: { "nothing-there": NothingThere },
+});
 
 /** A document's block, with its text, as the caller may read it; `key` absent: its first. */
-export const GetBlock = commandToken<
-  { uri: string; key?: string },
-  { block?: Block & { uri: string; project: string; path: string; text: string } }
->(`${ID}/block`, { access: "read" });
+export const GetBlock = command("block", {
+  title: "Block",
+  access: "read",
+  input: {
+    uri: s.string({ description: "The document (resource://…)" }),
+    key: s.optional(s.string({ description: "The block's key; its first when absent" })),
+  },
+  output: s.object({ block: s.optional(BlockTextSchema) }),
+});
 
 /** Opens the search view. */
-export const ShowSearch = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
+export const ShowSearch = command("show", {
+  title: "Search",
   access: "read",
+  input: {},
+  output: s.object({ surfaceId: s.string() }),
 });
+
 /** The search view: one per member (`params.user`). */
 export const SEARCH_VIEW_PREFIX = "search-";
 export const searchView = (user: string) =>
   `${SEARCH_VIEW_PREFIX}${user.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}`;
-export const SEARCH_TYPE = `${ID}/view`;
+export const SEARCH_TYPE = key("view");
 /** The client half's component, which draws the view's whole data model. */
 export const SEARCH_PANEL = "SearchPanel";
+
+// the hand-written types are the schemas' (other fragments import them)
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const same = <_ extends true>() => {};
+same<Same<Infer<typeof HitSchema>, Hit>>();
+same<Same<Infer<typeof IndexStatusSchema>, IndexStatus>>();
+same<Same<Infer<typeof IndexReportSchema>, IndexReport>>();
+same<Same<Infer<typeof BlockTextSchema>, BlockText>>();
