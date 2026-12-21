@@ -19,7 +19,7 @@
         "status": 200,
         "json": {
           "value": {
-            "formatVersion": 2,
+            "formatVersion": 3,
             "id": "alice/template",
             "owner": "alice",
             "application": {
@@ -31,7 +31,8 @@
               "exclude": []
             },
             "mounts": ["notes"],
-            "projects": []
+            "projects": [],
+            "resolved": {}
           }
         }
       }

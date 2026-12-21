@@ -35,6 +35,10 @@ export const METHODS = {
       "install",
       "remove",
       "upgrade",
+      "upgradeFragment",
+      "archives",
+      "uploadArchive",
+      "removeArchive",
       "removeRuntime",
       "restoreRuntime",
       "exportRuntime",
@@ -73,6 +77,12 @@ export const METHODS = {
       "instanceDelete",
     ],
     debug: ["stats", "dump"],
+  },
+  store: {
+    edge: [],
+    public: [],
+    internal: ["put", "list", "get", "latest", "remove", "use", "release"],
+    debug: [],
   },
   profile: {
     edge: [],

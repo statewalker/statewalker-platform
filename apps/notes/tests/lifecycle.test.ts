@@ -92,7 +92,7 @@ test("an application's features bring their fragments", async () => {
   const lab = on(await machine().host(), "alice/lab");
   await lab.api("create", { id: "alice/lab", owner: "alice", application: LAB });
   const d = await lab.describe();
-  expect(d.formatVersion).toBe(2);
+  expect(d.formatVersion).toBe(3);
   expect(d.features).toEqual([DOCS]);
   expect(d.fragments).toEqual(expect.arrayContaining([FILES, MARKDOWN, PDF]));
   expect(d.fragments).not.toContain(IMAGE);
@@ -402,7 +402,7 @@ test("an export holds the document and the data, no secret; an import under a ne
   await src.api("share", "bob", "read");
 
   const doc = (await src.api("exportRuntime")) as Record<string, unknown>;
-  expect(doc).toMatchObject({ formatVersion: 2, application: { id: notesApp.id } });
+  expect(doc).toMatchObject({ formatVersion: 3, application: { id: notesApp.id } });
   expect(doc.data).toBeUndefined();
   expect(JSON.stringify(doc)).not.toMatch(/alice|bob/); // no owner, members or tokens
 
@@ -542,9 +542,9 @@ test("an import refuses a newer format and an id that exists", async () => {
     on(h, "bob/copy").api("importRuntime", {
       id: "bob/copy",
       owner: "bob",
-      bundle: { ...bundle, formatVersion: 3 },
+      bundle: { ...bundle, formatVersion: 4 },
     }),
-  ).rejects.toThrow("format 3, newer than this platform's 2");
+  ).rejects.toThrow("format 4, newer than this platform's 3");
   await expect(
     rt.api("importRuntime", { id: "alice/notes", owner: "alice", bundle }),
   ).rejects.toThrow("App runtime alice/notes exists");
@@ -568,7 +568,7 @@ test("a document stored before formatVersion migrates forward on wake", async ()
   );
   h.sleep();
   const d = (await on(h, "alice/notes").describe()) as Described & { extra?: number };
-  expect(d.formatVersion).toBe(2);
+  expect(d.formatVersion).toBe(3);
   expect(d.mounts).toEqual(["notes"]); // format 1's `projects` are the mounts
   expect(d.projects).toEqual([]);
   expect(d.extra).toBe(1); // unknown fields are kept

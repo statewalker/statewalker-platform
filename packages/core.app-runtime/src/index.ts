@@ -1,3 +1,4 @@
+export * from "./archive-store.js";
 export * from "./env.js";
 export * from "./files-backends.js";
 export * from "./fragment-cell.js";

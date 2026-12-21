@@ -43,7 +43,7 @@ test("a runtime has mounts and declared projects", async () => {
     mounts: ["notes", { name: "disk", mountPoint: "d" }],
     projects: [{ path: "resource://notes/site", name: "Site", natures: ["web"] }],
   });
-  expect(d.formatVersion).toBe(2);
+  expect(d.formatVersion).toBe(3);
   expect(d.mounts).toEqual(["notes", { name: "disk", mountPoint: "d" }]);
   expect(d.projects).toEqual([{ path: "resource://notes/site", name: "Site", natures: ["web"] }]);
 });
@@ -76,14 +76,14 @@ test("a format-1 document migrates: its projects are mounts, their declarations 
     },
   });
   const d = (await h.api("runtime", RT, "describe")) as Record<string, unknown>;
-  expect(d.formatVersion).toBe(2);
+  expect(d.formatVersion).toBe(3);
   expect(d.mounts).toEqual(["notes", { name: "disk", mountPoint: "cloud/d" }]);
   expect(d.projects).toEqual([
     { path: "resource://cloud/d", name: "Disk" },
     { path: "resource://cloud/d/site" },
   ]);
   const exported = (await h.api("runtime", RT, "exportRuntime")) as Record<string, unknown>;
-  expect(exported).toMatchObject({ formatVersion: 2, mounts: d.mounts, projects: d.projects });
+  expect(exported).toMatchObject({ formatVersion: 3, mounts: d.mounts, projects: d.projects });
 });
 
 test("a mount's secret in clear is refused, on export and on an import of either format", async () => {
