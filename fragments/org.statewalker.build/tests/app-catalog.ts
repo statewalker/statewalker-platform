@@ -5,7 +5,8 @@
 // hosting need the builders bring: a cross-origin isolated page.
 
 import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import pkg from "../package.json" with { type: "json" };
@@ -13,6 +14,8 @@ import runtimeHalf from "../src/index.js";
 import { server } from "../src/server.js";
 import upper from "./stand-in.js";
 
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 // the build's halves are built apart: its runtime half, its server part, its version
 const build = withServer(runtimeHalf, server, { version: pkg.version });
 

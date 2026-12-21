@@ -11,10 +11,11 @@ import {
   AddConnection,
   EditConnection,
   RemoveConnection,
+  STORAGES_TYPE,
   StoragesChanged,
   TestConnection,
 } from "./api.js";
-import { infoOf, STORAGES_TYPE, s3Projects, test } from "./commands.js";
+import { infoOf, s3Projects, test } from "./commands.js";
 
 function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A) {
   const workbench = ctx.get(Workbench);

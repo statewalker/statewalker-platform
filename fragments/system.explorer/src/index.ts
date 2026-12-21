@@ -64,7 +64,6 @@ const settings = () => [
 
 export default defineFragment({
   id: EXPLORER,
-  version: "1.0.0",
   title: "Files",
   settings: defaults,
   // the toolbar's icons (Lucide's), served beside the page; a sidecar may replace any per language
@@ -72,7 +71,7 @@ export default defineFragment({
   // its views' React components and where the page places them (client/client.tsx)
   client: { source: "../client/client.tsx", components: ["FilesTree", "FilePanel", "MountsTable"] },
   requires: [ProjectFiles, FileContent, Views, Settings, Workbench, L10n],
-  contributes: () => [
+  contributes: [
     provide(State, { level: "workspace", create: (ws) => new FilesState(ws) }),
     // what the files commands act on when they get no `uri`
     provide(FileSelection, { level: "workspace", create: (ws) => ws.require(State) }),

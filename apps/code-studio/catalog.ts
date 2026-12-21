@@ -25,10 +25,14 @@ import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
 import { server as chatServer } from "@statewalker/fragment.chat/server";
-import fileSync from "@statewalker/fragment.file-sync";
+import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
-import git from "@statewalker/fragment.git";
+import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
+import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
+import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
@@ -39,8 +43,10 @@ import peersharePackage from "@statewalker/fragment.peershare/package.json" with
 import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
-import search from "@statewalker/fragment.search";
+import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
+import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import typescript from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript/l10n";
 import agentsRuntime from "@statewalker/system.agents";
@@ -48,8 +54,10 @@ import agentsPackage from "@statewalker/system.agents/package.json" with { type:
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
+import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peersRuntime from "@statewalker/system.peers";
@@ -59,6 +67,13 @@ import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { codeStudioApp } from "./application.ts";
 
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSyncPackage.version });
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
+const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 // the assistant's and the chat's halves are built apart: each runtime half, its server part, its
 // version
 const assistant = withServer(assistantRuntime, assistantServer, {

@@ -74,17 +74,11 @@
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files-s3": "catalog:"
   },
-  "peerDependencies": {
-    "@valibot/to-json-schema": "catalog:peers",
-    "valibot": "catalog:peers"
-  },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": [

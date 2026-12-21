@@ -1,0 +1,623 @@
+{
+  "CompareVersions": {
+    "kind": "command",
+    "id": "org.statewalker.doc-versions/compare",
+    "title": "Versions: Compare",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^resource:\\/\\/[^/]+\\/.",
+          "description": "The document's URI (resource://<project>/<path>.docx)"
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The older version's id"
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The newer version's id (the file as it is now if none)"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A part's path (word/document.xml)"
+        }
+      },
+      "required": ["uri", "from"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "change": {
+                "enum": ["added", "removed", "modified"],
+                "type": "string"
+              },
+              "before": {
+                "type": "number"
+              },
+              "after": {
+                "type": "number"
+              }
+            },
+            "required": ["path", "change"]
+          }
+        },
+        "diff": {
+          "type": "string"
+        }
+      },
+      "required": ["changes"]
+    },
+    "errors": {
+      "no-format": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No document format takes {name}"
+      },
+      "no-file": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No file {uri}"
+      },
+      "not-a-document": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "reason"],
+        "description": "{name} cannot be taken apart: {reason}"
+      },
+      "unknown-version": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"],
+        "description": "No version \"{id}\" of {name}"
+      }
+    }
+  },
+  "DocumentFormat": {
+    "kind": "adapter",
+    "id": "org.statewalker.doc-versions/format"
+  },
+  "DownloadVersion": {
+    "kind": "command",
+    "id": "org.statewalker.doc-versions/download",
+    "title": "Versions: Download",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^resource:\\/\\/[^/]+\\/.",
+          "description": "The document's URI (resource://<project>/<path>.docx)"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A version's id"
+        }
+      },
+      "required": ["uri", "id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "base64": {
+          "type": "string"
+        }
+      },
+      "required": ["name", "base64"]
+    },
+    "errors": {
+      "no-format": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No document format takes {name}"
+      },
+      "unknown-version": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"],
+        "description": "No version \"{id}\" of {name}"
+      }
+    }
+  },
+  "ListParts": {
+    "kind": "command",
+    "id": "org.statewalker.doc-versions/parts",
+    "title": "Versions: Parts",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^resource:\\/\\/[^/]+\\/.",
+          "description": "The document's URI (resource://<project>/<path>.docx)"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A version's id (the file as it is now if none)"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "size": {
+                "type": "number"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": ["path", "size", "id"]
+          }
+        }
+      },
+      "required": ["parts"]
+    },
+    "errors": {
+      "no-format": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No document format takes {name}"
+      },
+      "no-file": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No file {uri}"
+      },
+      "not-a-document": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "reason"],
+        "description": "{name} cannot be taken apart: {reason}"
+      },
+      "unknown-version": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"],
+        "description": "No version \"{id}\" of {name}"
+      }
+    }
+  },
+  "ListVersions": {
+    "kind": "command",
+    "id": "org.statewalker.doc-versions/versions",
+    "title": "Versions: List",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^resource:\\/\\/[^/]+\\/.",
+          "description": "The document's URI (resource://<project>/<path>.docx)"
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "How many to list, the newest first (1 to 1000)"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "number": {
+                "type": "number"
+              },
+              "message": {
+                "type": "string"
+              },
+              "author": {
+                "type": "string"
+              },
+              "at": {
+                "type": "number"
+              }
+            },
+            "required": ["id", "number", "message", "author", "at"]
+          }
+        },
+        "changed": {
+          "type": "boolean"
+        }
+      },
+      "required": ["versions", "changed"]
+    },
+    "errors": {
+      "no-format": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No document format takes {name}"
+      }
+    }
+  },
+  "ReconstructVersion": {
+    "kind": "command",
+    "id": "org.statewalker.doc-versions/reconstruct",
+    "title": "Versions: Reconstruct",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^resource:\\/\\/[^/]+\\/.",
+          "description": "The document's URI (resource://<project>/<path>.docx)"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A version's id"
+        },
+        "to": {
+          "type": "string",
+          "description": "Where to write it: a path beside the document or a URI in its project"
+        }
+      },
+      "required": ["uri", "id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        }
+      },
+      "required": ["uri"]
+    },
+    "errors": {
+      "no-format": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No document format takes {name}"
+      },
+      "unknown-version": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"],
+        "description": "No version \"{id}\" of {name}"
+      },
+      "bad-target": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": ["to"],
+        "description": "A target is a plain path beside the document or a URI in its own project (no `..`, `.`, `\\` or empty segment): {to}"
+      },
+      "exists": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} exists"
+      }
+    }
+  },
+  "RestoreVersion": {
+    "kind": "command",
+    "id": "org.statewalker.doc-versions/restore",
+    "title": "Versions: Restore",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^resource:\\/\\/[^/]+\\/.",
+          "description": "The document's URI (resource://<project>/<path>.docx)"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A version's id"
+        }
+      },
+      "required": ["uri", "id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": ["before", "id"]
+    },
+    "errors": {
+      "no-format": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No document format takes {name}"
+      },
+      "unknown-version": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"],
+        "description": "No version \"{id}\" of {name}"
+      },
+      "unreadable": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "{name} as it is now cannot be taken apart, so it cannot be saved before a restore: keep a copy of it, then remove it, and restore"
+      },
+      "busy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "{name} kept changing while it was restored: it is left as it is, try again"
+      }
+    }
+  },
+  "SaveVersion": {
+    "kind": "command",
+    "id": "org.statewalker.doc-versions/save",
+    "title": "Versions: Save a Version",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^resource:\\/\\/[^/]+\\/.",
+          "description": "The document's URI (resource://<project>/<path>.docx)"
+        },
+        "message": {
+          "type": "string",
+          "description": "What changed"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "taken": {
+          "type": "boolean"
+        },
+        "number": {
+          "type": "number"
+        }
+      },
+      "required": ["id", "taken", "number"]
+    },
+    "errors": {
+      "no-format": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No document format takes {name}"
+      },
+      "no-file": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No file {uri}"
+      },
+      "not-a-document": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "reason"],
+        "description": "{name} cannot be taken apart: {reason}"
+      }
+    }
+  },
+  "ShowVersions": {
+    "kind": "command",
+    "id": "org.statewalker.doc-versions/show",
+    "title": "Versions…",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^resource:\\/\\/[^/]+\\/.",
+          "description": "The document's URI (resource://<project>/<path>.docx)"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "no-format": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No document format takes {name}"
+      },
+      "no-selection": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Select a document first"
+      }
+    }
+  }
+}

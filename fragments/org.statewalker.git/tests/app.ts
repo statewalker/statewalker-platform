@@ -11,11 +11,18 @@ import {
   type Application,
   type MountDeclaration,
   newCatalog,
+  withServer,
 } from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import git from "../src/index.js";
+import gitRuntime from "../src/index.js";
+import { server as gitServer } from "../src/server.js";
+
+// each fragment's halves, built apart, paired as a catalog pairs them
+const files = withServer(filesRuntime, filesServer);
+const git = withServer(gitRuntime, gitServer);
 
 export const gitTestApp: Application = {
   id: "org.statewalker.git.tests",

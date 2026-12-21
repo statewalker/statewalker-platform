@@ -32,6 +32,7 @@ import {
 import { tryReadText, writeText } from "@statewalker/webrun-files";
 import {
   FileSelection,
+  ID,
   MANIFEST,
   OpenAsProject,
   ProjectFiles,
@@ -40,7 +41,6 @@ import {
 } from "./api.js";
 import { refusing, resourceAt } from "./failures.js";
 import { type Acting, ask, kindOf, locate } from "./ops.js";
-import type { Link } from "./server.js";
 
 /** A project found on a mount: its folder's path under the mount's root ("" for the root). */
 export interface Found {
@@ -96,14 +96,12 @@ const plain: Describe = async (_project, _found, fields) => ({
 
 export class Finder implements ProjectsApi {
   #ws: Workspace;
-  #f: Link;
   #describe: Describe;
   #scans = new Map<string, Promise<Found[]>>();
   #done = new Map<string, Found[]>();
 
-  constructor(ws: Workspace, f: Link, describe: Describe = plain) {
+  constructor(ws: Workspace, describe: Describe = plain) {
     this.#ws = ws;
-    this.#f = f;
     this.#describe = describe;
     // every change, the runtime's and the outside's, passes here before its batch goes out
     ws.onChange((uri) => this.#changed(uri));
@@ -160,7 +158,7 @@ export class Finder implements ProjectsApi {
 
   async #scan(mount: Mount): Promise<Found[]> {
     const { files } = mount.require(ProjectFiles);
-    const depth = Number(await this.#f.setting(mount, "project-depth"));
+    const depth = Number(await mount.require(Settings).get(`${ID}/project-depth`));
     // the runtime configuration's declarations of folders on this mount, by their paths in it
     const declared = this.#ws.declaredProjects().flatMap((d) => {
       const uri = String(d.path ?? "").replace(/\/+$/, "");
@@ -265,10 +263,15 @@ async function folderOf(ctx: Ctx, uri: string | undefined) {
   return picked.replace(/\/+$/, "");
 }
 
-export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures) => {
-  let finder: Finder | undefined;
+export const projects = (describe?: Describe, suggest?: SuggestNatures) => {
+  // one finder per workspace (the contributions are data, shared by every runtime of the host)
+  const finders = new WeakMap<Workspace, Finder>();
   const finderOf = (ws: Workspace) => {
-    finder ??= new Finder(ws, f, describe);
+    let finder = finders.get(ws);
+    if (!finder) {
+      finder = new Finder(ws, describe);
+      finders.set(ws, finder);
+    }
     return finder;
   };
   return [

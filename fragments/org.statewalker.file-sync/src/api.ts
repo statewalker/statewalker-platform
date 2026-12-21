@@ -10,15 +10,15 @@
 // commits its changes, pulls (merges) the sharer's and pushes its own. Shares and joins are the
 // runtime's, changed by the owner (share) and its editors (join, sync); none is an agent's.
 //
-// In the fragment declaration API (ADR fragment-declaration-api): each command's title, input,
-// output and errors in Valibot (plain JSON Schema at run time), and the typed change its server
-// part announces when its shares or joins change.
+// In the fragment declaration API (ADR fragment-declaration-api, amended 2026-12-21): each
+// command's title, input, output and errors in the kernel's schema API (plain JSON Schema), every
+// key built by `declare(ID)`, and the typed change its server part announces when its shares or
+// joins change.
 
-import { changeToken, commandToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.file-sync";
+const { command, change, key } = declare(ID);
 
 /** The git remote a joined project syncs with. */
 export const REMOTE = "sync";
@@ -93,123 +93,107 @@ const PEER_ID = /^[A-Za-z0-9._-]+$/;
  * aside): what `parseLink` reads. */
 const SHARE_LINK = /^\s*httpeers:\/\/[^/#?]+\/[^/#?]+\/[^/#?]+\/[a-z0-9]+\/?#[^#]*[^#\s]/;
 
-const Project = v.pipe(
-  v.string(),
-  v.minLength(1),
-  v.description("A project: a mount's name or a folder's URI (resource://notes/shared)"),
-);
-const Peer = v.pipe(
-  v.string(),
-  v.regex(PEER_ID),
-  v.description("The peer's id on the mesh (letters, digits, '.', '_' and '-')"),
-);
-const Mode = v.picklist(["read", "write"]);
-const At = v.pipe(v.number(), v.description("When it was made (ms)"));
-const ShareSchema = v.object({
-  id: v.string(),
-  project: v.string(),
-  peer: v.string(),
+const Project = s.string({
+  minLength: 1,
+  description: "A project: a mount's name or a folder's URI (resource://notes/shared)",
+});
+const Peer = s.string({
+  pattern: PEER_ID,
+  description: "The peer's id on the mesh (letters, digits, '.', '_' and '-')",
+});
+const Mode = s.enum(["read", "write"]);
+const At = s.number({ description: "When it was made (ms)" });
+const ShareSchema = s.object({
+  id: s.string(),
+  project: s.string(),
+  peer: s.string(),
   mode: Mode,
   at: At,
 });
-const JoinedSchema = v.object({
-  project: v.string(),
-  url: v.pipe(v.string(), v.description("The remote: httpeers://<peer>/<user>/<runtime>/<share>")),
-  peer: v.string(),
+const JoinedSchema = s.object({
+  project: s.string(),
+  url: s.string({ description: "The remote: httpeers://<peer>/<user>/<runtime>/<share>" }),
+  peer: s.string(),
   at: At,
 });
-const SyncResultSchema = v.object({
-  project: v.string(),
-  committed: v.boolean(),
-  pulled: v.boolean(),
-  pushed: v.boolean(),
-  head: v.optional(v.string()),
-  conflicts: v.pipe(
-    v.array(v.string()),
-    v.description("The paths both sides changed, left with git's markers"),
-  ),
+const SyncResultSchema = s.object({
+  project: s.string(),
+  committed: s.boolean(),
+  pulled: s.boolean(),
+  pushed: s.boolean(),
+  head: s.optional(s.string()),
+  conflicts: s.array(s.string(), {
+    description: "The paths both sides changed, left with git's markers",
+  }),
 });
-const Strings = v.record(v.string(), v.string());
+const Strings = s.record(s.string());
 
 /** The error of a command that needs the mesh, on a host that joined none. */
-const noMesh = json(
-  v.pipe(v.object({}), v.description("This host is on no mesh: its host entry joins one (./host)")),
+const noMesh = s.object(
+  {},
+  { description: "This host is on no mesh: its host entry joins one (./host)" },
 );
 /** A pull that failed (no conflict: the sharer refused it, or it could not be reached). */
-const pullFailed = json(
-  v.pipe(
-    v.object({ project: v.string(), reason: v.string() }),
-    v.description("The pull of {project} failed: {reason}"),
-  ),
+const pullFailed = s.object(
+  { project: s.string(), reason: s.string() },
+  { description: "The pull of {project} failed: {reason}" },
 );
 const projectError = (message: string) =>
-  json(v.pipe(v.object({ project: v.string() }), v.description(message)));
+  s.object({ project: s.string() }, { description: message });
 /** A project no mount or folder of this runtime names (org.statewalker.git's error, kept). */
 const unknownProject = projectError('No project "{project}"');
 
 /** Shares a project with a peer (the owner only): its link, holding the grant, given once. An
  * agent, or a folder that is not wholly the owner's to send, is refused (403), not a failure. */
-export const ShareProject = commandToken(`${ID}/share`, {
+export const ShareProject = command("share", {
   title: "File sync: Share",
   access: "admin",
-  input: json(
-    v.strictObject({
-      project: Project,
-      peer: Peer,
-      mode: v.optional(
-        v.pipe(Mode, v.description("read: the peer pulls only; write (the default): and pushes")),
-      ),
-    }),
-  ),
-  output: json(
-    v.object({
-      share: ShareSchema,
-      link: v.pipe(v.string(), v.description("The share's link, holding its grant: given once")),
-    }),
-  ),
+  input: {
+    project: Project,
+    peer: Peer,
+    mode: s.optional(
+      s.describe(Mode, "read: the peer pulls only; write (the default): and pushes"),
+    ),
+  },
+  output: s.object({
+    share: ShareSchema,
+    link: s.string({ description: "The share's link, holding its grant: given once" }),
+  }),
   errors: { "no-mesh": noMesh, "unknown-project": unknownProject },
 });
 
 /** Ends a share: its grant answers nothing from now on. */
-export const Unshare = commandToken(`${ID}/unshare`, {
+export const Unshare = command("unshare", {
   title: "File sync: Unshare",
   access: "admin",
-  input: json(v.strictObject({ id: v.pipe(v.string(), v.description("The share's id")) })),
-  output: json(v.object({ shares: v.array(ShareSchema) })),
+  input: { id: s.string({ description: "The share's id" }) },
+  output: s.object({ shares: s.array(ShareSchema) }),
   errors: {
-    "not-found": json(v.pipe(v.object({ id: v.string() }), v.description('No share "{id}"'))),
+    "not-found": s.object({ id: s.string() }, { description: 'No share "{id}"' }),
   },
 });
 
 /** This host's peer id, the shares and the joined projects (no grant). An agent may read it. */
-export const ListSync = commandToken(`${ID}/list`, {
+export const ListSync = command("list", {
   title: "File sync: List",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({})),
-  output: json(
-    v.object({
-      self: v.optional(v.pipe(v.string(), v.description("This host's peer id on the mesh"))),
-      shares: v.array(ShareSchema),
-      joined: v.array(JoinedSchema),
-    }),
-  ),
+  input: {},
+  output: s.object({
+    self: s.optional(s.string({ description: "This host's peer id on the mesh" })),
+    shares: s.array(ShareSchema),
+    joined: s.array(JoinedSchema),
+  }),
 });
 
 /** Joins a share into a folder of this runtime (a new or empty one), and pulls it. */
-export const Join = commandToken(`${ID}/join`, {
+export const Join = command("join", {
   title: "File sync: Join",
-  input: json(
-    v.strictObject({
-      link: v.pipe(
-        v.string(),
-        v.regex(SHARE_LINK),
-        v.description("The share's link (httpeers://…#grant)"),
-      ),
-      project: Project,
-    }),
-  ),
-  output: json(SyncResultSchema),
+  input: {
+    link: s.string({ pattern: SHARE_LINK, description: "The share's link (httpeers://…#grant)" }),
+    project: Project,
+  },
+  output: SyncResultSchema,
   errors: {
     "no-mesh": noMesh,
     "unknown-project": unknownProject,
@@ -220,76 +204,79 @@ export const Join = commandToken(`${ID}/join`, {
 });
 
 /** Stops syncing a joined project (its files and history stay). */
-export const Leave = commandToken(`${ID}/leave`, {
+export const Leave = command("leave", {
   title: "File sync: Leave",
-  input: json(v.strictObject({ project: Project })),
-  output: json(v.object({ joined: v.array(JoinedSchema) })),
+  input: { project: Project },
+  output: s.object({ joined: s.array(JoinedSchema) }),
   errors: { "not-joined": projectError("{project} is not joined") },
 });
 
 /** Syncs a joined project: commits its changes, pulls the sharer's, pushes its own. On the
  * sharer's side it commits the project's changes. */
-export const Sync = commandToken(`${ID}/sync`, {
+export const Sync = command("sync", {
   title: "File sync: Sync",
-  input: json(v.strictObject({ project: Project })),
-  output: json(SyncResultSchema),
+  input: { project: Project },
+  output: SyncResultSchema,
   errors: {
     "not-synced": projectError("{project} is neither shared nor joined"),
     "pull-failed": pullFailed,
-    "push-refused": json(
-      v.pipe(
-        v.object({ project: v.string(), reason: v.string() }),
-        v.description("The push was refused: {reason}"),
-      ),
+    "push-refused": s.object(
+      { project: s.string(), reason: s.string() },
+      { description: "The push was refused: {reason}" },
     ),
   },
 });
 
-const Serve = v.strictObject({
-  share: v.pipe(v.string(), v.description("The share's id")),
-  method: v.pipe(v.string(), v.description("The smart-HTTP request's method")),
-  path: v.pipe(
-    v.string(),
-    v.description(
-      "The path after the repository: /info/refs, /git-upload-pack or /git-receive-pack",
-    ),
-  ),
-  query: v.optional(v.pipe(Strings, v.description("The request's query (service on /info/refs)"))),
-  headers: v.optional(v.pipe(Strings, v.description("The request's git headers"))),
-  body: v.optional(v.pipe(v.string(), v.description("The request's body (base64)"))),
-});
-const Served = v.object({
-  status: v.number(),
+const Serve = {
+  share: s.string({ description: "The share's id" }),
+  method: s.string({ description: "The smart-HTTP request's method" }),
+  path: s.string({
+    description: "The path after the repository: /info/refs, /git-upload-pack or /git-receive-pack",
+  }),
+  query: s.optional(s.describe(Strings, "The request's query (service on /info/refs)")),
+  headers: s.optional(s.describe(Strings, "The request's git headers")),
+  body: s.optional(s.string({ description: "The request's body (base64)" })),
+};
+const Served = s.object({
+  status: s.number(),
   headers: Strings,
-  body: v.pipe(v.string(), v.description("The response's body (base64)")),
+  body: s.string({ description: "The response's body (base64)" }),
 });
 
 /** upload-pack (and its refs) for a share's peer: what a pull reads. Anyone but the share's
  * grant, or a request a share does not answer, is refused (404, 403), not a failure. */
-export const ServeRead = commandToken(`${ID}/serve-read`, {
+export const ServeRead = command("serve-read", {
   title: "File sync: Serve a pull",
   access: "read",
-  input: json(Serve),
-  output: json(Served),
+  input: Serve,
+  output: Served,
 });
 /** receive-pack (and its refs) for a share's peer: what a push writes. */
-export const ServeWrite = commandToken(`${ID}/serve-write`, {
+export const ServeWrite = command("serve-write", {
   title: "File sync: Serve a push",
-  input: json(Serve),
-  output: json(Served),
+  input: Serve,
+  output: Served,
 });
 
 /** Opens the caller's Sync view. */
-export const ShowSync = commandToken(`${ID}/show`, {
+export const ShowSync = command("show", {
   title: "File sync",
   access: "read",
-  input: json(v.strictObject({})),
-  output: json(v.object({ surfaceId: v.pipe(v.string(), v.description("The Sync view's id")) })),
+  input: {},
+  output: s.object({ surfaceId: s.string({ description: "The Sync view's id" }) }),
 });
 
 /** The shares or the joins changed: the Sync views reload. */
-export const SyncChanged = changeToken(`${ID}/changed`);
+export const SyncChanged = change("changed");
 
-export const SYNC_TYPE = `${ID}/sync`;
+export const SYNC_TYPE = key("sync");
 /** A member's Sync view: theirs alone (`params.user`). */
 export const syncView = (user: string) => (user ? `file-sync-${user}` : "file-sync");
+
+// the hand-written types are the schemas' (other fragments import them)
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const same = <_ extends true>() => {};
+same<Same<Infer<typeof ShareSchema>, Share>>();
+same<Same<Infer<typeof JoinedSchema>, Joined>>();
+same<Same<Infer<typeof SyncResultSchema>, SyncResult>>();
+same<Same<Infer<typeof Served>, ServeResponse>>();

@@ -38,6 +38,30 @@ test("a file written outside a watched node storage arrives from fs.watch", asyn
   });
 });
 
+test("a second mount watching the same storage keeps the outside changes waiting for the first (#538's gate)", async () => {
+  const root = tempDir();
+  // the first mount's own poll waits a minute, so the second mount's first poll reads the change
+  const { run } = await testRuntime({
+    mounts: [
+      { name: "one", files: { backend: "node", root } },
+      { name: "two", files: { backend: "node", root } },
+    ],
+    settings: { "system.files/scan-interval": 60_000 },
+  });
+  expect(await run(WatchFiles, { uri: "resource://one" })).toEqual({ watching: "watcher" });
+  const { seq } = await run(Changes, {});
+  writeFileSync(join(root, "outside.md"), "# Outside");
+  await new Promise((r) => setTimeout(r, 300)); // the host's watcher has seen it
+  expect(await run(WatchFiles, { uri: "resource://two" })).toEqual({ watching: "watcher" });
+  const read = await until(
+    () => run(Changes, { since: seq }),
+    (r) => uris(r.batches).includes("resource://one/outside.md"),
+    1000,
+  );
+  expect(uris(read.batches)).toContain("resource://one/outside.md");
+  expect(uris(read.batches)).toContain("resource://two/outside.md");
+});
+
 test("a storage with no watcher is scanned by size and mtime while watched, not after", async () => {
   const root = tempDir();
   writeFileSync(join(root, "old.md"), "old");

@@ -1,0 +1,1421 @@
+{
+  "AddRemote": {
+    "kind": "command",
+    "id": "org.statewalker.git/remote-add",
+    "title": "Git: Add Remote",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A remote's name (origin)"
+        },
+        "url": {
+          "type": "string",
+          "description": "The remote's URL (https://…, httpeers://<peer>/…)"
+        }
+      },
+      "required": ["project", "name", "url"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": ["name", "url"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "Commit": {
+    "kind": "command",
+    "id": "org.statewalker.git/commit",
+    "title": "Git: Commit",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "message": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "The commit message (not empty)"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Paths in the project (every change if none)"
+        },
+        "author": {
+          "type": "string",
+          "description": "The author's name (the caller's by default)"
+        },
+        "email": {
+          "type": "string",
+          "description": "The author's email"
+        }
+      },
+      "required": ["project", "message"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": ["id"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "CreateBranch": {
+    "kind": "command",
+    "id": "org.statewalker.git/branch-create",
+    "title": "Git: New Branch",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A branch's short name (main)"
+        },
+        "from": {
+          "type": "string",
+          "description": "A commit or branch (HEAD by default)"
+        }
+      },
+      "required": ["project", "name"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["name"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "DeleteBranch": {
+    "kind": "command",
+    "id": "org.statewalker.git/branch-delete",
+    "title": "Git: Delete Branch",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A branch's short name (main)"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Delete it even if it is not merged"
+        }
+      },
+      "required": ["project", "name"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["name"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "Diff": {
+    "kind": "command",
+    "id": "org.statewalker.git/diff",
+    "title": "Git: Diff",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A path in the project (src/a.ts)"
+        },
+        "staged": {
+          "type": "boolean",
+          "description": "The index's changes against HEAD instead"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": ["text"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "GetStatus": {
+    "kind": "command",
+    "id": "org.statewalker.git/status",
+    "title": "Git: Status",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "clean": {
+          "type": "boolean"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "added",
+                  "changed",
+                  "modified",
+                  "removed",
+                  "missing",
+                  "untracked",
+                  "conflicting"
+                ],
+                "type": "string"
+              }
+            },
+            "required": ["path", "state"]
+          }
+        }
+      },
+      "required": ["clean", "entries"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "GitMesh": {
+    "kind": "adapter",
+    "id": "org.statewalker.git/mesh"
+  },
+  "Init": {
+    "kind": "command",
+    "id": "org.statewalker.git/init",
+    "title": "Git: Init",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A branch's short name (main)"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "created": {
+          "type": "boolean"
+        }
+      },
+      "required": ["created"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      }
+    }
+  },
+  "ListBranches": {
+    "kind": "command",
+    "id": "org.statewalker.git/branches",
+    "title": "Git: Branches",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "current": {
+          "type": "string"
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["branches"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "ListCheckpoints": {
+    "kind": "command",
+    "id": "org.statewalker.git/checkpoints",
+    "title": "Git: Checkpoints",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "How many to list, the newest first (1 to 1000)"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "checkpoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "at": {
+                "type": "number"
+              }
+            },
+            "required": ["id", "message", "at"]
+          }
+        }
+      },
+      "required": ["checkpoints"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      }
+    }
+  },
+  "ListRemotes": {
+    "kind": "command",
+    "id": "org.statewalker.git/remotes",
+    "title": "Git: Remotes",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "remotes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": ["name", "url"]
+          }
+        }
+      },
+      "required": ["remotes"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "Log": {
+    "kind": "command",
+    "id": "org.statewalker.git/log",
+    "title": "Git: Log",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "How many to list, the newest first (1 to 1000)"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A path in the project (src/a.ts)"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "author": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "at": {
+                "type": "number"
+              },
+              "parents": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["id", "message", "author", "email", "at", "parents"]
+          }
+        }
+      },
+      "required": ["commits"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "Pull": {
+    "kind": "command",
+    "id": "org.statewalker.git/pull",
+    "title": "Git: Pull",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "remote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A remote's name (origin)"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A branch's short name (main)"
+        },
+        "token": {
+          "type": "string",
+          "description": "A token for the remote (or vault:<key>)"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": ["status"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      },
+      "unknown-remote": {
+        "type": "object",
+        "properties": {
+          "remote": {
+            "type": "string"
+          }
+        },
+        "required": ["remote"],
+        "description": "No remote \"{remote}\""
+      },
+      "detached": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "HEAD is detached: name the branch"
+      },
+      "not-merged": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": ["status"],
+        "description": "The pull did not merge: {status}"
+      }
+    }
+  },
+  "Push": {
+    "kind": "command",
+    "id": "org.statewalker.git/push",
+    "title": "Git: Push",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "remote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A remote's name (origin)"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A branch's short name (main)"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Push even if the remote's branch is not an ancestor"
+        },
+        "token": {
+          "type": "string",
+          "description": "A token for the remote (or vault:<key>)"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "updates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ref": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": ["ref", "status"]
+          }
+        }
+      },
+      "required": ["updates"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      },
+      "unknown-remote": {
+        "type": "object",
+        "properties": {
+          "remote": {
+            "type": "string"
+          }
+        },
+        "required": ["remote"],
+        "description": "No remote \"{remote}\""
+      },
+      "detached": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "HEAD is detached: name the branch"
+      },
+      "push-refused": {
+        "type": "object",
+        "properties": {
+          "updates": {
+            "type": "string"
+          }
+        },
+        "required": ["updates"],
+        "description": "The push was refused: {updates}"
+      }
+    }
+  },
+  "RemoveRemote": {
+    "kind": "command",
+    "id": "org.statewalker.git/remote-remove",
+    "title": "Git: Remove Remote",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A remote's name (origin)"
+        }
+      },
+      "required": ["project", "name"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["name"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "Restore": {
+    "kind": "command",
+    "id": "org.statewalker.git/restore",
+    "title": "Git: Restore",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "Paths in the project (src/a.ts), at least one"
+        },
+        "source": {
+          "type": "string",
+          "description": "A commit or branch to restore from (the index by default)"
+        },
+        "staged": {
+          "type": "boolean",
+          "description": "Restore the index instead of the working tree"
+        }
+      },
+      "required": ["project", "paths"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["paths"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "RestoreCheckpoint": {
+    "kind": "command",
+    "id": "org.statewalker.git/checkpoint-restore",
+    "title": "Git: Restore a Checkpoint",
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The checkpoint's id"
+        }
+      },
+      "required": ["project", "id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "string"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["before", "paths"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "unknown-checkpoint": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "project"],
+        "description": "No checkpoint \"{id}\" of {project}"
+      }
+    }
+  },
+  "ShowHistory": {
+    "kind": "command",
+    "id": "org.statewalker.git/show",
+    "title": "Git",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "no-project": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "No project to show"
+      }
+    }
+  },
+  "Switch": {
+    "kind": "command",
+    "id": "org.statewalker.git/switch",
+    "title": "Git: Switch Branch",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A branch's short name (main)"
+        },
+        "create": {
+          "type": "boolean",
+          "description": "Make the branch first, from HEAD"
+        }
+      },
+      "required": ["project", "name"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        }
+      },
+      "required": ["branch"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "not-a-repository": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not a repository (git init)"
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
+      }
+    }
+  },
+  "TakeCheckpoint": {
+    "kind": "command",
+    "id": "org.statewalker.git/checkpoint",
+    "title": "Git: Take a Checkpoint",
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "message": {
+          "type": "string",
+          "description": "What the checkpoint is of"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "taken": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "taken"]
+    },
+    "errors": {
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      }
+    }
+  }
+}

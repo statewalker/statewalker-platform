@@ -3,7 +3,8 @@
 // answers only what they may read, `access.check`); its indexes act as the runtime, an explicit
 // choice: files are read as the runtime, so an index is the same whoever used it last.
 
-import { adapter, adapterToken } from "@statewalker/core.kernel";
+import { adapter } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel/schema";
 import { type BlockText, type Hit, ID, type IndexStatus } from "./api.js";
 import { type Indexes, indexesOf } from "./indexing.js";
 import type { Scope, SearchOptions, server } from "./server.js";
@@ -22,7 +23,7 @@ export interface SearchIndexApi {
 }
 
 /** Internal to the fragment: other fragments run its commands. */
-export const SearchIndex = adapterToken<SearchIndexApi>(`${ID}/index`);
+export const SearchIndex = declare(ID).adapter<SearchIndexApi>("index");
 
 export const searchIndex = () =>
   adapter<SearchIndexApi, typeof server>(SearchIndex, (f) => ({

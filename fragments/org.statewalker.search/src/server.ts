@@ -12,7 +12,9 @@ import type { DocumentPath, Index, Indexer } from "@statewalker/indexer-api";
 import { newFullTextAccess, setFullTextConfig } from "@statewalker/indexer-fulltext";
 import { createSqliteIndexer, newSqliteFullTextProvider } from "@statewalker/indexer-sqlite";
 import type { Hit, IndexStatus } from "./api.js";
-import { extensionOf, type TextBlock } from "./blocks.js";
+import { at, extensionOf, type TextBlock } from "./blocks.js";
+
+export { at };
 
 /** What the kv keeps of a document. */
 export interface StoredDoc {
@@ -44,10 +46,6 @@ const MAX_DEPTH = 2000;
 const docPrefix = (project: string) => `doc/${encodeURIComponent(project)}/`;
 const docKey = (project: string, path: string) => `${docPrefix(project)}${path}`;
 const uriOf = (project: string, path: string) => `${project}/${path}`;
-/** Whether a path is `prefix` or under it ("" holds every path). */
-export const at = (prefix: string) => (path: string) =>
-  !prefix || path === prefix || path.startsWith(`${prefix}/`);
-
 /** A project's documents, all or those at or under `scope.prefix` (a file's path or a folder's). */
 function docsOf(kv: Kv, scope: Scope): StoredDoc[] {
   const inScope = at(scope.prefix);

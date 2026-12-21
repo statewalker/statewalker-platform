@@ -15,19 +15,24 @@
 import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
-  adapterToken,
   CommandFailure,
   type CommandScope,
+  declare,
   fail,
-  type Remote,
   type Resource,
   type Workspace,
 } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
-import { DocumentFormat, type DocumentFormatApi, ID, type Parts, SaveVersion } from "./api.js";
-import type { Link, server } from "./server.js";
+import {
+  DocumentFormat,
+  type DocumentFormatApi,
+  ID,
+  type Parts,
+  SaveVersion,
+  type VersionsServerApi,
+} from "./api.js";
 import { openStore, type Store } from "./store.js";
 
 export interface Doc {
@@ -41,8 +46,13 @@ export interface Doc {
   visible(path: string): boolean;
 }
 
+/** The fragment's settings, with their defaults: `auto` a version on every change, `keep` how
+ * many versions a document keeps ("all", or a number). */
+export const SETTINGS = { auto: true, keep: "100" };
+export type Settings = typeof SETTINGS;
+
 /** The instance's storage as a FilesApi in the runtime (each call goes to the instance). */
-export function storageOf(instance: Remote<typeof server>): FilesApi {
+export function storageOf(instance: VersionsServerApi): FilesApi {
   const rpc = new Proxy({} as FilesRpc, {
     get:
       (_, method) =>
@@ -52,11 +62,17 @@ export function storageOf(instance: Remote<typeof server>): FilesApi {
   return newFilesRpcClient({ rpc });
 }
 
+/** The versions' storage and the fragment's settings, as the workspace has them. */
+export interface VersionStore {
+  files: FilesApi;
+  setting<K extends keyof Settings>(key: K): Promise<Settings[K]>;
+}
+
 /** The versions' storage: the fragment's own gateway to its instance's storage. It acts as the
  * runtime, whoever calls (the change stream's versions are the runtime's own work too): every
  * caller's access is decided at the document before it is reached. Internal: no other fragment
  * requires it. */
-export const VersionStorage = adapterToken<FilesApi>(`${ID}/storage`);
+export const VersionStorage = declare(ID).adapter<VersionStore>("storage");
 
 const queues = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
 
@@ -138,12 +154,10 @@ export function withStore<T>(
   });
 }
 
-const DEFAULT_KEEP = "100";
-
 /** How many versions a document keeps (the setting `keep`; 0: all). */
-export async function keepOf(f: Link, workspace: Workspace): Promise<number> {
-  const value = String((await f.setting(workspace, "keep")) ?? DEFAULT_KEEP);
+export async function keepOf(store: VersionStore): Promise<number> {
+  const value = String((await store.setting("keep")) ?? SETTINGS.keep);
   if (value === "all") return 0;
   const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : Number(DEFAULT_KEEP);
+  return Number.isInteger(n) && n > 0 ? n : Number(SETTINGS.keep);
 }

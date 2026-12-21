@@ -1,7 +1,8 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id, and its default rules hide `.git` and the checkpoints from agents only.
 
-import { contractProblems } from "@statewalker/core.kernel";
+import { readFileSync } from "node:fs";
+import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -29,9 +30,9 @@ test("its default rules hide .git and the checkpoints from agents, and only from
 
 test("./repo opens a project's repository for other fragments (file-sync, statewalker-root#861)", async () => {
   const pkg = (await import("../package.json", { with: { type: "json" } })).default as {
-    exports: Record<string, { source: string }>;
+    exports: Record<string, string | { source: string }>;
   };
-  expect(pkg.exports["./repo"]?.source).toBe("./src/repo.ts");
+  expect((pkg.exports["./repo"] as { source: string })?.source).toBe("./src/repo.ts");
   const repo = await import("../src/repo.js");
   for (const name of ["projectOf", "accessOf", "serial", "openRepository", "withRepo"])
     expect(typeof (repo as Record<string, unknown>)[name], name).toBe("function");
@@ -47,11 +48,28 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its menu item is the Show command's own: Git, in the view menu", () => {
-  const show = fragment
-    .contributes?.({} as never)
-    .find((c) => c.kind === "command" && c.id === api.ShowHistory.id);
+  const show = declaredContributions(fragment)?.find(
+    (c) => c.kind === "command" && c.id === api.ShowHistory.id,
+  );
   expect(show).toMatchObject({
     title: "Git",
     menus: [{ menu: "view", group: "5", icon: "git-branch", title: "Git" }],
   });
+});
+
+// The amended declaration API (statewalker/statewalker-root#1020): the tokens built by
+// `declare(ID)` from the kernel's schemas equal those of the Valibot API before it
+// (tests/fixtures/api-before.json), as plain JSON.
+test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  for (const [name, value] of Object.entries(before))
+    expect(JSON.parse(JSON.stringify((api as Record<string, unknown>)[name])), name).toEqual(value);
+});
+
+test("the runtime half stands alone: no server part, no version; contributions are data", () => {
+  expect(fragment.server).toBeUndefined();
+  expect(fragment.version).toBeUndefined();
+  expect(declaredContributions(fragment)?.length).toBeGreaterThan(0);
 });

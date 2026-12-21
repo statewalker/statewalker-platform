@@ -2,6 +2,7 @@
 // that id, its contract is complete and plain data, its menu item is the command's, and a session
 // name is a DNS label, the same for the same member and project.
 
+import { readFileSync } from "node:fs";
 import { contractProblems } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -53,4 +54,21 @@ test("its menu item is its command's declaration: View > Preview", () => {
       icon: "play",
     },
   ]);
+});
+
+// The amended declaration API (statewalker/statewalker-root#1020): its tokens and keys, built by
+// `declare(ID)` from the kernel's schemas, equal those it declared before (`commandToken(\`${ID}/…\`,
+// …)` with Valibot), kept in tests/fixtures/api-before.json.
+test("its tokens and keys are those of the API before declare(ID) and s.*", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  const now = api as Record<string, unknown>;
+  expect(
+    Object.keys(now)
+      .filter((k) => typeof now[k] !== "function")
+      .sort(),
+  ).toEqual(Object.keys(before).sort());
+  for (const [name, value] of Object.entries(before))
+    expect(JSON.parse(JSON.stringify(now[name])), name).toEqual(value);
 });

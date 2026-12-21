@@ -1,0 +1,623 @@
+{
+  "Join": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/join",
+    "title": "File sync: Join",
+    "input": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "type": "string",
+          "pattern": "^\\s*httpeers:\\/\\/[^/#?]+\\/[^/#?]+\\/[^/#?]+\\/[a-z0-9]+\\/?#[^#]*[^#\\s]",
+          "description": "The share's link (httpeers://…#grant)"
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A project: a mount's name or a folder's URI (resource://notes/shared)"
+        }
+      },
+      "required": ["link", "project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "committed": {
+          "type": "boolean"
+        },
+        "pulled": {
+          "type": "boolean"
+        },
+        "pushed": {
+          "type": "boolean"
+        },
+        "head": {
+          "type": "string"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The paths both sides changed, left with git's markers"
+        }
+      },
+      "required": ["project", "committed", "pulled", "pushed", "conflicts"]
+    },
+    "errors": {
+      "no-mesh": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "This host is on no mesh: its host entry joins one (./host)"
+      },
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      },
+      "joined-already": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is joined already"
+      },
+      "not-empty": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not an empty folder"
+      },
+      "pull-failed": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "The pull of {project} failed: {reason}"
+      }
+    }
+  },
+  "Leave": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/leave",
+    "title": "File sync: Leave",
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A project: a mount's name or a folder's URI (resource://notes/shared)"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "joined": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "description": "The remote: httpeers://<peer>/<user>/<runtime>/<share>"
+              },
+              "peer": {
+                "type": "string"
+              },
+              "at": {
+                "type": "number",
+                "description": "When it was made (ms)"
+              }
+            },
+            "required": ["project", "url", "peer", "at"]
+          }
+        }
+      },
+      "required": ["joined"]
+    },
+    "errors": {
+      "not-joined": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is not joined"
+      }
+    }
+  },
+  "ListSync": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/list",
+    "title": "File sync: List",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "self": {
+          "type": "string",
+          "description": "This host's peer id on the mesh"
+        },
+        "shares": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "peer": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": ["read", "write"],
+                "type": "string"
+              },
+              "at": {
+                "type": "number",
+                "description": "When it was made (ms)"
+              }
+            },
+            "required": ["id", "project", "peer", "mode", "at"]
+          }
+        },
+        "joined": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "description": "The remote: httpeers://<peer>/<user>/<runtime>/<share>"
+              },
+              "peer": {
+                "type": "string"
+              },
+              "at": {
+                "type": "number",
+                "description": "When it was made (ms)"
+              }
+            },
+            "required": ["project", "url", "peer", "at"]
+          }
+        }
+      },
+      "required": ["shares", "joined"]
+    }
+  },
+  "ServeRead": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/serve-read",
+    "title": "File sync: Serve a pull",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "share": {
+          "type": "string",
+          "description": "The share's id"
+        },
+        "method": {
+          "type": "string",
+          "description": "The smart-HTTP request's method"
+        },
+        "path": {
+          "type": "string",
+          "description": "The path after the repository: /info/refs, /git-upload-pack or /git-receive-pack"
+        },
+        "query": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The request's query (service on /info/refs)"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The request's git headers"
+        },
+        "body": {
+          "type": "string",
+          "description": "The request's body (base64)"
+        }
+      },
+      "required": ["share", "method", "path"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "number"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {
+          "type": "string",
+          "description": "The response's body (base64)"
+        }
+      },
+      "required": ["status", "headers", "body"]
+    }
+  },
+  "ServeWrite": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/serve-write",
+    "title": "File sync: Serve a push",
+    "input": {
+      "type": "object",
+      "properties": {
+        "share": {
+          "type": "string",
+          "description": "The share's id"
+        },
+        "method": {
+          "type": "string",
+          "description": "The smart-HTTP request's method"
+        },
+        "path": {
+          "type": "string",
+          "description": "The path after the repository: /info/refs, /git-upload-pack or /git-receive-pack"
+        },
+        "query": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The request's query (service on /info/refs)"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The request's git headers"
+        },
+        "body": {
+          "type": "string",
+          "description": "The request's body (base64)"
+        }
+      },
+      "required": ["share", "method", "path"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "number"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {
+          "type": "string",
+          "description": "The response's body (base64)"
+        }
+      },
+      "required": ["status", "headers", "body"]
+    }
+  },
+  "ShareProject": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/share",
+    "title": "File sync: Share",
+    "access": "admin",
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A project: a mount's name or a folder's URI (resource://notes/shared)"
+        },
+        "peer": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "description": "The peer's id on the mesh (letters, digits, '.', '_' and '-')"
+        },
+        "mode": {
+          "enum": ["read", "write"],
+          "type": "string",
+          "description": "read: the peer pulls only; write (the default): and pushes"
+        }
+      },
+      "required": ["project", "peer"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "share": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "peer": {
+              "type": "string"
+            },
+            "mode": {
+              "enum": ["read", "write"],
+              "type": "string"
+            },
+            "at": {
+              "type": "number",
+              "description": "When it was made (ms)"
+            }
+          },
+          "required": ["id", "project", "peer", "mode", "at"]
+        },
+        "link": {
+          "type": "string",
+          "description": "The share's link, holding its grant: given once"
+        }
+      },
+      "required": ["share", "link"]
+    },
+    "errors": {
+      "no-mesh": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "This host is on no mesh: its host entry joins one (./host)"
+      },
+      "unknown-project": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "No project \"{project}\""
+      }
+    }
+  },
+  "ShowSync": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/show",
+    "title": "File sync",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The Sync view's id"
+        }
+      },
+      "required": ["surfaceId"]
+    }
+  },
+  "Sync": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/sync",
+    "title": "File sync: Sync",
+    "input": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A project: a mount's name or a folder's URI (resource://notes/shared)"
+        }
+      },
+      "required": ["project"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "committed": {
+          "type": "boolean"
+        },
+        "pulled": {
+          "type": "boolean"
+        },
+        "pushed": {
+          "type": "boolean"
+        },
+        "head": {
+          "type": "string"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The paths both sides changed, left with git's markers"
+        }
+      },
+      "required": ["project", "committed", "pulled", "pushed", "conflicts"]
+    },
+    "errors": {
+      "not-synced": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": ["project"],
+        "description": "{project} is neither shared nor joined"
+      },
+      "pull-failed": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "The pull of {project} failed: {reason}"
+      },
+      "push-refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "The push was refused: {reason}"
+      }
+    }
+  },
+  "SyncChanged": {
+    "kind": "change",
+    "id": "org.statewalker.file-sync/changed"
+  },
+  "Unshare": {
+    "kind": "command",
+    "id": "org.statewalker.file-sync/unshare",
+    "title": "File sync: Unshare",
+    "access": "admin",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The share's id"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "shares": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "peer": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": ["read", "write"],
+                "type": "string"
+              },
+              "at": {
+                "type": "number",
+                "description": "When it was made (ms)"
+              }
+            },
+            "required": ["id", "project", "peer", "mode", "at"]
+          }
+        }
+      },
+      "required": ["shares"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No share \"{id}\""
+      }
+    }
+  }
+}

@@ -8,12 +8,15 @@ import { newCatalog, withServer } from "@statewalker/core.kernel";
 import buildRuntime from "@statewalker/fragment.build";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import upper from "../stand-in.ts";
 
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 // the build's halves are built apart: its runtime half, its server part, its version
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
 

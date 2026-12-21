@@ -4,14 +4,14 @@
 // of the fragment's instance, never the project's `.git`. Versions are listed, compared part by
 // part and reconstructed. Every command names its document by URI; what it reads or writes is the
 // caller's to reach there. In the fragment declaration API (ADR fragment-declaration-api,
-// statewalker/statewalker-root#1009): each command's title, input, output and errors in Valibot,
-// plain JSON Schema at run time.
+// statewalker/statewalker-root#1009, amended by #1020): each command's title, input, output and
+// errors in the kernel's schema API, plain JSON Schema as they are; every key built by
+// `declare(ID)`.
 
-import { adapterToken, commandToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.doc-versions";
+const { command, adapter, key } = declare(ID);
 
 // ---- formats: how a document is taken apart and put back together. A fragment adds one by
 // providing `DocumentFormat` at the resource level for its MIME types or extensions; the
@@ -29,199 +29,179 @@ export interface DocumentFormatApi {
   /** The document the parts make, as the format's readers expect it. */
   reconstruct(parts: Parts): Promise<Uint8Array>;
 }
-export const DocumentFormat = adapterToken<DocumentFormatApi>(`${ID}/format`);
+export const DocumentFormat = adapter<DocumentFormatApi>("format");
+
+// ---- the server part: the versions' storage, the instance's own `sqlite` FilesApi served as the
+// webrun-files-rpc protocol. Only the fragment's own runtime half reaches it (src/documents.ts),
+// acting as the runtime; the server part is checked against this (`ServerOf<VersionsServerApi>`).
+
+/** The server part's methods, as the runtime half calls them. */
+export interface VersionsServerApi {
+  /** Calls the storage's webrun-files-rpc method `method` with `args`; its answer. */
+  rpc(method: string, args: unknown[]): Promise<unknown>;
+}
 
 // ---- versions
 
 /** The most versions one call lists. */
 export const MAX_VERSIONS = 1000;
 
-const VersionSchema = v.object({
-  id: v.string(),
+const VersionSchema = s.object({
+  id: s.string(),
   /** 1 for the first version. */
-  number: v.number(),
-  message: v.string(),
+  number: s.number(),
+  message: s.string(),
   /** Who saved it: a member's name, or `auto` for a version the change stream took. */
-  author: v.string(),
+  author: s.string(),
   /** When (ms). */
-  at: v.number(),
+  at: s.number(),
 });
 /** A version of a document: a commit of its parts in the hidden repository. */
-export type Version = v.InferOutput<typeof VersionSchema>;
+export type Version = Infer<typeof VersionSchema>;
 
-const PartInfoSchema = v.object({ path: v.string(), size: v.number(), id: v.string() });
+const PartInfoSchema = s.object({ path: s.string(), size: s.number(), id: s.string() });
 /** A part of a version (or of the document as it is now): its path, size and blob id. */
-export type PartInfo = v.InferOutput<typeof PartInfoSchema>;
+export type PartInfo = Infer<typeof PartInfoSchema>;
 
-const PartChangeSchema = v.object({
-  path: v.string(),
-  change: v.picklist(["added", "removed", "modified"]),
+const PartChangeSchema = s.object({
+  path: s.string(),
+  change: s.enum(["added", "removed", "modified"]),
   /** Its size in the older version (absent when added). */
-  before: v.optional(v.number()),
+  before: s.optional(s.number()),
   /** Its size in the newer one (absent when removed). */
-  after: v.optional(v.number()),
+  after: s.optional(s.number()),
 });
 /** How a part differs between two versions. */
-export type PartChange = v.InferOutput<typeof PartChangeSchema>;
+export type PartChange = Infer<typeof PartChangeSchema>;
 
-const uri = v.pipe(
-  v.string(),
-  v.regex(/^resource:\/\/[^/]+\/./),
-  v.description("The document's URI (resource://<project>/<path>.docx)"),
-);
-const version = (text = "A version's id") =>
-  v.pipe(v.string(), v.minLength(1), v.description(text));
+const uri = s.string({
+  pattern: /^resource:\/\/[^/]+\/./,
+  description: "The document's URI (resource://<project>/<path>.docx)",
+});
+const version = (text = "A version's id") => s.string({ minLength: 1, description: text });
 const tools = { expose: ["agent", "mcp"] as const };
 
 // ---- the errors: each command declares those it may end with (`fail`), its message the
 // description (`{field}` from the data), translated as `error.<code>`
 
 const errors = {
-  "no-format": json(
-    v.pipe(v.object({ name: v.string() }), v.description("No document format takes {name}")),
+  "no-format": s.object({ name: s.string() }, { description: "No document format takes {name}" }),
+  "no-file": s.object({ uri: s.string() }, { description: "No file {uri}" }),
+  "not-a-document": s.object(
+    { name: s.string(), reason: s.string() },
+    { description: "{name} cannot be taken apart: {reason}" },
   ),
-  "no-file": json(v.pipe(v.object({ uri: v.string() }), v.description("No file {uri}"))),
-  "not-a-document": json(
-    v.pipe(
-      v.object({ name: v.string(), reason: v.string() }),
-      v.description("{name} cannot be taken apart: {reason}"),
-    ),
+  "unknown-version": s.object(
+    { id: s.string(), name: s.string() },
+    { description: 'No version "{id}" of {name}' },
   ),
-  "unknown-version": json(
-    v.pipe(
-      v.object({ id: v.string(), name: v.string() }),
-      v.description('No version "{id}" of {name}'),
-    ),
-  ),
-  "bad-target": json(
-    v.pipe(
-      v.object({ to: v.string() }),
-      v.description(
+  "bad-target": s.object(
+    { to: s.string() },
+    {
+      description:
         "A target is a plain path beside the document or a URI in its own project (no `..`, `.`, `\\` or empty segment): {to}",
-      ),
-    ),
+    },
   ),
-  exists: json(v.pipe(v.object({ uri: v.string() }), v.description("{uri} exists"))),
-  unreadable: json(
-    v.pipe(
-      v.object({ name: v.string() }),
-      v.description(
+  exists: s.object({ uri: s.string() }, { description: "{uri} exists" }),
+  unreadable: s.object(
+    { name: s.string() },
+    {
+      description:
         "{name} as it is now cannot be taken apart, so it cannot be saved before a restore: keep a copy of it, then remove it, and restore",
-      ),
-    ),
+    },
   ),
-  busy: json(
-    v.pipe(
-      v.object({ name: v.string() }),
-      v.description("{name} kept changing while it was restored: it is left as it is, try again"),
-    ),
+  busy: s.object(
+    { name: s.string() },
+    { description: "{name} kept changing while it was restored: it is left as it is, try again" },
   ),
-  "no-selection": json(v.pipe(v.object({}), v.description("Select a document first"))),
+  "no-selection": s.object({}, { description: "Select a document first" }),
 };
 const pick = <K extends keyof typeof errors>(...codes: K[]) =>
   Object.fromEntries(codes.map((code) => [code, errors[code]])) as Pick<typeof errors, K>;
 
 /** Records the document as it is now as a new version; `taken` false when its parts are the
  * newest version's already (its id). */
-export const SaveVersion = commandToken(`${ID}/save`, {
+export const SaveVersion = command("save", {
   title: "Versions: Save a Version",
   ...tools,
-  input: json(
-    v.strictObject({ uri, message: v.optional(v.pipe(v.string(), v.description("What changed"))) }),
-  ),
-  output: json(v.object({ id: v.string(), taken: v.boolean(), number: v.number() })),
+  input: { uri, message: s.optional(s.string({ description: "What changed" })) },
+  output: s.object({ id: s.string(), taken: s.boolean(), number: s.number() }),
   errors: pick("no-format", "no-file", "not-a-document"),
 });
 /** The document's versions, the newest first; `changed`: the file differs from the newest. */
-export const ListVersions = commandToken(`${ID}/versions`, {
+export const ListVersions = command("versions", {
   title: "Versions: List",
   access: "read",
   ...tools,
-  input: json(
-    v.strictObject({
-      uri,
-      max: v.optional(
-        v.pipe(
-          v.number(),
-          v.integer(),
-          v.minValue(1),
-          v.maxValue(MAX_VERSIONS),
-          v.description(`How many to list, the newest first (1 to ${MAX_VERSIONS})`),
-        ),
-      ),
-    }),
-  ),
-  output: json(v.object({ versions: v.array(VersionSchema), changed: v.boolean() })),
+  input: {
+    uri,
+    max: s.optional(
+      s.integer({
+        minimum: 1,
+        maximum: MAX_VERSIONS,
+        description: `How many to list, the newest first (1 to ${MAX_VERSIONS})`,
+      }),
+    ),
+  },
+  output: s.object({ versions: s.array(VersionSchema), changed: s.boolean() }),
   errors: pick("no-format"),
 });
 /** A version's parts (the file as it is now without `id`). */
-export const ListParts = commandToken(`${ID}/parts`, {
+export const ListParts = command("parts", {
   title: "Versions: Parts",
   access: "read",
   ...tools,
-  input: json(
-    v.strictObject({
-      uri,
-      id: v.optional(version("A version's id (the file as it is now if none)")),
-    }),
-  ),
-  output: json(v.object({ parts: v.array(PartInfoSchema) })),
+  input: { uri, id: s.optional(version("A version's id (the file as it is now if none)")) },
+  output: s.object({ parts: s.array(PartInfoSchema) }),
   errors: pick("no-format", "no-file", "not-a-document", "unknown-version"),
 });
 /** How two versions differ part by part (`to` absent: the file as it is now); `path` adds that
  * part's change as unified diff text (an XML part a tag per line). */
-export const CompareVersions = commandToken(`${ID}/compare`, {
+export const CompareVersions = command("compare", {
   title: "Versions: Compare",
   access: "read",
   ...tools,
-  input: json(
-    v.strictObject({
-      uri,
-      from: version("The older version's id"),
-      to: v.optional(version("The newer version's id (the file as it is now if none)")),
-      path: v.optional(
-        v.pipe(v.string(), v.minLength(1), v.description("A part's path (word/document.xml)")),
-      ),
-    }),
-  ),
-  output: json(v.object({ changes: v.array(PartChangeSchema), diff: v.optional(v.string()) })),
+  input: {
+    uri,
+    from: version("The older version's id"),
+    to: s.optional(version("The newer version's id (the file as it is now if none)")),
+    path: s.optional(s.string({ minLength: 1, description: "A part's path (word/document.xml)" })),
+  },
+  output: s.object({ changes: s.array(PartChangeSchema), diff: s.optional(s.string()) }),
   errors: pick("no-format", "no-file", "not-a-document", "unknown-version"),
 });
 /** Rebuilds a version as a document at `to` (beside the document by default); a file there is
  * not overwritten. */
-export const ReconstructVersion = commandToken(`${ID}/reconstruct`, {
+export const ReconstructVersion = command("reconstruct", {
   title: "Versions: Reconstruct",
   ...tools,
-  input: json(
-    v.strictObject({
-      uri,
-      id: version(),
-      to: v.optional(
-        v.pipe(
-          v.string(),
-          v.description("Where to write it: a path beside the document or a URI in its project"),
-        ),
-      ),
-    }),
-  ),
-  output: json(v.object({ uri: v.string() })),
+  input: {
+    uri,
+    id: version(),
+    to: s.optional(
+      s.string({
+        description: "Where to write it: a path beside the document or a URI in its project",
+      }),
+    ),
+  },
+  output: s.object({ uri: s.string() }),
   errors: pick("no-format", "unknown-version", "bad-target", "exists"),
 });
 /** A version rebuilt as a document: its name and bytes (base64), which a page saves. */
-export const DownloadVersion = commandToken(`${ID}/download`, {
+export const DownloadVersion = command("download", {
   title: "Versions: Download",
   access: "read",
-  input: json(v.strictObject({ uri, id: version() })),
-  output: json(v.object({ name: v.string(), base64: v.string() })),
+  input: { uri, id: version() },
+  output: s.object({ name: s.string(), base64: s.string() }),
   errors: pick("no-format", "unknown-version"),
 });
 /** Puts the document back as a version holds it; `before` is the version saved of the state it
  * replaced (restore it to undo). */
-export const RestoreVersion = commandToken(`${ID}/restore`, {
+export const RestoreVersion = command("restore", {
   title: "Versions: Restore",
   ...tools,
-  input: json(v.strictObject({ uri, id: version() })),
-  output: json(v.object({ before: v.string(), id: v.string() })),
+  input: { uri, id: version() },
+  output: s.object({ before: s.string(), id: s.string() }),
   errors: pick("no-format", "unknown-version", "unreadable", "busy"),
 });
 
@@ -230,17 +210,17 @@ export const RestoreVersion = commandToken(`${ID}/restore`, {
 
 /** The versions view's component (the client half's). */
 export const VERSIONS_PANEL = "DocVersionsPanel";
-export const VERSIONS_TYPE = `${ID}/versions`;
+export const VERSIONS_TYPE = key("versions");
 export const VERSIONS_VIEW_PREFIX = "doc-versions-";
 /** A member's versions view of a document. */
 export const versionsView = (user: string, uri: string) =>
   `${VERSIONS_VIEW_PREFIX}${user ? `${encodeURIComponent(user)}-` : ""}${encodeURIComponent(uri)}`;
 
 /** Opens the caller's versions view of a document (the selected file by default). */
-export const ShowVersions = commandToken(`${ID}/show`, {
+export const ShowVersions = command("show", {
   title: "Versions…",
   access: "read",
-  input: json(v.strictObject({ uri: v.optional(uri) })),
-  output: json(v.object({ surfaceId: v.string() })),
+  input: { uri: s.optional(uri) },
+  output: s.object({ surfaceId: s.string() }),
   errors: pick("no-format", "no-selection"),
 });

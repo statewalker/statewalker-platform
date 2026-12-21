@@ -11,11 +11,14 @@ import { server as buildServer } from "@statewalker/fragment.build/server";
 import modulesRuntime from "@statewalker/fragment.build-modules";
 import modulesPackage from "@statewalker/fragment.build-modules/package.json" with { type: "json" };
 import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import preview from "../src/index.js";
 
+// system.files' halves are built apart: its runtime half and its server part, paired
+const files = withServer(filesRuntime, filesServer);
 // the builders' halves are built apart: each runtime half, its server part, its version
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
 const modules = withServer(modulesRuntime, modulesServer, { version: modulesPackage.version });

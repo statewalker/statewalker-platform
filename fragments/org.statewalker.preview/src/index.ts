@@ -18,12 +18,11 @@ const whose = (scope: CommandScope) =>
 
 export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Preview",
   requires: [L10n, ProjectFiles, Views],
   // its client half: the preview view's panel (client/client.tsx)
   client: { source: "../client/client.tsx", components: [PREVIEW_PANEL] },
-  contributes: () => [
+  contributes: [
     command(
       ShowPreview,
       async (ctx, { project }) => {

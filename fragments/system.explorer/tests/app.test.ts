@@ -6,14 +6,19 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.kernel";
 import { connectionViewOf } from "@statewalker/core.kernel/views";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { Drop, NewPanel, Properties, Reveal, ShowExplorer } from "../src/api.js";
 import explorer from "../src/index.js";
+
+// system.files' halves are built apart: its runtime half and its server part, paired
+const files = withServer(filesRuntime, filesServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

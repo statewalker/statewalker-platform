@@ -12,12 +12,12 @@
 
 import {
   adapter,
-  adapterToken,
   type CommandScope,
   command,
+  declare,
   fail,
   provide,
-  type Remote,
+  type ServerOf,
   type Workspace,
 } from "@statewalker/core.kernel";
 import { AgentRunHooks } from "@statewalker/fragment.assistant/api";
@@ -28,6 +28,7 @@ import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc"
 import {
   CHECKPOINTS,
   type Checkpoint,
+  type CheckpointStoreApi,
   ID,
   ListCheckpoints,
   RestoreCheckpoint,
@@ -41,7 +42,6 @@ import {
   serial,
   withProjectTree,
 } from "./repo.js";
-import type { Link, server } from "./server.js";
 
 /** Where the hidden repository's git directory shows in the composite (not in the project). */
 const CHECKPOINTS_DIR = CHECKPOINTS;
@@ -51,7 +51,7 @@ const AUTHOR = { name: "checkpoint", email: "checkpoint@users.noreply.statewalke
 const enc = new TextEncoder();
 
 /** The instance's storage as a FilesApi in the runtime (each call goes to the instance). */
-export function storageOf(instance: Remote<typeof server>): FilesApi {
+export function storageOf(instance: CheckpointStoreApi): FilesApi {
   const rpc = new Proxy({} as FilesRpc, {
     get:
       (_, method) =>
@@ -61,10 +61,16 @@ export function storageOf(instance: Remote<typeof server>): FilesApi {
   return newFilesRpcClient({ rpc });
 }
 
-/** The checkpoints' storage: the fragment's own gateway to its instance's storage. It acts as the
- * runtime, whoever calls: the storage is the instance's own, every caller's access is decided at
- * `<project>/<CHECKPOINTS>` before it is reached. Internal: no other fragment requires it. */
-export const CheckpointStorage = adapterToken<FilesApi>(`${ID}/checkpoint-storage`);
+/** The checkpoints: the fragment's own gateway to its instance's storage, and whether the owner
+ * wants them (the setting). It acts as the runtime, whoever calls: the storage is the instance's
+ * own, every caller's access is decided at `<project>/<CHECKPOINTS>` before it is reached.
+ * Internal: no other fragment requires it. */
+export interface CheckpointsApi {
+  storage: FilesApi;
+  /** Whether a checkpoint is taken before each agent run (the setting `checkpoints`). */
+  enabled(): Promise<boolean>;
+}
+export const Checkpoints = declare(ID).adapter<CheckpointsApi>("checkpoint-storage");
 
 /** The project's files with the hidden repository's git directory mounted beside them. */
 function compositeOf(storage: FilesApi, project: GitProject): FilesApi {
@@ -192,28 +198,32 @@ function assertCheckpoints(scope: CommandScope, project: GitProject, need: "read
   accessOf(scope, project).assert(CHECKPOINTS, need);
 }
 
-export const checkpointCommands = (f: Link) => {
+export const checkpointCommands = () => {
   return [
-    adapter<FilesApi, typeof server>(CheckpointStorage, (link) =>
-      storageOf(link.asRuntime().server),
+    adapter<CheckpointsApi, ServerOf<CheckpointStoreApi>, { checkpoints: boolean }>(
+      Checkpoints,
+      (f) => ({
+        storage: storageOf(f.asRuntime().server),
+        enabled: async () => (await f.setting("checkpoints")) !== false,
+      }),
     ),
     command(ListCheckpoints, async (scope, { project, max }) => {
       const p = projectOf(scope, project);
       assertCheckpoints(scope, p, "read");
       // 1 to MAX_LOG: the input's schema says so
-      return { checkpoints: await listCheckpoints(scope.get(CheckpointStorage), p, max ?? 50) };
+      return { checkpoints: await listCheckpoints(scope.get(Checkpoints).storage, p, max ?? 50) };
     }),
     command(TakeCheckpoint, async (scope, { project, message }) => {
       const p = projectOf(scope, project);
       assertCheckpoints(scope, p, "write");
-      return takeCheckpoint(scope.get(CheckpointStorage), p, message || "Checkpoint");
+      return takeCheckpoint(scope.get(Checkpoints).storage, p, message || "Checkpoint");
     }),
     command(RestoreCheckpoint, async (scope, { project, id }) => {
       const p = projectOf(scope, project);
       assertCheckpoints(scope, p, "write");
       // it rewrites the working tree: every entry must be the caller's to write
       await withProjectTree(scope, p);
-      return restoreCheckpoint(scope.get(CheckpointStorage), p, id);
+      return restoreCheckpoint(scope.get(Checkpoints).storage, p, id);
     }),
     // before an agent's run: a checkpoint of every project, as the runtime's own work (it reads
     // every file, whatever the user sees; only restoring writes, and that is the user's)
@@ -222,11 +232,12 @@ export const checkpointCommands = (f: Link) => {
       create: (workspace: Workspace) => ({
         // the runtime's own work: the storage as the runtime reaches it
         async before(run: { text: string; user?: string }) {
-          if ((await f.setting(workspace, "checkpoints")) === false) return;
+          const checkpoints = workspace.require(Checkpoints);
+          if (!(await checkpoints.enabled())) return;
           // the prompt stays out: every member who reads the checkpoints sees their messages
           const message = run.user ? `Before an agent run of ${run.user}` : "Before an agent run";
           // every mount: its whole storage, whatever projects it holds
-          const storage = workspace.require(CheckpointStorage);
+          const { storage } = checkpoints;
           for (const mount of workspace.mounts())
             await takeCheckpoint(storage, projectOf({ workspace }, mount.name), message);
         },

@@ -8,11 +8,13 @@
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.kernel";
-import git from "@statewalker/fragment.git";
+import gitRuntime from "@statewalker/fragment.git";
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
-import files from "@statewalker/system.files";
+import filesRuntime from "@statewalker/system.files";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import peersRuntime from "@statewalker/system.peers";
 import { peersFetch, servePlatform } from "@statewalker/system.peers/host";
@@ -22,6 +24,11 @@ import workbench from "@statewalker/system.workbench";
 import type { MeshLink } from "../src/api.js";
 import { peersMeshLink } from "../src/host.js";
 import { fileSync } from "../src/index.js";
+import { server } from "../src/server.js";
+
+// the fragments' halves are built apart: each runtime half paired with its server part
+const files = withServer(filesRuntime, filesServer);
+const git = withServer(gitRuntime, gitServer);
 
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
@@ -42,9 +49,12 @@ export interface Machine {
 }
 
 async function machine(owner: string, mesh: () => MeshLink | undefined): Promise<Machine> {
-  const app = await testApplication([l10n, workbench, files, peers, git, fileSync({ mesh })], {
-    owner,
-  });
+  const app = await testApplication(
+    [l10n, workbench, files, peers, git, withServer(fileSync({ mesh }), server)],
+    {
+      owner,
+    },
+  );
   const write = (uri: string, text: string) => app.run(WriteFile, { uri, text });
   const read = async (uri: string) => ((await app.run(ReadFile, { uri })) as { text: string }).text;
   return { ...app, owner, write, read };

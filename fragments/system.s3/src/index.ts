@@ -14,10 +14,9 @@ import { views } from "./views.js";
 
 export default defineFragment({
   id: S3,
-  version: "1.0.0",
   title: "S3 Storages",
   requires: [ProjectFiles, Views, Workbench, L10n],
   // its commands with their menu items (File, the explorer's toolbar, View, Settings), and its
-  // storages page, whose view type names its tab: no client half
-  contributes: () => [...commands(), ...views()],
+  // storages page, whose view type names its tab: no client half. Its contributions are data.
+  contributes: [...commands(), ...views()],
 });

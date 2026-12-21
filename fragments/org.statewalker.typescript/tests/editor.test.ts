@@ -4,13 +4,18 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import files from "@statewalker/system.files";
+import { withServer } from "@statewalker/core.kernel";
+import filesRuntime from "@statewalker/system.files";
 import { OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { TYPESCRIPT_EDITOR } from "../src/api.js";
 import typescript from "../src/index.js";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
