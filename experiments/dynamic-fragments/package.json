@@ -20,8 +20,6 @@
     "@statewalker/system.jobs": "workspace:^",
     "rolldown": "catalog:",
     "workerd": "catalog:",
-    "@statewalker/core.access": "workspace:^",
-    "@statewalker/core.edge": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform"
   }
 }

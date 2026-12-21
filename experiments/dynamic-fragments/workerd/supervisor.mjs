@@ -20,7 +20,7 @@
 //     setAlarm/deleteAlarm go to its supervisor (`Alarms`), whose own alarm() calls the facet's.
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { edge } from "@statewalker/core.edge";
+import { edge } from "@statewalker/core.app-runtime/edge";
 import { cellEnv } from "@statewalker/core.host.workerd";
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
 import { newCatalog } from "@statewalker/core.kernel";

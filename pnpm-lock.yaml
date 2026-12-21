@@ -1407,15 +1407,9 @@ importers:
 
   experiments/dynamic-fragments:
     dependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
-      '@statewalker/core.edge':
-        specifier: workspace:^
-        version: link:../../packages/core.edge
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node

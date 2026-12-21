@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { hex } from "@statewalker/core.access";
+import { hex } from "@statewalker/core.app-runtime/access";
 import { socketPort } from "@statewalker/core.app-runtime";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { workerdConfig } from "@statewalker/core.host.workerd";
