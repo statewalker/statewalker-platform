@@ -4,24 +4,26 @@
 // export carry one over).
 
 import { defineServer, type ServerOf } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import type { PeerListApi } from "./api.js";
 
-const KEY = "peers";
+/** Its stored state: the peers exposed to. */
+const state = { peers: s.array(s.string(), { default: [] }) };
 
 const methods = {
-  list: ({ kv }): string[] => kv.get<string[]>(KEY) ?? [],
-  expose: ({ kv }, peer: string): string[] => {
-    const list = kv.get<string[]>(KEY) ?? [];
+  list: ({ state }): string[] => state.get("peers"),
+  expose: ({ state }, peer: string): string[] => {
+    const list = state.get("peers");
     if (list.includes(peer)) return list;
     const next = [...list, peer];
-    kv.put(KEY, next);
+    state.put("peers", next);
     return next;
   },
-  unexpose: ({ kv }, peer: string): string[] => {
-    const next = (kv.get<string[]>(KEY) ?? []).filter((p) => p !== peer);
-    kv.put(KEY, next);
+  unexpose: ({ state }, peer: string): string[] => {
+    const next = state.get("peers").filter((p) => p !== peer);
+    state.put("peers", next);
     return next;
   },
-} satisfies ServerOf<PeerListApi>; // the gateway's methods, each with its context
+} satisfies ServerOf<PeerListApi, typeof state>; // the gateway's methods, each with its context
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

@@ -1,5 +1,5 @@
 // PROTOTYPE: the fragment instance: one per (app runtime, fragment), hosting the fragment's
-// `server` methods. Their context: `kv` (its own storage), `storage` (the SQLite it lives in, for
+// `server` methods. Their context: `state` (its declared stored state, core.kernel state.ts), `kv` (its own storage), `storage` (the SQLite it lives in, for
 // tables of the fragment's own), `appRuntime` (who called), `files(spec)`
 // (a FilesApi from the host's backends, files-backends.ts; opened once per spec while the
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
@@ -23,13 +23,17 @@ import {
   type HostBindings,
   instanceName,
   type Kv,
+  openState,
   type Remote,
   type ResourceAccess,
   type ServerContext,
   type ServerInstances,
   type ServerJobs,
   type ServerMethods,
+  type State,
   scopedWorkflow,
+  stateDeclarationOf,
+  validate,
   type WorkflowCaller,
   type WorkflowInstanceStatus,
   workflowBindingOf,
@@ -65,6 +69,9 @@ export class FragmentCell {
   #bindings: HostBindings;
   #jobs: JobStore;
   #fragments: Env["FRAGMENT"] | undefined;
+  /** Its fragment's declared state over its kv (`ctx.state`): one object while the instance is
+   * awake, a new one once a purge replaced the kv, so a cache keyed by it lives as long. */
+  #state: { kv: Kv; fragmentId: string; state: State } | undefined;
 
   /** `runtimes`: the app runtimes' namespace, for the batched `access/check` (none: a check for
    * the runtime's own work allows everything, and one for a caller answers no access, #428). `alarms`: the host's timer for this instance (none:
@@ -130,6 +137,8 @@ export class FragmentCell {
       ...(workflows && key === undefined
         ? { workflows, jobs: this.#serverJobs(appRuntime, fragmentId, callEnvelope) }
         : {}),
+      // its declared state, over the same kv; checked by the kernel's validator here, in the host
+      state: this.#stateOf(fragmentId, fragment?.server),
       kv: this.kv,
       storage: this.#storage,
       appRuntime,
@@ -169,6 +178,14 @@ export class FragmentCell {
       },
     };
     return fn(ctx, ...args);
+  }
+
+  #stateOf(fragmentId: string, server: unknown): State {
+    const kept = this.#state;
+    if (kept?.kv === this.kv && kept.fragmentId === fragmentId) return kept.state;
+    const state = openState(this.kv, stateDeclarationOf(server), validate);
+    this.#state = { kv: this.kv, fragmentId, state };
+    return state;
   }
 
   // ---- keyed instances (statewalker/statewalker-root#954; core.kernel instances.ts) -------------

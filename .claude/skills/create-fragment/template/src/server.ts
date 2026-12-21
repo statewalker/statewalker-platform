@@ -1,6 +1,6 @@
 // The bookmarks fragment's server part (its Durable Object, one per app runtime), the package's
-// `./server` entry, built and loaded apart from the runtime half. It keeps the bookmarks in `kv`,
-// announces each change, and answers declared errors as data. It knows no view.
+// `./server` entry, built and loaded apart from the runtime half. It keeps the bookmarks in its
+// declared `state`, announces each change, and answers declared errors as data. It knows no view.
 
 import {
   changed,
@@ -9,12 +9,19 @@ import {
   type ServerContext,
   type ServerOf,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { type Bookmark, type BookmarkList, type BookmarksApi, BookmarksChanged } from "./api.js";
 
-const itemsOf = ({ kv }: ServerContext): Bookmark[] => kv.get<Bookmark[]>("items") ?? [];
+/** Its stored state: the bookmarks, none at first. */
+const state = {
+  items: s.array(s.object({ url: s.string(), title: s.string() }), { default: [] }),
+};
+type Ctx = ServerContext<typeof state>;
 
-function save({ kv, emit }: ServerContext, items: Bookmark[]): BookmarkList {
-  kv.put("items", items);
+const itemsOf = ({ state }: Ctx): Bookmark[] => state.get("items");
+
+function save({ state, emit }: Ctx, items: Bookmark[]): BookmarkList {
+  state.put("items", items);
   emit(changed(BookmarksChanged, { items }));
   return { items };
 }
@@ -34,6 +41,6 @@ const methods = {
       items.filter((b) => b.url !== url),
     );
   },
-} satisfies ServerOf<BookmarksApi>; // checked against the gateway's interface in api.ts
+} satisfies ServerOf<BookmarksApi, typeof state>; // checked against the gateway's interface in api.ts
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

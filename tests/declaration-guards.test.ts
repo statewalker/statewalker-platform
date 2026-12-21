@@ -10,12 +10,15 @@
 // - its built `dist/api.d.ts` names no schema library and types no token as `any`;
 // - it names no Workflow by its name, only by its value (`jobs.start(Flow, …)`,
 //   `workflowOf(ctx, Flow)`), and its contract test records the names its server part declares
-//   (statewalker/statewalker-root#1026).
+//   (statewalker/statewalker-root#1026);
+// - its server part keeps its data in its declared `state`, never the raw kv (typed stored state,
+//   statewalker/statewalker-root#1027: checked for the fragments in ON_STATE until the last of
+//   its pull requests removes `kv` from the server context and checks them all).
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { FRAGMENTS, offences } from "./declaration-guards-support.js";
+import { FRAGMENTS, offences, rawKvUses } from "./declaration-guards-support.js";
 
 /** The fragments on the amended forms: one per line, in name order (the tightening tickets
  * statewalker/statewalker-root#1019–#1023 add theirs in parallel). */
@@ -73,5 +76,35 @@ describe("the amended declaration API's guards", () => {
     .find((name) => offences(name).length > 0);
   test.skipIf(!unmigrated)(`they catch a fragment not yet migrated (${unmigrated})`, () => {
     expect(offences(unmigrated as string).length).toBeGreaterThan(0);
+  });
+});
+
+/** The fragments on typed stored state (statewalker/statewalker-root#1027), one per line. */
+// biome-ignore format: one entry per line, so parallel additions merge
+const ON_STATE = [
+  "org.statewalker.file-sync",
+  "org.statewalker.hello",
+  "org.statewalker.markdown",
+  "org.statewalker.notes",
+  "org.statewalker.notes-export",
+  "org.statewalker.sandbox",
+  "org.statewalker.tally",
+  "org.statewalker.todos",
+  "system.peers",
+];
+
+describe("typed stored state's guard", () => {
+  for (const name of ON_STATE)
+    test(`${name} reaches no raw kv`, () => {
+      expect(rawKvUses(name)).toEqual([]);
+    });
+
+  // a fragment still on the raw kv, while there is one: the guard sees it
+  const onKv = readdirSync(FRAGMENTS, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !ON_STATE.includes(e.name))
+    .map((e) => e.name)
+    .find((name) => rawKvUses(name).length > 0);
+  test.skipIf(!onKv)(`it catches a fragment still on the raw kv (${onKv})`, () => {
+    expect(rawKvUses(onKv as string).length).toBeGreaterThan(0);
   });
 });

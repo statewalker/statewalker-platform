@@ -64,9 +64,35 @@ export function offences(name: string): string[] {
   if (/\bworkflows:\s*\{/.test(read(join(root, "src", "server.ts"))))
     if (!RECORDS_WORKFLOW_NAMES.test(read(join(root, "tests", "contract.test.ts"))))
       out.push("tests/contract.test.ts: does not record the Workflow names");
+  // the server part carries no validator: the host checks (ADR point 9; its cell checks `state`)
+  const server = read(join(root, "src", "server.ts"));
+  if (
+    /\b(installValidator|validate)\b[^;]*from\s+"@statewalker\/core\.kernel|@cfworker\/json-schema/.test(
+      server,
+    )
+  )
+    out.push("src/server.ts: imports a validator");
   const dts = read(join(root, "dist", "api.d.ts"));
   if (/from\s+"(valibot|zod|@valibot\/[^"]+|@sinclair\/typebox|arktype)"/.test(dts))
     out.push("dist/api.d.ts: names a schema library");
   if (/:\s*any\b/.test(dts)) out.push("dist/api.d.ts: an `any` type");
+  return out;
+}
+
+/** A use of the raw kv: `ctx.kv`, `{ kv }` taken from a server context, or the `Kv` type. */
+const RAW_KV = /(\.\s*kv\b|[{,]\s*kv\s*[,}:]|\bKv\b)/;
+
+/** Where a fragment reaches its instance's raw kv instead of its declared `state` (typed stored
+ * state, statewalker/statewalker-root#1027), one line per use, in its src/ and tests/. */
+export function rawKvUses(name: string): string[] {
+  const root = join(FRAGMENTS, name);
+  const out: string[] = [];
+  for (const file of sources(join(root, "src")).concat(sources(join(root, "tests"))))
+    readFileSync(file, "utf8")
+      .split("\n")
+      .forEach((line, i) => {
+        if (RAW_KV.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line))
+          out.push(`${file.slice(root.length + 1)}:${i + 1}: the raw kv (declare state)`);
+      });
   return out;
 }

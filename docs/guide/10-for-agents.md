@@ -66,9 +66,10 @@ Each rule is a check you can make on your diff.
 | R12 | The runtime half never imports `./server` as a value. `import type` only; the host pairs the halves (`withServer`, `fragmentPackage`). | [08](08-loading-and-catalogs.md), "A module per half" |
 | R13 | A server part answers a declared error as data, `return failed(code, data)`: a thrown error crosses RPC without its fields. | [04](04-commands.md), "A declared error from the server part" |
 | R14 | A handler ends with a declared error by `fail(Token, code, data)`; the code is declared in the token's `errors`. Anything else thrown becomes `internal`. | [04](04-commands.md), "Declared errors" |
-| R15 | `server.ts` checks its methods against the adapter's interface: `methods satisfies ServerOf<Api>`. | [02](02-server-part.md) |
+| R15 | `server.ts` checks its methods against the adapter's interface: `methods satisfies ServerOf<Api, typeof state>`. | [02](02-server-part.md) |
 | R16 | Texts are English inline at each use, `ctx.t(key, english, params)`; every other language only in the `./l10n` sidecar. | [05](05-views-and-a2ui.md), "Texts in views" |
 | R17 | Every behaviour starts as a red test through the fragment's commands; then the code. | [09](09-testing-and-demos.md) |
+| R18 | A server part keeps its values in its declared `state` (`defineServer(methods, { state })`, `s.*` schemas, `s.map` for computed keys), read and written with `state.get`/`put`/`delete`. A schema change is additive (an optional field, a new key, a default); an incompatible change takes a new key name. Tables go in `ctx.storage.sql`. | [02](02-server-part.md), "Stored state" |
 
 ## I need X: use Y
 
@@ -82,7 +83,7 @@ Each rule is a check you can make on your diff.
 | a capability on a mount, a project or a resource (by MIME type) | `provide(Token, { level, mime, create })` | today | [03](03-adapters.md), "Providers on handles" |
 | a view | `viewObject("name")` in `api.ts`, `viewType({ type, title, icon, on, fields, data, load, components, actions })`, a Show command | today | [05](05-views-and-a2ui.md), skill `add-view` |
 | a React component in a view | a client half (`client/client.tsx`, `activate(renderer)`), `client: { source, components }` in `defineFragment` | today | [06](06-client-components.md), skill `add-view` |
-| state that survives a sleep | `ctx.kv` (`get`, `put`, `delete`, `list`) or SQLite tables (`ctx.storage`) in a server method | today | [02](02-server-part.md), skill `add-server-part` |
+| state that survives a sleep | `state: { key: s.integer({ default: 0 }), family: s.map(schema) }` in `defineServer`, `ctx.state.get`/`put`/`delete`/`map(name)` in a server method; SQLite tables (`ctx.storage`) | today | [02](02-server-part.md), skill `add-server-part` |
 | a long job (minutes, a restart in between) | a Workflow in the server part: `workflow(fn)`, `defineServer(methods, { workflows })`, named by its value: started by a server method `ctx.jobs.start(flow, …)`, its instances `workflowOf(ctx, flow)`; never by its name; reached from a command through the adapter | today | [02](02-server-part.md), "Workflows" |
 | state per computation (a run, a document) | a keyed instance: `instancesOf<typeof server>(ctx).get(key)` in the server part, `f.instance(key).server` in an adapter | today, `instancesOf` prototype | [02](02-server-part.md), "Keyed instances" |
 | a setting | `settings: { key: default }` and `setting({ key, group, title, type })` in `defineFragment`; read with `await ctx.setting<T>("key")` | today (`setting`), prototype (`ctx.setting`), inline settings planned | [04](04-commands.md) |
@@ -295,8 +296,8 @@ export const BookmarksView = viewObject("bookmarks");
 
 ```ts
 // The bookmarks fragment's server part (its Durable Object, one per app runtime), the package's
-// `./server` entry, built and loaded apart from the runtime half. It keeps the bookmarks in `kv`,
-// announces each change, and answers declared errors as data. It knows no view.
+// `./server` entry, built and loaded apart from the runtime half. It keeps the bookmarks in its
+// declared `state`, announces each change, and answers declared errors as data. It knows no view.
 
 import {
   changed,
@@ -305,12 +306,19 @@ import {
   type ServerContext,
   type ServerOf,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { type Bookmark, type BookmarkList, type BookmarksApi, BookmarksChanged } from "./api.js";
 
-const itemsOf = ({ kv }: ServerContext): Bookmark[] => kv.get<Bookmark[]>("items") ?? [];
+/** Its stored state: the bookmarks, none at first. */
+const state = {
+  items: s.array(s.object({ url: s.string(), title: s.string() }), { default: [] }),
+};
+type Ctx = ServerContext<typeof state>;
 
-function save({ kv, emit }: ServerContext, items: Bookmark[]): BookmarkList {
-  kv.put("items", items);
+const itemsOf = ({ state }: Ctx): Bookmark[] => state.get("items");
+
+function save({ state, emit }: Ctx, items: Bookmark[]): BookmarkList {
+  state.put("items", items);
   emit(changed(BookmarksChanged, { items }));
   return { items };
 }
@@ -330,9 +338,9 @@ const methods = {
       items.filter((b) => b.url !== url),
     );
   },
-} satisfies ServerOf<BookmarksApi>; // checked against the gateway's interface in api.ts
+} satisfies ServerOf<BookmarksApi, typeof state>; // checked against the gateway's interface in api.ts
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });
 ```
 
 ### `src/index.ts`: the runtime half
@@ -748,7 +756,7 @@ Found by the prototypes of the declaration API (research 07–10, statewalker-ro
 | `defineFragment({ id, title, requires, settings, contributes: [...] })` | `packages/core.kernel/src/fragment.ts` | today; array form prototype |
 | `adapter(Token, forward(...))`, `adapter(Token, (f) => impl)`, `provide(Token, {...})` | `packages/core.kernel/src/fragment.ts` | prototype, today, today |
 | `command(Token, run, { menu })`, `command(Token, via(A, "m"), { args })` | `packages/core.kernel/src/fragment.ts` | today, prototype |
-| `defineServer(methods, { workflows })`, `ServerOf<Api>`, `workflow(fn)`, `instancesOf` | `packages/core.kernel/src/fragment.ts` | today, prototype, today, prototype |
+| `defineServer(methods, { state, workflows })`, `ServerOf<Api, typeof state>`, `workflow(fn)`, `instancesOf` | `packages/core.kernel/src/fragment.ts` | today, prototype, today, prototype |
 | `fail`, `failed`, `isFailed`, `isFail`, `changed` | `packages/core.kernel/src/errors.ts` | today, prototype, prototype, prototype, today |
 | `ctx.get`, `ctx.t`, `ctx.setting`, `ctx.command`, `ctx.commands` (`Ctx`) | `packages/core.kernel/src/fragment.ts` | today, today, prototype, prototype, prototype |
 | `callOf`, `commandsOf`, `settle` | `packages/core.kernel/src/calls.ts` | prototype |

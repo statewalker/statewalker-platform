@@ -32,10 +32,12 @@ test("builds the Worker for each host and the page", { timeout: 240_000 }, async
 });
 
 // Validation runs in the runtime, where commands and adapters run (ADR fragment-declaration-api,
-// point 9; statewalker/statewalker-root#1005): a fragment's server part, its own Worker on
-// Cloudflare, carries no validator. "False boolean schema." is one of @cfworker/json-schema's
-// messages, so it marks the validator in a bundle.
-test("no server part's Worker bundles the validator; the runtime's does", {
+// point 9; statewalker/statewalker-root#1005), and in the host's fragment cell, which checks each
+// `state.put` of a server part's stored state (statewalker/statewalker-root#1027). A server part's
+// own code carries no validator (tests/declaration-guards.test.ts); its Worker on Cloudflare does,
+// through the cell. "False boolean schema." is one of @cfworker/json-schema's messages, so it marks
+// the validator in a bundle.
+test("the runtime's Worker and each fragment's (its cell, for stored state) bundle the validator", {
   timeout: 240_000,
 }, async () => {
   const VALIDATOR = "False boolean schema.";
@@ -45,5 +47,5 @@ test("no server part's Worker bundles the validator; the runtime's does", {
   expect(fragments.length).toBeGreaterThan(0);
   expect(readFileSync(join(runtime, "index.js"), "utf8")).toContain(VALIDATOR);
   for (const folder of fragments)
-    expect(readFileSync(join(folder, "index.js"), "utf8"), folder).not.toContain(VALIDATOR);
+    expect(readFileSync(join(folder, "index.js"), "utf8"), folder).toContain(VALIDATOR);
 });

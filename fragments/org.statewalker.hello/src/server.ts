@@ -13,6 +13,7 @@ import {
   workflow,
   workflowOf,
 } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import {
   type GreeterApi,
   type GreetingJobStatus,
@@ -26,15 +27,18 @@ export interface GreetLaterParams {
   greeting: string;
 }
 
+/** Its stored state: the count of greetings and the last name. */
+const state = {
+  count: s.integer({ default: 0 }),
+  last: s.nullable(s.string(), { default: null }),
+};
+
 const methods = {
-  greetings: ({ kv }): Greetings => ({
-    count: kv.get<number>("count") ?? 0,
-    last: kv.get<string>("last") ?? null,
-  }),
-  greet: ({ kv, emit }, name: string): number => {
-    const count = (kv.get<number>("count") ?? 0) + 1;
-    kv.put("count", count);
-    kv.put("last", name);
+  greetings: ({ state }): Greetings => ({ count: state.get("count"), last: state.get("last") }),
+  greet: ({ state, emit }, name: string): number => {
+    const count = state.get("count") + 1;
+    state.put("count", count);
+    state.put("last", name);
     emit(changed(GreetingsChanged, { count, last: name }));
     return count;
   },
@@ -57,7 +61,7 @@ const methods = {
     };
     return answer;
   },
-} satisfies ServerOf<GreeterApi>; // the gateway's methods, each with its context
+} satisfies ServerOf<GreeterApi, typeof state>; // the gateway's methods, each with its context
 
 /** A greeting later: it sleeps, then greets once in a step. A host that restarts while it sleeps
  * runs it again from its last completed step, so the greeting is counted once. Its step logs a
@@ -83,4 +87,7 @@ const greetLater = workflow(
 
 /** Its Workflows by name: each name is the Workflow's identity on the hosts and in the jobs and
  * instances that store it, so renaming one orphans those running (the contract test records them). */
-export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
+export const server = defineServer(methods, {
+  state,
+  workflows: { "greet-later": greetLater },
+});

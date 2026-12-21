@@ -84,20 +84,23 @@ The server part is checked against the same interface. From
 `fragments/org.statewalker.hello/src/server.ts`:
 
 ```ts
+/** Its stored state: the count of greetings and the last name. */
+const state = {
+  count: s.integer({ default: 0 }),
+  last: s.nullable(s.string(), { default: null }),
+};
+
 const methods = {
-  greetings: ({ kv }): Greetings => ({
-    count: kv.get<number>("count") ?? 0,
-    last: kv.get<string>("last") ?? null,
-  }),
-  greet: ({ kv, emit }, name: string): number => {
-    const count = (kv.get<number>("count") ?? 0) + 1;
-    kv.put("count", count);
-    kv.put("last", name);
+  greetings: ({ state }): Greetings => ({ count: state.get("count"), last: state.get("last") }),
+  greet: ({ state, emit }, name: string): number => {
+    const count = state.get("count") + 1;
+    state.put("count", count);
+    state.put("last", name);
     emit(changed(GreetingsChanged, { count, last: name }));
     return count;
   },
   // …
-} satisfies ServerOf<GreeterApi>; // the gateway's methods, each with its context
+} satisfies ServerOf<GreeterApi, typeof state>; // the gateway's methods, each with its context
 ```
 
 `ServerOf<Api>` takes each method of `Api` and puts the server context first; a retyped or missing

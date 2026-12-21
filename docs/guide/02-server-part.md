@@ -29,27 +29,35 @@ A server part is an object of methods. Each method takes the context first, then
 its gateway sends. From `fragments/org.statewalker.hello/src/server.ts`:
 
 ```ts
+/** Its stored state: the count of greetings and the last name. */
+const state = {
+  count: s.integer({ default: 0 }),
+  last: s.nullable(s.string(), { default: null }),
+};
+
 const methods = {
-  greetings: ({ kv }): Greetings => ({
-    count: kv.get<number>("count") ?? 0,
-    last: kv.get<string>("last") ?? null,
-  }),
-  greet: ({ kv, emit }, name: string): number => {
-    const count = (kv.get<number>("count") ?? 0) + 1;
-    kv.put("count", count);
-    kv.put("last", name);
+  greetings: ({ state }): Greetings => ({ count: state.get("count"), last: state.get("last") }),
+  greet: ({ state, emit }, name: string): number => {
+    const count = state.get("count") + 1;
+    state.put("count", count);
+    state.put("last", name);
     emit(changed(GreetingsChanged, { count, last: name }));
     return count;
   },
   // …
-} satisfies ServerOf<GreeterApi>; // the gateway's methods, each with its context
+} satisfies ServerOf<GreeterApi, typeof state>; // the gateway's methods, each with its context
 // …
-export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
+export const server = defineServer(methods, {
+  state,
+  workflows: { "greet-later": greetLater },
+});
 ```
 
-`satisfies ServerOf<GreeterApi>` checks the methods against the gateway's interface in `api.ts`:
-a renamed or retyped `greet` fails `tsc`, though `api.ts` imports nothing from `server.ts`. Other
-methods (`alarm`, `fetch`, methods keyed instances call) are allowed beside them. A method may
+`satisfies ServerOf<GreeterApi, typeof state>` checks the methods against the gateway's interface
+in `api.ts`: a renamed or retyped `greet` fails `tsc`, though `api.ts` imports nothing from
+`server.ts`. Its second argument, the stored state the server part declares, types `ctx.state`
+(below, "Stored state"). Other methods (`alarm`, `fetch`, methods keyed instances call) are
+allowed beside them. A method may
 answer one of its command's declared errors as data, `return failed("not-found", { job })`, as
 hello's `greetingJob` does (a prototype, P5: the error crosses RPC as a value, not a throw).
 
@@ -61,8 +69,8 @@ What a method gets, `ServerContext` (`packages/core.kernel/src/fragment.ts`):
 
 | Field | What it is |
 | --- | --- |
-| `kv` | the instance's key-value storage: `get`, `put`, `delete`, `list(prefix)` |
-| `storage` | the SQLite storage `kv` lives in, for tables of the fragment's own (`storage.sql.exec`) |
+| `state` | the stored state the server part declares, typed: `get`, `put`, `delete`, `map(name)` |
+| `storage` | the instance's SQLite storage, for tables of the fragment's own (`storage.sql.exec`) |
 | `envelope` | who the call is for: the principal the runtime verified, its teams and role |
 | `access.check(uris)` | what that principal may do at each URI; drop what is `hidden` before answering |
 | `emit(event)` | sends an event to the app runtime that called; `changed(Token, payload)` reloads views |
@@ -79,11 +87,51 @@ What a method gets, `ServerContext` (`packages/core.kernel/src/fragment.ts`):
 `jobs` and `workflows` are undefined on a host that runs no Workflows, so a method says what it
 cannot do there (`if (!jobs) throw new Error("This host runs no Workflows")`).
 
-## Storage and caches
+## Stored state
 
-**Status: today.** `ctx.kv` holds values by key; hello keeps two. For more, the instance has
-SQLite: `ctx.storage` is the database `kv` lives in, and a fragment may create tables of its own
-(never touch the `kv` table). The search fragment opens a full-text index there. From
+**Status: today.** A server part declares what it stores once, each key with a kernel schema
+(`s.*`, from `@statewalker/core.kernel/schema`), and passes the declaration to `defineServer` and to
+`ServerOf`, as hello does above. Its methods reach it as `ctx.state`:
+
+- `state.get(key)` answers the stored value; a key never written reads its schema's `default`,
+  typed without `undefined` (`s.integer({ default: 0 })` reads as a `number`), and without a
+  default, `undefined`. A default is a copy: changing it stores nothing.
+- `state.put(key, value)` checks the value against the key's schema first: a mismatch throws, and
+  nothing is stored. `state.delete(key)` forgets the key, which then reads its default again.
+- Access is by `get` and `put`, never by properties: a value read and then changed is stored only
+  by a `put`. Like the instance's storage, it is synchronous and atomic between awaits.
+- A family of computed keys is declared as `s.map(schema)` and reached as `state.map(name)`:
+  `get(sub)`, `put(sub, value)`, `delete(sub)` and `list(prefix?)`, each value stored as
+  `<name>/<sub>`. From `fragments/org.statewalker.notes-export/src/server.ts`, the export each job
+  made, by the job's id:
+
+  ```ts
+  const state = {
+    exports: s.array(ExportSchema, { default: [] }),
+    seq: s.integer({ default: 0 }),
+    job: s.map(s.string()),
+  };
+  // …
+  if (job) state.map("job").put(job, made.id);
+  ```
+
+- A helper that takes the context types it with the same declaration:
+  `type Ctx = ServerContext<typeof state>`.
+- The declaration holds for the main instance and every keyed one, each with values of its own. It
+  is the server part's own: not in `api.ts`, not in the manifest. Tooling reads it from the server
+  definition (`stateDeclarationOf(server)`).
+
+Each key is stored under its declared name as plain JSON. A schema change is additive: a new
+optional field, a new key, a default. An incompatible change takes a new key name, since what an
+instance stored before is read as it is (no versioning). A test seeds an instance with what it
+stored before and checks it reads unchanged: `serverInstance(server, stored)` of
+`@statewalker/core.app-runtime/testing` (`fragments/org.statewalker.tally/tests/stored-state.test.ts`).
+
+## Tables and caches
+
+**Status: today.** For more than values by key, the instance has SQLite: `ctx.storage` is its
+database, and a fragment may create tables of its own (never touch the `kv` table, where `state`
+lives). The search fragment opens a full-text index there. From
 `fragments/org.statewalker.search/src/server.ts`:
 
 ```ts
@@ -236,7 +284,10 @@ const greetLater = workflow(
   },
 );
 
-export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
+export const server = defineServer(methods, {
+  state,
+  workflows: { "greet-later": greetLater },
+});
 ```
 
 **Workflows by value.** Code names a Workflow by its value, never by its name: a server method
@@ -355,13 +406,18 @@ machines.
 
 ## Examples
 
-- **The smallest server part: notes.** Three methods over `kv`, no Workflow, no keyed instance,
-  no alarm: the whole list of notes is one key-value entry, kept across the instance's sleep.
-  From `fragments/org.statewalker.notes/src/server.ts`:
+- **The smallest server part: notes.** Three methods over two declared keys, no Workflow, no
+  keyed instance, no alarm: the whole list of notes is one stored value, kept across the
+  instance's sleep. From `fragments/org.statewalker.notes/src/server.ts`:
 
   ```ts
-  export const server = defineServer({
-    list: ({ kv }): Note[] => kv.get<Note[]>("notes") ?? [],
+  const state = {
+    notes: s.array(s.object({ id: s.string(), text: s.string(), at: s.number() }), { default: [] }),
+    seq: s.integer({ default: 0 }),
+  };
+
+  const methods = {
+    list: ({ state }): Note[] => state.get("notes"),
   ```
 
 - **A long job as a Workflow: build.** `fragments/org.statewalker.build/src/workflow.ts` runs one
@@ -394,7 +450,8 @@ resumes and greets once. Both pages served here (HTTP 200) on Node 22; the resta
 | --- | --- | --- | --- |
 | `defineServer(methods, { workflows })` | methods `(ctx, ...args)`; Workflows declared by name, reached by value | `packages/core.kernel/src/fragment.ts` | today |
 | `ctx.jobs.start(Flow, …)`, `workflowOf(ctx, Flow)` | a Workflow by its value: a job, its instances; typed params and result | `packages/core.kernel/src/{jobs,workflows}.ts` | today |
-| `ServerContext` | `kv`, `storage`, `envelope`, `access`, `emit`, `ask`, `alarm`, `key`, `instances`, `jobs`, `workflows`, `files`, `watch`, `appRuntime`, `loader`, `objects` | `packages/core.kernel/src/fragment.ts` | today |
+| `ServerContext` | `state`, `storage`, `envelope`, `access`, `emit`, `ask`, `alarm`, `key`, `instances`, `jobs`, `workflows`, `files`, `watch`, `appRuntime`, `loader`, `objects` | `packages/core.kernel/src/fragment.ts` | today |
+| `state`, `s.map`, `stateDeclarationOf` | typed stored state, declared with `defineServer(methods, { state })` | `packages/core.kernel/src/state.ts` | today |
 | `ServerOf<Api>` | the server methods that answer a gateway's interface | `packages/core.kernel/src/fragment.ts` | prototype |
 | `ALARM` (`alarm`) | the method an instance's alarm calls | `packages/core.kernel/src/fragment.ts` | today |
 | `fetch(ctx, request)` | `ForwardedRequest` → `ForwardedResponse` | `packages/core.kernel/src/fragment.ts` | today |

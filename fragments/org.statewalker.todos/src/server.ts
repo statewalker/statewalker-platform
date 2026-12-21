@@ -4,12 +4,17 @@
 // the views that declare it reload. It knows no view.
 
 import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
+import { s } from "@statewalker/core.kernel/schema";
 import { type TodosApi, TodosChanged } from "./api.js";
 
-const itemsOf = ({ kv }: ServerContext): string[] => kv.get<string[]>("items") ?? [];
+/** Its stored state: the list. */
+const state = { items: s.array(s.string(), { default: [] }) };
+type Ctx = ServerContext<typeof state>;
 
-function save({ kv, emit }: ServerContext, items: string[]): string[] {
-  kv.put("items", items);
+const itemsOf = ({ state }: Ctx): string[] => state.get("items");
+
+function save({ state, emit }: Ctx, items: string[]): string[] {
+  state.put("items", items);
   emit(changed(TodosChanged, { items }));
   return items;
 }
@@ -18,6 +23,6 @@ const methods = {
   list: (ctx): string[] => itemsOf(ctx),
   add: (ctx, text: string): string[] => save(ctx, [...itemsOf(ctx), text.trim()]),
   clear: (ctx): string[] => save(ctx, []),
-} satisfies ServerOf<TodosApi>; // checked against the gateway's interface in api.ts
+} satisfies ServerOf<TodosApi, typeof state>; // checked against the gateway's interface in api.ts
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

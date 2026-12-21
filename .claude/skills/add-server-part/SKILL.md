@@ -1,11 +1,11 @@
 ---
 name: add-server-part
-description: Add or extend the server part of a StateWalker platform fragment (its Durable Object, the package's ./server entry): methods checked by ServerOf<Api>, state in kv or SQLite tables, changes announced with emit(changed(...)), declared errors as failed(), Workflows started as jobs, keyed instances (instancesOf), the alarm. Use when a fragment needs state that survives a sleep, long work, or one instance per computation.
+description: Add or extend the server part of a StateWalker platform fragment (its Durable Object, the package's ./server entry): methods checked by ServerOf<Api, typeof state>, stored state declared with s.* schemas (state.get/put, s.map) or SQLite tables, changes announced with emit(changed(...)), declared errors as failed(), Workflows started as jobs, keyed instances (instancesOf), the alarm. Use when a fragment needs state that survives a sleep, long work, or one instance per computation.
 ---
 
 # Add to the server part
 
-The **server part** is the fragment's Durable Object, one per app runtime (`<user>/<app>/<fragment>`), asleep when idle: `src/server.ts`, the package's `./server` entry, built and loaded apart from the runtime half. It holds the fragment's state, its keyed instances and its Workflows. It knows no command and no view: its runtime half reaches it only through the fragment's gateway adapter (`add-adapter`, A), as the call's caller, and it announces what changed. The guide's pages are `docs/guide/02-server-part.md` and `docs/guide/07-runtime-and-server-rpc.md`; the rules are `docs/guide/10-for-agents.md`. Models: `.claude/skills/create-fragment/template/src/server.ts` (kv, a change, declared errors), `fragments/org.statewalker.hello/src/server.ts` (a Workflow as a job), `fragments/org.statewalker.fsm-process/src/{server,runs}.ts` (keyed instances, the alarm), `fragments/org.statewalker.search/src/server.ts` (SQLite tables of its own, a cache).
+The **server part** is the fragment's Durable Object, one per app runtime (`<user>/<app>/<fragment>`), asleep when idle: `src/server.ts`, the package's `./server` entry, built and loaded apart from the runtime half. It holds the fragment's state, its keyed instances and its Workflows. It knows no command and no view: its runtime half reaches it only through the fragment's gateway adapter (`add-adapter`, A), as the call's caller, and it announces what changed. The guide's pages are `docs/guide/02-server-part.md` and `docs/guide/07-runtime-and-server-rpc.md`; the rules are `docs/guide/10-for-agents.md`. Models: `.claude/skills/create-fragment/template/src/server.ts` (stored state, a change, declared errors), `fragments/org.statewalker.hello/src/server.ts` (a Workflow as a job), `fragments/org.statewalker.fsm-process/src/{server,runs}.ts` (keyed instances, the alarm), `fragments/org.statewalker.search/src/server.ts` (SQLite tables of its own, a cache).
 
 Pick the branches the work needs; every one starts at step 1.
 
@@ -26,9 +26,9 @@ Pick the branches the work needs; every one starts at step 1.
        return save(ctx, [...items, { url, title }]);
      },
      // …
-   } satisfies ServerOf<BookmarksApi>; // checked against the gateway's interface in api.ts
+   } satisfies ServerOf<BookmarksApi, typeof state>; // checked against the gateway's interface in api.ts
 
-   export const server = defineServer(methods);
+   export const server = defineServer(methods, { state });
    ```
 
    - `server.ts` imports `api.ts` (tokens, types) and the kernel, never the runtime half; the runtime half imports `server.ts` with `import type` only, or not at all.
@@ -40,13 +40,23 @@ Pick the branches the work needs; every one starts at step 1.
 
 ## 2. State
 
-- **`ctx.kv`**: values by key (`get`, `put`, `delete`, `list(prefix)`), kept across sleeps. From the template:
+- **Declared state** (`docs/guide/02-server-part.md`, "Stored state"): each key once, with a kernel schema (`s.*` from `@statewalker/core.kernel/schema`), given to `defineServer(methods, { state })` and to `ServerOf<Api, typeof state>`; a helper's context is `ServerContext<typeof state>`. From the template:
 
   ```ts
-  const itemsOf = ({ kv }: ServerContext): Bookmark[] => kv.get<Bookmark[]>("items") ?? [];
+  const state = {
+    items: s.array(s.object({ url: s.string(), title: s.string() }), { default: [] }),
+  };
+  type Ctx = ServerContext<typeof state>;
+
+  const itemsOf = ({ state }: Ctx): Bookmark[] => state.get("items");
   ```
 
-- **SQLite tables of its own**: `ctx.storage.sql.exec(query, ...bindings)`, never the `kv` table (search opens its full-text index there: `newDoSqliteDb(ctx.storage)` in `fragments/org.statewalker.search/src/server.ts`).
+  - `state.get(key)` reads the schema's `default` for a key never written (typed without `undefined`); `state.put(key, value)` checks the value and throws on a mismatch, storing nothing; `state.delete(key)`. Never mutate a value read without a `put`.
+  - Computed keys are a family: `events: s.map(s.array(Event))`, then `state.map("events").get(sub)`, `.put(sub, v)`, `.delete(sub)`, `.list(prefix?)`, stored as `events/<sub>`.
+  - **Schema changes are additive**: a new optional field, a new key, a default. An incompatible change takes a new key name: what an instance stored is read as it is, with no versioning.
+  - A fragment moving existing keys keeps their names and JSON values. Its test seeds what an instance stored before and reads it: `serverInstance(server, { items: [...] })` from `@statewalker/core.app-runtime/testing` (`fragments/org.statewalker.tally/tests/stored-state.test.ts`).
+
+- **SQLite tables of its own**: `ctx.storage.sql.exec(query, ...bindings)`, never the `kv` table, where `state` lives (search opens its full-text index there: `newDoSqliteDb(ctx.storage)` in `fragments/org.statewalker.search/src/server.ts`).
 - **Caches** are module-level, keyed by `ctx.kv` (a `WeakMap`), and rebuilt on the next wake: keep in memory only what storage can rebuild (`fragments/org.statewalker.search/src/server.ts`, `indexerOf`).
 
 Done when the test shows the state after `app.sleep()`.
@@ -56,8 +66,8 @@ Done when the test shows the state after `app.sleep()`.
 A server part tells open views to reload with a change token of `api.ts` (`change<T>("<what>-changed")` from `declare(ID)`), emitted on every change:
 
 ```ts
-function save({ kv, emit }: ServerContext, items: Bookmark[]): BookmarkList {
-  kv.put("items", items);
+function save({ state, emit }: Ctx, items: Bookmark[]): BookmarkList {
+  state.put("items", items);
   emit(changed(BookmarksChanged, { items }));
   return { items };
 }
@@ -88,7 +98,10 @@ const greetLater = workflow(
   },
 );
 
-export const server = defineServer(methods, { workflows: { "greet-later": greetLater } });
+export const server = defineServer(methods, {
+  state,
+  workflows: { "greet-later": greetLater },
+});
 ```
 
 Name it by its value, never by its name: `jobs.start(greetLater, …)` (params typed by it) and `workflowOf(ctx, greetLater)` (its instances, `status().output` typed by its result):
