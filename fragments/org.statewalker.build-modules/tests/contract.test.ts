@@ -4,7 +4,7 @@
 import { Builder } from "@statewalker/fragment.build/api";
 import { Nature } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { ID } from "../src/api.js";
+import { ID, State } from "../src/api.js";
 import fragment from "../src/index.js";
 
 test("the fragment is org.statewalker.build-modules, its api's ID", () => {
@@ -13,9 +13,9 @@ test("the fragment is org.statewalker.build-modules, its api's ID", () => {
 });
 
 test("it contributes its builder and its nature, keeping its state in its instance", () => {
-  const f = { server: { rpc: async () => undefined } } as never;
-  const contributed = fragment.contributes?.(f) ?? [];
+  const contributed = fragment.contributes?.({} as never) ?? [];
   const ids = contributed.map((c) => (c as { id?: string }).id);
-  expect(ids).toEqual([Builder.id, Nature.id]);
+  // its own adapter first: its instance, as the runtime (ADR fragment-declaration-api)
+  expect(ids).toEqual([State.id, Builder.id, Nature.id]);
   expect(Object.keys(fragment.server ?? {})).toEqual(["rpc"]);
 });
