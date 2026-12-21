@@ -29,7 +29,7 @@ import {
 } from "@statewalker/core.app-runtime";
 import { hex } from "@statewalker/core.app-runtime/access";
 import { edge } from "@statewalker/core.app-runtime/edge";
-import { type Catalog, workflowsOf } from "@statewalker/core.kernel";
+import { type Catalog, failureOf, workflowsOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { catalog as templateCatalog } from "../../apps/template/catalog.ts";
@@ -169,8 +169,9 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
       body: { name, args },
       token: await login(userOf(name)),
     });
-    const reply = (await res.json()) as { value?: unknown; error?: string };
-    if (reply.error) throw new Error(reply.error);
+    const reply = (await res.json()) as { value?: unknown; error?: unknown };
+    if (reply.error)
+      throw failureOf(reply, res.status, method === "run" ? String(args[0]) : method);
     return reply.value as never;
   };
 
