@@ -1,0 +1,18 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declarationMap": false,
+    "sourceMap": false,
+    "rootDir": "..",
+    "outDir": "./out",
+    "paths": {
+      "valibot": ["../../org.statewalker.hello/node_modules/valibot"],
+      "@valibot/to-json-schema": [
+        "../../org.statewalker.hello/node_modules/@valibot/to-json-schema"
+      ]
+    }
+  },
+  "include": []
+}
