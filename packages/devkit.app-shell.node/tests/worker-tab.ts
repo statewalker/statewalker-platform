@@ -11,7 +11,6 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { dirname, extname, join } from "node:path";
 import type { Port } from "@statewalker/core.app-runtime";
-import { rolldown } from "rolldown";
 import {
   devLogin,
   type Fetcher,
@@ -20,7 +19,8 @@ import {
   launchChromium,
   userOf,
   viaFetch,
-} from "../src/hosts/index.js";
+} from "@statewalker/devkit.app-shell.node/hosts";
+import { rolldown } from "rolldown";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window
 type Json = any;
