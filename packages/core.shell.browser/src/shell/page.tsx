@@ -85,6 +85,7 @@ import {
   servePageStorages,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
+import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
@@ -106,6 +107,7 @@ import {
   type MenuItem,
   PageItems,
   PageTexts,
+  pageNotices,
   runOn,
   StatusBar,
   useCoarse,
@@ -495,6 +497,7 @@ function Header({ children }: { children: React.ReactNode }) {
       <BrandMark brand={BRAND} />
       {children}
       <HostBadges host={HOST} runtime={RUNTIME} brand={BRAND} link={useLink()} />
+      <Bell notices={pageNotices} className="max-md:ms-auto" />
     </header>
   );
 }

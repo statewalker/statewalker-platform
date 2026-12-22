@@ -39,8 +39,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { runPageItem } from "../connection/index.js";
+import { RUNTIME, runPageItem } from "../connection/index.js";
 import { Dialog } from "./dialog.js";
+import { Notices, noticeKey } from "./notices.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -374,21 +375,32 @@ function DialogView({
   );
 }
 
+/** What the bell lists: this page's runtime's notices, in this browser. */
+export const pageNotices = new Notices(() => `statewalker.notices:${RUNTIME}`);
+
 /** Notifications shown as shadcn's toasts (Sonner): each shown for 6 s once it arrives on this
  * page (those already there are not shown again). A notification's actions are its buttons
  * (Sonner's action and cancel: two at most), each running its command as a menu item does;
  * closing one dismisses it. The toasts are drawn by the page's one `Toaster` (`Toasts`): a
- * member's own notifications (their dialogs view, #415) join the workbench's there. */
+ * member's own notifications (their dialogs view, #415) join the workbench's there. Each is also
+ * kept in the bell's list (`pageNotices`), under `source`, the view object it is in. */
 export function useToasts(
+  source: string,
   notes: Json[],
   run: (item: { command: string; args: Json }) => void,
   dismiss: (id: string) => void,
 ) {
-  const seen = useRef(new Set<string>(notes.map((n) => n.id)));
+  // a runtime that started again counts its ids from one: a notification is its id and its time
+  const seen = useRef(new Set<string>(notes.map(noticeKey)));
   useEffect(() => {
+    pageNotices.update(source, notes, (note, action) => {
+      run(action);
+      dismiss(note.id);
+      toast.dismiss(noticeKey(note));
+    });
     for (const n of notes)
-      if (!seen.current.has(n.id)) {
-        seen.current.add(n.id);
+      if (!seen.current.has(noticeKey(n))) {
+        seen.current.add(noticeKey(n));
         const show =
           n.level === "error"
             ? toast.error
@@ -406,14 +418,14 @@ export function useToasts(
           },
         }));
         show(String(n.message), {
-          id: n.id,
+          id: noticeKey(n),
           duration: 6000,
           onDismiss: () => dismiss(n.id),
           ...(first ? { action: first } : {}),
           ...(second ? { cancel: second } : {}),
         });
       }
-  }, [notes, run, dismiss]);
+  }, [source, notes, run, dismiss]);
 }
 
 /** The workbench's notifications as toasts (`useToasts`; the runtime keeps the last 20 for
@@ -429,7 +441,7 @@ export function Toasts({
   dismiss(id: string): void;
 }) {
   const t = useT();
-  useToasts(notes, run, dismiss);
+  useToasts("workbench", notes, run, dismiss);
   return (
     <Toaster
       position="bottom-right"
@@ -551,6 +563,7 @@ export function WorkbenchDialog({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const dialog = model.dialog;
   useToasts(
+    surfaceId,
     model.notifications ?? [],
     (item) => runOn(client, surfaceId, "run", item),
     (id) => runOn(client, surfaceId, "dismiss", { id }),
