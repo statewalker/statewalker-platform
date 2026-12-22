@@ -1,6 +1,7 @@
 // What this browser keeps: measured from its stores, shown by what losing it costs, protected on
 // demand, and its files copied without replacing any.
 
+import { Toaster } from "@statewalker/core.ui.view-shadcn";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -8,7 +9,7 @@ import {
   copyBrowserFiles,
   measureBrowserData,
 } from "../../src/shell/browser-data.js";
-import { BrowserDataDialog, sizeText } from "../../src/shell/browser-data-dialog.js";
+import { BrowserDataSettings, sizeText } from "../../src/shell/browser-data-settings.js";
 
 type Tree = { [name: string]: string | Tree };
 
@@ -132,7 +133,7 @@ it("writes sizes in the page's language", () => {
   expect(sizeText(352 * 1024 * 1024, "en")).toBe("352 MB");
 });
 
-describe("the dialog", () => {
+describe("the settings group", () => {
   const storage = {
     getDirectory: async () => dir({ "pm-page-files": { "a.md": "12345" } }),
     estimate: async () => ({ usage: 900, quota: 1000 }),
@@ -150,7 +151,7 @@ describe("the dialog", () => {
 
   it("warns when nearly full, and says what the browser answers", async () => {
     storage.persist.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    render(<BrowserDataDialog onClose={() => {}} />);
+    render(<BrowserDataSettings />);
     expect(await screen.findByText(/nearly full/)).toBeTruthy();
     expect(screen.getByText("Lost if the browser clears it")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Protect This Data" }));
@@ -160,13 +161,18 @@ describe("the dialog", () => {
   });
 
   it("offers a copy only where the browser can pick a folder", async () => {
-    const { unmount } = render(<BrowserDataDialog onClose={() => {}} />);
+    const { unmount } = render(<BrowserDataSettings />);
     await screen.findByText("Files");
     expect(screen.queryByRole("button", { name: /Save a Copy/ })).toBeNull();
     unmount();
     const target: Tree = {};
     Object.assign(window, { showDirectoryPicker: async () => dir(target) });
-    render(<BrowserDataDialog onClose={() => {}} />);
+    render(
+      <>
+        <BrowserDataSettings />
+        <Toaster />
+      </>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: /Save a Copy/ }));
     await waitFor(() => expect(screen.getByText(/^Files saved in browser-files-/)).toBeTruthy());
     expect(Object.values(target)).toEqual([{ files: { "a.md": "12345" } }]);
@@ -175,7 +181,7 @@ describe("the dialog", () => {
   it("says nothing when the person closes the picker", async () => {
     const abort = Object.assign(new Error("closed"), { name: "AbortError" });
     Object.assign(window, { showDirectoryPicker: () => Promise.reject(abort) });
-    render(<BrowserDataDialog onClose={() => {}} />);
+    render(<BrowserDataSettings />);
     const button = await screen.findByRole("button", { name: /Save a Copy/ });
     fireEvent.click(button);
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));

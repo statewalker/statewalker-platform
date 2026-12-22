@@ -23,6 +23,7 @@ import {
   useClientChanges,
 } from "@statewalker/webrun-views-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BrowserDataSettings } from "./browser-data-settings.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
@@ -213,6 +214,8 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     WorkbenchDialog: { render: WorkbenchDialog, schema: schema("WorkbenchDialog", {}) },
     Toolbar: { render: Toolbar, schema: schema("Toolbar", { menu: { type: "string" } }) },
     SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
+    // … and one that draws what only this page can read (no data)
+    BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
   });
   return {
     get registry() {

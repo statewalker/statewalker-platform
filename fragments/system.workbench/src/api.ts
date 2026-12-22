@@ -28,6 +28,8 @@ export const DIALOGS_VIEW_PREFIX = "workbench-dialogs-";
 export const dialogsView = (user: string) => `${DIALOGS_VIEW_PREFIX}${encodeURIComponent(user)}`;
 /** The settings dialog's view object: open while the dialog shows. */
 export const SETTINGS_VIEW = "settings";
+/** What the browser a page runs in keeps: a group of the settings dialog, filled by the page. */
+export const BROWSER_DATA_VIEW = "browser-data";
 
 export interface DialogInput {
   name: string;

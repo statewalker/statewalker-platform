@@ -7,6 +7,8 @@
   "menus.view.system.workbench/toggle-theme": "تبديل الوضع الداكن",
   "settingsGroups.appearance.title": "المظهر",
   "settingsGroups.appearance.description": "مظهر مساحة العمل ولغتها",
+  "settingsGroups.browser-data.title": "البيانات المحفوظة في هذا المتصفح",
+  "settingsGroups.browser-data.description": "كل ما يُفتح من هذا العنوان يتشارك هذه المساحة. لا تُحتسب البيانات الموجودة على خادم أو في مجلداتك.",
   "settings.theme.title": "السمة",
   "settings.theme.choices.light": "فاتح",
   "settings.theme.choices.dark": "داكن",
@@ -50,9 +52,6 @@
   "language.cancel": "إلغاء",
   "page.vault.usePasskey": "استخدام مفتاح المرور",
   "page.vault.remember": "التذكر على هذا الجهاز بمفتاح مرور",
-  "page.browserData.title": "البيانات المحفوظة في هذا المتصفح",
-  "page.browserData.about": "كل ما يُفتح من هذا العنوان يتشارك هذه المساحة. لا تُحتسب البيانات الموجودة على خادم أو في مجلداتك.",
-  "page.browserData.close": "إغلاق",
   "page.browserData.used": "المستخدَم: {size}",
   "page.browserData.quota": "من نحو {size} يسمح بها هذا المتصفح",
   "page.browserData.full": "أوشكت مساحة هذا المتصفح على الامتلاء وقد يمحو هذه البيانات. احذف الملفات التي لم تعد تحتاجها.",
@@ -82,7 +81,6 @@
   "page.browserData.copy.done": "الملفات المحفوظة في {folder}: {files}",
   "page.browserData.copy.save": "حفظ نسخة…",
   "page.browserData.measuring": "جارٍ القياس…",
-  "page.menu.browserData": "البيانات المحفوظة في هذا المتصفح…",
   "error.not-a-language": "ليس وسم لغة: «{locale}»",
   "error.no-page": "لا توجد صفحة مفتوحة للسؤال عن اللغة: حدِّد اللغة"
 }

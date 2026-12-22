@@ -7,6 +7,8 @@
   "menus.view.system.workbench/toggle-theme": "Dunkelmodus umschalten",
   "settingsGroups.appearance.title": "Darstellung",
   "settingsGroups.appearance.description": "Wie die Arbeitsfläche aussieht und spricht",
+  "settingsGroups.browser-data.title": "Daten in diesem Browser",
+  "settingsGroups.browser-data.description": "Alles, was von dieser Adresse geöffnet wird, teilt sich diesen Platz. Daten auf einem Server oder in Ihren eigenen Ordnern zählen nicht mit.",
   "settings.theme.title": "Farbschema",
   "settings.theme.choices.light": "Hell",
   "settings.theme.choices.dark": "Dunkel",
@@ -50,9 +52,6 @@
   "language.cancel": "Abbrechen",
   "page.vault.usePasskey": "Passkey verwenden",
   "page.vault.remember": "Auf diesem Gerät mit einem Passkey merken",
-  "page.browserData.title": "Daten in diesem Browser",
-  "page.browserData.about": "Alles, was von dieser Adresse geöffnet wird, teilt sich diesen Platz. Daten auf einem Server oder in Ihren eigenen Ordnern zählen nicht mit.",
-  "page.browserData.close": "Schließen",
   "page.browserData.used": "{size} belegt",
   "page.browserData.quota": "von etwa {size}, die dieser Browser erlaubt",
   "page.browserData.full": "Dieser Browser ist fast voll und kann diese Daten löschen. Löschen Sie Dateien, die Sie nicht mehr brauchen.",
@@ -82,7 +81,6 @@
   "page.browserData.copy.done": "Dateien in {folder} gespeichert: {files}",
   "page.browserData.copy.save": "Kopie speichern…",
   "page.browserData.measuring": "Wird gemessen…",
-  "page.menu.browserData": "Daten in diesem Browser…",
   "error.not-a-language": "Kein Sprach-Tag: „{locale}“",
   "error.no-page": "Keine Seite offen, um nach der Sprache zu fragen: Geben Sie die Sprache an"
 }

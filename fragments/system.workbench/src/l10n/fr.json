@@ -7,6 +7,8 @@
   "menus.view.system.workbench/toggle-theme": "Basculer le mode sombre",
   "settingsGroups.appearance.title": "Apparence",
   "settingsGroups.appearance.description": "L'aspect et la langue de l'atelier",
+  "settingsGroups.browser-data.title": "Données gardées dans ce navigateur",
+  "settingsGroups.browser-data.description": "Tout ce qui est ouvert depuis cette adresse partage cet espace. Les données d'un serveur ou de vos propres dossiers ne sont pas comptées.",
   "settings.theme.title": "Thème",
   "settings.theme.choices.light": "Clair",
   "settings.theme.choices.dark": "Sombre",
@@ -50,9 +52,6 @@
   "language.cancel": "Annuler",
   "page.vault.usePasskey": "Utiliser la clé d'accès",
   "page.vault.remember": "Mémoriser sur cet appareil avec une clé d'accès",
-  "page.browserData.title": "Données gardées dans ce navigateur",
-  "page.browserData.about": "Tout ce qui est ouvert depuis cette adresse partage cet espace. Les données d'un serveur ou de vos propres dossiers ne sont pas comptées.",
-  "page.browserData.close": "Fermer",
   "page.browserData.used": "{size} utilisés",
   "page.browserData.quota": "sur environ {size} autorisés par ce navigateur",
   "page.browserData.full": "Ce navigateur est presque plein et peut effacer ces données. Supprimez les fichiers inutiles.",
@@ -82,7 +81,6 @@
   "page.browserData.copy.done": "Fichiers enregistrés dans {folder} : {files}",
   "page.browserData.copy.save": "Enregistrer une copie…",
   "page.browserData.measuring": "Mesure en cours…",
-  "page.menu.browserData": "Données gardées dans ce navigateur…",
   "error.not-a-language": "Pas une étiquette de langue : « {locale} »",
   "error.no-page": "Aucune page ouverte pour demander la langue : indiquez-la"
 }

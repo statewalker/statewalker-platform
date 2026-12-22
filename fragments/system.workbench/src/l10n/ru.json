@@ -7,6 +7,8 @@
   "menus.view.system.workbench/toggle-theme": "Тёмная тема вкл./выкл.",
   "settingsGroups.appearance.title": "Внешний вид",
   "settingsGroups.appearance.description": "Как выглядит и на каком языке говорит приложение",
+  "settingsGroups.browser-data.title": "Данные в этом браузере",
+  "settingsGroups.browser-data.description": "Всё, что открыто с этого адреса, делит это место. Данные на сервере и в ваших папках не учитываются.",
   "settings.theme.title": "Тема",
   "settings.theme.choices.light": "Светлая",
   "settings.theme.choices.dark": "Тёмная",
@@ -50,9 +52,6 @@
   "language.cancel": "Отмена",
   "page.vault.usePasskey": "Использовать ключ доступа",
   "page.vault.remember": "Запомнить на этом устройстве с ключом доступа",
-  "page.browserData.title": "Данные в этом браузере",
-  "page.browserData.about": "Всё, что открыто с этого адреса, делит это место. Данные на сервере и в ваших папках не учитываются.",
-  "page.browserData.close": "Закрыть",
   "page.browserData.used": "Занято {size}",
   "page.browserData.quota": "из примерно {size}, которые разрешает браузер",
   "page.browserData.full": "Место в браузере почти закончилось, и он может удалить эти данные. Удалите ненужные файлы.",
@@ -82,7 +81,6 @@
   "page.browserData.copy.done": "Файлов сохранено в {folder}: {files}",
   "page.browserData.copy.save": "Сохранить копию…",
   "page.browserData.measuring": "Подсчёт…",
-  "page.menu.browserData": "Данные в этом браузере…",
   "error.not-a-language": "Не тег языка: «{locale}»",
   "error.no-page": "Нет открытой страницы, чтобы спросить язык: укажите его"
 }

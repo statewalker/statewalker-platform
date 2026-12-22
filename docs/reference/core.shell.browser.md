@@ -65,7 +65,7 @@ The page's language and direction follow the user's language at once. In a right
 
 ## What the browser keeps
 
-**View > Data Kept in This Browser** shows what the page's address keeps in this browser, grouped by what clearing it costs. It covers every application opened from the same address, because they share the space.
+**View > Settings > Data kept in this browser** shows what the page's address keeps in this browser, grouped by what clearing it costs. It covers every application opened from the same address, because they share the space.
 
 | Part | Where | Once cleared |
 | --- | --- | --- |

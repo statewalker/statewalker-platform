@@ -85,7 +85,6 @@ import {
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
-import { BrowserDataDialog } from "./browser-data-dialog.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import { openLayout } from "./layout.js";
@@ -114,6 +113,8 @@ import {
 
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
+/** What this browser keeps: a group of the settings dialog. */
+const BROWSER_DATA = "browser-data";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
  * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
@@ -122,6 +123,7 @@ const notPanel = (id: string) =>
   id === WORKBENCH ||
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
+  id === BROWSER_DATA ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
 const zoneOf = (id: string) => pageSurfaces.zone(id);
@@ -487,9 +489,9 @@ function Header({ children }: { children: React.ReactNode }) {
 }
 
 /** What only a page can do, as menu items: the client halves' (the explorer mounts the storages
- * this browser holds; a folder the person picks is a user gesture) and the page's own (what this
- * browser keeps, lock the vault). */
-function usePageItems(showBrowserData: () => void): Record<string, PointMenuEntry[]> {
+ * this browser holds; a folder the person picks is a user gesture) and the page's own (lock the
+ * vault). */
+function usePageItems(): Record<string, PointMenuEntry[]> {
   const t = useT();
   const given = pageItems.all();
   const entries = (menu: string): PointMenuEntry[] =>
@@ -501,15 +503,6 @@ function usePageItems(showBrowserData: () => void): Record<string, PointMenuEntr
   const menus = Object.fromEntries(Object.keys(given).map((menu) => [menu, entries(menu)]));
   return {
     ...menus,
-    // beside the settings: every application has a View menu, a File menu only some
-    view: [
-      ...(menus.view ?? []),
-      {
-        label: t("menu.browserData", "Data Kept in This Browser…"),
-        icon: "hard-drive",
-        onSelect: showBrowserData,
-      },
-    ],
     file: [
       ...(menus.file ?? []),
       {
@@ -561,8 +554,7 @@ function Shell({ client, registry }: AppProps) {
     () => void Object.assign((window as unknown as { pm: object }).pm, { mirror }),
     [mirror],
   );
-  const [browserData, setBrowserData] = useState(false);
-  const items = usePageItems(() => setBrowserData(true));
+  const items = usePageItems();
   const ids = useSurfaceIds(mirror);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
   const [dockKey, setDockKey] = useState(0);
@@ -605,7 +597,6 @@ function Shell({ client, registry }: AppProps) {
           ) : null}
           <Bar client={client} kind="status" />
           <VaultDialog />
-          {browserData ? <BrowserDataDialog onClose={() => setBrowserData(false)} /> : null}
         </div>
       </PageItems.Provider>
     </MirrorCtx.Provider>
