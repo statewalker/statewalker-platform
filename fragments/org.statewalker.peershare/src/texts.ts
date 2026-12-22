@@ -82,6 +82,22 @@ export const TEXTS = {
   "guest.link": "Invite link",
   "guest.join": "Join",
   "guest.joining": "Joining…",
+  "guest.invited": "{name} invited you to see their services",
+  "guest.returning": "You joined {name}'s services before",
+  "guest.nothing-to-install": "Nothing to install: they open right here, in this browser.",
+  "guest.encrypted": "It is end-to-end encrypted, even on public Wi-Fi.",
+  "guest.reopen": "You can reopen this link until you close the session.",
+  "guest.join-name": "Join {name}",
+  "guest.decline": "Decline",
+  "guest.try-again": "Try again",
+  "guest.unreachable":
+    "{name}'s computer isn't answering. Ask {name} to check that PeerShare is open there, then try again.",
+  "guest.declined": "You declined {name}'s invite",
+  "guest.declined.hint": "Nothing was stored in this browser. You can close this tab.",
+  "guest.invite-used.hint": "Each link works once, for one person. Ask {name} for a new link.",
+  "guest.invite-expired.hint": "Invite links work for 24 hours. Ask {name} for a new link.",
+  "guest.revoked.hint":
+    "Their services are no longer open to this browser. Ask {name} for a new invite if you need them again.",
   "guest.connecting.relay": "Reaching the relay…",
   "guest.connecting.direct":
     "Trying a direct connection… This can take a few seconds on some networks.",

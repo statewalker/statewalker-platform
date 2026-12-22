@@ -67,6 +67,9 @@
       "@statewalker/system.jobs": ["../fragments/system.jobs/dist/index.d.ts"],
       "@statewalker/system.jobs/api": ["../fragments/system.jobs/dist/api.d.ts"],
       "@statewalker/system.jobs/l10n": ["../fragments/system.jobs/dist/l10n/index.d.ts"],
+      "@statewalker/system.members": ["../fragments/system.members/dist/index.d.ts"],
+      "@statewalker/system.members/api": ["../fragments/system.members/dist/api.d.ts"],
+      "@statewalker/system.members/l10n": ["../fragments/system.members/dist/l10n/index.d.ts"],
       "@statewalker/webrun-biscuit": [
         "../packages/core.sdk/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
       ]

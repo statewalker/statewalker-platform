@@ -2,8 +2,8 @@
 // peershare.app e2e-browser scenario, on the platform). Dirk and Claudia are two browser contexts,
 // each with their own runtime on this process's server. Everything around them is real: a relay,
 // Dirk's local proxy and app (with a WebSocket), and the session shell on `ps-<name>.localhost`.
-// Dirk shares his app from the Sharer view and invites Claudia. She opens the Invite, her Guest view
-// joins it, and his app shows in a session origin of its own; its WebSocket comes back over the mesh.
+// Dirk shares his app from the Sharer view and invites Claudia. She opens the Invite while he is
+// away and is told so; once he is back she joins it, and his app shows in a session origin of its own; its WebSocket comes back over the mesh.
 // Dirk sees her, revokes her, and she is told.
 
 import { createServer } from "node:http";
@@ -181,7 +181,7 @@ export async function peershareChecks(
       invite.startsWith(`${origin}/?host=server&app=${APP}#join=`),
     );
 
-    // Claudia opens it in her own runtime: her Guest view joins, and shows Dirk's app
+    // Claudia opens it in her own runtime: her Guest view shows it, and joins only when she says so
     const claudia = await claudiaContext.newPage();
     claudia.on("pageerror", (e) => console.log("claudia's page error:", e.message));
     const link = new URL(invite);
@@ -190,7 +190,23 @@ export async function peershareChecks(
     await claudia.evaluate(() => (window as Json).pm.booted);
     expect("the Invite leaves the address bar", claudia.url(), !claudia.url().includes("join="));
     const guest = claudia.getByTestId("peershare-guest");
+    await guest.getByText("Dirk invited you to see their services").waitFor({ timeout: 30_000 });
+    await claudia.screenshot({ path: `${shots}/peershare-invite.png` });
+    // Dirk is away: she is not in, and can try again
+    await sharer.getByRole("button", { name: "Stop sharing" }).click();
+    await sharer.getByTestId("sharing-state").filter({ hasText: "Sharing is off" }).waitFor();
+    await guest.getByRole("button", { name: "Join Dirk" }).click();
+    await guest.getByTestId("guest-unreachable").waitFor({ timeout: 60_000 });
+    expect("not joined while Dirk is away", true, !(await guest.getByText("Joined Dirk").count()));
+    await claudia.screenshot({ path: `${shots}/peershare-unreachable.png` });
+    await sharer.getByRole("button", { name: "Start sharing" }).click();
+    await sharer
+      .getByTestId("sharing-state")
+      .filter({ hasText: /^Sharing$/ })
+      .waitFor({ timeout: 30_000 });
+    await guest.getByRole("button", { name: "Try again" }).click();
     await guest.getByText("Joined Dirk").waitFor({ timeout: 60_000 });
+    console.log("   Claudia sees the Invite, is told Dirk is away, and joins once he is back");
     const frame = guest.getByTestId("service-frame");
     await frame.waitFor({ timeout: 30_000 });
     const src = (await frame.getAttribute("src")) ?? "";
