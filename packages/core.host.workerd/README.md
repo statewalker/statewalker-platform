@@ -1,61 +1,113 @@
 # @statewalker/core.host.workerd
 
-Runs an application's app runtime as a Worker, on workerd, CellB or Cloudflare: the Worker with its three Durable Object classes and the platform's edge as its fetch, one fragment's own Worker for Cloudflare, the config `workerd serve` runs a Worker from (with workerd's own Workflows engine for its Workflows), and the deployment's wrangler configurations generated from the catalog.
+Runs an application as a Worker: on [workerd](https://github.com/cloudflare/workerd) or CellB on your own server, or on Cloudflare. It gives you the Worker to export, and writes the configuration each of them needs from your application's list of fragments. It can also run fragments that were not part of the build, installed while the application runs.
 
 ## Provides
 
-- `.`: `workerdConfig({ name, modules, compatibilityDate, address, data, durableObjects?, vars?, workflows?, network?, loader? })` (statewalker/statewalker-root#877): the `config.capnp` text `workerd serve` runs a Worker from (`capnp`), the arguments that serve it (`args(file)`) and the directories it stores in (`disks`). With `loader`, the Worker has a Worker Loader bound as `LOADER` (workerd's `workerLoader`, which `args` serves with `--experimental`; statewalker/statewalker-root#790). The devkit's workerd host writes its config with it. Each Workflow (`{ binding, name, className }`, a `WorkflowEntrypoint` class the Worker exports) runs on workerd's own engine, wired as `workerd serve` wires a wrangler `workflows` entry:
-  - the engine service on the bundled `/workerd/workflows.js`, with each Workflow's instance namespace, its disk (`<data>/workflows`) and `WORKFLOWS`;
-  - the Worker's `workflowsEngine`, and the Workflow's binding over `cloudflare-internal:workflows-api`;
-  - the engine is experimental, so `args` adds `--experimental`. `checkWorkflows` refuses a Workflow name workerd and Cloudflare do not take, and a name or binding given twice.
-- `.`: `wranglerWorkflows(catalog)`, the same as a wrangler configuration's `workflows`, for CellB, which runs the app runtime's Worker from one.
-- `.`: `catalogWorkflows(catalog)`, the catalog's Workflows (fragments' `bindings.workflows`, statewalker/statewalker-root#879) as `workerdConfig` takes them for the app runtime's Worker: each bound and named as core.sdk `workflowsOf` says, its class the Worker's export of that name.
-- `.`: `cloudflareConfig(catalog, { prefix, compatibilityDate, main? })`, the wrangler configurations of the app runtime's Worker and of each fragment's Worker (`CloudflareConfig`, `WranglerConfig`). A fragment's Workflows are declared in its own Worker (wrangler `workflows`, run on Cloudflare's Workflows), each named after the deployment's prefix, as a Workflow's name is the account's; a fragment with Workflows and no server half has no Worker to run them, an error. With it: `fragmentsOverServices` and `cellEnv` (on Cloudflare, the runtime reaches a fragment's instances through the service binding of that fragment's Worker), `fragmentBinding`, `workerNameOf`, `runtimeOf`, `FRAGMENT_ENTRYPOINT` and `FragmentService`. A fragment that declares `bindings: { loader: true }` gets a Worker Loader (`worker_loaders` as `LOADER`) on its own Worker only. It imports no Worker API, so a build script on Node can use it.
-- `./worker`: `runtimeWorker(catalog)`, the app runtime's Worker: `AppRuntimeDO`, `FragmentDO`, `ProfileDO` (each a thin shell over a host-free cell), `RuntimeEntrypoint` and `default`, its fetch through the edge, and `workflows`: one class per Workflow of the catalog, by its name (workerd runs one Workflow per class), each extending `WorkflowEntrypoint` and running its fragment's class (core.host `fragmentWorkflowClasses`). An entry exports each under its name: an application's build generates those exports (devkit.app.node `buildWorkerd`). The fragment cells give the Worker's Workflow bindings to the fragments that declare them, as `ctx.workflows`. `fragmentWorker(fragment)`: one fragment's Durable Object class, an instance per app runtime named `<app runtime>/<fragment id>`, its named entrypoint, which refuses an instance of another fragment, and its Workflows' `workflows`, the same way. Both take `{ alarms }`: `alarms({ ctx, env, kind })` returns the `{ set, delete }` port an object's alarm goes to instead of its own `ctx.storage` alarm (a Durable Object facet cannot set alarms, so the supervisor that runs it passes a port that reaches the supervisor; statewalker-root#995). `runtimeWorker` also gives `ArchiveStoreDO`, the host's archive store (statewalker-root#980): an application that installs fragments from it exports the class and binds it as `STORE` (`ARCHIVE_STORE_OBJECT` beside `RUNTIME_DURABLE_OBJECTS`, which leave it out: an entry that doesn't export it would not start).
-- `./worker`, the fragment supervisor (statewalker-root#981): given `shared`, the host release's shared modules (`SharedModulesMap`; devkit.app.node `buildSharedModules`, with `FACET_SPECIFIER` among them), `runtimeWorker(catalog, { shared })` makes `FragmentDO` a supervisor. An instance whose app runtime installed its fragment from the archive store loads exactly one dynamic worker, code id `<fragment id>@<server hash>` (`+loader` when the archive declares the loader: `codeIdOf`), from that archive, and runs the server half in a facet (`fragmentSupervision`, `serverCode`). The facet holds the fragment's own storage and is restarted on the new code when the runtime upgrades the fragment, its storage kept; a purge deletes it. The supervisor keeps the envelope and the access checks, the alarm, the key registry and the purge; the facet reaches them through a host bound to each call. The facet's env holds only what the archive's manifest declares: `LOADER`, a forwarding stub of the host's Worker Loader (`LoaderForward`, which `runtimeWorker` gives and the entry exports), for a fragment that declares `bindings.loader`; no other binding, secret or variable. Every other instance runs the catalog's compiled-in server part. The Worker binds `STORE` and `LOADER`. Its Workflows and jobs run on the host's one Workflow (next).
-- `./worker`, `FragmentWorkflow` (statewalker/statewalker-root#983, ADR point 6): the host's **one Workflow** for every fragment loaded at run time. An application declares it once (`FRAGMENT_WORKFLOW` of `.`: its binding, name and class; in `wrangler.jsonc`'s `workflows` for CellB and the devkit's hosts) and its entry exports the class; no fragment's `bindings.workflows` adds to the host's configuration. Each instance's envelope names its app runtime, fragment, Workflow and the archive it started with. `run` loads that archive into the dynamic worker its facets use (the same code id) and forwards to its `WorkflowRunner`. **An instance finishes on the code it started with**: an upgrade reaches the instances created after it. What an old run calls by name (its fragment's server methods and `steps`) is the installed version's, so keep those compatible while runs are open. An archive removed from the store while an instance still needs it ends that instance in error, and its job says so. Without the declaration, a loaded server half has no `ctx.workflows` or `ctx.jobs`.
-- `./worker`: `FacetSlot`, what both supervisors share (`supervision.ts`): one facet on one code id at a time, aborted and started again on a new code id with its storage kept, deleted with its storage, and its `stats()` (the code it runs, its starts, the dynamic workers the object loaded).
-- `./facet`: `serverFacet(module)`, the facet's Durable Object class over an archive's server module, and `workflowRunner(module)`, the entrypoint that runs its Workflows; the dynamic worker's generated main exports both. `.`: `FACET_SPECIFIER`, `SharedModulesMap` and `sharedModulesFor(shared, specifiers)`, the part of the map some modules reach.
-- `./worker`: `runtimeSupervisor(release)`, the app runtime's **supervisor** (statewalker/statewalker-root#982, ADR generic-fragment-do-and-run-time-loaded-code point 3): an `AppRuntimeDO` that holds no runtime code. It loads exactly one Worker Loader dynamic worker per repository version, code id `runtime@<repository version>`, and runs the app runtime in its facet `runtime`. That code is the host release's runtime modules (`RuntimeRelease`: the runtime core, the platform modules fragments import and the compiled-in catalog, built once per release by the devkit's `buildRuntimeRelease`), plus the runtime half of every archive the runtime installed from the store (`STORE`, in its owner's scope), as `<id>@<runtime hash>.js`, with a main that imports only those (`runtimeCode`, `runtimeFacet`). Install, upgrade and remove ask for new code through the runtime's repository port (`WorkerOptions.repository`). Once that call returns, the supervisor starts the facet on the new code (its SQLite stays) and calls `settle`, which applies the change or goes back. The facet's alarm is the supervisor's, and its WebSocket upgrades go through the supervisor's fetch. It reaches the namespaces and the supervisor through `RuntimeNamespace` and `RuntimeSupervision`, which the Worker exports beside it and passes as `ctx.exports` stubs. The facet gets the Worker's text variables and no other binding. The Worker binds a Worker Loader as `LOADER` and the store as `STORE`. On workerd, CellB on Node and CellB in the browser.
-- On Cloudflare each fragment Worker reaches its app runtime through a service binding back (`RUNTIME_SERVICE`, the `RuntimeEntrypoint` export). That binding answers only the instance's access checks and events, so `ctx.access.check` and `ctx.emit` behave as on the other hosts. A fragment instance with no runtime to ask answers no access for a caller, never all of it.
-- Both Workers give the Worker's `LOADER` (a Worker Loader: workerd's and Cloudflare's `worker_loaders`, CellB's) to the server halves of the fragments that declare it, as `ctx.loader`. An application whose fragments declare it binds `LOADER` in its Worker's configuration (`worker_loaders` in wrangler.jsonc, `workerLoader` in a workerd config).
+| Entry | What you use it for |
+| --- | --- |
+| `./worker` | The Worker. `runtimeWorker(catalog)` for an application; `fragmentWorker(fragment)` for one fragment's own Worker on Cloudflare; `runtimeSupervisor(release)` for an application whose fragments are installed at run time |
+| `.` | The configuration, from a build script on Node. `workerdConfig` for `workerd serve`; `cloudflareConfig` for `wrangler deploy`; `wranglerWorkflows` and `withWranglerObjects` for CellB |
+| `./facet` | What runs beside a fragment's code when it is loaded at run time: `serverFacet`, `workflowRunner`. The generated code uses it; you do not |
 
-On workerd and CellB one Worker binds every class. On Cloudflare `FragmentDO` is not bound in the runtime's Worker: each fragment's instances live in that fragment's own Worker.
+Reference: [every option of the configuration](../../docs/reference/core.host.workerd.md) and [loading fragments at run time](../../docs/reference/run-time-loading.md).
 
 ## Requires
 
-- `@statewalker/core.host` (the cells), `@statewalker/core.host/edge` (the fetch), `@statewalker/core.sdk` (`Catalog`, fragments), `@statewalker/core.sdk/access/tokens`.
-- `@statewalker/db-sqlite-do`: the cells over Durable Object SQL storage.
-- workerd, CellB or Cloudflare Workers for `./worker` (`cloudflare:workers`); `.` runs anywhere. `workerd` (a dev dependency) for the Workflows test.
+- For `./worker` and `./facet`: workerd, CellB or Cloudflare Workers, with SQLite-backed Durable Objects.
+- For `.`: any JavaScript runtime.
+- `@statewalker/core.host`, `@statewalker/core.sdk` and `@statewalker/db-sqlite-do`.
+- To load fragments at run time: a Worker Loader binding, which is experimental on workerd.
 
 ## Use
 
+### The application's Worker
+
 ```ts
-// an application's src/hosts/entry-workerd.ts
-import "./backends.ts";
+// src/hosts/entry-workerd.ts
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
 import { catalog } from "../../catalog.ts";
 
 const worker = runtimeWorker(catalog);
-export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint } = worker;
+export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint, workflows } = worker;
 export default worker.default;
 ```
 
-`./backends.ts` registers the storage backends the application enables beside the host's own. Its build calls `cloudflareConfig(catalog, { prefix: "pm", compatibilityDate: "2026-11-01" })` for a Cloudflare deployment.
+A Worker must export each workflow's class under its own name. The build of [`devkit.app.node`](../devkit.app.node/README.md) reads `workflows` and writes those exports.
+
+If the application adds a storage of its own, import it in this file before the catalog, as in `import "@statewalker/system.s3/backend"`.
+
+### Serve it with workerd
+
+```ts
+import { mkdir, writeFile } from "node:fs/promises";
+import { catalogWorkflows, workerdConfig } from "@statewalker/core.host.workerd";
+
+const { capnp, args, disks } = workerdConfig({
+  name: "notes",
+  modules: [{ name: "worker.js", esModule: "worker.js" }],
+  compatibilityDate: "2026-11-01",
+  address: "127.0.0.1:8080",
+  data: "/srv/notes",
+  vars: { AUTH_PUBLIC_KEY, AUTH_SECRET_KEY },
+  workflows: catalogWorkflows(catalog),
+});
+for (const disk of disks) await mkdir(disk, { recursive: true });
+await writeFile("config.capnp", capnp);
+// then run: workerd ${args("config.capnp").join(" ")}
+```
+
+### Deploy it to Cloudflare
+
+```ts
+import { cloudflareConfig } from "@statewalker/core.host.workerd";
+
+const config = cloudflareConfig(catalog, {
+  prefix: "notes",
+  compatibilityDate: "2026-11-01",
+});
+// one wrangler configuration for the runtime's Worker, and one for each fragment's
+```
+
+The devkit's `buildCloudflare(prefix)` calls it, bundles each Worker and writes the files.
+
+## Architecture
+
+On workerd and on CellB, one Worker holds everything:
+
+```
+  Worker ── fetch ──► edge ──► AppRuntimeDO ──► FragmentDO   one per runtime and fragment
+                                    └─────────► ProfileDO    one per user
+```
+
+On Cloudflare each fragment with a server part has its own Worker, so that it can be deployed, limited and watched alone:
+
+```
+  runtime's Worker                         a fragment's Worker
+  edge ──► AppRuntimeDO ──service binding──► FragmentDO
+              ProfileDO ◄──service binding──   access checks and events only
+```
+
+When fragments are installed at run time, two of the classes become supervisors. They stay small and stable, and run the changing code beside them:
+
+```
+  AppRuntimeDO (supervisor) ──► the runtime, loaded once per set of installed fragments
+  FragmentDO   (supervisor) ──► the fragment's server part, loaded from its archive
+```
+
+- **The Durable Object classes are shells.** Each gives its storage to a cell of `core.host` and forwards calls. No behaviour of the platform lives here.
+- **Configuration is generated.** Workflows, Durable Objects and service bindings come from what the fragments declare, so adding a fragment to the catalog changes the deployment without a hand-written line.
+- **The supervisor keeps what must not change with a fragment**: the caller's identity, access checks, the alarm and the erasing of data. A loaded fragment reaches them by asking, and gets none of the Worker's secrets.
+- **A missing connection means no access.** A fragment that cannot reach its runtime to check a caller refuses the caller.
 
 ## Test
 
-Node, over the stand-ins for `cloudflare:workers` in `tests/cloudflare-workers.ts`, `pnpm test`:
+`pnpm test`:
 
-- `tests/workers.test.ts`: the runtime's Worker has its Durable Object classes and the edge as its fetch; a fragment's Worker refuses an instance of another fragment; the Cloudflare configurations come from the catalog, a fragment's Workflows declared in its own Worker.
-- `tests/fragment-workflow.test.ts` (statewalker/statewalker-root#983): the host's one Workflow class, host-free: an instance loads the archive it was created with, ends in error (its job too) when that archive is gone, and is refused when its envelope lies about whose it is.
-- `tests/fragment-workflows.test.ts` (statewalker/statewalker-root#879): a test application's Worker (`tests/fixtures/entry-flows.ts`, bundled by Rolldown, the test fragment of core.host/testing) under real `workerd serve` from `workerdConfig` with `catalogWorkflows`, driven through the edge: the fragment starts its Workflow through `ctx.workflows` and follows it to the end; workerd stopped and started again mid-run, the instance resumes from its last completed step; another app runtime, or another fragment, gets or terminates none of its instances.
-- `tests/workflows.test.ts` (statewalker/statewalker-root#877): a test Worker's Workflow (`tests/fixtures/workflow-worker.js`) under real `workerd serve` from `workerdConfig`: its steps, a sleep and an event; workerd stopped and started again during the sleep, the instance resumes from its last completed step, which does not run again.
-- `tests/fragment-supervisor.test.ts`: a code id names the bindings its archive declares, so archives that differ only in them never share a worker's env.
-- `tests/alarm-port.test.ts`, `tests/keyed-instances.test.ts`: the alarm port and keyed instances on workerd. The runtime supervisor runs on workerd in the devkit's `tests/runtime-supervisor.test.ts` and `tests/limits/runtime-fragments.ts`, which build its release and the archives it loads.
-- `tests/fragment-access.test.ts`: search, wiki and markdown on a fragment Worker; a caller's access checks and events over the binding back, failing closed without it.
-
-The fragment supervisor's scenario (install, restart with the alarm, upgrade, remove and reinstall, keyed instances, the facet's env, a purge) runs on workerd in devkit.app.node's `tests/fragment-supervisor.test.ts`. More in `apps/files/tests/cloudflare.test.ts`, and on workerd in the applications' workerd jobs.
+- **The Worker's classes and the generated configurations**, on Node with stand-ins for Cloudflare's modules.
+- **Workflows on a real `workerd serve`**: steps, sleeps and events, and a run that continues after workerd is stopped and started.
+- **Isolation**: a fragment's Worker refuses another fragment's instance; a runtime cannot reach another's workflows; access is refused without the binding back.
+- **The parts of the supervisors** that need no host. They run on workerd, CellB and in a browser tab in `devkit.app.node`'s tests.
 
 ## Layer
 

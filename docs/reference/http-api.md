@@ -1,0 +1,92 @@
+# HTTP API
+
+Every host answers the same addresses, through `edge` of [`@statewalker/core.host`](../../packages/core.host/README.md).
+
+## Signing in
+
+A request carries a session token: `Authorization: Bearer <token>`, or `?token=` in a WebSocket's address. A request for a runtime without a valid token gets a 401. The runtime then decides what the user may do: 403 when it is not allowed, 404 for something hidden from them.
+
+On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "user": "alice" }` returns `{ "token": "…" }`. A name has lowercase letters, digits and hyphens.
+
+## A runtime's addresses
+
+All are under `/runtimes/<user>/<name>/`.
+
+| Request | Does |
+| --- | --- |
+| `POST api/<method>` | Calls a public method of the runtime. Body `{ "args": […] }`, reply `{ "value": … }` |
+| `POST attach` | What a client needs to attach: its workspace as data |
+| `GET content?uri=<uri>`, `PUT content?uri=<uri>` | Reads or writes a file's bytes |
+| `POST commands/<id>` | Runs a command exposed to `"http"`. The body is its arguments, the reply `{ "value": … }` |
+| `<method> http/<fragment id>/<path>` | A command's own route. Its arguments come from the path, the query and the body; the reply is the value itself |
+| `<method> fragments/<fragment id>/<path>` | A fragment's own `fetch`. Reading is enough for GET and HEAD, other methods need the right to write |
+| `POST mcp` | The runtime as an MCP server |
+| `GET .well-known/openapi.json` | The OpenAPI document of the commands this caller may run |
+| `GET ws/runtime`, `ws/events`, `ws/storage` | WebSockets: views; the runtime's events; storages the page lends |
+
+A fragment's `fetch` never receives the caller's token or cookies, and cannot set cookies.
+
+### Public methods
+
+| Purpose | Methods of `api/<method>` |
+| --- | --- |
+| Commands | `run`, `commands`, `tools`, `tool`, `httpCommand`, `httpRoute`, `forward`, `openapi` |
+| Reading the runtime | `describe`, `card`, `attach`, `clientModules`, `readContent`, `writeContent` |
+| Its life | `create`, `removeRuntime`, `restoreRuntime`, `exportRuntime`, `importRuntime`, `upgrade` |
+| Its fragments | `install`, `remove`, `upgradeFragment`, `consent`, `archives`, `uploadArchive`, `removeArchive` |
+| Who has access | `share`, `revoke`, `setRules` |
+
+```sh
+curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"args":["org.statewalker.hello/greet",{"name":"Ada"}]}'
+```
+
+## The host's addresses
+
+| Request | Does |
+| --- | --- |
+| `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
+| `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV` |
+| `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |
+
+## MCP
+
+`POST mcp` speaks [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28). The commands exposed to `"mcp"` are its tools.
+
+- It answers `server/discover`, `tools/list` and `tools/call`. There is no session and no `initialize`: a client of an older version is told which version to use.
+- Every request carries the protocol version and the client's capabilities in `_meta`, and the headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`, which must agree with the body.
+- The server presents itself as the application: its id, title and version.
+- A tool has the command's title and its output schema. A result that is not an object is wrapped as `{ "result": … }`.
+- A failed command is a result with `isError`, its message as text and `structuredContent: { code, data }`.
+- A command that asks a question answers `input_required` to a client that supports elicitation. The client sends the answers with the `requestState` it was given.
+
+## Errors
+
+Every failure has one form:
+
+```json
+{ "error": { "code": "invalid-input", "message": "…", "data": { "problems": [{ "at": "/name", "message": "…" }] } } }
+```
+
+| Status | Code |
+| --- | --- |
+| 400 | `invalid-input`, for a command's arguments; `bad-request` for anything else |
+| 401 | `unauthenticated` |
+| 403 | `forbidden` |
+| 404 | `not-found` |
+| 405 | `method-not-allowed` |
+| 422 | A code the command declares, with its data |
+| 500 | `internal`. The details are only in the host's log |
+
+In code, `failureOf(body, status)` of core.sdk turns such a reply into a `CommandFailure` with `code`, `data` and `status`.
+
+## Peers
+
+A runtime can be reached through a mesh of peers when a fragment such as [`system.peers`](../../fragments/system.peers/README.md) allows the peer. Only the HTTP addresses of a runtime and `host.json` answer there: no WebSocket, no sign-in, no debug route.
+
+A host that runs the edge in its own process passes the peer as the third argument of `edge(request, env, peer)`. A Worker cannot, so its host sends a signed header, `x-statewalker-peer`, made by `attestPeer`. It is valid for 30 seconds and for that request only. The edge removes the header from every request, and answers 401 to one that does not hold.
+
+## Older addresses
+
+These still answer for one release: `POST /api/runtime/<method>` with `{ name, args }`, `/api/runtime/content?name=…&uri=…`, `/ws/<kind>/<user>/<name>` and `POST /mcp/<user>/<name>`.

@@ -1,0 +1,94 @@
+# core.host reference
+
+The detail behind [`@statewalker/core.host`](../../packages/core.host/README.md). The addresses are on [their own page](http-api.md), and so is [loading fragments at run time](run-time-loading.md).
+
+## The cells
+
+Each cell is one Durable Object with its own SQLite storage.
+
+| Cell | Named | Holds |
+| --- | --- | --- |
+| `RuntimeCell` | `<user>/<name>` | One application of one user: its fragments, mounts, settings, access list, open views, job index |
+| `FragmentCell` | `<user>/<name>/<fragment id>`, with `:<key>` for a keyed instance | A fragment's server part and its data |
+| `ProfileCell` | `<user>` | What follows a user to all their runtimes: settings, vault, own mounts, list of runtimes |
+| `ArchiveStoreCell` | `host` | Fragments uploaded to the host. Optional |
+
+`Env` is how they reach each other: the namespaces `RUNTIME`, `FRAGMENT`, `PROFILE` and, optionally, `STORE`, and these variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `AUTH_PUBLIC_KEY` | Checks session tokens |
+| `AUTH_SECRET_KEY` | Signs them. Only the edge uses it |
+| `AUTH_DEV` | `"1"` allows signing in by name, for development |
+| `DEBUG_API` | `"1"` opens the debug routes |
+| `RUNTIME_REMOVAL_DAYS` | How long a removed runtime can be restored: 0 to 30, 30 by default |
+
+`METHODS` lists what each cell answers, and to whom:
+
+- **public**: over HTTP, through the runtime's checks;
+- **edge**: what the edge calls to have a request checked (`entry`, `admit`);
+- **internal**: one cell to another;
+- **debug**: only with `DEBUG_API`.
+
+Only the runtime has public methods. A profile and a fragment's instance are reached through their runtime.
+
+### Keyed instances
+
+One class serves a fragment's main instance and its keyed ones. A keyed instance registers with the main one before its first call, so the main one can list, delete, export and erase them all. An export of a runtime with its data includes them, and an import returns each to its key.
+
+## How a command runs
+
+The same steps apply to a button, an agent, an HTTP request, an MCP client and a command that runs another:
+
+1. The caller's token is checked: their level, a narrowed token's limits, and whether they can see every URI in the arguments.
+2. The input is checked against the command's `input`. A refusal is `invalid-input` with `data.problems`, a list of `{ at, message }` that uses the descriptions in the schema.
+3. For an agent, the runtime's `AgentGate` may refuse or ask the person first.
+4. The handler runs.
+5. The result is checked against `output`.
+6. Anything the caller may not see is removed from the result.
+
+| What happens in the handler | The caller gets |
+| --- | --- |
+| `fail(Token, code, data)` with a declared code | That code, its message and its data |
+| Any other error, or a result that does not fit `output` | `internal`. The details are only in the log |
+| A failure of a command it ran | The same code if this command declares it too, otherwise `internal` |
+| A command of a fragment that was removed | `contribution-removed` |
+
+Messages are texts: a fragment translates its own under `error.<code>`, and a language pack translates the runtime's.
+
+## Questions to a person
+
+A command can ask the person behind the call a question (`scope.ask`). A caller that can show it, such as an MCP client with elicitation, gets the question instead of a result:
+
+1. The call returns `{ asks, state }`.
+2. The client shows the question and calls again with `{ answers, state }`.
+3. The command runs again from the start, and this time its question is answered.
+
+The state is sealed by the runtime. It belongs to one user, one agent, one tool and one set of arguments, is valid for ten minutes and can be used once, so one approval runs one change. A caller that cannot show questions gets them on the user's page.
+
+## Views
+
+`RuntimeViews`, the view hub, keeps every open view and speaks A2UI to the connections.
+
+- One view is one surface, whoever looks at it. A change by one page reaches the others.
+- Values the application computes are read-only for a page. Fields are written by the page.
+- A member's own view goes only to that member's connections. A connection's own view goes only to that connection, and disappears with it.
+- After a reconnect, a page keeps the surfaces it had and gets what changed.
+- When the runtime wakes, it does not overwrite what a page wrote in the meantime.
+
+## Jobs
+
+The runtime keeps an index of jobs. The fragment's instance keeps each job's own record: who started it, its progress, its log and its result. The index always reads a job back from its instance, and refuses one that the instance never started.
+
+- The person who started a job and the administrators see it and can cancel it. An agent sees its user's jobs and cancels only its own.
+- A cancel sets the job's signal. The running step can stop early, and no other step starts. A job that is only waiting ends at once.
+- A job's step that runs in the runtime acts as the job's starter. It fails if they are no longer a member.
+- A fragment with jobs of another kind adds them from its `start`. They are named `<fragment>:<id>`, and the same rules about who sees and cancels apply. A source that fails is left out of the list and logged.
+
+### Workflows
+
+`fragmentWorkflowClasses(catalog, Base, …)` makes the classes a Worker exports, one per workflow, and `workflowBindings(catalog, env)` finds their bindings. The identity of an instance (its runtime and fragment) is sealed into its parameters, so no fragment reaches another's.
+
+## Storage in the runtime
+
+Loading the package registers the `sqlite` backend, which keeps a mount's files in the cell's own database. `PageFilesHub` and `servePageFiles` are the two ends of the connection over which a page lends the runtime a storage that only the browser holds.

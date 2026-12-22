@@ -1,0 +1,81 @@
+# devkit.app.node reference
+
+The detail behind [`@statewalker/devkit.app.node`](../../packages/devkit.app.node/README.md).
+
+## `appBuilder(options)`
+
+| Option | Meaning |
+| --- | --- |
+| `root` | The application's folder, ending with `/` |
+| `catalog` | Its catalog |
+| `fragmentFolder(id)` | The folder with that fragment's `index.ts` |
+| `vendor` | Files of installed packages that the page loads at run time: `{ from, files, to }` |
+| `runtimeRelease` | `{ catalog, specifiers? }`, for an application that [installs fragments at run time](run-time-loading.md) |
+
+| Build | Writes |
+| --- | --- |
+| `buildWorkerd()` | `workerd/worker.js` for workerd and `workerd/worker-node.js` for CellB; with `runtimeRelease`, `workerd/runtime-release.json` |
+| `buildWeb()` | `web/build/`: the page, its styles, the fragments' client halves and assets, the application's `web/assets/`, and the Worker for a browser tab |
+| `buildCloudflare(prefix)` | `cloudflare/`: the runtime's Worker and one per fragment with a server part, each with its `wrangler.json`. With `runtimeRelease`, one Worker |
+
+When fragments declare workflows or Durable Object classes, the build writes a module beside the entry that exports each class by its name. For workflows, the entry must export `workflows`.
+
+An asset that a fragment declares and does not have, or has and does not declare, stops the build.
+
+## Serving a page: `servePage`
+
+| Option | Meaning |
+| --- | --- |
+| `root`, `port` | The application's folder, whose `web/` is served, and the port on 127.0.0.1. Port 0 takes a free one |
+| `fetch` | Answers the [HTTP API](http-api.md) |
+| `connect` | Opens a page's WebSocket on the runtime |
+| `hosts` | Other host names with a folder of their own, such as a fragment's isolated frames |
+| `hosting` | `hostingOf(catalog)`: the headers for cross-origin isolation, when the application needs it |
+
+Nothing outside the served folders can be read.
+
+## Hosts: `./hosts`
+
+A `HostApp` describes the application:
+
+| Field | Meaning |
+| --- | --- |
+| `root`, `name`, `catalog` | Its folder, name and catalog |
+| `buildWorkerd`, `buildWeb`, `buildCloudflare` | Its builds |
+| `backends` | Imports the storages it adds |
+| `hosts` | Other host names of its page's server |
+
+`runOnHost(app, host, scenario)` builds what the host needs, starts it, runs the scenario and stops it. The scenario gets:
+
+| Field | Meaning |
+| --- | --- |
+| `host` | Which host this is |
+| `api(kind, name, method, …args)` | Calls the runtime |
+| `connect(runtime, kind?)` | A page's connection. `Subscriber` of `core.host/testing` reads views from it |
+| `restart()` | Puts everything to sleep, or restarts the host |
+| `mounts` | Storages of this host to try, with a way to check their files |
+| `s3` | A bucket to write to, when `S3_TEST_ENDPOINT` is set |
+| `edge` | `fetch` and `login`. Not in the browser |
+| `page` | The page, in the browser only |
+
+`wrangler dev` does not continue a workflow after a restart, though Cloudflare does. A scenario on the `cloudflare` host should not restart in the middle of one.
+
+`serve(app, host, port)` serves the page for a person on `node`, `cellb` or `browser`. Its data is kept in the application's `data/` folder.
+
+`pageScreenshots(app, shots)` takes one picture per shot, `{ name, query?, viewport?, act? }`, into `tests/screenshots/`.
+
+Helpers for scenarios: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target`, `minimalPdf`, `freePort`, `withChromium`, `launchChromium`, `cellbProject`, `authVars`, `serveLocalPage`.
+
+## Fragments for run time
+
+| Function | Makes |
+| --- | --- |
+| `buildFragmentArchive(folder, { shared, out })` | One fragment's archive |
+| `buildSharedModules(specifiers, { from })` | The platform's modules that archives import |
+| `modulesFor(shared, specifiers)` | The part of them that some modules need. Give a loaded Worker no more: each module costs memory |
+| `buildRuntimeRelease({ catalog, from, specifiers? })` | The runtime's own modules, for `runtimeSupervisor` |
+| `buildRepositoryArchives(folders, { out? })` | Archives of many fragments at once. `pnpm run archives` uses it for this repository |
+
+## Checking a bundle
+
+`schemaVendorsOf(fragment)` names the schema libraries a fragment uses, and `checkersIn(bundle)` those a bundle carries. A build test compares them, so that a Worker has the ones it needs and no other.

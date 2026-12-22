@@ -3,7 +3,8 @@
 Every package, fragment and application in this repository has a `README.md` with the same parts.
 A person reads it on GitHub or on the site's Modules page, which renders it as it is; an agent reads it to use the
 module. `tests/module-docs.test.ts` fails when a module has no README, when a part is missing or out of
-order, when "Use" has no example, or when a generated part is out of date.
+order, when "Use" has no example, when a generated part is out of date, or when the README of a
+published module refers to a ticket or a decision record.
 
 ## The parts
 
@@ -32,9 +33,13 @@ const app = await testApplication([l10n, tally]);
 await app.run(Increment); // { count: 1 }
 ```
 
+## Architecture
+
+- Its main parts and how they work together, with a small diagram. Required for a package.
+
 ## Test
 
-- What its tests show, file by file, and on which hosts they run.
+- What its tests show, and on which hosts they run.
 
 ## Layer
 
@@ -46,8 +51,7 @@ await app.run(Increment); // { count: 1 }
   `# @statewalker/system.files`. An application's title is its name (`# Chat`).
 - **The first paragraph** says what the module is for, in plain words, and stands alone: the site
   shows it as the page's description, and an index lists it. Say what someone gets from the module
-  before you say how it works. Leave out ticket numbers, history, and words like "powerful" or
-  "seamless". Ticket references belong in the sections below, where they explain a decision.
+  before you say how it works. Leave out history, and words like "powerful" or "seamless".
 - **Provides** lists what the module gives: entry points and their exports for a package;
   commands, views, menu items and keys, settings, adapters and halves for a fragment; fragments,
   layout and hosts for an application. A fragment's and an application's lists are generated
@@ -58,10 +62,21 @@ await app.run(Increment); // { count: 1 }
 - **Use** shows a short example in a code block: real code that works against `main`, usually
   taken from the module's own tests. For a fragment this is a test application that runs one of
   its commands. For an application, it is the commands that build and run it.
+- **Architecture** shows the module's main parts, how they work together and the choices a reader
+  has to know about. A package must have it. Say why something is the way it is in plain words,
+  where a reader needs the reason.
 - **Test** says what the tests show, not just which files exist: the behaviour each test checks,
   and the hosts it runs on (Node, workerd, the browser).
 - **Layer** is generated: the module's layer and the modules it builds on and that use it, read
   from the `package.json` dependencies.
+
+## What a README leaves out
+
+A README describes the module as it is, for someone who uses it. It does not refer to decision
+records (ADRs), tickets, pull requests or research, and does not tell how the module came to be.
+Those stay in the tickets, the commits and the comments of the code. A long list of rules, names or
+limits goes to a page of [docs/reference/](reference/README.md), which follows the same rule, and
+the README links to it.
 
 A module may add sections after the template's own, such as "Layout", "Its views" or "What will
 surprise you". The template's sections must keep their order.
