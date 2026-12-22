@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/system.files",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The files core fragment (id `system.files`): the storage behind resources (a FilesApi per project), every files command (create, rename, copy, move, delete, upload), and the text editor as its client half; its `./code-editor` entry is CodeMirror for the editing fragments' client halves.",
   "bugs": {
@@ -95,5 +95,8 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -14,6 +14,9 @@ dependency convention keeps `file:` out of the packages). Only private packages 
 (`tests/vendor.test.ts` checks that no published package does). Once 0.1.0 is published, the
 catalog entry becomes the npm range, and the override and this folder go.
 
+The tarball asks for webrun-views `^0.3.0`. A second override gives it the platform's `^0.4.0`, so
+one copy of the views layer runs; it goes with the tarball.
+
 The package keeps the name it has on statewalker-fsm's main, `@statewalker/fsm.process`: the
 rename to `fsm-process.core` is only on statewalker-fsm's branch `393-rename-fsm-process`, still to
 land.

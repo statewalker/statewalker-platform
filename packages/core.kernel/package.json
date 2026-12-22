@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/core.kernel",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The platform's model: the fragment format and its checks, typed tokens and keys, the registry of contributions, the workspace of projects and resources, the catalog and the app runtime's API; how a fragment describes its views (`./a2ui`) and the contract of its client half (`./client`).",
   "bugs": {
@@ -79,5 +79,8 @@
     "vitest": "catalog:",
     "zod": "catalog:"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -325,13 +325,14 @@ export interface RepositoryArchives {
 }
 
 /**
- * Every fragment folder of `folders` built alone into its archive (in its own `dist/archive`),
- * against one shared-modules map: the platform modules those fragments import, each resolved
+ * Every fragment folder of `folders` built alone into its archive (in its own `dist/archive`, or
+ * where `out` says), against one shared-modules map: the platform modules those fragments import, each resolved
  * from a fragment that imports it. A fragment that
  * fails is listed in `failures`, not thrown, so one run reports them all.
  */
 export async function buildRepositoryArchives(
   folders: readonly string[],
+  options: { out?: (folder: string) => string } = {},
 ): Promise<RepositoryArchives> {
   const failures: RepositoryArchives["failures"] = [];
   // each specifier, and the first fragment that imports it (its node_modules has it)
@@ -351,7 +352,11 @@ export async function buildRepositoryArchives(
   for (const folder of folders) {
     if (failures.some((f) => f.folder === folder)) continue;
     try {
-      archives.push({ folder, ...(await buildFragmentArchive(folder, { shared: specifiers })) });
+      const out = options.out?.(folder);
+      archives.push({
+        folder,
+        ...(await buildFragmentArchive(folder, { shared: specifiers, ...(out ? { out } : {}) })),
+      });
     } catch (e) {
       failures.push({ folder, error: String((e as Error)?.message ?? e).split("\n")[0] ?? "" });
     }
