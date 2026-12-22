@@ -212,7 +212,7 @@ export class SharerHub {
       .map((m) => ({
         peerId: m.peerId,
         ...named(this.running?.names.of(m.peerId)),
-        joinedAt: m.updatedAt,
+        joinedAt: this.running?.names.joinedAt(m.peerId),
         status: online.has(m.peerId) ? "online" : "away",
       }));
     const current = new Set(members.map((m) => m.peerId));
@@ -229,6 +229,7 @@ export class SharerHub {
   private end(peerId: string, status: "left" | "revoked"): void {
     const { hub, names } = this.required();
     const name = names.of(peerId);
+    const joinedAt = names.joinedAt(peerId);
     void names.forget(peerId).catch(() => {});
     const member = hub.members.list().find((m) => m.peerId === peerId);
     revokeGuest(hub, peerId);
@@ -238,7 +239,7 @@ export class SharerHub {
       this.departed.set(peerId, {
         peerId,
         ...named(name),
-        joinedAt: member.updatedAt,
+        joinedAt,
         status,
         endedAt: Date.now(),
       });

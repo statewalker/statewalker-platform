@@ -208,9 +208,11 @@ export function GuestList({ labels, guests, onRevoke }: GuestListProps) {
                 <Badge variant={g.status === "online" ? "secondary" : "outline"}>
                   {say(labels, `guests.${g.status}`)}
                 </Badge>
-                <span className="text-xs text-muted-foreground">
-                  {say(labels, "guests.joined", { when: when(g.joinedAt) })}
-                </span>
+                {g.joinedAt != null ? (
+                  <span className="text-xs text-muted-foreground">
+                    {say(labels, "guests.joined", { when: when(g.joinedAt) })}
+                  </span>
+                ) : null}
               </span>
               {g.status === "online" || g.status === "away" ? (
                 <Button
