@@ -77,6 +77,7 @@ The state is sealed by the runtime. It belongs to one user, one agent, one tool 
 - One view is one surface, whoever looks at it. A change by one page reaches the others.
 - Values the application computes are read-only for a page. Fields are written by the page.
 - A member's own view goes only to that member's connections. A connection's own view goes only to that connection, and disappears with it.
+- When a member loses their access, or part of it, their open connections that no longer have the right to it are closed.
 - After a reconnect, a page keeps the surfaces it had and gets what changed.
 - When the runtime wakes, it does not overwrite what a page wrote in the meantime.
 

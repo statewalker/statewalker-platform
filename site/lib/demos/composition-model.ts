@@ -20,6 +20,8 @@ import jobs from "@statewalker/system.jobs";
 import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
+import members from "@statewalker/system.members";
+import membersTexts from "@statewalker/system.members/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { templateApp } from "../../../apps/template/application.ts";
@@ -56,7 +58,10 @@ export interface CompositionState {
 export async function startComposition() {
   const catalog = newCatalog(
     [templateApp],
-    [l10n, workbench, jobs, hello, tally, todos, l10nTexts, workbenchTexts, jobsTexts],
+    [
+      ...[l10n, workbench, jobs, members, hello, tally, todos],
+      ...[l10nTexts, workbenchTexts, jobsTexts, membersTexts],
+    ],
   );
   const host = await startTabHost({ catalog });
   const runtime = "alice/template";
