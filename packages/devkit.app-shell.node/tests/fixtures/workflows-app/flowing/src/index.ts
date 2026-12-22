@@ -1,4 +1,5 @@
-// The runtime half of the test fragment (statewalker/statewalker-root#983): one command that calls
+// The runtime half of the test fragment (statewalker/statewalker-root#983), built apart from its
+// server part as every fragment's is (it imports only its type): one command that calls
 // its server methods by name, the jobs index as the caller sees it, and the runtime step `where`.
 import {
   adapter,
@@ -9,7 +10,7 @@ import {
   Jobs,
 } from "@statewalker/core.kernel";
 import { s } from "@statewalker/core.kernel/schema";
-import { server } from "./server.js";
+import type { server } from "./server.js";
 
 const ID = "org.example.flowing";
 
@@ -22,7 +23,6 @@ type Methods = Record<string, (...args: unknown[]) => Promise<unknown>>;
 export default defineFragment({
   id: ID,
   title: "Flowing",
-  server,
   bindings: { loader: true },
   steps: { where: ({ job }) => `the runtime, for ${job.starter}` },
   contributes: [
