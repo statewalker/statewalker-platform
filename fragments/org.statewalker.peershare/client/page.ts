@@ -14,6 +14,7 @@ import type {
   GuestState,
   MeshInit,
   ServiceHealth,
+  SharerInvite,
   SharingState,
 } from "./mesh/types.js";
 import {
@@ -59,7 +60,8 @@ export interface SharerSnapshot {
   /** Why the last Start or Invite failed. */
   error: string;
   guests: GuestRecord[];
-  invite?: { url: string; expiresAt: number };
+  /** The Invite its dialog shows: the last one made, until the dialog moves on. */
+  invite?: SharerInvite;
   health: Record<string, ServiceHealth>;
   proxy: ProxySettings;
   proxyStatus: ProxyStatus;
@@ -151,13 +153,19 @@ export class SharerPage extends Store<SharerSnapshot> {
     this.refresh();
   }
 
-  async invite(): Promise<void> {
+  /** An Invite for one person, `guestName` naming them in the Guests list. */
+  async invite(guestName = ""): Promise<void> {
     if (!this.hub) return;
     try {
-      this.set({ invite: await this.hub.invite(), error: "" });
+      this.set({ invite: await this.hub.invite(guestName), error: "" });
     } catch (e) {
       this.set({ error: message(e) });
     }
+  }
+
+  /** The dialog is done with this Invite; its link stays good. */
+  dismissInvite(): void {
+    this.set({ invite: undefined });
   }
 
   revoke(peerId: string): void {
@@ -189,7 +197,9 @@ export class SharerPage extends Store<SharerSnapshot> {
       const h = this.table.healthOf(s.id);
       if (h) health[s.id] = h;
     }
+    const { invite } = this.state;
     this.set({
+      ...(invite && this.hub?.used(invite.id) ? { invite: { ...invite, used: true } } : {}),
       sharing: this.hub?.state() ?? { sharing: false },
       guests: this.hub?.guests() ?? [],
       health,

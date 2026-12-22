@@ -72,6 +72,7 @@ import {
   sessionOrigins,
   sessionTemplate,
 } from "./session.js";
+import { GuestList, InviteDialog } from "./sharer-guests.js";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -365,7 +366,7 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
   const [name, setName] = useState(String(model.name ?? ""));
   const [form, setForm] = useState<Draft | undefined>();
   const [proxy, setProxy] = useState(state.proxy);
-  const [copied, setCopied] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const ids = useId();
   const settings = JSON.stringify(meshOf(model));
 
@@ -465,57 +466,17 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
         title={say(labels, "guests.title")}
         description={say(labels, "guests.revoke.hint")}
         action={
-          <Button size="sm" disabled={!sharing} onClick={() => void page.invite()}>
+          <Button size="sm" disabled={!sharing} onClick={() => setInviting(true)}>
             <Icon name="link" plain />
             {say(labels, "guests.invite")}
           </Button>
         }
       >
-        {state.invite ? (
-          <div className="flex flex-col gap-1">
-            <Label htmlFor={`${ids}-invite`}>{say(labels, "guests.invite.link")}</Label>
-            <div className="flex gap-2">
-              <Input
-                id={`${ids}-invite`}
-                readOnly
-                value={state.invite.url}
-                data-testid="invite-link"
-              />
-              <Button
-                variant="outline"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(state.invite?.url ?? "");
-                  setCopied(true);
-                }}
-              >
-                <Icon name="copy" plain />
-                {copied ? say(labels, "guests.copied") : say(labels, "guests.copy")}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">{say(labels, "guests.invite.once")}</p>
-          </div>
-        ) : null}
-        {state.guests.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{say(labels, "guests.empty")}</p>
-        ) : (
-          <ul className="flex flex-col" data-testid="guests">
-            {state.guests.map((g) => (
-              <li key={g.peerId} className="flex items-center justify-between gap-2 py-1">
-                <span className="flex items-center gap-2 text-sm">
-                  {say(labels, "guests.guest", { id: g.peerId.slice(-6) })}
-                  <Badge variant={g.status === "online" ? "secondary" : "outline"}>
-                    {say(labels, `guests.${g.status}`)}
-                  </Badge>
-                </span>
-                {g.status === "online" || g.status === "away" ? (
-                  <Button size="sm" variant="ghost" onClick={() => page.revoke(g.peerId)}>
-                    {say(labels, "guests.revoke")}
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
+        <GuestList
+          labels={labels}
+          guests={state.guests}
+          onRevoke={(peerId) => page.revoke(peerId)}
+        />
       </Section>
 
       <Section title={say(labels, "proxy.title")} description={say(labels, "proxy.hint")}>
@@ -560,6 +521,19 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
         <p className="text-xs text-muted-foreground">{say(labels, "proxy.command")}</p>
         <code className="break-all rounded bg-muted px-2 py-1 text-xs">{proxyCommand()}</code>
       </Section>
+      {inviting && sharing ? (
+        <InviteDialog
+          labels={labels}
+          invite={state.invite}
+          error={state.error}
+          onMake={(guestName) => void page.invite(guestName)}
+          onAnother={() => page.dismissInvite()}
+          onClose={() => {
+            setInviting(false);
+            page.dismissInvite();
+          }}
+        />
+      ) : null}
       {form ? (
         <ServiceForm
           draft={form}

@@ -12,6 +12,7 @@ import { hex } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { rolldown } from "rolldown";
 import { type DurableObjectDeclaration, workerdConfig } from "../../src/index.js";
+import { groupGone } from "./group-gone.js";
 
 const require = createRequire(import.meta.url);
 
@@ -78,6 +79,7 @@ export async function workerdRun(
       return; // gone already
     }
     await gone;
+    await groupGone(p.pid);
   };
   const start = async () => {
     proc = spawn(require.resolve("workerd/bin/workerd"), args(join(dir, "config.capnp")), {

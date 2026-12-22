@@ -3,6 +3,7 @@
 // catalog, and opens each Service in a session whose every request goes over the mesh.
 
 import { createServer } from "node:http";
+import { decodeInvite } from "@statewalker/httpeers-share";
 import { createBridge, type Listening, listenLoopback } from "@statewalker/httpeers-share/bridge";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { GuestPage, type MeshFactory, SharerPage } from "../client/page.js";
@@ -163,6 +164,58 @@ test("an Invite is joined only when the Guest says so; an absent Sharer is not a
   // the link opened once more lets her straight back in, though it is spent
   await again.offer(link);
   expect(again.getSnapshot().guest.stage).toBe("joined");
+}, 90_000);
+
+test("a Guest carries the name its Invite was made for, in every page the Sharer opens", async () => {
+  const settings = { relayAddrs: [relay.addr], invitePage: "" };
+  const sharer = new SharerPage("gina", makeMesh, win, { url: bridge.origin, key: "k" });
+  stops.push(() => sharer.stop());
+  sharer.update([app(site.origin)], "Gina", settings);
+  await sharer.start();
+
+  // two Invites at once: making the second leaves the first good
+  await sharer.invite("Hugo");
+  const first = sharer.getSnapshot().invite;
+  expect(first).toMatchObject({ guestName: "Hugo", used: false });
+  sharer.dismissInvite();
+  expect(sharer.getSnapshot().invite).toBeUndefined();
+  await sharer.invite("Ines");
+  const second = sharer.getSnapshot().invite;
+  // the link says nothing of whom it is for
+  expect(JSON.stringify(decodeInvite(second?.url ?? ""))).not.toContain("Ines");
+
+  const join = async (user: string, url = "") => {
+    const guest = new GuestPage(user, makeMesh, () => Promise.reject(new Error("not opened")));
+    stops.push(() => guest.close());
+    guest.update(settings);
+    await guest.join(url);
+    expect(guest.getSnapshot().guest.stage).toBe("joined");
+    return guest;
+  };
+  const names = () =>
+    sharer
+      .getSnapshot()
+      .guests.map((g) => `${g.name}: ${g.status}`)
+      .sort();
+  await join("hugo", first?.url);
+  await expect.poll(names).toEqual(["Hugo: online"]);
+  expect(sharer.getSnapshot().invite?.used).toBe(false); // the dialog shows Ines's
+  const ines = await join("ines", second?.url);
+  await expect.poll(names).toEqual(["Hugo: online", "Ines: online"]);
+  expect(sharer.getSnapshot().invite?.used).toBe(true);
+
+  const joined = () => sharer.getSnapshot().guests.find((g) => g.name === "Hugo")?.joinedAt;
+  const joinedAt = joined();
+  expect(Date.now() - (joinedAt ?? 0)).toBeLessThan(60_000);
+
+  // Ines leaves: she is still named. Sharing again names Hugo as before.
+  await ines.close();
+  await expect.poll(names).toEqual(["Hugo: online", "Ines: left"]);
+  await sharer.stop();
+  await sharer.start();
+  expect(sharer.getSnapshot().guests.map((g) => g.name)).toEqual(["Hugo"]);
+  // and he joined when he did, not when the sharing started again
+  expect(joined()).toBe(joinedAt);
 }, 90_000);
 
 test("a link that is no Invite is said so, and offers nothing to join", async () => {

@@ -173,8 +173,15 @@ export async function peershareChecks(
     console.log(
       "   each Service's actions sit in one place, below its name, Make default or not (#349)",
     );
+    // the Invite dialog: whom it is for, then the link and its QR code
     await sharer.getByRole("button", { name: "Invite a guest" }).click();
-    const invite = (await sharer.getByTestId("invite-link").inputValue()) ?? "";
+    const dialog = dirk.getByRole("dialog");
+    await dialog.getByLabel("Who is it for?").fill("Claudia");
+    await dialog.getByRole("button", { name: "Make the link" }).click();
+    const invite = (await dialog.getByTestId("invite-link").inputValue()) ?? "";
+    await dialog.getByRole("img", { name: "QR code of the invite link" }).waitFor();
+    await dirk.screenshot({ path: `${shots}/peershare-invite-dialog.png` });
+    await dialog.getByRole("button", { name: "Done" }).click();
     expect(
       "the invite opens this page, without Dirk's runtime",
       invite,
@@ -237,7 +244,14 @@ export async function peershareChecks(
     // Dirk sees her, and revokes her: she is told
     const guests = sharer.getByTestId("guests");
     await guests.getByText("Online").waitFor({ timeout: 30_000 });
+    await guests.getByText("Claudia").waitFor({ timeout: 10_000 });
+    await guests.scrollIntoViewIfNeeded();
+    await dirk.screenshot({ path: `${shots}/peershare-guests.png` });
     await guests.getByRole("button", { name: "Revoke" }).click();
+    await dirk
+      .getByRole("alertdialog", { name: "Revoke Claudia?" })
+      .getByRole("button", { name: "Revoke" })
+      .click();
     await guests.getByText("Revoked by you").waitFor({ timeout: 10_000 });
     await guest
       .getByTestId("guest-stage")
