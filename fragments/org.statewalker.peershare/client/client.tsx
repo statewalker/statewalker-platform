@@ -9,6 +9,8 @@
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
+  Alert,
+  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -17,6 +19,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertTitle,
   Badge,
   Button,
   Card,
@@ -25,19 +28,9 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Icon,
   Input,
   Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -45,7 +38,6 @@ import {
   ID,
   PEERSHARE_GUEST,
   PEERSHARE_SHARER,
-  type ServiceKind,
   type SharedService,
   ShowGuest,
 } from "../src/api.js";
@@ -61,7 +53,8 @@ import {
   SharerPage,
   takeInvite,
 } from "./page.js";
-import { loadProxySettings, proxySupported } from "./proxy.js";
+import { asksLocalNetwork, loadProxySettings, proxySupported } from "./proxy.js";
+import { type Draft, ServiceForm } from "./service-form.js";
 import {
   listenForSockets,
   openServiceSession,
@@ -98,7 +91,9 @@ const guests = new Map<string, GuestPage>();
 const sharerOf = (id: string) => {
   let page = sharers.get(id);
   if (!page) {
-    page = new SharerPage(id, makeMesh, window, loadProxySettings(window));
+    page = new SharerPage(id, makeMesh, window, loadProxySettings(window), undefined, () =>
+      asksLocalNetwork(location.hostname),
+    );
     sharers.set(id, page);
   }
   return page;
@@ -180,90 +175,6 @@ function Health({ health, labels }: { health?: ServiceHealth; labels: Labels }) 
         </span>
       ))}
     </div>
-  );
-}
-
-interface Draft {
-  id?: string;
-  name: string;
-  kind: ServiceKind;
-  target: string;
-  isDefault: boolean;
-}
-
-/** The Share a service / Edit form, in a dialog. */
-function ServiceForm({
-  draft,
-  labels,
-  onSave,
-  onCancel,
-}: {
-  draft: Draft;
-  labels: Labels;
-  onSave(d: Draft): void;
-  onCancel(): void;
-}) {
-  const [d, setD] = useState(draft);
-  const ids = useId();
-  return (
-    <Dialog open onOpenChange={(open) => (open ? null : onCancel())}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {draft.id ? say(labels, "services.edit") : say(labels, "services.add")}
-          </DialogTitle>
-        </DialogHeader>
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSave(d);
-          }}
-        >
-          <Label htmlFor={`${ids}-name`}>{say(labels, "services.name")}</Label>
-          <Input
-            id={`${ids}-name`}
-            value={d.name}
-            onChange={(e) => setD({ ...d, name: e.target.value })}
-          />
-          <Label>{say(labels, "services.kind")}</Label>
-          <Select
-            value={d.kind}
-            onValueChange={(kind) => setD({ ...d, kind: kind as ServiceKind })}
-          >
-            <SelectTrigger aria-label={say(labels, "services.kind")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="bridged">{say(labels, "services.kind.bridged")}</SelectItem>
-              <SelectItem value="direct">{say(labels, "services.kind.direct")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Label htmlFor={`${ids}-target`}>{say(labels, "services.address")}</Label>
-          <Input
-            id={`${ids}-target`}
-            value={d.target}
-            placeholder={d.kind === "bridged" ? "http://localhost:5173" : "https://example.org"}
-            onChange={(e) => setD({ ...d, target: e.target.value })}
-          />
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={`${ids}-default`}
-              checked={d.isDefault}
-              onCheckedChange={(v) => setD({ ...d, isDefault: v === true })}
-            />
-            <Label htmlFor={`${ids}-default`}>{say(labels, "services.default")}</Label>
-          </div>
-          <p className="text-xs text-muted-foreground">{say(labels, "services.default.hint")}</p>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onCancel}>
-              {say(labels, "services.cancel")}
-            </Button>
-            <Button type="submit">{say(labels, "services.save")}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -380,6 +291,12 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
   }, [given]);
 
   const sharing = state.sharing.sharing;
+  // an Invite names the Sharer, and opens on something to see
+  const needs = !String(model.name ?? "").trim()
+    ? "guests.invite.needs-name"
+    : !services.some((s) => s.enabled)
+      ? "guests.invite.needs-service"
+      : undefined;
   return (
     <div className="flex flex-col gap-4 p-2" data-testid="peershare-sharer">
       <Section
@@ -404,8 +321,12 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
               ? say(labels, "sharer.on")
               : say(labels, "sharer.off")}
         </Badge>
-        {page.ready ? null : (
+        {!page.ready ? (
           <p className="text-sm text-muted-foreground">{say(labels, "sharer.no-relay")}</p>
+        ) : sharing || state.starting ? null : (
+          <Alert data-testid="sharing-off">
+            <AlertDescription>{say(labels, "sharer.off.hint")}</AlertDescription>
+          </Alert>
         )}
         <form
           className="flex items-end gap-2"
@@ -432,14 +353,23 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
         action={
           <Button
             size="sm"
-            onClick={() =>
-              setForm({ name: "", kind: "bridged", target: "", isDefault: services.length === 0 })
-            }
+            onClick={() => setForm({ name: "", target: "", isDefault: services.length === 0 })}
           >
             {say(labels, "services.add")}
           </Button>
         }
       >
+        {state.asksLocalNetwork && services.some((s) => s.kind === "bridged") ? (
+          <Alert data-testid="local-network">
+            <AlertTitle>{say(labels, "proxy.asks")}</AlertTitle>
+            <AlertDescription>
+              <p>{say(labels, "proxy.asks.hint")}</p>
+              <Button size="sm" className="mt-2" onClick={() => page.connectProxy()}>
+                {say(labels, "proxy.connect")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {services.length === 0 ? (
           <p className="text-sm text-muted-foreground">{say(labels, "services.empty")}</p>
         ) : (
@@ -463,15 +393,17 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
         title={say(labels, "guests.title")}
         description={say(labels, "guests.revoke.hint")}
         action={
-          <Button size="sm" disabled={!sharing} onClick={() => setInviting(true)}>
+          <Button size="sm" disabled={!sharing || needs != null} onClick={() => setInviting(true)}>
             <Icon name="link" plain />
             {say(labels, "guests.invite")}
           </Button>
         }
       >
+        {needs ? <p className="text-sm text-muted-foreground">{say(labels, needs)}</p> : null}
         <GuestList
           labels={labels}
           guests={state.guests}
+          canRevoke={sharing}
           onRevoke={(peerId) => page.revoke(peerId)}
         />
       </Section>
@@ -534,6 +466,7 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
       {form ? (
         <ServiceForm
           draft={form}
+          services={services}
           labels={labels}
           onCancel={() => setForm(undefined)}
           onSave={(d) => {

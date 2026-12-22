@@ -33,9 +33,17 @@ vi.mock("../client/mesh/browser.js", async () => {
   };
 });
 
+// the page is on a public address, whose browser asks before it lets it reach this machine
+const asks = vi.hoisted(() => ({ value: false }));
+vi.mock("../client/proxy.js", async (original) => ({
+  ...(await original<typeof import("../client/proxy.js")>()),
+  asksLocalNetwork: async () => asks.value,
+}));
+
 const { activate, invitePageOf, PeerShareGuest, PeerShareSharer, start } = await import(
   "../client/client.js"
 );
+const { SharerHub } = await import("../client/mesh/sharing.js");
 const { pendingInvite } = await import("../client/page.js");
 const { PEERSHARE_GUEST, PEERSHARE_SHARER, ShowGuest, guestView, sharerView } = await import(
   "../src/api.js"
@@ -43,6 +51,7 @@ const { PEERSHARE_GUEST, PEERSHARE_SHARER, ShowGuest, guestView, sharerView } = 
 const { TEXTS } = await import("../src/texts.js");
 const { GuestEnd, GuestInvite } = await import("../client/guest-screens.js");
 const { GuestViewer } = await import("../client/guest-viewer.js");
+const { checkDraft, ServiceForm } = await import("../client/service-form.js");
 const { GuestList, InviteDialog } = await import("../client/sharer-guests.js");
 const { encodeInvite } = await import("@statewalker/httpeers-share");
 const fragment = (await import("../src/index.js")).default;
@@ -147,6 +156,79 @@ it("the Sharer draws the Services; without a relay it cannot start; its forms ru
   fireEvent.click(screen.getByLabelText(`${labels["services.remove"]} App`));
   fireEvent.click(await screen.findByRole("button", { name: labels["services.remove"] as string }));
   expect(run).toHaveBeenLastCalledWith(id, { name: "remove", context: { id: "app" } });
+});
+
+it("the Sharer invites once its name is saved and a Service is shared, and is told which is missing", async () => {
+  // sharing is on, without a mesh
+  const spies = [
+    vi.spyOn(SharerHub.prototype, "start").mockResolvedValue({ sharing: true }),
+    vi.spyOn(SharerHub.prototype, "state").mockReturnValue({ sharing: true }),
+    vi.spyOn(SharerHub.prototype, "guests").mockReturnValue([]),
+  ];
+  const drawn = async (member: string, model: object) => {
+    const { props } = clientWith(sharerView(member), {
+      mesh: { relayAddrs: ["/ip4/127.0.0.1/tcp/1/ws"], invitePage: "" },
+      labels,
+      ...model,
+    });
+    const view = render(<PeerShareSharer {...props} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("sharing-state").textContent).toBe(labels["sharer.on"]),
+    );
+    const invite = screen.getByRole("button", { name: labels["guests.invite"] as string });
+    const said = ["guests.invite.needs-name", "guests.invite.needs-service"].filter((k) =>
+      screen.queryByText(labels[k] as string),
+    );
+    view.unmount();
+    return { disabled: (invite as HTMLButtonElement).disabled, said };
+  };
+  try {
+    expect(await drawn("unnamed", { name: " ", services: [service] })).toEqual({
+      disabled: true,
+      said: ["guests.invite.needs-name"],
+    });
+    const paused = { ...service, enabled: false };
+    expect(await drawn("empty", { name: "Dirk", services: [paused] })).toEqual({
+      disabled: true,
+      said: ["guests.invite.needs-service"],
+    });
+    expect(await drawn("ready", { name: "Dirk", services: [service] })).toEqual({
+      disabled: false,
+      said: [],
+    });
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+});
+
+it("the Sharer reads why the browser asks before the page reaches this machine", async () => {
+  asks.value = true;
+  const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("refused"));
+  const mesh = { relayAddrs: [], invitePage: "" };
+  // a website needs no local proxy: there is nothing to ask
+  const site = { ...service, kind: "direct", target: "https://docs.example.com" };
+  const web = clientWith(sharerView("web"), { name: "Dirk", services: [site], mesh, labels });
+  const view = render(<PeerShareSharer {...web.props} />);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(screen.queryByTestId("local-network")).toBeNull();
+  view.unmount();
+  fetched.mockClear();
+
+  const { props } = clientWith(sharerView("asked"), {
+    name: "Dirk",
+    services: [service],
+    mesh,
+    labels,
+  });
+  render(<PeerShareSharer {...props} />);
+  const notice = await screen.findByTestId("local-network");
+  expect(notice.textContent).toContain(labels["proxy.asks.hint"]);
+  expect(fetched).not.toHaveBeenCalled();
+  fireEvent.click(within(notice).getByRole("button", { name: labels["proxy.connect"] as string }));
+  expect(screen.queryByTestId("local-network")).toBeNull();
+  await waitFor(() => expect(fetched).toHaveBeenCalled());
+  asks.value = false;
+  fetched.mockRestore();
 });
 
 it("the Guest asks for a link, and says when it is not an Invite", async () => {
@@ -287,6 +369,7 @@ it("the Guests list names each Guest, and Revoke asks first", async () => {
     <GuestList
       labels={labels}
       onRevoke={onRevoke}
+      canRevoke
       guests={[
         { peerId: "12D3KooWClaudia", name: "Claudia", joinedAt, status: "online" },
         { peerId: "12D3KooWabcdef", joinedAt, status: "left" },
@@ -333,4 +416,55 @@ it("the viewer keeps a paused Service's tab and says why, and says when the Shar
 
   view.rerender(<GuestViewer {...base} services={[]} />);
   expect(screen.getByText("Dirk isn't sharing anything right now")).toBeTruthy();
+});
+
+it("where a Service is follows from its address, and what is wrong is a text by its field", () => {
+  const check = (target: string, name = "Docs", id?: string) =>
+    checkDraft({ id, name, target, isDefault: false }, [service] as never);
+  for (const local of ["http://localhost:5173", "http://192.168.1.4", "http://nas.local:5000"])
+    expect(check(local)).toEqual({ kind: "bridged" });
+  expect(check("https://docs.example.org/a")).toEqual({ kind: "direct" });
+  expect(check("http://docs.example.org")).toEqual({ target: "form.needs-https" });
+  expect(check("https://93.184.216.34")).toEqual({ target: "form.needs-domain-name" });
+  expect(check("localhost:5173")).toEqual({ target: "form.not-a-url" });
+  expect(check("", "")).toEqual({ name: "form.needs-name", target: "form.not-a-url" });
+  // a name is used once, except by the Service that has it
+  expect(check("http://localhost:1", " app ")).toEqual({ name: "form.name-taken" });
+  expect(check("http://localhost:1", "App", "app")).toEqual({ kind: "bridged" });
+});
+
+it("the Service form stays open on a mistake, with what was typed", () => {
+  const onSave = vi.fn();
+  render(
+    <ServiceForm
+      draft={{ name: "", target: "", isDefault: false }}
+      services={[]}
+      labels={labels}
+      onSave={onSave}
+      onCancel={vi.fn()}
+    />,
+  );
+  const address = screen.getByLabelText(labels["services.address"] as string) as HTMLInputElement;
+  fireEvent.change(address, { target: { value: "http://example.org" } });
+  expect(screen.queryByRole("alert")).toBeNull(); // not before the Sharer tries
+  fireEvent.click(screen.getByText(labels["services.save"] as string));
+  expect(onSave).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("alert").map((e) => e.textContent)).toEqual([
+    labels["form.needs-name"],
+    labels["form.needs-https"],
+  ]);
+  expect(address.value).toBe("http://example.org");
+  fireEvent.change(screen.getByLabelText(labels["services.name"] as string), {
+    target: { value: "Site " },
+  });
+  fireEvent.change(address, { target: { value: "https://example.org" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByTestId("service-kind").textContent).toBe(labels["services.kind.direct"]);
+  fireEvent.click(screen.getByText(labels["services.save"] as string));
+  expect(onSave).toHaveBeenCalledExactlyOnceWith({
+    name: "Site",
+    target: "https://example.org",
+    kind: "direct",
+    isDefault: false,
+  });
 });
