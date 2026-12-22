@@ -61,7 +61,7 @@ For the server part:
 | The list of keyed instances | What the archive declares, such as `LOADER` |
 | Erasing the data | No secret, variable or other binding of the Worker |
 
-The runtime half of an installed fragment is different. It runs in the same Worker as the runtime, whose environment has all the text variables of the host's Worker, the signing key `AUTH_SECRET_KEY` included. Install only fragments you trust as much as the application itself.
+The runtime half of an installed fragment is different. It runs in the same Worker as the runtime. Of the text variables of the host's Worker, that Worker has only `AUTH_PUBLIC_KEY` and `RUNTIME_REMOVAL_DAYS`. Install only fragments you trust as much as the application itself.
 
 An upgrade restarts the facet and keeps its data. So does removing the fragment and installing it again, unless its data was erased on removal.
 
