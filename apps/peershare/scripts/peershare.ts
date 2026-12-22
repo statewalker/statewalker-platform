@@ -274,7 +274,8 @@ export async function peershareChecks(
     await sharer.getByRole("button", { name: "Stop sharing" }).click();
     await sharer.getByTestId("sharing-off").waitFor({ timeout: 10_000 });
     await sharer.getByTestId("guests").getByText("Away").waitFor({ timeout: 10_000 });
-    await guest.getByTestId("guest-offline").waitFor({ timeout: 60_000 });
+    await claudia.getByText(/reconnects by itself/).waitFor({ timeout: 60_000 });
+    await claudia.waitForTimeout(500); // the toast slides in
     await claudia.screenshot({ path: `${shots}/peershare-offline.png` });
     await sharer.getByRole("button", { name: "Start sharing" }).click();
     await guest

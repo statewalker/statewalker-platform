@@ -5,6 +5,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { Toaster } from "@statewalker/core.ui.view-shadcn";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -388,7 +389,7 @@ it("the Guests list names each Guest, and Revoke asks first", async () => {
   expect(onRevoke).toHaveBeenCalledExactlyOnceWith("12D3KooWClaudia");
 });
 
-it("the viewer keeps a paused Service's tab and says why, and says when the Sharer is away", () => {
+it("the viewer keeps a paused Service's tab and says why, and says when the Sharer is away", async () => {
   const on = { onSelect: vi.fn(), onClose: vi.fn() };
   const app = { id: "app", name: "App", paused: false };
   const docs = { id: "docs", name: "Docs", paused: false };
@@ -402,24 +403,26 @@ it("the viewer keeps a paused Service's tab and says why, and says when the Shar
     frame: (s: { name: string }) => <p>frame of {s.name}</p>,
     ...on,
   };
+  render(<Toaster />);
   const view = render(<GuestViewer {...base} services={[app, docs]} />);
   expect(screen.getByTestId("guest-link").textContent).toBe("Connected");
   expect(screen.getByText("frame of App")).toBeTruthy();
-  expect(screen.queryByTestId("guest-offline")).toBeNull();
+  expect(screen.queryByText(/reconnects by itself/)).toBeNull();
 
   view.rerender(<GuestViewer {...base} services={[{ ...app, paused: true }, docs]} />);
   expect(screen.getByRole("tab", { name: "App" })).toBeTruthy();
   expect(screen.getByText("Dirk paused App")).toBeTruthy();
   expect(screen.queryByText("frame of App")).toBeNull();
 
-  // away: what was on screen stays, dimmed, under the reason
+  // away: what was on screen stays, dimmed, and a toast says why until the Sharer is back
   view.rerender(<GuestViewer {...base} offline services={[app, docs]} />);
   expect(screen.getByTestId("guest-link").textContent).toBe("Offline");
-  expect(screen.getByTestId("guest-offline").textContent).toContain("reconnects by itself");
+  expect(await screen.findByText(/reconnects by itself/)).toBeTruthy();
   expect(screen.getByText("frame of App")).toBeTruthy();
 
   // the Sharer is there, the Service is not: said in its place, with a way to try again
   view.rerender(<GuestViewer {...base} services={[app, docs]} down={["app"]} />);
+  await waitFor(() => expect(screen.queryByText(/reconnects by itself/)).toBeNull());
   expect(screen.getByText("App isn't answering")).toBeTruthy();
   expect(screen.queryByText("frame of App")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));

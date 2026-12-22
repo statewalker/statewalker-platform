@@ -3,8 +3,6 @@
 // not show. It takes data and callbacks only; client.tsx connects it and draws each Service's frame.
 
 import {
-  Alert,
-  AlertDescription,
   Badge,
   Button,
   Card,
@@ -15,8 +13,9 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  toast,
 } from "@statewalker/core.ui.view-shadcn";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useEffect } from "react";
 import { type Labels, say } from "./guest-screens.js";
 
 export interface ViewedService {
@@ -56,6 +55,8 @@ function Notice({ title, hint, children }: { title: string; hint: string; childr
   );
 }
 
+const OFFLINE = "peershare-guest-offline";
+
 export function GuestViewer({
   labels,
   sharerName: name,
@@ -69,6 +70,13 @@ export function GuestViewer({
   frame,
   frames,
 }: GuestViewerProps) {
+  const away = say(labels, "guest.machine-offline", { name });
+  // in the page's own toasts, for as long as it lasts
+  useEffect(() => {
+    if (!offline) return;
+    toast.warning(away, { id: OFFLINE, duration: Number.POSITIVE_INFINITY });
+    return () => void toast.dismiss(OFFLINE);
+  }, [offline, away]);
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
@@ -83,11 +91,6 @@ export function GuestViewer({
         </Button>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {offline ? (
-          <Alert data-testid="guest-offline">
-            <AlertDescription>{say(labels, "guest.machine-offline", { name })}</AlertDescription>
-          </Alert>
-        ) : null}
         {services.length === 0 ? (
           <Notice
             title={say(labels, "guest.empty", { name })}
