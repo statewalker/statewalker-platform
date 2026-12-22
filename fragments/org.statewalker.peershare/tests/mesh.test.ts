@@ -109,7 +109,7 @@ describe("Dirk shares, Claudia joins", () => {
     dirk.hub
       .guests()
       .filter((g) => g.status === "online" || g.status === "away")
-      .sort((a, b) => a.joinedAt - b.joinedAt)
+      .sort((a, b) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0))
       .at(-1)?.peerId as string;
   const statusOf = (peerId: string) => dirk.hub.guests().find((g) => g.peerId === peerId)?.status;
 

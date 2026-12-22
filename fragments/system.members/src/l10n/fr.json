@@ -1,0 +1,23 @@
+{
+  "menus.view.system.members/show": "Équipe",
+  "remove.cancel": "Annuler",
+  "remove.message": "{name} perd l’accès immédiatement, y compris sur les pages déjà ouvertes. Vous pourrez l’ajouter de nouveau.",
+  "remove.title": "Retirer {name} de l’équipe ?",
+  "role.editor": "Éditeur",
+  "role.owner": "Propriétaire",
+  "role.viewer": "Lecteur",
+  "status.removed": "{name} n’a plus accès.",
+  "status.role": "{name} : {role}",
+  "view.add": "Ajouter",
+  "view.alone": "Personne d’autre n’a encore accès.",
+  "view.here": "ici en ce moment",
+  "view.intro": "Qui peut ouvrir cet espace de travail, et ce que chacun peut y faire.",
+  "view.make.editor": "Passer en éditeur",
+  "view.make.viewer": "Passer en lecteur",
+  "view.name": "Nom",
+  "view.readonly": "Seul un propriétaire peut changer cette liste.",
+  "view.remove": "Retirer",
+  "view.role": "Rôle",
+  "view.you": "vous",
+  "views.team": "Équipe"
+}

@@ -1,0 +1,120 @@
+// The members fragment's runtime half: the access list's commands, each as its caller through the
+// runtime's `Members` (which checks and audits every change as the runtime's own `share`), and a
+// Team view per member, all A2UI (views.ts). No server part: the list is the runtime's.
+
+import {
+  type Ctx,
+  command,
+  defineFragment,
+  fail,
+  type MemberGrant,
+  Members,
+  Views,
+} from "@statewalker/core.sdk";
+import { levelOf, roleOf } from "@statewalker/core.sdk/access";
+import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
+import {
+  ID,
+  ListMembers,
+  type MemberList,
+  MembersChanged,
+  RemoveMember,
+  SetRole,
+  ShowTeam,
+  TEAM_TYPE,
+  teamView,
+} from "./api.js";
+import { teamType } from "./views.js";
+
+const callerOf = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
+/** The caller's user ("" for the runtime's own work). */
+const whose = (ctx: Ctx) => (ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : "");
+
+function listOf(ctx: Ctx): MemberList {
+  const here = new Set((ctx.get(Views).members?.() ?? []).map((m) => m.user));
+  return {
+    members: ctx
+      .get(Members)
+      .list(callerOf(ctx))
+      .map(({ name, level, owner }) => ({
+        name,
+        role: roleOf(level),
+        fixed: owner === true,
+        here: here.has(name),
+      })),
+  };
+}
+
+/** The grant of `name`, once it is one the caller may change: not the owner's, not their own. */
+function changeable(
+  ctx: Ctx,
+  token: typeof SetRole | typeof RemoveMember,
+  name: string,
+): MemberGrant | undefined {
+  const grant = ctx
+    .get(Members)
+    .list(callerOf(ctx))
+    .find((m) => m.name === name);
+  if (grant?.owner) return fail(token, "fixed", { name });
+  if (name === whose(ctx)) return fail(token, "self", { name });
+  return grant;
+}
+
+export default defineFragment({
+  id: ID,
+  title: "Team",
+  requires: [L10n, Views, Workbench, Members],
+  // a change made anywhere (these commands, the runtime's `share`), or a page come or gone
+  start: ({ workspace }) =>
+    workspace.require(Members).onChange(() => void workspace.publish(MembersChanged, {})),
+  contributes: [
+    command(ListMembers, async (ctx) => listOf(ctx)),
+    command(SetRole, async (ctx, { name: given, role }) => {
+      const name = given.trim();
+      changeable(ctx, SetRole, name);
+      await ctx.get(Members).set(name, levelOf(role), callerOf(ctx));
+      return listOf(ctx);
+    }),
+    command(RemoveMember, async (ctx, { name: given, confirm = true }) => {
+      const name = given.trim();
+      if (!changeable(ctx, RemoveMember, name)) return fail(RemoveMember, "not-found", { name });
+      if (confirm) {
+        const answeredBy = whose(ctx);
+        const answer = await ctx.get(Workbench).ask({
+          ...(answeredBy ? { answeredBy } : {}),
+          title: await ctx.t("remove.title", "Remove {name} from the team?", { name }),
+          message: await ctx.t(
+            "remove.message",
+            "{name} loses access at once, on pages already open too. You can add them again.",
+            { name },
+          ),
+          choices: [
+            {
+              id: "remove",
+              label: await ctx.t("view.remove", "Remove"),
+              variant: "destructive",
+            },
+            { id: "cancel", label: await ctx.t("remove.cancel", "Cancel") },
+          ],
+        });
+        if (answer.choice !== "remove") return { removed: false };
+      }
+      await ctx.get(Members).remove(name, callerOf(ctx));
+      return { removed: true };
+    }),
+    command(
+      ShowTeam,
+      async (ctx) => {
+        const user = whose(ctx);
+        return {
+          surfaceId: await ctx
+            .get(Views)
+            .open({ id: teamView(user), type: TEAM_TYPE, params: user ? { user } : {} }),
+        };
+      },
+      { menu: { menu: "view", group: "5", icon: "users" } },
+    ),
+    teamType,
+  ],
+});
