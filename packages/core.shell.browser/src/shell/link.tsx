@@ -11,7 +11,7 @@ import {
   TooltipTrigger,
   toast,
 } from "@statewalker/core.ui.view-shadcn";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { type LinkState, type PageLink, pageLink } from "../connection/index.js";
 import { useT } from "./workbench.js";
 
@@ -53,18 +53,22 @@ export function LinkBadge({ state }: { state: LinkState }) {
   );
 }
 
-const OFFLINE = "link-offline";
-
 /** A toast that stays while the server does not answer: what that means, and Try again. It goes
  * when the page is connected; closed by hand, it stays closed until the server is lost again. */
 export function LinkToast({ state, onRetry }: { state: LinkState; onRetry(): void }) {
   const t = useT();
+  // a new toast each time the server is lost: under an id of its own, one shown again while the
+  // last is still leaving would leave with it
+  const shown = useRef<string | number>(undefined);
   // raised when the state changes, not on each drawing (a closed toast would come back)
   useEffect(() => {
-    if (state === "connected") toast.dismiss(OFFLINE);
+    if (state === "connected" && shown.current !== undefined) {
+      toast.dismiss(shown.current);
+      shown.current = undefined;
+    }
     if (state !== "offline") return;
-    toast.warning(t("link.offline.title", "The server isn't answering"), {
-      id: OFFLINE,
+    shown.current = toast.warning(t("link.offline.title", "The server isn't answering"), {
+      id: shown.current,
       description: t(
         "link.offline.text",
         "What you see may be out of date, and changes can't be saved until it is back. This page reconnects by itself.",

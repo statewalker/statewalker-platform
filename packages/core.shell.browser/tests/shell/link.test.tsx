@@ -35,6 +35,12 @@ it("a toast stays while the server is away, tries again when asked, and goes whe
   // still there: only the connection takes it away
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(screen.getByText("The server isn't answering")).toBeTruthy();
+  // back, and lost again while the first toast is still leaving: said again
+  rerender(at("connected"));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  rerender(at("offline"));
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(screen.getByText("The server isn't answering")).toBeTruthy();
   rerender(at("connected"));
   await vi.waitFor(() => expect(screen.queryByText("The server isn't answering")).toBeNull());
 });
