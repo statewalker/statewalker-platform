@@ -19,6 +19,7 @@ import { rolldown } from "rolldown";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogWorkflows, workerdConfig } from "../src/index.js";
 import { catalog, FLOWS, flowsApp, OTHER } from "./fixtures/flows-catalog.js";
+import { groupGone } from "./fixtures/group-gone.js";
 
 const require = createRequire(import.meta.url);
 
@@ -48,6 +49,7 @@ const stop = async () => {
     return; // gone already
   }
   await gone;
+  await groupGone(p.pid);
 };
 
 beforeAll(async () => {

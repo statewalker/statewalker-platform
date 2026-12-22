@@ -109,22 +109,18 @@ export async function startWorkerd(
       return; // gone already
     }
     await gone;
-    // workerd itself may still drain a request in flight (a Build a restart cuts off): its port
-    // is free once it is gone, else it is killed
-    for (let i = 0; ; i++) {
-      const answers = await fetch(`${base}/`).then(
-        () => true,
-        () => false,
-      );
-      if (!answers) return;
-      if (i === 30)
-        try {
-          process.kill(-p.pid, "SIGKILL");
-        } catch {
-          // gone meanwhile
-        }
+    // that was its launcher: workerd itself may still drain a request in flight (a Build a restart
+    // cuts off). It closes its port first and holds its databases a second or two more, so the
+    // next one waits for the process group to be gone (statewalker-platform#229)
+    for (let i = 0; i < 100; i++) {
+      try {
+        process.kill(-p.pid, i === 50 ? "SIGKILL" : 0);
+      } catch {
+        return; // gone
+      }
       await new Promise((r) => setTimeout(r, 100));
     }
+    throw new Error("workerd did not stop");
   };
   await up();
   return {
