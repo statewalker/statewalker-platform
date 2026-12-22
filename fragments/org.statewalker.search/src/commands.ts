@@ -77,7 +77,7 @@ export const commands = () => [
     const index = ctx.get(SearchIndex);
     const indexes = [];
     for (const { scope, prefix } of await scopesFor(ctx, Unread, under)) {
-      const { unread, truncated } = await filesOf(scope, prefix);
+      const { unread, truncated, more } = await filesOf(scope, prefix);
       // listed as the runtime, answered as the caller sees them
       const seen = new Set(await index.visible(unread.map((f) => `${scope.project}/${f.path}`)));
       const files = unread.filter((f) => seen.has(`${scope.project}/${f.path}`));
@@ -85,7 +85,7 @@ export const commands = () => [
         project: scope.project,
         files: files.slice(0, MAX_UNREAD),
         total: files.length,
-        partial: truncated,
+        partial: truncated || more,
       });
     }
     return { indexes };

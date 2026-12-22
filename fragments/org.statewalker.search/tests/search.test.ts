@@ -333,3 +333,20 @@ test("a project with more files than a scan lists says its list is not whole", a
     LIMITS.files = before;
   }
 });
+
+test("more files left out than are kept: the list says it is not whole", async () => {
+  const { ok, alice, owner, bob, write } = await seeded();
+  for (const n of [1, 2, 3]) await write(`resource://notes/scans/a/${n}.png`, "x");
+  await write("resource://notes/scans/b/seen.png", "x");
+  await owner("setRules", [{ path: "resource://notes/scans/a", mode: "hidden", role: "viewer" }]);
+  const before = LIMITS.files;
+  LIMITS.files = 3;
+  try {
+    const under = { under: "resource://notes/scans" };
+    expect((await ok(alice, Unread, under)).indexes[0]).toMatchObject({ total: 3, partial: true });
+    // what is hidden may fill the list: its reader is told there may be more
+    expect((await ok(bob, Unread, under)).indexes[0]).toMatchObject({ partial: true });
+  } finally {
+    LIMITS.files = before;
+  }
+});

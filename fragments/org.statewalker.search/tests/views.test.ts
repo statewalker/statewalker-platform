@@ -35,18 +35,18 @@ test("the search view searches as its member and opens a result", async () => {
     "resource://notes/a/open.md",
   ]);
 
-  // what a search reads, as its member: bob is not told of b/'s files
-  await app.run(WriteFile, { uri: "resource://notes/b/scan.pdf", text: "scan" });
-  await alice.act(surfaceId, "look", {});
-  await alice.until(() => alice.model(surfaceId).reading);
-  expect(alice.model(surfaceId).reading[0]).toMatchObject({ documents: 2, total: 1 });
-  await bob.act(mine.surfaceId, "look", {});
-  await bob.until(() => bob.model(mine.surfaceId).reading);
-  expect(bob.model(mine.surfaceId).reading[0]).toMatchObject({ documents: 1, total: 0, files: [] });
-
   await app.run(ShowWorkbench);
   // read again, and told so by a notification of alice's own
+  await app.run(WriteFile, { uri: "resource://notes/b/scan.pdf", text: "scan" });
+  const reading: unknown[] = [];
+  const seen = setInterval(() => reading.push(alice.model(surfaceId)?.rereading), 1);
   await alice.act(surfaceId, "read", { project: "resource://notes" });
+  await alice.until(() => alice.model(surfaceId).reread > 0);
+  clearInterval(seen);
+  expect(reading).toContain("resource://notes");
+  expect(alice.model(surfaceId).rereading).toBe("");
+  // the files left out are never in the view's data: a member's agent may receive it
+  expect(JSON.stringify(alice.model(surfaceId))).not.toContain("scan.pdf");
   await alice.until(() =>
     JSON.stringify(alice.model(dialogsView("alice")) ?? {}).includes("was read again"),
   );

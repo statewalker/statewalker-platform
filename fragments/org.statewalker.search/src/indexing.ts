@@ -98,14 +98,15 @@ interface UnreadFile {
 export async function filesOf(
   scope: ProjectScope,
   prefix: string,
-): Promise<{ files: ScopeFile[]; unread: UnreadFile[]; truncated: boolean }> {
+): Promise<{ files: ScopeFile[]; unread: UnreadFile[]; truncated: boolean; more: boolean }> {
   const base = scope.folder ? `/${scope.folder}` : "";
   const start = prefix ? `${base}/${prefix}` : base || "/";
   const stats = await scope.files.stats(start);
-  if (!stats) return { files: [], unread: [], truncated: false };
+  if (!stats) return { files: [], unread: [], truncated: false, more: false };
   const found: ScopeFile[] = [];
   const unread: UnreadFile[] = [];
   let truncated = false;
+  let more = false;
   /** Keeps a file: among those indexed, or those left out. */
   const add = (file: ScopeFile) => {
     const { path, size } = file;
@@ -113,10 +114,11 @@ export async function filesOf(
     if (indexable(path) && size <= MAX_SIZE) found.push(file);
     else if (unread.length < LIMITS.files)
       unread.push({ path, reason: indexable(path) ? "size" : "kind" });
+    else more = true;
   };
   if (stats.kind === "file") {
     add({ path: prefix, mtime: stats.lastModified ?? 0, size: stats.size ?? 0 });
-    return { files: found, unread, truncated };
+    return { files: found, unread, truncated, more };
   }
   const walk = async (dir: string) => {
     for await (const e of scope.files.list(dir)) {
@@ -134,7 +136,7 @@ export async function filesOf(
   };
   await walk(start);
   const byPath = (a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path);
-  return { files: found.sort(byPath), unread: unread.sort(byPath), truncated };
+  return { files: found.sort(byPath), unread: unread.sort(byPath), truncated, more };
 }
 
 /** What a sync did, with the paths it saw and touched (in the project), so that what is reported

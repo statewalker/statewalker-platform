@@ -6,10 +6,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, SearchPanel } from "../client/client.js";
-import { SEARCH_PANEL, SEARCH_TYPE, searchView } from "../src/api.js";
+import { activate, SearchPanel, start } from "../client/client.js";
+import { SEARCH_PANEL, SEARCH_TYPE, Status, searchView, Unread } from "../src/api.js";
 import fragment from "../src/index.js";
 
 const VIEW = searchView("alice");
@@ -116,31 +116,37 @@ it("says when nothing matches, when it is searching, and why it failed", () => {
   expect(screen.getByRole("alert").textContent).toBe("Nothing to look for");
 });
 
-const reading = [
-  {
-    project: "resource://notes",
-    documents: 3,
-    indexed: 1,
-    files: [
-      { path: "photo.png", reason: "kind" },
-      { path: "big.csv", reason: "size" },
+/** What the runtime answers the page's member. */
+const answers: Record<string, unknown> = {
+  [Status.id]: {
+    indexes: [
+      { project: "resource://notes", documents: 3, blocks: 9, indexed: 1 },
+      { project: "resource://site", documents: 0, blocks: 0 },
     ],
-    total: 5,
-    partial: false,
   },
-  { project: "resource://site", documents: 0, files: [], total: 0, partial: true },
-];
+  [Unread.id]: {
+    indexes: [
+      {
+        project: "resource://notes",
+        files: [
+          { path: "photo.png", reason: "kind" },
+          { path: "big.csv", reason: "size" },
+        ],
+        total: 5,
+        partial: false,
+      },
+      { project: "resource://site", files: [], total: 0, partial: true },
+    ],
+  },
+};
 
-it("with no words typed, asks for and draws what a search reads; a project is read again", () => {
-  const { props, run } = clientWith({
-    labels,
-    results: null,
-    reading,
-    rereading: "resource://site",
-  });
-  render(<SearchPanel {...props} />);
-  expect(run).toHaveBeenCalledWith(VIEW, { name: "look", context: {} });
-  const part = within(screen.getByRole("region", { name: "What search reads" }));
+it("with no words typed, asks for and draws what a search reads; a project is read again", async () => {
+  const ask = vi.fn(async (id: string) => answers[id]);
+  start({ run: ask } as never);
+  const model = { labels, results: null, rereading: "resource://site", reread: 0 };
+  const { props, run } = clientWith(model);
+  const { rerender } = render(<SearchPanel {...props} />);
+  const part = within(await screen.findByRole("region", { name: "What search reads" }));
   expect(part.getByText(/^Files read: 3 · checked /)).toBeTruthy();
   expect(part.getByText("Not read yet")).toBeTruthy();
   expect(part.getByText("Too many files")).toBeTruthy();
@@ -158,7 +164,19 @@ it("with no words typed, asks for and draws what a search reads; a project is re
   expect(again.disabled).toBe(false);
   const site = part.getByRole("button", { name: "Read again site" }) as HTMLButtonElement;
   expect(site.disabled).toBe(true);
+  // read again: asked for anew
+  expect(ask).toHaveBeenCalledTimes(2);
+  model.reread = 1;
+  rerender(<SearchPanel {...props} />);
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(4));
   // words typed: the results' place
   fireEvent.change(screen.getByPlaceholderText("Search the projects"), { target: { value: "x" } });
   expect(screen.queryByRole("region", { name: "What search reads" })).toBeNull();
+});
+
+it("says why what a search reads cannot be listed", async () => {
+  start({ run: vi.fn().mockRejectedValue(new Error("No connection")) } as never);
+  const { props } = clientWith({ labels, results: null });
+  render(<SearchPanel {...props} />);
+  expect((await screen.findByRole("alert")).textContent).toBe("No connection");
 });

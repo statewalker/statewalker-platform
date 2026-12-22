@@ -1,44 +1,31 @@
 // The search view, one per member (`params.user`): a query field (everywhere, or under a folder)
 // and the blocks found, each opening its document in its editor. Its actions run the fragment's
 // commands as their caller, so it shows only what that member may read; a failure shows as
-// `status`. Before a search it lists what a search reads: each project's files read and those left
-// out, with why (`reading`, asked by the page as its member, never when the view loads as the
-// runtime). Its tab's title and icon come with the view type; one component of the client half
+// `status`. What a search reads and leaves out is not in its data, which an agent of the member may
+// receive too: the page asks for it with commands, as the member (../client/client.tsx); `reread`
+// tells it to ask again. Its tab's title and icon come with the view type; one component of the client half
 // draws its data.
 
-import { type Ctx, viewType } from "@statewalker/core.sdk";
+import { viewType } from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { Reindex, SEARCH_PANEL, SEARCH_TYPE, Search, Status, Unread } from "./api.js";
+import { Reindex, SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
-
-/** What a search reads, project by project, as the caller sees it. */
-async function readingOf(ctx: Ctx) {
-  const [{ indexes }, unread] = await Promise.all([
-    ctx.runtime.run(Status, {}),
-    ctx.runtime.run(Unread, {}),
-  ]);
-  const left = new Map(unread.indexes.map((u) => [u.project, u]));
-  return indexes.map(({ project, documents, indexed }) => {
-    const { files = [], total = 0, partial = false } = left.get(project) ?? {};
-    return { project, documents, ...(indexed ? { indexed } : {}), files, total, partial };
-  });
-}
 
 export const views = () => [
   viewType({
     type: SEARCH_TYPE,
     title: "Search",
     icon: "search",
-    data: ["query", "under", "results", "busy", "status", "reading", "rereading", "labels"],
+    data: ["query", "under", "results", "busy", "status", "reread", "rereading", "labels"],
     async load(object, ctx) {
       object.data.query ??= "";
       object.data.under ??= "";
       object.data.results ??= null;
       object.data.busy ??= false;
       object.data.status ??= "";
-      object.data.reading ??= null;
+      object.data.reread ??= 0;
       object.data.rereading ??= "";
       object.data.labels = {
         query: await ctx.t("view.query", "Search the projects"),
@@ -89,21 +76,14 @@ export const views = () => [
           object.data.busy = false;
         }
       },
-      /** Lists what a search reads, for the member looking. */
-      async look({ object, ctx }) {
-        try {
-          object.data.reading = await readingOf(ctx);
-        } catch (e) {
-          object.data.status = failure(e);
-        }
-      },
       /** Reads every file of a project again, and says so to who asked. */
-      async read({ object, input, ctx }) {
+      async read({ object, input, ctx, flush }) {
         const under = String(input.project ?? "");
         object.data.rereading = under;
+        await flush();
         try {
           const { indexes } = await ctx.runtime.run(Reindex, { under, force: true });
-          object.data.reading = await readingOf(ctx);
+          object.data.reread = Date.now();
           object.data.status = "";
           const done = indexes.find((i) => i.project === under);
           const user = ctx.runtime.principal().user;

@@ -5,7 +5,7 @@
 // reads: each project, its files read, and those left out with why. The tab is the view type's (its title and
 // icon), not the client half's.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Badge,
@@ -23,12 +23,28 @@ import {
   ScrollArea,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type FormEvent, useEffect, useState } from "react";
-import { type Hit, SEARCH_PANEL, type UnreadFiles } from "../src/api.js";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type Hit, SEARCH_PANEL, Status, Unread, type UnreadFiles } from "../src/api.js";
 
 type Labels = Record<string, string>;
 
 type Reading = UnreadFiles & { documents: number; indexed?: number };
+
+/** Runs a command as the page's member; held from the page's start. */
+let runCommand: ClientContext["run"] | undefined;
+
+/** What a search reads, project by project, as the member sees it. */
+async function readingOf(run: ClientContext["run"]): Promise<Reading[]> {
+  const [{ indexes }, unread] = (await Promise.all([run(Status.id, {}), run(Unread.id, {})])) as [
+    { indexes: { project: string; documents: number; indexed?: number }[] },
+    { indexes: UnreadFiles[] },
+  ];
+  const left = new Map(unread.indexes.map((u) => [u.project, u]));
+  return indexes.map(({ project, documents, indexed }) => {
+    const { files = [], total = 0, partial = false } = left.get(project) ?? {};
+    return { project, documents, ...(indexed ? { indexed } : {}), files, total, partial };
+  });
+}
 
 /** `{name}` in a label, filled. */
 const fill = (label: string | undefined, params: Record<string, unknown>) =>
@@ -112,13 +128,29 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const [query, setQuery] = useState(String(model.query ?? ""));
   const [under, setUnder] = useState(String(model.under ?? ""));
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
-  const reading = (model.reading ?? null) as Reading[] | null;
+  const [reading, setReading] = useState<Reading[] | null>(null);
+  const [failed, setFailed] = useState("");
+  const asked = useRef(0);
   const idle = !query.trim();
-  // asked by the page, as its member, each time the words are cleared: the view itself loads as
-  // the runtime, which sees every file
+  const reread = Number(model.reread ?? 0);
+  // asked by the page, as its member, each time the words are cleared and after a project was read
+  // again; never in the view's data, which an agent of the member may receive too
   useEffect(() => {
-    if (idle) run("look");
-  }, [idle, surfaceId]);
+    if (!idle || !runCommand) return;
+    const turn = ++asked.current;
+    const latest = (then: () => void) => turn === asked.current && then();
+    readingOf(runCommand).then(
+      (found) =>
+        latest(() => {
+          setReading(found);
+          setFailed("");
+        }),
+      (e) => latest(() => setFailed(String(e?.message ?? e))),
+    );
+    return () => {
+      asked.current++;
+    };
+  }, [idle, reread]);
   const search = (e?: FormEvent) => {
     e?.preventDefault();
     if (!query.trim() || busy) return;
@@ -148,9 +180,9 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
           />
         </form>
         {busy && <p className="animate-pulse text-sm text-muted-foreground">{labels.searching}</p>}
-        {model.status ? (
+        {model.status || (idle && failed) ? (
           <p role="alert" className="text-sm text-destructive">
-            {String(model.status)}
+            {String(model.status || failed)}
           </p>
         ) : null}
         {(results === null || idle) && !busy && (
@@ -216,4 +248,9 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
 /** Registers SearchPanel; the view's tab (its title and icon) comes with its view type. */
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SEARCH_PANEL, SearchPanel);
+}
+
+/** Keeps how to run a command, for what the panel asks as its member. */
+export function start(context: ClientContext): void {
+  runCommand = context.run;
 }
