@@ -4,7 +4,17 @@
 // own. Host-free: the facet is called in process here, as core.host.workerd calls it over RPC.
 
 import { readFileSync } from "node:fs";
-import { newCatalog, type ServerContext } from "@statewalker/core.kernel";
+import {
+  defineServer,
+  newCatalog,
+  openWorkflowEvent,
+  type ServerContext,
+  type Workflow,
+  type WorkflowCreateOptions,
+  type WorkflowRun,
+  workflow,
+  workflowOf,
+} from "@statewalker/core.kernel";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { describe, expect, it } from "vitest";
 import { type Env, FragmentCell, type LoadedServers, ServerFacetCell } from "../src/index.js";
@@ -12,7 +22,16 @@ import { type Env, FragmentCell, type LoadedServers, ServerFacetCell } from "../
 const RT = "alice/rt";
 const ID = "org.example.loaded";
 
-const server = {
+const flow = workflow(async ({ payload }: WorkflowRun<number, never>) => payload);
+const undeclared = workflow(async () => 0);
+
+const methods = {
+  flow: async (ctx: ServerContext, id: string) => {
+    const made = await workflowOf(ctx, flow).create({ id, params: 7 });
+    return (await workflowOf(ctx, flow).get(made.id)).status();
+  },
+  undeclared: async (ctx: ServerContext) => workflowOf(ctx, undeclared).create(),
+  runs: (ctx: ServerContext) => [ctx.workflows !== undefined, ctx.jobs !== undefined],
   who: async (ctx: ServerContext, uri: string) => ({
     appRuntime: ctx.appRuntime,
     key: ctx.key ?? null,
@@ -28,9 +47,10 @@ const server = {
     (ctx.instances.get(key) as unknown as { inc(): Promise<number> }).inc(),
   keys: (ctx: ServerContext) => ctx.instances.keys(),
 };
+const server = defineServer(methods, { workflows: { flow } });
 
 /** A host of instances: each a supervisor's cell over its own storage, and a facet beside it. */
-function host() {
+function host(workflows?: Workflow) {
   const calls: [string, string, unknown[]][] = [];
   const runtimes = {
     getByName: (name: string) => ({
@@ -58,11 +78,13 @@ function host() {
         of: async (_rt, id) =>
           id === ID
             ? {
+                code: { owner: "alice", archive: "0123456789abcdef" },
                 has: async (m) => facet.has(m),
                 run: (m, a, call, h) => facet.run(m, a, call, h),
               }
             : undefined,
         purge: () => facet.purge(),
+        ...(workflows ? { workflows } : {}),
       };
       const cell = new FragmentCell(
         newFakeDoStorage(),
@@ -124,6 +146,47 @@ describe("a loaded server half", () => {
     expect(await h.object(`${RT}/${ID}:b`).cell.invoke(RT, ID, "inc", [], undefined, "b")).toBe(1);
   });
 
+  it("runs its Workflows on the host's one Workflow, on the archive installed now", async () => {
+    const made: WorkflowCreateOptions[] = [];
+    const instance = (id: string) => ({ id, status: async () => ({ status: "queued" }) });
+    const h = host({
+      create: async (o: WorkflowCreateOptions) => {
+        made.push(o);
+        return instance(o.id as string);
+      },
+      get: async (id: string) => instance(id),
+    } as unknown as Workflow);
+    const main = h.object(`${RT}/${ID}`).cell;
+    expect(await main.invoke(RT, ID, "flow", ["i"])).toEqual({ status: "queued" });
+    const opened = await Promise.all(
+      made.map((o) =>
+        openWorkflowEvent({
+          payload: o.params as object,
+          instanceId: o.id as string,
+          timestamp: new Date(),
+        }),
+      ),
+    );
+    const code = { owner: "alice", archive: "0123456789abcdef" };
+    expect(opened).toMatchObject([
+      {
+        fragment: ID,
+        workflow: "flow",
+        appRuntime: RT,
+        code,
+        event: { payload: 7, instanceId: "i" },
+      },
+    ]);
+    await expect(main.invoke(RT, ID, "undeclared", [])).rejects.toThrow(/has not declared/);
+    // a keyed instance runs none, and neither does a host without the Workflow
+    const keyed = h.object(`${RT}/${ID}:b`).cell;
+    expect(await keyed.invoke(RT, ID, "runs", [], undefined, "b")).toEqual([false, false]);
+    expect(await host().object(`${RT}/${ID}`).cell.invoke(RT, ID, "runs", [])).toEqual([
+      false,
+      false,
+    ]);
+  });
+
   it("answers no method its server half lacks", async () => {
     const main = host().object(`${RT}/${ID}`).cell;
     await expect(main.invoke(RT, ID, "nothing", [])).rejects.toThrow(
@@ -132,8 +195,12 @@ describe("a loaded server half", () => {
   });
 });
 
-it("keeps the facet's modules small: none of the runtime's cells", () => {
-  const text = readFileSync(new URL("../src/server-facet.ts", import.meta.url), "utf8");
-  const local = [...text.matchAll(/from "(\.[^"]+)"/g)].map((m) => m[1]).sort();
-  expect(local).toEqual(["./files-backends.js", "./kv.js", "./purge.js"]);
+it("keeps the facet's modules small: none of the runtime's cells, of the jobs' stores", () => {
+  const localOf = (file: string) => {
+    const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+    return [...new Set([...text.matchAll(/from "\.\/([^"]+)\.js"/g)].map((m) => m[1]))].sort();
+  };
+  expect(localOf("server-facet.ts")).toEqual(["files-backends", "kv", "purge", "workflow-run"]);
+  expect(localOf("workflow-run.ts")).toEqual(["job-run"]);
+  expect(localOf("job-run.ts")).toEqual([]);
 });

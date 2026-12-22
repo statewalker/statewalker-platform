@@ -11,6 +11,7 @@ import {
   MAX_WORKFLOW_ID,
   newCatalog,
   openWorkflowEvent,
+  scopedWorkflow,
   type Workflow,
   WorkflowEntrypoint,
   type WorkflowEvent,
@@ -179,4 +180,37 @@ test("a Workflow is reached by the value its fragment declares: another value th
   expect(() => workflowOf(ctx, Other)).toThrow(/has not declared the Workflow Other/);
   // the same class is found by identity, whatever its name in the declaration
   expect(workflowOf(ctx, Flow)).toBeDefined();
+});
+
+test("loaded fragments share one Workflow of the host, each with its own instances and its code", async () => {
+  const { binding, instances } = memoryWorkflow();
+  const code = { owner: "alice", archive: "0123456789abcdef" };
+  const flow = (runtime: string, fragment: string, name: string) =>
+    scopedWorkflow(binding, runtime, fragment, name, { code });
+  const mine = flow("alice/rt", "org.example.a", "flow");
+  await mine.create({ id: "job-1", params: { n: 1 } });
+  // the same id elsewhere is another instance: by runtime, by fragment, by Workflow
+  for (const other of [
+    flow("bob/rt", "org.example.a", "flow"),
+    flow("alice/rt", "org.example.b", "flow"),
+    flow("alice/rt", "org.example.a", "other"),
+  ]) {
+    await expect(other.get("job-1")).rejects.toThrow(/not_found/);
+    await other.create({ id: "job-1" });
+  }
+  expect(instances.size).toBe(4);
+  const [id, stored] = [...instances][0] ?? [];
+  expect(id?.length).toBe(34 + "job-1".length);
+  expect(
+    await openWorkflowEvent({
+      payload: stored?.params as object,
+      timestamp: new Date(),
+      instanceId: id ?? "",
+    }),
+  ).toMatchObject({
+    fragment: "org.example.a",
+    workflow: "flow",
+    code,
+    event: { instanceId: "job-1" },
+  });
 });
