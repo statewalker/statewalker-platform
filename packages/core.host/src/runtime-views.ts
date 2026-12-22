@@ -26,7 +26,7 @@
 
 import { type CommandScope, withCaller } from "@statewalker/core.sdk";
 import type { Component } from "@statewalker/core.sdk/a2ui";
-import type { ViewType } from "@statewalker/core.sdk/views";
+import { reloadsOn, type ViewType } from "@statewalker/core.sdk/views";
 import { serve } from "@statewalker/webrun-views";
 import { type DeclarativeType, DeclarativeViews } from "@statewalker/webrun-views/declarative";
 import type { Port } from "./page-protocol.js";
@@ -217,13 +217,17 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   }
 
   /** A typed change was announced (`Workspace.publish`): every open object whose type declares
-   * it (`ViewType.on`) reloads once when this turn's synchronous work ends, however many changes
+   * it (`ViewType.on`), and whose type's filter of it, if any, picks it by `payload` and its
+   * params (`reloadsOn`), reloads once when this turn's synchronous work ends, however many changes
    * came. Changes that arrive while its reload runs (a command's later awaited steps) reload it
    * once more after that reload, not once each. Returns the ids it scheduled. */
-  changed(change: string, _payload?: unknown): string[] {
+  changed(change: string, payload?: unknown): string[] {
     const hit = this.hub
       .list()
-      .filter((o) => this.#types(o.type)?.on?.includes(change))
+      .filter((o) =>
+        // a filter of its type picks by the change's payload and the object's params
+        reloadsOn(this.#types(o.type)?.on, change, payload, () => this.get(o.id)?.params ?? {}),
+      )
       .map((o) => o.id);
     if (!hit.length) return hit;
     if (!this.#pending) {

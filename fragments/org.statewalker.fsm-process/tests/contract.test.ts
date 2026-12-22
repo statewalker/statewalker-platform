@@ -8,9 +8,11 @@ import {
   declaredContributions,
   type MenuContribution,
 } from "@statewalker/core.sdk";
+import { reloadsOn, type ViewChange } from "@statewalker/core.sdk/views";
 import * as engine from "@statewalker/fsm.process";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
+import { ItsRunChanged } from "../src/debugger.js";
 import fragment from "../src/index.js";
 
 const src = new URL("../src/", import.meta.url);
@@ -66,15 +68,29 @@ test("its menu items are as before: Processes, Runs and Debugger in the View men
   ]);
 });
 
-test("every view type reloads on RunsChanged; the library, the runs and the debugger name their tabs", () => {
+test("every view type reloads on RunsChanged, a debugger panel for its own run's; the library, the runs and the debugger name their tabs", () => {
   const types = (fragment.contributes ?? []).filter((c) => c.kind === "viewType") as {
     type: string;
-    on?: string[];
+    on?: ViewChange[];
     title?: string;
     icon?: string;
   }[];
   expect(types.length).toBeGreaterThan(5);
-  for (const t of types) expect(t.on, t.type).toEqual([api.RunsChanged.id]);
+  const panels = new Set(api.DEBUGGER_PANEL_NAMES.map((p) => api.debugType(p)));
+  for (const t of types)
+    expect(t.on, t.type).toEqual(
+      panels.has(t.type)
+        ? [{ change: api.RunsChanged.id, when: ItsRunChanged.when }]
+        : [api.RunsChanged.id],
+    );
+  // a panel of one run: its run's acts and every run's changes; a definition's panel: every act
+  const [panel] = types.filter((t) => panels.has(t.type));
+  const reloads = (payload: object, params: Record<string, unknown>) =>
+    reloadsOn(panel?.on, api.RunsChanged.id, payload, params);
+  expect(reloads({ run: "r1" }, { run: "r1" })).toBe(true);
+  expect(reloads({ run: "r2" }, { run: "r1" })).toBe(false);
+  expect(reloads({}, { run: "r1" })).toBe(true);
+  expect(reloads({ run: "r2" }, { process: "review" })).toBe(true);
   const tab = (type: string) => types.find((t) => t.type === type);
   expect(tab(api.LIBRARY_TYPE)).toMatchObject({ title: "Processes", icon: "workflow" });
   expect(tab(api.RUNS_TYPE)).toMatchObject({ title: "Runs", icon: "list" });

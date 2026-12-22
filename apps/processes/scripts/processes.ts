@@ -104,6 +104,7 @@ export async function processesSteps({
       "Pair",
       "Steps",
       "Trio",
+      "doze",
       "greet",
       "nap",
       "remind",

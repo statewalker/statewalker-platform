@@ -336,6 +336,21 @@ type lists it; (4) each `load` reads through its adapters again, as the runtime;
 each connection only the values that changed. Because the change comes from the server part, a
 greeting made by a Workflow while nobody's command runs still updates every open tab.
 
+A view of one thing can follow a change of that thing only: `changeWhen(Token, filter)` in `on`
+reloads only the open views whose `filter(payload, params)` is true. The FSM process fragment's
+debugger panels reload for their own run's acts, not for every act on any run
+(`fragments/org.statewalker.fsm-process/src/debugger.ts`):
+
+```ts
+export const ItsRunChanged = changeWhen(
+  RunsChanged,
+  (payload, params) => !payload.run || !params.run || payload.run === params.run,
+);
+```
+
+A filter only narrows: announce the payload it reads (here `{ run }` from each act on one run), and
+an announcement without it (`{}`) still reloads every view that follows the token.
+
 ## Texts in views
 
 **Status: today.** `ctx.t(key, english, params)` translates with the fragment's texts (its

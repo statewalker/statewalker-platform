@@ -853,10 +853,11 @@ const methods = {
   },
   /** The instance's alarm (`ctx.alarm`): a sleeping run's timer came due. What it moved (a run
    * ended, a request opened) is told to the app runtime, which nobody may be calling now: its
-   * runtime half reads the runs again (requests.ts, jobs.ts; statewalker-platform#454). */
+   * runtime half reads the runs again (requests.ts, jobs.ts; statewalker-platform#454). Each run
+   * it moved is announced as that run's change, so only its debugger reloads; an alarm that moved
+   * none (the engine's own wake, after a cancel) announces nothing (statewalker-platform#554). */
   alarm: async (ctx) => {
-    await (await engineOf(ctx)).wake();
-    ctx.emit(changed(RunsChanged, {}));
+    for (const run of await (await engineOf(ctx)).wake()) ctx.emit(changed(RunsChanged, { run }));
   },
 } satisfies ServerOf<EngineApi, typeof state>; // the gateway's methods (api.ts), each with its context
 
