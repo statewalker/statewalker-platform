@@ -1,0 +1,11 @@
+{
+  "name": "@statewalker/fragment.probe-example",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The measured fragment of tests/cloudflare: a counter, an alarm, a sandbox and a Workflow, installed from the archive store only.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
+  }
+}
