@@ -64,7 +64,8 @@ test("its menu items are as before", () => {
 
 // its tokens built by `declare(ID)` from core.sdk's schemas are, byte for byte, those of the API
 // before it (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`, in Valibot),
-// kept in tests/fixtures/api-before.json
+// kept in tests/fixtures/api-before.json; what changed on purpose since is changed there too (the
+// refusal `name-taken`, the title of `toggle-service`)
 test("its tokens are byte for byte those of the API before declare(ID) and core.sdk's schemas", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
