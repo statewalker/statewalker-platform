@@ -1,7 +1,5 @@
 ---
 "@statewalker/system.agents": minor
-"@statewalker/fragment.wiki": minor
-"@statewalker/fragment.fsm-process": minor
 ---
 
 system.agents gives a `Model` adapter: one-shot requests of the owner's model through the harness's

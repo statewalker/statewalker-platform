@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/core.app-runtime",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The app runtime: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, the runtime's view hub on @statewalker/webrun-views, its tokens and authorizer (./access) and the platform's one edge (./edge).",
   "bugs": {
@@ -100,5 +100,8 @@
     "./dist/index.js",
     "./src/command-checks.ts",
     "./dist/command-checks.js"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
