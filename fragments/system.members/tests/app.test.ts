@@ -1,0 +1,129 @@
+// The members fragment on its own test application: who sees the list, who changes it, and the Team
+// view of an owner, a viewer, and someone taken off while their page is open.
+
+import { Subscriber } from "@statewalker/core.host/testing";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import { commandsOf } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { expect, test } from "vitest";
+import * as api from "../src/api.js";
+import members from "../src/index.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+type Json = any;
+
+async function team() {
+  const app = await testApplication([l10n, workbench, members], { owner: "alice" });
+  const page = async (user: string) => {
+    const tab = new Subscriber(user, await app.connect(user));
+    const { surfaceId } = (await app.runAs(user, api.ShowTeam, {})) as { surfaceId: string };
+    await tab.until(() => tab.model(surfaceId)?.labels);
+    return { tab, id: surfaceId, model: () => tab.model(surfaceId) as Json };
+  };
+  return { app, m: commandsOf(app, api), page };
+}
+const lines = (rows: Json[]) => rows.map((r) => `${r.name}: ${r.detail}`);
+
+test("an owner lets people in, changes a role and takes it back; it survives a sleep", async () => {
+  const { app, m } = await team();
+  await m.setRole({ name: " bob ", role: "viewer" });
+  await m.setRole({ name: "bob", role: "editor" });
+  app.sleep();
+  expect(await m.listMembers({})).toEqual({
+    members: [
+      { name: "alice", role: "owner", fixed: true, here: false },
+      { name: "bob", role: "editor", fixed: false, here: false },
+    ],
+  });
+  expect(await app.runAs("bob", api.ListMembers, {})).toMatchObject({ members: [{}, {}] });
+  expect(await m.removeMember({ name: "bob", confirm: false })).toEqual({ removed: true });
+  await expect(app.runAs("bob", api.ListMembers, {})).rejects.toThrow();
+}, 60_000);
+
+test("refused: the owner's role, one's own, a stranger's removal, an editor, an agent", async () => {
+  const { app, m } = await team();
+  await m.setRole({ name: "bob", role: "editor" });
+  await m.setRole({ name: "carol", role: "owner" });
+  await expect(m.removeMember({ name: "zoe", confirm: false })).rejects.toThrow("not in the team");
+  await expect(m.setRole({ name: " ", role: "viewer" })).rejects.toThrow(/1 to 200/);
+  const as = (user: string, name: string) =>
+    app.runAs(user, api.RemoveMember, { name, confirm: false });
+  await expect(as("carol", "alice")).rejects.toThrow("owns this workspace");
+  await expect(as("carol", "carol")).rejects.toThrow("your own access");
+  await expect(as("bob", "carol")).rejects.toThrow();
+  const agent = asAgent(await app.host.login("alice"), "assistant");
+  const res = await app.host.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${agent}` },
+      body: JSON.stringify({
+        name: app.runtime,
+        args: [api.SetRole.id, { name: "eve", role: "owner" }],
+      }),
+    }),
+  );
+  expect(res.status).toBe(403);
+  expect((await m.listMembers({})).members.map((x) => x.name)).toEqual(["alice", "bob", "carol"]);
+}, 60_000);
+
+test("the owner's view adds someone, switches their role, and asks before removing", async () => {
+  const { app, m, page } = await team();
+  await app.run(ShowWorkbench, {});
+  const { tab, id, model } = await page("alice");
+  await tab.until(() => model().fixed?.length === 1 && model().fixed[0].detail.includes("here"));
+  expect(model()).toMatchObject({ title: "Team", others: [], form: [{}] });
+  expect(lines(model().fixed)).toEqual(["alice: Owner · you · here now"]);
+  expect(model().alone).toBe("Nobody else has access yet.");
+
+  await tab.write(id, "/name", "bob");
+  await tab.write(id, "/role", ["editor"]);
+  expect(await tab.act(id, "add")).toEqual({ ok: true });
+  await tab.until(() => model().others.length === 1 && model().status);
+  expect(lines(model().others)).toEqual(["bob: Editor"]);
+  expect(model()).toMatchObject({ name: "", status: "bob: Editor", alone: "" });
+
+  const [row] = model().others;
+  expect(row.switch).toBe("Make viewer");
+  await tab.act(id, "role", { name: row.name, role: row.next });
+  await tab.until(() => model().others[0].detail === "Viewer");
+
+  const answer = async (choice: string) => {
+    const dialog = () => (tab.model(dialogsView("alice")) as Json)?.dialog;
+    const acting = tab.act(id, "remove", { name: "bob" });
+    await tab.until(() => dialog()?.title === "Remove bob from the team?");
+    await tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice, values: {} });
+    await acting;
+  };
+  await answer("cancel");
+  expect((await m.listMembers({})).members).toHaveLength(2);
+  await answer("remove");
+  await tab.until(() => model().others.length === 0);
+  expect(model().status).toBe("bob no longer has access.");
+}, 60_000);
+
+test("a viewer reads the list without the form; promoted, they get it; removed, nothing", async () => {
+  const { app, m, page } = await team();
+  await m.setRole({ name: "bob", role: "viewer" });
+  await m.setRole({ name: "carol", role: "editor" });
+  const bob = await page("bob");
+  await bob.tab.until(() => bob.model().fixed?.length === 3);
+  expect(bob.model()).toMatchObject({ others: [], form: [] });
+  expect(bob.model().intro).toBe("Only an owner can change this list.");
+  expect(lines(bob.model().fixed)).toContain("bob: Viewer · you · here now");
+
+  // someone coming and leaving shows by itself
+  const alice = await page("alice");
+  await bob.tab.until(() => bob.model().fixed[0].detail === "Owner · here now");
+  expect(alice.tab.model(bob.id)).toBeUndefined();
+  // made an owner elsewhere (the runtime's own `share`): the open view follows
+  await app.call("share", "bob", "owner");
+  await bob.tab.until(() => bob.model().form.length === 1 && bob.model().others.length === 1);
+  await alice.tab.until(() => lines(alice.model().others)[0] === "bob: Owner · here now");
+
+  await m.removeMember({ name: "bob", confirm: false });
+  await alice.tab.until(() => alice.model().others.length === 1);
+  await expect(app.connect("bob")).rejects.toThrow();
+}, 60_000);

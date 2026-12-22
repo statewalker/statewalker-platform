@@ -102,6 +102,8 @@ import {
   Jobs,
   type JobsApi,
   type Kv,
+  Members,
+  type MembersApi,
   type MountDeclaration,
   matchHttpPath,
   mountPointOf,
@@ -475,6 +477,7 @@ const RUNTIME_PROVIDED = new Set([
   PageFiles.id,
   Vault.id,
   Access.id,
+  Members.id,
   Jobs.id,
 ]);
 
@@ -702,6 +705,11 @@ export class RuntimeCell {
   /** The attached clients' events connections (`serveEvents`): each one's sender, and who it is
    * for (checked again when access is taken back: `share`, `revoke`). */
   #events = new Map<(event: RuntimeEvent) => void, EventsConnection>();
+  /** The members' view connections: each one's token, and how to end it once the token no longer
+   * holds (access taken back). */
+  #viewers = new Set<{ token: string; close: () => void }>();
+  /** Who hears the members change (`Members.onChange`). */
+  #membersListeners = new Set<() => void>();
   /** The last entry-point decisions (in memory; a real host ships them to its logs). */
   #audit: AuditLine[] = [];
   /** Path rules compiled per subject (the rules and the subject are the key). */
@@ -1125,6 +1133,7 @@ export class RuntimeCell {
         runtime: this.#runtime,
       });
       this.#hubObject = hub;
+      hub.onServed = () => this.#membersChanged();
       await this.#ready(); // the user's mounts, before the views reopen on them
       this.#ws; // assemble before the first load
       await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
@@ -1243,8 +1252,8 @@ export class RuntimeCell {
 
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
-   * storages (`storage`) or an attached client's events (`events`; `revoked` ends the connection
-   * when its access is taken back). Returns what stops it. */
+   * storages (`storage`) or an attached client's events (`events`). `revoked` ends a member's view
+   * or events connection when its access is taken back. Returns what stops it. */
   connect(
     kind: ConnectionKind,
     port: Port & FramePort,
@@ -1258,7 +1267,21 @@ export class RuntimeCell {
         as?.token === undefined ? undefined : { token: as.token },
         revoked,
       );
-    return this.serve(port, as);
+    const stop = this.serve(port, as);
+    if (as?.token === undefined) return stop;
+    const viewer = {
+      token: as.token,
+      close: () => {
+        end();
+        revoked?.();
+      },
+    };
+    const end = () => {
+      this.#viewers.delete(viewer);
+      stop();
+    };
+    this.#viewers.add(viewer);
+    return end;
   }
 
   /** Serves one page's storage connection (page-files.ts); returns what stops it. */
@@ -1285,9 +1308,22 @@ export class RuntimeCell {
     return () => void this.#events.delete(send);
   }
 
-  /** Access was taken back: the events connections whose token no longer holds are closed. */
-  #recheckEvents(): void {
+  /** Access was taken back: the view and events connections whose token no longer holds are
+   * closed. */
+  #recheckConnections(): void {
     const name = this.config.id;
+    for (const { token, close } of [...this.#viewers]) {
+      try {
+        this.#authorize(token, name, "view", "read");
+      } catch (e) {
+        if (!(e instanceof AuthError)) throw e;
+        try {
+          close();
+        } catch {
+          // already closed
+        }
+      }
+    }
     for (const [send, { token, close }] of this.#events) {
       if (token === undefined) continue; // in process, unchecked (the tests' own `connect`)
       try {
@@ -2761,9 +2797,51 @@ export class RuntimeCell {
     else delete access[user];
     config.access = access;
     this.kv.put("config", config);
-    if (!role) this.#recheckEvents();
+    if (!role) this.#recheckConnections();
     if (user !== config.owner) await this.#index(user, !!role);
+    this.#membersChanged();
     return access;
+  }
+
+  #membersChanged() {
+    for (const listener of [...this.#membersListeners])
+      try {
+        listener();
+      } catch (e) {
+        console.error("A listener of the members failed:", e);
+      }
+  }
+
+  /** The `Members` adapter: the access list read as a member, changed as `share` is at the entry
+   * (an admin's own token, with its audit line). */
+  #membersApi(): MembersApi {
+    const share = async (name: string, level: Level | null, caller?: string) => {
+      if (!caller) throw new AuthError(401, "No caller");
+      const peer = this.#peerOf.get(caller);
+      const who = this.#authorize(caller, this.config.id, "share", "admin", peer ? { peer } : {});
+      if (who.agent !== undefined)
+        throw new AuthError(403, `${who.user}'s agent may not share ${this.config.id}`, who.user);
+      await this.share(name, level);
+    };
+    return {
+      list: (o) => {
+        if (o?.caller) this.#callerSubject(o.caller);
+        const { owner, access = {} } = this.config;
+        return [
+          { name: owner, level: "admin" as const, owner: true as const },
+          ...Object.entries(access)
+            .filter(([name]) => name !== owner)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([name, level]) => ({ name, level: levelOf(level) })),
+        ];
+      },
+      set: (name, level, { caller }) => share(name, levelOf(level), caller),
+      remove: (name, { caller }) => share(name, null, caller),
+      onChange: (listener) => {
+        this.#membersListeners.add(listener);
+        return () => void this.#membersListeners.delete(listener);
+      },
+    };
   }
 
   /** Revokes `token` (a grant, an agent's token) and every token narrowed from it. */
@@ -2780,7 +2858,7 @@ export class RuntimeCell {
     );
     this.kv.put("config", config);
     this.#verified.clear();
-    this.#recheckEvents();
+    this.#recheckConnections();
     return config.revoked.length;
   }
 
@@ -3512,6 +3590,10 @@ export class RuntimeCell {
       },
     };
     registry.add({ id: Access.id, level: "workspace", source: "runtime", create: () => access });
+
+    // The access list, for the commands and views that show and change it (system.members).
+    const members = this.#membersApi();
+    registry.add({ id: Members.id, level: "workspace", source: "runtime", create: () => members });
 
     // The job index (statewalker/statewalker-root#880): the jobs a caller sees, follows, cancels.
     const jobs = this.#jobsApi();
