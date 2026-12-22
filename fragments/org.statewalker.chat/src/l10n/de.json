@@ -19,5 +19,6 @@
   "menus.view.org.statewalker.chat/sessions": "Chats",
   "menus.file.org.statewalker.chat/new": "Neuer Chat",
   "error.not-found": "Keine Sitzung „{id}“",
-  "views.session": "Chat"
+  "views.session": "Chat",
+  "session.suggest": "Zum Einstieg zum Beispiel:"
 }

@@ -97,6 +97,26 @@ it("draws the events: the user's, the agent's, a tool call; and the empty sessio
   expect(screen.queryByText("Start the conversation")).toBeNull();
 });
 
+it("offers the first questions in an empty session, and sends the one clicked", () => {
+  const model = {
+    labels: { ...labels, suggest: "To start:" },
+    questions: ["What is notes about?"],
+  };
+  const { props, run } = clientWith("v", { ...model, events: [] });
+  render(<ChatSession {...props} />);
+  expect(screen.getByText("To start:")).toBeTruthy();
+  expect(screen.queryByText("Start the conversation")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "What is notes about?" }));
+  expect(run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "What is notes about?" },
+  });
+  document.body.innerHTML = "";
+  const begun = clientWith("v", { ...model, events: [{ role: "user", text: "hi", at: 1 }] });
+  render(<ChatSession {...begun.props} />);
+  expect(screen.queryByRole("button", { name: "What is notes about?" })).toBeNull();
+});
+
 it("sends what is typed with its button or Enter (Shift+Enter is a new line), then empties", () => {
   const { props, run } = clientWith("v", { labels, events: [] });
   render(<ChatSession {...props} />);

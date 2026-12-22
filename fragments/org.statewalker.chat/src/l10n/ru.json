@@ -19,5 +19,6 @@
   "menus.view.org.statewalker.chat/sessions": "Чаты",
   "menus.file.org.statewalker.chat/new": "Новый чат",
   "error.not-found": "Нет сессии «{id}»",
-  "views.session": "Чат"
+  "views.session": "Чат",
+  "session.suggest": "Для начала, например:"
 }

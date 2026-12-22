@@ -9,7 +9,7 @@
 // view types' (the client half places the Sessions view in the aside column).
 
 import { viewType } from "@statewalker/core.sdk";
-import { streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
+import { Suggested, streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -94,9 +94,13 @@ export const views = () => [
     title: "Chat",
     icon: "messages-square",
     on: [ChatsChanged],
-    data: ["session", "events", "current", "labels", "status", "busy"],
+    data: ["session", "events", "questions", "current", "labels", "status", "busy"],
     async load(object, ctx) {
-      const params = object.params as { user?: string; session?: string };
+      const params = object.params as {
+        user?: string;
+        session?: string;
+        questions?: string[];
+      };
       const user = String(params?.user ?? "");
       const id = String(params?.session ?? "");
       const chats = ctx.get(Chats);
@@ -106,10 +110,12 @@ export const views = () => [
       // its tab says the session's title (the view type's, translated, until it has one)
       object.data.title = session.title || (await ctx.t("session.untitled", "New chat"));
       object.data.events = await chats.events(user, id);
+      object.data.questions = ctx.get(Suggested).of(user) ?? params?.questions ?? [];
       object.data.labels = {
         placeholder: await ctx.t("session.placeholder", "Ask anything"),
         send: await ctx.t("session.send", "Send"),
         empty: await ctx.t("session.empty", "Start the conversation"),
+        suggest: await ctx.t("session.suggest", "To start, for example:"),
         thinking: await ctx.t("session.thinking", "Thinking…"),
         you: await ctx.t("session.you", "You"),
         agent: await ctx.t("session.agent", "Agent"),

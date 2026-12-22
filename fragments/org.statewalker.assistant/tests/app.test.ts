@@ -32,8 +32,10 @@ import {
   AgentPlugin,
   AskUser,
   chatView,
+  FirstQuestions,
   GetContext,
   History,
+  Questions,
   RunTurn,
   Send,
   ShowChat,
@@ -124,6 +126,41 @@ const notebook = defineFragment({
 });
 
 const assistantApp = () => testApplication([l10n, workbench, agents, assistant, notebook as never]);
+
+/** A fragment that suggests `questions`, or fails. */
+const asks = (id: string, suggest: () => Promise<string[]>) =>
+  defineFragment({
+    id: `org.example.${id}`,
+    contributes: [provide(Questions, { level: "workspace", create: () => ({ suggest }) })],
+  }) as never;
+
+test("the first questions take one of each fragment in turn, at most four; one that fails gives none", async () => {
+  let files = ["a", "b", "c", "d"];
+  const app = await testApplication([
+    l10n,
+    workbench,
+    agents,
+    assistant,
+    asks("files", async () => files),
+    asks("broken", () => Promise.reject(new Error("no index"))),
+    asks("todos", async () => ["x", "a"]),
+  ]);
+  expect(await app.run(FirstQuestions)).toEqual({ questions: ["a", "x", "b", "c"] });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await app.run(ShowChat);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).questions).toHaveLength(4);
+  expect(tab.model(surfaceId).suggest).toBe("To start, for example:");
+  // one is sent as if typed: here no agents run, so it says why, and they are offered again
+  await tab.act(surfaceId, "ask", { text: "a" });
+  await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
+  await tab.until(() => tab.model(surfaceId).questions.length === 4);
+  // shown again while open, it offers what there is to ask now
+  files = [];
+  await app.run(ShowChat);
+  await tab.until(() => tab.model(surfaceId).questions.length === 2);
+  app.sleep();
+});
 
 test("where no agents run, a turn says why, and the Chat view shows it", async () => {
   const app = await assistantApp();

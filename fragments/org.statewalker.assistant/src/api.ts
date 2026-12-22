@@ -261,6 +261,40 @@ export const GetContext = command("get-context", {
   }),
 });
 
+/** First questions for a session nobody has written in yet: a fragment provides one on the
+ * workspace, over what it holds (the wiki's documents, the todos). `suggest` reads as the caller,
+ * so it never names what they may not see, and answers in the interface language, the most telling
+ * first; nothing when it has nothing to ask about. */
+export interface QuestionsApi {
+  suggest(ctx: AgentContextScope): Promise<string[]>;
+}
+export const Questions = adapter<QuestionsApi>("questions");
+
+/** The questions last suggested to each member, for their views: an open view keeps the params it
+ * was opened with, so what is suggested when it is shown again reaches it here. In the runtime
+ * only; after its sleep a view has those of its params. */
+export interface SuggestedApi {
+  of(user: string): string[] | undefined;
+  set(user: string, questions: string[]): void;
+}
+export const Suggested = adapter<SuggestedApi>("suggested");
+
+/** The default: by member, in the runtime. */
+export function suggested(): SuggestedApi {
+  const questions = new Map<string, string[]>();
+  return { of: (user) => questions.get(user), set: (user, own) => void questions.set(user, own) };
+}
+
+/** The first questions the fragments suggest to the caller, at most four. */
+export const FirstQuestions = command("first-questions", {
+  title: "First Questions",
+  access: "read",
+  input: {},
+  output: s.object({
+    questions: s.array(s.string(), { description: "Each a message the user can send as it is" }),
+  }),
+});
+
 /** An agent plugin a fragment carries (A6): instructions every session gets, the skills it
  * names. A fragment provides one on the workspace; it joins while the fragment is installed. */
 export interface AgentPluginApi {

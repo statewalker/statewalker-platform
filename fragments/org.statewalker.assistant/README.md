@@ -15,6 +15,7 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 | `stop` | Stop | read |  |  |
 | `ask-user` | Ask the User | read | agent, mcp | `unavailable` |
 | `get-context` | What the Views Show | read | agent, mcp |  |
+| `first-questions` | First Questions | read |  |  |
 | `turn` | Run a Turn | write |  | `unavailable` |
 | `history` | Session | read |  |  |
 | `clear` | New Session | write |  |  |
@@ -35,6 +36,7 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 | --- | --- | --- | --- |
 | `org.statewalker.assistant/transcripts` | workspace | any |  |
 | `org.statewalker.assistant/turn-streams` | workspace | any |  |
+| `org.statewalker.assistant/suggested` | workspace | any |  |
 | `runtime/agent-gate` | workspace | any |  |
 
 **Settings**
@@ -58,6 +60,7 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 - `RunTurn` (`{ text, thread?, stream? }`) runs one turn of a session another fragment keeps (the chat fragment's), with this fragment's tools, policy, approvals and plugins; the calls run as the caller. The turn goes to the caller's harness session named `thread` (none: their current one), which keeps the history; where no agents run it fails `unavailable` with why. Not exposed to agents.
 - `AskUser` (`{ title, question, fields? }`): an agent's question as a dialog form, answering `{ answers }` or `{ cancelled }`. Asked in a member's turn it is theirs alone to see and answer (`answeredBy`); with no page of theirs it fails `unavailable`. Called by an MCP client that takes elicitations, it is asked there instead: an `elicitation/create` form, one text field per answer (statewalker/statewalker-root#921).
 - `GetContext`: what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide.
+- `FirstQuestions` answers `{ questions }`: up to four messages a new session can start with, from the `Questions` adapters fragments provide (the wiki's documents, the todos), one of each in turn. They are asked as the caller, so they never name a file hidden from them. An empty Chat view offers them as buttons; one that is clicked is sent as if typed.
 - Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session: their instructions join the agent's at every turn.
 - Agent runs: before a turn's first tool call, every `AgentRunHooks` adapter runs, in order, with the turn's text and user (the git fragment checkpoints there); one that throws stops the turn's calls. Each call runs under the caller's token narrowed for the agent (`asAgent(caller, AGENT)`, `AGENT` = `assistant`) and passes the runtime entry's checks as the agent: the command's level and the token's own checks (an editor's agent runs no admin command, whatever the policy allows), every URI in the arguments readable by the agent (a hidden one fails as a 404 would), and the reply without what the agent may not see.
 - The policy settings (by default reads allow, writes ask, administration block) are the owner's, from their profile; the runtime's own setting may only make them stricter, since an editor writes it. Ask shows the workbench's dialog (Allow, Deny) to the caller alone; with no page of theirs, an MCP call is denied, and a turn's approval waits in the harness (below).
