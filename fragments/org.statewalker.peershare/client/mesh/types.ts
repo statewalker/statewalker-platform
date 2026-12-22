@@ -82,8 +82,15 @@ export interface GuestRecord {
   endedAt?: number;
 }
 
+/**
+ * `invite`: opened, not answered yet; `unreachable`: a Join or a Resume that did not reach the
+ * Sharer, so this page is not in; `machine-offline`: it was in, and the Sharer went offline.
+ */
 export type GuestStage =
   | "no-link"
+  | "invite"
+  | "declined"
+  | "unreachable"
   | "joined"
   | "invite-used"
   | "invite-expired"

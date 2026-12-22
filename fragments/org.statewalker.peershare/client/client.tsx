@@ -1,9 +1,10 @@
 // The PeerShare fragment's client half (statewalker/statewalker-platform#326; sandclaw's
 // peershare.share-react and peershare.app): two components of webrun-views-react's tree, drawn with
 // the shadcn kit. PeerShareSharer: the member's name, sharing on or off, the Services with their
-// health, the Guests with Invite and Revoke, and the local proxy. PeerShareGuest: an Invite joined,
-// then each shared Service in an isolated session origin of its own. The mesh runs here, in the
-// page (client/page.ts); the runtime keeps only the Sharer's name and Services.
+// health, the Guests with Invite and Revoke, and the local proxy. PeerShareGuest: an Invite joined
+// or declined (client/guest-screens.tsx), then each shared Service in an isolated session origin of
+// its own. The mesh runs here, in the page (client/page.ts); the runtime keeps only the Sharer's
+// name and Services.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel } from "@statewalker/core.shell.browser";
@@ -52,6 +53,7 @@ import {
   type SharedService,
   ShowGuest,
 } from "../src/api.js";
+import { GuestEnd, GuestInvite, isGuestEnd, type Labels, say } from "./guest-screens.js";
 import { browserMesh } from "./mesh/browser.js";
 import type { ServiceHealth } from "./mesh/types.js";
 import {
@@ -70,11 +72,6 @@ import {
   sessionOrigins,
   sessionTemplate,
 } from "./session.js";
-
-type Labels = Record<string, string>;
-/** A label, its `{name}` parameters filled in. */
-const say = (labels: Labels, key: string, params: Record<string, string> = {}) =>
-  (labels[key] ?? key).replace(/\{(\w+)\}/g, (_, p: string) => params[p] ?? "");
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -617,7 +614,7 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
     if (!model.labels) return;
     page.update(JSON.parse(settings));
     const invite = pendingInvite();
-    if (invite) void page.join(invite);
+    if (invite) void page.offer(invite);
     else if (!entered.has(surfaceId)) void page.resume();
     entered.add(surfaceId);
   }, [settings, model.labels]);
@@ -644,12 +641,13 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
     return listenForSockets(byWindow, (id, path, protocols) => page.socket(id, path, protocols));
   }, [state.sessions]);
 
-  const { guest } = state;
-  const who = guest.sharerName || say(labels, "guest.someone");
+  const { guest, entry } = state;
+  const inside = guest.stage === "joined" || guest.stage === "machine-offline";
+  const who = (entry ?? guest).sharerName || say(labels, "guest.someone");
   const error = state.error === "no-sessions" ? say(labels, "guest.no-sessions") : state.error;
   return (
     <div className="flex flex-col gap-4 p-2" data-testid="peershare-guest">
-      {guest.stage === "joined" || guest.stage === "machine-offline" ? (
+      {inside ? (
         <Section
           title={say(labels, "guest.joined", { name: who })}
           description={
@@ -689,28 +687,24 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
               </div>
             </Tabs>
           )}
-          <AlertDialog open={confirm} onOpenChange={setConfirm}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{say(labels, "guest.close.confirm")}</AlertDialogTitle>
-                <AlertDialogDescription>{say(labels, "guest.close.hint")}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{say(labels, "guest.close.keep")}</AlertDialogCancel>
-                <AlertDialogAction onClick={() => void page.close()}>
-                  {say(labels, "guest.close")}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
         </Section>
-      ) : (
+      ) : entry ? (
+        <GuestInvite
+          labels={labels}
+          sharerName={who}
+          returning={entry.returning}
+          joining={state.busy}
+          connecting={guest.connecting}
+          unreachable={guest.stage === "unreachable"}
+          onJoin={() => void page.enter()}
+          onDecline={() => page.decline()}
+          onClose={() => setConfirm(true)}
+        />
+      ) : isGuestEnd(guest.stage) ? (
+        <GuestEnd labels={labels} sharerName={who} stage={guest.stage} />
+      ) : null}
+      {inside || entry ? null : (
         <Section title={say(labels, "guest.title")} description={say(labels, "guest.no-link")}>
-          {guest.stage === "no-link" ? null : (
-            <p role="status" className="text-sm" data-testid="guest-stage">
-              {say(labels, `guest.${guest.stage}`, { name: who })}
-            </p>
-          )}
           {guest.connecting ? (
             <p role="status" className="text-sm text-muted-foreground">
               {say(labels, `guest.connecting.${guest.connecting}`)}
@@ -737,6 +731,20 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
           </form>
         </Section>
       )}
+      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{say(labels, "guest.close.confirm")}</AlertDialogTitle>
+            <AlertDialogDescription>{say(labels, "guest.close.hint")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{say(labels, "guest.close.keep")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void page.close()}>
+              {say(labels, "guest.close")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Status text={error} />
     </div>
   );
@@ -751,7 +759,7 @@ export function activate(renderer: ClientRenderer): void {
   // each view's tab is its view type's (title and icon)
 }
 
-/** A page opened on an Invite (`#join=…`) opens the Guest view, which joins it. */
+/** A page opened on an Invite (`#join=…`) opens the Guest view, which shows it. */
 export async function start(context: ClientContext): Promise<void> {
   if (takeInvite(window)) await context.run(ShowGuest.id, {});
 }

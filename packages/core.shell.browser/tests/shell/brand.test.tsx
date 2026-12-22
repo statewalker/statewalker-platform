@@ -132,6 +132,6 @@ it("says where the runtime runs without naming the platform, and shows its id", 
 it("hides the runtime's id when the brand says so", () => {
   const brand = applyBrand({ ...full, runtimeBadge: false }, base);
   render(<HostBadges host="server" runtime="alice/acme" brand={brand} />);
-  expect(screen.getByText("server")).toBeTruthy();
+  expect(screen.getByText("server · connected")).toBeTruthy();
   expect(screen.queryByText("alice/acme")).toBeNull();
 });

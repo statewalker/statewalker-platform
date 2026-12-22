@@ -197,8 +197,18 @@ export class SharerPage extends Store<SharerSnapshot> {
   }
 }
 
+/** What the Guest is about to enter: an Invite it opened, or (`returning`) the session this browser
+ * saved. Kept until it is in, or the Invite is answered or refused, so Try again has it. */
+export interface GuestEntry {
+  /** The Invite; none when a saved session resumes. */
+  link?: string;
+  sharerName: string;
+  returning: boolean;
+}
+
 export interface GuestSnapshot {
   guest: GuestState;
+  entry?: GuestEntry;
   /** Under way: a Join, a Resume or a Close. */
   busy: boolean;
   /** The Sharer's Services, as the Guest's last catalog read had them. */
@@ -237,12 +247,47 @@ export class GuestPage extends Store<GuestSnapshot> {
     this.session = new GuestSession(this.makeMesh(this.user, settings), () => this.changed());
   }
 
+  /** An Invite the page was opened on: shown, and joined only when the Guest says so. A Guest who
+   * joined this Sharer before is let back in at once. */
+  async offer(link: string): Promise<void> {
+    try {
+      const invited = await this.required().invited(link);
+      if (invited.returning) return await this.join(link);
+      const { sharerName } = invited;
+      this.set({ entry: { link, ...invited }, guest: { stage: "invite", sharerName }, error: "" });
+    } catch (e) {
+      this.set({ error: message(e) });
+    }
+  }
+
   async join(link: string): Promise<void> {
-    await this.run(() => this.required().join(link));
+    await this.run(async () => {
+      const session = this.required();
+      this.set({ entry: { link, ...(await session.invited(link)) } });
+      return session.join(link);
+    });
   }
 
   async resume(): Promise<void> {
-    await this.run(() => this.required().resume());
+    await this.run(async () => {
+      const session = this.required();
+      const saved = await session.saved();
+      this.set({ entry: saved && { ...saved, returning: true } });
+      return session.resume();
+    });
+  }
+
+  /** Join, or Try again: the Invite on screen, or the saved session. */
+  async enter(): Promise<void> {
+    const link = this.state.entry?.link;
+    await (link ? this.join(link) : this.resume());
+  }
+
+  /** Decline: the Invite is dropped. Nothing was stored, and the Sharer is not told. */
+  decline(): void {
+    const { entry } = this.state;
+    if (!entry || this.state.busy) return;
+    this.set({ entry: undefined, guest: { stage: "declined", sharerName: entry.sharerName } });
   }
 
   async close(): Promise<void> {
@@ -281,7 +326,8 @@ export class GuestPage extends Store<GuestSnapshot> {
   private async run(fn: () => Promise<GuestState>): Promise<void> {
     this.set({ busy: true, error: "" });
     try {
-      this.set({ guest: await fn() });
+      const guest = await fn();
+      this.set({ guest, ...(guest.stage === "unreachable" ? {} : { entry: undefined }) });
       await this.readCatalog();
     } catch (e) {
       this.set({ error: message(e) });
