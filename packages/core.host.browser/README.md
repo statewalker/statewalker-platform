@@ -1,48 +1,95 @@
 # @statewalker/core.host.browser
 
-Runs an application's app runtime inside the browser tab, with no server: CellB in the page's Dedicated Worker runs the application's Worker, its cells and files live in the origin's OPFS, and a Mount can be an OPFS directory or a folder the user picked on the page.
+Runs an application inside a browser tab, with no server at all. The whole runtime works in a Web Worker of the page, and the data stays in the browser's private storage. The user can also open a folder of their computer and work on the files in it.
 
 ## Provides
 
-- `.`: `folderHandles` (`get`, `keys`, `put`), the picked folders' `FileSystemDirectoryHandle`s in IndexedDB by key, shared by the page and the worker.
-- `./worker`: `serveBrowserHost({ name, base?, attempts?, scope?, onStart? })`, the whole worker an application's `web/cellb-host.ts` runs. It fetches the application's `worker.js` and `wrangler.json` beside its own URL, gives the Worker the development issuer's keys (and `DEBUG_API` with `?debug=1`), and starts it in CellB with its cells in the OPFS pool `<name>` and its files in `<name>-files`, retrying every 250 ms while a reload's previous worker still holds the pool. It answers the page's requests (`{ id, path, method, body, headers }` → `{ id, status, type, headers, body }`; a request that throws is a 500 `{ error: { code: "internal", message } }`) and relays its connections (`{ connect, kind, token }` with a port, to the runtime's WebSocket; a refused one closes the port). It posts `{ ready: true }`, or `{ failed }`, and never throws.
-- `onStart({ fetch, secret })` runs once the Worker answers, before `{ ready: true }`, with the Worker's fetch and gateway key: what the tab adds around it, such as a mesh (system.peers' `./browser`). A failure there is posted as the host's. `storageOf(name)` gives the pool's and the files' names.
-- `./backends`: importing it registers two files backends, `opfs` (`{ backend: "opfs", root: "notes" }`, a directory under the origin's OPFS root) and `local` (`{ backend: "local", handle: "docs" }`, a folder the user picked, by its key in `folderHandles`), and their watchers. Where the browser has a `FileSystemObserver`, a storage is observed recursively and changes made outside the runtime are reported in batches of paths (`/` when the observer lost track); without one nothing watches and the caller scans.
+| Entry | What you use it for |
+| --- | --- |
+| `./worker` | `serveBrowserHost(options)`: the whole content of the Web Worker that hosts the application. `storageOf(name)` gives the names of its storages, `holdPool` keeps a second tab from opening them |
+| `./backends` | Importing it adds two kinds of storage: `opfs`, a directory of the browser's private storage, and `local`, a folder the user picked |
+| `.` | `folderHandles`: the picked folders, remembered by name (`get`, `keys`, `put`), shared by the page and the worker |
 
-A worker cannot ask for permission (it has no user gesture): the page asks when the user picks the folder, and the grant holds for the origin until the page closes. After a reload, `local` fails with "Permission ... not granted" until the user picks or grants the folder again.
+### `serveBrowserHost`
+
+| Option | Meaning |
+| --- | --- |
+| `name` | The application's name. Its data is in the storages named after it |
+| `base` | Where `worker.js` and `wrangler.json` are. By default, beside the worker's own file |
+| `attempts` | How often to try again, every 250 ms, while a reloaded page's old worker lets go of the storage. 20 by default |
+| `onStart({ fetch, secret })` | Runs once the application answers and before the page is told it is ready. A place to connect the tab to a peer network |
+| `scope` | The worker's global scope, for tests |
 
 ## Requires
 
-- `@statewalker/core.host`: `registerFilesBackend`, `registerFilesWatcher`.
-- `@statewalker/webrun-files-browser`: `BrowserFilesApi` over a directory handle.
-- For `./worker`: `@statewalker/cellb` (`browserProjectRuntime`), `@sqlite.org/sqlite-wasm`, `@statewalker/core.sdk/access/tokens` and `@statewalker/webrun-biscuit` (the gateway's key pair).
-- A browser or a Dedicated Worker: OPFS, IndexedDB, the File System Access API.
+- A browser with a private file system (OPFS), Web Workers and IndexedDB. `local` also needs the File System Access API, which Chromium-based browsers have.
+- `@statewalker/cellb` and `@sqlite.org/sqlite-wasm`: Durable Objects and SQLite in a browser.
+- `@statewalker/core.host`, `@statewalker/core.sdk`, `@statewalker/webrun-files-browser` and `@statewalker/webrun-biscuit`.
 
 ## Use
 
+An application needs two small files. The Web Worker the page starts:
+
 ```ts
-// web/cellb-host.ts: the Dedicated Worker the page starts (?host=browser)
+// web/cellb-host.ts
 import { serveBrowserHost } from "@statewalker/core.host.browser/worker";
 
-await serveBrowserHost({ name: "files" });
+await serveBrowserHost({ name: "notes" });
 ```
+
+And the application's Worker, with the browser's storages added:
 
 ```ts
-// src/hosts/entry-browser.ts: the application's Worker, which CellB runs
+// src/hosts/entry-browser.ts
 import "@statewalker/core.host.browser/backends";
+
+export * from "./entry-workerd.ts";
+export { default } from "./entry-workerd.ts";
 ```
 
-The page (`@statewalker/core.shell.browser`) and `system.explorer`'s client half use `folderHandles` to keep and grant picked folders.
+[`devkit.app.node`](../devkit.app.node/README.md) builds both. Open the page with `?host=browser` to run it this way.
+
+A mount then names one of the storages:
+
+```ts
+import { folderHandles } from "@statewalker/core.host.browser";
+
+// a directory of the browser's private storage
+const notes = { name: "notes", files: { backend: "opfs", root: "notes" } };
+
+// a folder the user picks, after a click
+await folderHandles.put("docs", await showDirectoryPicker({ mode: "readwrite" }));
+const docs = { name: "docs", files: { backend: "local", handle: "docs" } };
+```
+
+## Architecture
+
+![One application on four hosts: Node and a browser tab with CellB, workerd, and Cloudflare; the catalog, the cells of core.host and the server parts are the same code, and each host brings what runs it and where its data is kept](../../docs/diagrams/core/hosts.svg)
+
+In a browser tab:
+
+```
+  page ◄── messages ──► Web Worker: serveBrowserHost
+                          └─ CellB: the application's Worker
+                               └─ the runtime's Durable Objects
+                                    ├─ SQLite in OPFS    <name>
+                                    └─ files in OPFS     <name>-files
+```
+
+- **The same Worker as on a server.** CellB runs the application's own build. The page speaks to it with messages where it would use HTTP and WebSockets, so the page's code is the same too.
+- **One tab at a time.** The database can be open once. A second tab of the same application is told that it is already open in another tab.
+- **It never fails silently.** The worker tells the page either that it is ready or why it is not.
+- **The page asks for permission.** A worker cannot, because the browser wants a click. The permission for a picked folder lasts until the page is closed; after that, opening the folder fails until the user grants it again.
+- **Changes from outside.** Where the browser has `FileSystemObserver`, files changed by other programs are reported as they change. Elsewhere the runtime looks for changes itself.
 
 ## Test
 
-Node with fakes, `pnpm test`:
+`pnpm test`, on Node 24 with stand-ins for the browser's parts:
 
-- `tests/backends.test.ts`: importing `./backends` registers `opfs` and `local`; `local` without a folder handle key is refused.
-- `tests/watchers.test.ts` (OPFS and the observer as fakes): an `opfs` storage is observed recursively, its records reported as paths, the observer disconnected on stop; with no `FileSystemObserver`, no watcher.
-- `tests/worker.test.ts` (CellB and SQLite as stand-ins, a fake worker scope): a name gives its own pool and files; the Worker runs under that pool with the development keys; `?debug=1`; a request answered with its headers, one that throws a 500 in the error envelope; a refused connection closes the port; a failure is posted; `onStart` gets the Worker's fetch and key before ready, and its failure is posted.
+- **The storages**: what `./backends` adds, a missing folder, and how changes are reported.
+- **The worker**: its storages, the development keys, requests, connections, failures, and a second tab.
 
-In a real tab: the applications' browser jobs (`<app> (browser)`).
+In real tabs, every application's browser job runs its whole scenario on this host.
 
 ## Layer
 

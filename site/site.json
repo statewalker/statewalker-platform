@@ -106,6 +106,47 @@
       ]
     },
     {
+      "label": "Package reference",
+      "items": [
+        {
+          "page": "reference",
+          "label": "Overview"
+        },
+        {
+          "page": "reference/core.sdk",
+          "label": "core.sdk"
+        },
+        {
+          "page": "reference/core.host",
+          "label": "core.host"
+        },
+        {
+          "page": "reference/http-api",
+          "label": "HTTP API"
+        },
+        {
+          "page": "reference/run-time-loading",
+          "label": "Loading fragments at run time"
+        },
+        {
+          "page": "reference/core.host.workerd",
+          "label": "core.host.workerd"
+        },
+        {
+          "page": "reference/core.shell.browser",
+          "label": "core.shell.browser"
+        },
+        {
+          "page": "reference/ui-components",
+          "label": "UI components"
+        },
+        {
+          "page": "reference/devkit.app.node",
+          "label": "devkit.app.node"
+        }
+      ]
+    },
+    {
       "page": "build-a-fragment",
       "label": "Build a fragment"
     },
@@ -130,7 +171,16 @@
     "docs/guide/09-testing-and-demos.md": "guide/09-testing-and-demos",
     "docs/guide/10-for-agents.md": "guide/10-for-agents",
     "fragments/README.md": "modules/fragments",
-    "apps/README.md": "modules/apps"
+    "apps/README.md": "modules/apps",
+    "docs/reference/README.md": "reference",
+    "docs/reference/core.sdk.md": "reference/core.sdk",
+    "docs/reference/core.host.md": "reference/core.host",
+    "docs/reference/http-api.md": "reference/http-api",
+    "docs/reference/run-time-loading.md": "reference/run-time-loading",
+    "docs/reference/core.host.workerd.md": "reference/core.host.workerd",
+    "docs/reference/core.shell.browser.md": "reference/core.shell.browser",
+    "docs/reference/ui-components.md": "reference/ui-components",
+    "docs/reference/devkit.app.node.md": "reference/devkit.app.node"
   },
   "sources": [
     {
@@ -259,6 +309,56 @@
             "link": "/guide/09-testing-and-demos/",
             "label": "Testing and demos",
             "description": "Contract tests (contractProblems), app tests on testApplication with a Subscriber for views, the cross-host scenario, screenshots, and the commands that run every demo."
+          }
+        ]
+      },
+      {
+        "title": "Package reference",
+        "links": [
+          {
+            "link": "/reference/",
+            "label": "Package reference: overview",
+            "description": "What each core package reference page answers."
+          },
+          {
+            "link": "/reference/core.sdk/",
+            "label": "core.sdk",
+            "description": "Declaring fragments, the server part, jobs, keyed instances, the workspace, the runtime services, access and storages."
+          },
+          {
+            "link": "/reference/core.host/",
+            "label": "core.host",
+            "description": "The runtime cells, how a command runs, questions to a person, views and jobs."
+          },
+          {
+            "link": "/reference/http-api/",
+            "label": "HTTP API",
+            "description": "Every address of a runtime over HTTP, WebSocket and MCP, sign-in and errors."
+          },
+          {
+            "link": "/reference/run-time-loading/",
+            "label": "Loading fragments at run time",
+            "description": "Archives, the archive store, supervisors, upgrades and running workflows."
+          },
+          {
+            "link": "/reference/core.host.workerd/",
+            "label": "core.host.workerd",
+            "description": "The Worker configuration on workerd, CellB and Cloudflare."
+          },
+          {
+            "link": "/reference/core.shell.browser/",
+            "label": "core.shell.browser",
+            "description": "The page: start, address, branding, layouts, connection and vault."
+          },
+          {
+            "link": "/reference/ui-components/",
+            "label": "UI components",
+            "description": "Every component, and how the toolbar and the tree behave."
+          },
+          {
+            "link": "/reference/devkit.app.node/",
+            "label": "devkit.app.node",
+            "description": "What each build writes, hosts, scenarios and archives."
           }
         ]
       },

@@ -81,7 +81,7 @@ Every application includes it by listing `system.workbench` in `Application.frag
 - `tests/notify.test.ts`, on the test application (`tests/app.ts`: this fragment, system.l10n and a notifying test fragment, alice the owner, bob an editor): a text to everyone on every page, one to a member on theirs alone, one per member to each who sees and none to who does not, a member's button run as them, its failure told to them alone, and closing theirs alone.
 - `tests/commands.test.ts`: the commands through the runtime's checks: a refused key, scope, level or message is `invalid-input`; `set-language`'s declared failures keep their code and data, their message in the caller's language; the menu items and keys where they were.
 - `tests/contract.test.ts`: every command under the fragment's id, with its title, its output and descriptions; the tokens plain data.
-- `tests/messages.test.ts`: an application's `messages` reword the page's texts on the workbench view, in the user's language; one that would reword the vault's texts is refused (statewalker/statewalker-root#916).
+- `tests/messages.test.ts`: an application's `messages` reword the page's texts on the workbench view, in the user's language; one that would reword the vault's texts is refused.
 
 Dialogs, settings and the language run in the applications' tests: `apps/files/tests/editors.test.ts`, `apps/notes/tests/notes.test.ts` and `lifecycle.test.ts`. `pnpm test`.
 

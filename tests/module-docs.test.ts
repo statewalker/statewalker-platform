@@ -3,8 +3,10 @@
 // alone (the site's description of its page), then Provides, Requires, Use (with an example), Test
 // and Layer, in that order. A fragment's and an application's provides-list and every module's
 // layer are read from the code (scripts/module-docs.ts, `pnpm run docs`), and must be current.
+// A package's README also has an Architecture section. The README of a published module and the
+// pages of docs/reference/ describe the code as it is: no ADR, ticket or pull request.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { begin, end, listModules, readmes, SECTIONS } from "../scripts/module-docs.js";
@@ -41,6 +43,27 @@ function leadOf(text: string): string | Error {
   if (!/[.!?)]$/.test(lead.trim())) return new Error("the first paragraph does not end a sentence");
   return lead;
 }
+
+/** What a README for its readers leaves out: decision records, tickets, pull requests, research. */
+const INTERNAL = [
+  /\bADRs?\b/,
+  /(?:^|[\s(,;:/\w-])#\d+\b/,
+  /\/(?:issues|pull)\/\d+/,
+  /\bresearch \d+/i,
+  /\/adr\//,
+];
+
+/** The lines of a text that refer to the project's internal records, outside code blocks. */
+function internalIn(text: string): string[] {
+  let fenced = false;
+  return text.split("\n").flatMap((line, i) => {
+    if (line.startsWith("```")) fenced = !fenced;
+    return !fenced && INTERNAL.some((r) => r.test(line)) ? [`${i + 1}: ${line.slice(0, 80)}`] : [];
+  });
+}
+
+const isPublished = (dir: string) =>
+  JSON.parse(readFileSync(join(ROOT, dir, "package.json"), "utf8")).private !== true;
 
 describe("module READMEs (docs/module-readme.md)", () => {
   it("finds the packages, fragments and applications", () => {
@@ -81,6 +104,28 @@ describe("module READMEs (docs/module-readme.md)", () => {
       const use = sectionsOf(readFileSync(path, "utf8")).get("Use") ?? [];
       return !use.some((l) => l.startsWith("```"));
     }).map((m) => m.dir);
+    expect(wrong).toEqual([]);
+  });
+
+  it("every package's README has an Architecture section, between Use and Test", () => {
+    const wrong = ALL.filter((m) => m.kind === "library").flatMap((m) => {
+      const headings = [...sectionsOf(readFileSync(join(ROOT, m.dir, "README.md"), "utf8")).keys()];
+      const at = headings.indexOf("Architecture");
+      return at > headings.indexOf("Use") && at < headings.indexOf("Test") ? [] : [m.dir];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("a published module's README and the reference pages name no ADR, ticket or pull request", () => {
+    expect(
+      internalIn("a (statewalker/statewalker-root#895), #12\nADR x\n[a](#anchor)"),
+    ).toHaveLength(2);
+    const published = ALL.filter((m) => isPublished(m.dir)).map((m) => join(m.dir, "README.md"));
+    expect(published.length).toBeGreaterThan(10);
+    const pages = readdirSync(join(ROOT, "docs/reference")).map((f) => join("docs/reference", f));
+    const wrong = [...published, ...pages].flatMap((path) =>
+      internalIn(readFileSync(join(ROOT, path), "utf8")).map((l) => `${path}:${l}`),
+    );
     expect(wrong).toEqual([]);
   });
 
