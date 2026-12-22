@@ -22,8 +22,11 @@ const SKIPPED = new Set(["node_modules"]);
 
 /** Whether a file is indexed (its path in its project): a text file, outside dot folders and
  * node_modules. */
-export const indexable = (path: string) =>
-  TEXT.test(path) &&
+export const indexable = (path: string) => TEXT.test(path) && listed(path);
+
+/** Whether a file is one of the project's own: outside dot folders and node_modules, and no dot
+ * file. */
+export const listed = (path: string) =>
   !path
     .split("/")
     .slice(0, -1)

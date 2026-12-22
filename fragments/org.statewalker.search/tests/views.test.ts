@@ -5,7 +5,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { WriteFile } from "@statewalker/system.files/api";
-import { ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { ShowSearch, searchView } from "../src/api.js";
 import { fragments, type Json } from "./app.js";
@@ -35,7 +35,21 @@ test("the search view searches as its member and opens a result", async () => {
     "resource://notes/a/open.md",
   ]);
 
+  // what a search reads, as its member: bob is not told of b/'s files
+  await app.run(WriteFile, { uri: "resource://notes/b/scan.pdf", text: "scan" });
+  await alice.act(surfaceId, "look", {});
+  await alice.until(() => alice.model(surfaceId).reading);
+  expect(alice.model(surfaceId).reading[0]).toMatchObject({ documents: 2, total: 1 });
+  await bob.act(mine.surfaceId, "look", {});
+  await bob.until(() => bob.model(mine.surfaceId).reading);
+  expect(bob.model(mine.surfaceId).reading[0]).toMatchObject({ documents: 1, total: 0, files: [] });
+
   await app.run(ShowWorkbench);
+  // read again, and told so by a notification of alice's own
+  await alice.act(surfaceId, "read", { project: "resource://notes" });
+  await alice.until(() =>
+    JSON.stringify(alice.model(dialogsView("alice")) ?? {}).includes("was read again"),
+  );
   await alice.act(surfaceId, "open", { uri: "resource://notes/a/open.md" });
   await alice.until(
     () => alice.model("workbench")?.focus?.id === "editor:resource://notes/a/open.md",

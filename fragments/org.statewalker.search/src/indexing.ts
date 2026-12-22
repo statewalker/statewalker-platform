@@ -13,8 +13,8 @@
 import { type Mount, Projects as ProjectsToken, type Workspace } from "@statewalker/core.sdk";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { type FilesApi, readText } from "@statewalker/webrun-files";
-import type { IndexReport } from "./api.js";
-import { at, blocksOf, entered, hashOf, indexable } from "./blocks.js";
+import type { IndexReport, UnreadReason } from "./api.js";
+import { at, blocksOf, entered, hashOf, indexable, listed } from "./blocks.js";
 import type { ServerPart, StoredDoc } from "./server.js";
 
 /** The largest file indexed, and the most files an index holds. */
@@ -85,25 +85,38 @@ interface ScopeFile {
   size: number;
 }
 
+/** A file its index leaves out. */
+interface UnreadFile {
+  path: string;
+  reason: UnreadReason;
+}
+
 /** A project's indexable files at or under `prefix` (a file's path or a folder's), recursively,
  * dot folders, node_modules and nested projects skipped; `truncated` when the walk stopped at the
- * file cap (`LIMITS.files`), so files it did not reach are not known to be gone. */
-async function filesOf(
+ * file cap (`LIMITS.files`), so files it did not reach are not known to be gone; `unread`, the
+ * project's files left out and why (as many as the cap). */
+export async function filesOf(
   scope: ProjectScope,
   prefix: string,
-): Promise<{ files: ScopeFile[]; truncated: boolean }> {
+): Promise<{ files: ScopeFile[]; unread: UnreadFile[]; truncated: boolean }> {
   const base = scope.folder ? `/${scope.folder}` : "";
   const start = prefix ? `${base}/${prefix}` : base || "/";
   const stats = await scope.files.stats(start);
-  if (!stats) return { files: [], truncated: false };
+  if (!stats) return { files: [], unread: [], truncated: false };
   const found: ScopeFile[] = [];
+  const unread: UnreadFile[] = [];
   let truncated = false;
-  const own = (path: string) =>
-    !scope.nested.some((n) => path === n || path.startsWith(`${n}/`)) && indexable(path);
+  /** Keeps a file: among those indexed, or those left out. */
+  const add = (file: ScopeFile) => {
+    const { path, size } = file;
+    if (scope.nested.some((n) => path === n || path.startsWith(`${n}/`)) || !listed(path)) return;
+    if (indexable(path) && size <= MAX_SIZE) found.push(file);
+    else if (unread.length < LIMITS.files)
+      unread.push({ path, reason: indexable(path) ? "size" : "kind" });
+  };
   if (stats.kind === "file") {
-    if (own(prefix) && (stats.size ?? 0) <= MAX_SIZE)
-      found.push({ path: prefix, mtime: stats.lastModified ?? 0, size: stats.size ?? 0 });
-    return { files: found, truncated };
+    add({ path: prefix, mtime: stats.lastModified ?? 0, size: stats.size ?? 0 });
+    return { files: found, unread, truncated };
   }
   const walk = async (dir: string) => {
     for await (const e of scope.files.list(dir)) {
@@ -116,12 +129,12 @@ async function filesOf(
       const name = path.split("/").pop() ?? "";
       if (e.kind === "directory") {
         if (entered(name) && !scope.nested.includes(path)) await walk(full);
-      } else if (own(path) && e.size <= MAX_SIZE)
-        found.push({ path, mtime: e.lastModified, size: e.size });
+      } else add({ path, mtime: e.lastModified, size: e.size });
     }
   };
   await walk(start);
-  return { files: found.sort((a, b) => a.path.localeCompare(b.path)), truncated };
+  const byPath = (a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path);
+  return { files: found.sort(byPath), unread: unread.sort(byPath), truncated };
 }
 
 /** What a sync did, with the paths it saw and touched (in the project), so that what is reported
