@@ -10,6 +10,7 @@ import { Workbench } from "@statewalker/system.workbench/api";
 import {
   Chats,
   DeleteSession,
+  FindSessions,
   ID,
   ListSessions,
   NewSession,
@@ -71,6 +72,9 @@ export const commands = () => [
     { menu: { menu: "file", group: "2", key: "Ctrl+Alt+C" } },
   ),
   command(ListSessions, async (ctx) => ({ sessions: await ctx.get(Chats).list(whose(ctx)) })),
+  command(FindSessions, async (ctx, { query }) => ({
+    found: await ctx.get(Chats).search(whose(ctx), query),
+  })),
   command(SendMessage, async (ctx, { id, text, stream }) => {
     const said = text.trim();
     const user = whose(ctx);
