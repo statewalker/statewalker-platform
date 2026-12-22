@@ -1,0 +1,6 @@
+{
+  "name": "doze",
+  "version": 1,
+  "description": "Dozes a second, sleeps a second, then ends",
+  "parameters": { "type": "object", "properties": {} }
+}
