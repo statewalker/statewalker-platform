@@ -93,6 +93,7 @@ import { openLayout } from "./layout.js";
 import {
   type DeviceMode,
   deviceMode,
+  edgeOf,
   layouts,
   placeOf,
   pruneLayout,
@@ -305,7 +306,11 @@ function Dock({
     if (!api) return;
     if (!restored.current && ids.length) {
       restored.current = true;
-      const saved = pruneLayout(layouts.load(RUNTIME, mode, dir), ids);
+      const saved = pruneLayout(
+        layouts.load(RUNTIME, mode, dir),
+        ids,
+        (id) => !!pageSurfaces.info(id)?.embeds,
+      );
       if (saved) {
         api.fromJSON(saved);
         // titled in today's language, not the saved one
@@ -320,20 +325,26 @@ function Dock({
       const info = pageSurfaces.info(id);
       const groupOf = (panel: string) =>
         zoneOf(panel) === "main" ? pageSurfaces.info(panel)?.group?.id : undefined;
-      const placed = api.panels.map((p) => ({
+      // a floating window is no place to open a view in: only the docked panels are references
+      const docked = api.panels.filter((p) => p.group.api.location.type === "grid");
+      const placed = docked.map((p) => ({
         id: p.id,
         zone: zoneOf(p.id),
         group: groupOf(p.id),
       }));
       const editor = placed.find((p) => p.zone === "main" && !p.group);
       const group = zone === "main" ? info?.group : undefined;
-      const position = placeOf(id, zone, group, placed, homeId, dir);
+      const position =
+        placeOf(id, zone, group, placed, homeId, dir) ??
+        (api.panels.length ? edgeOf(zone, placed, dir) : undefined);
       api.addPanel({
         id,
         component: "surface",
         title: titleOf(id, t, client),
         tabComponent: "surface",
         params: { surfaceId: id },
+        // an embedded page loads again when its element moves in the document: it stays put instead
+        ...(info?.embeds ? { renderer: "always" as const } : {}),
         ...(position ? { position } : {}),
       });
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
@@ -388,10 +399,11 @@ function Dock({
 
   // DockView stays left-to-right under a right-to-left page (statewalker-root#912: its drop
   // targets, tab reordering and tab overflow break under dir="rtl"); only the zones are mirrored.
+  // `isolate`: the floating windows' layers stay inside the dock, under dialogs and menus.
   return (
-    <div dir="ltr" className="contents">
+    <div dir="ltr" className="isolate min-w-0 flex-1">
       <DockviewReact
-        className="min-w-0 flex-1"
+        floatingGroupBounds="boundedWithinViewport"
         theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
         components={{ surface: SurfacePanel }}
         tabComponents={{ surface: SurfaceTab }}
