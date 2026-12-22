@@ -111,3 +111,64 @@ test("without a relay nothing starts; with one, the Sharer shares the runtime's 
   expect(guest.getSnapshot()).toMatchObject({ guest: { stage: "no-link" }, sessions: {} });
   await expect.poll(() => sharer.getSnapshot().guests[0]?.status).toBe("left");
 }, 90_000);
+
+test("an Invite is joined only when the Guest says so; an absent Sharer is not a joined one", async () => {
+  const settings = { relayAddrs: [relay.addr], invitePage: "" };
+  const sharer = new SharerPage("dora", makeMesh, win, { url: bridge.origin, key: "k" });
+  stops.push(() => sharer.stop());
+  sharer.update([app(site.origin)], "Dora", settings);
+  await sharer.start();
+  await sharer.invite();
+  const link = sharer.getSnapshot().invite?.url ?? "";
+  const guest = new GuestPage("eve", makeMesh, () => Promise.reject(new Error("not opened")));
+  stops.push(() => guest.close());
+  guest.update(settings);
+
+  // opened: Eve sees who invites her, and Dora sees nobody
+  await guest.offer(link);
+  expect(guest.getSnapshot()).toMatchObject({
+    guest: { stage: "invite", sharerName: "Dora" },
+    entry: { link, sharerName: "Dora", returning: false },
+    busy: false,
+  });
+  expect(sharer.getSnapshot().guests).toEqual([]);
+
+  // declined: nothing is kept, and the Invite is still good
+  guest.decline();
+  expect(guest.getSnapshot().guest).toEqual({ stage: "declined", sharerName: "Dora" });
+  expect(guest.getSnapshot().entry).toBeUndefined();
+  expect(await meshes.get("eve")?.guestStore.load()).toBeUndefined();
+
+  // Dora is away: Eve did not get in, and keeps the Invite to try again
+  await sharer.stop();
+  await guest.offer(link);
+  await guest.enter();
+  expect(guest.getSnapshot()).toMatchObject({ guest: { stage: "unreachable" }, entry: { link } });
+  await sharer.start();
+  await guest.enter();
+  expect(guest.getSnapshot().guest).toMatchObject({ stage: "joined", sharerName: "Dora" });
+  expect(guest.getSnapshot().entry).toBeUndefined();
+
+  // the page opens again while Dora is away: the saved session is what she tries again
+  await sharer.stop();
+  const again = new GuestPage("eve", makeMesh, () => Promise.reject(new Error("not opened")));
+  stops.push(() => again.close());
+  again.update(settings);
+  await again.resume();
+  expect(again.getSnapshot()).toMatchObject({
+    guest: { stage: "unreachable" },
+    entry: { sharerName: "Dora", returning: true },
+  });
+  await sharer.start();
+  // the link opened once more lets her straight back in, though it is spent
+  await again.offer(link);
+  expect(again.getSnapshot().guest.stage).toBe("joined");
+}, 90_000);
+
+test("a link that is no Invite is said so, and offers nothing to join", async () => {
+  const guest = new GuestPage("mallory", makeMesh, () => Promise.reject(new Error("not opened")));
+  guest.update({ relayAddrs: [relay.addr], invitePage: "" });
+  await guest.offer("http://localhost:8795/#nothing");
+  expect(guest.getSnapshot().error).toMatch(/not a PeerShare invite/);
+  expect(guest.getSnapshot().entry).toBeUndefined();
+});
