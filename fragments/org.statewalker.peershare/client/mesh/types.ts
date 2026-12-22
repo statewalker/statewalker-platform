@@ -88,8 +88,8 @@ export interface GuestRecord {
   peerId: string;
   /** The name the Sharer gave when it invited them. */
   name?: string;
-  /** When the Guest joined, in the hub's time (ms). */
-  joinedAt: number;
+  /** When the Guest joined (ms); absent for one who joined before this was kept. */
+  joinedAt?: number;
   status: GuestStatus;
   /** When it left or was revoked (ms). */
   endedAt?: number;

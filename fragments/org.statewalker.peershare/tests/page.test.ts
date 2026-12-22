@@ -204,6 +204,10 @@ test("a Guest carries the name its Invite was made for, in every page the Sharer
   await expect.poll(names).toEqual(["Hugo: online", "Ines: online"]);
   expect(sharer.getSnapshot().invite?.used).toBe(true);
 
+  const joined = () => sharer.getSnapshot().guests.find((g) => g.name === "Hugo")?.joinedAt;
+  const joinedAt = joined();
+  expect(Date.now() - (joinedAt ?? 0)).toBeLessThan(60_000);
+
   // Ines leaves: she is still named. Sharing again names Hugo as before.
   await ines.close();
   await expect.poll(names).toEqual(["Hugo: online", "Ines: left"]);
@@ -212,6 +216,8 @@ test("a Guest carries the name its Invite was made for, in every page the Sharer
   expect(names()).toEqual(["Hugo: away", "Ines: left"]);
   await sharer.start();
   expect(sharer.getSnapshot().guests.map((g) => g.name)).toEqual(["Hugo"]);
+  // and he joined when he did, not when the sharing started again
+  expect(joined()).toBe(joinedAt);
 }, 90_000);
 
 test("this machine is not reached before the Sharer knows why the browser asks", async () => {
