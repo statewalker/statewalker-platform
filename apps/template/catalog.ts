@@ -9,6 +9,8 @@ import jobs from "@statewalker/system.jobs";
 import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
+import members from "@statewalker/system.members";
+import membersTexts from "@statewalker/system.members/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { templateApp } from "./application.ts";
@@ -18,5 +20,5 @@ const hello = withServer(helloRuntime, helloServer, { version: helloPackage.vers
 
 export const catalog = newCatalog(
   [templateApp],
-  [l10n, workbench, jobs, hello, l10nTexts, workbenchTexts, jobsTexts],
+  [l10n, workbench, jobs, members, hello, l10nTexts, workbenchTexts, jobsTexts, membersTexts],
 );

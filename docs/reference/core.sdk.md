@@ -180,6 +180,7 @@ Reached with `ctx.get(Token)`:
 | `Access` | What a caller may do at a URI; `run`, a command run with every check; `covers(from, to)`, whether everyone who may read `to` may read `from` |
 | `Projects` | The projects a caller can see |
 | `Jobs` | Running and finished jobs |
+| `Members` | Who may open the application: `list` (the owner, then users and teams with their level), `set` and `remove`, for an admin's own token and never an agent's, and `onChange`, which also hears members' pages come and go |
 | `AgentGate` | Provided by one fragment: what a tool call (MCP, or the runtime's `tool` method) passes before it runs. A direct `run` does not pass it |
 | `Peers` | Provided by one fragment: which peers may reach the runtime |
 | `PageFiles` | Storages that only the page holds |
