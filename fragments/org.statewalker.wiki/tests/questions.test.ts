@@ -3,7 +3,13 @@
 
 import type { Translate } from "@statewalker/system.l10n/api";
 import { expect, test } from "vitest";
-import { latestMeeting, latestQuarter, questionsOf, topics } from "../src/questions.js";
+import {
+  firstVisible,
+  latestMeeting,
+  latestQuarter,
+  questionsOf,
+  topics,
+} from "../src/questions.js";
 
 const t = Object.assign(
   (_key: string, english: string, params: Record<string, unknown> = {}) =>
@@ -48,4 +54,20 @@ test("names that say nothing give a question about each folder; no document, non
     "What is guide about?",
   ]);
   expect(questionsOf([], [], t)).toEqual([]);
+});
+
+test("each folder has its share of the names, and what is hidden takes none of it", async () => {
+  async function* names(folder: string, count: number) {
+    for (let i = 0; i < count; i++) yield `${folder}/${i}.md`;
+  }
+  const visible = async (uris: string[]) => uris.filter((u) => !u.includes("archive"));
+  async function* both() {
+    yield* names("resource://docs/archive", 700);
+    yield* names("resource://docs/guide", 700);
+  }
+  const found = await firstVisible(both(), visible, 250);
+  expect(found).toHaveLength(250);
+  expect(found[0]).toBe("resource://docs/guide/0.md");
+  expect(await firstVisible(names("resource://docs/archive", 9000), visible, 250)).toEqual([]);
+  expect(await firstVisible(names("resource://docs/guide", 3), visible, 250)).toHaveLength(3);
 });

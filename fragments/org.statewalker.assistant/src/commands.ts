@@ -209,8 +209,9 @@ export const commands = () => [
       const id = chatView(user);
       const open = (await views.list()).includes(id);
       const surfaceId = await views.open({ id, type: CHAT_TYPE, params: { user, questions } });
-      // open already: it takes the new questions
-      if (open) await views.reload(surfaceId);
+      // open already: it takes the new questions. Not awaited: a view reloads after the action it
+      // runs, and `send` runs for a whole turn
+      if (open) void views.reload(surfaceId);
       return { surfaceId };
     },
     { menu: { menu: "view", group: "5", icon: "book-open" } },

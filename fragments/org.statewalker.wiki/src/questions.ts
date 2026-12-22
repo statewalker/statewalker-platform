@@ -10,8 +10,12 @@ import { ID, WikiStore } from "./api.js";
 import { indexable } from "./index-core.js";
 import { wikisOf } from "./indexer.js";
 
-/** At most this many names are read: enough to tell, and quick on a large project. */
+/** At most this many names are kept, a share for each folder: enough to tell. */
 const MAX_NAMES = 500;
+/** At most this many are read of a folder to find its share: those hidden from the caller count. */
+const MAX_READ = 5000;
+/** How many are asked about at once. */
+const BATCH = 200;
 
 const nameOf = (path: string) =>
   (path.split("/").at(-1) ?? path).replace(/\.[^.]+$/, "").normalize();
@@ -82,27 +86,51 @@ export function questionsOf(
     : folders.map((title) => t("question.folder", "What is {title} about?", { title }));
 }
 
+/** The first of `uris` that `visible` keeps, `share` at most. What is hidden takes none of the
+ * share, so a large hidden folder leaves room for the next. */
+export async function firstVisible(
+  uris: AsyncIterable<string>,
+  visible: (uris: string[]) => Promise<string[]>,
+  share: number,
+): Promise<string[]> {
+  const kept: string[] = [];
+  let batch: string[] = [];
+  let read = 0;
+  for await (const uri of uris) {
+    batch.push(uri);
+    read++;
+    if (batch.length < BATCH && read < MAX_READ) continue;
+    kept.push(...(await visible(batch)));
+    batch = [];
+    if (kept.length >= share || read >= MAX_READ) break;
+  }
+  if (batch.length) kept.push(...(await visible(batch)));
+  return kept.slice(0, share);
+}
+
 /** The first questions about the wikis the caller of `ctx` may read. */
 export async function suggest(workspace: Workspace, ctx: AgentContextScope): Promise<string[]> {
-  const wikis = await wikisOf(workspace);
-  const uris: string[] = [];
+  const store = ctx.get(WikiStore);
+  const all = await wikisOf(workspace);
+  const readable = new Set(await store.visible(all.map((w) => w.uri)));
+  const wikis = all.filter((w) => readable.has(w.uri));
+  const share = Math.ceil(MAX_NAMES / Math.max(1, wikis.length));
+  const paths: string[] = [];
+  const folders: string[] = [];
   for (const project of workspace.mounts()) {
     const files = project.get(ProjectFiles)?.files;
     if (!files) continue;
     const root = project.root.replace(/\/+$/, "");
     for (const wiki of wikis.filter((w) => w.uri.startsWith(`${root}/`))) {
-      const folder = wiki.uri.slice(root.length);
-      for await (const e of files.list(folder, { recursive: true })) {
-        if (uris.length >= MAX_NAMES) break;
-        if (e.kind === "file" && indexable(e.path)) uris.push(`${root}${e.path}`);
-      }
+      const documents = async function* () {
+        for await (const e of files.list(wiki.uri.slice(root.length), { recursive: true }))
+          if (e.kind === "file" && indexable(e.path)) yield `${root}${e.path}`;
+      };
+      const found = await firstVisible(documents(), (uris) => store.visible(uris), share);
+      if (!found.length) continue;
+      paths.push(...found);
+      folders.push(wiki.title);
     }
   }
-  const visible = await ctx.get(WikiStore).visible(uris);
-  const folders = wikis.filter((w) => visible.some((uri) => uri.startsWith(`${w.uri}/`)));
-  return questionsOf(
-    visible,
-    folders.map((w) => w.title),
-    await ctx.get(L10n).translator(ID),
-  );
+  return questionsOf(paths, folders, await ctx.get(L10n).translator(ID));
 }
