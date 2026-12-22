@@ -30,6 +30,7 @@ import {
   openRequests,
   parametersFrom,
   type RestartRequest,
+  type RunControlState,
   type RunInfo,
   readBundleFiles,
   readDebugger,
@@ -46,6 +47,7 @@ import {
 import { type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
 import {
   type AddressedRequest,
+  type DebugControl,
   type DebuggerPanelRead,
   type EngineApi,
   type FilesArchive,
@@ -59,6 +61,8 @@ import {
   type StagedUpload,
   type UploadedFile,
 } from "./api.js";
+import { type RunDefinition, runOf } from "./debug-model.js";
+import type { Run } from "./debug-run.js";
 import {
   addressedTo,
   type EngineHost,
@@ -130,6 +134,19 @@ const stampTime = (stamp: string): number | undefined => {
 const GROUP_PAGE = 50;
 const MAX_TRACKS = 20;
 
+/** Every history entry of `run`, read in pages. */
+async function allEntries(api: ActorApi, run: string): Promise<HistoryEntry[]> {
+  const entries: HistoryEntry[] = [];
+  for (let at: string | undefined; ; ) {
+    const page = await api.history(run, { ...(at ? { since: at } : {}), limit: 500 });
+    entries.push(...page.entries);
+    if (!page.next || page.entries.length === 0) break;
+    at = page.next;
+  }
+  return entries;
+}
+
+/** A live act of the debugger on its run (#483): Run control, a forced event, the breakpoints. */
 /** The debugger is an owner's (`run.debug`, `run.control`: admin): refused to any other level. */
 function needDebug(who: Principal) {
   if (!grants(who.level as Level, "run.debug", who.user))
@@ -416,13 +433,7 @@ const methods = {
     const host = await engineOf(ctx);
     const api = host.as(who);
     const info = await api.run(run);
-    const entries: HistoryEntry[] = [];
-    for (let at: string | undefined; ; ) {
-      const page = await api.history(run, { ...(at ? { since: at } : {}), limit: 500 });
-      entries.push(...page.entries);
-      if (!page.next || page.entries.length === 0) break;
-      at = page.next;
-    }
+    const entries = await allEntries(api, run);
     const from = Math.max(0, Number(since) || 0);
     return {
       ...runJob(ctx, info, await openCount(bindActor(host.api, HOST), info)),
@@ -744,6 +755,62 @@ const methods = {
           ? mainInstance(ctx).settle(effect.started)
           : host.settle(effect.started));
     return { started: effect.started ?? null };
+  },
+  /** A run as the debugger draws it (#483): its model, built from its history and its
+   * processes' charts, and, while it is live, its Run control. An owner's, as every debugger. */
+  debugRun: async (
+    ctx,
+    who: Principal,
+    run: string,
+  ): Promise<{
+    model: Run;
+    live: boolean;
+    status: RunInfo["status"];
+    control: RunControlState | null;
+  }> => {
+    needDebug(who);
+    const there = away<{
+      model: Run;
+      live: boolean;
+      status: RunInfo["status"];
+      control: RunControlState | null;
+    }>(ctx, run, (r) => r.debugRun(who, run));
+    if (there) return there;
+    const api = (await engineOf(ctx)).as(who);
+    const info = await api.run(run);
+    const entries = await allEntries(api, run);
+    const definitions: Record<string, RunDefinition> = {};
+    for (const e of entries)
+      if (e.type === "start" && !definitions[e.process])
+        definitions[e.process] = { chart: (await api.definition(e.hash)).chart };
+    return {
+      model: runOf(run, `${info.process} ${run}`, entries, definitions),
+      live: info.live,
+      status: info.status,
+      control: info.live ? await api.control(run) : null,
+    };
+  },
+  /** A live act of the debugger on `run` (#483), as the member: does it, or throws its refusal. */
+  debugControl: async (ctx, who: Principal, run: string, control: DebugControl): Promise<void> => {
+    needDebug(who);
+    const there = away<void>(ctx, run, (r) => r.debugControl(who, run, control));
+    if (there) return there;
+    const host = await engineOf(ctx);
+    const api = host.as(who);
+    if (control.act === "continue") await api.continue(run);
+    else if (control.act === "pause") await api.pause(run);
+    else if (control.act === "step")
+      await api.step(run, {
+        ...(control.kind ? { kind: control.kind } : {}),
+        ...(control.instance ? { instance: control.instance } : {}),
+      });
+    else if (control.act === "force")
+      await api.force(run, {
+        event: control.event,
+        ...(control.instance ? { instance: control.instance } : {}),
+      });
+    else if (control.act === "breakpoints") await api.setBreakpoints(run, control.breakpoints);
+    await host.settle(run);
   },
   // ---- between the run directory and the runs' own instances (runs.ts, statewalker-root#793) --
 

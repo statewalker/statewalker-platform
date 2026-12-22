@@ -9,13 +9,7 @@
 // process (members.ts, statewalker/statewalker-root#787): a member demoted since sees the refusal,
 // not what they read as an owner.
 
-import {
-  type Ctx,
-  changeWhen,
-  type Principal,
-  viewType,
-  type Workspace,
-} from "@statewalker/core.kernel";
+import { type Ctx, type Principal, viewType, type Workspace } from "@statewalker/core.kernel";
 import type { View } from "@statewalker/core.kernel/views";
 import {
   DEBUGGER_ACTIONS,
@@ -33,16 +27,12 @@ import {
   TARGETS_COMPONENT,
   TARGETS_TYPE,
 } from "./api.js";
+import { ItsRunChanged } from "./changes.js";
+import { openRunDebugger } from "./debug-view.js";
 import { callerOf, type Member, onProcess, onRun, visibleRuns } from "./members.js";
 import { loadAs, openFor } from "./views.js";
 
-/** `RunsChanged` for a view of one run (`params.run`, a run's debugger): it reloads for a change
- * of its run, or of every run (no `run`); a view of no run (a definition's debugger), for every
- * change (statewalker-platform#554). */
-export const ItsRunChanged = changeWhen(
-  RunsChanged,
-  (payload, params) => !payload.run || !params.run || payload.run === params.run,
-);
+export { ItsRunChanged } from "./changes.js";
 
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
@@ -196,8 +186,12 @@ export const debuggerViews = [
     },
     components: () => [{ id: "root", component: TARGETS_COMPONENT }],
     actions: {
+      /** A run opens in the run's debugger (debug-view.ts, #483); a definition in the panels. */
       async debug({ object, input, ctx: scope }) {
-        await guarded(object, () => openDebugger(scope, targetFrom(input)));
+        await guarded(object, () => {
+          const target = targetFrom(input);
+          return "run" in target ? openRunDebugger(scope, target.run) : openDebugger(scope, target);
+        });
       },
     },
   }),

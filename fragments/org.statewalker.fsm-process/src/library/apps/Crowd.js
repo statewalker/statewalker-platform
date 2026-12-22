@@ -19,7 +19,13 @@ var crowd_exports2 = {};
 __export(crowd_exports2, {
   Spread: () => Spread2
 });
-var Spread2 = { watch: [], observe: () => void 0 };
+var Spread2 = {
+  watch: ["children:Spread"],
+  observe: (d) => {
+    const kids = d.get("children:Spread");
+    return kids && kids.total > 0 && kids.waiting + kids.running === 0 ? "done" : void 0;
+  }
+};
 
 // process:__entry__.ts
 var triggers = { ...crowd_exports2 };
