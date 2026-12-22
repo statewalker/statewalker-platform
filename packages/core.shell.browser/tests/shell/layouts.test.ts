@@ -78,6 +78,49 @@ it("restores only the surfaces still open, dropping the groups left empty", () =
   expect(pruneLayout(saved, ["somewhere-else"])).toBeUndefined();
 });
 
+it("restores the floating windows with only the surfaces still open (statewalker/statewalker-root#1058)", () => {
+  const position = { top: 10, left: 20, width: 300, height: 200 };
+  const floatingGroups = [
+    { data: { views: ["tools"], activeView: "tools", id: "4" }, position },
+    { data: { views: ["gone", "jobs"], activeView: "gone", id: "5" }, position },
+    // two groups docked together in one window
+    {
+      grid: {
+        root: { type: "branch", data: [leaf(["gone"], "6"), leaf(["colour"], "7")], size: 0 },
+        width: 0,
+        height: 0,
+        orientation: "HORIZONTAL",
+      },
+      position,
+    },
+  ];
+  const names = ["explorer", "tools", "jobs", "colour", "gone"];
+  const panels = Object.fromEntries(names.map((id) => [id, { id }]));
+  const layout = { ...saved, panels, floatingGroups, activeGroup: "4" };
+
+  const pruned = pruneLayout(layout, ["explorer", "jobs", "colour"]);
+  expect(pruned.floatingGroups).toEqual([
+    { data: { views: ["jobs"], activeView: "jobs", id: "5" }, position },
+    {
+      ...floatingGroups[2],
+      grid: {
+        ...floatingGroups[2]?.grid,
+        root: { type: "branch", data: [leaf(["colour"], "7")], size: 0 },
+      },
+    },
+  ]);
+  expect(Object.keys(pruned.panels)).toEqual(["explorer", "jobs", "colour"]);
+  expect(pruned.activeGroup).toBeUndefined();
+
+  // every open view floats: the windows come back over an empty grid
+  const alone = pruneLayout(layout, ["tools"]);
+  expect(alone.grid.root).toEqual({ type: "branch", data: [], size: 800 });
+  expect(alone.floatingGroups).toEqual([floatingGroups[0]]);
+  expect(alone.activeGroup).toBe("4");
+  // no window left: no floating groups at all
+  expect(pruneLayout(layout, ["explorer"])).not.toHaveProperty("floatingGroups");
+});
+
 it("the phone's first surfaces bring back the tab saved in front, not the last one (gate of #294)", () => {
   const ids = ["explorer", "notes", "editor:a"];
   const first = { ids, seen: [], active: "explorer", home: "explorer" };
@@ -118,4 +161,10 @@ it("the phone's first surfaces bring the layout's first view to the front (state
   ).toBe("explorer");
   // later changes are as before: a surface opened comes to the front
   expect(stackFront({ ...first, ids: [...ids, "x"], seen: ids, active: "chat" })).toBe("x");
+});
+
+it("a view that shows an embedded page stays put, also from a layout saved before it said so", () => {
+  const pruned = pruneLayout(saved, ["explorer", "notes"], (id) => id === "notes");
+  expect(pruned.panels.notes.renderer).toBe("always");
+  expect(pruned.panels.explorer).toEqual(saved.panels.explorer);
 });
