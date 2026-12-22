@@ -5,11 +5,12 @@
 // its agent states run on (`agents`: "scripted" by default, "model", statewalker-root#789), once
 // per workspace, then serves every call with that set's processes. The server part grants by the
 // principal each call names (`who`, the one the runtime half resolved, members.ts). An act that
-// moves the runs announces `RunsChanged`, so every view of the fragment reloads, and its job index
-// and request views follow (jobs.ts, requests.ts).
+// moves the runs announces `RunsChanged`, with the run it moved (`movedRun`), so every view of the
+// fragment reloads, but a run's debugger only for its own run (`ItsRunChanged`, #554), and its job
+// index and request views follow (jobs.ts, requests.ts).
 
 import { type AdapterLink, adapter, type Workspace } from "@statewalker/core.kernel";
-import { Engine, type EngineApi, RunsChanged } from "./api.js";
+import { type DebuggerTarget, Engine, type EngineApi, RunsChanged } from "./api.js";
 import type { server } from "./server.js";
 
 export type Settings = { library: string; agents: string };
@@ -24,6 +25,26 @@ const MOVES = new Set<string>([
   "importRun",
   "debugAct",
 ]);
+
+/** The run an act moved, which its `RunsChanged` names: a start's or an import's new run, a
+ * debugger act's target run (or the run it started), else the run the method takes after its
+ * member (`answer`, `decline`, `cancel`, `terminate`). None: a change of every run. */
+export function movedRun(method: string, args: unknown[], result: unknown): string | undefined {
+  const named = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+  switch (method) {
+    case "start":
+    case "importRun":
+      return named((result as { run?: unknown } | undefined)?.run);
+    case "debugAct": {
+      const target = args[1] as DebuggerTarget;
+      return "run" in target
+        ? named(target.run)
+        : named((result as { started?: unknown } | undefined)?.started);
+    }
+    default:
+      return named(args[1]);
+  }
+}
 
 const told = new WeakMap<Workspace, Promise<unknown>>();
 
@@ -55,7 +76,10 @@ export const engine = adapter<EngineApi, typeof server, Settings>(
               await tell(f);
               const call = Reflect.get(f.server, method) as (...a: unknown[]) => Promise<unknown>;
               const result = await call(...args);
-              if (MOVES.has(method)) await f.publish(RunsChanged, {});
+              if (MOVES.has(method)) {
+                const run = movedRun(method, args, result);
+                await f.publish(RunsChanged, run ? { run } : {});
+              }
               return result;
             },
     }),

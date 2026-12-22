@@ -5,9 +5,9 @@
 // changes came, and sends each surface its type's title and icon in its data model (`/surface`),
 // so a page names a tab with no client half.
 
-import { changeToken } from "@statewalker/core.kernel";
+import { changeToken, changeWhen } from "@statewalker/core.kernel";
 import { bind, text } from "@statewalker/core.kernel/a2ui";
-import type { ViewType } from "@statewalker/core.kernel/views";
+import { reloadsOn, type ViewType } from "@statewalker/core.kernel/views";
 import { expect, test } from "vitest";
 import { RuntimeViews } from "../src/index.js";
 import { Subscriber } from "../src/testing.js";
@@ -40,7 +40,26 @@ function setup(loadMs = 0) {
     },
     components: () => [text("root", "plain")],
   };
-  const types: Record<string, ViewType> = { [Todos.type]: Todos, [Plain.type]: Plain };
+  // a list's own view: it reloads for a change of its list, or of every list (no `list`)
+  const { change, when } = changeWhen(
+    TodoChanged,
+    (payload, params) => !payload.list || payload.list === params.list,
+  );
+  const List: ViewType = {
+    type: "test/list",
+    on: [{ change: change.id, when }],
+    data: ["n"],
+    async load(view) {
+      loads.set(view.id, (loads.get(view.id) ?? 0) + 1);
+      view.data.n = loads.get(view.id);
+    },
+    components: () => [text("root", "list")],
+  };
+  const types: Record<string, ViewType> = {
+    [Todos.type]: Todos,
+    [Plain.type]: Plain,
+    [List.type]: List,
+  };
   const views = new RuntimeViews((t) => types[t], {} as never);
   /** Lets the turn end and the reloads it scheduled run. */
   const settle = () => new Promise((r) => setTimeout(r, 60));
@@ -56,6 +75,44 @@ test("a change reloads only the open objects whose type declares it", async () =
   expect(views.changed(Unrelated.id, {})).toEqual([]);
   await settle();
   expect(Object.fromEntries(loads)).toEqual({ home: 2, work: 2, p: 1 });
+});
+
+test("a type's filter picks, from the payload and each object's params, the objects a change reloads", async () => {
+  const { views, loads, settle } = setup();
+  await views.open({ id: "home", type: "test/list", params: { list: "home" } });
+  await views.open({ id: "work", type: "test/list", params: { list: "work" } });
+  await views.open({ id: "all", type: "test/todos" });
+  expect(views.changed(TodoChanged.id, { list: "home" }).sort()).toEqual(["all", "home"]);
+  await settle();
+  expect(Object.fromEntries(loads)).toEqual({ home: 2, work: 1, all: 2 });
+  // a change of every list reloads each
+  expect(views.changed(TodoChanged.id, {}).sort()).toEqual(["all", "home", "work"]);
+  await settle();
+  expect(Object.fromEntries(loads)).toEqual({ home: 3, work: 2, all: 3 });
+});
+
+test("reloadsOn: a change's id, or its id and a filter on the payload and the object's params", () => {
+  const own = {
+    change: "c",
+    when: (p: unknown, params: Record<string, unknown>) =>
+      (p as { run?: string }).run === params.run,
+  };
+  expect(reloadsOn(undefined, "c", {}, {})).toBe(false);
+  expect(reloadsOn(["c"], "c", {}, {})).toBe(true);
+  expect(reloadsOn(["d"], "c", {}, {})).toBe(false);
+  expect(reloadsOn([own], "c", { run: "a" }, { run: "a" })).toBe(true);
+  expect(reloadsOn([own], "c", { run: "a" }, { run: "b" })).toBe(false);
+  expect(reloadsOn([own], "d", { run: "a" }, { run: "a" })).toBe(false);
+  // the params are read only for a filter, and lazily
+  let read = 0;
+  const params = () => {
+    read++;
+    return { run: "a" };
+  };
+  expect(reloadsOn(["c"], "c", {}, params)).toBe(true);
+  expect(read).toBe(0);
+  expect(reloadsOn([own], "c", { run: "a" }, params)).toBe(true);
+  expect(read).toBe(1);
 });
 
 test("many changes in one turn reload each object once", async () => {

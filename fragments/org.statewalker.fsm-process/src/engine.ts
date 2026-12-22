@@ -151,8 +151,9 @@ export interface EngineHost {
   /** Resolves once `run` rests (it ended, or waits for a person, a timer or its data) and its
    * history is written (at most 10 s): what an act on it changed is there to read. */
   settle(run: string): Promise<void>;
-  /** The alarm came: the due timers fire. */
-  wake(): Promise<void>;
+  /** The alarm came: the due timers fire. Resolves the runs that moved meanwhile (ended, or
+   * stepped on): an alarm that only woke the engine moved none (statewalker-platform#554). */
+  wake(): Promise<string[]>;
   /** The id of the next run (`r0001`, …), never one of `held`. */
   nextRun(): string;
   /** The runs this instance's own store holds (an imported run and its scenarios, a run started
@@ -321,8 +322,15 @@ async function makeHost(ctx: FsmContext): Promise<EngineHost> {
       actor.kind === HOST.kind && actor.id === HOST.id ? null : principals.get(actor),
     settle,
     async wake() {
+      // where each run stands: its status, and the last history entry its index holds
+      const mark = (r: { status: string; live: boolean; stamp?: string; endedAt?: number }) =>
+        `${r.status} ${r.live} ${r.stamp ?? ""} ${r.endedAt ?? ""}`;
+      const before = new Map((await hosted.api.runs(HOST)).map((r) => [r.run, mark(r)]));
       clock.fire();
       for (const { run, live } of await hosted.api.runs(HOST)) if (live) await settle(run);
+      return (await hosted.api.runs(HOST))
+        .filter((r) => before.get(r.run) !== mark(r))
+        .map((r) => r.run);
     },
     debuggers: new Map(),
     library,

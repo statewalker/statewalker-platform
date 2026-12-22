@@ -87,9 +87,10 @@ test("a member's views read with their level now, not the one they had when open
   await bob.until(() => bob.model(toolbar)?.control);
   expect(bob.model(toolbar).status).toBe("");
 
-  // demoted to a writer: every reload after (here, after alice's act) reads with "write"
+  // demoted to a writer: every reload after (here, after alice's act on his run: a debugger
+  // reloads for its own run's acts only, #554) reads with "write"
   await app.call("share", "bob", "write");
-  await run(StartRun, { process: "greet", params: { name: "Ada" } });
+  await run(AnswerRequest, { run: bobs.run, key: "approved", value: true });
   await bob.until(() => bob.model(runView).can.terminate === false);
   expect(bob.model(runView).can).toEqual({
     answer: true,
