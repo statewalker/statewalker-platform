@@ -465,7 +465,10 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
         withWranglerObjects(catalog, {
           ...wrangler,
           main: "worker.js",
-          compatibility_flags: nodeCompat ? ["nodejs_compat"] : [],
+          // the Worker's variables stay out of `process.env`, which CellB shares with loaded code
+          compatibility_flags: nodeCompat
+            ? ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"]
+            : [],
           ...(workflows.length ? { workflows: [...(wrangler.workflows ?? []), ...workflows] } : {}),
         }),
       ),
