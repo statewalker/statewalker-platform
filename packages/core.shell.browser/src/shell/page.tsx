@@ -85,6 +85,7 @@ import {
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
+import { BrowserDataDialog } from "./browser-data-dialog.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import { openLayout } from "./layout.js";
@@ -486,9 +487,9 @@ function Header({ children }: { children: React.ReactNode }) {
 }
 
 /** What only a page can do, as menu items: the client halves' (the explorer mounts the storages
- * this browser holds; a folder the person picks is a user gesture) and the page's own (lock the
- * vault). */
-function usePageItems(): Record<string, PointMenuEntry[]> {
+ * this browser holds; a folder the person picks is a user gesture) and the page's own (what this
+ * browser keeps, lock the vault). */
+function usePageItems(showBrowserData: () => void): Record<string, PointMenuEntry[]> {
   const t = useT();
   const given = pageItems.all();
   const entries = (menu: string): PointMenuEntry[] =>
@@ -500,6 +501,15 @@ function usePageItems(): Record<string, PointMenuEntry[]> {
   const menus = Object.fromEntries(Object.keys(given).map((menu) => [menu, entries(menu)]));
   return {
     ...menus,
+    // beside the settings: every application has a View menu, a File menu only some
+    view: [
+      ...(menus.view ?? []),
+      {
+        label: t("menu.browserData", "Data Kept in This Browser…"),
+        icon: "hard-drive",
+        onSelect: showBrowserData,
+      },
+    ],
     file: [
       ...(menus.file ?? []),
       {
@@ -551,7 +561,8 @@ function Shell({ client, registry }: AppProps) {
     () => void Object.assign((window as unknown as { pm: object }).pm, { mirror }),
     [mirror],
   );
-  const items = usePageItems();
+  const [browserData, setBrowserData] = useState(false);
+  const items = usePageItems(() => setBrowserData(true));
   const ids = useSurfaceIds(mirror);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
   const [dockKey, setDockKey] = useState(0);
@@ -594,6 +605,7 @@ function Shell({ client, registry }: AppProps) {
           ) : null}
           <Bar client={client} kind="status" />
           <VaultDialog />
+          {browserData ? <BrowserDataDialog onClose={() => setBrowserData(false)} /> : null}
         </div>
       </PageItems.Provider>
     </MirrorCtx.Provider>

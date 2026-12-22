@@ -1,0 +1,184 @@
+// What this browser keeps: measured from its stores, shown by what losing it costs, protected on
+// demand, and its files copied without replacing any.
+
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type BrowserStores,
+  copyBrowserFiles,
+  measureBrowserData,
+} from "../../src/shell/browser-data.js";
+import { BrowserDataDialog, sizeText } from "../../src/shell/browser-data-dialog.js";
+
+type Tree = { [name: string]: string | Tree };
+
+/** A directory handle over a plain tree. */
+function dir(tree: Tree, name = ""): FileSystemDirectoryHandle {
+  const child = (key: string) => {
+    const node = tree[key];
+    return typeof node === "object" ? dir(node, key) : file(key);
+  };
+  const file = (key: string) => ({
+    kind: "file",
+    name: key,
+    getFile: async () => {
+      const text = String(tree[key]);
+      return {
+        size: text.length,
+        stream: () => ({
+          pipeTo: async (out: { put(t: string): void }) => out.put(text),
+        }),
+      };
+    },
+    createWritable: async () => ({
+      put(text: string) {
+        tree[key] = text;
+      },
+    }),
+  });
+  return {
+    kind: "directory",
+    name,
+    async *entries() {
+      for (const key of Object.keys(tree)) yield [key, child(key)];
+    },
+    async getDirectoryHandle(key: string) {
+      tree[key] ??= {};
+      return child(key);
+    },
+    async getFileHandle(key: string) {
+      tree[key] ??= "";
+      return child(key);
+    },
+  } as unknown as FileSystemDirectoryHandle;
+}
+
+const local = (items: Record<string, string>) => ({
+  length: Object.keys(items).length,
+  key: (i: number) => Object.keys(items)[i] ?? null,
+  getItem: (k: string) => items[k] ?? null,
+});
+
+const stores = (tree: Tree, over: Partial<BrowserStores> = {}): BrowserStores => ({
+  storage: {
+    getDirectory: async () => dir(tree),
+    estimate: async () => ({ usage: 100, quota: 1000 }),
+    persisted: async () => false,
+    persist: async () => true,
+  },
+  local: local({ "statewalker.layout:x": "{}", "statewalker.vault-passkey:abc": "k" }),
+  folders: async () => ["docs", "notes"],
+  ...over,
+});
+
+describe("measureBrowserData", () => {
+  it("tells the files, the applications' data and the rest apart", async () => {
+    const data = await measureBrowserData(
+      stores({
+        "pm-page-files": { "a.md": "12345", sub: { "b.md": "123" } },
+        "pm-notes": { "c.md": "12" },
+        template: { db: "1234567890" },
+      }),
+    );
+    const bytes = Object.fromEntries(data.parts.map((p) => [p.kind, p.bytes]));
+    expect(bytes).toMatchObject({ files: 10, applications: 10, other: 80 });
+    expect(data.parts.find((p) => p.kind === "folders")).toMatchObject({
+      recovery: "again",
+      count: 2,
+    });
+    expect(data.parts.find((p) => p.kind === "passkeys")?.count).toBe(1);
+    expect(data.used).toBe(data.parts.reduce((n, p) => n + p.bytes, 0));
+    expect(data).toMatchObject({ quota: 1000, persisted: false });
+  });
+
+  it("shows what it can when a store is refused", async () => {
+    const refuse = () => Promise.reject(new Error("refused"));
+    const data = await measureBrowserData(
+      stores(
+        {},
+        {
+          storage: { getDirectory: refuse, estimate: refuse, persisted: refuse, persist: refuse },
+          folders: refuse,
+        },
+      ),
+    );
+    expect(data.parts.map((p) => p.kind)).toEqual(["settings", "passkeys"]);
+    expect(data.quota).toBeUndefined();
+    expect(data.persisted).toBeUndefined();
+  });
+});
+
+it("copies the files into a new folder and replaces nothing", async () => {
+  const target: Tree = { "browser-files-2026-12-22": { "mine.txt": "keep" } };
+  const from = stores({
+    "pm-page-files": { sub: { "b.md": "hello" } },
+    "pm-files": { "c.md": "tab" },
+    template: { db: "not a file of the person's" },
+  });
+  const done = await copyBrowserFiles(dir(target), new Date(2026, 11, 22), from);
+  expect(done).toEqual({ folder: "browser-files-2026-12-22-2", files: 2 });
+  expect(target).toEqual({
+    "browser-files-2026-12-22": { "mine.txt": "keep" },
+    "browser-files-2026-12-22-2": {
+      files: { sub: { "b.md": "hello" } },
+      "files-in-tab": { "c.md": "tab" },
+    },
+  });
+});
+
+it("writes sizes in the page's language", () => {
+  expect(sizeText(1536, "en")).toBe("1.5 kB");
+  expect(sizeText(1536, "de")).toBe("1,5 kB");
+  expect(sizeText(352 * 1024 * 1024, "en")).toBe("352 MB");
+});
+
+describe("the dialog", () => {
+  const storage = {
+    getDirectory: async () => dir({ "pm-page-files": { "a.md": "12345" } }),
+    estimate: async () => ({ usage: 900, quota: 1000 }),
+    persisted: async () => false,
+    persist: vi.fn(async () => false),
+  };
+  beforeEach(() =>
+    Object.defineProperty(navigator, "storage", { value: storage, configurable: true }),
+  );
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "storage");
+    Reflect.deleteProperty(window, "showDirectoryPicker");
+    storage.persist.mockReset();
+  });
+
+  it("warns when nearly full, and says what the browser answers", async () => {
+    storage.persist.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<BrowserDataDialog onClose={() => {}} />);
+    expect(await screen.findByText(/nearly full/)).toBeTruthy();
+    expect(screen.getByText("Lost if the browser clears it")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Protect This Data" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask Again" }));
+    expect(await screen.findByText(/^Protected:/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ask Again" })).toBeNull();
+  });
+
+  it("offers a copy only where the browser can pick a folder", async () => {
+    const { unmount } = render(<BrowserDataDialog onClose={() => {}} />);
+    await screen.findByText("Files");
+    expect(screen.queryByRole("button", { name: /Save a Copy/ })).toBeNull();
+    unmount();
+    const target: Tree = {};
+    Object.assign(window, { showDirectoryPicker: async () => dir(target) });
+    render(<BrowserDataDialog onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Save a Copy/ }));
+    await waitFor(() => expect(screen.getByText(/^Files saved in browser-files-/)).toBeTruthy());
+    expect(Object.values(target)).toEqual([{ files: { "a.md": "12345" } }]);
+  });
+
+  it("says nothing when the person closes the picker", async () => {
+    const abort = Object.assign(new Error("closed"), { name: "AbortError" });
+    Object.assign(window, { showDirectoryPicker: () => Promise.reject(abort) });
+    render(<BrowserDataDialog onClose={() => {}} />);
+    const button = await screen.findByRole("button", { name: /Save a Copy/ });
+    fireEvent.click(button);
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(/The copy stopped/)).toBeNull();
+  });
+});
