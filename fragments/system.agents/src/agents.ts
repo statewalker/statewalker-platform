@@ -123,6 +123,20 @@ function eventOf(item: Item, at: number): AgentEvent | undefined {
 const eventsOf = (items: Item[], at: number) =>
   items.map((i) => eventOf(i, at)).filter((e): e is AgentEvent => !!e);
 
+/** A turn's events so far, the user's message left out: `done`, one per item, and `shown`, with the
+ * answer the model is writing now (the harness's `partial`; its item takes its place) after them. */
+export function turnEvents(turn: Item, at: number): { done: AgentEvent[]; shown: AgentEvent[] } {
+  const done = eventsOf(
+    (turn.items ?? []).filter((i: Item) => !(i.kind === "message" && i.role === "user")),
+    at,
+  );
+  const text = RUNNING.has(turn.status) ? turn.partial?.text : undefined;
+  return {
+    done,
+    shown: typeof text === "string" && text ? [...done, { role: "agent", text, at }] : done,
+  };
+}
+
 /** What a runtime's agents keep while it is awake, whichever caller its adapter is made for. */
 interface AgentsState {
   /** Scratch projects, per member. */
@@ -310,7 +324,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
   ): Promise<AgentEvent[]> {
     turns.set(member.user, turnId);
     const deadline = Date.now() + TURN_MS;
-    let shown = 0;
+    let seen = "0:0";
     let events: AgentEvent[] = [];
     let turn: Item;
     for (;;) {
@@ -319,13 +333,13 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         path: `/v1/turns/${encodeURIComponent(turnId)}`,
         token,
       });
-      events = eventsOf(
-        (turn.items ?? []).filter((i: Item) => !(i.kind === "message" && i.role === "user")),
-        at,
-      );
-      if (events.length > shown) {
-        shown = events.length;
-        progress?.([...before, ...events]);
+      const { done, shown } = turnEvents(turn, at);
+      events = done;
+      // more events, or more of the last one's text
+      const now = `${shown.length}:${shown.at(-1)?.text.length ?? 0}`;
+      if (now !== seen) {
+        seen = now;
+        progress?.([...before, ...shown]);
       }
       if (!RUNNING.has(turn.status)) break;
       if (Date.now() > deadline) return events;
