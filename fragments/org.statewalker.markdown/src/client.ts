@@ -147,7 +147,10 @@ export function activate(renderer: ClientRenderer): void {
       const shown = preview(props.uri, context, (was, line, done) => {
         const change = was === draft.text ? tick(was, line, done) : undefined;
         // as if typed there: sent, saved after the pause, and undone by Undo
-        if (change) editor.view.dispatch({ changes: change });
+        if (change) {
+          const from = editor.view.state.doc.line(change.line + 1).from + change.column;
+          editor.view.dispatch({ changes: { from, to: from + 1, insert: change.insert } });
+        }
         // drawn at once, so that the next box ticked is of the text as it is now (and one ticked
         // after the text moved on shows it first)
         shown.now(draft.text);

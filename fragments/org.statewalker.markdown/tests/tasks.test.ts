@@ -44,18 +44,27 @@ test("each todo drawn has its line; a checklist in a code block is none", () => 
   expect(drawn(NOTE)).toBe(found.length);
 });
 
-test("a tick changes one character, of its own line, whatever the line ends are", () => {
-  for (const text of [NOTE, NOTE.replaceAll("\n", "\r\n")])
+test("a tick is one character of its own line, whatever the line ends are", () => {
+  const lines = NOTE.split("\n");
+  for (const end of ["\n", "\r\n", "\r"]) {
+    const text = NOTE.replaceAll("\n", end);
+    expect(todoLines(text)).toEqual(todoLines(NOTE));
     for (const line of todoLines(text) as number[]) {
       const change = tick(text, line, true);
       if (!change) throw new Error(`no change on line ${line}`);
-      const next = text.slice(0, change.from) + change.insert + text.slice(change.to);
-      expect(next.length).toBe(text.length);
-      const differ = next.split("\n").flatMap((l, i) => (l === text.split("\n")[i] ? [] : [i]));
-      expect(differ).toEqual(/\[ \]/.test(text.split("\n")[line] ?? "") ? [line] : differ);
-      expect(next.split("\n")[line]).toMatch(/\[x\]/);
+      expect(change.line).toBe(line);
+      expect(lines[line]?.slice(change.column - 1, change.column + 2)).toMatch(/^\[[ xX]\]$/);
     }
+  }
   expect(tick(NOTE, 0, true)).toBeUndefined();
+});
+
+test("a todo after a quote, whose lines the parser joins, is found; one that two lines could be is not", () => {
+  expect(todoLines("> # Tip\n2. [ ] A\n3. [ ] B\n4. [ ] C\n")).toEqual([1, 2, 3]);
+  expect(todoLines("> # Tip\n2. [ ] same\n3. [ ] same\n")).toEqual([1, 2]);
+  expect(todoLines("- - [ ] nested\n")).toEqual([0]);
+  // the same words in a code block: which line is the todo's is not certain
+  expect(todoLines("```\n- [ ] same\n```\n\n- [ ] same\n- [ ] other\n")).toEqual([undefined, 5]);
 });
 
 afterEach(() => {
@@ -63,7 +72,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("a box of the preview ticks its line: sent as typing is, and drawn again with its focus", () => {
+/** The editor of a note, on the page: what it writes, and the box of a todo by its words. */
+function opened(text: string) {
   vi.useFakeTimers();
   // biome-ignore lint/suspicious/noExplicitAny: the renderer's factory, as the page calls it
   let create: any;
@@ -74,11 +84,15 @@ test("a box of the preview ticks its line: sent as typing is, and drawn again wi
   } as never);
   const write = vi.fn();
   const context = { write, action: vi.fn(), run: vi.fn(), content: { read: vi.fn() } };
-  const text = "- [ ] Call Dirk\n- [x] Send the quote\n";
   const editor = create({ uri: "resource://notes/a.md", text }, context);
   document.body.append(editor.element);
   const box = (name: string) =>
     document.querySelector(`[data-preview] input[aria-label="${name}"]`) as HTMLInputElement;
+  return { editor, write, box };
+}
+
+test("a box of the preview ticks its line: sent as typing is, and drawn again with its focus", () => {
+  const { editor, write, box } = opened("- [ ] Call Dirk\n- [x] Send the quote\n");
   expect(box("Call Dirk").disabled).toBe(false);
   box("Call Dirk").focus();
   box("Call Dirk").click();
@@ -92,4 +106,17 @@ test("a box of the preview ticks its line: sent as typing is, and drawn again wi
   vi.advanceTimersByTime(500);
   expect(write).toHaveBeenLastCalledWith("text", "- [ ] Call Dirk\n- [ ] Send the quote\n");
   editor.dispose();
+});
+
+test("in a note with Windows line ends, a box ticks its own todo", () => {
+  const note = "# Shopping\r\n\r\nFor the weekend.\r\n\r\n- [ ] Milk\r\n- [ ] Bread\r\n- [ ] D\r\n";
+  for (const name of ["Milk", "Bread", "D"]) {
+    const { editor, write, box } = opened(note);
+    box(name).click();
+    vi.advanceTimersByTime(500);
+    const wrote = String(write.mock.lastCall?.[1]).replaceAll("\r\n", "\n");
+    expect(wrote).toBe(note.replaceAll("\r\n", "\n").replace(`[ ] ${name}`, `[x] ${name}`));
+    editor.dispose();
+    document.body.innerHTML = "";
+  }
 });

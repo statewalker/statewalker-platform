@@ -87,7 +87,7 @@ Its tests pair the halves by its package's entries and take its version from `pa
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and its client half and assets are in the package.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a note's outline and its HTML rendition follow its writes; a note opened in its editor shows its text and outline, saves, the open editor follows the write, and it is listed among the notes opened last across a sleep; a stranger neither reads a note's outline nor saves it.
-- `tests/tasks.test.ts` (jsdom for the editor): each todo's source line as the preview draws them (nested, numbered, quoted; none in a code block), the one character a tick changes, and a box of the preview ticking its line.
+- `tests/tasks.test.ts` (jsdom for the editor): each todo's source line as the preview draws them (nested, numbered, quoted; none in a code block, none where two lines could be it), the one character a tick changes, and a box of the preview ticking its line, in notes with Windows line ends too.
 - Opening, saving and the HTML view also run in the files and notes applications' tests.
 
 ## Layer
