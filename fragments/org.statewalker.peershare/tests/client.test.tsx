@@ -42,6 +42,7 @@ const { PEERSHARE_GUEST, PEERSHARE_SHARER, ShowGuest, guestView, sharerView } = 
 );
 const { TEXTS } = await import("../src/texts.js");
 const { GuestEnd, GuestInvite } = await import("../client/guest-screens.js");
+const { GuestList, InviteDialog } = await import("../client/sharer-guests.js");
 const { encodeInvite } = await import("@statewalker/httpeers-share");
 const fragment = (await import("../src/index.js")).default;
 
@@ -243,3 +244,60 @@ it.each(["invite-used", "invite-expired", "declined", "revoked"] as const)(
     expect(text).toContain((labels[`guest.${stage}.hint`] as string).replace("{name}", "Dirk"));
   },
 );
+
+it("the Invite dialog asks whom it is for, then shows the link, and says when it is spent", () => {
+  const on = { onMake: vi.fn(), onAnother: vi.fn(), onClose: vi.fn() };
+  const view = render(<InviteDialog labels={labels} {...on} />);
+  fireEvent.change(screen.getByLabelText(labels["guests.name"] as string), {
+    target: { value: " Claudia " },
+  });
+  fireEvent.click(screen.getByText(labels["guests.invite.make"] as string));
+  expect(on.onMake).toHaveBeenCalledExactlyOnceWith("Claudia");
+
+  const invite = {
+    id: "one",
+    url: "http://localhost:3000/#join=abc",
+    expiresAt: Date.now() + 3 * 3_600_000,
+    guestName: "Claudia",
+    used: false,
+  };
+  view.rerender(<InviteDialog labels={labels} {...on} invite={invite} />);
+  expect(screen.getByRole("heading").textContent).toBe("Invite Claudia");
+  expect((screen.getByTestId("invite-link") as HTMLInputElement).value).toBe(invite.url);
+  const qr = screen.getByRole("img", { name: labels["guests.invite.qr"] as string });
+  expect(qr.querySelector("svg")).toBeTruthy();
+  expect(screen.getByText("The link works once. It expires in 3 h.")).toBeTruthy();
+
+  // spent or expired: nothing left to send, and a new link to make
+  view.rerender(<InviteDialog labels={labels} {...on} invite={{ ...invite, used: true }} />);
+  expect(screen.getByTestId("invite-ended").textContent).toContain("Claudia joined with this link");
+  expect(screen.queryByTestId("invite-link")).toBeNull();
+  view.rerender(<InviteDialog labels={labels} {...on} invite={{ ...invite, expiresAt: 1 }} />);
+  expect(screen.getByTestId("invite-ended").textContent).toBe(labels["guests.invite.expired"]);
+  expect(screen.queryByRole("img")).toBeNull();
+  fireEvent.click(screen.getByText(labels["guests.invite.another"] as string));
+  expect(on.onAnother).toHaveBeenCalledOnce();
+});
+
+it("the Guests list names each Guest, and Revoke asks first", async () => {
+  const onRevoke = vi.fn();
+  const joinedAt = Date.now();
+  render(
+    <GuestList
+      labels={labels}
+      onRevoke={onRevoke}
+      guests={[
+        { peerId: "12D3KooWClaudia", name: "Claudia", joinedAt, status: "online" },
+        { peerId: "12D3KooWabcdef", joinedAt, status: "left" },
+      ]}
+    />,
+  );
+  expect(screen.getByText("Guest abcdef")).toBeTruthy();
+  expect(screen.getAllByText(/^joined /)).toHaveLength(2);
+  // only who is still in can be revoked
+  fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+  expect(await screen.findByText("Revoke Claudia?")).toBeTruthy();
+  expect(onRevoke).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revoke" }));
+  expect(onRevoke).toHaveBeenCalledExactlyOnceWith("12D3KooWClaudia");
+});

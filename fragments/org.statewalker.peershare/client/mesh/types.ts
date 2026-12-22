@@ -73,8 +73,21 @@ export interface SharingState {
  */
 export type GuestStatus = "online" | "away" | "left" | "revoked";
 
+/** An Invite the Sharer made, as its dialog shows it. */
+export interface SharerInvite {
+  id: string;
+  url: string;
+  expiresAt: number;
+  /** Whom the Sharer made it for; empty when it did not say. */
+  guestName: string;
+  /** Somebody joined with it. */
+  used: boolean;
+}
+
 export interface GuestRecord {
   peerId: string;
+  /** The name the Sharer gave when it invited them. */
+  name?: string;
   /** When the Guest joined, in the hub's time (ms). */
   joinedAt: number;
   status: GuestStatus;
