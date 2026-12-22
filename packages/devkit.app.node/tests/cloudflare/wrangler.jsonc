@@ -1,0 +1,41 @@
+// The one Worker of ADR generic-fragment-do-and-run-time-loaded-code point 1, deployed to Cloudflare
+// by wizard.sh to be measured (statewalker/statewalker-root#984): both supervisors, the profiles,
+// the archive store, the Worker Loader and the host's one Workflow. LIMITS is the measurement's
+// own object (src/hosts/limits.ts). AUTH_DEV and DEBUG_API open the platform's development routes
+// to the script; the entry answers nothing at all without the MEASURE_KEY secret.
+{
+  "name": "sw-one-worker",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "AUTH_DEV": "1", "DEBUG_API": "1" },
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "workflows": [
+    {
+      "binding": "FRAGMENT_WORKFLOW",
+      "name": "fragment-workflow",
+      "class_name": "FragmentWorkflow"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" },
+      { "name": "STORE", "class_name": "ArchiveStoreDO" },
+      { "name": "LIMITS", "class_name": "LimitsDO" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AppRuntimeDO",
+        "FragmentDO",
+        "ProfileDO",
+        "ArchiveStoreDO",
+        "LimitsDO"
+      ]
+    }
+  ]
+}

@@ -81,7 +81,7 @@ function broken(archive: StoredArchive): StoredArchive {
 
 type Supervision = { supervised: boolean; code: string; starts: number; workers: string[] };
 
-for (const host of ["workerd", "cellb", "browser"] as const)
+for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
   test(`on ${host}: a fragment from the store installs, upgrades and leaves a running runtime`, async () => {
     const v1 = await archiveOf("loaded", "1.0.0");
     const v2 = await archiveOf("loaded", "1.1.0", "loaded v2");

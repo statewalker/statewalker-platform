@@ -1,18 +1,19 @@
 // The app runtime's supervisor at the realistic load (statewalker/statewalker-root#982; the #974
 // `runtime500` load, ADR generic-fragment-do-and-run-time-loaded-code point 9): N fragments,
-// each found only in the archive store, installed into ONE app runtime on workerd as one change,
+// each found only in the archive store, installed into ONE app runtime, on workerd or on CellB in a
+// browser tab (tests/worker-tab.ts), as one change,
 // then each called through its command. The runtime's code is one dynamic worker with
 // every archive's runtime half. Fails when a fragment doesn't answer, when the object holds more
 // than one dynamic worker, or when the host's memory or the last install's restart passes its
 // budget.
 //
-//   node tests/limits/runtime-fragments.ts workerd [--fragments 500] [--one-by-one]
+//   node tests/limits/runtime-fragments.ts <workerd|browser> [--fragments 500] [--one-by-one]
 //
-// Budgets (provisional, about three times the first measurement, 204 MB and 590 ms at 500 on a
-// 4-core container; to be set in spec statewalker-root#977):
-// RUNTIME_MB_BUDGET (default 600) for workerd's memory with every runtime half loaded, and
-// RESTART_MS_BUDGET (default 2,000) for the install (the facet restarted on N archives).
-// CellB in the browser waits for statewalker/cellb.dev#501.
+// Budgets (provisional, about three times the first measurement at 500 on a 4-core container:
+// 204 MB and 590 ms on workerd, 504 MB and 2,365 ms in the browser; to be set in spec
+// statewalker-root#977): RUNTIME_MB_BUDGET (default 600; browser 1,500) for the host's memory with
+// every runtime half loaded (workerd's processes, or all of Chromium's), and RESTART_MS_BUDGET
+// (default 2,000; browser 7,000) for the install (the facet restarted on N archives).
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -20,20 +21,24 @@ import { join } from "node:path";
 import type { StoredArchive } from "@statewalker/core.host";
 import type { Application, Catalog } from "@statewalker/core.sdk";
 import { appBuilder, buildFragmentArchive, RELEASE_SPECIFIERS } from "@statewalker/devkit.app.node";
-import { type HostApp, runOnHost } from "@statewalker/devkit.app.node/hosts";
+import { type HostApp, runOnHost, type Scenario } from "@statewalker/devkit.app.node/hosts";
 
 // the fixture's catalog, by its file (Node runs this script as it is)
 const { catalog, supervisedApp } = (await import(
   new URL("../fixtures/supervised-app/catalog.ts", import.meta.url).href
 )) as { catalog: Catalog; supervisedApp: Application };
+const { runOnWorkerTab } = (await import(new URL("../worker-tab.ts", import.meta.url).href)) as {
+  runOnWorkerTab(app: HostApp, scenario: Scenario): Promise<void>;
+};
 
 const host = process.argv[2] ?? "workerd";
-if (host !== "workerd")
-  throw new Error(`${host}: only workerd for now (statewalker/cellb.dev#501)`);
+if (host !== "workerd" && host !== "browser")
+  throw new Error(`${host}: this load runs on workerd and in the browser`);
 const flag = process.argv.indexOf("--fragments");
 const N = flag > 0 ? Number(process.argv[flag + 1]) : 500;
-const MB_BUDGET = Number(process.env.RUNTIME_MB_BUDGET ?? 600);
-const RESTART_BUDGET = Number(process.env.RESTART_MS_BUDGET ?? 2_000);
+const DEFAULTS = { workerd: { mb: 600, ms: 2_000 }, browser: { mb: 1_500, ms: 7_000 } }[host];
+const MB_BUDGET = Number(process.env.RUNTIME_MB_BUDGET ?? DEFAULTS.mb);
+const RESTART_BUDGET = Number(process.env.RESTART_MS_BUDGET ?? DEFAULTS.ms);
 
 const root = new URL("../fixtures/supervised-app/", import.meta.url).pathname;
 const app: HostApp = {
@@ -68,13 +73,18 @@ const archiveOf = (i: number): StoredArchive => {
   };
 };
 
-/** The PSS of every workerd process serving this application, in MB (Linux /proc). */
-function workerdMb(): number {
+/** The PSS of the host's processes, in MB (Linux /proc): workerd's, or every Chromium one (a tab's
+ * Dedicated Worker has no memory reading of its own). */
+function hostMb(): number {
   let kb = 0;
   for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
     try {
       const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8");
-      if (!cmd.includes("workerd") || !cmd.includes("serve")) continue;
+      const ours =
+        host === "browser"
+          ? /^[^\0]*(chrom|headless_shell)/.test(cmd)
+          : cmd.includes("workerd") && cmd.includes("serve");
+      if (!ours) continue;
       const m = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8").match(/^Pss:\s+(\d+) kB/m);
       kb += Number(m?.[1] ?? 0);
     } catch {}
@@ -83,7 +93,7 @@ function workerdMb(): number {
 }
 
 const failures: string[] = [];
-await runOnHost(app, "workerd", async (run) => {
+const load: Scenario = async (run) => {
   const api = (method: string, ...args: unknown[]) => run.api("runtime", RT, method, ...args);
   await api("create", { id: RT, owner: "alice", application: supervisedApp.id });
   const t0 = Date.now();
@@ -99,7 +109,7 @@ await runOnHost(app, "workerd", async (run) => {
       await api("install", `${ID}-${i}`);
       last = Date.now() - t;
       if ((i + 1) % 50 === 0)
-        console.log(`${i + 1} installed: last install ${last} ms, workerd ${workerdMb()} MB`);
+        console.log(`${i + 1} installed: last install ${last} ms, ${host} ${hostMb()} MB`);
     }
   else {
     await api(
@@ -108,7 +118,7 @@ await runOnHost(app, "workerd", async (run) => {
     );
     last = Date.now() - t1;
   }
-  console.log(`installed ${N} in ${Date.now() - t1} ms, workerd ${workerdMb()} MB`);
+  console.log(`installed ${N} in ${Date.now() - t1} ms, ${host} ${hostMb()} MB`);
   // each one answers through its command, 8 at a time
   const lat: number[] = [];
   let next = 0;
@@ -124,7 +134,7 @@ await runOnHost(app, "workerd", async (run) => {
     }),
   );
   lat.sort((a, b) => a - b);
-  const mb = workerdMb();
+  const mb = hostMb();
   const s = (await api("supervision")) as { workers: string[]; code: string };
   console.log(
     JSON.stringify({
@@ -132,16 +142,17 @@ await runOnHost(app, "workerd", async (run) => {
       lastInstallMs: last,
       callP50: lat[Math.floor(lat.length / 2)],
       callMax: lat.at(-1),
-      workerdMb: mb,
+      hostMb: mb,
       workers: s.workers.length,
     }),
   );
   if (s.workers.length !== 1)
     failures.push(`the runtime holds ${s.workers.length} dynamic workers`);
-  if (mb > MB_BUDGET) failures.push(`workerd uses ${mb} MB, over the budget of ${MB_BUDGET} MB`);
+  if (mb > MB_BUDGET) failures.push(`${host} uses ${mb} MB, over the budget of ${MB_BUDGET} MB`);
   if (last > RESTART_BUDGET)
     failures.push(`the last install took ${last} ms, over the budget of ${RESTART_BUDGET} ms`);
-});
+};
+await (host === "browser" ? runOnWorkerTab(app, load) : runOnHost(app, host, load));
 if (failures.length) {
   console.error(failures.slice(0, 20).join("\n"));
   process.exit(1);

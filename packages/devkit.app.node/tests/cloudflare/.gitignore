@@ -1,0 +1,8 @@
+cloudflare/
+workerd/
+data/
+results/
+secrets.json
+.env
+build.log
+deploy.ndjson

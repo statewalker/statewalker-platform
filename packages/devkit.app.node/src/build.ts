@@ -30,7 +30,12 @@
 //                   the runtime's RuntimeEntrypoint, #428), so a first deployment is in two steps:
 //                   the runtime's Worker without its `services`, then the fragment Workers, then the
 //                   runtime's Worker again as generated. Later deployments: the runtime's Worker
-//                   first (it exports RuntimeEntrypoint), then the fragment Workers
+//                   first (it exports RuntimeEntrypoint), then the fragment Workers.
+//                   An application whose app runtimes are supervised (`runtimeRelease`) is ONE
+//                   Worker instead (ADR generic-fragment-do-and-run-time-loaded-code point 1,
+//                   statewalker/statewalker-root#984): its own wrangler.jsonc's, as on workerd and
+//                   CellB, deployed once by one `wrangler deploy`, whatever fragments its runtimes
+//                   install (cloudflare/<prefix>/)
 // Packages resolve from the application (its package.json), not from here.
 
 import { execFileSync } from "node:child_process";
@@ -277,12 +282,49 @@ export { default } from "${entry}";
     return wrapped;
   }
 
-  async function buildWorkerd(): Promise<void> {
+  /** Writes the host release's runtime modules, which a supervised application's entry imports. */
+  async function writeRelease(): Promise<void> {
     mkdirSync(`${root}workerd`, { recursive: true });
-    if (app.runtimeRelease) {
-      const release = await buildRuntimeRelease({ ...app.runtimeRelease, from: root });
-      writeFileSync(`${root}workerd/runtime-release.json`, JSON.stringify(release));
-    }
+    if (!app.runtimeRelease) return;
+    const release = await buildRuntimeRelease({ ...app.runtimeRelease, from: root });
+    writeFileSync(`${root}workerd/runtime-release.json`, JSON.stringify(release));
+  }
+
+  /** The application's wrangler.jsonc, its line comments dropped. */
+  const wranglerJson = () =>
+    JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
+
+  /** The one Worker of a supervised application on Cloudflare, in `<out>/<prefix>/`: the
+   * application's own configuration, under the deployment's name. A Workflow's name is the
+   * account's, so the deployment's name goes before it. */
+  async function buildOneWorker(prefix: string, out: string) {
+    const own = wranglerJson();
+    const workflows = [...(own.workflows ?? []), ...wranglerWorkflows(catalog)];
+    const runtime = {
+      ...withWranglerObjects(catalog, own),
+      name: prefix,
+      main: "index.js",
+      no_bundle: true as const,
+      ...(workflows.length
+        ? { workflows: workflows.map((w) => ({ ...w, name: `${prefix}-${w.name}` })) }
+        : {}),
+    } as CloudflareConfig["runtime"];
+    const folder = `${out}/${prefix}`;
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(`${folder}/wrangler.json`, `${JSON.stringify(runtime, null, 2)}\n`);
+    await writeRelease();
+    await bundle(
+      workerModule(`${root}src/hosts/entry-workerd.ts`),
+      `${folder}/index.js`,
+      "browser",
+      ["cloudflare:workers"],
+      "beside",
+    );
+    return { config: { runtime, fragments: [] }, folders: [folder] };
+  }
+
+  async function buildWorkerd(): Promise<void> {
+    await writeRelease();
     await bundle(
       workerModule(`${root}src/hosts/entry-workerd.ts`),
       `${root}workerd/worker.js`,
@@ -305,6 +347,7 @@ export { default } from "${entry}";
   ): Promise<{ config: CloudflareConfig; folders: string[] }> {
     const out = `${root}cloudflare`;
     rmSync(out, { recursive: true, force: true });
+    if (app.runtimeRelease) return buildOneWorker(prefix, out);
     const config = cloudflareConfig(catalog, { prefix, compatibilityDate: "2026-11-01" });
     const write = (name: string, wrangler: object) => {
       mkdirSync(`${out}/${name}`, { recursive: true });
@@ -412,9 +455,7 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       `${out}/worker.js`,
       await bundleWorkerForBrowser(workerModule(browserEntry(nodeCompat)), { nodeCompat }),
     );
-    const wrangler = JSON.parse(
-      readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
-    );
+    const wrangler = wranglerJson();
     // the fragments' Workflows, on CellB's engine in the tab (statewalker/statewalker-root#879)
     const workflows = wranglerWorkflows(catalog);
     writeFileSync(
