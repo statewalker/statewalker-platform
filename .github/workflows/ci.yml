@@ -37,7 +37,7 @@ jobs:
   # Each application in apps/ (statewalker-platform#338: one folder per application, a
   # configuration of fragments with its hosts and its tests) runs its part of the cross-host
   # scenario on each host it supports: `node scripts/run.ts <host>` in its folder, on
-  # @statewalker/devkit.app-shell.node/hosts: Node, workerd, CellB on Node, CellB on Bun (a Bun
+  # @statewalker/devkit.app.node/hosts: Node, workerd, CellB on Node, CellB on Bun (a Bun
   # process serving the Worker over HTTP, a process restart as the sleep; statewalker-root#738),
   # CellB in a headless Chromium (a page reload as the sleep), and the Cloudflare deployment (the
   # app runtime's Worker with service bindings to one Worker per fragment, generated from the
@@ -100,8 +100,8 @@ jobs:
           - { app: template, host: cloudflare }
           # Valibot and s.* schemas, for commands and stored state, on the Worker hosts (node: the `ci`
           # job's vitest run of the devkit's tests/standard-schema/; statewalker/statewalker-root#1031)
-          - { app: standard schema, host: workerd, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/standard-schema/run.ts }
-          - { app: standard schema, host: cloudflare, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/standard-schema/run.ts }
+          - { app: standard schema, host: workerd, dir: packages/devkit.app.node, package: "@statewalker/devkit.app.node", self: true, script: tests/standard-schema/run.ts }
+          - { app: standard schema, host: cloudflare, dir: packages/devkit.app.node, package: "@statewalker/devkit.app.node", self: true, script: tests/standard-schema/run.ts }
           - { app: fsm-process conformance, host: node, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: workerd, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: cellb, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
@@ -137,7 +137,7 @@ jobs:
           # generic-fragment-do-and-run-time-loaded-code point 9): 500 fragments from the archive
           # store in one app runtime, against its memory and restart budgets (CellB in the
           # browser once statewalker/cellb.dev#501 is fixed)
-          - { app: runtime supervisor limits, host: workerd, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/limits/runtime-fragments.ts }
+          - { app: runtime supervisor limits, host: workerd, dir: packages/devkit.app.node, package: "@statewalker/devkit.app.node", self: true, script: tests/limits/runtime-fragments.ts }
     defaults:
       run:
         working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}

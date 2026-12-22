@@ -31,7 +31,7 @@ Pick the branches the work needs; every one starts at step 1.
    export const server = defineServer(methods, { state });
    ```
 
-   - `server.ts` imports `api.ts` (tokens, types) and the kernel, never the runtime half; the runtime half imports `server.ts` with `import type` only, or not at all.
+   - `server.ts` imports `api.ts` (tokens, types) and core.sdk, never the runtime half; the runtime half imports `server.ts` with `import type` only, or not at all.
    - **Declared errors as data:** `return failed(code, data)`, the code declared in the command's `errors`. A thrown error crosses RPC as a message alone: its caller gets `internal`. `via` (or a handler's `isFailed`) turns the answer into `fail(Token, code, data)`.
    - **Who asks:** `ctx.envelope` names the caller the runtime verified. Data derived from resources is filtered: `await ctx.access.check(uris)` answers per URI, drop what is `hidden`.
    - Arguments and results are cloned: plain data, no functions, no class instances.
@@ -40,7 +40,7 @@ Pick the branches the work needs; every one starts at step 1.
 
 ## 2. State
 
-- **Declared state** (`docs/guide/02-server-part.md`, "Stored state"): each key once, with a kernel schema (`s.*` from `@statewalker/core.kernel/schema`), given to `defineServer(methods, { state })` and to `ServerOf<Api, typeof state>`; a helper's context is `ServerContext<typeof state>`. From the template:
+- **Declared state** (`docs/guide/02-server-part.md`, "Stored state"): each key once, with an SDK schema (`s.*` from `@statewalker/core.sdk/schema`), given to `defineServer(methods, { state })` and to `ServerOf<Api, typeof state>`; a helper's context is `ServerContext<typeof state>`. From the template:
 
   ```ts
   const state = {
@@ -55,7 +55,7 @@ Pick the branches the work needs; every one starts at step 1.
   - A key may also be a synchronous Standard Schema of a library, Valibot's among them (`count: v.optional(v.pipe(v.number(), v.integer()), 0)`): its own `validate` checks each `put`, and its `default` is read for a key never written. An async schema is refused by `defineServer`; nothing installs a validator, so the Worker carries the checkers of the schemas declared (`apps/template/tests/standard-schema/`).
   - Computed keys are a family: `events: s.map(s.array(Event))`, then `state.map("events").get(sub)`, `.put(sub, v)`, `.delete(sub)`, `.list(prefix?)`, stored as `events/<sub>`.
   - **Schema changes are additive**: a new optional field, a new key, a default. An incompatible change takes a new key name: what an instance stored is read as it is, with no versioning.
-  - A fragment moving existing keys keeps their names and JSON values. Its test seeds what an instance stored before and reads it: `serverInstance(server, { items: [...] })` from `@statewalker/core.app-runtime/testing` (`fragments/org.statewalker.tally/tests/stored-state.test.ts`).
+  - A fragment moving existing keys keeps their names and JSON values. Its test seeds what an instance stored before and reads it: `serverInstance(server, { items: [...] })` from `@statewalker/core.host/testing` (`fragments/org.statewalker.tally/tests/stored-state.test.ts`).
 
 - **SQLite tables of its own**: `ctx.storage.sql.exec(query, ...bindings)`, never the `kv` table, where `state` lives (search opens its full-text index there: `newDoSqliteDb(ctx.storage)` in `fragments/org.statewalker.search/src/server.ts`).
 - **Caches** are module-level, keyed by `ctx.state` (a `WeakMap`: one object while the instance is awake, a new one after its purge), and rebuilt on the next wake: keep in memory only what storage can rebuild (`fragments/org.statewalker.search/src/server.ts`, `indexerOf`).

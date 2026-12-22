@@ -4,7 +4,7 @@
 // removed and kept across a sleep; an empty note and a missing one refused with their codes; the Notes view follows and adds; what
 // agents and MCP reach; a reader lists but adds nothing; a stranger is refused.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";

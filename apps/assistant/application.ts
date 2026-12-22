@@ -4,7 +4,7 @@
 // context (A7); its agents on statewalker-ai's harness wherever the host runs it, under the model
 // the owner chose (system.agents, statewalker/statewalker-root#942, #945).
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT, ShowChat } from "@statewalker/fragment.assistant/api";
 import { ID as PLANNER } from "@statewalker/fragment.planner/api";
 import { ShowTally, ID as TALLY } from "@statewalker/fragment.tally/api";

@@ -5,7 +5,7 @@
 // model is tested here: ask-user, the agent context, each member's Chat view. Turns, tools, the
 // policy and approvals run on CellB: fragments/system.agents/tests/tools.test.ts.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
   adapter,
@@ -18,8 +18,8 @@ import {
   provide,
   type ServerContext,
   withServer,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";

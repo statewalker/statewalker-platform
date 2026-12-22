@@ -18,11 +18,7 @@ import {
   PortableTextEditable,
 } from "@portabletext/editor";
 import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/editor/plugins";
-import {
-  type ClientRenderer,
-  draftText,
-  type InstanceContext,
-} from "@statewalker/core.kernel/client";
+import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.sdk/client";
 import { useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";

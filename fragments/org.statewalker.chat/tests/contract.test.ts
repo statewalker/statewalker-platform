@@ -8,7 +8,7 @@ import {
   contractProblems,
   declaredContributions,
   type MenuContribution,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { RunTurn } from "@statewalker/fragment.assistant/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -63,7 +63,7 @@ test("its menu items and key are as before", () => {
   ]);
 });
 
-// the tokens built by `declare(ID)` from the kernel's schemas equal those of the API before it
+// the tokens built by `declare(ID)` from core.sdk's schemas equal those of the API before it
 // (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`, in Valibot), kept in
 // tests/fixtures/api-before.json, byte for byte
 test("its tokens are byte for byte those of the API before declare(ID)", () => {

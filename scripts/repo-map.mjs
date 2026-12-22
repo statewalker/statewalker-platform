@@ -11,13 +11,12 @@ export const END = "<!-- repo-map:end -->";
 
 /** The core (ADR minimal-core, 1), in its order. */
 export const CORE = [
-  "core.kernel",
-  "core.app-runtime",
+  "core.sdk",
+  "core.host",
   "core.host.node",
   "core.host.workerd",
   "core.host.browser",
-  "core.page.browser",
-  "core.workbench.view-shadcn",
+  "core.shell.browser",
   "core.ui.view-shadcn",
 ];
 
@@ -68,10 +67,9 @@ export function repoMap(root) {
     "",
     ...core.map(line),
     "",
-    "**Other platform libraries** (not core: `core.edge-peers` becomes the library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure):",
-    "",
-    ...other.map(line),
-    "",
+    ...(other.length > 0
+      ? ["**Other platform libraries** (not core):", "", ...other.map(line), ""]
+      : []),
     "**Tooling** (family `devkit`: building and running applications, never loaded by one):",
     "",
     ...tooling.map(line),

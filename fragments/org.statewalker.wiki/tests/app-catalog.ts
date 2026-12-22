@@ -4,7 +4,7 @@
 // and what they require (system.l10n, system.workbench). Host-free: the Node host (tests/app.ts)
 // and the Worker on every host (tests/hosts/) run it.
 
-import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
+import { type AnyFragment, type Application, withServer } from "@statewalker/core.sdk";
 import searchRuntime from "@statewalker/fragment.search";
 import { server as searchServer } from "@statewalker/fragment.search/server";
 // by its package name: node runs tests/hosts/ without a TypeScript resolver (its build, dist/)

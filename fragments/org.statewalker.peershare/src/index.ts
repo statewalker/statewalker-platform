@@ -15,7 +15,7 @@ import {
   setting,
   settingsGroup,
   Views,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, Sharers } from "./api.js";
 import { commands } from "./commands.js";

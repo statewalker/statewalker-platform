@@ -19,7 +19,7 @@ import {
   setting,
   settingsGroup,
   Views,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { Agents } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";

@@ -7,9 +7,9 @@
 // Source of the viewer: statewalker-platform apps/files fragments/image-viewer (an <img> over the
 // file's blob URL). Dropped: zoom and pan.
 
-import type { Resource } from "@statewalker/core.kernel";
-import { declare, provide, type Rendition, type View, viewType } from "@statewalker/core.kernel";
-import type { Component } from "@statewalker/core.kernel/a2ui";
+import type { Resource } from "@statewalker/core.sdk";
+import { declare, provide, type Rendition, type View, viewType } from "@statewalker/core.sdk";
+import type { Component } from "@statewalker/core.sdk/a2ui";
 import {
   bind,
   column,
@@ -18,8 +18,8 @@ import {
   editorRef,
   text,
   watchesOwn,
-} from "@statewalker/core.kernel/a2ui";
-import type { ViewRef } from "@statewalker/core.kernel/views";
+} from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { ID as IMAGE, IMAGE_VIEWER, type ImageMeta, MetaView, ThumbView } from "./api.js";
 import { decodePng, encodeJpeg, scale } from "./codec.js";

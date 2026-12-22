@@ -12,7 +12,7 @@ The StateWalker platform: the fragment model, the app runtime, the platform's fr
 
 People and AI agents work in one app runtime, on one context; each fragment brings its run-time adapters and a Durable Object of its own. [docs/architecture.md](docs/architecture.md) describes every part and how they talk.
 
-Only a package whose aspect starts with `view-` (`core.workbench.view-shadcn`) renders UI or depends on React; every other package in `packages/` is UI-free, and a fragment's React client half is its `client/` folder.
+Only a package whose aspect starts with `view-` (`core.shell.browser`) renders UI or depends on React; every other package in `packages/` is UI-free, and a fragment's React client half is its `client/` folder.
 
 ## The platform's modules
 
@@ -21,22 +21,17 @@ Only a package whose aspect starts with `view-` (`core.workbench.view-shadcn`) r
 <!-- repo-map:begin (node scripts/repo-map.mjs) -->
 **The core** (ADR minimal-core: what every application needs and no fragment can provide):
 
-- [`@statewalker/core.kernel`](packages/core.kernel): The platform's model: the fragment format and its checks, typed tokens and keys, the registry of contributions, the workspace of projects and resources, the catalog and the app runtime's API; how a fragment describes its views (`./a2ui`) and the contract of its client half (`./client`).
-- [`@statewalker/core.app-runtime`](packages/core.app-runtime): The app runtime: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, the runtime's view hub on @statewalker/webrun-views, its tokens and authorizer (./access) and the platform's one edge (./edge).
+- [`@statewalker/core.sdk`](packages/core.sdk): What fragments are written against, free of any host: the fragment format and its checks, typed tokens and keys, the registry of contributions, the workspace of projects and resources, the catalog and the app runtime's API; how a fragment describes its views (`./a2ui`) and the contract of its client half (`./client`); who may do what (`./access`) and the storages a host can open (`./files`).
+- [`@statewalker/core.host`](packages/core.host): What every host shares to run the platform: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, jobs and Workflows, the runtime's view hub on @statewalker/webrun-views and the platform's one edge (./edge).
 - [`@statewalker/core.host.node`](packages/core.host.node): The in-process host on Node: the app runtime's Durable Objects on CellB in this process (`createCellRuntime`), their storage in memory or in a data directory, alarms kept across a restart, for fast runs, development servers and tests (`localHost(catalog)`, with its test helpers on top); and `./backends`, the Node files backend (a project in a directory of the machine).
 - [`@statewalker/core.host.workerd`](packages/core.host.workerd): The Worker hosts (workerd, CellB, Cloudflare): `runtimeWorker(catalog)`, the app runtime's Worker with its three Durable Object classes and the edge as its fetch; `fragmentWorker(fragment)`, one fragment's Worker on Cloudflare; `workerdConfig`, the config.capnp `workerd serve` runs a Worker from, with workerd's Workflows engine for its Workflows; and `cloudflareConfig(catalog)`, the deployment's wrangler configurations generated from the catalog, its fragments' Workflows declared.
 - [`@statewalker/core.host.browser`](packages/core.host.browser): The browser host: CellB in the page's Dedicated Worker running the application's Worker (`./worker`, `serveBrowserHost`), `./backends`, the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.
-- [`@statewalker/core.page.browser`](packages/core.page.browser): The page's runtime without React: how a page reaches its app runtime on each host (the JSON API, the view hub, the content route), the storages it holds and serves to the runtime, its page actions, and the vault's client half (WebCrypto).
-- [`@statewalker/core.workbench.view-shadcn`](packages/core.workbench.view-shadcn): The platform's page renderer: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, and the components fragments' client halves give, drawn with @statewalker/webrun-views-react and shadcn/ui over @statewalker/core.page.browser.
+- [`@statewalker/core.shell.browser`](packages/core.shell.browser): The platform's shell in a browser page: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, and the components fragments' client halves give, drawn with @statewalker/webrun-views-react and shadcn/ui; and, without React, how a page reaches its app runtime and serves its storages (`./connection`) and the vault's client half (`./vault`).
 - [`@statewalker/core.ui.view-shadcn`](packages/core.ui.view-shadcn): Shadcn/ui primitives and the cn() class-merging helper, one package for the platform's page renderer and the fragments' React client halves.
-
-**Other platform libraries** (not core: `core.edge-peers` becomes the library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure):
-
-- [`@statewalker/core.edge-peers`](packages/core.edge-peers): The platform across HTTPeers: a host serves the edge to the mesh's members (membership checked by httpeers-access, the proven peer passed to the edge), and a peer's fetch reaches another peer's platform.
 
 **Tooling** (family `devkit`: building and running applications, never loaded by one):
 
-- [`@statewalker/devkit.app-shell.node`](packages/devkit.app-shell.node): The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and the hosts an application's cross-host scenario runs on (`./hosts`: Node, workerd, Cloudflare under wrangler, CellB on Node and on Bun, CellB in a headless Chromium) with the helpers its scenario shares.
+- [`@statewalker/devkit.app.node`](packages/devkit.app.node): The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and the hosts an application's cross-host scenario runs on (`./hosts`: Node, workerd, Cloudflare under wrangler, CellB on Node and on Bun, CellB in a headless Chromium) with the helpers its scenario shares.
 
 **Fragments** (`system.*` ship with the platform; `org.statewalker.*` are ours):
 
@@ -73,14 +68,14 @@ Only a package whose aspect starts with `view-` (`core.workbench.view-shadcn`) r
 - [`@statewalker/system.files`](fragments/system.files): The files core fragment (id `system.files`): the storage behind resources (a FilesApi per project), every files command (create, rename, copy, move, delete, upload), and the text editor as its client half; its `./code-editor` entry is CodeMirror for the editing fragments' client halves. Translations: de, fr, ru.
 - [`@statewalker/system.jobs`](fragments/system.jobs): The jobs core fragment (id `system.jobs`): the app runtime's jobs (fragments' Workflows started through `ctx.jobs`) for people, agents and MCP: list, follow (progress, the log from a stamp, the result) and cancel, each as its starter or an admin; a Jobs list and a job view per member, drawn by its React client half; the starter notified when a job ends. Translations: de, fr, ru.
 - [`@statewalker/system.l10n`](fragments/system.l10n): The l10n core fragment (id `system.l10n`): the runtime's language (the `system.l10n/locale` setting), the `L10n` adapter that translates a fragment's keys through the message bundles its fragments and sidecars contribute, and an asset's file in a language. Translations: de, fr, ru.
-- [`@statewalker/system.peers`](fragments/system.peers): The peers core fragment (id `system.peers`): which peers of an HTTPeers mesh may reach a runtime (a list its own instance keeps, the runtime's `Peers` adapter, the admin commands that change it), and the host's HTTPeers transport (`./host`, its library @statewalker/core.edge-peers).
+- [`@statewalker/system.peers`](fragments/system.peers): The peers core fragment (id `system.peers`): which peers of an HTTPeers mesh may reach a runtime (a list its own instance keeps, the runtime's `Peers` adapter, the admin commands that change it), and the host's HTTPeers transport (`./host`, its library `./mesh`).
 - [`@statewalker/system.s3`](fragments/system.s3): The S3 core fragment (id `system.s3`): S3 buckets (under an optional prefix) mounted as projects' files, the dialog that adds one, and the "s3" files backend (`./backend`) an application's host entries import. Translations: de, fr, ru.
 - [`@statewalker/system.workbench`](fragments/system.workbench): The workbench core fragment (id `system.workbench`): the workbench and settings view objects, dialogs and notifications commands ask through the `Workbench` adapter, the theme and the language picker. Translations: ar, de, fr, ru.
 <!-- repo-map:end -->
 
-The published packages are the core packages and `devkit.app-shell.node`, which share one version, and the `system.*` fragments except `system.peers`, each on its own version (statewalker/statewalker-root#952; `tests/release-coverage.test.ts` holds the list). `core.ui.view-shadcn` was `ui.view.shadcn` up to 0.1.5. A new name's first version is published by hand (statewalker/statewalker-root#644). `core.edge-peers`, `system.peers` and every `fragment.*` package stay private until something outside this repository needs them. The apps are private. [apps/template](apps/template) starts an application on the platform in five steps.
+The published packages are the core packages and `devkit.app.node`, which share one version, and the `system.*` fragments except `system.peers`, each on its own version (statewalker/statewalker-root#952; `tests/release-coverage.test.ts` holds the list). `core.ui.view-shadcn` was `ui.view.shadcn` up to 0.1.5. A new name's first version is published by hand (statewalker/statewalker-root#644). `system.peers` and every `fragment.*` package stay private until something outside this repository needs them. The apps are private. [apps/template](apps/template) starts an application on the platform in five steps.
 
-Only a package whose aspect starts with `view-` may use React (`core.workbench.view-shadcn`, `core.ui.view-shadcn`); every other package in `packages/` is UI-free and isomorphic: `lint:check` fails on any `react` or `react-dom` import there (a Biome rule) and on React entering without an import (`scripts/check-no-react.mjs`: `.tsx`/`.jsx` files, a tsconfig `jsx` option, React in a `package.json`); `tests/no-react-in-packages.test.ts` checks both. A fragment's `src/` is React-free the same way, while its `client/` folder may use React. React code goes to a `*.view-*` package or a fragment's `client/`.
+Only a package whose aspect starts with `view-` (`core.ui.view-shadcn`) and `core.shell.browser`, outside its `src/connection` and `src/vault`, may use React; every other package in `packages/` is UI-free and isomorphic: `lint:check` fails on any `react` or `react-dom` import there (a Biome rule) and on React entering without an import (`scripts/check-no-react.mjs`: `.tsx`/`.jsx` files, a tsconfig `jsx` option, React in a `package.json`); `tests/no-react-in-packages.test.ts` checks both. A fragment's `src/` is React-free the same way, while its `client/` folder may use React. React code goes to a `*.view-*` package, `core.shell.browser`'s `src/shell` or a fragment's `client/`.
 
 ## How to run it
 
@@ -93,11 +88,11 @@ Requirements: Node 24 and pnpm 10 through corepack (the version is pinned in `pa
 5. `pnpm run typecheck` — `tsc --noEmit` in every package. Needs step 3 (see below).
 6. `pnpm run lint:check` and `pnpm run format:check` — Biome, as CI runs them. `pnpm run lint` and `pnpm run format` apply the fixes.
 
-To work on one package: `pnpm --filter @statewalker/core.kernel test` (or `build`, `typecheck`, `test:watch` where the package defines it).
+To work on one package: `pnpm --filter @statewalker/core.sdk test` (or `build`, `typecheck`, `test:watch` where the package defines it).
 
 ## Why it is the way it is
 
-### No UI code in the kernel
+### No UI code in core.sdk
 
 State and behaviour live in `packages/` and in fragments' `src/`; React views live in the `view-*` packages and in fragments' `client/` folders. Because of that split, every package is tested with vitest in Node (UI-free packages) or jsdom (the `view-*` packages), without a browser.
 
@@ -107,7 +102,7 @@ Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsd
 
 ## What will surprise you
 
-- **`pnpm run typecheck` fails on a fresh clone** with `TS2307: Cannot find module '@statewalker/core.kernel' or its corresponding type declarations`. `tsc` reads sibling packages' types from their `dist/`, which only exists after `pnpm run build`. Tests do not have this problem, because vitest resolves the `source` condition.
+- **`pnpm run typecheck` fails on a fresh clone** with `TS2307: Cannot find module '@statewalker/core.sdk' or its corresponding type declarations`. `tsc` reads sibling packages' types from their `dist/`, which only exists after `pnpm run build`. Tests do not have this problem, because vitest resolves the `source` condition.
 - **`pnpm run lint:check` prints warnings.** Accessibility rules are set to `warn` in `biome.json`; warnings do not fail the check.
 - **The `./styles` entries of the React packages are CSS only.** They have no types by design; `.attw.json` tells attw (CI's `package-checks`) to skip them. Tailwind v4 in the consuming app picks up the classes through each `styles.css`'s `@source` globs.
 - `turbo.json` exists, but the root scripts use `pnpm -r`, which already runs packages in dependency order.

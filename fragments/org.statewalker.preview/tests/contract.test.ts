@@ -3,7 +3,7 @@
 // name is a DNS label, the same for the same member and project.
 
 import { readFileSync } from "node:fs";
-import { contractProblems } from "@statewalker/core.kernel";
+import { contractProblems } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -55,7 +55,7 @@ test("its menu item is its command's declaration: View > Preview", () => {
 });
 
 // The amended declaration API (statewalker/statewalker-root#1020): its tokens and keys, built by
-// `declare(ID)` from the kernel's schemas, equal those it declared before (`commandToken(\`${ID}/…\`,
+// `declare(ID)` from core.sdk's schemas, equal those it declared before (`commandToken(\`${ID}/…\`,
 // …)` with Valibot), kept in tests/fixtures/api-before.json.
 test("its tokens and keys are those of the API before declare(ID) and s.*", () => {
   const before = JSON.parse(

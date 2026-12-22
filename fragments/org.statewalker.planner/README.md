@@ -19,14 +19,14 @@ Teaches the assistant to plan the user's day: while it is installed, every assis
 
 ## Requires
 
-- `@statewalker/fragment.assistant` (the `AgentPlugin` point) and `@statewalker/core.kernel`.
+- `@statewalker/fragment.assistant` (the `AgentPlugin` point) and `@statewalker/core.sdk`.
 - At run time, the assistant and what it requires: `system.l10n`, `system.workbench` and `system.agents`.
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import planner from "@statewalker/fragment.planner";
@@ -53,8 +53,8 @@ An application includes it by listing `org.statewalker.planner` in its `Applicat
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`org.statewalker.assistant`](../org.statewalker.assistant).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant).
 - Used by: [`apps/assistant`](../../apps/assistant).
 <!-- layer:end -->

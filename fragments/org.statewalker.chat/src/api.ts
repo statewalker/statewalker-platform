@@ -4,11 +4,11 @@
 // turn runs through the assistant (`RunTurn`), so its tools, policy and model are the assistant's.
 // No command here is exposed to agents: no agent drives a chat. In the fragment declaration API
 // (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its commands with their title,
-// input, output and errors (written in the kernel's schema API, plain JSON Schema as they are),
+// input, output and errors (written in core.sdk's schema API, plain JSON Schema as they are),
 // its adapter, its typed change and its views. Every key is `<id>/<local>`, built by `declare(ID)`
 // from the id written once.
 
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { SessionEvent } from "@statewalker/fragment.assistant/api";
 
 export type { SessionEvent };

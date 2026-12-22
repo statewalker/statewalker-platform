@@ -10,7 +10,7 @@ import {
   objectBindingOf,
   objectClassOf,
   workflowBindingOf,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import {
   catalogWorkflows,

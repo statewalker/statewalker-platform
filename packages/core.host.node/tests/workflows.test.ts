@@ -5,8 +5,8 @@
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { flowsFragment, flowsTokens } from "@statewalker/core.app-runtime/testing";
-import { type Application, newCatalog } from "@statewalker/core.kernel";
+import { flowsFragment, flowsTokens } from "@statewalker/core.host/testing";
+import { type Application, newCatalog } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 

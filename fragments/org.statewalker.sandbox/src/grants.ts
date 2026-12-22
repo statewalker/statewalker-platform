@@ -5,7 +5,7 @@
 // stays the one way people and agents set it. The server part's methods are checked against it
 // (`ServerOf<GrantsApi>`, src/server.ts).
 
-import { declare } from "@statewalker/core.kernel/schema";
+import { declare } from "@statewalker/core.sdk/schema";
 import { ID, type SandboxGrant } from "./api.js";
 
 export interface GrantsApi {

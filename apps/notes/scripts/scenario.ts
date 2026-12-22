@@ -4,24 +4,24 @@
 // workerd / CellB). Adapter and command ids come from the fragments' api.ts (their tokens).
 
 import assert from "node:assert/strict";
-import type { Port } from "@statewalker/core.app-runtime";
-import { attenuate } from "@statewalker/core.app-runtime/access";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import type { CommandToken } from "@statewalker/core.kernel";
-import { isRuntimeEvent, Vault } from "@statewalker/core.kernel";
+import type { Port } from "@statewalker/core.host";
+import { Subscriber } from "@statewalker/core.host/testing";
+import type { CommandToken } from "@statewalker/core.sdk";
+import { isRuntimeEvent, Vault } from "@statewalker/core.sdk";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import {
   createVault,
   seal,
   unlockVault,
   unseal,
   type VaultHeader,
-} from "@statewalker/core.page.browser/vault";
+} from "@statewalker/core.shell.browser/vault";
 import {
   type Api,
   type Fetcher,
   type Mounted,
   minimalPdf,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import {
   ID as MARKDOWN,

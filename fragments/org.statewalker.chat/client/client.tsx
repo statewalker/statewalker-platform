@@ -3,7 +3,8 @@
 // object's whole data model with the shadcn kit. ChatSession: a session's events (the user's, the
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
-import type { ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +24,6 @@ import {
   ScrollArea,
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {

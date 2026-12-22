@@ -3,7 +3,7 @@
 // (fragment.ts). Its hosts (src/hosts/, wrangler.jsonc, web/) are the platform's, as an
 // application of apps/ has them; `node tests/conformance/run.ts <host>` runs the suite there.
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import conformance from "./fragment.ts";
 
 export const conformanceApp: Application = {

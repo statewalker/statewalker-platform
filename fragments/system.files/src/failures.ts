@@ -11,7 +11,7 @@ import {
   fillParams,
   type ResultOf,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 
 /** A declared error of the command that runs into it: its code and data. Its own message (where
  * no command answers it: a view's load) says what the command's would. */

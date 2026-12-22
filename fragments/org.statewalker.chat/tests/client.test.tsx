@@ -5,7 +5,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { ViewTypeContribution } from "@statewalker/core.kernel";
+import type { ViewTypeContribution } from "@statewalker/core.sdk";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";

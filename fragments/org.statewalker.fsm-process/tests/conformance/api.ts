@@ -1,7 +1,7 @@
 // The conformance test fragment's contract (statewalker/statewalker-root#790): its id and its two
 // commands, which run the engine's conformance scenarios in its instance.
 
-import { commandToken } from "@statewalker/core.kernel";
+import { commandToken } from "@statewalker/core.sdk";
 
 export const ID = "org.statewalker.fsm-process.conformance";
 

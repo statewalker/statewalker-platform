@@ -1,5 +1,5 @@
 // A stand-in for a fragment whose jobs are its own, not its Workflows (statewalker/statewalker-root
-// #885; core.kernel's `JobSource`), as the FSM process fragment's runs are: its runtime half's
+// #885; core.sdk's `JobSource`), as the FSM process fragment's runs are: its runtime half's
 // `start` provides its tasks to the runtime's `Jobs`, each started by its caller (their user, and
 // their agent's mark) through `add`, ended through `finish`, cancelled through the Jobs commands.
 // Its tasks live in the runtime cell's memory, per workspace: enough for a stand-in.
@@ -12,9 +12,9 @@ import {
   type JobSource,
   Jobs,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 
-import { s } from "@statewalker/core.kernel/schema";
+import { s } from "@statewalker/core.sdk/schema";
 export const SOURCE = "test.jobs-source";
 
 type Task = Omit<JobInfo, "fragment"> & { log: string[] };

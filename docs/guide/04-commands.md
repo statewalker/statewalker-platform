@@ -28,12 +28,12 @@ as the caller, and other fragments' adapters, which act as the same caller.
 ## The token: the command's contract
 
 **Status: today** for the token's fields (`title`, `access`, `expose`, `input`, `output`,
-`errors`, `http`); **Status: prototype** for `declare(ID)` and the kernel's schema API `s.*`.
+`errors`, `http`); **Status: prototype** for `declare(ID)` and core.sdk's schema API `s.*`.
 
 A command starts as a token in `api.ts`. From `fragments/org.statewalker.hello/src/api.ts`:
 
 ```ts
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.hello";
 const { command, adapter, change, viewObject } = declare(ID);
@@ -92,7 +92,7 @@ export const GreetingJob = command("greeting-job", {
 
 ### Schemas
 
-**Status: prototype.** The builders of `@statewalker/core.kernel/schema` (`s.string`,
+**Status: prototype.** The builders of `@statewalker/core.sdk/schema` (`s.string`,
 `s.integer`, `s.object`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`,
 `s.json<T>` for anything else) return objects that *are* plain JSON Schema 2020-12, typed through
 `Infer<typeof X>`. So the JSON an agent reads is exactly the JSON the runtime checks: a
@@ -105,7 +105,7 @@ measured the choice.
 **Status: today** (the ADR's amendment of 2026-12-21, "Standard Schema is the validation API").
 Every check is the schema's own `~standard.validate`: a command's input, output and declared
 errors' data, and each `state.put`. The token keeps the schema object beside its JSON, and the
-runtime asks that object: a kernel schema checks with `@cfworker/json-schema`, a Valibot schema
+runtime asks that object: an SDK schema checks with `@cfworker/json-schema`, a Valibot schema
 with Valibot (in its own words), a zod schema with zod. Plain JSON Schema with no `~standard` is
 checked as `s.json(schema)`. No host and no cell installs a validator, so a fragment's Worker
 carries the checkers its own schemas need and no other (`apps/template/tests/build.test.ts`). A
@@ -127,11 +127,11 @@ export const AddNote = command("add", {
 
 **Status: prototype** (decided in the ADR's amendment of 2026-12-21, points 7 and 8). A fragment
 that wants a validation library's strict types and completion uses it through the same `./schema`
-entry: wherever `declare(ID)` takes a kernel schema it also takes any library's Standard Schema
+entry: wherever `declare(ID)` takes an SDK schema it also takes any library's Standard Schema
 object (Valibot, zod 4, ArkType). Its JSON comes from the schema's `~standard.jsonSchema`, or from
-a converter given once to `declare`; its types come from the library. The kernel depends on no
+a converter given once to `declare`; its types come from the library. core.sdk depends on no
 library, and there is no `./valibot` entry any more. From
-`packages/core.kernel/tests/fixtures/libraries/api-valibot.ts`, hello's contract in Valibot:
+`packages/core.sdk/tests/fixtures/libraries/api-valibot.ts`, hello's contract in Valibot:
 
 ```ts
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
@@ -146,9 +146,9 @@ const Name = v.pipe(v.string(), v.regex(/\S/), v.maxLength(100), v.description("
 The JSON is taken once and published (`api.json`, MCP, OpenAPI), and the library's own
 `validate` checks values: the library is a dependency of the fragment that uses it. A schema given
 alone (`input: v.object(…)`) keeps its library's check; a record of schemas
-(`input: { name: Name }`) is the kernel's strict object, checked as its JSON. A refinement or a
+(`input: { name: Name }`) is core.sdk's strict object, checked as its JSON. A refinement or a
 transform JSON Schema cannot say is refused when the token is made, so what agents see is what is
-checked. An exported type is written over a kernel schema or a token
+checked. An exported type is written over an SDK schema or a token
 (`s.from(schema, toStandardJsonSchema)`), never over the library's type. The guide, the skills and
 the examples write `s.*`; `apps/template/tests/standard-schema/` runs a fragment in Valibot on
 each host.
@@ -175,7 +175,7 @@ differs from the token's, and its menu items, in one declaration. From
 ```
 
 `run` gets a context and the token's arguments, already checked, and answers the token's output.
-The context (`Ctx`, `packages/core.kernel/src/fragment.ts`):
+The context (`Ctx`, `packages/core.sdk/src/fragment.ts`):
 
 | Member | What it gives | Status |
 | --- | --- | --- |
@@ -290,7 +290,7 @@ does it for a pure forward (below). Fragments not yet migrated throw a plain err
    that fits keeps its code and translated message; anything else is `internal`.
 9. The answer goes back to the client.
 
-All of it is `checked()` in `packages/core.app-runtime/src/command-checks.ts`, which wraps every
+All of it is `checked()` in `packages/core.host/src/command-checks.ts`, which wraps every
 command the registry holds. Every way in (the JSON API, MCP, an HTTP route, a view's action, a
 command run by another) reaches the command through the registry, so every caller is answered
 alike:
@@ -305,7 +305,7 @@ alike:
 | typed responses | OpenAPI `200` from `output`, `400`, `422` `oneOf` the declared errors, `500` | `outputSchema` from `output` | planned |
 
 The runtime already keeps each failure whole (`{ code, message, data }`, `EntryReply.failure` in
-`packages/core.app-runtime/src/runtime-cell.ts`); the edge answers only its message so far. The
+`packages/core.host/src/runtime-cell.ts`); the edge answers only its message so far. The
 planned rows are ADR point 10's (statewalker-root,
 `subjects/platform/adr/2026-12-20-fragment-declaration-api.md`).
 
@@ -428,7 +428,7 @@ names `fail`/`failed` and `isFail`/`isFailed` may change before 0.1.0).
   (`fragments/org.statewalker.assistant/src/session.ts`). A token narrowed for an agent
   (`asAgent`) runs only those, wherever it calls from; an agent never gets more than its user.
 - **MCP** (`expose: ["mcp"]`). The app runtime is one MCP server at `<prefix>/mcp`
-  (`/runtimes/<user>/<name>/mcp`, `packages/core.app-runtime/src/edge/mcp.ts`). Each mcp-exposed
+  (`/runtimes/<user>/<name>/mcp`, `packages/core.host/src/edge/mcp.ts`). Each mcp-exposed
   command is a tool named from its id (`org_statewalker_hello__greet`), its `title` the token's,
   its `inputSchema` the token's `input`; a result is `structuredContent` when it is an object; a
   failure is a result with `isError`. A command that asks its person (`ctx.ask`) asks an MCP
@@ -531,25 +531,25 @@ testing page of this guide lists the hosts).
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `declare(ID).command` | `command(local, { title, access?, expose?, http?, input?, output?, errors? })` → `CommandToken<A, R, E>` | `packages/core.kernel/src/tokens.ts`, `schema.ts` | prototype |
-| `commandToken` | `commandToken(id, { title, … })` | `packages/core.kernel/src/tokens.ts` | today |
-| `s.*`, `Infer` | builders returning plain JSON Schema 2020-12, typed | `packages/core.kernel/src/schema.ts` (`./schema` entry) | prototype |
-| `CommandAccess` | `"read" \| "write" \| "admin"` | `packages/core.kernel/src/tokens.ts` | today |
-| `expose` | `"agent"`, `"mcp"`, `"http"` | `packages/core.kernel/src/tokens.ts` | today |
-| `HttpRoute` | `{ method, path }`, `path` with `:name` parameters | `packages/core.kernel/src/tokens.ts` | today |
-| `command` | `command(Token, run, { title?, menu? })` | `packages/core.kernel/src/fragment.ts` | today |
-| `MenuOptions` | `{ menu, group?, key?, icon?, args?, when?, align?, page?, destructive?, title? }` | `packages/core.kernel/src/fragment.ts` | today |
-| `Ctx` | `get`, `t`, `setting`, `runtime`, `workspace`, `caller`, `ask` | `packages/core.kernel/src/fragment.ts` | today (`setting`: prototype) |
-| `fail` | `fail(Token, code, data): never` | `packages/core.kernel/src/errors.ts` | today |
-| `CommandFailure` | `{ command, code, message, data }` | `packages/core.kernel/src/errors.ts` | today |
-| `failed`, `Failed`, `isFailed` | `failed(code, data)`: a declared error as data | `packages/core.kernel/src/errors.ts` | prototype |
-| `via` | `command(Token, via(Adapter, "method"), { args?, menu? })` | `packages/core.kernel/src/fragment.ts` | prototype |
-| `ctx.command`, `ctx.commands` | `Call<K>`: `(input) => Promise<result>`, `.settle(input)` | `packages/core.kernel/src/fragment.ts`, `calls.ts` | prototype |
-| `callOf`, `commandsOf` | the same outside a command, over a `CommandRunner` | `packages/core.kernel/src/calls.ts` | prototype |
-| `isFail` | `isFail(e, Token, code?)`: narrows `code` and `data` | `packages/core.kernel/src/errors.ts` | prototype |
-| `checked` | input, output, failures, nested-failure rule | `packages/core.app-runtime/src/command-checks.ts` | today |
-| `failureStatus` | `invalid-input` 400, `internal` 500, a declared code 422 | `packages/core.app-runtime/src/runtime-cell.ts` | today |
-| MCP server | `POST <prefix>/mcp`: `tools/list`, `tools/call` | `packages/core.app-runtime/src/edge/mcp.ts` | today |
-| JSON API, HTTP commands, OpenAPI | `POST <prefix>/api/run`, `POST <prefix>/commands/<id>`, `<prefix>/http/<fragment>/<path>`, `GET <prefix>/.well-known/openapi.json` | `packages/core.app-runtime/src/edge/edge.ts` | today |
+| `declare(ID).command` | `command(local, { title, access?, expose?, http?, input?, output?, errors? })` → `CommandToken<A, R, E>` | `packages/core.sdk/src/tokens.ts`, `schema.ts` | prototype |
+| `commandToken` | `commandToken(id, { title, … })` | `packages/core.sdk/src/tokens.ts` | today |
+| `s.*`, `Infer` | builders returning plain JSON Schema 2020-12, typed | `packages/core.sdk/src/schema.ts` (`./schema` entry) | prototype |
+| `CommandAccess` | `"read" \| "write" \| "admin"` | `packages/core.sdk/src/tokens.ts` | today |
+| `expose` | `"agent"`, `"mcp"`, `"http"` | `packages/core.sdk/src/tokens.ts` | today |
+| `HttpRoute` | `{ method, path }`, `path` with `:name` parameters | `packages/core.sdk/src/tokens.ts` | today |
+| `command` | `command(Token, run, { title?, menu? })` | `packages/core.sdk/src/fragment.ts` | today |
+| `MenuOptions` | `{ menu, group?, key?, icon?, args?, when?, align?, page?, destructive?, title? }` | `packages/core.sdk/src/fragment.ts` | today |
+| `Ctx` | `get`, `t`, `setting`, `runtime`, `workspace`, `caller`, `ask` | `packages/core.sdk/src/fragment.ts` | today (`setting`: prototype) |
+| `fail` | `fail(Token, code, data): never` | `packages/core.sdk/src/errors.ts` | today |
+| `CommandFailure` | `{ command, code, message, data }` | `packages/core.sdk/src/errors.ts` | today |
+| `failed`, `Failed`, `isFailed` | `failed(code, data)`: a declared error as data | `packages/core.sdk/src/errors.ts` | prototype |
+| `via` | `command(Token, via(Adapter, "method"), { args?, menu? })` | `packages/core.sdk/src/fragment.ts` | prototype |
+| `ctx.command`, `ctx.commands` | `Call<K>`: `(input) => Promise<result>`, `.settle(input)` | `packages/core.sdk/src/fragment.ts`, `calls.ts` | prototype |
+| `callOf`, `commandsOf` | the same outside a command, over a `CommandRunner` | `packages/core.sdk/src/calls.ts` | prototype |
+| `isFail` | `isFail(e, Token, code?)`: narrows `code` and `data` | `packages/core.sdk/src/errors.ts` | prototype |
+| `checked` | input, output, failures, nested-failure rule | `packages/core.host/src/command-checks.ts` | today |
+| `failureStatus` | `invalid-input` 400, `internal` 500, a declared code 422 | `packages/core.host/src/runtime-cell.ts` | today |
+| MCP server | `POST <prefix>/mcp`: `tools/list`, `tools/call` | `packages/core.host/src/edge/mcp.ts` | today |
+| JSON API, HTTP commands, OpenAPI | `POST <prefix>/api/run`, `POST <prefix>/commands/<id>`, `<prefix>/http/<fragment>/<path>`, `GET <prefix>/.well-known/openapi.json` | `packages/core.host/src/edge/edge.ts` | today |
 | failure body and typed responses | `{ error: { code, message, data } }`, MCP `outputSchema` and `structuredContent` for failures, OpenAPI `400`/`422`/`500` | ADR fragment-declaration-api, point 10 | planned |
 | `tags` | dot-hierarchy tags on a token; scopes as selectors | ADR tokens-for-external-agents | planned |

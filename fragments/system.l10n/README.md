@@ -29,18 +29,18 @@ The interface language of an application and the texts in it: the user picks a l
 
 A fragment's languages are its sidecar: the platform's fragments have one each, `<id>.l10n` in its own folder, with every language (`defineSidecar({ of, locales, assets })`, an asset of a language in `assets/<locale>/`); a single language can also ship alone as `<id>.l10n-<locale>` (`defineSidecar({ of, locale, messages })`), and wins over the multi-locale one. A fragment may also contribute bundles with `messages(locale, texts)`, or translate another's with `messages(locale, texts, namespace)`, which only fills what the owner and its sidecars leave. English is the inline text at each use.
 
-An application may reword the chrome (the `system.*` fragments' texts) with `Application.messages` (`{ <locale>: { <system.* namespace>: { <key>: text } } }`, statewalker/statewalker-root#916): its texts win over every bundle of their locale. The vault's, consent, access, grant and permission texts are **protected** (core.kernel's `isProtectedKey`: a key with one of these words in a segment, such as `page.vault.unlockTitle`, `page.menu.lockVault` or `explorer.grant`): they are translated, never reworded. An application may not name one (`newCatalog` refuses it). In the default language, regional English included, only the fragment's own text counts: no sidecar or language pack changes one. The chrome derives the keys of contributions: `menus.<menu>.<command>`, `menus.<menu>.title`, `settings.<key>.title | .description | .choices.<value>`, `settingsGroups.<id>.title | .description`, `page.<…>`.
+An application may reword the chrome (the `system.*` fragments' texts) with `Application.messages` (`{ <locale>: { <system.* namespace>: { <key>: text } } }`, statewalker/statewalker-root#916): its texts win over every bundle of their locale. The vault's, consent, access, grant and permission texts are **protected** (core.sdk's `isProtectedKey`: a key with one of these words in a segment, such as `page.vault.unlockTitle`, `page.menu.lockVault` or `explorer.grant`): they are translated, never reworded. An application may not name one (`newCatalog` refuses it). In the default language, regional English included, only the fragment's own text counts: no sidecar or language pack changes one. The chrome derives the keys of contributions: `menus.<menu>.<command>`, `menus.<menu>.title`, `settings.<key>.title | .description | .choices.<value>`, `settingsGroups.<id>.title | .description`, `page.<…>`.
 
 ## Requires
 
-- `@statewalker/core.kernel` (the fragment format, `adapterToken`).
+- `@statewalker/core.sdk` (the fragment format, `adapterToken`).
 - The runtime's `Settings`. It is the lowest fragment: it imports no other.
 
 ## Use
 
 ```ts
-import { command, defineFragment, messages } from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { command, defineFragment, messages } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -72,8 +72,8 @@ Every application includes it by listing `system.l10n` in `Application.fragments
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+**Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel).
+- Builds on: [`core.sdk`](../../packages/core.sdk).
 - Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`org.statewalker.fsm-process`](../org.statewalker.fsm-process), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.hello`](../org.statewalker.hello), [`org.statewalker.image`](../org.statewalker.image), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`org.statewalker.peershare`](../org.statewalker.peershare), [`org.statewalker.portable-text`](../org.statewalker.portable-text), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.tally`](../org.statewalker.tally), [`org.statewalker.todos`](../org.statewalker.todos), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.s3`](../system.s3), [`system.workbench`](../system.workbench), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

@@ -1,6 +1,6 @@
 // The host release's SHARED MODULES as a fragment supervisor gives them to a dynamic worker
 // (statewalker/statewalker-root#981; ADR generic-fragment-do-and-run-time-loaded-code point 8).
-// @statewalker/devkit.app-shell.node's `buildSharedModules` builds the map once per host release;
+// @statewalker/devkit.app.node's `buildSharedModules` builds the map once per host release;
 // an application's build writes it beside its Worker, and the Worker passes it to `runtimeWorker`
 // (`shared`). Node-safe: no `cloudflare:workers` here.
 

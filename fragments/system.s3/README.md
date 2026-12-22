@@ -41,7 +41,7 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`, the Mounts), `@statewalker/system.workbench` (`Workbench`, its dialogs and notes), `@statewalker/system.l10n` (`L10n`); the runtime's `Views` and `Vault`. From `@statewalker/system.explorer` it takes only `TITLE_MENU`.
-- `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/core.app-runtime` (`registerFilesBackend`, for `./backend`).
+- `@statewalker/core.sdk` (with `./a2ui`), `@statewalker/core.host` (`registerFilesBackend`, for `./backend`).
 - `@statewalker/webrun-files-s3`, `@aws-sdk/client-s3`.
 
 ## Use
@@ -74,8 +74,8 @@ Mounting a bucket runs in `apps/files/tests/user-mounts.test.ts`. All on Node: `
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+**Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/files`](../../apps/files).
 <!-- layer:end -->

@@ -2,7 +2,7 @@
 // Worker runs a libp2p node of its own (WebSockets to a relay, circuit relay to reach and be
 // reached; no WebRTC in a worker), serves its Worker's edge to the mesh's members with the peer
 // libp2p proved attested in each request (the Worker's `fetch(request, env)` takes no peer;
-// @statewalker/core.app-runtime/edge/peer), and joins the realm's host mesh (@statewalker/core.edge-peers),
+// @statewalker/core.sdk/access/peer), and joins the realm's host mesh (@statewalker/system.peers/mesh),
 // which the Worker bundle CellB imported into this worker reads (org.statewalker.file-sync's
 // `GitMesh`). Opt-in: an application's `web/cellb-host.ts` imports it and passes it to
 // @statewalker/core.host.browser's `serveBrowserHost({ onStart })`, so a page that does not join a
@@ -10,9 +10,7 @@
 
 import { circuitRelayTransport } from "@libp2p/circuit-relay-v2";
 import { webSockets } from "@libp2p/websockets";
-import { attestPeer } from "@statewalker/core.app-runtime/edge/peer";
-import { type HostMesh, joinHostMesh, meshOverPeersFetch } from "@statewalker/core.edge-peers";
-import { peerCallFetch, servePlatformOnNode } from "@statewalker/core.edge-peers/libp2p";
+import { attestPeer } from "@statewalker/core.sdk/access/peer";
 import {
   createNode,
   decodeKey,
@@ -20,6 +18,8 @@ import {
   peerIdOf,
   waitForCircuitReservation,
 } from "@statewalker/httpeers-libp2p";
+import { type HostMesh, joinHostMesh, meshOverPeersFetch } from "./mesh/index.js";
+import { peerCallFetch, servePlatformOnNode } from "./mesh/libp2p.js";
 
 /** Where this tab is on a mesh: what a host hands it (a dev runner's JSON, an invite later). */
 export interface BrowserMeshConfig {

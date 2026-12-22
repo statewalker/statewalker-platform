@@ -82,7 +82,7 @@ What each key does:
   only the app writes. A key in neither is not sent.
 - **`load(object, ctx)`**: fills `object.data` and the fields' first values, through adapters
   (`ctx.get(Token)`), in the interface language (`ctx.t`).
-- **`components`**: the surface, as A2UI components built by `@statewalker/core.kernel/a2ui`.
+- **`components`**: the surface, as A2UI components built by `@statewalker/core.sdk/a2ui`.
 - **`actions`**: named handlers a client runs by name. Every object also has `close`. Hello's
   `greet` runs the command `Greet` with `ctx.command(Greet).settle(args)`, which answers the result
   or the declared error as data (**prototype**, the transparent command calls of
@@ -96,8 +96,8 @@ Two more keys exist for editors: `watches(object, uri)` (reload when that resour
 **Status: today** (ADR *fragment-declaration-api*, amendment to point 3).
 
 - **`load` acts as the runtime.** One view object serves every connection, so its load has no
-  caller. The kernel strips the caller from the scope before it calls `load`, from
-  `packages/core.kernel/src/fragment.ts`:
+  caller. core.sdk strips the caller from the scope before it calls `load`, from
+  `packages/core.sdk/src/fragment.ts`:
 
   ```ts
           async load(object: ViewObject, scope: CommandScope) {
@@ -119,13 +119,13 @@ for that member (next section).
 
 ## View objects and the view hub
 
-**Status: today.** The hub is `core.app-runtime`'s `RuntimeViews`
-(`packages/core.app-runtime/src/runtime-views.ts`), built on webrun-views' declarative views.
+**Status: today.** The hub is `core.host`'s `RuntimeViews`
+(`packages/core.host/src/runtime-views.ts`), built on webrun-views' declarative views.
 
 A view object is one open view's state: its `id` (which is also its surface id), its `type`, its
 `params`, its `data` and its `fields`. The hub keeps every open object, loads it through its type,
 and serves it to each connection with webrun-views' `serve`. Fragments reach the hub through the
-`Views` adapter, from `packages/core.kernel/src/runtime-api.ts`:
+`Views` adapter, from `packages/core.sdk/src/runtime-api.ts`:
 
 ```ts
 export interface ViewsApi {
@@ -213,7 +213,7 @@ point 7). Surfaces are untrusted input to the page: it renders only registered c
 
 ### Components
 
-**Status: today.** The builders are `packages/core.kernel/src/a2ui-messages.ts`, a thin layer over
+**Status: today.** The builders are `packages/core.sdk/src/a2ui-messages.ts`, a thin layer over
 webrun-views' `ui`:
 
 | Builder | Draws |
@@ -278,7 +278,7 @@ file is written from anywhere, and `autosave` saves after a pause. From
 
 Three races are closed, each with a test (ADR *surface-data-and-editor-races*, point 3):
 
-- **typing not yet sent wins**: the client's `draftText` (in `@statewalker/core.kernel/client`)
+- **typing not yet sent wins**: the client's `draftText` (in `@statewalker/core.sdk/client`)
   sends it at once and drops another writer's text;
 - **an app write is compare-and-set**: a reload or an action writes a key only if its value is
   still the one it started from;
@@ -321,7 +321,7 @@ The server part announces it after each greeting, from `fragments/org.statewalke
 
 The runtime half hears its server part's events and publishes each typed change on the
 workspace; the runtime's view hub reloads the open views that declare the token, whichever fragment
-they belong to, each once per turn. From `packages/core.kernel/src/fragment.ts`:
+they belong to, each once per turn. From `packages/core.sdk/src/fragment.ts`:
 
 ```ts
     const stop = listen((event) => {
@@ -374,7 +374,7 @@ page reads them from the surface, the tab's title and icon come from a client ha
   typed change `NotesChanged` it declares (`on`).
 - **Markdown's editor** (`fragments/org.statewalker.markdown/src/views.ts`): a view object per
   note, `editorRef(EDITOR, uri)` as its ref (`editor:<uri>`), its text a draft field, `watches`,
-  `autosave`, `editorHead` and `editorConflict` from `@statewalker/core.kernel/a2ui`.
+  `autosave`, `editorHead` and `editorConflict` from `@statewalker/core.sdk/a2ui`.
 - **Jobs** (`fragments/system.jobs/src/views.ts`): a list and a detail view, each drawn by one
   client component (`{ id: "root", component: JOBS_PANEL }`), their actions refreshing as the
   member.
@@ -401,15 +401,15 @@ The second tab, after the first typed "Grace" and pressed Greet; it typed and pr
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `viewType` | `viewType({ type, title?, icon?, on?, fields?, data?, load?, components, actions?, watches?, autosave? })` | `packages/core.kernel/src/fragment.ts` | today |
-| `viewObject` | `declare(ID).viewObject(local)`: `{ id, type }` | `packages/core.kernel/src/tokens.ts` | prototype |
-| `change` / `changeToken` | `change<T>(local)`: a typed change id | `packages/core.kernel/src/tokens.ts` | today |
-| `changed` | `emit(changed(Token, payload))` in the server part | `packages/core.kernel/src/errors.ts` | today |
-| `Views` | adapter `runtime/views`: `open(ref)`, `reload(id)`, `close(id)`, `list()`, `get(id)`, `update(id, fields)` | `packages/core.kernel/src/runtime-api.ts` | today |
+| `viewType` | `viewType({ type, title?, icon?, on?, fields?, data?, load?, components, actions?, watches?, autosave? })` | `packages/core.sdk/src/fragment.ts` | today |
+| `viewObject` | `declare(ID).viewObject(local)`: `{ id, type }` | `packages/core.sdk/src/tokens.ts` | prototype |
+| `change` / `changeToken` | `change<T>(local)`: a typed change id | `packages/core.sdk/src/tokens.ts` | today |
+| `changed` | `emit(changed(Token, payload))` in the server part | `packages/core.sdk/src/errors.ts` | today |
+| `Views` | adapter `runtime/views`: `open(ref)`, `reload(id)`, `close(id)`, `list()`, `get(id)`, `update(id, fields)` | `packages/core.sdk/src/runtime-api.ts` | today |
 | `ViewRef` | `{ id, type, params }`; `params.user` for one member; `of`, `client` for one connection | `@statewalker/webrun-views/declarative` | today |
-| A2UI builders | `column`, `row`, `text`, `field`, `list`, `act`, `button`, `image`, `divider`, `bind` | `packages/core.kernel/src/a2ui-messages.ts` | today |
-| Editor helpers | `Editor`, `editorRef`, `watchesOwn`, `editorHead`, `editorConflict` | `packages/core.kernel/src/a2ui-views.ts` | today |
-| View hub | `RuntimeViews`, `audienceOf` | `packages/core.app-runtime/src/runtime-views.ts` | today |
+| A2UI builders | `column`, `row`, `text`, `field`, `list`, `act`, `button`, `image`, `divider`, `bind` | `packages/core.sdk/src/a2ui-messages.ts` | today |
+| Editor helpers | `Editor`, `editorRef`, `watchesOwn`, `editorHead`, `editorConflict` | `packages/core.sdk/src/a2ui-views.ts` | today |
+| View hub | `RuntimeViews`, `audienceOf` | `packages/core.host/src/runtime-views.ts` | today |
 | Field policies | `draft`, `versioned`, `continuous` | `@statewalker/webrun-views` | today |
 | Size guard | warn above 256 KiB, refuse above 960 KiB | `@statewalker/webrun-views` (`wire/size.ts`) | today |
 | Title and icon on the surface | the hub sends the view type's `title` and `icon` | ADR *fragment-declaration-api*, point 5 | planned |

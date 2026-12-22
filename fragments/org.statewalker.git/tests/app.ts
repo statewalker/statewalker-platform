@@ -3,7 +3,7 @@
 // system.workbench which system.files requires), run in the Node host in one process and driven
 // through the runtime's command API at the edge, as a page or an agent calls it.
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
 import {
@@ -12,7 +12,7 @@ import {
   type MountDeclaration,
   newCatalog,
   withServer,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";

@@ -5,7 +5,6 @@
 // (`AccessApi.ofMember`). A level changed since is the new one; a team's grant counts; one who
 // is no longer a member is refused.
 
-import { issueToken } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type Application,
@@ -15,11 +14,12 @@ import {
   newCatalog,
   type Principal,
   type ResourceAccess,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { issueToken } from "@statewalker/core.sdk/access/tokens";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 
-import { s } from "@statewalker/core.kernel/schema";
+import { s } from "@statewalker/core.sdk/schema";
 import { localHost } from "../src/index.js";
 
 /** The member `user` as the runtime knows them now, and what they may do at `uri`. */

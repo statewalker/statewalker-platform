@@ -3,9 +3,9 @@
 // statewalker/statewalker-root#921) with an agent's attenuated token.
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { attenuate } from "@statewalker/core.app-runtime/access";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";

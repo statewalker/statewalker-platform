@@ -18,8 +18,8 @@ import {
   type StandardSchema,
   via,
   withServer,
-} from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import { afterEach, expect, test, vi } from "vitest";

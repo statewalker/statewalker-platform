@@ -2,7 +2,7 @@
 // (the runtime holds the whole tree), Space and Shift to select, the breadcrumb with each level's
 // folders beside it; File Properties shows the file of the view in front.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";

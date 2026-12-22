@@ -5,10 +5,10 @@
 // part and reconstructed. Every command names its document by URI; what it reads or writes is the
 // caller's to reach there. In the fragment declaration API (ADR fragment-declaration-api,
 // statewalker/statewalker-root#1009, amended by #1020): each command's title, input, output and
-// errors in the kernel's schema API, plain JSON Schema as they are; every key built by
+// errors in core.sdk's schema API, plain JSON Schema as they are; every key built by
 // `declare(ID)`.
 
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.doc-versions";
 const { command, adapter, key } = declare(ID);

@@ -44,19 +44,19 @@ The user's todo list: a Todos view where they add items and clear the list, and 
 - An `AgentContext` (`@statewalker/fragment.assistant/api`): when an agent asks, the Todos view tells it the items ("The user's todo list").
 - The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps the list in the fragment's instance, so it survives the runtime's sleep, and trims each todo it adds; its methods are checked against `TodosApi` (`ServerOf<TodosApi>`).
 - No client half: the Todos view's tab is its view type's (its title, translated as `views.todos`, and the `list` icon). The server part keeps the list and announces each change (`TodosChanged`), which reloads the view; the commands, the view and the agent context reach it only through the `Todos` adapter, a plain forward of its three methods (`forward(...)`), acting as the caller.
-- `src/api.ts` builds every key from `ID` written once (`declare(ID)`), its schemas the kernel's builders (`s.*`); `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`), its schemas core.sdk's builders (`s.*`); `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Texts: English inline.
 
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`.
-- `@statewalker/core.kernel` (with `./a2ui`), and `@statewalker/fragment.assistant/api` for the context point (the assistant itself need not be installed).
+- `@statewalker/core.sdk` (with `./a2ui`), and `@statewalker/fragment.assistant/api` for the context point (the assistant itself need not be installed).
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import runtimeHalf from "@statewalker/fragment.todos";
 import { AddTodo, ClearTodos, ListTodos } from "@statewalker/fragment.todos/api";
@@ -82,8 +82,8 @@ An application includes it by listing `org.statewalker.todos` in its `Applicatio
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.l10n`](../system.l10n).
 - Used by: [`apps/assistant`](../../apps/assistant).
 <!-- layer:end -->

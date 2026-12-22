@@ -2,7 +2,7 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };

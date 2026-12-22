@@ -9,7 +9,7 @@ import {
   type ResultOf,
   Views,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { ACTIVITYBAR } from "@statewalker/system.workbench/api";
 import {
   GetGrant,

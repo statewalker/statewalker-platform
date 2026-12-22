@@ -13,7 +13,7 @@ import { yamux } from "@chainsafe/libp2p-yamux";
 import { circuitRelayServer } from "@libp2p/circuit-relay-v2";
 import { identify } from "@libp2p/identify";
 import { webSockets } from "@libp2p/websockets";
-import { servePage } from "@statewalker/devkit.app-shell.node/hosts";
+import { servePage } from "@statewalker/devkit.app.node/hosts";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { encodeKey, generateKey, peerIdOf } from "@statewalker/httpeers-libp2p";
 import { WriteFile } from "@statewalker/system.files/api";

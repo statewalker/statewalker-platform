@@ -3,7 +3,7 @@
 // keys are where they were.
 
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { contribute, Registry } from "@statewalker/core.kernel";
+import { contribute, Registry } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
 import { Notify, SetLanguage, SetSetting, ToggleTheme } from "../src/api.js";

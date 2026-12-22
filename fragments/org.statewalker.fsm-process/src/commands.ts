@@ -8,13 +8,7 @@
 // request or a process the caller does not see, `refused` for an act it refuses, each with the
 // engine's reason.
 
-import {
-  CommandFailure,
-  type CommandToken,
-  type Ctx,
-  command,
-  fail,
-} from "@statewalker/core.kernel";
+import { CommandFailure, type CommandToken, type Ctx, command, fail } from "@statewalker/core.sdk";
 import {
   AnswerRequest,
   CancelRun,

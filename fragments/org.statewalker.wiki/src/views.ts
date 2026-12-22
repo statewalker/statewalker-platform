@@ -4,7 +4,7 @@
 // they saw them); an action acts as its caller. One component of the
 // client half draws it; its actions run the wiki's commands, and a failure shows as `status`.
 
-import { type Ctx, Views, viewType, type Workspace } from "@statewalker/core.kernel";
+import { type Ctx, Views, viewType, type Workspace } from "@statewalker/core.sdk";
 import { GetBlock } from "@statewalker/fragment.search/api";
 import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
 import {
@@ -60,7 +60,7 @@ function watch(ctx: Ctx, id: string) {
 export const views = () => [
   viewType({
     type: WIKI_TYPE,
-    // its tab (the kernel puts the translated title in `data.title`)
+    // its tab (core.sdk puts the translated title in `data.title`)
     title: "Wiki",
     icon: "library",
     // a member's saved answers and reports, saved or deleted anywhere, reload their viewer

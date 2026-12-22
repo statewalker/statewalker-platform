@@ -1,0 +1,39 @@
+// The page's menu bar is shadcn's Menubar (statewalker-platform#289): a `menubar` named "Menu bar"
+// whose menus are `menuitem` triggers sharing keyboard navigation, each opening its entries with
+// their icons, key hints, separators and the page's own items.
+
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { MenuBar, PageItems } from "../../src/shell/workbench.js";
+
+const menus = [
+  {
+    id: "file",
+    title: "File",
+    items: [
+      { command: "f/new", title: "New File…", key: "Ctrl+N", group: "a" },
+      { command: "f/del", title: "Delete", group: "b", destructive: true },
+    ],
+  },
+  { id: "view", title: "View", items: [{ command: "v/s", title: "Settings", key: "Ctrl+," }] },
+];
+
+it("draws the menus as a Menubar whose triggers open their entries and run them", async () => {
+  const run = vi.fn();
+  const page = vi.fn();
+  render(
+    <PageItems.Provider value={{ file: [{ label: "Upload", onSelect: page }] }}>
+      <MenuBar menus={menus} run={run} />
+    </PageItems.Provider>,
+  );
+  const bar = screen.getByRole("menubar", { name: "Menu bar" });
+  expect(bar.getAttribute("data-slot")).toBe("menubar");
+  const file = screen.getByRole("menuitem", { name: "File" });
+  fireEvent.keyDown(file, { key: "Enter" });
+  const menu = await screen.findByRole("menu");
+  expect(menu.querySelector('[data-slot="menubar-shortcut"]')?.textContent).toBe("Ctrl+N");
+  expect(menu.querySelectorAll('[data-slot="menubar-separator"]').length).toBe(2);
+  expect(screen.getByRole("menuitem", { name: "Upload" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("menuitem", { name: /New File/ }));
+  expect(run).toHaveBeenCalledWith(menus[0]?.items[0]);
+});

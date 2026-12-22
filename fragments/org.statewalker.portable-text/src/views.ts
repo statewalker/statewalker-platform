@@ -3,7 +3,7 @@
 // picks it), and its view object, the same shape as the Markdown editor's: the Markdown is a
 // draft field every connection shares, Save (or a pause in typing) writes it, a write from anywhere reloads it.
 
-import { Access, declare, provide, type View, viewType } from "@statewalker/core.kernel";
+import { Access, declare, provide, type View, viewType } from "@statewalker/core.sdk";
 import {
   act,
   bind,
@@ -15,8 +15,8 @@ import {
   row,
   text,
   watchesOwn,
-} from "@statewalker/core.kernel/a2ui";
-import type { ViewRef } from "@statewalker/core.kernel/views";
+} from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
 

@@ -3,7 +3,7 @@
 // the page that draws it the Services, the relay and the Invite page, and the Guest view the relay.
 // The mesh itself runs in that page (the fragment's client half).
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   AddService,

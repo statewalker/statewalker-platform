@@ -3,7 +3,7 @@
 // statewalker-ai's agents, and a view per session shows it. Here on plain Node, which runs no
 // agents: a turn says so. Turns on the harness: tests/agents.test.ts.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   DeleteSession,

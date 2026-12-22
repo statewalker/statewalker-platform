@@ -1,4 +1,4 @@
-// A fragment with keyed instances (statewalker/statewalker-root#954; core.kernel instances.ts), for
+// A fragment with keyed instances (statewalker/statewalker-root#954; core.sdk instances.ts), for
 // tests/keyed-instances.test.ts on workerd: it stores per key, relays from one instance to
 // another, lists the registered keys and arms an alarm that records the key it fired for.
 
@@ -15,8 +15,8 @@ import {
   type Remote,
   type ServerContext,
   type ServerInstances,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 
 export const KEYED = "org.example.keyed";
 

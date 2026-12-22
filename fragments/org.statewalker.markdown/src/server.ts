@@ -2,8 +2,8 @@
 // and loaded apart from the runtime half: the recently opened notes, in its instance's stored state. Its
 // methods are checked against the gateway's interface (`ServerOf<RecentNotes>`).
 
-import { defineServer, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { defineServer, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import type { RecentNotes } from "./api.js";
 
 /** Its stored state: the URIs of the notes opened last, the latest first. */

@@ -2,7 +2,7 @@
 // that id, and its default rules hide `.git` and the checkpoints from agents only.
 
 import { readFileSync } from "node:fs";
-import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
+import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -58,9 +58,9 @@ test("its menu item is the Show command's own: Git, in the view menu", () => {
 });
 
 // The amended declaration API (statewalker/statewalker-root#1020): the tokens built by
-// `declare(ID)` from the kernel's schemas equal those of the Valibot API before it
+// `declare(ID)` from core.sdk's schemas equal those of the Valibot API before it
 // (tests/fixtures/api-before.json), as plain JSON.
-test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+test("its tokens are those of the API before declare(ID) and core.sdk's schemas", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;

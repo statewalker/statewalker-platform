@@ -1,13 +1,13 @@
 // The hello fragment's public contract (the template's fragment, statewalker/statewalker-root#763),
 // in the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004):
-// its id, its commands with their title, input, output and errors (written in the kernel's schema
+// its id, its commands with their title, input, output and errors (written in core.sdk's schema
 // API, plain JSON Schema as they are), its adapter, its typed change and its view. Copy it to start a fragment:
 // every key is `<id>/<local>` in kebab-case, built by `declare(ID)` from the id written once. It
-// imports only the kernel's declaration and schema API, so a build can evaluate it
+// imports only core.sdk's declaration and schema API, so a build can evaluate it
 // into `api.json`.
 
-import type { Failed } from "@statewalker/core.kernel";
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import type { Failed } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.hello";
 const { command, adapter, change, viewObject } = declare(ID);

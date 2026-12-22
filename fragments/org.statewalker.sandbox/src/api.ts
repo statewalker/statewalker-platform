@@ -1,12 +1,12 @@
 // The sandbox fragment's public contract (statewalker/statewalker-root#848), in the fragment
 // declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its id, its
-// grant, its commands with their title, input, output and errors (written in the kernel's schema
+// grant, its commands with their title, input, output and errors (written in core.sdk's schema
 // API, plain JSON Schema as they are), its typed change and its view; every key built by
 // `declare(ID)` from the id written once. Its adapter, the only gateway to its server part, is its
 // own (src/grants.ts): no other fragment writes the grant.
 // statewalker-platform's old apps/sandbox demo rebuilt on the platform.
 
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import type { SandboxGrant } from "./grant.js";
 
 export type { SandboxGrant } from "./grant.js";

@@ -4,7 +4,7 @@
 // caller sees them, its commands for people, editors, agents and MCP, and the TypeScript editor.
 // A host gives it TypeScript's libraries (./libs.ts: `./node` on Node, `fetchLibs` in a page).
 
-import { defineFragment } from "@statewalker/core.kernel";
+import { defineFragment } from "@statewalker/core.sdk";
 import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, TYPESCRIPT_EDITOR } from "./api.js";

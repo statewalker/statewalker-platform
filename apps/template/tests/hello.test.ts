@@ -3,7 +3,7 @@
 // counts, the count survives the runtime's sleep, the Hello view greets the name typed in it, and
 // agents reach greet over MCP.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { CountGreetings, Greet, HELLO_VIEW, ShowHello } from "@statewalker/fragment.hello/api";
 import { SetSetting } from "@statewalker/system.workbench/api";

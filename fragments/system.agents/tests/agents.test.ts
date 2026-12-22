@@ -7,8 +7,8 @@
 
 import type { Server } from "node:http";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { runOnHost } from "@statewalker/devkit.app-shell.node/hosts";
+import { Subscriber } from "@statewalker/core.host/testing";
+import { runOnHost } from "@statewalker/devkit.app.node/hosts";
 import {
   ClearSession,
   chatView,

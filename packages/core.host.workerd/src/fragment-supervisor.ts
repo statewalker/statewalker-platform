@@ -17,7 +17,7 @@
 //     forwarding stub of the host's Worker Loader (`LoaderForward`) for `bindings.loader`; no
 //     other binding, secret or variable of the host.
 //
-// Each call passes the facet the cell's host for that call (core.app-runtime server-facet.ts
+// Each call passes the facet the cell's host for that call (core.host server-facet.ts
 // `FacetHost`) as an `RpcTarget`: what the fragment's code reaches of the platform is bound to the
 // call's runtime, instance and envelope. Keyed instances of one fragment share the code id, and so
 // the dynamic worker; their facets are each their own object's.
@@ -40,15 +40,15 @@ import type {
   StoredArchive,
   WorkflowHost,
   WorkflowOp,
-} from "@statewalker/core.app-runtime";
-import { STORE_OBJECT, workflowHost } from "@statewalker/core.app-runtime";
+} from "@statewalker/core.host";
+import { STORE_OBJECT, workflowHost } from "@statewalker/core.host";
 import {
   type JobStart,
   openWorkflowEvent,
   type Workflow,
   type WorkflowEvent,
   type WorkflowStep,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import type { ForwardedRun } from "./facet.js";
 import { FACET_SPECIFIER, type SharedModulesMap, sharedModulesFor } from "./shared-modules.js";
 import { COMPATIBILITY_DATE, FacetSlot, type Facets } from "./supervision.js";

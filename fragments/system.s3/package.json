@@ -66,8 +66,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
-    "@statewalker/core.app-runtime": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",

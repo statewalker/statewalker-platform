@@ -151,28 +151,28 @@
   ],
   "generators": ["lib/modules.ts", "lib/api.ts", "lib/demo-styles.ts"],
   "aliases": {
-    "@statewalker/core.kernel": "../packages/core.kernel/dist/index.js",
-    "@statewalker/core.kernel/schema": "../packages/core.kernel/dist/schema.js",
-    "@cfworker/json-schema": "../packages/core.kernel/node_modules/@cfworker/json-schema/dist/esm/index.js",
-    "@statewalker/core.app-runtime": "../packages/core.app-runtime/dist/index.js",
-    "@statewalker/core.app-runtime/testing": "../packages/core.app-runtime/dist/testing.js",
-    "@statewalker/core.app-runtime/access": "../packages/core.app-runtime/dist/access/index.js",
-    "@statewalker/core.app-runtime/edge": "../packages/core.app-runtime/dist/edge/index.js",
-    "@statewalker/webrun-biscuit": "../packages/core.app-runtime/node_modules/@statewalker/webrun-biscuit/dist/index.js",
+    "@statewalker/core.sdk": "../packages/core.sdk/dist/index.js",
+    "@statewalker/core.sdk/schema": "../packages/core.sdk/dist/schema.js",
+    "@cfworker/json-schema": "../packages/core.sdk/node_modules/@cfworker/json-schema/dist/esm/index.js",
+    "@statewalker/core.host": "../packages/core.host/dist/index.js",
+    "@statewalker/core.host/testing": "../packages/core.host/dist/testing.js",
+    "@statewalker/core.sdk/access/tokens": "../packages/core.sdk/dist/access/tokens.js",
+    "@statewalker/core.host/edge": "../packages/core.host/dist/edge/index.js",
+    "@statewalker/webrun-biscuit": "../packages/core.sdk/node_modules/@statewalker/webrun-biscuit/dist/index.js",
     "node:assert/strict": "lib/assert.ts",
     "@statewalker/fragment.hello/api": "../fragments/org.statewalker.hello/dist/api.js",
     "@statewalker/cellb": "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.js",
     "@statewalker/webrun-files-mem": "../packages/core.host.node/node_modules/@statewalker/webrun-files-mem/dist/esm/index.js",
     "@sqlite.org/sqlite-wasm": "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs",
-    "react": "../packages/core.workbench.view-shadcn/node_modules/react/index.js",
-    "react/jsx-runtime": "../packages/core.workbench.view-shadcn/node_modules/react/jsx-runtime.js",
-    "react/jsx-dev-runtime": "../packages/core.workbench.view-shadcn/node_modules/react/jsx-dev-runtime.js",
-    "react-dom": "../packages/core.workbench.view-shadcn/node_modules/react-dom/index.js",
-    "react-dom/client": "../packages/core.workbench.view-shadcn/node_modules/react-dom/client.js",
-    "@statewalker/core.workbench.view-shadcn": "../packages/core.workbench.view-shadcn/dist/index.js",
-    "@statewalker/core.ui.view-shadcn": "../packages/core.workbench.view-shadcn/node_modules/@statewalker/core.ui.view-shadcn/dist/index.js",
-    "@statewalker/webrun-views": "../packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.js",
-    "@statewalker/webrun-views-react": "../packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.js",
+    "react": "../packages/core.shell.browser/node_modules/react/index.js",
+    "react/jsx-runtime": "../packages/core.shell.browser/node_modules/react/jsx-runtime.js",
+    "react/jsx-dev-runtime": "../packages/core.shell.browser/node_modules/react/jsx-dev-runtime.js",
+    "react-dom": "../packages/core.shell.browser/node_modules/react-dom/index.js",
+    "react-dom/client": "../packages/core.shell.browser/node_modules/react-dom/client.js",
+    "@statewalker/core.shell.browser": "../packages/core.shell.browser/dist/index.js",
+    "@statewalker/core.ui.view-shadcn": "../packages/core.shell.browser/node_modules/@statewalker/core.ui.view-shadcn/dist/index.js",
+    "@statewalker/webrun-views": "../packages/core.shell.browser/node_modules/@statewalker/webrun-views/dist/index.js",
+    "@statewalker/webrun-views-react": "../packages/core.shell.browser/node_modules/@statewalker/webrun-views-react/dist/index.js",
     "@statewalker/fragment.tally": "../fragments/org.statewalker.tally/dist/index.js",
     "@statewalker/fragment.tally/api": "../fragments/org.statewalker.tally/dist/api.js",
     "@statewalker/fragment.tally/server": "../fragments/org.statewalker.tally/dist/server.js",
@@ -200,7 +200,7 @@
           {
             "link": "/guide/10-for-agents/",
             "label": "Fragment guide for AI agents",
-            "description": "Start here to write a fragment: the parts and lanes in ten lines, the hard rules (runtime half and server part apart, adapters as the only gateway, commands through ctx, cloneable values over RPC, api.ts imports only the kernel, failed() across RPC), a table from 'I need X' to the API, complete file templates, a checklist, the commands that verify, common mistakes."
+            "description": "Start here to write a fragment: the parts and lanes in ten lines, the hard rules (runtime half and server part apart, adapters as the only gateway, commands through ctx, cloneable values over RPC, api.ts imports only core.sdk, failed() across RPC), a table from 'I need X' to the API, complete file templates, a checklist, the commands that verify, common mistakes."
           },
           {
             "link": "/guide/",
@@ -230,7 +230,7 @@
           {
             "link": "/guide/04-commands/",
             "label": "Commands",
-            "description": "One declaration per command: tokens from declare(ID) with title, input, output and errors in the kernel's s.* schemas (or a library through ./schema), handlers command(Token, run, { menu }), via() forwards, ctx.command and commandsOf typed calls, fail/failed/isFail, access, agents, MCP, JSON API."
+            "description": "One declaration per command: tokens from declare(ID) with title, input, output and errors in core.sdk's s.* schemas (or a library through ./schema), handlers command(Token, run, { menu }), via() forwards, ctx.command and commandsOf typed calls, fail/failed/isFail, access, agents, MCP, JSON API."
           },
           {
             "link": "/guide/05-views-and-a2ui/",
@@ -303,7 +303,7 @@
             "description": "Run an application or fragment on every host (Node, workerd, CellB on Node and Bun, CellB in the browser, Cloudflare under wrangler) and take screenshots."
           },
           {
-            "link": "/api/core.kernel/commandtoken/",
+            "link": "/api/core.sdk/commandtoken/",
             "label": "Commands reference: CommandToken",
             "description": "A command's id with the types of its arguments, result and declared errors, its title, access level, exposure to agents and MCP, its JSON Schema input and output and its HTTP route; with command() (the handler or a via() forward) and Ctx (the caller)."
           },
@@ -313,12 +313,12 @@
             "description": "Each fragment's page lists its commands, views, menus, keys, settings and adapters under Provides, generated from its code. A running app runtime also describes the commands a caller may use in its OpenAPI document and as MCP tools."
           },
           {
-            "link": "/api/core.kernel/a2ui/",
+            "link": "/api/core.sdk/a2ui/",
             "label": "A2UI view reference",
             "description": "The A2UI components a fragment describes its views with (column, row, text, field, list, divider, button, act, bind, image) and the messages between the app runtime and a page."
           },
           {
-            "link": "/api/core.kernel/viewtype/",
+            "link": "/api/core.sdk/viewtype/",
             "label": "viewType",
             "description": "A view object type: how its objects load, draw (A2UI) and act."
           },

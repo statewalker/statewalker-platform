@@ -13,9 +13,9 @@ A worker cannot ask for permission (it has no user gesture): the page asks when 
 
 ## Requires
 
-- `@statewalker/core.app-runtime`: `registerFilesBackend`, `registerFilesWatcher`.
+- `@statewalker/core.host`: `registerFilesBackend`, `registerFilesWatcher`.
 - `@statewalker/webrun-files-browser`: `BrowserFilesApi` over a directory handle.
-- For `./worker`: `@statewalker/cellb` (`browserProjectRuntime`), `@sqlite.org/sqlite-wasm`, `@statewalker/core.app-runtime/access` and `@statewalker/webrun-biscuit` (the gateway's key pair).
+- For `./worker`: `@statewalker/cellb` (`browserProjectRuntime`), `@sqlite.org/sqlite-wasm`, `@statewalker/core.sdk/access/tokens` and `@statewalker/webrun-biscuit` (the gateway's key pair).
 - A browser or a Dedicated Worker: OPFS, IndexedDB, the File System Access API.
 
 ## Use
@@ -32,7 +32,7 @@ await serveBrowserHost({ name: "files" });
 import "@statewalker/core.host.browser/backends";
 ```
 
-The page (`@statewalker/core.page.browser`) and `system.explorer`'s client half use `folderHandles` to keep and grant picked folders.
+The page (`@statewalker/core.shell.browser`) and `system.explorer`'s client half use `folderHandles` to keep and grant picked folders.
 
 ## Test
 
@@ -47,8 +47,8 @@ In a real tab: the applications' browser jobs (`<app> (browser)`).
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Hosts**, layer 4 of 8: where the runtime runs: Node in process, workerd, Cloudflare and CellB, the browser.
+**Hosts**, layer 3 of 7: where the runtime runs: Node in process, workerd, Cloudflare and CellB, the browser.
 
-- Builds on: [`core.app-runtime`](../core.app-runtime).
-- Used by: [`core.page.browser`](../core.page.browser), [`core.workbench.view-shadcn`](../core.workbench.view-shadcn), [`system.explorer`](../../fragments/system.explorer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
+- Builds on: [`core.host`](../core.host), [`core.sdk`](../core.sdk).
+- Used by: [`core.shell.browser`](../core.shell.browser), [`system.explorer`](../../fragments/system.explorer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

@@ -1,7 +1,7 @@
-// The Notes application's page: the platform's page (@statewalker/core.workbench.view-shadcn) on
+// The Notes application's page: the platform's page (@statewalker/core.shell.browser) on
 // this build, its runtime `alice/notes` of the Notes application unless the address names
 // another (`?runtime=`, `?app=`), seeded with a few files when new.
-import { startPage } from "@statewalker/core.workbench.view-shadcn";
+import { startPage } from "@statewalker/core.shell.browser";
 import { ID as FILES, WriteFile } from "@statewalker/system.files/api";
 import { notesApp } from "../application.ts";
 

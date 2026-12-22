@@ -55,7 +55,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 ## Requires
 
 - The runtime's `Settings` and `Vault`; `@statewalker/system.files` (`ProjectFiles`) for the projects' files. Without a project, a member's session runs in a scratch project held in memory.
-- `@statewalker/ai-host-do` (statewalker-ai's harness; it pins `@flue/runtime` 2.3.0 and `@earendil-works/pi-ai` ~1.4.0, and so does this package) and `@statewalker/core.app-runtime/access` (`asAgent`, to narrow the member's token for their agent).
+- `@statewalker/ai-host-do` (statewalker-ai's harness; it pins `@flue/runtime` 2.3.0 and `@earendil-works/pi-ai` ~1.4.0, and so does this package) and `@statewalker/core.sdk/access/tokens` (`asAgent`, to narrow the member's token for their agent).
 - A host that runs the application's Worker and binds fragments' Durable Object classes: CellB on Node, on Bun and in a page, workerd, and Cloudflare (statewalker/statewalker-root#942). On plain Node, `GetAgentsStatus` says "unavailable" and the assistant falls back to its own model, as it does wherever the owner has chosen no model (until statewalker/statewalker-root#945).
 - The grants the runtime gives before a turn live in the app runtime's memory; after a restart they are empty until the member's next message.
 
@@ -109,9 +109,9 @@ The assistant's and the code studio's applications run their agent turns on ever
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+**Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files).
 - Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.fsm-process`](../org.statewalker.fsm-process), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->
 

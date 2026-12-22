@@ -4,7 +4,7 @@
 // `settings/project/<mount>/…` values move to the mount on wake, and an import's `settings.project`
 // reads as `settings.mount`.
 
-import { type Application, defineFragment, newCatalog } from "@statewalker/core.kernel";
+import { type Application, defineFragment, newCatalog } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 

@@ -5,8 +5,8 @@
 // reaches another's (#324). It announces each change of a transcript as `TranscriptChanged`, and
 // the Chat views reload.
 
-import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type SessionEvent, TranscriptChanged, type TranscriptsApi } from "./api.js";
 
 /** The events kept, the newest. */

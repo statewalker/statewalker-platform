@@ -1,7 +1,7 @@
 // The jobs fragment's contract: its id, every command under it, and which ones agents and MCP
 // reach (list, get, cancel; not the views).
 
-import { contractProblems } from "@statewalker/core.kernel";
+import { contractProblems } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import {

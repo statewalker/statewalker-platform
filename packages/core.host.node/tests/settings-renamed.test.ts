@@ -2,7 +2,7 @@
 // (`was`), the runtime reads `<id>/<was>` in a scope where `<id>/<key>` has no value, and the
 // first write there moves the value to the new key.
 
-import { type Application, defineFragment, newCatalog, setting } from "@statewalker/core.kernel";
+import { type Application, defineFragment, newCatalog, setting } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 

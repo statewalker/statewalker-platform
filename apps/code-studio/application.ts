@@ -9,7 +9,7 @@
 // host runs it (system.agents, statewalker/statewalker-root#942). Every fragment uses the workbench's menus,
 // dock panels, dialogs, notifications and settings. SandClaw's branding comes later.
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD, ShowProblems } from "@statewalker/fragment.build/api";
 import { ID as BUILD_BUNDLE } from "@statewalker/fragment.build-bundle/api";

@@ -4,8 +4,8 @@
 // commands answer without the grants, and no view holds one. Each change of either announces
 // `SyncChanged`, and the Sync views reload.
 
-import { changed, defineServer, type Remote, type ServerContext } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { changed, defineServer, type Remote, type ServerContext } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type Joined, type Share, SyncChanged } from "./api.js";
 
 export interface StoredShare extends Share {

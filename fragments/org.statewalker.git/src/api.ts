@@ -4,10 +4,10 @@
 // what it reads or writes in `.git` is the caller's to reach there (path rules: agents see no
 // `.git` unless the owner grants it). In the fragment declaration API (ADR
 // fragment-declaration-api, amended 2026-12-21; statewalker/statewalker-root#1020): every key
-// from `declare(ID)`, each command's title, input, output and errors in the kernel's schema
+// from `declare(ID)`, each command's title, input, output and errors in core.sdk's schema
 // builders, plain JSON Schema as they are.
 
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.git";
 const { command, adapter, key } = declare(ID);

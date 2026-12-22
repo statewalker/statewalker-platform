@@ -4,11 +4,11 @@
 // its commands. fsm.process's Summarize asks for a text, its agent state Draft runs on the
 // model, through system.agents' `Model`, and a person approves the summary.
 
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { servePageFiles } from "@statewalker/core.host/page";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
-import { vaultAgent } from "@statewalker/core.page.browser/vault";
+import { withServer } from "@statewalker/core.sdk";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import agentsRuntime from "@statewalker/system.agents";
 import { SetProviderKey } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };

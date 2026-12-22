@@ -7,8 +7,8 @@
 // storage, grant access again), and opening the explorer once the page runs.
 
 import { folderHandles } from "@statewalker/core.host.browser";
-import type { ClientRenderer } from "@statewalker/core.kernel/client";
-import { pageStorages, run } from "@statewalker/core.page.browser";
+import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import { pageStorages, run } from "@statewalker/core.shell.browser/connection";
 import { EXPLORER_VIEW, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW, Refresh } from "../src/api.js";
 import { FilePanel, FilesTree, MountsTable } from "./files-components.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";

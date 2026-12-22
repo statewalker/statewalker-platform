@@ -7,7 +7,7 @@
 // open view reloads when it changes (the runtime's `Settings` reloads them on every set).
 // It declares no command and no view: only adapters (`provide`), its setting and its texts.
 
-import { defineFragment, provide, Settings, setting, Texts } from "@statewalker/core.kernel";
+import { defineFragment, provide, Settings, setting, Texts } from "@statewalker/core.sdk";
 import { DEFAULT_LOCALE, ID as L10N, L10n } from "./api.js";
 import { languageName } from "./format.js";
 import { WorkspaceL10n } from "./l10n.js";
@@ -21,7 +21,7 @@ export default defineFragment({
   requires: [Settings],
   contributes: [
     provide(L10n, { level: "workspace", create: (ws) => new WorkspaceL10n(ws) }),
-    // the runtime's texts: what a declaration's `ctx.t` reads (core.kernel, Ctx)
+    // the runtime's texts: what a declaration's `ctx.t` reads (core.sdk, Ctx)
     provide(Texts, { level: "workspace", create: (ws) => new WorkspaceL10n(ws) }),
     setting<typeof defaults>({
       key: "locale",

@@ -13,7 +13,7 @@ import {
   type PortableTextTextBlock,
   useEditor,
 } from "@portabletext/editor";
-import type { ResourceContent } from "@statewalker/core.kernel/client";
+import type { ResourceContent } from "@statewalker/core.sdk/client";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { t } from "./i18n.js";
 

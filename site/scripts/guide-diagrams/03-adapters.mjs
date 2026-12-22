@@ -117,7 +117,7 @@ function backdrop({ server = true } = {}) {
     part(commands.x, 188, commands.w, O.y + O.h - 188, "command", "`ctx.get(Token)`", [
       "the adapter for the",
       "call's caller: the",
-      "kernel creates a",
+      "core.sdk creates a",
       "gateway per caller",
       "(`getFor`); other",
       "adapters are the",
@@ -241,7 +241,7 @@ function backdrop({ server = true } = {}) {
     W,
     h,
     "Level 2: the app runtime's adapters column, zoomed",
-    "The lanes of the overview, with the clients, the edge and the host services dimmed. In the app runtime, a view type's load reaches the fragment's gateway as the runtime, and its actions act as the connection's caller. A command's handler asks ctx.get(Token): the kernel creates the fragment's gateway for the call's caller, gives every caller the same instance of other adapters, and walks up to the parent handle, up to the workspace, when the handle has none. The adapters column holds four kinds: the gateway, adapter(Greeter, forward(...)), frozen, answering no then, acting as the caller; a composing adapter, adapter(Token, (f) => impl), which may use f.server, other adapters and settings; a provider on a handle, provide(Token, { level, mime, create }); and other fragments' adapters such as FileContent and L10n. Under them the registry matches providers by token, level, MIME type or extension, and priority. The gateway and the composing adapter call the server part over RPC as the caller; the server part, defineServer(methods) satisfying ServerOf<GreeterApi>, announces a typed change, which goes back to the views that declare it.",
+    "The lanes of the overview, with the clients, the edge and the host services dimmed. In the app runtime, a view type's load reaches the fragment's gateway as the runtime, and its actions act as the connection's caller. A command's handler asks ctx.get(Token): core.sdk creates the fragment's gateway for the call's caller, gives every caller the same instance of other adapters, and walks up to the parent handle, up to the workspace, when the handle has none. The adapters column holds four kinds: the gateway, adapter(Greeter, forward(...)), frozen, answering no then, acting as the caller; a composing adapter, adapter(Token, (f) => impl), which may use f.server, other adapters and settings; a provider on a handle, provide(Token, { level, mime, create }); and other fragments' adapters such as FileContent and L10n. Under them the registry matches providers by token, level, MIME type or extension, and priority. The gateway and the composing adapter call the server part over RPC as the caller; the server part, defineServer(methods) satisfying ServerOf<GreeterApi>, announces a typed change, which goes back to the views that declare it.",
     content,
   );
 }
@@ -546,7 +546,7 @@ function backdrop({ server = true } = {}) {
     W,
     h,
     "Level 2: a resource view opened through its providers, in seven steps",
-    "The lanes of the overview, with the clients, the edge and the host services dimmed. An opener in the commands column (a command, a view's load, or the workbench's rendition viewer in the views column) resolves resource+html://notes/a.md and opens it. Step 1: the URI resolves to the resource and the view named html. Step 2: the registry lists the providers of that view for the resource, best first; one whose create declines is skipped. Step 3: the first one, markdown's html view, matched by the MIME type text/markdown, creates the view adapter. Step 4: the kernel calls open(params, context); a view may open other views through its context, a chain the kernel checks for cycles. Step 5: the view reads the note through FileContent, which asks its mount's ProjectFiles. Step 6: ProjectFiles calls system.files' server part over RPC, which reads the mount's storage. Step 7: the opener gets a cloneable rendition, { mime, body }; with cache: true the kernel keeps one result per provider, view, parameters, resource version and registry revision.",
+    "The lanes of the overview, with the clients, the edge and the host services dimmed. An opener in the commands column (a command, a view's load, or the workbench's rendition viewer in the views column) resolves resource+html://notes/a.md and opens it. Step 1: the URI resolves to the resource and the view named html. Step 2: the registry lists the providers of that view for the resource, best first; one whose create declines is skipped. Step 3: the first one, markdown's html view, matched by the MIME type text/markdown, creates the view adapter. Step 4: core.sdk calls open(params, context); a view may open other views through its context, a chain core.sdk checks for cycles. Step 5: the view reads the note through FileContent, which asks its mount's ProjectFiles. Step 6: ProjectFiles calls system.files' server part over RPC, which reads the mount's storage. Step 7: the opener gets a cloneable rendition, { mime, body }; with cache: true core.sdk keeps one result per provider, view, parameters, resource version and registry revision.",
     content,
   );
 }

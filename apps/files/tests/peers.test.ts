@@ -1,13 +1,13 @@
 // A runtime across HTTPeers (statewalker/statewalker-root#834, step 5; N3, the consolidated
 // spec's §14). The platform's host is a peer and serves its edge to the mesh (system.peers' ./host,
-// @statewalker/core.edge-peers); another peer calls /peers/<host>/runtimes/<user>/<name>/… with
+// @statewalker/system.peers/mesh); another peer calls /peers/<host>/runtimes/<user>/<name>/… with
 // its mesh membership (checked by HTTPeers) and a grant from the runtime's owner (checked by the
 // runtime's authorizer, bound to the calling peer). The runtime is there for a peer only when it
 // has system.peers and its list admits that peer. Only HTTP routes cross. Two peers in one process
 // over MessageChannel links (httpeers-bridge/ports).
 
-import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
 import { ListFiles, WriteFile } from "@statewalker/system.files/api";

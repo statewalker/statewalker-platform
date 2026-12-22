@@ -5,8 +5,8 @@
 // mesh itself runs in the page that draws the view: the data model gives it the Services, the
 // relay and the page Invites open.
 
-import type { Ctx, RuntimeApi } from "@statewalker/core.kernel";
-import { viewType } from "@statewalker/core.kernel";
+import type { Ctx, RuntimeApi } from "@statewalker/core.sdk";
+import { viewType } from "@statewalker/core.sdk";
 import {
   AddService,
   EditService,

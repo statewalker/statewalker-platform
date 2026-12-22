@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@lezer/javascript": "catalog:",
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/system.files": "workspace:^"
   },
   "devDependencies": {

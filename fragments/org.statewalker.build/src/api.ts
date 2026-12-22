@@ -6,7 +6,7 @@
 // output folder, and shows problems in a Problems view and progress through notifications and
 // status. What a caller reads (status, problems) is only what they see.
 
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { BuilderDef } from "@statewalker/webrun-builder";
 import type { FilesApi } from "@statewalker/webrun-files";
 

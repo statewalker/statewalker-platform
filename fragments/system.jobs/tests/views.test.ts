@@ -4,7 +4,7 @@
 // its last stamp, its result, and cancels it; another member's page gets neither. When a job
 // ends, its starter alone is notified, with a button that opens its view.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
 import { GetJob, type JobDetail, jobsView, jobView, OpenJob, ShowJobs } from "../src/api.js";

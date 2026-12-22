@@ -4,7 +4,6 @@
 // level, a narrowed token's own checks), every URI its arguments name readable, and its reply
 // without what the caller may not read.
 
-import { attenuate } from "@statewalker/core.app-runtime/access";
 import {
   type Application,
   command,
@@ -13,11 +12,12 @@ import {
   newCatalog,
   Peers,
   provide,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 
-import { s } from "@statewalker/core.kernel/schema";
+import { s } from "@statewalker/core.sdk/schema";
 import { localHost } from "../src/index.js";
 
 const Via = commandToken("org.example.inner/via", {

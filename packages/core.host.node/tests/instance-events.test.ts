@@ -19,11 +19,11 @@ import {
   newCatalog,
   type Remote,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 
-import { s } from "@statewalker/core.kernel/schema";
+import { s } from "@statewalker/core.sdk/schema";
 import { localHost } from "../src/index.js";
 
 const Ping = commandToken("org.example.events/ping", {

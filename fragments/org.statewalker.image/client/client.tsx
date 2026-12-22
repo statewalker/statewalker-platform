@@ -4,9 +4,9 @@
 // through the runtime's content route, as its member, and shows them from a blob URL, as
 // org.statewalker.pdf does. Its texts are the view's `labels`, translated by the runtime.
 
-import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
+import { useModel } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription } from "@statewalker/core.ui.view-shadcn";
-import { useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { IMAGE_VIEWER } from "../src/api.js";

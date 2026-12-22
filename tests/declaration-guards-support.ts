@@ -68,7 +68,7 @@ export function offences(name: string): string[] {
   // 2026-12-21 "Standard Schema is the validation API"): it imports no validator of its own
   const server = read(join(root, "src", "server.ts"));
   if (
-    /\b(installValidator|validate)\b[^;]*from\s+"@statewalker\/core\.kernel|@cfworker\/json-schema/.test(
+    /\b(installValidator|validate)\b[^;]*from\s+"@statewalker\/core\.sdk|@cfworker\/json-schema/.test(
       server,
     )
   )
@@ -189,9 +189,9 @@ export function removedFormUses(): string[] {
       .flatMap((e) => ["src", "tests", "client"].map((s) => join(repo, d, e.name, s))),
   );
   const out: string[] = [];
-  const skipped = /[\\/](node_modules|dist)[\\/]|[\\/]packages[\\/]core\.kernel[\\/]/;
+  const skipped = /[\\/](node_modules|dist)[\\/]|[\\/]packages[\\/]core\.sdk[\\/]/;
   for (const file of roots.flatMap((r) => sources(r))) {
-    // the kernel's own sources and tests: where the forms are defined, and refused
+    // core.sdk's own sources and tests: where the forms are defined, and refused
     if (skipped.test(file)) continue;
     const text = readFileSync(file, "utf8");
     const at = file.slice(repo.length + 1);

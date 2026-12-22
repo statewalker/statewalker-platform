@@ -1,8 +1,8 @@
 // A probe fragment for the agents test application (statewalker/statewalker-root#941): commands
 // exposed to agents at each access level, a run hook, an agent plugin and a view's context. What it
 // saw is kept in the runtime and read through `ProbeLog` (not exposed to agents).
-import { command, commandToken, defineFragment, provide } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { command, commandToken, defineFragment, provide } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import {
   AgentContext,
   AgentPlugin,

@@ -2,9 +2,9 @@
 // in the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012):
 // a count its server part keeps, reached through its adapter; its view shows it with +1 and
 // Reset, and reloads on the typed change the server part announces. Every key is built by
-// `declare(ID)` from the id written once; its schemas are the kernel's builders.
+// `declare(ID)` from the id written once; its schemas are core.sdk's builders.
 
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.tally";
 const { command, adapter, change, viewObject } = declare(ID);

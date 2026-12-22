@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
+import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { Search } from "@statewalker/fragment.search/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -52,7 +52,7 @@ test("the fragment declares its Workflow, the background re-index, in its server
 
 // The amended declaration API (statewalker/statewalker-root#1021): the runtime half carries no
 // version (its package's, paired by the host) and no server part, and declares its contributions
-// as data; its tokens, built by `declare(ID)` and the kernel's schemas, equal those of the API
+// as data; its tokens, built by `declare(ID)` and core.sdk's schemas, equal those of the API
 // before (tests/fixtures/api-before.json).
 test("the runtime half stands alone: no version, no server part, its contributions as data", () => {
   expect(runtimeHalf.version).toBeUndefined();

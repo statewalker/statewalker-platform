@@ -32,9 +32,9 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 `system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter), `runtime/jobs` (adapter)
 <!-- provides:end -->
 
-- A job is a fragment's Workflow (Cloudflare's `WorkflowEntrypoint`, declared in its `bindings.workflows`) that its server half starts with `ctx.jobs.start(name, { title, params })`: the app runtime records it in its job index (its fragment, starter, agent mark, title and status) and answers its id at once. Inside the run, `this.env.job` reports progress (`job.progress({ done, total })`) and log lines (`job.log(text)`), kept in the fragment's own instance, and holds the abort signal of a cancel (`job.signal`). The contract is `@statewalker/core.kernel`'s (`Jobs`, `JobInfo`, `JobDetail`); the index is the runtime's `Jobs` adapter (`@statewalker/core.app-runtime`).
+- A job is a fragment's Workflow (Cloudflare's `WorkflowEntrypoint`, declared in its `bindings.workflows`) that its server half starts with `ctx.jobs.start(name, { title, params })`: the app runtime records it in its job index (its fragment, starter, agent mark, title and status) and answers its id at once. Inside the run, `this.env.job` reports progress (`job.progress({ done, total })`) and log lines (`job.log(text)`), kept in the fragment's own instance, and holds the abort signal of a cancel (`job.signal`). The contract is `@statewalker/core.sdk`'s (`Jobs`, `JobInfo`, `JobDetail`); the index is the runtime's `Jobs` adapter (`@statewalker/core.host`).
 - `ListJobs` answers the jobs the caller sees, newest first; `GetJob` (`job`, `since?`) a job's status, progress, its log lines after stamp `since` (all of them without), and its result once complete: a page that reloads, or an agent that polls, catches up from the last stamp it read. `CancelJob` (`job`) cancels it: a job that waits (queued, sleeping, waiting for an event) ends cancelled at once; a running step gets its abort signal, no new step starts, and the job ends cancelled when that step returns (`cancelling` until then). An ended job stays as it ended.
-- A fragment whose jobs are its own, not its Workflows (an FSM process run: statewalker/statewalker-root#885), provides them to the runtime's `Jobs` from its runtime half's `start` (`jobs.provide(source)`, core.kernel's `JobSource`): they are listed, read and cancelled here as any job, each named `<fragment>:<id>`, under the same rules; a cancel goes to the fragment's source.
+- A fragment whose jobs are its own, not its Workflows (an FSM process run: statewalker/statewalker-root#885), provides them to the runtime's `Jobs` from its runtime half's `start` (`jobs.provide(source)`, core.sdk's `JobSource`): they are listed, read and cancelled here as any job, each named `<fragment>:<id>`, under the same rules; a cancel goes to the fragment's source.
 - A job that waits on a person's answer says so (`JobInfo.waitsOn`, statewalker/statewalker-root#922; ADR agent-and-ui-protocols, decision 4): `ask-user` (an agent's question), `approval` (a write the Ask policy holds) or `request` (an FSM run's open request). A Workflow's run marks the wait with `this.env.job.waitOn(kind, wait)`; a `JobSource` sets it on its jobs. The Jobs list and a job's view show it as a badge beside the status ("Needs an answer", "Needs approval"); it is gone once the wait ends or the job ends.
 - Who: a job's starter sees and cancels it; admins (the runtime's owner) see and cancel every job. An agent's job runs as its user and is marked with the agent; an agent sees its user's jobs and cancels only the ones it started. A job a caller does not see answers 404, as a missing one; one they see but may not cancel, 403.
 - The Jobs list (`ShowJobs`, `jobsView(user)`) and a job's view (`OpenJob`, `jobView(user, job)`) are a member's own (`params.user`), filled as that member through the commands. When a job changes, the fragment announces `JobsChanged` and the open views reload (`viewType({ on })`): the list is marked `stale`, a job's view only when its own job moved on, and their panels read them again as their member; a job's view reads only the log lines after its last stamp. Each view type carries its tab's title and icon ("Jobs", and a job's own title once read). Their actions (refresh, open, cancel) run as the member.
@@ -45,7 +45,7 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 
 - The runtime's `Jobs` (the job index) and `Views`; `@statewalker/system.l10n` (`L10n`); `@statewalker/system.workbench` (`Workbench`) for the starter's notifications.
 - The host's Workflows (workerd's engine on workerd and CellB, Cloudflare's on Cloudflare): a host that runs none has no `ctx.jobs`.
-- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, React.
+- For the client half: `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, React.
 
 ## Use
 
@@ -92,8 +92,8 @@ An application includes it by listing `system.jobs` in `Application.fragments`, 
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+**Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`apps/notes`](../../apps/notes), [`apps/processes`](../../apps/processes), [`apps/template`](../../apps/template).
 <!-- layer:end -->

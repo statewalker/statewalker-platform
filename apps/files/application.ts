@@ -3,7 +3,7 @@
 // PDF, text in CodeMirror), and the
 // workbench (menus, dialogs, notifications, settings). Plain data, like every application.
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as JAVASCRIPT } from "@statewalker/fragment.javascript/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";

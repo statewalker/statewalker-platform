@@ -682,7 +682,7 @@ const registryBand = (title, line, o = {}) =>
       "runtime",
       "One dynamic worker: code id `runtime@<repository version>`",
       [
-        "the shared modules (the kernel's declaration API) and every installed runtime half",
+        "the shared modules (core.sdk's declaration API) and every installed runtime half",
         "a new repository version (install, upgrade, remove) restarts it",
       ],
       { dashed: true },

@@ -3,7 +3,7 @@
 // served as the webrun-files-rpc protocol (as system.files serves a project's), so the
 // checkpoints never touch a project's files or its `.git` (statewalker-root#858).
 
-import { defineServer, type ServerOf } from "@statewalker/core.kernel";
+import { defineServer, type ServerOf } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
   type FilesRpc,

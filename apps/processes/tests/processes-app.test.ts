@@ -3,9 +3,9 @@
 // org.statewalker.fsm-process. Its end-to-end tests, ported from the apps' suites, are below
 // (each named after the test it ports); they run on every host in scripts/scenario.ts too.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { instanceName } from "@statewalker/core.kernel";
+import { instanceName } from "@statewalker/core.sdk";
 import {
   DownloadFiles,
   ID as FSM,

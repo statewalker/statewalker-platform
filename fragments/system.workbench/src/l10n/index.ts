@@ -2,7 +2,7 @@
 // Arabic, the platform's right-to-left fixture (statewalker/statewalker-root#911), one
 // <locale>.json each, and each language's files in assets/<locale>/.
 
-import { defineSidecar } from "@statewalker/core.kernel";
+import { defineSidecar } from "@statewalker/core.sdk";
 import { ID as WORKBENCH } from "../api.js";
 import ar from "./ar.json" with { type: "json" };
 import de from "./de.json" with { type: "json" };

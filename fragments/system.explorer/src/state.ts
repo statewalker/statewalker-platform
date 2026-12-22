@@ -10,9 +10,9 @@
 //
 // Source: statewalker-platform apps/files fragments/system.files/client/selection.ts.
 
-import type { Workspace } from "@statewalker/core.kernel";
-import { Views } from "@statewalker/core.kernel";
-import { declare } from "@statewalker/core.kernel/schema";
+import type { Workspace } from "@statewalker/core.sdk";
+import { Views } from "@statewalker/core.sdk";
+import { declare } from "@statewalker/core.sdk/schema";
 import type { FileSelectionApi } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { EXPLORER_VIEW, FilesRefreshed, ID, isExplorerId, ShownChanged } from "./api.js";

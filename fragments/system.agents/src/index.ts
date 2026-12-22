@@ -18,7 +18,7 @@ import {
   setting,
   settingsGroup,
   Vault,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { agents } from "./agents.js";
 import {
   Agents,

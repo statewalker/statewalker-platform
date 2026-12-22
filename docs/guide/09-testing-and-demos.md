@@ -91,7 +91,7 @@ its settings). What it gives back:
 `options.offered` adds fragments the catalog offers without including them, to test an install
 while the app runs (`call("install", id)`).
 
-A view is tested from a member's tab: `Subscriber` (from `@statewalker/core.app-runtime/testing`)
+A view is tested from a member's tab: `Subscriber` (from `@statewalker/core.host/testing`)
 holds the A2UI models it receives, writes into their data and runs their actions. The next test
 shows the server part's typed change reloading an open view:
 
@@ -121,8 +121,8 @@ cd fragments/org.statewalker.hello && npx vitest run
       Tests  22 passed (22)
 ```
 
-Build the packages first: `fragmentPackage` imports the kernel's built entries, and a test fails
-with "Cannot find package '@statewalker/core.kernel/schema'" (or a missing export) when they are
+Build the packages first: `fragmentPackage` imports core.sdk's built entries, and a test fails
+with "Cannot find package '@statewalker/core.sdk/schema'" (or a missing export) when they are
 stale.
 
 ## A scenario on every host
@@ -225,7 +225,7 @@ reader's tab on CellB; the site's Demos page gets each application as it is publ
 | --- | --- | --- | --- |
 | `testApplication(fragments, { owner, settings, offered, messages })` | a minimal application, in process | `packages/core.host.node/src/testing.ts` | today |
 | `fragmentPackage(dir)` | a package's halves, paired by its entries | `packages/core.host.node/src/testing.ts` | prototype |
-| `Subscriber` | a member's tab: models, writes, actions | `@statewalker/core.app-runtime/testing` | today |
-| `contractProblems(api)` | commands missing a title, an output or descriptions | `packages/core.kernel/src/contract.ts` | today |
+| `Subscriber` | a member's tab: models, writes, actions | `@statewalker/core.host/testing` | today |
+| `contractProblems(api)` | commands missing a title, an output or descriptions | `packages/core.sdk/src/contract.ts` | today |
 | `scripts/run.ts <host>` | an app's scenario on a host | each app's `scripts/run.ts` | today |
-| hosts | `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser` | `@statewalker/devkit.app-shell.node/hosts` (`HOSTS`) | today |
+| hosts | `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser` | `@statewalker/devkit.app.node/hosts` (`HOSTS`) | today |

@@ -5,8 +5,8 @@
 // starts a second one beside it. The package's `./server` entry, built and loaded apart from the
 // runtime half; its methods are checked against the gateway's interface (`ServerOf<BuildJobsApi>`).
 
-import { defineServer, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { defineServer, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import type { BuildJobsApi } from "./api.js";
 import { BuildFlow, type BuildParams } from "./workflow.js";
 

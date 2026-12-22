@@ -1,17 +1,18 @@
 // The broker's port protocol (statewalker/statewalker-root#848, S3 and S4; apps/sandbox's
 // broker.test.ts, ported). The test holds the sandbox's end of a MessageChannel, through the
 // runtime's client and as a raw port. Behind the broker, a fake app runtime decides every call with
-// core.app-runtime/access's real authorizer on the token the broker narrowed: the narrowing is what lets a
+// core.sdk/access's real authorizer on the token the broker narrowed: the narrowing is what lets a
 // command through, and a revoked token is refused.
 
+import type { AuthError } from "@statewalker/core.sdk/access";
+
 import {
-  type AuthError,
   attenuate,
   authorize,
   hex,
   issueToken,
   revocationId,
-} from "@statewalker/core.app-runtime/access";
+} from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { describe, expect, it } from "vitest";
 import { createSandboxBroker } from "../client/broker.js";

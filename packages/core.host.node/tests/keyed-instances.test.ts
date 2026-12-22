@@ -1,4 +1,4 @@
-// Keyed fragment instances (statewalker/statewalker-root#954; core.kernel instances.ts): a fragment
+// Keyed fragment instances (statewalker/statewalker-root#954; core.sdk instances.ts): a fragment
 // reaches further instances of itself, `<app runtime>/<fragment id>:<key>`, from its runtime half
 // (`f.instance(key)`) and from its own instances (`ctx.instances`). Each keeps its own storage and
 // alarm; the main instance registers every key, and its purge, the runtime's removal and its
@@ -19,8 +19,8 @@ import {
   type Remote,
   type ServerContext,
   type ServerInstances,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { afterEach, expect, test, vi } from "vitest";
 import { localHost } from "../src/index.js";
 

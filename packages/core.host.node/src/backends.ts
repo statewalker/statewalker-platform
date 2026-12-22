@@ -6,7 +6,7 @@
 
 import { watch } from "node:fs";
 import { sep } from "node:path";
-import { registerFilesBackend, registerFilesWatcher } from "@statewalker/core.app-runtime";
+import { registerFilesBackend, registerFilesWatcher } from "@statewalker/core.sdk/files";
 import { NodeFilesApi } from "@statewalker/webrun-files-node";
 
 registerFilesBackend("node", ({ root }) => {

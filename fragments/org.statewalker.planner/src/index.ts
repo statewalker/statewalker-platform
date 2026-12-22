@@ -3,7 +3,7 @@
 // `organizer` agent, which join every session while it is installed and leave with it. It has no
 // server part; its contributions are data (an array), its version its package's.
 
-import { defineFragment, provide } from "@statewalker/core.kernel";
+import { defineFragment, provide } from "@statewalker/core.sdk";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { ID } from "./api.js";
 

@@ -4,13 +4,13 @@
 // bundles (its fragment's and its sidecars'), then language packs' (another fragment's bundle
 // naming this namespace); then the inline English. The owner's text always wins over a pack's, and
 // the application's messages (`Application.messages`, statewalker-root#916) over the owner's. A
-// protected text (core.kernel's `isProtectedKey`: the vault's, consent, access, permissions) is
+// protected text (core.sdk's `isProtectedKey`: the vault's, consent, access, permissions) is
 // translated, never reworded: in the default language (regional English too) only the fragment's
 // own text counts, in another language neither the application's messages. Plurals (not in system.l10n): with a numeric `count`, the key's
 // `Intl.PluralRules` form comes first (`items.few`: "{count} элемента").
 
-import type { Assets, Bundle, Workspace } from "@statewalker/core.kernel";
-import { isProtectedKey, Settings } from "@statewalker/core.kernel";
+import type { Assets, Bundle, Workspace } from "@statewalker/core.sdk";
+import { isProtectedKey, Settings } from "@statewalker/core.sdk";
 import {
   DEFAULT_LOCALE,
   type L10nApi,

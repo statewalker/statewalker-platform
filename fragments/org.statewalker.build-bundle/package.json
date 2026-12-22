@@ -66,7 +66,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/webrun-builder": "catalog:",
@@ -75,7 +75,6 @@
     "esbuild-wasm": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",

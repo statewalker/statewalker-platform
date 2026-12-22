@@ -6,8 +6,8 @@
 // change marks its resource changed too (its memos and views recompute), and one that only echoes
 // a write the runtime just made is dropped. Readers get only the URIs their caller sees.
 
-import type { Mount, Workspace } from "@statewalker/core.kernel";
-import { Access, command, isPageBackend, provide, Settings, Vault } from "@statewalker/core.kernel";
+import type { Mount, Workspace } from "@statewalker/core.sdk";
+import { Access, command, isPageBackend, provide, Settings, Vault } from "@statewalker/core.sdk";
 import { Storage, storageOf } from "./adapters.js";
 import {
   type ChangeBatch,

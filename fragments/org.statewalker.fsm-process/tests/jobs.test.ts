@@ -6,7 +6,7 @@
 // agent alone; a member's Jobs list going stale as their run moves on, and its starter told when
 // it ends.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import {
   CancelJob,
   GetJob,

@@ -17,14 +17,13 @@
     "browser": "node scripts/run.ts browser"
   },
   "dependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.page.browser": "workspace:^",
-    "@statewalker/core.workbench.view-shadcn": "workspace:^",
-    "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.planner": "workspace:^",
     "@statewalker/fragment.tally": "workspace:^",

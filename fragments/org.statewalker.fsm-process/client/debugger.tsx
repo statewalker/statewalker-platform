@@ -5,6 +5,7 @@
 // are the contract's. A finished run is read-only: Run control's live acts, the breakpoints and the
 // held events' Force are disabled.
 
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -26,7 +27,6 @@ import {
   TreeItem,
   TreeItemContent,
 } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 

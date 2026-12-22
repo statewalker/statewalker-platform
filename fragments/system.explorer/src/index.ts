@@ -3,7 +3,7 @@
 // keys that run the files fragment's commands on what is picked there (menus.ts), and its settings
 // (in the settings dialog's groups). It provides the files fragment's `FileSelection` (state.ts).
 // Uploads and downloads are the files fragment's commands; the page picks the files and saves the
-// bytes (the items' `page` actions, core.workbench.view-shadcn/src/page-actions.ts).
+// bytes (the items' `page` actions, core.shell.browser/src/page-actions.ts).
 
 import {
   defineFragment,
@@ -13,7 +13,7 @@ import {
   setting,
   settingsGroup,
   Views,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { FileContent, FileSelection, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";

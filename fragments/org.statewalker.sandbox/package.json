@@ -62,16 +62,16 @@
   },
   "dependencies": {
     "@statewalker/cellb": "catalog:platform",
-    "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.workbench.view-shadcn": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/fragment.notes": "workspace:^",
     "@statewalker/system.files": "workspace:^",

@@ -19,7 +19,7 @@ import {
   provide,
   type ServerOf,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { AgentRunHooks } from "@statewalker/fragment.assistant/api";
 import { Git, type Git as GitApi, ResetMode } from "@statewalker/vcs-commands";
 import type { FilesApi } from "@statewalker/webrun-files";

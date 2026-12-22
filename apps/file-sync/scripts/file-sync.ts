@@ -7,7 +7,7 @@
 // Screenshots: `data/file-sync-*.png`, and with `shots` the in-use views at deviceScaleFactor 2.
 
 import { mkdirSync } from "node:fs";
-import { servePage } from "@statewalker/devkit.app-shell.node/hosts";
+import { servePage } from "@statewalker/devkit.app.node/hosts";
 import { WriteFile } from "@statewalker/system.files/api";
 import type { Browser, Page } from "playwright-core";
 import { app } from "./build.ts";

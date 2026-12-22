@@ -4,7 +4,7 @@
 // was given and, when its alarm comes, runs the object's alarm through `call("alarm")`.
 
 import { DurableObject } from "cloudflare:workers";
-import type { AlarmPort } from "@statewalker/core.app-runtime";
+import type { AlarmPort } from "@statewalker/core.host";
 import { runtimeWorker } from "../../src/workers.js";
 import { keyedCatalog } from "./keyed-catalog.js";
 

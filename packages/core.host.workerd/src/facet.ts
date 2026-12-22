@@ -14,7 +14,7 @@
 //
 // The class holds the fragment's own storage (the facet's SQLite, kept across code changes) and
 // nothing of the platform's: each call brings, as an RPC stub, the supervisor's host for that
-// call (core.app-runtime server-facet.ts `FacetHost`). Its env holds only what the archive's
+// call (core.host server-facet.ts `FacetHost`). Its env holds only what the archive's
 // manifest declares: `LOADER`, a forwarding stub of the supervisor's Worker Loader.
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
@@ -25,8 +25,8 @@ import {
   ServerFacetCell,
   serverOfModule,
   type WorkflowHost,
-} from "@statewalker/core.app-runtime/facet";
-import type { WorkerLoader, WorkflowEvent, WorkflowStep } from "@statewalker/core.kernel";
+} from "@statewalker/core.host/facet";
+import type { WorkerLoader, WorkflowEvent, WorkflowStep } from "@statewalker/core.sdk";
 
 /** The forwarding stub of the supervisor's Worker Loader (fragment-supervisor.ts `LoaderForward`):
  * a loader can't be handed to a facet, so each `fetch` of a dynamic worker is forwarded. */
@@ -44,7 +44,7 @@ export interface FacetEnv {
   LOADER?: LoaderForwardStub;
 }
 
-/** `ctx.loader` over the forwarding stub: the kernel's `WorkerLoader` shape. */
+/** `ctx.loader` over the forwarding stub: core.sdk's `WorkerLoader` shape. */
 const forwardingLoader = (stub: LoaderForwardStub): WorkerLoader => ({
   get: (id, code) => ({
     getEntrypoint: (name) => ({

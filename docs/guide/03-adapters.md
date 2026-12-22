@@ -35,7 +35,7 @@ that implements it.
 From `fragments/org.statewalker.hello/src/api.ts`:
 
 ```ts
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.hello";
 const { command, adapter, change, viewObject } = declare(ID);
@@ -106,7 +106,7 @@ const methods = {
 `ServerOf<Api>` takes each method of `Api` and puts the server context first; a retyped or missing
 method fails `tsc`. `api.ts` imports nothing from `server.ts`, and the runtime half imports it only
 as a type, so the two halves build alone (the loading page, 08). From
-`packages/core.kernel/src/fragment.ts`:
+`packages/core.sdk/src/fragment.ts`:
 
 ```ts
 export type ServerOf<Api> = ServerMethods & {
@@ -126,7 +126,7 @@ still knows no view.
 
 When an adapter does more than forward (it combines calls, reads a setting, uses other adapters,
 or acts as the runtime on purpose), it is written as a factory. The factory gets an `AdapterLink`.
-From `packages/core.kernel/src/fragment.ts`:
+From `packages/core.sdk/src/fragment.ts`:
 
 ```ts
 export interface AdapterLink<S = ServerMethods, St extends SettingValues = SettingValues> {
@@ -147,8 +147,8 @@ export interface AdapterLink<S = ServerMethods, St extends SettingValues = Setti
 }
 ```
 
-No migrated fragment needs one yet; the kernel's type test shows the shape. From
-`packages/core.kernel/tests/declaration-types.test.ts`:
+No migrated fragment needs one yet; core.sdk's type test shows the shape. From
+`packages/core.sdk/tests/declaration-types.test.ts`:
 
 ```ts
   adapter<Greeter, typeof server, { greeting: string }>(Greeter, (f) => {
@@ -168,7 +168,7 @@ No migrated fragment needs one yet; the kernel's type test shows the shape. From
 **Status: today.**
 
 Commands and views reach every adapter, their own and other fragments', with `ctx.get(Token)`.
-From `packages/core.kernel/src/fragment.ts`:
+From `packages/core.sdk/src/fragment.ts`:
 
 ```ts
 export interface Ctx extends CommandScope {
@@ -192,8 +192,8 @@ Which caller an adapter acts for depends on who asks:
 `workspace.get(Token)` and `workspace.require(Token)` refuse a fragment's gateway: it is reached
 only by naming who acts (statewalker/statewalker-root#1014).
 
-The kernel makes this work by creating a fragment's gateway for each caller, while every other
-provider gives everyone the same object. From `packages/core.kernel/src/adaptable.ts`:
+core.sdk makes this work by creating a fragment's gateway for each caller, while every other
+provider gives everyone the same object. From `packages/core.sdk/src/adaptable.ts`:
 
 ```ts
   getFor<T>(token: AdapterToken<T>, caller: string | undefined): T | undefined {
@@ -228,7 +228,7 @@ Hello's `Greet` command uses its gateway like any other adapter. From
 A fragment names the tokens it uses from others in `requires` (hello's `requires: [L10n, Views]`).
 When the runtime assembles, `checkRequires` refuses a fragment whose required token nothing
 provides; a `requires` entry may also be a view token, met by any provider of that view. From
-`packages/core.kernel/src/fragment.ts`:
+`packages/core.sdk/src/fragment.ts`:
 
 ```ts
 export function checkRequires(registry: Registry, fragments: AnyFragment[]): void {
@@ -265,7 +265,7 @@ The registry hangs every provider on a tree of **handles**, one workspace per ap
 
 `handle.get(Token)` asks the providers of the handle's own level first and, when none answers,
 the parent. A resource's parent is its mount, so `resource.get(ProjectFiles)` finds the mount's.
-From `packages/core.kernel/src/adaptable.ts`:
+From `packages/core.sdk/src/adaptable.ts`:
 
 ```ts
 export type Level = "workspace" | "mount" | "project" | "resource";
@@ -283,7 +283,7 @@ context, and the access rules are applied where the data is (the server part che
 A provider is an adapter offered on every handle of one level, optionally only for some MIME types
 or file name endings, chosen by priority. Its `create(handle)` returns the adapter for that handle,
 or `undefined` to decline (the next provider is tried). From
-`packages/core.kernel/src/fragment.ts`:
+`packages/core.sdk/src/fragment.ts`:
 
 ```ts
 export interface ProvideOptions<T, L extends Level> {
@@ -299,7 +299,7 @@ export interface ProvideOptions<T, L extends Level> {
    * view is offered for every resource some fragment gives a text view, whatever its MIME type. */
   needs?: readonly (ViewToken<unknown> | string)[];
   /** Only for views whose result depends on the resource alone (not on settings, the time, the
-   * caller): the kernel keeps one result per (params, resource version, registry revision). */
+   * caller): core.sdk keeps one result per (params, resource version, registry revision). */
   cache?: boolean;
   /** The adapter for this handle, or `undefined` to decline. */
   create: (handle: HandleOf<L>) => T | undefined;
@@ -307,7 +307,7 @@ export interface ProvideOptions<T, L extends Level> {
 ```
 
 The registry picks providers by level, then MIME type or extension, then priority (higher wins).
-From `packages/core.kernel/src/registry.ts`:
+From `packages/core.sdk/src/registry.ts`:
 
 ```ts
   /** Providers serving `handle`, best first; every id when `id` is omitted. */
@@ -365,13 +365,13 @@ the build fragments' `Builder` providers reach their `State`.
 
 **Status: today.** The `provideView` helper is **planned**.
 
-![Level 2, a resource view in seven steps: an opener resolves resource+html://notes/a.md; the registry lists the html view's providers best first; markdown's Html view creates the adapter; the kernel calls open(params, context); the view reads FileContent, which asks the mount's ProjectFiles; ProjectFiles calls system.files' server part over RPC; the opener gets a cloneable Rendition](../diagrams/guide/03-resource-views.svg)
+![Level 2, a resource view in seven steps: an opener resolves resource+html://notes/a.md; the registry lists the html view's providers best first; markdown's Html view creates the adapter; core.sdk calls open(params, context); the view reads FileContent, which asks the mount's ProjectFiles; ProjectFiles calls system.files' server part over RPC; the opener gets a cloneable Rendition](../diagrams/guide/03-resource-views.svg)
 
 *Level 2: zooms into the registry band and the adapters column of the [overview](01-architecture.md) (level 0).*
 
 A resource view is an address with parameters, `resource+<view>://<mountPoint>/<path>?params`: the
 note as HTML, an image's thumbnail, a file's editor. It is not a fourth level: a view is a provider
-on resources whose adapter has `open(params, context)`. From `packages/core.kernel/src/tokens.ts`:
+on resources whose adapter has `open(params, context)`. From `packages/core.sdk/src/tokens.ts`:
 
 ```ts
 export interface View<R> {
@@ -419,13 +419,13 @@ The steps of the diagram:
 2. The registry lists the view's providers for that resource, best first
    (`registry.views(resource, "html")`), keeping only those whose `needs` are met.
 3. The first whose `create` does not decline makes the view.
-4. The kernel calls `open(params, context)`. A view built on another view opens it only through
-   `context.open(...)`; the kernel names a cycle instead of hanging.
+4. core.sdk calls `open(params, context)`. A view built on another view opens it only through
+   `context.open(...)`; core.sdk names a cycle instead of hanging.
 5. The view reads its resource through adapters: here `FileContent`, which asks the mount's
    `ProjectFiles`.
 6. `ProjectFiles` calls system.files' server part over RPC.
 7. The opener gets a `Rendition` `{ mime, body }`, which is cloneable because it may cross the
-   runtime's boundary. With `cache: true` the kernel keeps one result per (provider, view, params,
+   runtime's boundary. With `cache: true` core.sdk keeps one result per (provider, view, params,
    resource version, registry revision).
 
 Well-known view names are bare (`text`, `html`, `thumb`, `meta`, `ast`, `editor`); any other is
@@ -568,24 +568,24 @@ Open `readme.md` in the explorer: the Markdown editor is a view (`editor`) markd
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `declare(ID).adapter<T>(local)` | an `AdapterToken<T>` with id `<ID>/<local>` | `packages/core.kernel/src/tokens.ts` | prototype |
-| `adapterToken<T>(id)` | the same, id spelled out | `packages/core.kernel/src/tokens.ts` | today |
-| `adapter(Token, forward(...names))` | the gateway: as the caller, frozen, no `then` | `packages/core.kernel/src/fragment.ts` | prototype |
-| `adapter(Token, (f: AdapterLink) => impl)` | a composing adapter, created per caller | `packages/core.kernel/src/fragment.ts` | today |
-| `ServerOf<Api>` | the server methods that answer `Api`, `ctx` first | `packages/core.kernel/src/fragment.ts` | prototype |
-| `AdapterLink` | `server`, `instance(key)`, `asRuntime()`, `setting`, `publish`, `caller` | `packages/core.kernel/src/fragment.ts` | today |
-| `ctx.get(Token)` | the adapter, acting as the call's caller | `packages/core.kernel/src/fragment.ts` (`Ctx`) | today |
-| `handle.get(Token)` / `require(Token)` | the best provider at the handle's level, else the parent's | `packages/core.kernel/src/adaptable.ts` | today |
-| `Workspace`, `Mount`, `Project`, `Resource` | the handles; `workspace://`, `mount://`, `project://`, `resource://` | `packages/core.kernel/src/workspace.ts` | today |
-| `provide(Token, { level, mime, extensions, title, priority, view, needs, cache, create })` | a provider on a handle | `packages/core.kernel/src/fragment.ts` | today |
+| `declare(ID).adapter<T>(local)` | an `AdapterToken<T>` with id `<ID>/<local>` | `packages/core.sdk/src/tokens.ts` | prototype |
+| `adapterToken<T>(id)` | the same, id spelled out | `packages/core.sdk/src/tokens.ts` | today |
+| `adapter(Token, forward(...names))` | the gateway: as the caller, frozen, no `then` | `packages/core.sdk/src/fragment.ts` | prototype |
+| `adapter(Token, (f: AdapterLink) => impl)` | a composing adapter, created per caller | `packages/core.sdk/src/fragment.ts` | today |
+| `ServerOf<Api>` | the server methods that answer `Api`, `ctx` first | `packages/core.sdk/src/fragment.ts` | prototype |
+| `AdapterLink` | `server`, `instance(key)`, `asRuntime()`, `setting`, `publish`, `caller` | `packages/core.sdk/src/fragment.ts` | today |
+| `ctx.get(Token)` | the adapter, acting as the call's caller | `packages/core.sdk/src/fragment.ts` (`Ctx`) | today |
+| `handle.get(Token)` / `require(Token)` | the best provider at the handle's level, else the parent's | `packages/core.sdk/src/adaptable.ts` | today |
+| `Workspace`, `Mount`, `Project`, `Resource` | the handles; `workspace://`, `mount://`, `project://`, `resource://` | `packages/core.sdk/src/workspace.ts` | today |
+| `provide(Token, { level, mime, extensions, title, priority, view, needs, cache, create })` | a provider on a handle | `packages/core.sdk/src/fragment.ts` | today |
 | `create(handle, link)` | a provider with its fragment's link | research 07, step 1 | planned |
-| `View<R>`, `ViewContext`, `Rendition` | `open(params, context)`; `{ mime, body }` | `packages/core.kernel/src/tokens.ts` | today |
-| `resource.view(name, params).open()`, `.openWith(id)` | open a resource view | `packages/core.kernel/src/workspace.ts` | today |
+| `View<R>`, `ViewContext`, `Rendition` | `open(params, context)`; `{ mime, body }` | `packages/core.sdk/src/tokens.ts` | today |
+| `resource.view(name, params).open()`, `.openWith(id)` | open a resource view | `packages/core.sdk/src/workspace.ts` | today |
 | `provideView(ViewToken, { …, open })` | a view with one token | ADR *resource-views*, decision 5 | planned |
-| `registry.match(handle, id)` | every provider, best first | `packages/core.kernel/src/registry.ts` | today |
+| `registry.match(handle, id)` | every provider, best first | `packages/core.sdk/src/registry.ts` | today |
 | `Nature`, `NatureSpec` | `{ id, title, fragments, detect }` at the workspace | `fragments/system.files/src/api.ts` | today |
 | `Builder`, `BuilderSpec` | a builder at the workspace | `fragments/org.statewalker.build/src/api.ts` | today |
 | `NoteActions` | `{ run(notes) }` at the workspace | `fragments/org.statewalker.notes/src/api.ts` | today |
-| `checkRequires(registry, fragments)` | refuses a fragment whose `requires` nothing provides | `packages/core.kernel/src/fragment.ts` | today |
-| `registerFilesBackend(name, open)` | a kind of storage, registered by import | `packages/core.app-runtime/src/files-backends.ts` | today |
+| `checkRequires(registry, fragments)` | refuses a fragment whose `requires` nothing provides | `packages/core.sdk/src/fragment.ts` | today |
+| `registerFilesBackend(name, open)` | a kind of storage, registered by import | `packages/core.sdk/src/files/backends.ts` | today |
 | `bindings.backends` | a storage backend as a declaration | research 07, step 7 | planned |

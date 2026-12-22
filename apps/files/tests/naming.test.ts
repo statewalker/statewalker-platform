@@ -13,7 +13,7 @@ import {
   ownsKey,
   splitKey,
   toolName,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 import { fragmentFolder } from "../scripts/build.ts";
@@ -56,7 +56,7 @@ test("tool names: `.` -> `_`, `/` -> `__`, and back", () => {
     expect(name).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
 });
 
-test("the kernel refuses an ill-formed id, a key under another id, and an exposed command too long as a tool", () => {
+test("core.sdk refuses an ill-formed id, a key under another id, and an exposed command too long as a tool", () => {
   const f =
     (id: string, ...contributions: ReturnType<typeof command>[]) =>
     () =>

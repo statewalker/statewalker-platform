@@ -115,7 +115,7 @@ call to a server method, with the arguments checked and the result typed. They a
 stateless: whatever must survive a sleep belongs to the server part, because the app runtime
 keeps no storage for a fragment's runtime half.
 
-- **They carry the caller.** The kernel creates a fragment's adapter for each call's caller
+- **They carry the caller.** core.sdk creates a fragment's adapter for each call's caller
   (`ctx.get(Token)`), and its `f.server` acts as them, so the call's envelope names the principal
   and the server part can check what it answers. Acting as the runtime is explicit:
   `f.asRuntime().server`. A gateway is never reached from the workspace (`workspace.require`
@@ -248,7 +248,7 @@ moving:
 - [Architecture](../site/content/architecture.md): the three Durable Object
   classes, live in your tab.
 - [Elements](../site/content/elements.md): fragments, tokens, the registry,
-  handles and views, from the kernel's side.
+  handles and views, from core.sdk's side.
 - [Typed contracts between fragments](platform-architecture.md): the registry, lookups and
   contributions in depth.
 - [Modules](modules.md): every package, fragment and application.

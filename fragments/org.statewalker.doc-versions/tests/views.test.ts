@@ -2,7 +2,7 @@
 // alone (`params.user`), filled as them (a part hidden from them is missing), its actions run as
 // them, read again when the document changes.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
 import { SaveVersion, ShowVersions, versionsView } from "../src/api.js";
 import { folder, onDisk, put, RT, start } from "./app.js";

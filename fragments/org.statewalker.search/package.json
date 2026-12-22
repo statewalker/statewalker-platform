@@ -61,16 +61,15 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.workbench.view-shadcn": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/indexer-api": "catalog:",
     "@statewalker/indexer-fulltext": "catalog:",
     "@statewalker/indexer-sqlite": "catalog:",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"
@@ -81,6 +80,7 @@
   },
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",

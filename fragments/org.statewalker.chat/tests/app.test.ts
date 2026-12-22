@@ -5,9 +5,9 @@
 // Node runs no agents (the ADR platform-ai-on-statewalker-ai), so a turn says so plainly; turns on
 // the harness, a chat session's thread, streaming and compaction: apps/chat/tests/agents.test.ts.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import agentsRuntime from "@statewalker/system.agents";

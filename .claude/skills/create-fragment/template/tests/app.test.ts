@@ -1,9 +1,9 @@
 // The bookmarks fragment on its own test application: its commands as people, agents and MCP run
 // them, its view on a subscriber, what survives a sleep, what a stranger is refused.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf } from "@statewalker/core.kernel";
+import { commandsOf } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";

@@ -7,7 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "../../apps/template/scripts/build.ts";
-import { runOnHost } from "../../packages/devkit.app-shell.node/dist/hosts/index.js";
+import { runOnHost } from "../../packages/devkit.app.node/dist/hosts/index.js";
 import { EXCHANGES, runExchanges } from "../lib/demos/hello-exchanges.ts";
 
 const site = join(import.meta.dirname, "..");

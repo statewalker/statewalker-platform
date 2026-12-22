@@ -3,7 +3,7 @@
 // the change stream, system.l10n, system.workbench which system.files requires). Host-free: the
 // Node host (tests/app.ts) and the Worker on workerd (tests/hosts/entry-workerd.ts) run it.
 
-import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
+import { type AnyFragment, type Application, withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";

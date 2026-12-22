@@ -1,13 +1,13 @@
 // The browser host: CellB in the page's Dedicated Worker, running the application's Worker
-// (src/hosts/entry-browser.ts, bundled by @statewalker/devkit.app-shell.node beside this file as
+// (src/hosts/entry-browser.ts, bundled by @statewalker/devkit.app.node beside this file as
 // worker.js with its wrangler.json) with the same Durable Objects as on workerd and Node. Cells live
 // in SQLite on OPFS (opfs-sahpool). An application's web/cellb-host.ts is one call:
 //
 //   import { serveBrowserHost } from "@statewalker/core.host.browser/worker";
 //   serveBrowserHost({ name: "template" });
 //
-// The page (@statewalker/core.page.browser) talks to it over the worker's messages:
-//   { id, path, method, body, headers }  a request to the edge (@statewalker/core.app-runtime/edge); the reply
+// The page (@statewalker/core.shell.browser) talks to it over the worker's messages:
+//   { id, path, method, body, headers }  a request to the edge (@statewalker/core.host/edge); the reply
 //                                         is { id, status, type, headers, body } (the response's
 //                                         bytes); a request that throws is a 500
 //   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
@@ -21,8 +21,8 @@
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime } from "@statewalker/cellb/browser";
-import { hex } from "@statewalker/core.app-runtime/access";
-import { connectionPath } from "@statewalker/core.app-runtime/page";
+import { connectionPath } from "@statewalker/core.host/page";
+import { hex } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 
 /** What the host needs of the worker's global scope (a Dedicated Worker's `self`). */

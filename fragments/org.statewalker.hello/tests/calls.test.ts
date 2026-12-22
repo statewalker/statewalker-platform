@@ -8,8 +8,8 @@
 // - a test drives hello as functions too (`commandsOf(app, HelloApi)`), no casts.
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { command, commandsOf, defineFragment, isFail } from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { command, commandsOf, defineFragment, isFail } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";

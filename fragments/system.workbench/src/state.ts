@@ -12,8 +12,8 @@
 // `notify`, used by apps/files' commands). Simplified: no dialog types by id, no progress, no
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
-import type { Workspace } from "@statewalker/core.kernel";
-import { declare, Views } from "@statewalker/core.kernel";
+import type { Workspace } from "@statewalker/core.sdk";
+import { declare, Views } from "@statewalker/core.sdk";
 import {
   type DialogAnswer,
   type DialogSpec,

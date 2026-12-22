@@ -9,10 +9,10 @@
 // The entrypoint reaches only instances of its own fragment: a name that is not
 // "<app runtime>/<this fragment's id>" is refused, and `invoke` always runs this fragment's
 // methods, whatever id the caller sent. The instance answers only the methods of the fragment kind
-// (core.app-runtime rpc.ts `dispatch`), as on every host.
+// (core.host rpc.ts `dispatch`), as on every host.
 
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
-import type { CellNamespace } from "@statewalker/core.app-runtime";
+import type { CellNamespace } from "@statewalker/core.host";
 import {
   dispatch,
   FragmentCell,
@@ -20,14 +20,14 @@ import {
   fragmentWorkflowClasses,
   type MethodOf,
   workflowBindings,
-} from "@statewalker/core.app-runtime";
+} from "@statewalker/core.host";
 import {
   type AnyFragment,
   instanceOf,
   newCatalog,
   objectBindings,
   type WorkerLoader,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { type FragmentService, type RuntimeService, runtimeOf } from "./cloudflare.js";
 import { alarmPortOf, type DurableObjectClass, type WorkerOptions } from "./worker.js";
 

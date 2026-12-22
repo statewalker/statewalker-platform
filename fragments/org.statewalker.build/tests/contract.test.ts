@@ -5,7 +5,7 @@
 // (statewalker/statewalker-root#1011).
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
+import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";

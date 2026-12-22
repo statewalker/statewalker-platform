@@ -7,9 +7,9 @@
 // one component of the client half (`EXPLORER_COMPONENTS`); the Start form is basic components,
 // as the engine's is. Their texts come from the fragment's translations (`labels`).
 
-import { type Ctx, type Principal, Views, viewType } from "@statewalker/core.kernel";
-import { act, bind, column, field, row, text } from "@statewalker/core.kernel/a2ui";
-import type { ActionContext, View } from "@statewalker/core.kernel/views";
+import { type Ctx, type Principal, Views, viewType } from "@statewalker/core.sdk";
+import { act, bind, column, field, row, text } from "@statewalker/core.sdk/a2ui";
+import type { ActionContext, View } from "@statewalker/core.sdk/views";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   EXPLORER_ACTIONS as A,

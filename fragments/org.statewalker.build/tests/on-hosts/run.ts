@@ -4,7 +4,7 @@
 //   node tests/on-hosts/run.ts node|workerd|cellb|bun|browser
 //
 // The build's test application (catalog.ts: the build fragment and its stand-in builder, whose
-// tasks wait the manifest's `delay`) runs on the host through @statewalker/devkit.app-shell.node/
+// tasks wait the manifest's `delay`) runs on the host through @statewalker/devkit.app.node/
 // hosts. A project of four sources is built; once two are built the host restarts (workerd, CellB
 // on Bun: the process; CellB on Node: the project loaded again; the browser: the page reloaded;
 // Node: every object asleep), and nobody asks again: the build's job resumes by itself and builds
@@ -12,7 +12,7 @@
 // flight is). Not on `cloudflare`: wrangler dev does not resume a Workflow after a restart
 // (statewalker/statewalker-platform#442).
 
-import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app-shell.node/hosts";
+import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { Build, ListProblems, type ProjectProblem } from "@statewalker/fragment.build/api";
 import { ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { UPPER } from "../stand-in.ts";

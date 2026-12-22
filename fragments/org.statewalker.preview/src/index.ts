@@ -5,8 +5,8 @@
 // its menu item; its view type gives its tab's title and icon, and its client half keeps only the
 // view's panel.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
-import { type CommandScope, command, defineFragment, Views } from "@statewalker/core.kernel";
+import { type CommandScope, command, defineFragment, Views } from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, PREVIEW_PANEL, ShowPreview } from "./api.js";

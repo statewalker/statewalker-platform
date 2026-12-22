@@ -1,7 +1,7 @@
 // host.json lists the runtimes a caller may reach from their profile's index (#315). A runtime
 // created before that index existed is not in it: it lists itself once it wakes (#316).
 
-import { type Application, defineFragment, newCatalog } from "@statewalker/core.kernel";
+import { type Application, defineFragment, newCatalog } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 

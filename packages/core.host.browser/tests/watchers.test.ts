@@ -4,7 +4,7 @@
 // observer lost track, "/" reports everything); without one, the host cannot watch (undefined:
 // the caller scans).
 
-import { watchFiles } from "@statewalker/core.app-runtime";
+import { watchFiles } from "@statewalker/core.sdk/files";
 import { afterEach, expect, test, vi } from "vitest";
 import "../src/backends.js";
 

@@ -7,7 +7,7 @@
 // it again as its member, so nobody is sent what they may not see. A job's view is marked only
 // when its own job moved on, and reads only the log lines after the last stamp it has.
 
-import { type Ctx, type JobDetail, Jobs, viewType } from "@statewalker/core.kernel";
+import { type Ctx, type JobDetail, Jobs, viewType } from "@statewalker/core.sdk";
 import {
   CancelJob,
   GetJob,

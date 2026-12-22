@@ -4,7 +4,7 @@
 //
 // - `provides` (fragments and applications, in "## Provides"): a fragment's commands, views, menu
 //   items and their keys, settings, adapters, default path rules, server and client halves and the
-//   tokens it requires, read from its definition without running it (as the kernel's
+//   tokens it requires, read from its definition without running it (as core.sdk's
 //   `providedIds`); an application's fragments, initial layout, brand and hosts.
 // - `layer` ("## Layer", every module): its layer, and the modules it builds on and that use it,
 //   from the package.json dependencies.
@@ -16,8 +16,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-// The shapes it reads, as the kernel defines them (`@statewalker/core.kernel`'s Fragment,
-// Contribution and Application), kept loose: the repository's root does not depend on the kernel.
+// The shapes it reads, as core.sdk defines them (`@statewalker/core.sdk`'s Fragment,
+// Contribution and Application), kept loose: the repository's root does not depend on core.sdk.
 interface Token {
   kind: string;
   id: string;
@@ -50,7 +50,7 @@ export const SECTIONS = ["Provides", "Requires", "Use", "Test", "Layer"];
 
 export type Kind = "library" | "fragment" | "sidecar" | "app";
 export interface Module {
-  /** Its folder's name (`core.kernel`, `org.statewalker.git`, `chat`). */
+  /** Its folder's name (`core.sdk`, `org.statewalker.git`, `chat`). */
   folder: string;
   /** Its folder from the repository's root (`fragments/org.statewalker.git`). */
   dir: string;
@@ -91,18 +91,13 @@ export function listModules(root: string): Module[] {
 export const LAYERS: { name: string; what: string; has: (m: Module) => boolean }[] = [
   {
     name: "Model",
-    what: "the fragment format, the registry, the workspace and the contracts of rights; no host, no UI",
-    has: (m) => m.folder === "core.kernel",
+    what: "the fragment format, the registry, the workspace, access and the files registry; no host, no UI",
+    has: (m) => m.folder === "core.sdk",
   },
   {
     name: "Runtime",
-    what: "the app runtime's cells (Durable Objects), their RPC, the view hub, tokens (./access) and the one HTTP entry (./edge)",
-    has: (m) => m.folder === "core.app-runtime",
-  },
-  {
-    name: "Edge",
-    what: "the edge across a peer mesh: HTTPeers",
-    has: (m) => m.folder === "core.edge-peers",
+    what: "what every host shares: the app runtime's cells (Durable Objects), their RPC, jobs, the view hub and the one HTTP entry (./edge)",
+    has: (m) => m.folder === "core.host",
   },
   {
     name: "Hosts",
@@ -111,9 +106,8 @@ export const LAYERS: { name: string; what: string; has: (m: Module) => boolean }
   },
   {
     name: "Page",
-    what: "the page's runtime and the React renderer that draws the view objects",
-    has: (m) =>
-      ["core.page.browser", "core.workbench.view-shadcn", "core.ui.view-shadcn"].includes(m.folder),
+    what: "the page's connection to its runtime and the React renderer that draws the view objects",
+    has: (m) => ["core.shell.browser", "core.ui.view-shadcn"].includes(m.folder),
   },
   {
     name: "Core fragments",
@@ -168,8 +162,8 @@ export function layerPart(m: Module, all: Module[]): string {
 
 // ---- a fragment's provides ----------------------------------------------------------------------
 
-/** Where the kernel's `defineServer` keeps a server part's Workflows. */
-const WORKFLOWS = Symbol.for("statewalker.core.kernel.workflows");
+/** Where core.sdk's `defineServer` keeps a server part's Workflows. */
+const WORKFLOWS = Symbol.for("statewalker.core.sdk.workflows");
 
 /** A fragment's contributions, read without running it: they are data (`contributes: [...]`). */
 export function contributionsOf(fragment: AnyFragment): Contribution[] {
@@ -423,7 +417,7 @@ export async function partsOf(
 }
 
 /** A runtime half built apart from its server part (its package's `./server` entry, which the
- * runtime half never imports) paired with it, as the kernel's `withServer` pairs them: its server
+ * runtime half never imports) paired with it, as core.sdk's `withServer` pairs them: its server
  * methods and the Workflows they declare. */
 async function withServerPart(root: string, m: Module, fragment: AnyFragment) {
   const pkg = json(join(root, m.dir, "package.json"));

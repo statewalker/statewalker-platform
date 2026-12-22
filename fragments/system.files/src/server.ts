@@ -10,7 +10,7 @@ import {
   type MountDeclaration,
   type ServerOf,
   toBase64,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
 import {
   type FilesRpc,

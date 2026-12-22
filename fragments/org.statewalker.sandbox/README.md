@@ -68,14 +68,14 @@ A refused call rejects with an error whose `code` says why: `forbidden` (outside
 ## Requires
 
 - The runtime's `Views` (its `requires`).
-- `@statewalker/core.kernel` (`./a2ui`; `./client`: `ClientContext.narrow`, `NarrowedLink`), `@statewalker/system.workbench` (its activity bar).
-- For the client half: a page that gives `narrow` (`@statewalker/core.page.browser` through `@statewalker/core.workbench.view-shadcn`), `@statewalker/core.ui.view-shadcn`, React, `@statewalker/cellb` and `@statewalker/webrun-files-mem` (the iframe's runtime); a page served on the loopback (or a configured origin template) whose server answers the sandbox's origin too.
+- `@statewalker/core.sdk` (`./a2ui`; `./client`: `ClientContext.narrow`, `NarrowedLink`), `@statewalker/system.workbench` (its activity bar).
+- For the client half: a page that gives `narrow` (`@statewalker/core.shell.browser`), `@statewalker/core.ui.view-shadcn`, React, `@statewalker/cellb` and `@statewalker/webrun-files-mem` (the iframe's runtime); a page served on the loopback (or a configured origin template) whose server answers the sandbox's origin too.
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import notesRuntime from "@statewalker/fragment.notes";
 import { ListNotes } from "@statewalker/fragment.notes/api";
 import { server as notesServer } from "@statewalker/fragment.notes/server";
@@ -100,7 +100,7 @@ Its tests pair the halves by its package's entries and take its version from `pa
 ## Test
 
 - `tests/grant.test.ts`: the grant is empty by default, never names a system command nor the sandbox's own, takes a folder as a resource URI with no `.` or `..` segment and http(s) origins only; paths stay inside the folder, an encoded dot segment included; the narrowing is one fact per command and one check, every value a parameter.
-- `tests/broker.test.ts`: the broker's port protocol against a fake runtime that decides every call with core.app-runtime/access's authorizer on the narrowed token: commands, re-issue and revocation, the folder, the network, unknown and malformed requests, closing.
+- `tests/broker.test.ts`: the broker's port protocol against a fake runtime that decides every call with core.sdk/access's authorizer on the narrowed token: commands, re-issue and revocation, the folder, the network, unknown and malformed requests, closing.
 - `tests/origin.test.ts`: a random `*.localhost` origin per sandbox on the loopback, a configured template elsewhere, never the page's origin. `tests/proxied-fetch.test.ts`: the proxied `fetch`, null-body statuses included.
 - `tests/client.test.tsx` (jsdom): the client half and its runtime page, the grant panel (none, offered commands unchecked, Apply, a granted grant).
 - `tests/contract.test.ts`: its id, no command is a tool, `set-grant` needs the owner's level, every command's title, output and descriptions, its tokens as plain data, byte for byte the tokens of the API before `declare(ID)` (`tests/fixtures/api-before.json`), its menu items as before, and the client half and asset are declared; the runtime half alone has no server part and no version, and its package pairs it with both.
@@ -110,9 +110,9 @@ Its tests pair the halves by its package's entries and take its version from `pa
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.workbench`](../system.workbench).
 - Used by: [`apps/sandbox`](../../apps/sandbox).
 <!-- layer:end -->
 

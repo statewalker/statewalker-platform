@@ -4,7 +4,7 @@
 // frame reloads with the new output: the acceptance criterion "editing a file rebuilds
 // incrementally, and the preview updates", end to end below the page.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { Build } from "@statewalker/fragment.build/api";
 import { ReadFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";

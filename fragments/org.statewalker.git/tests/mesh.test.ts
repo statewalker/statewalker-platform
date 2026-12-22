@@ -5,8 +5,8 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { defineFragment, provide } from "@statewalker/core.kernel";
+import { Subscriber } from "@statewalker/core.host/testing";
+import { defineFragment, provide } from "@statewalker/core.sdk";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { createMemoryHistoryWithOperations } from "@statewalker/vcs-core";
 import { createRepositoryFacade, createTransportRefStore } from "@statewalker/vcs-transport";

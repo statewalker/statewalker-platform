@@ -6,14 +6,9 @@
 // (`ctx.get(SyncStore)`), ends with a declared error where its caller can act (`fail`), and the
 // Sync view's menu item is its command's.
 
-import { AuthError, attenuate } from "@statewalker/core.app-runtime/access";
-import {
-  CommandFailure,
-  type CommandScope,
-  type Ctx,
-  command,
-  fail,
-} from "@statewalker/core.kernel";
+import { CommandFailure, type CommandScope, type Ctx, command, fail } from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import {
   AddRemote,
   GetStatus,

@@ -1,6 +1,6 @@
 // The wiki's commands: for agents and MCP (wikis, search), the views and the JSON API.
 
-import { command, fail, Views, via } from "@statewalker/core.kernel";
+import { command, fail, Views, via } from "@statewalker/core.sdk";
 import {
   type Answer,
   Ask,

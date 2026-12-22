@@ -54,12 +54,12 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/system.l10n": "workspace:^"
   },
   "devDependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@types/node": "catalog:",
     "rimraf": "catalog:",

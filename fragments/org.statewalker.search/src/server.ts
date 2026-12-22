@@ -6,8 +6,8 @@
 // scan compares and a hit is read from. A search answers only what the caller may read
 // (`access.check`); the runtime drops a hidden URI again.
 
-import { defineServer, type Remote, type ServerContext } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { defineServer, type Remote, type ServerContext } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { newDoSqliteDb } from "@statewalker/db-sqlite-do";
 import type { DocumentPath, Index, Indexer } from "@statewalker/indexer-api";
 import { newFullTextAccess, setFullTextConfig } from "@statewalker/indexer-fulltext";

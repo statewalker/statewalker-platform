@@ -3,9 +3,9 @@
 // it reloads on the typed change its type declares (`on: [GreetingsChanged]`), whoever greets: a
 // command, an agent over MCP, or the server part's Workflow, across a sleep of the runtime.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { toolName } from "@statewalker/core.kernel";
+import { toolName } from "@statewalker/core.sdk";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";

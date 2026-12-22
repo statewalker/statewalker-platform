@@ -4,8 +4,7 @@
 // call names and drops hidden ones from what it answers (replies and view frames); an instance
 // holding derived data checks its URIs with `access/check`; consent is per app runtime.
 
-import { issueToken } from "@statewalker/core.app-runtime/access";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   adapter,
@@ -16,8 +15,9 @@ import {
   defineServer,
   forward,
   newCatalog,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { issueToken } from "@statewalker/core.sdk/access/tokens";
+import { s } from "@statewalker/core.sdk/schema";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { OutlineOf, RecentOf } from "@statewalker/fragment.markdown/api";
 import { ShowExplorer } from "@statewalker/system.explorer/api";

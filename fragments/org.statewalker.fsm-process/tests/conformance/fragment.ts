@@ -15,8 +15,8 @@ import {
   fail,
   type Remote,
   type ServerContext,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type Bundler, CI_SCALE, filesRunStore } from "@statewalker/fsm.process";
 import { runScenario, type ScenarioHost, scenarios } from "@statewalker/fsm.process/conformance";
 import { instanceFiles, instanceLoader } from "../../src/ports.ts";

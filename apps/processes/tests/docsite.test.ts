@@ -7,7 +7,7 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { ImportRun, ListRuns, OpenDebugger, OpenRun } from "@statewalker/fragment.fsm-process/api";
 import { expect, test } from "vitest";

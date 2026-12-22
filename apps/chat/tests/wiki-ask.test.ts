@@ -7,9 +7,9 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
+import { servePageFiles } from "@statewalker/core.host/page";
 import { localHost } from "@statewalker/core.host.node";
-import { vaultAgent } from "@statewalker/core.page.browser/vault";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import {
   Ask,
   DeleteSnapshot,

@@ -2,7 +2,7 @@
 // get-context for agents too. Each in one declaration (ADR fragment-declaration-api), its
 // adapters reached through `ctx.get`, acting as its caller.
 
-import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.kernel";
+import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
 import { type AgentMember, Agents, type AgentsApi } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {

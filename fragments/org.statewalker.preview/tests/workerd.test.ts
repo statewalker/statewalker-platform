@@ -6,7 +6,7 @@
 
 import { join } from "node:path";
 import { catalogWorkflows } from "@statewalker/core.host.workerd";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { Build } from "@statewalker/fragment.build/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { afterAll, beforeAll, expect, test } from "vitest";

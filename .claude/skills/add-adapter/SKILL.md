@@ -32,7 +32,7 @@ Model: `.claude/skills/create-fragment/template/src/{api,server,index}.ts`; `fra
    export const Bookmarks = adapter<BookmarksApi>("bookmarks");
    ```
 
-   (`adapter` from `declare(ID)`; `Failed` is `import type` from `@statewalker/core.kernel`.) Done when the interface says every method its users call.
+   (`adapter` from `declare(ID)`; `Failed` is `import type` from `@statewalker/core.sdk`.) Done when the interface says every method its users call.
 
 2. **Red.** A test through a command that uses it, on the test application ([TESTING.md](../create-fragment/TESTING.md)): the command's result, and that it acts as the caller (a member's call sees what that member may see; a job it starts is theirs, as `fragments/org.statewalker.hello/tests/adapters.test.ts` checks). Done when it fails because nothing provides the token.
 
@@ -44,7 +44,7 @@ Model: `.claude/skills/create-fragment/template/src/{api,server,index}.ts`; `fra
 
    `forward` lists the names (types are erased at run time; a missing or extra name is a type error against the interface). The gateway acts as each call's caller, is frozen, answers no `then` (so `await ctx.get(Bookmarks)` is the adapter) and refuses a name it does not list. In `server.ts`, `methods satisfies ServerOf<BookmarksApi>` checks the other side.
 
-   A **composing adapter** is a factory instead; its link `f` gives `f.server` (as the caller), `f.instance(key).server` (a keyed instance), `f.setting(key)`, `f.publish(ChangeToken, payload)`, and `f.asRuntime().server` (as the runtime, written out, only for the fragment's own background work). Return an object of your own methods, never `f.server` itself (a Proxy that answers `then`). From `packages/core.kernel/tests/declaration-types.test.ts`:
+   A **composing adapter** is a factory instead; its link `f` gives `f.server` (as the caller), `f.instance(key).server` (a keyed instance), `f.setting(key)`, `f.publish(ChangeToken, payload)`, and `f.asRuntime().server` (as the runtime, written out, only for the fragment's own background work). Return an object of your own methods, never `f.server` itself (a Proxy that answers `then`). From `packages/core.sdk/tests/declaration-types.test.ts`:
 
    ```ts
    adapter<Greeter, typeof server, { greeting: string }>(Greeter, (f) => {
@@ -81,7 +81,7 @@ Models: `fragments/system.files/src/adapters.ts` (`ProjectFiles` per mount, `Fil
 
 ## C. A storage backend
 
-Models: `fragments/system.s3/src/backend.ts` (its `./backend` entry), `packages/core.host.node/src/backends.ts` (`node`), `packages/core.app-runtime/src/files-backends.ts` (the registry and `sqlite`). A declared `bindings.backends` entry is planned (ADR *fragment-declaration-api*, amendment 2026-12-21); until it lands, register as below.
+Models: `fragments/system.s3/src/backend.ts` (its `./backend` entry), `packages/core.host.node/src/backends.ts` (`node`), `packages/core.sdk/src/files/backends.ts` (the registry and `sqlite`). A declared `bindings.backends` entry is planned (ADR *fragment-declaration-api*, amendment 2026-12-21); until it lands, register as below.
 
 1. **Name the spec.** A mount declares its storage: `{ name: "bucket", files: { backend: "<backend>", root?, …options } }`. Options are the backend's own (in `api.ts`, as `S3Connection`); a secret is written `vault:<key>` and the user's vault fills it per call. Done when the options type is in `api.ts`.
 
@@ -90,7 +90,7 @@ Models: `fragments/system.s3/src/backend.ts` (its `./backend` entry), `packages/
 3. **Register it** in `src/backend.ts`, exported as the package's `./backend` (in `package.json` `exports` and `tsdown.config.ts`):
 
    ```ts
-   import { registerFilesBackend } from "@statewalker/core.app-runtime";
+   import { registerFilesBackend } from "@statewalker/core.sdk/files";
    registerFilesBackend("<backend>", async (spec, { storage }) => newFilesApi(spec));
    ```
 
@@ -100,7 +100,7 @@ Models: `fragments/system.s3/src/backend.ts` (its `./backend` entry), `packages/
 
 ## D. Entries of an adapter another provides, from `start`
 
-Some adapters collect entries from many fragments: the runtime's `Jobs` lists each fragment's own jobs beside its Workflows' (`Jobs.provide(source)`, core.kernel's `JobSource`). Model: `fragments/org.statewalker.fsm-process/src/jobs.ts` (its runs as jobs); the smallest is `fragments/system.jobs/tests/source-stand-in.ts`.
+Some adapters collect entries from many fragments: the runtime's `Jobs` lists each fragment's own jobs beside its Workflows' (`Jobs.provide(source)`, core.sdk's `JobSource`). Model: `fragments/org.statewalker.fsm-process/src/jobs.ts` (its runs as jobs); the smallest is `fragments/system.jobs/tests/source-stand-in.ts`.
 
 1. **Red.** A test through the collecting fragment's commands (for jobs, system.jobs' `ListJobs`, `GetJob`, `CancelJob`), on a test application with both fragments (`fragments/org.statewalker.fsm-process/tests/jobs/app.ts`). Done when it fails because your entries are missing.
 

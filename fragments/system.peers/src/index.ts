@@ -2,7 +2,7 @@
 // fragment-declaration-api): a runtime with it installed is reachable by the peers its list
 // admits (`*`: every member of the mesh), over HTTPeers, at `/peers/<peerId>/runtimes/<user>/
 // <name>/…`; one without it by none. It provides the runtime's `Peers` adapter; the host's
-// transport is `./host` (@statewalker/core.edge-peers).
+// transport is `./host` (@statewalker/system.peers/mesh).
 // The list is kept in the fragment's server part (src/server.ts, the `./server` entry, which this
 // half never imports as a value: the host pairs them), written only by its admin commands: never
 // a setting, which an editor could change, a profile could supply, or an export carry over.
@@ -17,7 +17,7 @@ import {
   Peers,
   type PeersApi,
   via,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { ANY_PEER, Expose, ID, ListPeers, PeerList, Unexpose } from "./api.js";
 import type { server } from "./server.js";
 

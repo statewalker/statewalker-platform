@@ -1,7 +1,7 @@
 // PROTOTYPE fragment: JavaScript and TypeScript sources as views (statewalker-root#705). Views
 // only, no server half: they run in the app runtime, over the files fragment's text view.
 
-import { defineFragment } from "@statewalker/core.kernel";
+import { defineFragment } from "@statewalker/core.sdk";
 import { Text } from "@statewalker/system.files/api";
 import { ID } from "./api.js";
 import { views } from "./views.js";

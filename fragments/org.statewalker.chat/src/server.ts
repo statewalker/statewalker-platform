@@ -5,8 +5,8 @@
 // principal the command acts for or the view was opened for. It announces each change of a
 // member's sessions as `ChatsChanged`, and their views reload.
 
-import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type ChatSession, type ChatsApi, ChatsChanged, type SessionEvent } from "./api.js";
 
 /** The events kept per session, the newest. */

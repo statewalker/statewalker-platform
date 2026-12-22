@@ -20,7 +20,7 @@ import {
   type Ctx,
   type FragmentLink,
   type ResourceAccess,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
 import { type AgentStepRequest, isAgentStepRequest } from "./agents.js";
 import { Engine, ID, runUri } from "./api.js";

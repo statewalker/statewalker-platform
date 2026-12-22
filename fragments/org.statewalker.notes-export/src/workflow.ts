@@ -14,7 +14,7 @@ import {
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import type { Note } from "@statewalker/fragment.notes/api";
 import type { Export, ExportJobOutput, ExportJobParams } from "./api.js";
 

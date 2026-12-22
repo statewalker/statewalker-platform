@@ -2,7 +2,6 @@
 // runtime and /.well-known/host.json per host, both filtered to what the caller may see: the
 // runtime lists only what the caller's token and role let them call there.
 
-import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import {
   command,
@@ -12,7 +11,8 @@ import {
   type JsonSchema,
   newCatalog,
   withServer,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog as base } from "../catalog.ts";

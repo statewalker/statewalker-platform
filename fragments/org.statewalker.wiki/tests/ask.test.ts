@@ -6,10 +6,10 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
+import { servePageFiles } from "@statewalker/core.host/page";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
-import { vaultAgent } from "@statewalker/core.page.browser/vault";
+import { withServer } from "@statewalker/core.sdk";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import chatRuntime from "@statewalker/fragment.chat";

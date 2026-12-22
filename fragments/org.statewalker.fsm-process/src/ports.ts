@@ -6,7 +6,7 @@
 //   loader      a bundle's module through the host's Worker Loader where the instance has one
 //               (`ctx.loader`: workerd, Cloudflare, CellB), which no host refuses; else `import()`
 
-import type { ServerContext } from "@statewalker/core.kernel";
+import type { ServerContext } from "@statewalker/core.sdk";
 import {
   type BundleSource,
   importLoader,

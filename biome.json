@@ -65,7 +65,13 @@
       }
     },
     {
-      "includes": ["fragments/*/src/**", "packages/**", "!packages/*.view-*/**"],
+      "includes": [
+        "fragments/*/src/**",
+        "packages/**",
+        "!packages/*.view-*/**",
+        "!packages/core.shell.browser/src/shell/**",
+        "!packages/core.shell.browser/tests/**"
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -73,13 +79,13 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "react": "Only a package whose aspect starts with view- (core.workbench.view-shadcn) or a fragment's client/ may use React; other packages and a fragment's src/ hold UI-free, isomorphic code (statewalker-root ADR 2026-12-19-packaging-and-first-publish).",
-                  "react-dom": "Only a package whose aspect starts with view- (core.workbench.view-shadcn) or a fragment's client/ may use React; other packages and a fragment's src/ hold UI-free, isomorphic code (statewalker-root ADR 2026-12-19-packaging-and-first-publish)."
+                  "react": "Only a package whose aspect starts with view- (core.ui.view-shadcn), core.shell.browser's src/shell/ or a fragment's client/ may use React; other code in packages/ and a fragment's src/ is UI-free and isomorphic (statewalker-root ADR 2026-12-22-package-names-and-boundaries).",
+                  "react-dom": "Only a package whose aspect starts with view- (core.ui.view-shadcn), core.shell.browser's src/shell/ or a fragment's client/ may use React; other code in packages/ and a fragment's src/ is UI-free and isomorphic (statewalker-root ADR 2026-12-22-package-names-and-boundaries)."
                 },
                 "patterns": [
                   {
                     "group": ["react/**", "react-dom/**"],
-                    "message": "Only a package whose aspect starts with view- (core.workbench.view-shadcn) or a fragment's client/ may use React; other packages and a fragment's src/ hold UI-free, isomorphic code (statewalker-root ADR 2026-12-19-packaging-and-first-publish)."
+                    "message": "Only a package whose aspect starts with view- (core.ui.view-shadcn), core.shell.browser's src/shell/ or a fragment's client/ may use React; other code in packages/ and a fragment's src/ is UI-free and isomorphic (statewalker-root ADR 2026-12-22-package-names-and-boundaries)."
                   }
                 ]
               }

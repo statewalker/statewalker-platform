@@ -6,7 +6,7 @@
 // system.peers lets that peer reach the runtime; PeerShare is beside it, as is the history view.
 // The files and the explorer stay, as in every application.
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as FILE_SYNC, ShowSync } from "@statewalker/fragment.file-sync/api";
 import { ID as GIT } from "@statewalker/fragment.git/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";

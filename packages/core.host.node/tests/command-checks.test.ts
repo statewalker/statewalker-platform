@@ -10,7 +10,7 @@
 // - a nested command's failure keeps its code only if the outer command declares it, with a
 //   schema its data fits; otherwise it is `internal`.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import {
   type Application,
   command,
@@ -24,8 +24,8 @@ import {
   toolName,
   Views,
   viewType,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { afterEach, expect, test, vi } from "vitest";
 import { localHost } from "../src/index.js";
 

@@ -4,7 +4,7 @@
 // holds the change. On the wiki's test application (tests/app.ts), driven through its commands as
 // every caller runs them, through the edge.
 
-import type { JobDetail, JobInfo } from "@statewalker/core.kernel";
+import type { JobDetail, JobInfo } from "@statewalker/core.sdk";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
 import { CancelJob, GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import { expect, test } from "vitest";

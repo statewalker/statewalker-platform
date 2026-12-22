@@ -3,8 +3,8 @@
 // of ../app-catalog.ts has them, and system.jobs, where the build's job is followed; here from the
 // packages' dist/ (node runs this folder's scripts).
 
-import type { Application } from "@statewalker/core.kernel";
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import buildRuntime from "@statewalker/fragment.build";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";

@@ -80,7 +80,7 @@ platform's, answered by the runtime itself:
 
 ## Who calls whom
 
-- **The edge** is the one HTTP entry of every host (`@statewalker/core.app-runtime/edge`). It checks the
+- **The edge** is the one HTTP entry of every host (`@statewalker/core.host/edge`). It checks the
   caller's token, then calls the app runtime's `entry` (requests) or `admit` (live connections).
   Everything of a runtime is under `/runtimes/<user>/<name>/`: the JSON API, MCP, the OpenAPI
   description, commands exposed over HTTP, a fragment's own routes, the content of files.
@@ -94,20 +94,20 @@ Fragments meet in the app runtime, not between objects. A fragment that needs an
 asks the workspace for a typed token, and the runtime answers with whatever fragment provides it
 ([Elements](/elements/#between-fragments)). Every call between objects goes through one RPC method,
 `call(method, args)`, which checks the method against a fixed list of what the edge, other
-objects, or a debug run may call (the edge's are `entry` and `admit`) ([`rpc.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/rpc.ts)).
+objects, or a debug run may call (the edge's are `entry` and `admit`) ([`rpc.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.host/src/rpc.ts)).
 
 ## What the platform does, so fragments don't
 
 | The platform | Where |
 | --- | --- |
-| Hosting: the same Worker on every host | `core.host.*`, `core.app-runtime` |
-| Routing: one prefix per runtime, the JSON API, MCP, OpenAPI, HTTP routes | `core.app-runtime/edge`, the app runtime |
-| Storage: each object's SQLite; files through mounts (a directory, OPFS, S3, SQLite) | `core.app-runtime`, `system.files`, `system.s3` |
-| Access: Biscuit tokens, roles, path rules, agents narrowed to their user | `core.app-runtime/access`, the app runtime |
+| Hosting: the same Worker on every host | `core.host.*`, `core.host` |
+| Routing: one prefix per runtime, the JSON API, MCP, OpenAPI, HTTP routes | `core.host/edge`, the app runtime |
+| Storage: each object's SQLite; files through mounts (a directory, OPFS, S3, SQLite) | `core.host`, `system.files`, `system.s3` |
+| Access: Biscuit tokens, roles, path rules, agents narrowed to their user | `core.sdk/access`, the app runtime |
 | Settings: project, mount, workspace, user, application, fragment default | the app runtime, the profile |
 | Languages: every text by key, translations in sidecar fragments | `system.l10n` |
-| Views: view objects, their A2UI surfaces, one hub per runtime | the app runtime, `core.kernel/a2ui` |
-| The page: workbench, docking, dialogs, notifications | `core.workbench.view-shadcn`, `system.workbench` |
+| Views: view objects, their A2UI surfaces, one hub per runtime | the app runtime, `core.sdk/a2ui` |
+| The page: workbench, docking, dialogs, notifications | `core.shell.browser`, `system.workbench` |
 
 A fragment holds its feature: its contract (tokens), its commands and adapters, its view types,
 and its server half's data. The hello fragment is about 200 lines of source and runs on six
@@ -130,11 +130,10 @@ The core is a fixed list: what every application needs and no fragment can provi
 
 | Package | Is |
 | --- | --- |
-| [`core.kernel`](/modules/core/core.kernel/) | the model: fragments, tokens, the registry, the workspace, A2UI |
-| [`core.app-runtime`](/modules/core/core.app-runtime/) | the three Durable Objects, their RPC, the view hub; Biscuit tokens and the authorizer (`./access`); the one HTTP entry: sign-in, the token check, MCP, WebSockets (`./edge`) |
+| [`core.sdk`](/modules/core/core.sdk/) | the model: fragments, tokens, the registry, the workspace, A2UI; Biscuit tokens and the authorizer (`./access`); the storages a host can open (`./files`) |
+| [`core.host`](/modules/core/core.host/) | the three Durable Objects, their RPC, the view hub; the one HTTP entry: sign-in, the token check, MCP, WebSockets (`./edge`) |
 | [`core.host.node`](/modules/core/core.host.node/), [`core.host.workerd`](/modules/core/core.host.workerd/), [`core.host.browser`](/modules/core/core.host.browser/) | one host seam per runtime |
-| [`core.page.browser`](/modules/core/core.page.browser/) | the page's runtime, without React |
-| [`core.workbench.view-shadcn`](/modules/core/core.workbench.view-shadcn/), [`core.ui.view-shadcn`](/modules/core/core.ui.view-shadcn/) | the page's renderer and its shadcn/ui kit |
+| [`core.shell.browser`](/modules/core/core.shell.browser/), [`core.ui.view-shadcn`](/modules/core/core.ui.view-shadcn/) | the page: its connection to the runtime, its workbench, and the shadcn/ui kit |
 
 Everything else is a fragment ([Modules](/modules/)).
 

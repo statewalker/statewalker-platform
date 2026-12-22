@@ -2,8 +2,8 @@
 // URI. Each goes through `FileContent` / `ProjectFiles` (so writes mark the resource changed and
 // open views follow); none knows a backend.
 
-import type { Workspace } from "@statewalker/core.kernel";
-import { Access, command, fail, fromBase64, toBase64 } from "@statewalker/core.kernel";
+import type { Workspace } from "@statewalker/core.sdk";
+import { Access, command, fail, fromBase64, toBase64 } from "@statewalker/core.sdk";
 import {
   type Entry,
   FileContent,

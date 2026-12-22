@@ -12,7 +12,6 @@
 // command that reaches a document declares those it may meet (api.ts), so `fail` names them
 // through one token of those; the runtime answers them as the command run's own.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   CommandFailure,
@@ -21,7 +20,8 @@ import {
   fail,
   type Resource,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { FileContent } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";

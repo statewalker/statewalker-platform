@@ -5,7 +5,7 @@
 // the Worker, as a deployment's entry gives it.
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
 // a WASM module of the Worker (its config embeds it)
 import wasmModule from "esbuild-wasm/esbuild.wasm";

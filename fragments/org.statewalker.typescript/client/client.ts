@@ -15,7 +15,7 @@ import {
 import { type Diagnostic as CodeMirrorDiagnostic, linter, lintGutter } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import { EditorView, hoverTooltip, keymap, type Tooltip } from "@codemirror/view";
-import { type ClientRenderer, draftText } from "@statewalker/core.kernel/client";
+import { type ClientRenderer, draftText } from "@statewalker/core.sdk/client";
 import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
 import {

@@ -7,7 +7,7 @@
 // not theirs to see. Run by run.ts on each host, and in process by tests/hosts.test.ts.
 
 import assert from "node:assert/strict";
-import type { HostRun } from "@statewalker/devkit.app-shell.node/hosts";
+import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import { ID, ListWikis, REINDEX_FLOW, SearchWiki } from "@statewalker/fragment.wiki/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { type JobInfo, ListJobs } from "@statewalker/system.jobs/api";

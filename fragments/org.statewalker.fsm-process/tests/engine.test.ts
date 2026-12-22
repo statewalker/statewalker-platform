@@ -8,7 +8,7 @@ import {
   type Principal,
   type ServerContext,
   stateDeclarationOf,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import type { Act } from "@statewalker/fsm.process";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";

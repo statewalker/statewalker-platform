@@ -2,7 +2,7 @@
 // that id, and the client half and assets it declares are files of the package.
 
 import { existsSync, readFileSync } from "node:fs";
-import { declaredContributions } from "@statewalker/core.kernel";
+import { declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
@@ -33,7 +33,7 @@ test("its client half and assets are in the package", () => {
 
 // The amended declaration API (statewalker/statewalker-root#1021): the runtime half carries no
 // version (its package's, paired by the host) and no server part, and declares its contributions
-// as data; its tokens, built by `declare(ID)` and the kernel's schemas, equal those of the API
+// as data; its tokens, built by `declare(ID)` and core.sdk's schemas, equal those of the API
 // before (tests/fixtures/api-before.json).
 test("the runtime half stands alone: no version, no server part, its contributions as data", () => {
   expect(runtimeHalf.version).toBeUndefined();

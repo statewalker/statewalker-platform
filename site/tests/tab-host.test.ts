@@ -1,6 +1,6 @@
 // The tab host: the platform's app runtime on CellB, over SQLite in memory (sqlite-wasm), as the
 // pages run it in the reader's tab.
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { CountGreetings, Greet, ShowHello } from "@statewalker/fragment.hello/api";
 import { expect, test } from "vitest";
 import { startTabHost } from "../lib/tab-host.ts";

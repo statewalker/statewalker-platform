@@ -1,11 +1,11 @@
 // Where an explorer's URI is: its project's FilesApi and path, and whether it is a file or a
 // folder (the files fragment's `ProjectFiles`). The URI helpers are the platform's (uris.ts).
 
-import type { Resource, Workspace } from "@statewalker/core.kernel";
+import type { Resource, Workspace } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 
-export { childUri, nameOf, parentUri, within } from "@statewalker/core.kernel";
+export { childUri, nameOf, parentUri, within } from "@statewalker/core.sdk";
 
 export interface Located {
   uri: string;

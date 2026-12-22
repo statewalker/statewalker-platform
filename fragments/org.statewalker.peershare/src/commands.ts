@@ -11,7 +11,7 @@ import {
   isFailed,
   Views,
   via,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import {
   AddService,
   EditService,

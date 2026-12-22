@@ -3,7 +3,7 @@
 // project, fed by the change stream, filtered per caller; a wiki is searched, counted and indexed
 // again as the files under its folder.
 
-import { type CommandScope, fail, type Workspace } from "@statewalker/core.kernel";
+import { type CommandScope, fail, type Workspace } from "@statewalker/core.sdk";
 import { Reindex, Status } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { type IndexReport, SearchWiki } from "./api.js";

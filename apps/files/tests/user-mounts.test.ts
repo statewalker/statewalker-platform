@@ -3,12 +3,12 @@
 // by a page holding the password (the vault agent on the page's storage connection), and only a
 // reference is stored with the mount.
 
-import { USER_MOUNTS } from "@statewalker/core.app-runtime";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
+import { USER_MOUNTS } from "@statewalker/core.host";
+import { servePageFiles } from "@statewalker/core.host/page";
 import { localHost } from "@statewalker/core.host.node";
-import { Vault } from "@statewalker/core.kernel";
-import { vaultAgent } from "@statewalker/core.page.browser/vault";
-import { viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
+import { Vault } from "@statewalker/core.sdk";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
+import { viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
 import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";

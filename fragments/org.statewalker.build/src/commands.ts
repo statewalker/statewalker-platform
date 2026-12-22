@@ -5,7 +5,6 @@
 // is written there), reading only that the caller sees it. Each in one declaration, with its menu
 // items (ADR fragment-declaration-api).
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type CommandScope,
@@ -14,7 +13,8 @@ import {
   fail,
   type ProjectData,
   Projects,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { STATUSBAR } from "@statewalker/system.workbench/api";
 import {

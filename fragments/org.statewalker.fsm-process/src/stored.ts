@@ -2,8 +2,8 @@
 // instance and each run's own instance keep, declared once for both (`defineServer(methods,
 // { state })`), each key under the name it had in the instance's kv.
 
-import type { ServerContext } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import type { ServerContext } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 
 export const state = {
   /** The library set the instance runs (`useLibrary`); none: "apps". */

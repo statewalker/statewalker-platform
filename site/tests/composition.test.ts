@@ -1,6 +1,6 @@
 // Composition: fragments join and leave a running application, and their commands and views come
 // and go with them (lib/demos/composition-model.ts, the Why page's demo).
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
 import { OPTIONAL, startComposition } from "../lib/demos/composition-model.ts";
 

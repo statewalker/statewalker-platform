@@ -11,8 +11,8 @@
 // (add, edit, remove, test, list; the id from the name; a changed endpoint, bucket, prefix or key
 // id asks for the secret again).
 
-import type { CommandToken, Ctx, Mount, Workspace } from "@statewalker/core.kernel";
-import { command, fail, isVaultRef, Vault, Views } from "@statewalker/core.kernel";
+import type { CommandToken, Ctx, Mount, Workspace } from "@statewalker/core.sdk";
+import { command, fail, isVaultRef, Vault, Views } from "@statewalker/core.sdk";
 import { FilesRefreshed, TITLE_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";

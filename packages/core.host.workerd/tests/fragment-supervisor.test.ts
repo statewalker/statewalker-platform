@@ -1,9 +1,9 @@
 // The fragment supervisor's code ids (statewalker/statewalker-root#981): the Worker Loader keeps a
 // worker's env by its id, so two archives whose server halves are the same module but that
 // declare different bindings get different ids, and never share an env. The supervisor itself
-// runs on workerd in devkit.app-shell.node's tests/fragment-supervisor.test.ts.
+// runs on workerd in devkit.app.node's tests/fragment-supervisor.test.ts.
 
-import type { ArchiveManifest } from "@statewalker/core.app-runtime";
+import type { ArchiveManifest } from "@statewalker/core.host";
 import { expect, test } from "vitest";
 import { codeIdOf } from "../src/fragment-supervisor.js";
 

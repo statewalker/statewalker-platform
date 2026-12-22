@@ -62,13 +62,13 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 - `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`), `@statewalker/system.l10n` (`L10n`) and the runtime's `Views` and `Jobs`.
 - A host that runs Workflows for the background re-index (every host of the platform does), and an application's Worker that exports its fragments' Workflows (`workflows` from `runtimeWorker`, as `apps/chat` does). `system.jobs` shows the jobs to people; it is not needed to run them.
 - `@statewalker/fragment.assistant/api` (`AgentPlugin`), for its plugin, and `@statewalker/system.agents/api` (`Model`), used when the application has it. Neither is needed to search or ask.
-- `@statewalker/core.kernel`; for the client half, `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`.
+- `@statewalker/core.sdk`; for the client half, `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`.
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import search from "@statewalker/fragment.search";
 import runtimeHalf from "@statewalker/fragment.wiki";
 import { Ask, SearchWiki } from "@statewalker/fragment.wiki/api";
@@ -104,8 +104,8 @@ Its tests pair the halves by its package's entries (`fragmentPackage`, `@statewa
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.search`](../org.statewalker.search), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.search`](../org.statewalker.search), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
 - Used by: [`apps/chat`](../../apps/chat).
 <!-- layer:end -->

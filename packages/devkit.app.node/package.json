@@ -1,0 +1,78 @@
+{
+  "name": "@statewalker/devkit.app.node",
+  "version": "0.0.0",
+  "private": false,
+  "type": "module",
+  "description": "The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and the hosts an application's cross-host scenario runs on (`./hosts`: Node, workerd, Cloudflare under wrangler, CellB on Node and on Bun, CellB in a headless Chromium) with the helpers its scenario shares.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/devkit.app.node#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "packages/devkit.app.node"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./hosts": {
+      "source": "./src/hosts/index.ts",
+      "types": "./dist/hosts/index.d.ts",
+      "import": "./dist/hosts/index.js",
+      "default": "./dist/hosts/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
+    "@statewalker/cellb": "catalog:platform",
+    "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/db-sqlite-do": "catalog:",
+    "@statewalker/webrun-biscuit": "catalog:platform",
+    "esbuild": "catalog:",
+    "playwright-core": "catalog:",
+    "rolldown": "catalog:"
+  },
+  "devDependencies": {
+    "@statewalker/core.host.browser": "workspace:^",
+    "@types/node": "catalog:platform",
+    "@valibot/to-json-schema": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "valibot": "catalog:",
+    "vitest": "catalog:",
+    "workerd": "catalog:",
+    "wrangler": "catalog:"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  }
+}

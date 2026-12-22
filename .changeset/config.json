@@ -4,15 +4,14 @@
   "commit": false,
   "fixed": [
     [
-      "@statewalker/core.app-runtime",
+      "@statewalker/core.host",
       "@statewalker/core.host.browser",
       "@statewalker/core.host.node",
       "@statewalker/core.host.workerd",
-      "@statewalker/core.kernel",
-      "@statewalker/core.page.browser",
+      "@statewalker/core.sdk",
+      "@statewalker/core.shell.browser",
       "@statewalker/core.ui.view-shadcn",
-      "@statewalker/core.workbench.view-shadcn",
-      "@statewalker/devkit.app-shell.node"
+      "@statewalker/devkit.app.node"
     ]
   ],
   "linked": [],

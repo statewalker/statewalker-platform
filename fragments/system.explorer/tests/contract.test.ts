@@ -4,7 +4,7 @@
 // package.
 
 import { existsSync, readFileSync } from "node:fs";
-import { contractProblems } from "@statewalker/core.kernel";
+import { contractProblems } from "@statewalker/core.sdk";
 import { Delete } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -108,7 +108,7 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
 });
 
 // The amended declaration API (statewalker/statewalker-root#1020): its tokens and keys, built by
-// `declare(ID)` from the kernel's schemas, equal those it declared before (`commandToken(\`${ID}/…\`,
+// `declare(ID)` from core.sdk's schemas, equal those it declared before (`commandToken(\`${ID}/…\`,
 // …)` with Valibot), kept in tests/fixtures/api-before.json.
 test("its tokens and keys are those of the API before declare(ID) and s.*", () => {
   const before = JSON.parse(

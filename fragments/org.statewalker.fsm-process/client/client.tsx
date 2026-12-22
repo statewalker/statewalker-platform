@@ -7,7 +7,8 @@
 // The names are the engine's own components' (`EXPLORER_COMPONENTS`), which replace these once
 // the engine's renderer is on npm (#785).
 
-import type { ClientContext, ClientRenderer, SurfaceGroup } from "@statewalker/core.kernel/client";
+import type { ClientContext, ClientRenderer, SurfaceGroup } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -41,7 +42,6 @@ import {
   TableHeader,
   TableRow,
 } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useId, useState } from "react";
 import {

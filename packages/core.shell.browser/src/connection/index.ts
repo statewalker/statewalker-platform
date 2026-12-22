@@ -1,0 +1,6 @@
+// @statewalker/core.shell.browser/connection: how a page reaches its app runtime on each host, and
+// the storages it holds and serves to it, without React (statewalker-root#836).
+export * from "./narrow.js";
+export * from "./page-actions.js";
+export * from "./platform.js";
+export * from "./storages.js";

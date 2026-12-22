@@ -39,14 +39,14 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 ## Requires
 
-- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`, `StatFile`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`, and `@statewalker/core.kernel`'s Projects.
+- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`, `StatFile`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`, and `@statewalker/core.sdk`'s Projects.
 - `@statewalker/fragment.build/api` (`outputFolder`, `Build`): an application runs it with `org.statewalker.build` and at least one builder.
-- For the client half: `@statewalker/fragment.peershare/session` (the session shell, which the page's host serves on the session origins, as for PeerShare), `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.ui.view-shadcn` and React.
+- For the client half: `@statewalker/fragment.peershare/session` (the session shell, which the page's host serves on the session origins, as for PeerShare), `@statewalker/core.shell.browser`, `@statewalker/core.ui.view-shadcn` and React.
 
 ## Use
 
 ```ts
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import build from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
@@ -82,8 +82,8 @@ An application includes it by listing `org.statewalker.preview` in its `Applicat
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.peershare`](../org.statewalker.peershare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.peershare`](../org.statewalker.peershare), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

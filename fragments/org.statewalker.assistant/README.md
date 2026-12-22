@@ -65,20 +65,20 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 - A Chat view per member, `chatView(user)` (`assistant-chat-<user>`, served to that member alone; `chat` for the runtime's own work): the session's events, a message field, Send. A turn streams into it while it runs: `busy`, and `current`, the turn's rows so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()`; `events` is written once, when the turn ends (statewalker/statewalker-root#908).
 - `TurnStreams` (adapter, workspace): a running turn's progress. A view action runs `Send` or `RunTurn` with `stream: <key>` (a random id, `streamKey()`) and listens to that key as its member; the turn publishes its events so far, to its own member's listeners only, each time they grow. `throttled(flush)` paces the view's writes (`STREAM_MS`, 100 ms). The key is plain JSON, so the commands keep every check, and another member's key takes a turn nowhere.
 - The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's Chat view transcript, its last 200 events, across the runtime's sleep; the session itself is the harness's. No member reaches another's. Its methods are checked against `TranscriptsApi` (`ServerOf<TranscriptsApi>`), and the `Transcripts` adapter forwards to them (`forward(...)`).
-- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array, and its policy settings inline; its version is its `package.json`'s.
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array, and its policy settings inline; its version is its `package.json`'s.
 - No client half: the Chat view's tab is its view type's (its title, translated as `views.chat`, and the `messages-square` icon). The server part keeps each member's transcript and announces each change (`TranscriptChanged`), which reloads the Chat views; the commands and the view reach it only through the `Transcripts` adapter. An `AgentContext`'s `describe(ctx)` is read as the get-context call's caller.
 
 ## Requires
 
 - `@statewalker/system.workbench` (`Workbench`: the approval and ask-user dialogs, when the caller does not answer in band), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
 - `@statewalker/system.agents` (`Agents`, statewalker/statewalker-root#940; required since statewalker/statewalker-root#945 retired the fake model and the model proxy): Send runs the member's turn on statewalker-ai's harness, under the owner's model and key, and shows its items in the Chat view as they come; History reads the member's harness session and New Session starts another. Where the host runs no harness (plain Node), or the owner has not chosen the agents' model, a turn fails `unavailable` with the agents' reason, which the Chat view shows. The turn gets this fragment's tools, policy, hooks and plugins (statewalker/statewalker-root#941, `turnHost`): the commands exposed to agents are its tools (each by its id with `.` and `/` as `_`), run as the member's agent; the policy decides each call (a command by its level; a file tool runs only when reads are allowed, since it cannot wait on the member's approval, and a tool that may change files is refused when writes are blocked, else the harness asks about the change unless writes are allowed); the `AgentRunHooks` run before its first tool call; the `AgentPlugin` instructions join the agent's at every turn. An Ask shows the dialog to the turn's member; with no page of theirs the approval waits in the harness, even while the runtime sleeps: `Approvals` lists the caller's, `AnswerApproval` (`{ id, allow }`) answers one and the turn goes on. `StopTurn` stops the caller's running turn.
-- `@statewalker/core.kernel` (the registry's commands, `validate`, `withCaller`; `./a2ui`), `@statewalker/core.app-runtime/access` (`asAgent`).
+- `@statewalker/core.sdk` (the registry's commands, `validate`, `withCaller`; `./a2ui`), `@statewalker/core.sdk/access/tokens` (`asAgent`).
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import runtimeHalf from "@statewalker/fragment.assistant";
 import { GetContext, Send } from "@statewalker/fragment.assistant/api";
 import { server } from "@statewalker/fragment.assistant/server";
@@ -109,8 +109,8 @@ All on Node: `pnpm test`.
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.planner`](../org.statewalker.planner), [`org.statewalker.todos`](../org.statewalker.todos), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

@@ -1,13 +1,13 @@
 // The notes fragment's public contract (statewalker-root#831, N1: statewalker-platform's old
 // apps/notes demo rebuilt on the platform), in the fragment declaration API (ADR
 // fragment-declaration-api, statewalker/statewalker-root#1012): its id, its commands with their
-// title, input, output and errors (in the kernel's schema API, plain JSON Schema as they are), its
+// title, input, output and errors (in core.sdk's schema API, plain JSON Schema as they are), its
 // adapter (the only gateway to its server part), its actions point, its typed change and its view.
 // Every key is `<id>/<local>`, built by `declare(ID)` from the id written once. It imports only
-// the kernel's declaration and schema API, so a build can evaluate it into `api.json`.
+// core.sdk's declaration and schema API, so a build can evaluate it into `api.json`.
 
-import type { AdapterToken, Failed } from "@statewalker/core.kernel";
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import type { AdapterToken, Failed } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.notes";
 const { command, adapter, change, viewObject } = declare(ID);
@@ -44,7 +44,7 @@ export const Notes = adapter<NotesApi>("api");
 export interface NoteAction {
   run(notes: Note[], ctx: NoteActionContext): Promise<{ message: string }>;
 }
-/** What an action runs with: the notes view action's context (core.kernel's `Ctx`), whose
+/** What an action runs with: the notes view action's context (core.sdk's `Ctx`), whose
  * adapters act as the connection's caller. Its texts are the notes fragment's, so an action
  * translates its own message through `L10n`'s translator of its own fragment. */
 export interface NoteActionContext {

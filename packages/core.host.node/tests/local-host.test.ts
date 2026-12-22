@@ -3,7 +3,6 @@
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { filesBackends } from "@statewalker/core.app-runtime";
 import {
   type Application,
   adapter,
@@ -15,8 +14,9 @@ import {
   newCatalog,
   type Remote,
   type ServerContext,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { filesBackends } from "@statewalker/core.sdk/files";
+import { s } from "@statewalker/core.sdk/schema";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 import { localHost } from "../src/index.js";

@@ -11,11 +11,7 @@
 // comes (the runtime restarted while it indexed) ends the job after `WAIT` as errored: the next
 // change starts another, and a search brings the index up to date anyway.
 
-import {
-  WorkflowEntrypoint,
-  type WorkflowEvent,
-  type WorkflowStep,
-} from "@statewalker/core.kernel";
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "@statewalker/core.sdk";
 import type { IndexReport, ReindexParams } from "./api.js";
 
 /** How long a step waits for the runtime's answer. */

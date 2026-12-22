@@ -2,7 +2,7 @@
 // with tally and todos added, on CellB in this tab), run as the reader through the runtime's JSON
 // API, and the ones exposed to MCP called as an agent would call them: `tools/call` on the
 // runtime's MCP server, under the same access check.
-import { toolName } from "@statewalker/core.kernel";
+import { toolName } from "@statewalker/core.sdk";
 import { startComposition } from "./composition-model.ts";
 import { MCP_META, mcpHeaders } from "./hello-exchanges.ts";
 

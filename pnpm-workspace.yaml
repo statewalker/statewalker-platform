@@ -9,7 +9,7 @@ catalog:
   "@changesets/cli": "^3.2.0"
   # The fragment declaration API (statewalker/statewalker-root#1004): contracts written in Valibot (or
   # any Standard JSON Schema library), turned into plain JSON Schema 2020-12, checked by
-  # @cfworker/json-schema behind core.kernel's `validate`.
+  # @cfworker/json-schema behind core.sdk's `validate`.
   "@cfworker/json-schema": ^4.1.9
   "@valibot/to-json-schema": ^1.8.1
   valibot: ^1.6.0

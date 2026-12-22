@@ -1,7 +1,15 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/api.ts", "src/server.ts", "src/host.ts", "src/browser.ts"],
+  entry: [
+    "src/index.ts",
+    "src/api.ts",
+    "src/server.ts",
+    "src/host.ts",
+    "src/browser.ts",
+    "src/mesh/index.ts",
+    "src/mesh/libp2p.ts",
+  ],
   unbundle: true,
   format: ["esm"],
   dts: true,

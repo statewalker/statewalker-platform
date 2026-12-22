@@ -7,8 +7,8 @@
 // change `ExportsChanged`, whoever made it (a command, the notes view's action, a job's last
 // step), and the views that declare it reload.
 
-import { changed, defineServer, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { changed, defineServer, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import type { Note } from "@statewalker/fragment.notes/api";
 import {
   type Export,

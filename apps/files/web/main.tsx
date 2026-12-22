@@ -1,7 +1,7 @@
-// The Files application's page: the platform's page (@statewalker/core.workbench.view-shadcn) on
+// The Files application's page: the platform's page (@statewalker/core.shell.browser) on
 // this build (its header shows the running application's brand), its runtime `alice/files` of the Files application unless the address names
 // another (`?runtime=`, `?app=`), seeded with a few files when new.
-import { startPage } from "@statewalker/core.workbench.view-shadcn";
+import { startPage } from "@statewalker/core.shell.browser";
 import { ID as FILES, WriteFile } from "@statewalker/system.files/api";
 import { type DirectoryLike, migrateFilesAppData } from "@statewalker/system.s3/client";
 import { filesApp } from "../application.ts";

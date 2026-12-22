@@ -1,7 +1,7 @@
 ---
-"@statewalker/core.kernel": minor
-"@statewalker/core.app-runtime": minor
-"@statewalker/devkit.app-shell.node": patch
+"@statewalker/core.sdk": minor
+"@statewalker/core.host": minor
+"@statewalker/devkit.app.node": patch
 ---
 
 The deprecated declaration API is gone (statewalker-root#1014, ADR fragment-declaration-api): every fragment and application already uses the recommended forms.

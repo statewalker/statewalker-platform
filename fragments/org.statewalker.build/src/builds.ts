@@ -17,7 +17,6 @@
 // so after a sleep or a host restart the runtime finds it again. Every move of a build is
 // announced as `BuildsChanged`, which reloads the open Problems views.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type CommandScope,
@@ -26,7 +25,8 @@ import {
   type ProjectData,
   Projects,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";

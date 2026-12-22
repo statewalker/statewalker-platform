@@ -1,9 +1,9 @@
 // The bookmarks fragment's public contract: its id, its commands (title, input, output, errors),
-// its adapter, its typed change and its view. It imports only the kernel's declaration and schema
+// its adapter, its typed change and its view. It imports only core.sdk's declaration and schema
 // API, so a build can evaluate it into `api.json`.
 
-import type { Failed } from "@statewalker/core.kernel";
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import type { Failed } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.bookmarks";
 const { command, adapter, change, viewObject } = declare(ID);

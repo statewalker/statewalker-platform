@@ -3,7 +3,7 @@
 // is exposed to agents. A command on one session fails `not-found` for one that is not the
 // caller's.
 
-import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.kernel";
+import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
 import { RunTurn } from "@statewalker/fragment.assistant/api";
 import { Agents } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";

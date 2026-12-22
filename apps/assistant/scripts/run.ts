@@ -1,4 +1,4 @@
-// The assistant application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The assistant application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views: the
 //            chat, with the todos and the tally aside, right of it (statewalker-platform#340), its
 //            tabs named by the views' titles; at phone width the chat is in front (#342)
@@ -6,7 +6,7 @@
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/ (statewalker-platform#338)
 
-import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app-shell.node/hosts";
+import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
 import { app } from "./build.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window

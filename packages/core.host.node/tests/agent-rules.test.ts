@@ -3,7 +3,6 @@
 // the runtime's `Access` and the edge, its user does not; the owner's rule for agents grants it;
 // an agent never administers the runtime (no rule of its own, no share).
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type Application,
@@ -12,11 +11,12 @@ import {
   defineFragment,
   newCatalog,
   type ResourceAccess,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 
-import { s } from "@statewalker/core.kernel/schema";
+import { s } from "@statewalker/core.sdk/schema";
 import { localHost } from "../src/index.js";
 
 /** What the caller may do at `resource://<at>`: `at` is not a URI, so the runtime's entry does not

@@ -4,7 +4,7 @@
 // several machines in one process, each on its own side of a mesh); the default one uses the
 // mesh the host's entry joined (@statewalker/fragment.file-sync/host).
 
-import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.kernel";
+import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.sdk";
 import fileSync from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };

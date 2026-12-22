@@ -1,4 +1,4 @@
-// The code studio on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The code studio on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views (the
 //            explorer, the Git view, the chats and the problems; statewalker-platform#340); then
 //            the scenario (scripts/code-studio.ts) through the page, with the editor's tab and the
@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app-shell.node/hosts";
+import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
 import { codeStudioScenario, FILES, PROJECT, RT } from "./code-studio.ts";

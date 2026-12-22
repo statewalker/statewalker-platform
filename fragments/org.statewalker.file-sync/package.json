@@ -66,9 +66,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
-    "@statewalker/core.edge-peers": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
@@ -80,6 +78,7 @@
     "@statewalker/webrun-files": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/httpeers-bridge": "catalog:",

@@ -3,7 +3,7 @@
 // evaluates no code, which Astro's config needs: there the build says so.
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { trustProjectCode } from "../../src/trust.js";
 import { astroTestApp, FRAGMENTS } from "../app-catalog.js";
 

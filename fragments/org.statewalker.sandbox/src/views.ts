@@ -4,8 +4,8 @@
 // sandbox's iframe, under the grant; its guide says what the sandbox is and fills both with examples.
 // Its tab's title and icon are the view type's; it reloads when the grant changes.
 
-import { viewType } from "@statewalker/core.kernel";
-import { bind, column, text } from "@statewalker/core.kernel/a2ui";
+import { viewType } from "@statewalker/core.sdk";
+import { bind, column, text } from "@statewalker/core.sdk/a2ui";
 import { GrantChanged, SANDBOX_TYPE, SetGrant } from "./api.js";
 import { grantState } from "./commands.js";
 

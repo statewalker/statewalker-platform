@@ -44,14 +44,14 @@ This document describes the prototype, which was `apps/platform-model` on statew
 ## Where code lives: by kind, one folder per fragment
 
 ```
-../../packages/core.kernel/   the platform model, host-free: tokens, registry, handles, workspace, fragment format
-../../packages/core.app-runtime/   the app runtime: the bodies of the three Durable Objects: runtime, fragment instance, profile
+../../packages/core.sdk/   the platform model, host-free: tokens, registry, handles, workspace, fragment format
+../../packages/core.host/   the app runtime: the bodies of the three Durable Objects: runtime, fragment instance, profile
 src/hosts/backends.ts              the storage backends every host enables (system.s3/backend)
 ../../packages/core.host.{node,workerd,browser}/   what differs per host: the in-process host, the Workers, files backends
 src/hosts/      the app's entries: its catalog on each host
-../../packages/core.kernel/ (./a2ui, ./client)   A2UI messages, the shared "editor" view, the client-half contract
+../../packages/core.sdk/ (./a2ui, ./client)   A2UI messages, the shared "editor" view, the client-half contract
 ../../fragments/system.files/src/code-editor.ts   CodeMirror for the editing fragments' client halves (system.files/code-editor)
-../../packages/core.page.browser/   the page's runtime: transports, page storages, the vault's client half
+../../packages/core.shell.browser/   the page: ./connection (transports, page storages), ./vault, and the React workbench
 ../../fragments/<f>/   one package per fragment (below), src/ and, for React, client/
 apps/           application templates and the host's catalog
 web/            the page's entry (startPage, the seed), its stylesheet, CellB in a Dedicated Worker
@@ -249,13 +249,13 @@ command(SaveMarkdown, async ({ workspace }, { uri, text }) => {
 
 A command can run another fragment's command by token: `scope.runtime.run(OtherCommand, args)`,
 typed by that token. The page does the same over the JSON API: `run(ShowExplorer, {})` in
-The page (`@statewalker/core.workbench.view-shadcn`) checks the arguments against the token it imports from `../../fragments/system.explorer/src/api.ts`.
+The page (`@statewalker/core.shell.browser`) checks the arguments against the token it imports from `../../fragments/system.explorer/src/api.ts`.
 
 ## Clients attach: their own Workspace, the same tokens
 
 A page (or any client) attaches to its runtime: `attach` gives a snapshot (projects, the
 registry's providers and commands as data, the client halves), and `attachWorkspace` in
-`@statewalker/core.kernel` builds a `Workspace` from it. Its adapters come from the fragments'
+`@statewalker/core.sdk` builds a `Workspace` from it. Its adapters come from the fragments'
 client halves, `contributes(link)` beside `activate`, under the same tokens as the runtime's:
 local, or over a runtime command (`proxyCommand`), and a resource's bytes over the content route.
 The runtime pushes `resource-changed` over the client's events connection (`/ws/events/<name>`),
@@ -276,7 +276,7 @@ runtime only through its edge (NOTES.md §35).
 
 A fragment's UI is a **view type**, contributed like an adapter: `viewType({ type, load,
 components, fields, data, actions, watches })`. The runtime is the **view hub**:
-`@statewalker/webrun-views`' declarative view types, driven by `packages/core.app-runtime/src/runtime-views.ts`:
+`@statewalker/webrun-views`' declarative view types, driven by `packages/core.host/src/runtime-views.ts`:
 - `workspace.require(Views).open(ref)` publishes an object, `{ id, type, params }`;
 - every subscriber connection (a WebSocket to the runtime's Durable Object, a MessagePort in
   process) gets one A2UI surface per object, with the data model `{ ...data, ...fields }`;
@@ -300,7 +300,7 @@ viewType({ type: "org.statewalker.markdown/editor", fields: ["text"], data: ["ur
 
 The snapshot (kv `views`) holds refs and field values, so the open surfaces and their drafts
 come back after a sleep. The page draws the surfaces with `@statewalker/webrun-views-react` (shadcn/ui), with the
-page's own components registered over it (`core.workbench.view-shadcn/src/components.tsx`), in DockView panels (NOTES.md §13, §34).
+page's own components registered over it (`core.shell.browser/src/components.tsx`), in DockView panels (NOTES.md §13, §34).
 
 ## Menus, dialogs and settings: contributions and an adapter, not page code
 
@@ -449,15 +449,15 @@ await workspace.require(Workbench).ask({
 
 | Call | Where | What it does |
 |---|---|---|
-| `adapterToken<T>(id)`, `commandToken<A, R>(id)`, `viewToken<R>(id)` | `packages/core.kernel/src/tokens.ts` | typed ids |
-| `defineFragment`, `defineServer`, `provide`, `command` | `packages/core.kernel/src/fragment.ts` | the fragment format |
-| `contribute(registry, fragment, link, scope)`, `checkRequires(registry, fragments)` | `packages/core.kernel/src/fragment.ts` | registration, then the dependency check |
-| `registry.add` / `addCommand` / `removeSource` / `match` / `view` / `has` | `packages/core.kernel/src/registry.ts` | the table |
-| `handle.get(token)` / `require(token)` / `getById(id)` / `list()` | `packages/core.kernel/src/adaptable.ts` | lookup, walking up to the parent |
-| `workspace.resolve(uri)` / `resource(uri)`, `resource.view(token, params).open()` | `packages/core.kernel/src/workspace.ts` | URIs and views |
-| `resource.memo(key, compute)` / `changed()` | `packages/core.kernel/src/workspace.ts` | derived values, recomputed after a change |
-| `Settings`, `Vault`, `RuntimeApi` | `packages/core.kernel/src/runtime-api.ts` | what every runtime provides |
-| `registerFilesBackend(name, open)`, `FilesSpec` | `packages/core.app-runtime/src/files-backends.ts` | FilesApi backends per host |
-| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `packages/core.app-runtime/src/runtime-cell.ts` | the client surface (the edge: `packages/core.edge/src/edge.ts`, the methods by caller: `packages/core.app-runtime/src/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.app-runtime/access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
-| `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `packages/core.kernel/src/fragment.ts`, `packages/core.kernel/src/runtime-api.ts` | view types and the hub, for fragments |
-| `ViewHub`, `serve(hub, port)`, `ViewClient` | `packages/core.app-runtime/src/` | the hub, one connection, a subscriber without a screen |
+| `adapterToken<T>(id)`, `commandToken<A, R>(id)`, `viewToken<R>(id)` | `packages/core.sdk/src/tokens.ts` | typed ids |
+| `defineFragment`, `defineServer`, `provide`, `command` | `packages/core.sdk/src/fragment.ts` | the fragment format |
+| `contribute(registry, fragment, link, scope)`, `checkRequires(registry, fragments)` | `packages/core.sdk/src/fragment.ts` | registration, then the dependency check |
+| `registry.add` / `addCommand` / `removeSource` / `match` / `view` / `has` | `packages/core.sdk/src/registry.ts` | the table |
+| `handle.get(token)` / `require(token)` / `getById(id)` / `list()` | `packages/core.sdk/src/adaptable.ts` | lookup, walking up to the parent |
+| `workspace.resolve(uri)` / `resource(uri)`, `resource.view(token, params).open()` | `packages/core.sdk/src/workspace.ts` | URIs and views |
+| `resource.memo(key, compute)` / `changed()` | `packages/core.sdk/src/workspace.ts` | derived values, recomputed after a change |
+| `Settings`, `Vault`, `RuntimeApi` | `packages/core.sdk/src/runtime-api.ts` | what every runtime provides |
+| `registerFilesBackend(name, open)`, `FilesSpec` | `packages/core.sdk/src/files/backends.ts` | FilesApi backends per host |
+| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `packages/core.host/src/runtime-cell.ts` | the client surface (the edge: `packages/core.host/src/edge/edge.ts`, the methods by caller: `packages/core.host/src/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.sdk/access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
+| `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `packages/core.sdk/src/fragment.ts`, `packages/core.sdk/src/runtime-api.ts` | view types and the hub, for fragments |
+| `ViewHub`, `serve(hub, port)`, `ViewClient` | `packages/core.host/src/` | the hub, one connection, a subscriber without a screen |

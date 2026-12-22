@@ -2,7 +2,7 @@
 // views and background re-index to its server part. It acts as the caller it was made for; the
 // re-index jobs are the runtime's own work, so they act as the runtime, explicitly.
 
-import { adapter } from "@statewalker/core.kernel";
+import { adapter } from "@statewalker/core.sdk";
 import { SnapshotsChanged, WikiStore, type WikiStoreApi } from "./api.js";
 import type { server } from "./server.js";
 

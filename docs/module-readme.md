@@ -42,7 +42,7 @@ await app.run(Increment); // { count: 1 }
 <!-- layer:end -->
 ````
 
-- **Title.** The package's name: `# @statewalker/core.kernel`, `# @statewalker/fragment.git`,
+- **Title.** The package's name: `# @statewalker/core.sdk`, `# @statewalker/fragment.git`,
   `# @statewalker/system.files`. An application's title is its name (`# Chat`).
 - **The first paragraph** says what the module is for, in plain words, and stands alone: the site
   shows it as the page's description, and an index lists it. Say what someone gets from the module
@@ -75,21 +75,19 @@ language.
 
 From the bottom up:
 
-1. **Model**: `core.kernel`. The fragment format, the registry, the workspace, and the contracts
-   of rights. No host and no UI.
-2. **Runtime**: `core.app-runtime`. The app runtime's cells (Durable Objects), their RPC, the
-   view hub, tokens and the authorizer (`./access`), and the one HTTP entry of every host
-   (`./edge`: the JSON API, WebSockets, MCP).
-3. **Edge**: `core.edge-peers`. The edge across a peer mesh: HTTPeers.
-4. **Hosts**: `core.host.node`, `core.host.workerd`, `core.host.browser`. Where the runtime runs:
+1. **Model**: `core.sdk`. The fragment format, the registry, the workspace, tokens and the
+   authorizer (`./access`), and the storages a host can open (`./files`). No host and no UI.
+2. **Runtime**: `core.host`. The app runtime's cells (Durable Objects), their RPC, the
+   view hub, and the one HTTP entry of every host (`./edge`: the JSON API, WebSockets, MCP).
+3. **Hosts**: `core.host.node`, `core.host.workerd`, `core.host.browser`. Where the runtime runs:
    in a Node process, on workerd, on Cloudflare and CellB, and in the browser.
-5. **Page**: `core.page.browser`, `core.ui.view-shadcn`, `core.workbench.view-shadcn`. The page's
-   runtime and the React renderer that draws view objects.
-6. **Core fragments**: `system.*`. The fragments every application runs: files, explorer,
+4. **Page**: `core.shell.browser`, `core.ui.view-shadcn`. The page's connection to its runtime
+   and the React renderer that draws view objects.
+5. **Core fragments**: `system.*`. The fragments every application runs: files, explorer,
    workbench, languages, S3 and peers.
-7. **Feature fragments**: `org.statewalker.*`. What an application is made of: editors, viewers,
+6. **Feature fragments**: `org.statewalker.*`. What an application is made of: editors, viewers,
    git, search, agents and builders.
-8. **Applications**: `apps/*`. Each is a configuration of fragments, with its hosts, its page and
+7. **Applications**: `apps/*`. Each is a configuration of fragments, with its hosts, its page and
    its tests.
 
 Beside the layers, **tooling** (`devkit.*`) builds and runs applications and is never loaded by

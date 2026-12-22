@@ -5,7 +5,8 @@
 // then each shared Service in an isolated session origin of its own. The mesh runs here, in the
 // page (client/page.ts); the runtime keeps only the Sharer's name and Services.
 
-import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,7 +42,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {

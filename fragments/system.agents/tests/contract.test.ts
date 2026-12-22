@@ -3,7 +3,7 @@
 // refused before the vault is reached; its tokens are plain data.
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { contractProblems } from "@statewalker/core.kernel";
+import { contractProblems } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 

@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runOnHost } from "@statewalker/devkit.app-shell.node/hosts";
+import { runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { expect, test } from "vitest";
 import { codeStudioApp } from "../application.ts";
 import { catalog } from "../catalog.ts";

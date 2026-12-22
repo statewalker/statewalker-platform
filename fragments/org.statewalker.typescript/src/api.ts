@@ -9,10 +9,10 @@
 //
 // In the amended fragment declaration API (ADR fragment-declaration-api, amendment of 2026-12-21;
 // statewalker/statewalker-root#1021): each command's title, input, output and errors in the
-// kernel's schema builders (plain JSON Schema as they are), every key built by `declare(ID)`. It
-// imports only the kernel's declaration and schema API.
+// core.sdk's schema builders (plain JSON Schema as they are), every key built by `declare(ID)`. It
+// imports only core.sdk's declaration and schema API.
 
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.typescript";
 const { command } = declare(ID);

@@ -4,7 +4,7 @@
 // edge: an export keeps the notes as they were, stamped with its version, across a sleep; the
 // notes view offers it as an action; the Exports view lists them; a reader exports nothing.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { AddNote, NOTES_VIEW, ShowNotes } from "@statewalker/fragment.notes/api";
 import l10n from "@statewalker/system.l10n";

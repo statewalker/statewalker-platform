@@ -2,7 +2,7 @@
 // definitions, each answered by the language service of the file's project as the caller sees it
 // (./projects.ts). A definition in another file of the project carries that file's URI.
 
-import { type Ctx, command } from "@statewalker/core.kernel";
+import { type Ctx, command } from "@statewalker/core.sdk";
 import {
   Completions,
   type Definition,

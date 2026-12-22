@@ -8,7 +8,7 @@
 // moves the runs announces `RunsChanged`, so every view of the fragment reloads, and its job index
 // and request views follow (jobs.ts, requests.ts).
 
-import { type AdapterLink, adapter, type Workspace } from "@statewalker/core.kernel";
+import { type AdapterLink, adapter, type Workspace } from "@statewalker/core.sdk";
 import { Engine, type EngineApi, RunsChanged } from "./api.js";
 import type { server } from "./server.js";
 

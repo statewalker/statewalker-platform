@@ -45,21 +45,21 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 `system.l10n/api` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
 
-- `greet` (`{ name }`) answers `{ message, count }`: the greeting setting ("Hello" by default), the name trimmed, and the number of greetings so far. A name must be 1 to 100 characters: its token's schema says so (Valibot, plain JSON Schema at run time), and the kernel refuses any other before the command runs.
+- `greet` (`{ name }`) answers `{ message, count }`: the greeting setting ("Hello" by default), the name trimmed, and the number of greetings so far. A name must be 1 to 100 characters: its token's schema says so (Valibot, plain JSON Schema at run time), and core.sdk refuses any other before the command runs.
 - `greetings` answers `{ count, last }`: the count and the last name greeted.
 - `greet-later` (`{ name, seconds }`) answers `{ job }` at once: a job, the fragment's Workflow `greet-later` (in `src/server.ts`, statewalker/statewalker-root#879), waits `seconds` (1 to 3600) and then greets once, in a step, through the server half. A host that restarts while the job waits runs it on from its last completed step: the greeting is counted once. `greeting-job` (`{ job }`) answers its status (`queued`, `running`, `waiting`, `complete`…) and, once complete, its `{ message, count }`; an unknown job fails with its declared error `not-found` (`{ job }`). The Workflow is the server half's (`defineServer(methods, { workflows })`, in the short `workflow(fn)` form, its `server` typed), which the fragment's `bindings.workflows` are derived from; it is started as a job of the caller's through `ctx.jobs`, and a host without Workflows refuses it.
 - `greet`, `greetings`, `greet-later` and `greeting-job` are agents' and MCP's tools; `show` (the Hello view) is not. A user with no rights in the runtime is refused.
 - The view object `hello` (one per runtime): a name field, Greet, the greeting and the count. It reloads on the typed change `greetings-changed`, which the server half announces with each greeting, whoever greets (a command, an agent, the Workflow).
 - The adapter `Greeter`, the only gateway of the commands and the view to the server half, a plain forward of its four methods (`forward(...)`): reached as `ctx.get(Greeter)`, it acts as the call's caller, from this fragment or another; `workspace.require(Greeter)` refuses it.
 - The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps the count and the last name in the fragment's instance, so they survive the runtime's sleep; its methods are checked against `GreeterApi` (`ServerOf<GreeterApi>`).
-- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array read without running anything; its version is its `package.json`'s.
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array read without running anything; its version is its `package.json`'s.
 - The client half names the Hello view's tab by the view's title, with the `info` icon (until the page reads both from the view type, statewalker/statewalker-root#1007).
 - Texts: English inline, read through `L10n`.
 
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`) for its texts, and the runtime's `Views` for its view.
-- `@statewalker/core.kernel` (with `./a2ui`).
+- `@statewalker/core.sdk` (with `./a2ui`).
 - To change the greeting setting, an application also needs `system.workbench`, whose `SetSetting` command writes settings.
 
 ## Use
@@ -69,7 +69,7 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import runtimeHalf from "@statewalker/fragment.hello";
 import { CountGreetings, Greet } from "@statewalker/fragment.hello/api";
 import { server } from "@statewalker/fragment.hello/server";
@@ -96,8 +96,8 @@ Its tests pair the halves by its package's entries and take its version from `pa
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.l10n`](../system.l10n).
 - Used by: [`apps/template`](../../apps/template).
 <!-- layer:end -->

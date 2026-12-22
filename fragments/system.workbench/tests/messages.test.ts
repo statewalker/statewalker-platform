@@ -2,7 +2,7 @@
 // decision 6): its `messages` reach the page's texts on the workbench view, in the user's language;
 // one that would reword a protected text (the vault's) is refused before any runtime runs.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";

@@ -12,7 +12,7 @@
 //   main.js                              imports those only, and exports the facet's class
 //
 // Adapters still compose in process, inside the facet. The runtime asks for new code through its
-// repository port (`reload`, core.app-runtime runtime-cell.ts `RepositoryPort`) when install,
+// repository port (`reload`, core.host runtime-cell.ts `RepositoryPort`) when install,
 // upgrade or remove change its resolved section; once the call that asked returns, the supervisor
 // aborts the facet, starts it on the new code (its SQLite stays) and calls `settle`, which applies
 // the change that waited for that code, or goes back. The supervisor keeps the repository it runs
@@ -35,8 +35,8 @@ import {
   repositoryVersion,
   STORE_OBJECT,
   type StoredArchive,
-} from "@statewalker/core.app-runtime";
-import type { AnyFragment, Catalog } from "@statewalker/core.kernel";
+} from "@statewalker/core.host";
+import type { AnyFragment, Catalog } from "@statewalker/core.sdk";
 import { COMPATIBILITY_DATE, FacetSlot, type Facets, type ModulesMap } from "./supervision.js";
 import { type DurableObjectClass, runtimeWorker } from "./worker.js";
 

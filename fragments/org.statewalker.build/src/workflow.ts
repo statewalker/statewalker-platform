@@ -13,7 +13,7 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
   type WorkflowStepConfig,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 
 /** Which build: a builder (its id) over a project (its folder's URI). */
 export interface BuildParams {

@@ -34,10 +34,10 @@
 // file-panel.tsx, panel.ts, properties.tsx, selection.ts). Simplified: the explorer selects one
 // entry (a panel several); no keyboard navigation inside the tree.
 
-import type { Ctx, Mount as MountHandle } from "@statewalker/core.kernel";
-import { type CommandToken, Settings, Views, viewType } from "@statewalker/core.kernel";
-import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
-import { connectionViewId, type View } from "@statewalker/core.kernel/views";
+import type { Ctx, Mount as MountHandle } from "@statewalker/core.sdk";
+import { type CommandToken, Settings, Views, viewType } from "@statewalker/core.sdk";
+import { act, bind, column, row, text } from "@statewalker/core.sdk/a2ui";
+import { connectionViewId, type View } from "@statewalker/core.sdk/views";
 import {
   EditMount,
   EditorsFor,
@@ -535,7 +535,7 @@ export const views = () => [
       column("root", ["head", "tree"]),
       row("head", ["head.title", "tools"], { justify: "spaceBetween" }),
       text("head.title", bind("/labels/title"), "h4"),
-      // the toolbar's items, icons from the explorer's assets (core.workbench.view-shadcn/src/workbench.tsx `Toolbar`)
+      // the toolbar's items, icons from the explorer's assets (core.shell.browser/src/workbench.tsx `Toolbar`)
       { id: "tools", component: "Toolbar", menu: "toolbar" },
       // the breadcrumb, the mode switch and the window of rows, drawn by the page as a list as
       // tall as the whole tree (client/files-components.tsx `FilesTree`), which sends the actions

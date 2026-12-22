@@ -3,7 +3,7 @@
 // to them alone), and a member the function gives nothing is told nothing. A member's
 // notification's button runs its command as them; closing one closes it for them alone.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
 import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
 import { NotifySeen, NotifyTo, start } from "./app.js";

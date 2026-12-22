@@ -5,7 +5,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { localHost } from "@statewalker/core.host.node";
-import { type Application, type Feature, newCatalog } from "@statewalker/core.kernel";
+import { type Application, type Feature, newCatalog } from "@statewalker/core.sdk";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";

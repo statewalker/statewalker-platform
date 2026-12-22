@@ -68,7 +68,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 - `@statewalker/system.files`: its projects, file content, commands and `FileSelection`.
 - `@statewalker/system.workbench` (`Settings`, `Workbench`) and `@statewalker/system.l10n` (`L10n`); the runtime's `Views`.
-- `@statewalker/core.kernel` (with `./a2ui`); for the client half `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.page.browser`, `@statewalker/core.host.browser` (`folderHandles`), `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`.
+- `@statewalker/core.sdk` (with `./a2ui`); for the client half `@statewalker/core.shell.browser` (its hooks, and `./connection`), `@statewalker/core.host.browser` (`folderHandles`), `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`.
 
 ## Use
 
@@ -101,8 +101,8 @@ The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` 
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+**Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.host.browser`](../../packages/core.host.browser), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.host.browser`](../../packages/core.host.browser), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare).
 <!-- layer:end -->

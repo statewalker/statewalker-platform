@@ -3,9 +3,9 @@
 // it. `alice` owns the runtime (mount `notes`), `bob` is a viewer, `agent` is alice's token
 // narrowed for an agent.
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
-import { type MountDeclaration, newCatalog } from "@statewalker/core.kernel";
+import { type MountDeclaration, newCatalog } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { fragments, searchTestApp } from "./app-catalog.js";
 
 export { fragments, searchTestApp };

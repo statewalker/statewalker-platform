@@ -4,12 +4,12 @@
 // its calls under the user's policy. Only ask-user and get-context are exposed to agents: no agent
 // drives a session. In the fragment declaration API (ADR fragment-declaration-api,
 // statewalker/statewalker-root#1012): its commands with their title, input, output and errors
-// (written in the kernel's schema API, plain JSON Schema as they are), its adapters, its typed
+// (written in core.sdk's schema API, plain JSON Schema as they are), its adapters, its typed
 // change and its view. Every key is `<id>/<local>`, built by `declare(ID)` from the id written
 // once.
 
-import type { AdapterToken } from "@statewalker/core.kernel";
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import type { AdapterToken } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.assistant";
 const { command, adapter, change, key } = declare(ID);
@@ -233,7 +233,7 @@ export const AskUser = command("ask-user", {
   },
 });
 
-/** What an agent context's `describe` runs with: the get-context call's context (core.kernel's
+/** What an agent context's `describe` runs with: the get-context call's context (core.sdk's
  * `Ctx`), whose adapters act as its caller. */
 export interface AgentContextScope {
   get<T>(token: AdapterToken<T>): T;
@@ -281,6 +281,6 @@ export interface AgentRunHook {
 }
 export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
 
-/** The name an agent's calls carry in their token (core.app-runtime/access `asAgent`): path rules for agents
+/** The name an agent's calls carry in their token (core.sdk/access `asAgent`): path rules for agents
  * hold for them. */
 export const AGENT = "assistant";

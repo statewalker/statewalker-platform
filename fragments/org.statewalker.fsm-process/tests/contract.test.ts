@@ -7,7 +7,7 @@ import {
   contractProblems,
   declaredContributions,
   type MenuContribution,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import * as engine from "@statewalker/fsm.process";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";

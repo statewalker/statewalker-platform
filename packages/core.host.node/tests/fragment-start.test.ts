@@ -3,8 +3,8 @@
 // fragment's link; when the workspace is replaced (another fragment installed or removed) the
 // old one's stops run before the new one's starts; a sleep starts it again on the next call.
 
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { expect, test } from "vitest";
 import { testApplication } from "../src/testing.js";
 

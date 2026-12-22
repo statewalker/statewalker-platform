@@ -4,7 +4,7 @@
 // `status`. Its tab's title and icon come with the view type; one component of the client half
 // draws its data.
 
-import { viewType } from "@statewalker/core.kernel";
+import { viewType } from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
 import { SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
 

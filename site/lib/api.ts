@@ -18,12 +18,12 @@ import type { GenerateContext, GenerateResult } from "@statewalker/site-astro";
 import { oneLineHtml } from "@statewalker/site-astro/api";
 
 export const CORE = [
-  "packages/core.kernel",
-  "packages/core.app-runtime",
+  "packages/core.sdk",
+  "packages/core.host",
   "packages/core.host.node",
   "packages/core.host.workerd",
   "packages/core.host.browser",
-  "packages/core.page.browser",
+  "packages/core.shell.browser",
 ];
 
 type Page = { slug: string; title: string; description?: string; html: string };

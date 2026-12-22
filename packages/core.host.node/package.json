@@ -54,8 +54,8 @@
   },
   "dependencies": {
     "@statewalker/cellb": "catalog:platform",
-    "@statewalker/core.app-runtime": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-mem": "catalog:",

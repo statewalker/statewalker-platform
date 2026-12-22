@@ -3,7 +3,7 @@
 // projects stored in the runtime (`sqlite`), the only files backend there.
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";

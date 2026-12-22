@@ -6,7 +6,7 @@
 // owns the runtime; carol, when a test shares it, reads it.
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { type AnyFragment, type JobDetail, jobEnded, withServer } from "@statewalker/core.kernel";
+import { type AnyFragment, type JobDetail, jobEnded, withServer } from "@statewalker/core.sdk";
 import notesRuntime from "@statewalker/fragment.notes";
 import { AddNote } from "@statewalker/fragment.notes/api";
 import notesPackage from "@statewalker/fragment.notes/package.json" with { type: "json" };

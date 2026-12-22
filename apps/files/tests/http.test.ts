@@ -4,10 +4,10 @@
 // the runtime's authorizer (the command's access and its exposure), the caller's path rules, the
 // reply redacted.
 
-import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
-import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.sdk";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
+import { s } from "@statewalker/core.sdk/schema";
 import { WriteFile } from "@statewalker/system.files/api";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";

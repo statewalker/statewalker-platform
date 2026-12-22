@@ -1,4 +1,4 @@
-// The files application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The files application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`  its part of the cross-host
 //            scenario (scripts/scenario.ts: an S3 bucket mounted, when S3_TEST_ENDPOINT or a
 //            local RustFS answers); in the browser, first that its page opens on the view of its
@@ -15,7 +15,7 @@ import {
   pageScreenshots,
   runOnHost,
   serve,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { app } from "./build.ts";
 import { filesScenario } from "./scenario.ts";
 

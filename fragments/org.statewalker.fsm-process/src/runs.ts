@@ -10,12 +10,7 @@
 // definition's Start makes its run in its own instance, and Restart from here makes the alternative
 // in its own instance from a copy of the original (`restartFromBundle`, the copy as `WireCopy`).
 
-import {
-  checkInstanceKey,
-  instancesOf,
-  type Principal,
-  type Remote,
-} from "@statewalker/core.kernel";
+import { checkInstanceKey, instancesOf, type Principal, type Remote } from "@statewalker/core.sdk";
 import {
   type Actor,
   ENGINE_API_METHODS,

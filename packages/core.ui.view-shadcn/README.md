@@ -22,7 +22,7 @@ It owns no slots and no commands.
 ## Requires
 
 - Peer dependencies `react` and `react-dom` (`>=18`); `radix-ui` and the `@radix-ui/react-*` packages, `react-resizable-panels`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `cmdk`, `sonner`.
-- A host stylesheet on Tailwind v4 that defines the theme variables (`--primary`, `--muted-foreground`, `--border`, …), as `@statewalker/core.workbench.view-shadcn/styles.css` does, and imports `@statewalker/core.ui.view-shadcn/styles`.
+- A host stylesheet on Tailwind v4 that defines the theme variables (`--primary`, `--muted-foreground`, `--border`, …), as `@statewalker/core.shell.browser/styles.css` does, and imports `@statewalker/core.ui.view-shadcn/styles`.
 
 ## Use
 
@@ -109,10 +109,10 @@ jsdom with React Testing Library, `pnpm test`:
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Page**, layer 5 of 8: the page's runtime and the React renderer that draws the view objects.
+**Page**, layer 4 of 7: the page's connection to its runtime and the React renderer that draws the view objects.
 
 - Builds on: nothing.
-- Used by: [`core.workbench.view-shadcn`](../core.workbench.view-shadcn), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.explorer`](../../fragments/system.explorer), [`system.jobs`](../../fragments/system.jobs).
+- Used by: [`core.shell.browser`](../core.shell.browser), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.explorer`](../../fragments/system.explorer), [`system.jobs`](../../fragments/system.jobs).
 <!-- layer:end -->
 
 ## Internals
@@ -121,7 +121,7 @@ jsdom with React Testing Library, `pnpm test`:
 
 Components use semantic tokens (`bg-primary`, `text-muted-foreground`,
 `border`, `ring`). Their values are CSS variables the host defines (as
-`packages/core.workbench.view-shadcn/src/styles.css` does), not here. Without them the
+`packages/core.shell.browser/src/styles.css` does), not here. Without them the
 components render, but with no colors, borders or focus rings.
 
 ### Classes missing from the host CSS

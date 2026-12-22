@@ -9,7 +9,7 @@ import {
   contractProblems,
   declaredContributions,
   type MenuContribution,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
@@ -65,10 +65,10 @@ test("its menu items are as before", () => {
   );
 });
 
-// The tokens built by `declare(ID)` with the kernel's schemas equal those of the API before it
+// The tokens built by `declare(ID)` with core.sdk's schemas equal those of the API before it
 // (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })` in Valibot), kept in
 // tests/fixtures/api-before.json, byte for byte.
-test("its tokens are byte for byte those of the API before declare(ID) and the kernel's schemas", () => {
+test("its tokens are byte for byte those of the API before declare(ID) and core.sdk's schemas", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;

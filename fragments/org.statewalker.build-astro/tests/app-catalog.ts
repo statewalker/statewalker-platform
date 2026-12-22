@@ -3,7 +3,7 @@
 // which runs it; system.files for the projects; system.l10n, system.workbench). The Node host
 // runs it (`tests/app.ts`), and workerd (`tests/hosts/entry-workerd.ts`).
 
-import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
+import { type AnyFragment, type Application, withServer } from "@statewalker/core.sdk";
 import buildRuntime from "@statewalker/fragment.build";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";

@@ -1,7 +1,7 @@
 ---
 title: Elements
 description: "The parts of the StateWalker Platform and how they meet: core, fragments and commands; workspaces, mounts, projects and resources with their adapters; client and server halves; HTTP and RPC; tokens between fragments; view objects and A2UI; the shadcn/ui page."
-agentSummary: "The parts and how they interact. The core is a fixed list of packages (kernel, access, app runtime, edge, hosts, page); everything else is a fragment, one `defineFragment` object that contributes commands, adapters, view types, settings and menus under its own id. A command token (a typed id, not an access token) types a command (access level, `expose` to agents and MCP, JSON Schema `input`, optional HTTP route); commands run in the app runtime. A workspace holds mounts (where storage attaches), projects and their resources; fragments attach adapters to these handles by level and MIME type, and lookup falls back to the parent. Each fragment has a server half (methods in its own Durable Object, its fragment instance) and a client half (a page module: tabs, icons, React components). From outside everything is HTTP through the edge (JSON API, MCP, OpenAPI, WebSockets); inside, the Durable Objects call each other by RPC along fixed lines. Fragments never import each other: one publishes a contract (`api.ts`, tokens and types), another requires its token, and the app runtime resolves the provider. A view is a view object in the app runtime, described as A2UI components and sent as the same surface to every connection (tabs, phones, tests, agents); the page draws it with React, Tailwind and shadcn/ui."
+agentSummary: "The parts and how they interact. The core is a fixed list of packages (the SDK, the shared host, one host per runtime, the shell, the UI kit); everything else is a fragment, one `defineFragment` object that contributes commands, adapters, view types, settings and menus under its own id. A command token (a typed id, not an access token) types a command (access level, `expose` to agents and MCP, JSON Schema `input`, optional HTTP route); commands run in the app runtime. A workspace holds mounts (where storage attaches), projects and their resources; fragments attach adapters to these handles by level and MIME type, and lookup falls back to the parent. Each fragment has a server half (methods in its own Durable Object, its fragment instance) and a client half (a page module: tabs, icons, React components). From outside everything is HTTP through the edge (JSON API, MCP, OpenAPI, WebSockets); inside, the Durable Objects call each other by RPC along fixed lines. Fragments never import each other: one publishes a contract (`api.ts`, tokens and types), another requires its token, and the app runtime resolves the provider. A view is a view object in the app runtime, described as A2UI components and sent as the same surface to every connection (tabs, phones, tests, agents); the page draws it with React, Tailwind and shadcn/ui."
 ---
 
 This page maps the parts of the platform, each with the code on `main` that shows it. At the end,
@@ -9,7 +9,7 @@ a table says which part to write for a new feature.
 
 | Part | What it is |
 | --- | --- |
-| **Core** | ten packages every application needs: the model, access, the app runtime, the edge, the hosts, the page |
+| **Core** | seven packages every application needs: the SDK, the shared host, the three hosts, the shell, the UI kit |
 | **Fragment** | a feature: one object made with `defineFragment` |
 | **Application** | a list of fragments, as data; a **catalog** is what a host can run |
 | **Token** | a typed id: of an adapter, a command, or a resource view |
@@ -31,7 +31,7 @@ contributes.
 
 Every key a fragment contributes starts with its id: the command `org.statewalker.hello/greet`,
 the view type `org.statewalker.hello/hello`, the setting `org.statewalker.hello/greeting`. The
-kernel refuses a fragment that contributes under another id. A fragment's English texts are
+platform refuses a fragment that contributes under another id. A fragment's English texts are
 inline; other languages are a **sidecar**, a fragment of translations only, named
 `<id>.l10n`.
 
@@ -73,7 +73,7 @@ Each app runtime has one **workspace**, `workspace://<user>/<name>`. Under it:
   MIME type from its extension.
 - a **project** is a folder holding `.project/manifest.json`, or one the runtime's configuration
   declares; it is addressed `project://<name>`, and a resource knows its project
-  (`resource.project`). The `system.files` fragment finds projects and answers the kernel's
+  (`resource.project`). The `system.files` fragment finds projects and answers core.sdk's
   `Projects` adapter; its `ProjectChanges` adapter is the stream of their files' changes.
 
 Fragments attach **adapters** to these handles. A provider says the level (`workspace`, `mount`,
@@ -182,7 +182,7 @@ display(await twoViews());
 
 ## The page: shadcn/ui, Tailwind and React
 
-The platform's page, `@statewalker/core.workbench.view-shadcn`, draws every surface the runtime
+The platform's page, `@statewalker/core.shell.browser`, draws every surface the runtime
 sends, in a workbench of docked panels (a stack on a phone), with the platform's menus, dialogs
 and notifications. It is built with React, Tailwind CSS v4 and shadcn/ui, whose components come
 from one package, `@statewalker/core.ui.view-shadcn`. An application's page is one call:

@@ -12,7 +12,7 @@
 // Who may do what (point 5): the engine owns no users or roles; the policy grants by the caller's
 // level on the app runtime, which each call names (`Principal`).
 
-import { instancesOf, type Principal } from "@statewalker/core.kernel";
+import { instancesOf, type Principal } from "@statewalker/core.sdk";
 import {
   type AccessPolicy,
   type Act,

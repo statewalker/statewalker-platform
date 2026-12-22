@@ -1,11 +1,11 @@
 // The markdown fragment's public contract, in the amended fragment declaration API (ADR
 // fragment-declaration-api, amendment of 2026-12-21; statewalker/statewalker-root#1021): its id,
-// its commands with their title, input and output (the kernel's schema builders, plain JSON
+// its commands with their title, input and output (core.sdk's schema builders, plain JSON
 // Schema as they are), its adapters and its views. Every key is built by `declare(ID)`. It imports
-// only the kernel's declaration and schema API, so a build can evaluate it into `api.json`.
+// only core.sdk's declaration and schema API, so a build can evaluate it into `api.json`.
 
-import { type Rendition, viewToken } from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { type Rendition, viewToken } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.markdown";
 const { command, adapter } = declare(ID);

@@ -2,7 +2,7 @@
 // shares from her view and sees the link once; Bob joins from his and syncs; an editor's Share is
 // refused and says why; the shares' list on the view holds no grant.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { afterEach, expect, test } from "vitest";
 import { ShareProject, ShowSync, syncView, Unshare } from "../src/api.js";
 import { mesh } from "./app.js";

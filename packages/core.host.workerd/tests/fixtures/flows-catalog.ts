@@ -1,8 +1,8 @@
 // The catalog of the Workflows test application (tests/fragment-workflows.test.ts): two fragments
-// with a Workflow each (core.app-runtime/testing `flowsFragment`).
+// with a Workflow each (core.host/testing `flowsFragment`).
 
-import { flowsFragment } from "@statewalker/core.app-runtime/testing";
-import { type Application, newCatalog } from "@statewalker/core.kernel";
+import { flowsFragment } from "@statewalker/core.host/testing";
+import { type Application, newCatalog } from "@statewalker/core.sdk";
 
 export const FLOWS = "org.example.flows";
 export const OTHER = "org.example.other-flows";

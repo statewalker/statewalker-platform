@@ -11,7 +11,7 @@ import {
   Settings,
   type View,
   viewType,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import {
   act,
   bind,
@@ -25,8 +25,8 @@ import {
   row,
   text,
   watchesOwn,
-} from "@statewalker/core.kernel/a2ui";
-import type { ViewRef } from "@statewalker/core.kernel/views";
+} from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { outline } from "./adapters.js";
 import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.js";

@@ -1,7 +1,7 @@
 // The workbench's contract as a package (ADR fragment-declaration-api): every command it names is
 // under its id and declares its title, its output and descriptions; its tokens are plain data.
 
-import { contractProblems } from "@statewalker/core.kernel";
+import { contractProblems } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";

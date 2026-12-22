@@ -10,7 +10,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defineFragment } from "@statewalker/core.kernel";
+import { defineFragment } from "@statewalker/core.sdk";
 import { StatFile } from "@statewalker/system.files/api";
 import jobsFragment from "@statewalker/system.jobs";
 import { GetJob, type JobDetail, type JobInfo, ListJobs } from "@statewalker/system.jobs/api";

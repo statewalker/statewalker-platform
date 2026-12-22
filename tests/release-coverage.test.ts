@@ -33,15 +33,14 @@ function packGlobs(): string[] {
 
 /** The core packages and the application shell: one version (a changesets `fixed` group). */
 const CORE_SET = [
-  "packages/core.app-runtime",
+  "packages/core.host",
   "packages/core.host.browser",
   "packages/core.host.node",
   "packages/core.host.workerd",
-  "packages/core.kernel",
-  "packages/core.page.browser",
+  "packages/core.sdk",
+  "packages/core.shell.browser",
   "packages/core.ui.view-shadcn",
-  "packages/core.workbench.view-shadcn",
-  "packages/devkit.app-shell.node",
+  "packages/devkit.app.node",
 ];
 
 /** The published fragments, each on its own version. */
@@ -112,20 +111,21 @@ describe("release coverage", () => {
     expect(wrong).toEqual([]);
   });
 
-  // `changeset version` refuses a changeset that names both, and then no version pull request opens.
-  it("no changeset names both public and private packages", () => {
+  // `changeset version` refuses a changeset that names both kinds, and never consumes one that names
+  // private packages only (`privatePackages.version` is false): it would stay pending, and ci.yml
+  // publishes only when no changeset is (statewalker/statewalker-platform#574).
+  it("no changeset names a private package, or one that does not exist", () => {
     const isPublic = new Set(publicPackageDirs().map((dir) => manifest(dir).name));
-    const mixed = readdirSync(join(ROOT, ".changeset"))
+    const wrong = readdirSync(join(ROOT, ".changeset"))
       .filter((file) => file.endsWith(".md") && file !== "README.md")
-      .filter((file) => {
+      .flatMap((file) => {
         const text = readFileSync(join(ROOT, ".changeset", file), "utf8");
         const front = /^---\n([\s\S]*?)---/.exec(text)?.[1] ?? "";
-        const kinds = [...front.matchAll(/^["']?(@[^"':]+)["']?:/gm)].map((m) =>
-          isPublic.has(m[1] ?? ""),
-        );
-        return kinds.includes(true) && kinds.includes(false);
+        return [...front.matchAll(/^["']?(@[^"':]+)["']?:/gm)]
+          .filter((m) => !isPublic.has(m[1] ?? ""))
+          .map((m) => `${file}: ${m[1]}`);
       });
-    expect(mixed).toEqual([]);
+    expect(wrong).toEqual([]);
   });
 
   it("every public package is a workspace package", () => {

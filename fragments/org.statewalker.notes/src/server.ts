@@ -4,8 +4,8 @@
 // knows no view: it announces each change as the typed change `NotesChanged`, and the views that
 // declare it reload.
 
-import { changed, defineServer, failed, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { changed, defineServer, failed, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type Note, type NotesApi, NotesChanged } from "./api.js";
 
 /** Its stored state: the notes, and the sequence their ids come from. */

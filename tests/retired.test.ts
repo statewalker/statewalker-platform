@@ -82,6 +82,17 @@ const DELETED: Record<string, string> = {
   // Renamed to core.ui.view-shadcn (statewalker-root#950, ADR packaging-and-first-publish 5):
   // its versions up to 0.1.5 stay on npm, deprecated by the human (statewalker-root#837).
   "packages/ui.view.shadcn": "@statewalker/ui.view.shadcn",
+  // Renamed or merged before the first publish (ADR package-names-and-boundaries,
+  // statewalker/statewalker-root#952), all never published: core.kernel is core.sdk,
+  // core.app-runtime is core.host (its ./access and files registry are core.sdk's),
+  // core.page.browser and core.workbench.view-shadcn are core.shell.browser, core.edge-peers is
+  // system.peers' ./mesh, devkit.app-shell.node is devkit.app.node.
+  "packages/core.kernel": "@statewalker/core.kernel",
+  "packages/core.app-runtime": "@statewalker/core.app-runtime",
+  "packages/core.page.browser": "@statewalker/core.page.browser",
+  "packages/core.workbench.view-shadcn": "@statewalker/core.workbench.view-shadcn",
+  "packages/core.edge-peers": "@statewalker/core.edge-peers",
+  "packages/devkit.app-shell.node": "@statewalker/devkit.app-shell.node",
   // One translation sidecar per fragment, with every locale (the human, statewalker-root#851):
   // the single-locale sidecars were private and never published.
   "fragments/org.statewalker.image.l10n-de": "@statewalker/fragment.image.l10n-de",

@@ -6,8 +6,8 @@
 // pauses is cancelled at once and keeps no export. Run by scenario.ts on every host.
 
 import assert from "node:assert/strict";
-import type { JobDetail, JobInfo } from "@statewalker/core.kernel";
-import type { Api } from "@statewalker/devkit.app-shell.node/hosts";
+import type { JobDetail, JobInfo } from "@statewalker/core.sdk";
+import type { Api } from "@statewalker/devkit.app.node/hosts";
 import { AddNote } from "@statewalker/fragment.notes/api";
 import { ID as EXPORT, ExportSlowly, ListExports } from "@statewalker/fragment.notes-export/api";
 import { CancelJob, GetJob, ListJobs } from "@statewalker/system.jobs/api";

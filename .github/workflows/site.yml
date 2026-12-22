@@ -65,10 +65,10 @@ jobs:
       # vitest runs the site's tests (site/tests) on them in Node.
       setup: >-
         npm install --prefix site --no-audit --no-fund
-        && pnpm --filter "@statewalker/template.app^..." --filter "@statewalker/core.kernel..."
-        --filter "@statewalker/core.app-runtime..." --filter "@statewalker/core.host.node..."
+        && pnpm --filter "@statewalker/template.app^..." --filter "@statewalker/core.sdk..."
+        --filter "@statewalker/core.host..." --filter "@statewalker/core.host.node..."
         --filter "@statewalker/core.host.workerd..." --filter "@statewalker/core.host.browser..."
-        --filter "@statewalker/core.page.browser..."
+        --filter "@statewalker/core.shell.browser..."
         --filter "@statewalker/fragment.tally..." --filter "@statewalker/fragment.todos..." run build
         && pnpm exec tsc -p site && pnpm exec vitest run --config site/vitest.config.ts
     secrets: inherit

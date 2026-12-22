@@ -7,7 +7,6 @@
 // reads the files as its member. The command and the actions read as their caller (`ctx.get`);
 // the change stream's subscription is the runtime's, one per workspace for every open preview.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type Ctx,
@@ -16,7 +15,8 @@ import {
   Views,
   viewType,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { Build, outputFolder } from "@statewalker/fragment.build/api";
 import { ProjectChanges, StatFile } from "@statewalker/system.files/api";
 import { PREVIEW_PANEL, PREVIEW_TYPE, previewView, sessionName } from "./api.js";

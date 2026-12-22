@@ -55,13 +55,12 @@
   },
   "dependencies": {
     "@statewalker/core.host.browser": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.page.browser": "workspace:^",
-    "@statewalker/core.workbench.view-shadcn": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
-    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"
   },
@@ -70,7 +69,7 @@
     "react-dom": "catalog:peers"
   },
   "devDependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",

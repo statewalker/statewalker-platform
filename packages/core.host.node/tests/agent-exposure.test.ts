@@ -3,15 +3,15 @@
 // a command whose `expose` does not name "agent" is refused (403) to a token narrowed for an agent,
 // whatever its user may run. Its user runs it as before.
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
 import {
   type Application,
   command,
   commandToken,
   defineFragment,
   newCatalog,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { s } from "@statewalker/core.sdk/schema";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 

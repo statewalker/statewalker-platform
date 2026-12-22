@@ -2,7 +2,7 @@
 // the same catalog as tests/app.ts, on @statewalker/core.host.workerd's runtime Worker.
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { FRAGMENTS, previewTestApp } from "../app-catalog.js";
 
 const worker = runtimeWorker(newCatalog([previewTestApp], FRAGMENTS));

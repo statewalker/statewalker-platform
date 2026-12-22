@@ -5,7 +5,7 @@
 // side (which projects, when, as whom) is `builds.ts`; this part runs anywhere a FilesApi does,
 // which the browser host test uses.
 
-import { defineServer } from "@statewalker/core.kernel";
+import { defineServer } from "@statewalker/core.sdk";
 import {
   type BuildEngine,
   type BuilderDef,

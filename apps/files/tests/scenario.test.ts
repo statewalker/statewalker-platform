@@ -5,7 +5,7 @@
 import "@statewalker/core.host.node/backends";
 import "../src/hosts/backends.ts";
 import { localHost } from "@statewalker/core.host.node";
-import { devLogin, s3Target, userOf, viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
+import { devLogin, s3Target, userOf, viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { test } from "vitest";
 import { catalog } from "../catalog.ts";
 import { filesScenario } from "../scripts/scenario.ts";

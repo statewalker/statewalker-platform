@@ -56,16 +56,16 @@ Builds Projects as their files change: builder fragments (a server bundle, clien
 
 ## Requires
 
-- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`), `@statewalker/core.kernel` (`Projects`, `Access`, `Jobs`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`; optionally `@statewalker/system.workbench` (`Workbench`) for the notifications.
+- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`), `@statewalker/core.sdk` (`Projects`, `Access`, `Jobs`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`; optionally `@statewalker/system.workbench` (`Workbench`) for the notifications.
 - A host that runs Workflows (every host of the platform: `ctx.jobs`); `system.jobs` in the application for people to follow and cancel builds.
-- `@statewalker/webrun-builder`, `@statewalker/webrun-files`, `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`; `@statewalker/core.app-runtime/access` (`AuthError`).
-- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, React.
+- `@statewalker/webrun-builder`, `@statewalker/webrun-files`, `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`; `@statewalker/core.sdk/access` (`AuthError`).
+- For the client half: `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, React.
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import buildRuntime from "@statewalker/fragment.build";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { server as buildServer } from "@statewalker/fragment.build/server";
@@ -101,7 +101,7 @@ An application includes it by listing `org.statewalker.build` in `Application.fr
 - `tests/errors.test.ts`: a project no one has is `not-found`, in the interface language (the sidecar's French); a name over the limit is `invalid-input`.
 - `tests/contract.test.ts`: the api (every command's title, output and descriptions, its tokens plain data), its Workflow and runtime steps. `tests/l10n.test.ts`: the sidecar.
 - `tests/workerd.test.ts`: the test application under `workerd serve` with its Workflows engine (`tests/hosts/workerd.ts`): built, built again on an edit, its problems read back after workerd restarts; a build interrupted by a restart of workerd resumes by itself, the outputs built before not written again.
-- `tests/on-hosts/` (`node tests/on-hosts/run.ts node|workerd|cellb|bun|browser`, in the CI matrix): the test application as an application of apps/ builds, on each host through `@statewalker/devkit.app-shell.node/hosts`: a build interrupted by a restart of that host resumes by itself.
+- `tests/on-hosts/` (`node tests/on-hosts/run.ts node|workerd|cellb|bun|browser`, in the CI matrix): the test application as an application of apps/ builds, on each host through `@statewalker/devkit.app.node/hosts`: a build interrupted by a restart of that host resumes by itself.
 - `tests/browser.test.ts`: `buildOnce` in a headless Chromium page (`tests/hosts/browser.ts`).
 
 `pnpm test`.
@@ -109,8 +109,8 @@ An application includes it by listing `org.statewalker.build` in `Application.fr
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.preview`](../org.statewalker.preview), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

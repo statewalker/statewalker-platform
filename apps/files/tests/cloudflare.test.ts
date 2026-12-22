@@ -11,7 +11,7 @@ import {
   runtimeOf,
   workerNameOf,
 } from "@statewalker/core.host.workerd";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { describe, expect, it } from "vitest";
 import { catalog } from "../catalog.ts";
 

@@ -1,0 +1,51 @@
+// PROTOTYPE: what a cell sees of its host: three Durable Object namespaces, reached by name, one
+// RPC method each (`call(method, args)`), typed by the methods the kind answers (rpc.ts). The
+// Worker (core.host.workerd) and the in-process host (core.host.node) give the same shape.
+
+import type { WorkerLoader } from "@statewalker/core.sdk";
+import type { ArchiveStoreCell } from "./archive-store.js";
+import type { FragmentCell } from "./fragment-cell.js";
+import type { ProfileCell } from "./profile-cell.js";
+import type { MethodOf } from "./rpc.js";
+import type { RuntimeCell } from "./runtime-cell.js";
+
+type Args<F> = F extends (...args: infer A) => unknown ? A : never;
+type Result<F> = F extends (...args: never[]) => infer R ? Awaited<R> : never;
+
+export interface CellStub<C, M extends keyof C> {
+  call<K extends M>(method: K, args: Args<C[K]>): Promise<Result<C[K]>>;
+  /** The Durable Object's fetch (on the Worker hosts: the runtime's WebSocket upgrades). */
+  fetch(request: Request): Promise<Response>;
+}
+
+export interface CellNamespace<C, M extends keyof C> {
+  getByName(name: string): CellStub<C, M>;
+}
+
+export interface Env {
+  RUNTIME: CellNamespace<RuntimeCell, MethodOf<"runtime">>;
+  FRAGMENT: CellNamespace<FragmentCell, MethodOf<"fragment">>;
+  PROFILE: CellNamespace<ProfileCell, MethodOf<"profile">>;
+  /** The host's archive store (archive-store.ts), one object named "host": fragments uploaded at
+   * run time. Absent on a host that binds none: its runtimes have only the compiled-in catalog. */
+  STORE?: CellNamespace<ArchiveStoreCell, MethodOf<"store">>;
+  /** The host's Worker Loader (`worker_loaders`, statewalker-platform#413), given to the
+   * fragments that declare `bindings: { loader: true }`; absent where the host has none. */
+  LOADER?: WorkerLoader;
+  /** "1": the edge serves the debug routes (./edge). */
+  DEBUG_API?: string;
+  /** The gateway's root key pair (hex), which signs and checks tokens (@statewalker/core.sdk/access). */
+  AUTH_PUBLIC_KEY: string;
+  AUTH_SECRET_KEY?: string;
+  /** "1": POST /auth/dev-login { user } signs anyone in (the development issuer, Q1). */
+  AUTH_DEV?: string;
+  /** The host's policy: days a removed app runtime stays restorable, at most (and by default) 30. */
+  RUNTIME_REMOVAL_DAYS?: string;
+}
+
+/** A stub called with a method name that arrives as a string (the edge, the debug route): the
+ * Durable Object checks it (rpc.ts `dispatch`). */
+export type AnyStub = {
+  call(method: string, args: unknown[]): Promise<unknown>;
+  fetch(request: Request): Promise<Response>;
+};

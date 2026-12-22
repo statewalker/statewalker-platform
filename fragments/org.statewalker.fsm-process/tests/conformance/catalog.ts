@@ -1,6 +1,6 @@
 // What the conformance test application's hosts run: the application and its one fragment.
 
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { conformanceApp } from "./application.ts";
 import conformance from "./fragment.ts";
 

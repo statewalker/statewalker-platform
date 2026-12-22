@@ -9,7 +9,7 @@ import {
   type CommandFailure,
   contractProblems,
   declaredContributions,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -38,10 +38,10 @@ test("its tokens are plain data: api.json is them as JSON", () => {
     expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
-// The tokens built by `declare(ID)` from the kernel's schema builders (`s.*`) are those the
+// The tokens built by `declare(ID)` from core.sdk's schema builders (`s.*`) are those the
 // fragment had before, in Valibot through `commandToken(\`${ID}/…\`, …)` (statewalker/statewalker-root#1020),
 // kept in tests/fixtures/api-before.json: the same JSON Schema, property for property.
-test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+test("its tokens are those of the API before declare(ID) and core.sdk's schemas", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;

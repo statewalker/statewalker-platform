@@ -10,7 +10,7 @@ import {
   declaredContributions,
   type MenuContribution,
   type ViewTypeContribution,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
@@ -54,7 +54,7 @@ test("its menu items are as before; no client half: the Chat tab is the view typ
   expect(type).toMatchObject({ type: api.CHAT_TYPE, title: "Chat", icon: "messages-square" });
 });
 
-// the tokens built by `declare(ID)` from the kernel's schemas equal those of the API before it
+// the tokens built by `declare(ID)` from core.sdk's schemas equal those of the API before it
 // (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`, in Valibot), kept in
 // tests/fixtures/api-before.json, byte for byte
 test("its tokens are byte for byte those of the API before declare(ID)", () => {
