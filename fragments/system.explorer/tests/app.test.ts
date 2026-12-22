@@ -90,6 +90,39 @@ test("a drop copies files where it lands, and a stranger is refused", async () =
   await expect(app.runAs("mallory", ShowExplorer)).rejects.toThrow();
 }, 60_000);
 
+test("files dropped from the computer are uploaded where they land, in the tree and in a panel", async () => {
+  const { run, tab } = await explorerRuntime();
+  const base64 = (text: string) => Buffer.from(text).toString("base64");
+  // the tree: onto a folder
+  const { surfaceId: tree } = await run(ShowExplorer);
+  await tab.until(() => names(tab.model(tree)?.rows).includes("notes"));
+  await tab.act(tree, "drop", {
+    files: [{ name: "a.txt", base64: base64("from the desktop") }],
+    to: "resource://notes/docs",
+  });
+  const read = async (uri: string) =>
+    (await run(ReadFile, { uri }).catch(() => undefined))?.text as string | undefined;
+  /** The text at `uri` once it is `text` (the drop's upload runs detached). */
+  const written = async (uri: string, text: string) => {
+    for (let i = 0; i < 100 && (await read(uri)) !== text; i++)
+      await new Promise((done) => setTimeout(done, 50));
+    expect(await read(uri)).toBe(text);
+  };
+  await written("resource://notes/docs/a.txt", "from the desktop");
+  // a panel: onto its own folder
+  const { surfaceId: panel } = await run(NewPanel, { uri: "resource://notes" });
+  await tab.until(() => tab.model(panel)?.rows);
+  await tab.act(panel, "drop", {
+    files: [
+      { name: "b.md", base64: base64("# B") },
+      { name: "c.bin", base64: base64("c") },
+    ],
+    to: "resource://notes",
+  });
+  await written("resource://notes/b.md", "# B");
+  await tab.until(() => names(tab.model(panel)?.rows).includes("c.bin"));
+}, 60_000);
+
 test("a URI no mount holds is a declared error: its code, its data, its message", async () => {
   const { run } = await explorerRuntime();
   const uri = "resource://nowhere/a.md";

@@ -10,7 +10,8 @@
 //            actions: click {uri, kind}  a folder or root opens or closes, a file opens
 //                     scroll {start, count} a connection's first scroll: opens its window
 //                     run {command, uri}  a menu item, on that entry (not waited for)
-//                     drop {from, to}     entries dragged onto a folder: asks Copy or Move
+//                     drop {from | files, to}  entries dragged onto a folder: asks Copy or Move; files from
+//                                         the computer: uploaded there
 //            The whole tree is listed once and kept (State.trees) until something in the
 //            workspace changes; a scroll only cuts another window out of it, so a folder of
 //            100 000 files sends the page a hundred rows at a time.
@@ -47,6 +48,7 @@ import {
   OpenWith,
   ProjectFiles,
   Unmount,
+  Upload,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -434,6 +436,22 @@ function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A) {
     .catch((e) => workbench.notify("error", String((e as Error)?.message ?? e)));
 }
 
+/** A drop on a folder (`to`): entries dragged from a view of the page (`from`: Drop asks Copy or
+ * Move), or files dragged from the computer (`files`, each its name and bytes as base64: uploaded
+ * there). */
+function dropOn(ctx: Ctx, input: Record<string, unknown>) {
+  const to = String(input.to);
+  if (Array.isArray(input.files))
+    detach(ctx, Upload, {
+      uri: to,
+      files: (input.files as { name?: unknown; base64?: unknown }[]).map((f) => ({
+        name: String(f.name),
+        base64: String(f.base64),
+      })),
+    });
+  else detach(ctx, Drop, { from: fromList(input.from), to });
+}
+
 /** A menu item's command, on `uri` (a context menu's entry) when given. */
 const runItem = (ctx: Ctx, input: Record<string, unknown>) =>
   detach(ctx, { kind: "command", id: String(input.command) } as CommandToken<object, unknown>, {
@@ -673,7 +691,7 @@ export const views = () => [
         runItem(ctx, input);
       },
       async drop({ input, ctx }) {
-        detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
+        dropOn(ctx, input);
       },
     },
   }),
@@ -1042,7 +1060,7 @@ export const views = () => [
         runItem(ctx, input);
       },
       async drop({ input, ctx }) {
-        detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
+        dropOn(ctx, input);
       },
     },
   }),
