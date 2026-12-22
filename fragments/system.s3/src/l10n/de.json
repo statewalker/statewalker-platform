@@ -40,5 +40,11 @@
   "error.missing": "S3-Speicher: {field} wird benötigt",
   "error.not-endpoint": "Keine Endpunkt-URL: {endpoint}",
   "views.storages": "S3-Speicher",
-  "error.vault": "Der geheime Schlüssel wurde nicht gespeichert: {reason}"
+  "error.vault": "Der geheime Schlüssel wurde nicht gespeichert: {reason}",
+  "reason.keys": "Die Zugriffsschlüssel-ID oder der geheime Schlüssel ist falsch.",
+  "reason.clock": "Die Uhr geht hier um mehr als 15 Minuten falsch, deshalb lehnt S3 die Anfrage ab.",
+  "reason.bucket": "Unter {endpoint} gibt es keinen Bucket „{bucket}“.",
+  "reason.denied": "Dieser Schlüssel darf den Bucket „{bucket}“ nicht auflisten.",
+  "reason.region": "Der Bucket „{bucket}“ liegt in einer anderen Region.",
+  "reason.silent": "Keine Antwort von {endpoint}. Prüfen Sie die Adresse. Läuft diese Anwendung in Ihrem Browser, muss der Bucket auch die Adresse dieser Seite erlauben (CORS)."
 }

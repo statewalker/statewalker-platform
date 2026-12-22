@@ -35,6 +35,7 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 - A connection is the Mount `s3-<id>`, the user's own (kept in their profile, so every runtime of theirs mounts it), whose storage is `{ backend: "s3", s3: S3Connection }`. Its secret key is kept in the user's vault (the spec holds a `vault:` reference), never answered back, and never shown again in a dialog ("leave empty to keep").
 - `AddConnection` mounts a bucket, asking for its fields in a dialog unless all are given, then lists it once and answers the connection with its `status`; `EditConnection` changes one, and needs the secret key again when the endpoint, bucket, folder or key id change; `RemoveConnection` unmounts it; `TestConnection` lists the bucket once with the stored key; `ListConnections` answers every connection without its secret.
 - The view object `storages` (`STORAGES_VIEW`): a page to add, test, edit and remove connections. Its menu items are in File, View, the explorer's toolbar (`+ S3`) and Settings.
+- Why a storage does not answer is said in plain words with what to change (`src/reasons.ts`: wrong keys, a clock that is off, no such bucket, a key that may not list it, another region, no answer), in the notifications and on the page, where what S3 said stands beneath it. A command's `status.error` stays what S3 said.
 - The client half names the storages page's tab (its title and icon).
 - `./backend`: importing it registers the `s3` files backend (`@statewalker/webrun-files-s3` over `@aws-sdk/client-s3`); also `describeS3Error` and `installDomParser` (a DOMParser for a Worker, which the AWS SDK's browser XML parser needs).
 
@@ -66,6 +67,7 @@ Adding a connection stores its key in the user's vault, which the page unlocks; 
 
 - `tests/contract.test.ts`: the fragment and its api, its commands under its id, its client half in the package.
 - `tests/s3.test.ts`: importing `./backend` registers `s3`; a spec without a connection is refused with the reason; an S3 error reads as one line; the DOMParser stand-in reads a listing S3 answers.
+- `tests/reasons.test.ts`: each mistake, answered by a server as S3 does and opened through the backend, is told apart; the words name the bucket and the address.
 - `tests/dom-parser.test.ts`: the AWS SDK's browser XML parser, over the DOMParser stand-in, reads S3's answers as its Node parser does, and reports bad XML.
 - `tests/files-app-data.test.ts`: the data the old `apps/files` left in a browser carried over on the page's first start: the Browser Storage's files into a storage mounted as `browser`, its settings to the platform's keys, each S3 connection added again (its secret key asked again), each part marked once done.
 
