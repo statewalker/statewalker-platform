@@ -114,7 +114,7 @@ export interface AgentsApi {
   status(): Promise<AgentsStatus>;
   /** Sends `text` to the member's session (a new one when they have none) and follows the turn
    * to its end: the events it added, the user's first. `progress` gets the events so far each
-   * time they grow. A turn waiting on an approval asks `host.approve`, and goes on when it is
+   * time they grow, the answer the model is writing included (its text so far, last). A turn waiting on an approval asks `host.approve`, and goes on when it is
    * answered. Throws "unavailable" where the harness does not run. `thread` names another of the
    * member's sessions, kept apart from their current one (a chat's, statewalker-root#943): each
    * thread is a harness session of its own, which the harness compacts as it grows. */
