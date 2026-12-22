@@ -138,6 +138,10 @@ jobs:
           # store in one app runtime, against its memory and restart budgets
           - { app: runtime supervisor limits, host: workerd, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/limits/runtime-fragments.ts }
           - { app: runtime supervisor limits, host: browser, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/limits/runtime-fragments.ts }
+          # the one Worker of a supervised application as Cloudflare deploys it, under `wrangler
+          # dev` (statewalker/statewalker-root#984): install, upgrade while running, alarm,
+          # Workflows; its deployment to an account is measured by tests/cloudflare/wizard.sh
+          - { app: one Worker, host: cloudflare, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/cloudflare/measure.ts }
     defaults:
       run:
         working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}
