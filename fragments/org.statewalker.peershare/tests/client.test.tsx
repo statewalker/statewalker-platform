@@ -43,6 +43,7 @@ const { PEERSHARE_GUEST, PEERSHARE_SHARER, ShowGuest, guestView, sharerView } = 
 const { TEXTS } = await import("../src/texts.js");
 const { GuestEnd, GuestInvite } = await import("../client/guest-screens.js");
 const { GuestViewer } = await import("../client/guest-viewer.js");
+const { checkDraft, ServiceForm } = await import("../client/service-form.js");
 const { GuestList, InviteDialog } = await import("../client/sharer-guests.js");
 const { encodeInvite } = await import("@statewalker/httpeers-share");
 const fragment = (await import("../src/index.js")).default;
@@ -287,6 +288,7 @@ it("the Guests list names each Guest, and Revoke asks first", async () => {
     <GuestList
       labels={labels}
       onRevoke={onRevoke}
+      canRevoke
       guests={[
         { peerId: "12D3KooWClaudia", name: "Claudia", joinedAt, status: "online" },
         { peerId: "12D3KooWabcdef", joinedAt, status: "left" },
@@ -333,4 +335,55 @@ it("the viewer keeps a paused Service's tab and says why, and says when the Shar
 
   view.rerender(<GuestViewer {...base} services={[]} />);
   expect(screen.getByText("Dirk isn't sharing anything right now")).toBeTruthy();
+});
+
+it("where a Service is follows from its address, and what is wrong is a text by its field", () => {
+  const check = (target: string, name = "Docs", id?: string) =>
+    checkDraft({ id, name, target, isDefault: false }, [service] as never);
+  for (const local of ["http://localhost:5173", "http://192.168.1.4", "http://nas.local:5000"])
+    expect(check(local)).toEqual({ kind: "bridged" });
+  expect(check("https://docs.example.org/a")).toEqual({ kind: "direct" });
+  expect(check("http://docs.example.org")).toEqual({ target: "form.needs-https" });
+  expect(check("https://93.184.216.34")).toEqual({ target: "form.needs-domain-name" });
+  expect(check("localhost:5173")).toEqual({ target: "form.not-a-url" });
+  expect(check("", "")).toEqual({ name: "form.needs-name", target: "form.not-a-url" });
+  // a name is used once, except by the Service that has it
+  expect(check("http://localhost:1", " app ")).toEqual({ name: "form.name-taken" });
+  expect(check("http://localhost:1", "App", "app")).toEqual({ kind: "bridged" });
+});
+
+it("the Service form stays open on a mistake, with what was typed", () => {
+  const onSave = vi.fn();
+  render(
+    <ServiceForm
+      draft={{ name: "", target: "", isDefault: false }}
+      services={[]}
+      labels={labels}
+      onSave={onSave}
+      onCancel={vi.fn()}
+    />,
+  );
+  const address = screen.getByLabelText(labels["services.address"] as string) as HTMLInputElement;
+  fireEvent.change(address, { target: { value: "http://example.org" } });
+  expect(screen.queryByRole("alert")).toBeNull(); // not before the Sharer tries
+  fireEvent.click(screen.getByText(labels["services.save"] as string));
+  expect(onSave).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("alert").map((e) => e.textContent)).toEqual([
+    labels["form.needs-name"],
+    labels["form.needs-https"],
+  ]);
+  expect(address.value).toBe("http://example.org");
+  fireEvent.change(screen.getByLabelText(labels["services.name"] as string), {
+    target: { value: "Site " },
+  });
+  fireEvent.change(address, { target: { value: "https://example.org" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByTestId("service-kind").textContent).toBe(labels["services.kind.direct"]);
+  fireEvent.click(screen.getByText(labels["services.save"] as string));
+  expect(onSave).toHaveBeenCalledExactlyOnceWith({
+    name: "Site",
+    target: "https://example.org",
+    kind: "direct",
+    isDefault: false,
+  });
 });

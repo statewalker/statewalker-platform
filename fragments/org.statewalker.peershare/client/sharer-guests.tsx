@@ -188,11 +188,13 @@ const when = (ms: number) =>
 export interface GuestListProps {
   labels: Labels;
   guests: readonly GuestRecord[];
+  /** Sharing is on: only then can a Guest be revoked. */
+  canRevoke: boolean;
   onRevoke(peerId: string): void;
 }
 
 /** Who joined, by the name the Sharer gave them, and Revoke, which asks first. */
-export function GuestList({ labels, guests, onRevoke }: GuestListProps) {
+export function GuestList({ labels, guests, canRevoke, onRevoke }: GuestListProps) {
   const [revoking, setRevoking] = useState<{ peerId: string; name: string } | undefined>();
   if (guests.length === 0)
     return <p className="text-sm text-muted-foreground">{say(labels, "guests.empty")}</p>;
@@ -212,7 +214,7 @@ export function GuestList({ labels, guests, onRevoke }: GuestListProps) {
                   {say(labels, "guests.joined", { when: when(g.joinedAt) })}
                 </span>
               </span>
-              {g.status === "online" || g.status === "away" ? (
+              {canRevoke && (g.status === "online" || g.status === "away") ? (
                 <Button
                   size="sm"
                   variant="ghost"

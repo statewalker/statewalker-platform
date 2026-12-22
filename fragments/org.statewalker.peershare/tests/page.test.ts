@@ -208,9 +208,32 @@ test("a Guest carries the name its Invite was made for, in every page the Sharer
   await ines.close();
   await expect.poll(names).toEqual(["Hugo: online", "Ines: left"]);
   await sharer.stop();
+  // off: the Guests are still there, and none is online
+  expect(names()).toEqual(["Hugo: away", "Ines: left"]);
   await sharer.start();
   expect(sharer.getSnapshot().guests.map((g) => g.name)).toEqual(["Hugo"]);
 }, 90_000);
+
+test("this machine is not reached before the Sharer knows why the browser asks", async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = (...a) => {
+    calls++;
+    return fetch(...a);
+  };
+  const proxy = { url: bridge.origin, key: "k" };
+  const sharer = new SharerPage("lena", makeMesh, win, proxy, fetcher, async () => true);
+  sharer.update([app(site.origin)], "Lena", { relayAddrs: [], invitePage: "" });
+  await expect.poll(() => sharer.getSnapshot().asksLocalNetwork).toBe(true);
+  await new Promise((r) => setTimeout(r, 100));
+  // nothing asked, and nothing said to be out of reach
+  expect(calls).toBe(0);
+  expect(sharer.getSnapshot()).toMatchObject({ proxyStatus: "unchecked", health: {} });
+
+  sharer.connectProxy();
+  expect(sharer.getSnapshot().asksLocalNetwork).toBe(false);
+  await expect.poll(() => sharer.getSnapshot().proxyStatus).toBe("ok");
+  await expect.poll(() => sharer.getSnapshot().health.app?.health).toBe("ok");
+});
 
 test("a link that is no Invite is said so, and offers nothing to join", async () => {
   const guest = new GuestPage("mallory", makeMesh, () => Promise.reject(new Error("not opened")));

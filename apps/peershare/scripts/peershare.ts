@@ -173,6 +173,17 @@ export async function peershareChecks(
     console.log(
       "   each Service's actions sit in one place, below its name, Make default or not (#349)",
     );
+    // the Service form: a mistake keeps it open, and where the Service is follows from its address
+    await sharer.getByRole("button", { name: "Share a service" }).click();
+    const form = dirk.getByRole("dialog");
+    await form.getByLabel("Name").fill("App");
+    await form.getByLabel("Address").fill("http://example.org");
+    await form.getByRole("button", { name: "Save" }).click();
+    await form.getByText("Another service already has this name.").waitFor();
+    await form.getByText("A website's address must start with https://.").waitFor();
+    await dirk.screenshot({ path: `${shots}/peershare-service-form.png` });
+    await form.getByRole("button", { name: "Cancel" }).click();
+
     // the Invite dialog: whom it is for, then the link and its QR code
     await sharer.getByRole("button", { name: "Invite a guest" }).click();
     const dialog = dirk.getByRole("dialog");
@@ -250,6 +261,8 @@ export async function peershareChecks(
     await guest.locator("iframe").first().waitFor({ timeout: 30_000 });
     // he stops sharing: she is told, and is back by herself when he starts again
     await sharer.getByRole("button", { name: "Stop sharing" }).click();
+    await sharer.getByTestId("sharing-off").waitFor({ timeout: 10_000 });
+    await sharer.getByTestId("guests").getByText("Away").waitFor({ timeout: 10_000 });
     await guest.getByTestId("guest-offline").waitFor({ timeout: 60_000 });
     await claudia.screenshot({ path: `${shots}/peershare-offline.png` });
     await sharer.getByRole("button", { name: "Start sharing" }).click();

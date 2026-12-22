@@ -65,6 +65,9 @@ export interface SharerSnapshot {
   health: Record<string, ServiceHealth>;
   proxy: ProxySettings;
   proxyStatus: ProxyStatus;
+  /** The browser will ask about local network access: nothing on this machine is reached until the
+   * Sharer, told why, connects (`connectProxy`). */
+  asksLocalNetwork: boolean;
 }
 
 const message = (e: unknown) => String((e as Error)?.message ?? e);
@@ -85,6 +88,7 @@ export class SharerPage extends Store<SharerSnapshot> {
     private readonly win: ProxyPage,
     proxy: ProxySettings,
     private readonly fetcher: typeof fetch = (...a) => fetch(...a),
+    asks: () => Promise<boolean> = async () => false,
   ) {
     super({
       sharing: { sharing: false },
@@ -94,8 +98,18 @@ export class SharerPage extends Store<SharerSnapshot> {
       health: {},
       proxy,
       proxyStatus: "unchecked",
+      asksLocalNetwork: false,
     });
+    void asks()
+      .catch(() => false)
+      .then((asksLocalNetwork) => {
+        // connected meanwhile: there is nothing left to ask
+        if (this.reaching) return;
+        if (asksLocalNetwork) this.set({ asksLocalNetwork });
+        else this.reachProxy();
+      });
     const kinds = upstreamKinds(() => {
+      if (!this.reaching) return undefined;
       // The first request through the proxy checks it: opening the view never probes this machine.
       if (!this.checked) void this.checkProxy();
       const { url, key } = this.state.proxy;
@@ -182,8 +196,24 @@ export class SharerPage extends Store<SharerSnapshot> {
     void this.checkProxy();
   }
 
+  /** The Sharer read why the browser asks: go on, and let it ask. */
+  connectProxy(): void {
+    this.reachProxy();
+    if (!this.checked) void this.checkProxy();
+  }
+
+  /** From here on the page may reach this machine; what waited for it is tested. */
+  private reachProxy(): void {
+    if (this.reaching) return;
+    this.reaching = true;
+    this.set({ asksLocalNetwork: false });
+    for (const s of this.table.list()) if (s.kind === "bridged") void this.table.probe(s.id);
+  }
+  private reaching = false;
+
   async checkProxy(): Promise<void> {
     this.checked = true;
+    this.reachProxy();
     // Only the latest check may report: an older one (a filtered port hangs) must not overwrite it.
     const run = ++this.latestCheck;
     this.set({ proxyStatus: "checking" });
@@ -195,13 +225,17 @@ export class SharerPage extends Store<SharerSnapshot> {
     const health: Record<string, ServiceHealth> = {};
     for (const s of this.table.list()) {
       const h = this.table.healthOf(s.id);
-      if (h) health[s.id] = h;
+      // not reached yet is not "can't be reached"
+      if (h && (this.reaching || s.kind !== "bridged")) health[s.id] = h;
     }
     const { invite } = this.state;
     this.set({
       ...(invite && this.hub?.used(invite.id) ? { invite: { ...invite, used: true } } : {}),
       sharing: this.hub?.state() ?? { sharing: false },
-      guests: this.hub?.guests() ?? [],
+      // Not sharing: the Guests are still members, and none of them is here.
+      guests:
+        this.hub?.guests() ??
+        this.state.guests.map((g) => (g.status === "online" ? { ...g, status: "away" } : g)),
       health,
     });
   }
