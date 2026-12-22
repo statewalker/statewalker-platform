@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { workerdConfig } from "../src/index.js";
+import { groupGone } from "./fixtures/group-gone.js";
 
 const require = createRequire(import.meta.url);
 
@@ -39,6 +40,7 @@ const stop = async () => {
     return; // gone already
   }
   await gone;
+  await groupGone(p.pid);
 };
 
 beforeAll(async () => {

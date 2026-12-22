@@ -1,0 +1,23 @@
+{
+  "menus.view.system.members/show": "Team",
+  "remove.cancel": "Abbrechen",
+  "remove.message": "{name} verliert den Zugriff sofort, auch auf bereits geöffneten Seiten. Sie können {name} wieder hinzufügen.",
+  "remove.title": "{name} aus dem Team entfernen?",
+  "role.editor": "Bearbeiter",
+  "role.owner": "Eigentümer",
+  "role.viewer": "Betrachter",
+  "status.removed": "{name} hat keinen Zugriff mehr.",
+  "status.role": "{name}: {role}",
+  "view.add": "Hinzufügen",
+  "view.alone": "Noch hat niemand sonst Zugriff.",
+  "view.here": "gerade hier",
+  "view.intro": "Wer diesen Arbeitsbereich öffnen darf und was jede Person darin tun kann.",
+  "view.make.editor": "Zum Bearbeiter machen",
+  "view.make.viewer": "Zum Betrachter machen",
+  "view.name": "Name",
+  "view.readonly": "Nur ein Eigentümer kann diese Liste ändern.",
+  "view.remove": "Entfernen",
+  "view.role": "Rolle",
+  "view.you": "Sie",
+  "views.team": "Team"
+}
