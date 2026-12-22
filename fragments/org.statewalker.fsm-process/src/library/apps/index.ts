@@ -29,12 +29,12 @@ export const BUNDLES: ProcessBundle[] = [
         "properties": {}
       },
       "bundleFormat": 1,
-      "hash": "25d4eacfe5bd43dee4b96ef5db3bd601b7f51258675ad4b6e1c3f7f2a99bb23b",
+      "hash": "f74a7e932eecd6e73498f4dea8774ab738c2acfeb743a76bc0b745de59a1acf1",
       "inputs": {
         "handlers/main/batch.ts": "36ef12590eaefb75149a84e7bf4d45d1a302709f60fdb3ac4ac0bde3131f9c11",
-        "process.fsm.json": "7ae39177401b6f30dd10faf99103a3fbcd654f33575c7945ae47de62eab923f3",
+        "process.fsm.json": "979deb9f3a2d6f30c987ef4bdae89270c87c06b71f087a4368390f45094e302d",
         "process.json": "c6689fd920ec15effb3db979e1220ca8e60a1da916ead39706bcd58a7b9ee36e",
-        "triggers/batch.ts": "1756a2bd21dd5139f145db76115d748d437eb306c6560e3734a50580a8649a20"
+        "triggers/batch.ts": "9b518aca96d3e2ef18959f19e5a04e791c5caa61721d74b2f3a1a63b86673b6d"
       },
       "spawns": {
         "Item": "e695c274b27e64d726569674e614f61f90f23c5afac5ea95eb41f7d2a70a5751"
@@ -49,6 +49,11 @@ export const BUNDLES: ProcessBundle[] = [
           "",
           "*",
           "Spread"
+        ],
+        [
+          "Spread",
+          "done",
+          ""
         ]
       ],
       "states": [
@@ -70,12 +75,16 @@ export const BUNDLES: ProcessBundle[] = [
               }
             ]
           },
-          "events": {}
+          "events": {
+            "done": {
+              "description": "Every item it spawned has ended."
+            }
+          }
         }
       ]
     },
     "prompts": {},
-    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/batch.ts\nvar batch_exports = {};\n__export(batch_exports, {\n  Spread: () => Spread\n});\nvar ITEMS = 120;\nfunction Spread(ctx) {\n  for (let i = 0; i < ITEMS; i++) ctx.spawn(`item${i}`, { process: \"Item\" });\n}\n\n// process:triggers/batch.ts\nvar batch_exports2 = {};\n__export(batch_exports2, {\n  Spread: () => Spread2\n});\nvar Spread2 = { watch: [], observe: () => void 0 };\n\n// process:__entry__.ts\nvar triggers = { ...batch_exports2 };\nvar handlers = { \"main\": { ...batch_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/batch.ts\nvar batch_exports = {};\n__export(batch_exports, {\n  Spread: () => Spread\n});\nvar ITEMS = 120;\nfunction Spread(ctx) {\n  for (let i = 0; i < ITEMS; i++) ctx.spawn(`item${i}`, { process: \"Item\" });\n}\n\n// process:triggers/batch.ts\nvar batch_exports2 = {};\n__export(batch_exports2, {\n  Spread: () => Spread2\n});\nvar Spread2 = {\n  watch: [\"children:Spread\"],\n  observe: (d) => {\n    const kids = d.get(\"children:Spread\");\n    return kids && kids.total > 0 && kids.waiting + kids.running === 0 ? \"done\" : void 0;\n  }\n};\n\n// process:__entry__.ts\nvar triggers = { ...batch_exports2 };\nvar handlers = { \"main\": { ...batch_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
   },
   {
     "manifest": {
@@ -87,12 +96,12 @@ export const BUNDLES: ProcessBundle[] = [
         "properties": {}
       },
       "bundleFormat": 1,
-      "hash": "0fbb5600e27f64d17a2f81cf4f3bca7b9a90a7f801f6e95e54c444475ecf2572",
+      "hash": "628c30c020b8184e488d04bfd6158c18e929b8068335dd8b2d149242b5d13fa9",
       "inputs": {
         "handlers/main/crowd.ts": "2136e5a70ec090cff7c4cf498d6a2e8354f9fe9a829c8a10dae2e408e50276a5",
-        "process.fsm.json": "1d51a42243dbbcac85256d04e98a6b59cc8349dd638eb9c12372529fdd82dcfb",
+        "process.fsm.json": "60c25e6e16aa9fcfdd4ccec87a3cb7c3a9e019a92acdce74be8df8b85579107a",
         "process.json": "c7e0ec066ecefa51966d632316fe3b2b2679a721c572383492390ddb840b93cc",
-        "triggers/crowd.ts": "ae0b0c9c706c0b0a8761c235d41f49a47828f13c1e1d4a776fb3e9e76e113934"
+        "triggers/crowd.ts": "50a907b438da31fef24c8790b408fcdc543cc2205605528af64c30260b8fb90a"
       },
       "spawns": {
         "Item": "e695c274b27e64d726569674e614f61f90f23c5afac5ea95eb41f7d2a70a5751"
@@ -107,6 +116,11 @@ export const BUNDLES: ProcessBundle[] = [
           "",
           "*",
           "Spread"
+        ],
+        [
+          "Spread",
+          "done",
+          ""
         ]
       ],
       "states": [
@@ -128,12 +142,16 @@ export const BUNDLES: ProcessBundle[] = [
               }
             ]
           },
-          "events": {}
+          "events": {
+            "done": {
+              "description": "Every item it spawned has ended."
+            }
+          }
         }
       ]
     },
     "prompts": {},
-    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/crowd.ts\nvar crowd_exports = {};\n__export(crowd_exports, {\n  Spread: () => Spread\n});\nvar ITEMS = 24;\nfunction Spread(ctx) {\n  for (let i = 0; i < ITEMS; i++) ctx.spawn(`item${i}`, { process: \"Item\" });\n}\n\n// process:triggers/crowd.ts\nvar crowd_exports2 = {};\n__export(crowd_exports2, {\n  Spread: () => Spread2\n});\nvar Spread2 = { watch: [], observe: () => void 0 };\n\n// process:__entry__.ts\nvar triggers = { ...crowd_exports2 };\nvar handlers = { \"main\": { ...crowd_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/crowd.ts\nvar crowd_exports = {};\n__export(crowd_exports, {\n  Spread: () => Spread\n});\nvar ITEMS = 24;\nfunction Spread(ctx) {\n  for (let i = 0; i < ITEMS; i++) ctx.spawn(`item${i}`, { process: \"Item\" });\n}\n\n// process:triggers/crowd.ts\nvar crowd_exports2 = {};\n__export(crowd_exports2, {\n  Spread: () => Spread2\n});\nvar Spread2 = {\n  watch: [\"children:Spread\"],\n  observe: (d) => {\n    const kids = d.get(\"children:Spread\");\n    return kids && kids.total > 0 && kids.waiting + kids.running === 0 ? \"done\" : void 0;\n  }\n};\n\n// process:__entry__.ts\nvar triggers = { ...crowd_exports2 };\nvar handlers = { \"main\": { ...crowd_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
   },
   {
     "manifest": {
@@ -832,12 +850,12 @@ export const BUNDLES: ProcessBundle[] = [
         "properties": {}
       },
       "bundleFormat": 1,
-      "hash": "4085b1d5778fa41aca6590db75844e5b4661ede440267249b850c1219200d711",
+      "hash": "02f28d9a4f2b1993b79b70b7b85dd954006742e775ec2486d412de162d819546",
       "inputs": {
         "handlers/main/trio.ts": "f5484dfbf14f4d0f5815e46a5d683c7e54485059bb4ba6a73ba8c822aff04d00",
-        "process.fsm.json": "bcae090df329a56ef981059b96a86fcb4434c68c457667c7e83ab048ded8ade9",
+        "process.fsm.json": "32ab19fb9ea8a44e09f4ebe64e8c69ad9e04532e292e5c2c3a1701d955eb20fa",
         "process.json": "4e694764130f795b2f858129c892acd2d73c2e44fe6f369904bdd789890dcd6d",
-        "triggers/trio.ts": "9cc245a4f933bd38684ecbb38b4cd9cba458a663a073f01e27d63dea5c53b601"
+        "triggers/trio.ts": "1a20ec26792584bb6f7ca3d14c219f1cb8a59067e87bae86b9cc9ff177b6bb66"
       },
       "spawns": {
         "Item": "e695c274b27e64d726569674e614f61f90f23c5afac5ea95eb41f7d2a70a5751"
@@ -852,6 +870,11 @@ export const BUNDLES: ProcessBundle[] = [
           "",
           "*",
           "Spread"
+        ],
+        [
+          "Spread",
+          "done",
+          ""
         ]
       ],
       "states": [
@@ -873,12 +896,16 @@ export const BUNDLES: ProcessBundle[] = [
               }
             ]
           },
-          "events": {}
+          "events": {
+            "done": {
+              "description": "Every item it spawned has ended."
+            }
+          }
         }
       ]
     },
     "prompts": {},
-    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/trio.ts\nvar trio_exports = {};\n__export(trio_exports, {\n  Spread: () => Spread\n});\nvar ITEMS = 3;\nfunction Spread(ctx) {\n  for (let i = 0; i < ITEMS; i++) ctx.spawn(`item${i}`, { process: \"Item\" });\n}\n\n// process:triggers/trio.ts\nvar trio_exports2 = {};\n__export(trio_exports2, {\n  Spread: () => Spread2\n});\nvar Spread2 = { watch: [], observe: () => void 0 };\n\n// process:__entry__.ts\nvar triggers = { ...trio_exports2 };\nvar handlers = { \"main\": { ...trio_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/trio.ts\nvar trio_exports = {};\n__export(trio_exports, {\n  Spread: () => Spread\n});\nvar ITEMS = 3;\nfunction Spread(ctx) {\n  for (let i = 0; i < ITEMS; i++) ctx.spawn(`item${i}`, { process: \"Item\" });\n}\n\n// process:triggers/trio.ts\nvar trio_exports2 = {};\n__export(trio_exports2, {\n  Spread: () => Spread2\n});\nvar Spread2 = {\n  watch: [\"children:Spread\"],\n  observe: (d) => {\n    const kids = d.get(\"children:Spread\");\n    return kids && kids.total > 0 && kids.waiting + kids.running === 0 ? \"done\" : void 0;\n  }\n};\n\n// process:__entry__.ts\nvar triggers = { ...trio_exports2 };\nvar handlers = { \"main\": { ...trio_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
   },
   {
     "manifest": {
@@ -1294,15 +1321,15 @@ export const BUNDLES: ProcessBundle[] = [
 
 /** Each bundle's module, by its definition hash. */
 export const MODULES: Record<string, ModuleExports> = {
-  "25d4eacfe5bd43dee4b96ef5db3bd601b7f51258675ad4b6e1c3f7f2a99bb23b": m_Batch,
-  "0fbb5600e27f64d17a2f81cf4f3bca7b9a90a7f801f6e95e54c444475ecf2572": m_Crowd,
+  "f74a7e932eecd6e73498f4dea8774ab738c2acfeb743a76bc0b745de59a1acf1": m_Batch,
+  "628c30c020b8184e488d04bfd6158c18e929b8068335dd8b2d149242b5d13fa9": m_Crowd,
   "def2f4b82d6300232079f50144f090df7b88bdaf649cc0d7d24f9a894eb61987": m_Expense,
   "2cb2e2eafbff0625c4d511d52d5b04596234cc7feeb3ea631ad9b4b3649ed4c7": m_Hello,
   "e695c274b27e64d726569674e614f61f90f23c5afac5ea95eb41f7d2a70a5751": m_Item,
   "9d5f81264210cd07e2648ecd3fdddf58887c87eb3cdb70c8955b22f81721b3eb": m_Notes,
   "1b7d05cf1a5713c63cd6b009290be3288d9e7b78abff5de062fe1737f671d3b5": m_Pair,
   "1624facbddf6cb6d5f844e705ae0183caf88152ad362588d240b3cb60f3a75be": m_Steps,
-  "4085b1d5778fa41aca6590db75844e5b4661ede440267249b850c1219200d711": m_Trio,
+  "02f28d9a4f2b1993b79b70b7b85dd954006742e775ec2486d412de162d819546": m_Trio,
   "1f21b1b830d94e149dd563ee30c343d797936b352ed42d27bd6541ecda4beaaf": m_doze,
   "ef9f15106e97cac5f3308fe8940756b46729c33b237ec8b7ea0fdc8798447ff6": m_greet,
   "e30fce6b2c22c9906dca184841766a7c23abb20d930a0af2068bb8094d9851a6": m_nap,

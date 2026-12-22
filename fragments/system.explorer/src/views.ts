@@ -480,6 +480,12 @@ async function activate(ctx: Ctx, object: View) {
 const fromList = (v: unknown) =>
   (Array.isArray(v) ? v.map(String) : String(v ?? "").split("\n")).filter(Boolean);
 
+/** What a new mount may be kept in, of the storages its host registered, in the order the dialog
+ * offers them. The page preselects the first: the database, which every host has and which needs no
+ * folder, whatever order the host's modules registered them in. */
+export const mountBackends = (registered: readonly string[]) =>
+  ["sqlite", "node", "opfs"].filter((b) => registered.includes(b));
+
 export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
@@ -730,9 +736,7 @@ export const views = () => [
         };
       });
       // what a new mount may be kept in, here (a page adds its own browser storages)
-      object.data.backends = runtime
-        .backends()
-        .filter((b) => b === "sqlite" || b === "node" || b === "opfs");
+      object.data.backends = mountBackends(runtime.backends());
       object.data.labels = {
         ...(await texts({
           name: ctx.t("mounts.name", "Name"),

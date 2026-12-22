@@ -46,6 +46,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useId, useState } from "react";
 import {
   type Can,
+  DEBUG_COMPONENT,
   DEBUGGER_PANELS,
   type DebuggerPanel,
   DownloadFiles,
@@ -59,6 +60,7 @@ import {
   TARGETS_COMPONENT,
   viewPrefixes,
 } from "../src/api.js";
+import { ProcessDebugger } from "./debug/debugger.js";
 import * as debuggerPanels from "./debugger.js";
 
 type Labels = Record<string, string>;
@@ -625,6 +627,13 @@ export function activate(renderer: ClientRenderer): void {
   renderer.component?.(EXPLORER_COMPONENTS.runs, RunList);
   renderer.component?.(EXPLORER_COMPONENTS.run, RunView);
   renderer.component?.(REQUEST_COMPONENT, RequestView);
+  // a run's debugger as one view (#483), in the editors' area
+  renderer.component?.(DEBUG_COMPONENT, ProcessDebugger);
+  renderer.surface?.({
+    match: (id) => id.startsWith(viewPrefixes.debugger),
+    title: titleOf("Debugger"),
+    icon: "eye",
+  });
   // the debugger (#786): its targets and a component per panel
   renderer.component?.(TARGETS_COMPONENT, debuggerPanels.DebugTargets);
   for (const { component } of Object.values(DEBUGGER_PANELS))

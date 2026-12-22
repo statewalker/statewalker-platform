@@ -68,7 +68,7 @@ test("its menu items are as before: Processes, Runs and Debugger in the View men
   ]);
 });
 
-test("every view type reloads on RunsChanged, a debugger panel for its own run's; the library, the runs and the debugger name their tabs", () => {
+test("every view type reloads on RunsChanged, a debugger panel or a run's debugger for its own run's; the library, the runs and the debugger name their tabs", () => {
   const types = (fragment.contributes ?? []).filter((c) => c.kind === "viewType") as {
     type: string;
     on?: ViewChange[];
@@ -76,7 +76,11 @@ test("every view type reloads on RunsChanged, a debugger panel for its own run's
     icon?: string;
   }[];
   expect(types.length).toBeGreaterThan(5);
-  const panels = new Set(api.DEBUGGER_PANEL_NAMES.map((p) => api.debugType(p)));
+  // the debugger's panels, and a run's debugger (#483): each for its own run's acts
+  const panels = new Set([
+    ...api.DEBUGGER_PANEL_NAMES.map((p) => api.debugType(p)),
+    api.DEBUG_TYPE,
+  ]);
   for (const t of types)
     expect(t.on, t.type).toEqual(
       panels.has(t.type)
@@ -95,6 +99,7 @@ test("every view type reloads on RunsChanged, a debugger panel for its own run's
   expect(tab(api.LIBRARY_TYPE)).toMatchObject({ title: "Processes", icon: "workflow" });
   expect(tab(api.RUNS_TYPE)).toMatchObject({ title: "Runs", icon: "list" });
   expect(tab(api.TARGETS_TYPE)).toMatchObject({ title: "Debugger", icon: "eye" });
+  expect(tab(api.DEBUG_TYPE)).toMatchObject({ title: "Debugger", icon: "eye" });
 });
 
 test("its client half and assets are in the package", () => {

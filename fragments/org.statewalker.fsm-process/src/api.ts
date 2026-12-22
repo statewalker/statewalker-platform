@@ -12,6 +12,7 @@ import type { CommandAccess } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import type {
   Actor,
+  Breakpoint,
   DebuggerModels,
   DebuggerPanel,
   DebuggerRead,
@@ -20,12 +21,14 @@ import type {
   ExplorerModels,
   InputRequest,
   OpenRequest,
+  RunControlState,
   RunInfo,
   RunInstance,
   RunListEntry,
   StagedUpload,
 } from "@statewalker/fsm.process";
 import type { ModelStepAnswer } from "@statewalker/system.agents/api";
+import type { Run as DebugRun } from "./debug-run.js";
 
 export type {
   Actor,
@@ -109,6 +112,11 @@ export const REQUEST_TYPE = key("request");
  * panel (`debugType(panel)`), each panel its own view. */
 export const TARGETS_TYPE = key("debug-targets");
 export const debugType = (panel: DebuggerPanel) => key(`debug-${panel}`);
+/** A run's debugger as one view (#483): flame tracks, States view, event log and debug panel,
+ * as the process debugger prototype's variant F. */
+export const DEBUG_TYPE = key("debug");
+/** Its component, drawn by the client half. */
+export const DEBUG_COMPONENT = "ProcessDebugger";
 
 /** The component of the debugger's targets. */
 export const TARGETS_COMPONENT = "DebugTargets";
@@ -144,6 +152,9 @@ export const viewPrefixes = {
   request: "fsm-request-",
   targets: "fsm-targets-",
   debug: "fsm-debug-",
+  /** A run's debugger as one view (#483): `<prefix><user>-<run>`. Not `debug`'s, whose panels'
+   * surfaces match it. */
+  debugger: "fsm-debugger-",
 } as const;
 
 /** What the member a view is opened for may do on it (the engine's policy, by their level). */
@@ -365,7 +376,26 @@ export interface EngineApi {
     action: string,
     input?: Record<string, unknown>,
   ): Promise<{ started: string | null }>;
+  /** A run as its debugger draws it (#483): its model, from its history and its processes'
+   * charts, and, while it is live, its Run control. An owner's. */
+  debugRun(
+    who: Principal,
+    run: string,
+  ): Promise<{
+    model: DebugRun;
+    live: boolean;
+    status: RunInfo["status"];
+    control: RunControlState | null;
+  }>;
+  /** A live act of the debugger on `run` (#483): does it, or throws its refusal. */
+  debugControl(who: Principal, run: string, control: DebugControl): Promise<void>;
 }
+/** A live act of a run's debugger (#483): Run control's continue, pause, step, force, breakpoints. */
+export type DebugControl =
+  | { act: "continue" | "pause" }
+  | { act: "step"; kind?: "into" | "over" | "out"; instance?: string }
+  | { act: "force"; event: string; instance?: string }
+  | { act: "breakpoints"; breakpoints: Breakpoint[] };
 /** The fragment's own gateway to its server part (link.ts). */
 export const Engine = adapter<EngineApi>("engine");
 

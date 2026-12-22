@@ -24,6 +24,7 @@ const MOVES = new Set<string>([
   "terminate",
   "importRun",
   "debugAct",
+  "debugControl",
 ]);
 
 /** The run an act moved, which its `RunsChanged` names: a start's or an import's new run, a
