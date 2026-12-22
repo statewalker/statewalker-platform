@@ -1,0 +1,23 @@
+{
+  "menus.view.system.members/show": "Команда",
+  "remove.cancel": "Отмена",
+  "remove.message": "{name} сразу потеряет доступ, в том числе на уже открытых страницах. Доступ можно будет вернуть.",
+  "remove.title": "Удалить {name} из команды?",
+  "role.editor": "Редактор",
+  "role.owner": "Владелец",
+  "role.viewer": "Читатель",
+  "status.removed": "{name}: доступ закрыт.",
+  "status.role": "{name}: {role}",
+  "view.add": "Добавить",
+  "view.alone": "Больше ни у кого пока нет доступа.",
+  "view.here": "сейчас здесь",
+  "view.intro": "Кто может открыть это рабочее пространство и что каждому здесь доступно.",
+  "view.make.editor": "Сделать редактором",
+  "view.make.viewer": "Сделать читателем",
+  "view.name": "Имя",
+  "view.readonly": "Изменить этот список может только владелец.",
+  "view.remove": "Удалить",
+  "view.role": "Роль",
+  "view.you": "вы",
+  "views.team": "Команда"
+}

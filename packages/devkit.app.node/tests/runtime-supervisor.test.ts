@@ -102,6 +102,7 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
       const h1 = ((await api("uploadArchive", v1)) as { hash: string }).hash;
       out.installed = await api("install", LOADED);
       out.v1 = await hello();
+      out.variables = await api("run", `${LOADED}/variables`, {});
       // the runtime's connections reach its facet through the supervisor
       out.connected = await run.connect(RT, "events").then(
         () => true,
@@ -178,6 +179,8 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
     expect(out.start).toMatchObject({ supervised: true, code: "runtime@", workers: ["runtime@"] });
     expect(out.installed).toEqual([BUILTIN, LOADED]);
     expect(out.v1).toBe("loaded v1");
+    // the key that signs tokens, and the Worker's other variables, stay out of its reach
+    expect(out.variables).toEqual(["AUTH_PUBLIC_KEY"]);
     expect(out.connected).toBe(true);
     const installed = out.afterInstall as { supervision: Supervision; repository: string };
     expect(installed.repository).toMatch(/^[0-9a-f]{16}$/);

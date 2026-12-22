@@ -183,6 +183,23 @@ export const run = <A, R>(command: CommandToken<A, R>, args: A) =>
  * "storage": this page serves the storages it holds to the runtime. */
 type ConnectionKind = "runtime" | "events" | "storage";
 
+/** Whether the server refuses `token` itself (it expired, or the server has new keys). A failed
+ * WebSocket does not tell that from a server that is away, and a good token must be kept: while
+ * the server still holds this page's lost connection, it takes the page back only under the same
+ * token (core.host's `callerOf`). */
+async function refused(name: string, token: string): Promise<boolean> {
+  try {
+    const res = await send(apiPath("runtime", "describe", name), {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify({ name, args: [] }),
+    });
+    return res.status === 401;
+  } catch {
+    return false; // away
+  }
+}
+
 /** A connection to runtime `name`'s view hub (or its storage connection). `onClose` hears a
  * WebSocket close (the runtime slept, the server restarted): the caller connects again. */
 export async function connect(
@@ -197,10 +214,14 @@ export async function connect(
   url.searchParams.set("token", token);
   url.protocol = url.protocol.replace("http", "ws");
   const ws = new WebSocket(url);
-  await new Promise((resolve, reject) => {
-    ws.onopen = resolve;
-    ws.onerror = () => reject(new Error(`no connection to ${url}`));
+  const opened = await new Promise<boolean>((resolve) => {
+    ws.onopen = () => resolve(true);
+    ws.onerror = () => resolve(false);
   });
+  if (!opened) {
+    if (await refused(name, token)) tokens.delete(name.split("/")[0] ?? "");
+    throw new Error(`no connection to ${name}`);
+  }
   ws.onclose = () => onClose?.();
   return socketPort(ws);
 }

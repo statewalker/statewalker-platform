@@ -126,6 +126,8 @@ function callerOf(tokens: Tokens, client: string): string | undefined {
 export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The subscriber connections served now. */
   connections = 0;
+  /** Called when a connection is served or stops (`members()` may have changed). */
+  onServed?: () => void;
   /** The member each live connection was served as, and whether it only reads (none: an
    * in-process connection). */
   readonly #served = new Map<
@@ -298,6 +300,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         ...(as.token ? { token: as.token } : {}),
       },
     );
+    this.onServed?.();
     const ids = new Set<string>(); // the client id it claimed
     const stop = serve(this.hub, port, {
       clientId: (claimed) => {
@@ -322,7 +325,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     return () => {
       if (!stopped) this.connections--;
       if (!stopped) for (const id of ids) this.#forget(id, connection);
-      this.#served.delete(connection);
+      if (this.#served.delete(connection)) this.onServed?.();
       stopped = true;
       stop();
     };
