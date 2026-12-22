@@ -30,5 +30,15 @@
   "notify.open": "Öffnen",
   "menus.view.system.jobs/show": "Aufträge",
   "views.jobs": "Aufträge",
-  "views.job": "Auftrag"
+  "views.job": "Auftrag",
+  "jobs.took": "Dauer: {time}",
+  "jobs.today": "Heute",
+  "jobs.earlier": "Früher",
+  "jobs.count.running": "In Arbeit: {count}",
+  "jobs.count.waits": "Warten auf Sie: {count}",
+  "jobs.count.none": "Nichts in Arbeit",
+  "cancel.title": "„{title}“ abbrechen?",
+  "cancel.message": "Die Arbeit hält an. Was schon erledigt ist, bleibt erhalten.",
+  "cancel.yes": "Aufgabe abbrechen",
+  "cancel.no": "Behalten"
 }

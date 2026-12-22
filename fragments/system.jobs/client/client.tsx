@@ -15,6 +15,7 @@ import {
   Button,
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
   cn,
@@ -28,7 +29,7 @@ import {
   TableRow,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import {
   JOB_PANEL,
   JOB_VIEW_PREFIX,
@@ -105,6 +106,46 @@ function JobProgress({ job, l }: { job: JobInfo; l: Labels }) {
 
 const when = (ms: number) => new Date(ms).toLocaleString();
 
+/** How long an ended job took, in its largest unit. */
+function took(job: JobInfo): string | undefined {
+  if (!job.ended) return undefined;
+  const s = Math.max(1, Math.round((job.ended - job.created) / 1000));
+  const [value, unit] = s < 60 ? [s, "second"] : s < 3600 ? [s / 60, "minute"] : [s / 3600, "hour"];
+  return new Intl.NumberFormat(undefined, {
+    style: "unit",
+    unit,
+    unitDisplay: "short",
+    maximumFractionDigits: unit === "hour" ? 1 : 0,
+  }).format(value);
+}
+
+/** The jobs of the list by day, each part under its heading: a job not ended is today's, however
+ * long ago it started. */
+function byDay(jobs: JobInfo[], l: Labels) {
+  const today = new Date().setHours(0, 0, 0, 0);
+  const isToday = (j: JobInfo) => !ENDS.includes(j.status) || j.created >= today;
+  return [
+    { key: "today", title: text(l, "jobs.today", "Today"), jobs: jobs.filter(isToday) },
+    {
+      key: "earlier",
+      title: text(l, "jobs.earlier", "Earlier"),
+      jobs: jobs.filter((j) => !isToday(j)),
+    },
+  ].filter((part) => part.jobs.length);
+}
+
+/** What is going on, in a line: the jobs running, and those waiting for a person's answer. */
+function summary(jobs: JobInfo[], l: Labels): string {
+  const open = jobs.filter((j) => !ENDS.includes(j.status));
+  const waits = open.filter((j) => j.waitsOn).length;
+  const running = open.length - waits;
+  const line = [
+    running ? text(l, "jobs.count.running", "In progress: {count}", { count: `${running}` }) : "",
+    waits ? text(l, "jobs.count.waits", "Waiting for you: {count}", { count: `${waits}` }) : "",
+  ].filter(Boolean);
+  return line.join(" · ") || text(l, "jobs.count.none", "Nothing in progress");
+}
+
 /** Below 36rem of its card (a narrow dock panel, a phone) the table stacks: no header, each job a
  * block of its own lines, so no column is cut off. One DOM, container queries. */
 const STACK = {
@@ -140,7 +181,10 @@ export function JobsList({ client, surfaceId }: ComponentProps) {
       ) : null}
       <Card className="min-h-0 flex-1">
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>{text(l, "view.title", "Jobs")}</CardTitle>
+          <div>
+            <CardTitle>{text(l, "view.title", "Jobs")}</CardTitle>
+            {jobs.length ? <CardDescription>{summary(jobs, l)}</CardDescription> : null}
+          </div>
           <Button variant="outline" size="sm" onClick={() => act("refresh")}>
             {text(l, "view.refresh", "Refresh")}
           </Button>
@@ -159,50 +203,73 @@ export function JobsList({ client, surfaceId }: ComponentProps) {
                   </TableRow>
                 </TableHeader>
                 <TableBody className={STACK.body}>
-                  {jobs.map((job) => (
-                    <TableRow key={job.id} className={STACK.row}>
-                      <TableCell className={cn(WRAP, STACK.cell, STACK.line, "font-medium")}>
-                        {job.title}
-                        {job.agent ? (
-                          <span className="ms-2 font-normal text-muted-foreground text-xs">
-                            {text(l, "jobs.agent", "by {agent}", { agent: job.agent })}
-                          </span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell
-                        className={cn("flex flex-wrap gap-1 whitespace-normal", STACK.cell)}
-                      >
-                        <StatusBadge job={job} l={l} />
-                        <WaitsBadge job={job} l={l} />
-                      </TableCell>
-                      <TableCell className={cn(STACK.cell, "@max-xl:flex-1")}>
-                        <JobProgress job={job} l={l} />
-                      </TableCell>
-                      <TableCell className={cn(WRAP, STACK.cell, "text-muted-foreground text-xs")}>
-                        {when(job.created)}
-                        {job.starter ? ` · ${job.starter}` : ""}
-                      </TableCell>
-                      <TableCell
-                        className={cn("flex flex-wrap gap-1 whitespace-normal", STACK.cell)}
-                      >
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => act("open", { job: job.id })}
+                  {byDay(jobs, l).map((part) => (
+                    <Fragment key={part.key}>
+                      <TableRow className={STACK.row}>
+                        <TableHead
+                          colSpan={5}
+                          scope="colgroup"
+                          className={cn(
+                            "text-muted-foreground",
+                            STACK.cell,
+                            STACK.line,
+                            "@max-xl:h-auto",
+                          )}
                         >
-                          {text(l, "jobs.open", "Open")}
-                        </Button>
-                        {!ENDS.includes(job.status) && !job.cancelling ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => act("cancel", { job: job.id })}
+                          {part.title}
+                        </TableHead>
+                      </TableRow>
+                      {part.jobs.map((job) => (
+                        <TableRow key={job.id} className={STACK.row}>
+                          <TableCell className={cn(WRAP, STACK.cell, STACK.line, "font-medium")}>
+                            {job.title}
+                            {job.agent ? (
+                              <span className="ms-2 font-normal text-muted-foreground text-xs">
+                                {text(l, "jobs.agent", "by {agent}", { agent: job.agent })}
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell
+                            className={cn("flex flex-wrap gap-1 whitespace-normal", STACK.cell)}
                           >
-                            {text(l, "jobs.cancel", "Cancel")}
-                          </Button>
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
+                            <StatusBadge job={job} l={l} />
+                            <WaitsBadge job={job} l={l} />
+                          </TableCell>
+                          <TableCell className={cn(STACK.cell, "@max-xl:flex-1")}>
+                            <JobProgress job={job} l={l} />
+                          </TableCell>
+                          <TableCell
+                            className={cn(WRAP, STACK.cell, "text-muted-foreground text-xs")}
+                          >
+                            {when(job.created)}
+                            {job.starter ? ` · ${job.starter}` : ""}
+                            {job.ended
+                              ? ` · ${text(l, "jobs.took", "took {time}", { time: took(job) ?? "" })}`
+                              : ""}
+                          </TableCell>
+                          <TableCell
+                            className={cn("flex flex-wrap gap-1 whitespace-normal", STACK.cell)}
+                          >
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => act("open", { job: job.id })}
+                            >
+                              {text(l, "jobs.open", "Open")}
+                            </Button>
+                            {!ENDS.includes(job.status) && !job.cancelling ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => act("cancel", { job: job.id })}
+                              >
+                                {text(l, "jobs.cancel", "Cancel")}
+                              </Button>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </Fragment>
                   ))}
                 </TableBody>
               </Table>
@@ -258,6 +325,9 @@ export function JobView({ client, surfaceId }: ComponentProps) {
                 {job.agent ? ` (${text(l, "jobs.agent", "by {agent}", { agent: job.agent })})` : ""}
                 {" · "}
                 {when(job.created)}
+                {job.ended
+                  ? ` · ${text(l, "jobs.took", "took {time}", { time: took(job) ?? "" })}`
+                  : ""}
               </p>
               {job.status === "errored" && job.error ? (
                 <Alert variant="destructive">

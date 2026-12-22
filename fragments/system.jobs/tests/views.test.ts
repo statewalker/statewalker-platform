@@ -85,7 +85,24 @@ test("a job's view shows its progress and log, catches up from its stamp, and ca
   const other = await work(alice, { title: "Wait", gate: true });
   const view = (await ok<{ surfaceId: string }>(alice, OpenJob, { job: other })).surfaceId;
   await a.until(() => a.model(view)?.job?.id === other);
-  expect(await a.act(view, "cancel")).toEqual({ ok: true });
+  // asked first, on alice's own page: "Keep it" leaves the job alone, "Cancel the job" ends it
+  await ok(alice, ShowWorkbench);
+  const mine = dialogsView("alice");
+  const answer = async (choice: string) => {
+    await a.until(() => a.model(mine)?.dialog);
+    const { id, title } = a.model(mine).dialog;
+    expect(title).toBe("Cancel “Wait”?");
+    expect(b.model(mine)).toBeUndefined();
+    await a.act(mine, "answer", { id, choice });
+    await a.until(() => !a.model(mine)?.dialog);
+  };
+  const kept = a.act(view, "cancel");
+  await answer("cancel");
+  expect(await kept).toEqual({ ok: true });
+  expect((await get(alice, other)).status).not.toBe("cancelled");
+  const ended = a.act(view, "cancel");
+  await answer("yes");
+  expect(await ended).toEqual({ ok: true });
   await a.until(() => a.model(view).job.status === "cancelled");
 }, 60_000);
 

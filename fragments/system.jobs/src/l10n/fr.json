@@ -30,5 +30,15 @@
   "notify.open": "Ouvrir",
   "menus.view.system.jobs/show": "Tâches",
   "views.jobs": "Tâches",
-  "views.job": "Tâche"
+  "views.job": "Tâche",
+  "jobs.took": "durée : {time}",
+  "jobs.today": "Aujourd’hui",
+  "jobs.earlier": "Avant",
+  "jobs.count.running": "En cours : {count}",
+  "jobs.count.waits": "En attente de votre réponse : {count}",
+  "jobs.count.none": "Aucune tâche en cours",
+  "cancel.title": "Annuler « {title} » ?",
+  "cancel.message": "Le travail s’arrête. Ce qui est déjà fait est conservé.",
+  "cancel.yes": "Annuler la tâche",
+  "cancel.no": "La garder"
 }

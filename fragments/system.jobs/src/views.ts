@@ -7,7 +7,8 @@
 // it again as its member, so nobody is sent what they may not see. A job's view is marked only
 // when its own job moved on, and reads only the log lines after the last stamp it has.
 
-import { type Ctx, type JobDetail, Jobs, viewType } from "@statewalker/core.sdk";
+import { type Ctx, type JobDetail, type JobInfo, Jobs, viewType } from "@statewalker/core.sdk";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   CancelJob,
   GetJob,
@@ -19,7 +20,7 @@ import {
   ListJobs,
   OpenJob,
 } from "./api.js";
-import { TEXTS } from "./texts.js";
+import { ASKED, TEXTS } from "./texts.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 type ViewObject = ActionContext["object"];
@@ -84,7 +85,22 @@ export const views = () => {
   const readList = (_o: ViewObject, ctx: Ctx) => listOf(ctx);
   const readJob = (o: ViewObject, ctx: Ctx) =>
     jobOf(ctx, String(o.params?.job ?? ""), o.data.job as JobDetail | undefined);
-  const cancel = (ctx: Ctx, job: unknown) => ctx.runtime.run(CancelJob, { job: String(job) });
+  /** Cancels a job once the member said yes, in the workbench's dialog, on their own page. */
+  const cancel = async (ctx: Ctx, job: unknown, shown: readonly (JobInfo | undefined)[]) => {
+    const title = shown.find((j) => j?.id === job)?.title ?? String(job);
+    const user = ctx.runtime.principal().user;
+    const t = (key: string) => ctx.t(key, ASKED[key] ?? "", { title });
+    const answer = await ctx.get(Workbench).ask({
+      ...(user ? { answeredBy: user } : {}),
+      title: await t("cancel.title"),
+      message: await t("cancel.message"),
+      choices: [
+        { id: "yes", label: await t("cancel.yes"), variant: "destructive" },
+        { id: "cancel", label: await t("cancel.no") },
+      ],
+    });
+    if (answer.choice === "yes") await ctx.runtime.run(CancelJob, { job: String(job) });
+  };
   return [
     viewType({
       type: JOBS_TYPE,
@@ -100,7 +116,10 @@ export const views = () => {
       components: () => [{ id: "root", component: JOBS_PANEL }],
       actions: {
         refresh: acting(async () => {}, readList),
-        cancel: acting((ctx, { job }) => cancel(ctx, job), readList),
+        cancel: acting(
+          (ctx, { job }, object) => cancel(ctx, job, (object.data.jobs ?? []) as JobInfo[]),
+          readList,
+        ),
         open: acting((ctx, { job }) => ctx.runtime.run(OpenJob, { job: String(job) }), readList),
       },
     }),
@@ -143,7 +162,11 @@ export const views = () => {
       components: () => [{ id: "root", component: JOB_PANEL }],
       actions: {
         refresh: acting(async () => {}, readJob),
-        cancel: acting((ctx, _input, object) => cancel(ctx, object.params?.job), readJob),
+        cancel: acting(
+          (ctx, _input, object) =>
+            cancel(ctx, object.params?.job, [object.data.job as JobInfo | undefined]),
+          readJob,
+        ),
       },
     }),
   ];
