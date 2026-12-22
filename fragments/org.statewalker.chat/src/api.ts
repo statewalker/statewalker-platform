@@ -101,6 +101,22 @@ export const StopSession = command("stop", {
   output: s.object({ stopped: s.boolean({ description: "Whether a turn was running" }) }),
   errors: { "not-found": NotFound },
 });
+/** The files and folders a message can name: those the caller's agent may read whose name holds
+ * `query`, as the paths its file tools take. */
+export const FindFiles = command("find-files", {
+  title: "Find a File to Name",
+  access: "read",
+  input: { query: s.string({ description: "A part of the name; empty, the topmost" }) },
+  output: s.object({
+    files: s.array(
+      s.object({
+        path: s.string({ description: 'The project, then the path in it: "/notes/plan.md"' }),
+        folder: s.optional(s.literal(true, { description: "A folder" })),
+      }),
+      { description: "The first few, the best match first" },
+    ),
+  }),
+});
 /** A session's events, oldest first. */
 export const SessionHistory = command("history", {
   title: "Chat History",

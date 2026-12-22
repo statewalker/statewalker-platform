@@ -10,6 +10,7 @@
 
 import { viewType } from "@statewalker/core.sdk";
 import { streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
+import { ProjectFiles } from "@statewalker/system.files/api";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -132,7 +133,9 @@ export const views = () => [
       object.data.title = session.title || (await ctx.t("session.untitled", "New chat"));
       object.data.events = await chats.events(user, id);
       object.data.labels = {
-        placeholder: await ctx.t("session.placeholder", "Ask anything"),
+        placeholder: ctx.workspace.registry.has(ProjectFiles.id)
+          ? await ctx.t("session.placeholderFiles", "Ask anything, @ names a file")
+          : await ctx.t("session.placeholder", "Ask anything"),
         send: await ctx.t("session.send", "Send"),
         stop: await ctx.t("session.stop", "Stop"),
         empty: await ctx.t("session.empty", "Start the conversation"),
@@ -140,6 +143,8 @@ export const views = () => [
         you: await ctx.t("session.you", "You"),
         agent: await ctx.t("session.agent", "Agent"),
         tool: await ctx.t("session.tool", "Tool"),
+        files: await ctx.t("session.files", "Files and folders"),
+        noFiles: await ctx.t("session.noFiles", "No file of that name"),
         stopped: await ctx.t("session.stopped", "Stopped"),
         queued: await ctx.t("session.queued", "Will be sent after this answer"),
         unsent: await ctx.t("session.unsent", "Not answered"),

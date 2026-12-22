@@ -11,12 +11,15 @@ import {
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
-import { Agents } from "@statewalker/system.agents/api";
+import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
+import { ProjectFiles } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   Chats,
   DeleteSession,
+  FindFiles,
   FindSessions,
   ID,
   ListSessions,
@@ -32,6 +35,7 @@ import {
   sessionsView,
   sessionView,
 } from "./api.js";
+import { entriesOf, matching } from "./mentions.js";
 
 /** A title from the user's first message: its first line, at most 60 characters. */
 export const titleOf = (text: string) => {
@@ -120,6 +124,18 @@ export const commands = () => [
       if (!done) takeStopped(ctx, id);
     }
     return { stopped: done };
+  }),
+  command(FindFiles, async (ctx, { query }) => {
+    if (!ctx.caller) return { files: [] };
+    // as the member's agent, whose tools read them: what is hidden from it is not offered
+    const agent = asAgent(ctx.caller, AGENTS);
+    const found = await Promise.all(
+      ctx.workspace.mounts().map(async (project) => {
+        const files = project.get(ProjectFiles);
+        return files ? entriesOf(project.name, files.as(agent)).catch(() => []) : [];
+      }),
+    );
+    return { files: matching(found.flat(), query) };
   }),
   command(SessionHistory, async (ctx, { id }) => {
     await theirs(ctx, SessionHistory, id);

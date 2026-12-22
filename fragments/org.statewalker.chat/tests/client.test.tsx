@@ -52,6 +52,8 @@ const labels = {
   unsent: "Not answered",
   retry: "Retry",
   remove: "Remove",
+  files: "Files and folders",
+  noFiles: "No file of that name",
 };
 
 it("is the client half the fragment declares, and in the package", () => {
@@ -352,4 +354,47 @@ it("a message not answered is kept, with Retry and Remove, and holds the queue b
     name: "send",
     context: { text: "hello", retry: 0 },
   });
+});
+
+it("@ lists files by name: arrows and Enter pick one, its path goes into the text; Escape puts it away", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  Element.prototype.scrollIntoView ??= () => {};
+  const found = [{ path: "/notes/plan.md" }, { path: "/notes/Clients/old plan.md" }];
+  const command = vi.fn(async (_id: string, args: { query: string }) => ({
+    files: args.query === "zz" ? [] : found,
+  }));
+  start({ run: command } as never);
+  const { props, run } = clientWith("v", { labels, events: [] });
+  render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "check @pla" } });
+  expect(await screen.findByText("old plan.md")).toBeTruthy();
+  expect(command).toHaveBeenLastCalledWith("org.statewalker.chat/find-files", { query: "pla" });
+  fireEvent.keyDown(box, { key: "ArrowDown" });
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(box.value).toBe('check "/notes/Clients/old plan.md" ');
+  expect(screen.queryByText("old plan.md")).toBeNull();
+  expect(run).not.toHaveBeenCalled();
+
+  // a click picks too; Escape leaves the text, and Enter then sends it
+  fireEvent.change(box, { target: { value: "@pl" } });
+  fireEvent.click(await screen.findByText("plan.md"));
+  expect(box.value).toBe("/notes/plan.md ");
+  fireEvent.change(box, { target: { value: "@pl" } });
+  await screen.findByText("plan.md");
+  fireEvent.keyDown(box, { key: "Escape" });
+  expect(screen.queryByText("plan.md")).toBeNull();
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
+
+  // nothing of that name: said so, and Enter sends
+  fireEvent.change(box, { target: { value: "@zz" } });
+  expect(await screen.findByText("No file of that name")).toBeTruthy();
 });

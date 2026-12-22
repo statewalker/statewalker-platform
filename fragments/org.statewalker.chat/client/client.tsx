@@ -18,6 +18,11 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+  CommandList,
   cn,
   Icon,
   Input,
@@ -29,12 +34,14 @@ import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
+  FindFiles,
   type FoundSession,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
   StopSession,
 } from "../src/api.js";
+import { mentionAt, type NamedFile, written } from "../src/mentions.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
@@ -112,6 +119,65 @@ function Waiting({
   );
 }
 
+/** The files a mention being typed may mean, asked from the runtime a moment after the last key;
+ * undefined while none is typed. */
+function useFiles(query: string | undefined): NamedFile[] | undefined {
+  const [found, setFound] = useState<{ query: string; files: NamedFile[] }>();
+  useEffect(() => {
+    if (query === undefined) return setFound(undefined);
+    let live = true;
+    const timer = setTimeout(() => {
+      page
+        ?.run(FindFiles.id, { query })
+        .then((r) => live && setFound({ query, ...(r as { files: NamedFile[] }) }))
+        .catch(() => live && setFound(undefined));
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  return query === undefined ? undefined : found?.files;
+}
+
+/** The list over the composer while `@` is typed. */
+function Files({
+  files,
+  active,
+  labels,
+  pick,
+}: {
+  files: NamedFile[];
+  active: string;
+  labels: Labels;
+  pick: (file: NamedFile) => void;
+}) {
+  return (
+    <Command
+      shouldFilter={false}
+      value={active}
+      className="absolute inset-x-0 bottom-full z-10 mb-1 h-auto border shadow-md"
+      // the text keeps the focus
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <CommandList>
+        <CommandEmpty>{labels.noFiles}</CommandEmpty>
+        <CommandGroup heading={files.length ? labels.files : undefined}>
+          {files.map((file) => (
+            <CommandItem key={file.path} value={file.path} onSelect={() => pick(file)}>
+              <Icon name={file.folder ? "folder" : "file"} plain />
+              <span className="truncate">{file.path.split("/").at(-1)}</span>
+              <span className="ms-auto truncate text-xs text-muted-foreground">
+                {file.path.split("/").slice(0, -1).join("/")}
+              </span>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  );
+}
+
 /** A session: its events, oldest first, the newest in sight, then the turn running now
  * (`current`, its text growing as it streams), then what is not answered or waits its turn; a
  * composer that runs `send`, and beside it Stop while a turn runs: the command, not an action of
@@ -129,6 +195,23 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
   const unsent = (model.unsent ?? []) as string[];
   const [text, setText] = useState("");
   const [failed, setFailed] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [caret, setCaret] = useState(0);
+  // the mention put away with Escape, by where it starts
+  const [closed, setClosed] = useState<number>();
+  const typed = mentionAt(text, caret);
+  const mention = typed && typed.start !== closed ? typed : undefined;
+  const files = useFiles(mention?.query);
+  const [chosen, setChosen] = useState("");
+  const active = files?.find((f) => f.path === chosen) ?? files?.[0];
+  const pick = (file: NamedFile) => {
+    if (!mention) return;
+    const before = `${text.slice(0, mention.start)}${written(file)} `;
+    setText(before + text.slice(caret).replace(/^ /, ""));
+    setCaret(before.length);
+    // once the new text is drawn
+    requestAnimationFrame(() => box.current?.setSelectionRange(before.length, before.length));
+  };
   // what was sent while a turn runs waits here, in the page, so that it can still be taken back
   const [queue, setQueue] = useState<{ id: number; text: string }[]>([]);
   const nextId = useRef(0);
@@ -151,6 +234,8 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
     if (busy || sending || queue.length) setQueue((q) => [...q, { id: nextId.current++, text }]);
     else post({ text });
     setText("");
+    setCaret(0);
+    setClosed(undefined);
   };
   const stop = () => {
     page
@@ -169,6 +254,22 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
     post({ text: next.text });
   });
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention && e.key === "Escape") {
+      e.preventDefault();
+      return setClosed(mention.start);
+    }
+    if (files && active) {
+      const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+      if (step) {
+        e.preventDefault();
+        const next = files[(files.indexOf(active) + step + files.length) % files.length];
+        return setChosen(next?.path ?? "");
+      }
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+        e.preventDefault();
+        return pick(active);
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       send();
@@ -231,14 +332,21 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           {failed || String(model.status)}
         </p>
       ) : null}
-      <div className="flex items-end gap-2">
+      <div className="relative flex items-end gap-2">
+        {files && <Files files={files} active={active?.path ?? ""} labels={labels} pick={pick} />}
         <Textarea
+          ref={box}
           value={text}
           placeholder={labels.placeholder}
           aria-label={labels.placeholder}
           className="max-h-40 min-h-10 flex-1 resize-none"
           rows={2}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setCaret(e.target.selectionStart);
+            if (!mentionAt(e.target.value, e.target.selectionStart)) setClosed(undefined);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKey}
         />
         {busy && (
