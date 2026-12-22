@@ -58,6 +58,7 @@ import {
 } from "dockview-react";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -100,6 +101,7 @@ import {
 import { LinkToast, useLink } from "./link.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
+import { type MetPlace, meetPlace } from "./view-place.js";
 import {
   ActivityBar,
   type MenuItem,
@@ -125,7 +127,16 @@ const notPanel = (id: string) =>
   id === SETTINGS ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
-const zoneOf = (id: string) => pageSurfaces.zone(id);
+/** What a docked panel is to the views opened after it: `beside`, one its view type's `place` put
+ * next to another view, so no zone's own; else its zone. Kept in the panel's `params`, so in the
+ * saved arrangement. */
+type PanelZone = "main" | "side" | "aside" | "settings" | "beside";
+interface PanelParams {
+  surfaceId: string;
+  zone?: PanelZone;
+}
+const zoneOf = (panel: { id: string; params?: Partial<PanelParams> | undefined }): PanelZone =>
+  panel.params?.zone ?? pageSurfaces.zone(panel.id);
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 /** This page's client stub: whose connection views are not panels. */
 let pageClient: ClientStub | undefined;
@@ -222,6 +233,18 @@ function useSurfaceIds(
     .filter((id) => id && which(id));
 }
 
+/** Whether a surface's data model arrived: its type's `place` is known. Its version comes last. */
+const hasModel = (client: ClientStub, id: string) =>
+  !client.surface(id)?.profile || client.version(id) !== undefined;
+
+/** Those of `ids` whose data model arrived; re-renders as they do. */
+function useWithModel(client: ClientStub, ids: readonly string[]): string[] {
+  const subscribe = useCallback((cb: () => void) => client.onChange(cb), [client]);
+  return useSyncExternalStore(subscribe, () => ids.filter((id) => hasModel(client, id)).join("\n"))
+    .split("\n")
+    .filter(Boolean);
+}
+
 /** This member's own dialogs (an approval of their call, an agent's question in their turn): the
  * runtime sends this page only its user's (#328); each is drawn as a modal, not as a panel. */
 function MemberDialogs({ mirror }: { mirror: SurfaceMirror }) {
@@ -270,6 +293,15 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
+/** What a view placed at `met` is to the views opened after it (`PanelZone`): a tab is what the
+ * view it joins is. */
+function panelZoneOf(met: MetPlace, api: DockviewApi): PanelZone | undefined {
+  if (met.kind === "zone") return met.zone;
+  if (met.kind === "floating") return undefined;
+  const mate = met.direction === "within" ? api.getPanel(met.referencePanel) : undefined;
+  return mate ? zoneOf(mate) : "beside";
+}
+
 function Dock({
   mirror,
   client,
@@ -285,7 +317,10 @@ function Dock({
   const t = useT();
   const [api, setApi] = useState<DockviewApi>();
   const ids = useSurfaceIds(mirror);
+  const ready = useWithModel(client, ids);
   const [closing] = useState(() => new Set<string>());
+  /** The panels brought to the front, the last one first. */
+  const recent = useRef<string[]>([]);
   const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
 
@@ -310,49 +345,81 @@ function Dock({
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
     }
-    for (const id of ids) {
-      if (api.getPanel(id)) continue;
+    // where a view type would like its view, unless the application's layout placed it
+    const placesOf = (id: string) =>
+      pageSurfaces.layoutZone(id) ? [] : pageSurfaces.places(client.model(id));
+    // of the views that open together, one that goes beside another comes after it
+    const fresh = ready.filter((id) => ids.includes(id) && !api.getPanel(id));
+    const after = (id: string) => placesOf(id).some((p) => "beside" in p);
+    for (const id of [...fresh.filter((i) => !after(i)), ...fresh.filter(after)]) {
       const homeId = pageSurfaces.home();
       const home = homeId ? api.getPanel(homeId) : undefined;
-      const zone = zoneOf(id);
       const info = pageSurfaces.info(id);
-      const groupOf = (panel: string) =>
-        zoneOf(panel) === "main" ? pageSurfaces.info(panel)?.group?.id : undefined;
+      const front = (panel: string) => {
+        const at = recent.current.indexOf(panel);
+        return at < 0 ? recent.current.length : at;
+      };
+      const met = meetPlace(
+        placesOf(id),
+        [...api.panels]
+          .sort((a, b) => front(a.id) - front(b.id))
+          .map((p) => ({
+            id: p.id,
+            type: pageSurfaces.type(client.model(p.id)),
+            floating: p.group.api.location.type === "floating",
+          })),
+        dir,
+      );
+      const zone = met?.kind === "zone" ? met.zone : pageSurfaces.zone(id);
+      const groupOf = (panel: string, zone: PanelZone) =>
+        zone === "main" ? pageSurfaces.info(panel)?.group?.id : undefined;
       // a floating window is no place to open a view in: only the docked panels are references
       const docked = api.panels.filter((p) => p.group.api.location.type === "grid");
-      const placed = docked.map((p) => ({
-        id: p.id,
-        zone: zoneOf(p.id),
-        group: groupOf(p.id),
-      }));
+      const placed = docked.flatMap((p) => {
+        const zone = zoneOf(p);
+        return zone === "beside" ? [] : [{ id: p.id, zone, group: groupOf(p.id, zone) }];
+      });
       const editor = placed.find((p) => p.zone === "main" && !p.group);
       const group = zone === "main" ? info?.group : undefined;
       const position =
-        placeOf(id, zone, group, placed, homeId, dir) ??
-        // nothing docked while windows float: a group of its own, not a tab in one of them
-        (docked.length || !api.panels.length ? undefined : { direction: "right" as const });
+        met?.kind === "beside"
+          ? { referencePanel: met.referencePanel, direction: met.direction }
+          : (placeOf(id, zone, group, placed, homeId, dir) ??
+            // no docked view to go by: a group of its own, not a tab of whichever is in front
+            (placed.length || !api.panels.length ? undefined : { direction: "right" as const }));
+      const panelZone = met && panelZoneOf(met, api);
       api.addPanel({
         id,
         component: "surface",
         title: titleOf(id, t, client),
         tabComponent: "surface",
-        params: { surfaceId: id },
+        params: { surfaceId: id, ...(panelZone ? { zone: panelZone } : {}) },
         // an embedded page loads again when its element moves in the document: it stays put instead
         ...(info?.embeds ? { renderer: "always" as const } : {}),
-        ...(position ? { position } : {}),
+        ...(met?.kind === "floating"
+          ? { floating: { width: met.width, height: met.height, position: met.position } }
+          : position
+            ? { position }
+            : {}),
       });
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
       if (homeId && homeWidth && (id === homeId || (!editor && home)))
         api.getPanel(homeId)?.group.api.setSize({ width: homeWidth });
-      if (zone === "aside" && info?.width)
-        api.getPanel(id)?.group.api.setSize({ width: info.width });
+      const opened = api.getPanel(id);
+      if (met && met.kind !== "floating") {
+        // its own group takes the size it asked for; one it joined keeps its own
+        const { width, height } = met;
+        if (opened?.group.panels.length === 1 && (width || height))
+          opened.group.api.setSize({ ...(width ? { width } : {}), ...(height ? { height } : {}) });
+      } else if (!met && zone === "aside" && info?.width)
+        opened?.group.api.setSize({ width: info.width });
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {
         closing.add(panel.id);
         panel.api.close();
       }
-  }, [api, ids, closing, t, client, dir]);
+  }, [api, ids, ready, closing, t, client, dir]);
 
   // A change of language retitles the panels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
@@ -377,7 +444,9 @@ function Dock({
   // The panel in front, told to the runtime (File Properties shows its file).
   useEffect(() => {
     const off = api?.onDidActivePanelChange(({ panel }) => {
-      if (panel) front.set(client, panel.id);
+      if (!panel) return;
+      recent.current = [panel.id, ...recent.current.filter((id) => id !== panel.id)];
+      front.set(client, panel.id);
     });
     return () => off?.dispose();
   }, [api, client]);

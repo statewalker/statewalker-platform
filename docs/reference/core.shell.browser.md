@@ -47,6 +47,8 @@ On a desktop and a tablet the views are panels in DockView; on a phone they are 
 
 A view opens in its area: the one the layout names, otherwise the one its component asks for, otherwise `main`. A view in the main area can ask to open beside the editors (`"end"`) or `"below"`.
 
+A view opens where the application's layout puts it, else where its view type would like it (`place`: a zone, a floating window or a side of another view), else in its client half's zone, else in the centre. `place` is explained in the guide's [views chapter](../guide/05-views-and-a2ui.md#where-a-view-opens).
+
 A person can take a view out of the dock into a floating window, by dragging its tab with Shift held, and drag its tab back into the dock. Floating windows stay inside the dock, under dialogs and menus, and come back after a reload. A view that shows an embedded page says so (`embeds` in its `SurfaceInfo`), so the page is not loaded again when the view moves.
 
 ## Languages and direction

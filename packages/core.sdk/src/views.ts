@@ -37,11 +37,39 @@ export type ViewType = Omit<DeclarativeType<CommandScope>, "actions"> & {
   title?: string;
   /** Its tab's icon: one the page draws by name, or "asset:<file>". */
   icon?: string;
+  /** Where its views would like to open, in order: the first wish that can be met is used. An
+   * application's layout goes before it, a client half's `zone` after it, then the centre. A phone
+   * shows one view at a time and ignores it. */
+  place?: ViewPlace | readonly ViewPlace[];
   /** The typed changes that reload its open objects (`viewType({ on })`): the hub hears them on
    * the workspace (`Workspace.publish`) and reloads each object a change reaches (`reloadsOn`)
    * once per turn. */
   on?: readonly ViewChange[];
 };
+
+/** A place a view would like to open at. Sides are logical: `start` is the left, or the right
+ * under right-to-left. Sizes are in pixels. */
+export type ViewPlace = {
+  width?: number;
+  height?: number;
+} & (
+  | {
+      /** `main`, the centre; `side`, the column at its start; `aside`, the column at its end. */
+      zone: "main" | "side" | "aside";
+    }
+  | {
+      /** A floating window, in a corner of the dock (default: `top-end`). */
+      zone: "floating";
+      corner?: "top-start" | "top-end" | "bottom-start" | "bottom-end";
+    }
+  | {
+      /** The type of an open view to open next to (the last in front, of several). The wish can't
+       * be met when none is open, nor a side of one that floats. */
+      beside: string;
+      /** Its side, or `tab`: a tab of the same group. */
+      side: "start" | "end" | "above" | "below" | "tab";
+    }
+);
 
 /** Which of a view type's open objects a typed change reloads (`ViewType.on`), from the change's
  * payload and an object's `params`: true reloads it (statewalker-platform#554). */

@@ -6,7 +6,7 @@
 // needs no client half.
 
 import type { PageItem, PageTranslate, SurfaceInfo } from "@statewalker/core.sdk/client";
-import { connectionViewOf } from "@statewalker/core.sdk/views";
+import { connectionViewOf, type ViewPlace } from "@statewalker/core.sdk/views";
 
 /** Whether `id` is this page's own connection view (`<view>@<client>`: its state of a view it
  * shows, the explorer's window of rows; statewalker/statewalker-root#909): its view is a surface
@@ -23,9 +23,11 @@ export function isOwnConnectionView(
   return view.client === clientId || view.client.endsWith(`/${clientId}`);
 }
 
-/** The tab the hub sent with a surface (core.host's `SurfaceTab`): its view type's title,
- * translated, and icon. */
-function tabOf(model: unknown): { title?: unknown; icon?: unknown } | undefined {
+/** What the hub sent with a surface (core.host's `SurfaceTab`): its view type, the type's title,
+ * translated, and icon, and where it would like to open. */
+function tabOf(
+  model: unknown,
+): { type?: unknown; title?: unknown; icon?: unknown; place?: unknown } | undefined {
   const tab = (model as { surface?: unknown } | undefined)?.surface;
   return tab && typeof tab === "object" ? tab : undefined;
 }
@@ -51,6 +53,20 @@ export const pageSurfaces = {
    * layout). */
   place(surfaceId: string, zone: NonNullable<SurfaceInfo["zone"]>): void {
     placed.set(surfaceId, zone);
+  },
+  /** The dock area the application's layout gave a surface, if any. */
+  layoutZone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> | undefined {
+    return placed.get(surfaceId);
+  },
+  /** A surface's view type (`/surface`), once its data model arrived. */
+  type(model: unknown): string | undefined {
+    const type = tabOf(model)?.type;
+    return typeof type === "string" ? type : undefined;
+  },
+  /** Where a surface's view type would like its views to open, in order (`/surface`). */
+  places(model: unknown): readonly ViewPlace[] {
+    const places = tabOf(model)?.place;
+    return Array.isArray(places) ? places : [];
   },
   /** Records the surfaces the application's layout opened, in its order. */
   laidOut(ids?: readonly string[]): readonly string[] {
