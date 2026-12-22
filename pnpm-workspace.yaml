@@ -87,7 +87,7 @@ catalog:
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1
   # MCP 2026-07-28 (statewalker/statewalker-root#921): the official client, and Ajv for the
   # conformance test against the specification's schema.
-  "@modelcontextprotocol/client": ~2.4.0
+  "@modelcontextprotocol/client": ~2.6.0
   ajv: ^8.20.0
   # The applications (apps/; apps/platform-model until statewalker-platform#338): what they need beyond the
   # entries above. playwright-core and workerd are pinned exactly: each fixes the binary it drives.
@@ -128,7 +128,7 @@ catalog:
   # and pi-ai are pinned as statewalker-ai pins them (ai-flue, ai-environment).
   "@statewalker/ai-host-do": ^0.7.1
   "@statewalker/ai-environment": ^0.5.1
-  "@flue/runtime": 2.3.0
+  "@flue/runtime": 2.3.1
   "@earendil-works/pi-ai": ~1.4.0
   "@statewalker/webrun-files-sqlite": ^0.13.1
   # The views layer (statewalker/statewalker-root#806): view objects, the hub, the declarative view
@@ -156,9 +156,9 @@ catalog:
   fflate: ^0.8.2
   # its tests: a mesh peer's smart HTTP over a webrun duplex
   "@statewalker/webrun-http-streams": ^0.8.2
-  "playwright-core": 1.63.0
+  "playwright-core": 1.66.1
   "rolldown": ^1.5.0
-  "workerd": 1.20261210.1
+  "workerd": 1.20261217.1
   # The builders (statewalker/statewalker-root#859): webrun-builder's incremental engine, the server
   # bundle on webrun-bundler and esbuild-wasm (no native binary: it runs on every host), the
   # client modules on webrun-modules' transform.
@@ -175,7 +175,7 @@ catalog:
   "linkedom": ^0.18.15
   # The Astro builder (statewalker/statewalker-root#859): cellb.dev's astro-builder, vendored, runs
   # Astro's compiler-rs as WebAssembly (wasm32-wasi, a shared memory) through napi-rs' runtime.
-  "@napi-rs/wasm-runtime": 1.2.7
+  "@napi-rs/wasm-runtime": 1.3.0
   "@emnapi/core": 1.11.3
   "@emnapi/runtime": 1.11.3
 # Peer ranges of the React packages (the `*.view-*` packages).
