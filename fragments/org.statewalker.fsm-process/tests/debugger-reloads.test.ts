@@ -23,6 +23,7 @@ server.debugRead = (async (ctx: Json, who: Json, target: Json, panel: Json) => {
 }) as typeof debugRead;
 afterEach(() => {
   reads.length = 0;
+  announced.length = 0;
 });
 
 const fsmProcess = await fragmentPackage(new URL("..", import.meta.url));
@@ -65,3 +66,32 @@ test("a Cancel reloads its own run's debugger only: its reads stay flat as open 
   expect(await cancel(third)).toEqual(first); // three open: the same reads
   app.sleep();
 });
+
+/** The runs the alarm announced, in order. */
+const announced: string[] = [];
+const alarm = server.alarm;
+server.alarm = (async (ctx: Json) =>
+  alarm(
+    new Proxy(ctx, {
+      get: (target, key) =>
+        key === "emit"
+          ? (event: Json) => {
+              announced.push(event?.payload?.run);
+              return target.emit(event);
+            }
+          : Reflect.get(target, key),
+    }),
+  )) as typeof alarm;
+
+test("a timer that moves a run on to a state waiting for nobody announces that run's change", async () => {
+  const app = await testApplication([l10n, workbench, fsmProcess], { owner: "alice" });
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  // doze: two timers in a row, a second each. The first moves the run from Doze to Sleep, still
+  // running and waiting for nobody, so its index entry is unchanged; the second ends it.
+  const { run: id } = await run(StartRun, { process: "doze", params: {} });
+  const until = Date.now() + 8_000;
+  while (Date.now() < until && announced.filter((r) => r === id).length < 2)
+    await new Promise((r) => setTimeout(r, 40));
+  expect(announced.filter((r) => r === id)).toEqual([id, id]);
+  app.sleep();
+}, 10_000);

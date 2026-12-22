@@ -322,9 +322,17 @@ async function makeHost(ctx: FsmContext): Promise<EngineHost> {
       actor.kind === HOST.kind && actor.id === HOST.id ? null : principals.get(actor),
     settle,
     async wake() {
-      // where each run stands: its status, and the last history entry its index holds
-      const mark = (r: { status: string; live: boolean; stamp?: string; endedAt?: number }) =>
-        `${r.status} ${r.live} ${r.stamp ?? ""} ${r.endedAt ?? ""}`;
+      // where each run stands: its status, the last history entry its index holds, and the
+      // states it is in (a timer that moves a running run on to a state waiting for nobody
+      // leaves its index entry as it was until the run's next commit)
+      const mark = (r: {
+        run: string;
+        status: string;
+        live: boolean;
+        stamp?: string;
+        endedAt?: number;
+      }) =>
+        `${r.status} ${r.live} ${r.stamp ?? ""} ${r.endedAt ?? ""} ${engine.handle(r.run)?.activePath().join("/") ?? ""}`;
       const before = new Map((await hosted.api.runs(HOST)).map((r) => [r.run, mark(r)]));
       clock.fire();
       for (const { run, live } of await hosted.api.runs(HOST)) if (live) await settle(run);

@@ -29,6 +29,7 @@ const SETS = {
       "Pair",
       "Steps",
       "Trio",
+      "doze",
       "greet",
       "nap",
       "remind",
