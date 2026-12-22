@@ -176,6 +176,26 @@
               "title": "Job"
             },
             {
+              "id": "system.members/list",
+              "source": "system.members",
+              "title": "Team"
+            },
+            {
+              "id": "system.members/set-role",
+              "source": "system.members",
+              "title": "Give a role"
+            },
+            {
+              "id": "system.members/remove",
+              "source": "system.members",
+              "title": "Remove from the team"
+            },
+            {
+              "id": "system.members/show",
+              "source": "system.members",
+              "title": "Team"
+            },
+            {
               "id": "org.statewalker.hello/greet",
               "source": "org.statewalker.hello",
               "title": "Greet"
