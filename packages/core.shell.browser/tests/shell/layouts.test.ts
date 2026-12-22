@@ -162,3 +162,9 @@ it("the phone's first surfaces bring the layout's first view to the front (state
   // later changes are as before: a surface opened comes to the front
   expect(stackFront({ ...first, ids: [...ids, "x"], seen: ids, active: "chat" })).toBe("x");
 });
+
+it("a view that shows an embedded page stays put, also from a layout saved before it said so", () => {
+  const pruned = pruneLayout(saved, ["explorer", "notes"], (id) => id === "notes");
+  expect(pruned.panels.notes.renderer).toBe("always");
+  expect(pruned.panels.explorer).toEqual(saved.panels.explorer);
+});

@@ -92,6 +92,7 @@ import { openLayout } from "./layout.js";
 import {
   type DeviceMode,
   deviceMode,
+  edgeOf,
   layouts,
   placeOf,
   pruneLayout,
@@ -303,7 +304,11 @@ function Dock({
     if (!api) return;
     if (!restored.current && ids.length) {
       restored.current = true;
-      const saved = pruneLayout(layouts.load(RUNTIME, mode, dir), ids);
+      const saved = pruneLayout(
+        layouts.load(RUNTIME, mode, dir),
+        ids,
+        (id) => !!pageSurfaces.info(id)?.embeds,
+      );
       if (saved) {
         api.fromJSON(saved);
         // titled in today's language, not the saved one
@@ -329,8 +334,7 @@ function Dock({
       const group = zone === "main" ? info?.group : undefined;
       const position =
         placeOf(id, zone, group, placed, homeId, dir) ??
-        // nothing docked while windows float: a group of its own, not a tab in one of them
-        (docked.length || !api.panels.length ? undefined : { direction: "right" as const });
+        (api.panels.length ? edgeOf(zone, placed, dir) : undefined);
       api.addPanel({
         id,
         component: "surface",
