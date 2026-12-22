@@ -1,0 +1,16 @@
+{
+  "menus.view.org.statewalker.matrix/show": "Matrix",
+  "settings.client.description": "L’adresse de la page du client Matrix (cellb.dev apps/matrix)",
+  "settings.client.title": "Client",
+  "settings.homeserver.description": "Le serveur Matrix qu’utilise le client ; vide : l’origine propre du client",
+  "settings.homeserver.title": "Serveur Matrix",
+  "settingsGroups.org.statewalker.matrix/matrix.title": "Matrix",
+  "view.badclient": "Le réglage du client n’est pas une adresse http(s) : {client}",
+  "view.checking": "Recherche du serveur Matrix…",
+  "view.down": "Aucun serveur Matrix ne répond à {homeserver}.",
+  "view.nohomeserver": "Aucun serveur défini : le client utilise sa propre origine (l’installation dans le navigateur ; gardez son onglet hôte ouvert).",
+  "view.open": "Ouvrir dans un nouvel onglet",
+  "view.retry": "Réessayer",
+  "view.start": "Démarrez-le avec {command} dans cellb.dev/apps/matrix, puis cliquez sur Réessayer.",
+  "views.matrix": "Matrix"
+}
