@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { apiPath } from "@statewalker/core.host";
 import { servePageFiles } from "@statewalker/core.host/page";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import {
@@ -17,6 +18,8 @@ import {
   NewSession,
   SendMessage,
   SessionHistory,
+  StopSession,
+  sessionView,
 } from "@statewalker/fragment.chat/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
 import { WriteFile } from "@statewalker/system.files/api";
@@ -207,6 +210,31 @@ test.each(HOSTS)(
         await bob("run", SendMessage.id, { id: theirs.id, text: "date" });
         expect(asked(from)[0]).toEqual(["date"]);
       }
+
+      // two sessions' turns running at once: stopping one, while its view's send
+      // runs, leaves the other going
+      const tab = new Subscriber("alice", await h.connect(RT));
+      const [viewA, viewB] = [sessionView("alice", a.id), sessionView("alice", b.id)];
+      await tab.until(() => tab.model(viewA) && tab.model(viewB));
+      const [holdA, holdB] = [`stop-a-${host}`, `stop-b-${host}`];
+      const sendingA = tab.act(viewA, "send", { text: `HOLD ${holdA}` });
+      await model.held(holdA);
+      const sendingB = tab.act(viewB, "send", { text: `HOLD ${holdB}` });
+      await model.held(holdB);
+      await tab.until(() => tab.model(viewA)?.busy && tab.model(viewB)?.busy);
+      expect(await run(StopSession, { id: a.id })).toEqual({ stopped: true });
+      await sendingA;
+      await tab.until(() => !tab.model(viewA)?.busy);
+      expect(tab.model(viewA)?.status).toBe("");
+      expect(tab.model(viewB)?.busy).toBe(true);
+      model.release(holdA);
+      model.release(holdB);
+      await sendingB;
+      await tab.until(() => !tab.model(viewB)?.busy);
+      const last = async (id: string) =>
+        texts((await run(SessionHistory, { id })).events).slice(-1)[0];
+      expect(await last(a.id)).toBe(`user: HOLD ${holdA}`);
+      expect(await last(b.id)).toMatch(/^agent: /);
 
       // a session past the harness's budget (100k tokens, a token about 4 characters) is
       // compacted: its oldest messages become a summary, the last 8 stay whole, and it keeps

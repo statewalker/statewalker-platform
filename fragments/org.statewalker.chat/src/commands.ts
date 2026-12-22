@@ -4,7 +4,7 @@
 // caller's.
 
 import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
-import { RunTurn } from "@statewalker/fragment.assistant/api";
+import { RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { Agents } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -20,6 +20,7 @@ import {
   SendMessage,
   SessionHistory,
   ShowSessions,
+  StopSession,
   sessionsView,
   sessionView,
 } from "./api.js";
@@ -41,6 +42,7 @@ export const threadOf = (id: string) => `${ID}/${id}`;
 
 type OnOne =
   | typeof SendMessage
+  | typeof StopSession
   | typeof SessionHistory
   | typeof RenameSession
   | typeof DeleteSession
@@ -85,6 +87,10 @@ export const commands = () => [
     });
     await ctx.get(Chats).append(user, id, events, titleOf(said), Date.now());
     return { events };
+  }),
+  command(StopSession, async (ctx, { id }) => {
+    await theirs(ctx, StopSession, id);
+    return ctx.runtime.run(StopTurn, { thread: threadOf(id) });
   }),
   command(SessionHistory, async (ctx, { id }) => {
     await theirs(ctx, SessionHistory, id);

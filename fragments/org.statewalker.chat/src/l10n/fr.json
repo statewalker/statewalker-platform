@@ -5,6 +5,7 @@
   "session.empty": "Commencez la conversation",
   "session.placeholder": "Posez une question",
   "session.send": "Envoyer",
+  "session.stop": "Arrêter",
   "session.thinking": "Réflexion…",
   "session.tool": "Outil",
   "session.untitled": "Nouvelle discussion",

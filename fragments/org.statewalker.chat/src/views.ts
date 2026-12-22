@@ -109,6 +109,7 @@ export const views = () => [
       object.data.labels = {
         placeholder: await ctx.t("session.placeholder", "Ask anything"),
         send: await ctx.t("session.send", "Send"),
+        stop: await ctx.t("session.stop", "Stop"),
         empty: await ctx.t("session.empty", "Start the conversation"),
         thinking: await ctx.t("session.thinking", "Thinking…"),
         you: await ctx.t("session.you", "You"),
@@ -146,6 +147,8 @@ export const views = () => [
           object.data.busy = false;
         }
       },
+      // no `stop`: an object's actions run one at a time, so one would wait for `send`; the client
+      // half runs the StopSession command
     },
   }),
 ];
