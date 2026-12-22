@@ -180,7 +180,11 @@ export const views = () => [
       const { workspace } = ctx;
       const settings = ctx.get(Settings);
       const l10n = ctx.get(L10n);
-      const { groups, settings: specs } = workspace.registry.settings();
+      const { groups: declared, settings: specs } = workspace.registry.settings();
+      // a group this application has nothing for, itself or under it, is not shown
+      const groups = declared.filter(
+        (g) => g.view || specs.some((s) => s.group === g.id || s.group.startsWith(`${g.id}.`)),
+      );
       // each group and setting in its contributor's texts
       const texts = new Map<string, Translate>();
       const tOf = async (source = WORKBENCH) => {

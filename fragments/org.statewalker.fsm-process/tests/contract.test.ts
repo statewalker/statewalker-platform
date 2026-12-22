@@ -121,7 +121,7 @@ test("it holds no API key: no secret setting, no vault, no provider's header (st
   // its settings name no key, token or secret, and their defaults hold none
   for (const [key, value] of Object.entries(fragment.settings ?? {})) {
     expect(key).not.toMatch(/key|token|secret|password|endpoint/i);
-    expect(String(value)).toMatch(/^(apps|examples|scripted|model)$/);
+    expect(String(value)).toMatch(/^(apps|examples|scripted|model|toast)$/);
   }
   // it requires no vault, and its code reads none, sends no authorization and holds no endpoint:
   // system.agents' Model steps the provider (src/model.ts)

@@ -120,3 +120,15 @@ it("says when, in the page's language", () => {
   expect(ago(NOW - 2 * 60 * 60_000, NOW, "fr")).toBe("il y a 2 heures");
   expect(ago(NOW - DAY, NOW, "de")).toBe("gestern");
 });
+
+it("lists a quiet notice without a toast", async () => {
+  pageNotices.clear();
+  const { rerender } = render(<Toasts notes={[]} run={vi.fn()} dismiss={vi.fn()} />);
+  const at = Date.now() + 1000;
+  const quiet = note(1, { at, quiet: true });
+  const loud = note(2, { at });
+  rerender(<Toasts notes={[quiet, loud]} run={vi.fn()} dismiss={vi.fn()} />);
+  await screen.findByText("Notice 2");
+  expect(screen.queryByText("Notice 1")).toBeNull();
+  expect(messages(pageNotices)).toEqual(expect.arrayContaining(["Notice 1", "Notice 2"]));
+});
