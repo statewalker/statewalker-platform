@@ -615,6 +615,7 @@ const OPERATION: Record<string, string> = {
 export type ConnectionKind = "runtime" | "events" | "storage";
 
 interface EventsConnection {
+  user?: string;
   token?: string;
   close?: () => void;
 }
@@ -707,7 +708,7 @@ export class RuntimeCell {
   #events = new Map<(event: RuntimeEvent) => void, EventsConnection>();
   /** The members' view connections: each one's token, and how to end it once the token no longer
    * holds (access taken back). */
-  #viewers = new Set<{ token: string; close: () => void }>();
+  #viewers = new Set<{ user: string; readOnly: boolean; token: string; close: () => void }>();
   /** Who hears the members change (`Members.onChange`). */
   #membersListeners = new Set<() => void>();
   /** The last entry-point decisions (in memory; a real host ships them to its logs). */
@@ -1264,12 +1265,14 @@ export class RuntimeCell {
     if (kind === "events")
       return this.serveEvents(
         port,
-        as?.token === undefined ? undefined : { token: as.token },
+        as?.token === undefined ? undefined : { user: as.user, token: as.token },
         revoked,
       );
     const stop = this.serve(port, as);
     if (as?.token === undefined) return stop;
     const viewer = {
+      user: as.user,
+      readOnly: as.readOnly,
       token: as.token,
       close: () => {
         end();
@@ -1294,7 +1297,7 @@ export class RuntimeCell {
    * close the connection then. Returns what stops it. Frames from the client are ignored. */
   serveEvents(
     port: { postMessage(data: string): void },
-    as?: { token: string },
+    as?: { user: string; token: string },
     close?: () => void,
   ): () => void {
     const send = (event: RuntimeEvent) => {
@@ -1304,30 +1307,55 @@ export class RuntimeCell {
         this.#events.delete(send); // a closed connection
       }
     };
-    this.#events.set(send, { token: as?.token, close });
+    this.#events.set(send, { user: as?.user, token: as?.token, close });
     return () => void this.#events.delete(send);
   }
 
-  /** Access was taken back: the view and events connections whose token no longer holds are
-   * closed. */
+  /** Whether the member behind an open connection only reads, as things stand; throws the refusal
+   * of one who may not be here any more. A token that expired since it connected takes nothing
+   * from a member: their level then speaks for it. */
+  #readsOnly(token: string, user: string, kind: "view" | "events"): boolean {
+    try {
+      const { user: name, teams } = this.#authorize(token, this.config.id, kind, "read");
+      const { owner, access = {} } = this.config;
+      return memberLevel({ user: name, teams }, owner, access) === "read";
+    } catch (e) {
+      if (!(e instanceof AuthError)) throw e;
+      if (!this.#expired(token)) throw e;
+      return this.member(user).level === "read";
+    }
+  }
+
+  /** Whether a token admitted earlier is refused now only because its time is over. */
+  #expired(token: string): boolean {
+    try {
+      verifyToken(token, this.#env.AUTH_PUBLIC_KEY);
+      return false;
+    } catch {
+      return true; // its signature held when it connected
+    }
+  }
+
+  /** Access changed: the view and events connections of those who may not be here any more are
+   * closed, and the view connections of those who read only and now write, or the reverse (their
+   * pages connect again, under the new level). */
   #recheckConnections(): void {
-    const name = this.config.id;
-    for (const { token, close } of [...this.#viewers]) {
+    for (const { user, readOnly, token, close } of [...this.#viewers]) {
       try {
-        this.#authorize(token, name, "view", "read");
+        if (this.#readsOnly(token, user, "view") === readOnly) continue;
       } catch (e) {
         if (!(e instanceof AuthError)) throw e;
-        try {
-          close();
-        } catch {
-          // already closed
-        }
+      }
+      try {
+        close();
+      } catch {
+        // already closed
       }
     }
-    for (const [send, { token, close }] of this.#events) {
-      if (token === undefined) continue; // in process, unchecked (the tests' own `connect`)
+    for (const [send, { user, token, close }] of this.#events) {
+      if (user === undefined || token === undefined) continue; // in process, unchecked (the tests' own `connect`)
       try {
-        this.#authorize(token, name, "events", "read");
+        this.#readsOnly(token, user, "events");
       } catch (e) {
         if (!(e instanceof AuthError)) throw e;
         this.#events.delete(send);
@@ -2797,7 +2825,7 @@ export class RuntimeCell {
     else delete access[user];
     config.access = access;
     this.kv.put("config", config);
-    if (!role) this.#recheckConnections();
+    this.#recheckConnections();
     if (user !== config.owner) await this.#index(user, !!role);
     this.#membersChanged();
     return access;

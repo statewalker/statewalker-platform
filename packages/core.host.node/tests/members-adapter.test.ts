@@ -1,6 +1,7 @@
 // The runtime's access list for fragments (`Members`): read by any member, changed only by an
 // admin's own token (never an agent's, a member's or nobody's), heard however it changes; and what
-// taking access back does to a page already open: its view connection ends.
+// changing or taking back access does to a page already open: its view connection ends, and one
+// opened again has the new level.
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import {
@@ -15,7 +16,7 @@ import {
 } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import "../src/backends.js";
 import { localHost } from "../src/index.js";
 
@@ -121,4 +122,53 @@ test("access taken back ends the member's open page, and nobody else's", async (
   await h.api("runtime", RT, "share", "bob", null);
   await expect.poll(here).toEqual(["alice"]);
   await expect.poll(() => closed).toBe(true);
+});
+
+test("a new level reaches a page already open: its connection ends, unless the level is the same", async () => {
+  const { h, bob } = await setUp();
+  await h.api("runtime", RT, "share", "bob", "viewer");
+  const open = async () => {
+    const port = await h.connectWith(bob, RT);
+    const state = { closed: false };
+    (port as unknown as EventTarget).addEventListener("close", () => {
+      state.closed = true;
+    });
+    const tab = new Subscriber("bob", port);
+    await tab.until(() => true);
+    return state;
+  };
+  const reading = await open();
+  await h.api("runtime", RT, "share", "bob", "viewer");
+  await h.api("runtime", RT, "share", "carol", "editor"); // another's: not theirs
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(reading.closed).toBe(false);
+  await h.api("runtime", RT, "share", "bob", "editor");
+  await expect.poll(() => reading.closed).toBe(true);
+  // an editor made a viewer keeps no connection that may write
+  const writing = await open();
+  await h.api("runtime", RT, "share", "bob", "viewer");
+  await expect.poll(() => writing.closed).toBe(true);
+});
+
+test("someone else's removal ends no page whose token has expired; the member's own still does", async () => {
+  const { h, bob } = await setUp();
+  await h.api("runtime", RT, "share", "bob", "viewer");
+  await h.api("runtime", RT, "share", "carol", "viewer");
+  const port = await h.connectWith(bob, RT);
+  let closed = false;
+  (port as unknown as EventTarget).addEventListener("close", () => {
+    closed = true;
+  });
+  const tab = new Subscriber("bob", port);
+  await tab.until(() => true);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 3_600_000 });
+  try {
+    await h.api("runtime", RT, "share", "carol", null);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(closed).toBe(false);
+    await h.api("runtime", RT, "share", "bob", null);
+    await expect.poll(() => closed).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

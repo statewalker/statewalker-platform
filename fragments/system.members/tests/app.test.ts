@@ -118,10 +118,13 @@ test("a viewer reads the list without the form; promoted, they get it; removed, 
   const alice = await page("alice");
   await bob.tab.until(() => bob.model().fixed[0].detail === "Owner · here now");
   expect(alice.tab.model(bob.id)).toBeUndefined();
-  // made an owner elsewhere (the runtime's own `share`): the open view follows
+  // made an owner elsewhere (the runtime's own `share`): their page connects again (a browser's
+  // does by itself), with the form and the right to use it
   await app.call("share", "bob", "owner");
-  await bob.tab.until(() => bob.model().form.length === 1 && bob.model().others.length === 1);
+  const owner = await page("bob");
+  await owner.tab.until(() => owner.model().form.length === 1 && owner.model().others.length === 1);
   await alice.tab.until(() => lines(alice.model().others)[0] === "bob: Owner · here now");
+  expect(await owner.tab.act(owner.id, "remove", { name: "alice" })).toMatchObject({ ok: true });
 
   await m.removeMember({ name: "bob", confirm: false });
   await alice.tab.until(() => alice.model().others.length === 1);
