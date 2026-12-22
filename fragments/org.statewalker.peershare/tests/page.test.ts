@@ -122,6 +122,27 @@ test("without a relay nothing starts; with one, the Sharer shares the runtime's 
   guest.tryAgain("app");
   expect(guest.getSnapshot().down).toEqual([]);
 
+  // down, then paused and resumed: the Service is asked again, not taken for down
+  await ask("text/html");
+  expect(guest.getSnapshot().down).toEqual(["app"]);
+  const settings = { relayAddrs: [relay.addr], invitePage: "" };
+  sharer.update([{ ...app(site.origin), enabled: false }], "Dirk", settings);
+  await expect.poll(() => guest.getSnapshot().services[0]?.paused, { timeout: 20_000 }).toBe(true);
+  expect(guest.getSnapshot().down).toEqual([]);
+  sharer.update([app(site.origin)], "Dirk", settings);
+  await expect.poll(() => guest.getSnapshot().services[0]?.paused, { timeout: 20_000 }).toBe(false);
+  expect(guest.getSnapshot().down).toEqual([]);
+
+  // down, then Dirk is away and back: asked again too
+  await ask("text/html");
+  expect(guest.getSnapshot().down).toEqual(["app"]);
+  await sharer.stop();
+  const stage = () => guest.getSnapshot().guest.stage;
+  await expect.poll(stage, { timeout: 40_000 }).toBe("machine-offline");
+  await sharer.start();
+  await expect.poll(stage, { timeout: 40_000 }).toBe("joined");
+  expect(guest.getSnapshot().down).toEqual([]);
+
   // Dirk sees Claudia; Close session ends her sessions and leaves
   await expect.poll(() => sharer.getSnapshot().guests.length).toBe(1);
   await guest.close();

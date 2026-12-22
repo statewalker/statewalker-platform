@@ -391,7 +391,8 @@ export class GuestPage extends Store<GuestSnapshot> {
     this.set({ busy: true, error: "" });
     try {
       const guest = await fn();
-      this.set({ guest, ...(guest.stage === "unreachable" ? {} : { entry: undefined }) });
+      this.arrive(guest);
+      this.set({ ...(guest.stage === "unreachable" ? {} : { entry: undefined }) });
       await this.readCatalog();
     } catch (e) {
       this.set({ error: message(e) });
@@ -400,9 +401,15 @@ export class GuestPage extends Store<GuestSnapshot> {
     }
   }
 
+  /** Where the Guest is now. In, or in again: a Service that was down is asked anew. */
+  private arrive(guest: GuestState): void {
+    const back = guest.stage === "joined" && this.state.guest.stage !== "joined";
+    this.set({ guest, ...(back ? { down: [] } : {}) });
+  }
+
   private changed(): void {
     const guest = this.session?.state() ?? { stage: "no-link" as const };
-    this.set({ guest });
+    this.arrive(guest);
     if ((guest.catalogVersion ?? 0) !== this.catalogVersion) void this.readCatalog();
   }
 
@@ -415,7 +422,9 @@ export class GuestPage extends Store<GuestSnapshot> {
     }
     this.catalogVersion = guest.catalogVersion ?? 0;
     const services = await session.catalog().catch(() => this.state.services);
-    this.set({ services });
+    // a Service paused or gone is not down: once it is back, it is asked anew
+    const down = this.state.down.filter((id) => services.some((s) => s.id === id && !s.paused));
+    this.set({ services, down });
   }
 
   private async closeSessions(): Promise<void> {
