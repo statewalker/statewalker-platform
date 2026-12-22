@@ -1,0 +1,31 @@
+// The run-time Workflows test application as one Worker: both supervisors, the archive store, the
+// Worker Loader, and the host's one Workflow (core.host.workerd `FRAGMENT_WORKFLOW`): no fragment's
+// own Workflow is configured (statewalker-root#983).
+{
+  "name": "workflows-app",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "workflows": [
+    {
+      "binding": "FRAGMENT_WORKFLOW",
+      "name": "fragment-workflow",
+      "class_name": "FragmentWorkflow"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" },
+      { "name": "STORE", "class_name": "ArchiveStoreDO" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO", "ArchiveStoreDO"]
+    }
+  ]
+}

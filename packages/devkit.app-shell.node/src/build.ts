@@ -425,7 +425,7 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
           ...wrangler,
           main: "worker.js",
           compatibility_flags: nodeCompat ? ["nodejs_compat"] : [],
-          ...(workflows.length ? { workflows } : {}),
+          ...(workflows.length ? { workflows: [...(wrangler.workflows ?? []), ...workflows] } : {}),
         }),
       ),
     );

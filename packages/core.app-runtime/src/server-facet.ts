@@ -17,6 +17,7 @@ import {
   ALARM,
   type Envelope,
   type FilesSpec,
+  type JobStart,
   type Kv,
   openState,
   type Remote,
@@ -25,14 +26,27 @@ import {
   type ServerInstances,
   type ServerMethods,
   type State,
+  serverWorkflowsOf,
   stateDeclarationOf,
   type WorkerLoader,
+  type Workflow,
+  type WorkflowClass,
+  type WorkflowCreateOptions,
+  type WorkflowDeclaration,
+  type WorkflowEvent,
+  type WorkflowInstance,
+  type WorkflowInstanceStatus,
+  type WorkflowStep,
+  workflowNameIn,
 } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { openFiles, watchFiles } from "./files-backends.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
+import { runWorkflowClass, type WorkflowHost } from "./workflow-run.js";
+
+export type { WorkflowHost } from "./workflow-run.js";
 
 /** Who a call into a loaded server half is for: set by the supervisor, never by the facet. */
 export interface FacetCall {
@@ -41,7 +55,17 @@ export interface FacetCall {
   /** The instance's key: absent in the fragment's main instance. */
   key?: string;
   envelope: Envelope;
+  /** Whether the host runs the fragment's Workflows from here: its main instance, on a host with
+   * the Workflow of loaded fragments (statewalker/statewalker-root#983). */
+  workflows?: boolean;
 }
+
+/** One call of a Workflow's API: `create` and `createBatch` answer ids, `get` checks an id. */
+export type WorkflowOp =
+  | ["create", WorkflowCreateOptions | undefined]
+  | ["createBatch", WorkflowCreateOptions[]]
+  | ["get" | "status" | "pause" | "resume" | "terminate" | "restart", string]
+  | ["sendEvent", string, { type: string; payload?: unknown }];
 
 /** The supervisor's part of a call's server context: what a loaded server half asks its
  * supervisor, bound to the call's app runtime, instance and envelope. Every method may be
@@ -62,6 +86,51 @@ export interface FacetHost {
   instanceKeys(): Promise<string[]>;
   /** Purges the instance keyed `key` and drops it from the registry. */
   instanceDelete(key: string): Promise<void>;
+  /** The fragment's Workflow `name`, for the call's app runtime (`workflowOf(ctx, Flow)`). */
+  workflowCall(name: string, op: WorkflowOp): Promise<unknown>;
+  /** Starts the fragment's Workflow `name` as a job of the call's caller (`ctx.jobs.start`). */
+  jobStart(name: string, options: JobStart): Promise<string>;
+}
+
+/** Answers `op` on `workflow`: the supervisor's side of `workflowCall`. */
+export async function callWorkflow(workflow: Workflow, op: WorkflowOp): Promise<unknown> {
+  switch (op[0]) {
+    case "create":
+      return (await workflow.create(op[1])).id;
+    case "createBatch":
+      return (await workflow.createBatch(op[1])).map((i) => i.id);
+    case "get":
+      return (await workflow.get(op[1])).id;
+    case "sendEvent":
+      return (await workflow.get(op[1])).sendEvent(op[2]);
+    case "status":
+    case "pause":
+    case "resume":
+    case "terminate":
+    case "restart":
+      return (await workflow.get(op[1]))[op[0]]();
+    default:
+      throw new Error(`Not a Workflow's method: ${String(op[0])}`);
+  }
+}
+
+/** A Workflow's API over `call`, as the facet's code uses it. */
+function workflowOver(call: (op: WorkflowOp) => Promise<unknown>): Workflow {
+  const instance = (id: string): WorkflowInstance => ({
+    id,
+    status: () => call(["status", id]) as Promise<WorkflowInstanceStatus>,
+    pause: () => call(["pause", id]) as Promise<void>,
+    resume: () => call(["resume", id]) as Promise<void>,
+    terminate: () => call(["terminate", id]) as Promise<void>,
+    restart: () => call(["restart", id]) as Promise<void>,
+    sendEvent: (event) => call(["sendEvent", id, event]) as Promise<void>,
+  });
+  return {
+    create: async (options) => instance((await call(["create", options])) as string),
+    createBatch: async (batch) =>
+      ((await call(["createBatch", batch])) as string[]).map((id) => instance(id)),
+    get: async (id) => instance((await call(["get", id])) as string),
+  };
 }
 
 /** A server half as an archive's module gives it: its `server` export (a `./server` entry built
@@ -75,11 +144,28 @@ export function serverOfModule(module: {
   return server as ServerMethods;
 }
 
+/** Runs Workflow `name` of an archive's server module for `run`, an instance of the host's one
+ * Workflow of loaded fragments (statewalker/statewalker-root#983): in the dynamic worker of the
+ * archive the instance started with, its steps and its host answered over RPC. */
+export function runLoadedWorkflow(
+  module: Parameters<typeof serverOfModule>[0],
+  name: string,
+  ctx: unknown,
+  run: { appRuntime: string; job?: true; event: WorkflowEvent<unknown> },
+  step: WorkflowStep,
+  host: WorkflowHost,
+): Promise<unknown> {
+  const declared = serverWorkflowsOf(serverOfModule(module)).find((w) => w.name === name);
+  if (!declared) throw new Error(`The fragment declares no Workflow "${name}"`);
+  return runWorkflowClass(declared.class, ctx, run, step, host);
+}
+
 /** One loaded server half in its facet: runs its methods over the facet's own storage. */
 export class ServerFacetCell {
   #storage: DoSqlStorage;
   #server: ServerMethods;
   #loader: WorkerLoader | undefined;
+  #workflows: readonly WorkflowDeclaration[];
   #kv: Kv;
   #state: State | undefined;
   #files = new Map<string, Promise<FilesApi>>();
@@ -92,6 +178,7 @@ export class ServerFacetCell {
     this.#storage = storage;
     this.#server = server;
     this.#loader = loader;
+    this.#workflows = serverWorkflowsOf(server);
     this.#kv = sqlKv(storage.sql);
   }
 
@@ -118,6 +205,7 @@ export class ServerFacetCell {
     const later = () => this.#hosts.get(appRuntime) ?? host;
     const ctx: ServerContext = {
       ...(this.#loader ? { loader: this.#loader } : {}),
+      ...(call.workflows && this.#workflows.length ? this.#workflowsOf(call, host) : {}),
       state: this.#stateOf(),
       storage: this.#storage,
       appRuntime,
@@ -157,6 +245,28 @@ export class ServerFacetCell {
   #stateOf(): State {
     this.#state ??= openState(this.#kv, stateDeclarationOf(this.#server));
     return this.#state;
+  }
+
+  /** `ctx.workflows` and `ctx.jobs`: the Workflows found here by value, run by the supervisor. */
+  #workflowsOf(
+    call: FacetCall,
+    host: FacetHost,
+  ): Required<Pick<ServerContext, "workflows" | "jobs">> {
+    const bindings = { workflows: this.#workflows };
+    const nameOf = (workflow: WorkflowClass) =>
+      workflowNameIn({ id: call.fragmentId, bindings }, workflow);
+    return {
+      workflows: {
+        of(workflow) {
+          const name = nameOf(workflow);
+          return workflowOver((op) => host.workflowCall(name, op)) as never;
+        },
+      },
+      jobs: {
+        start: async (workflow, { title, params }) =>
+          host.jobStart(nameOf(workflow), { title, params }),
+      },
+    };
   }
 
   /** `ctx.instances`: this instance directly, the others through the supervisor. */

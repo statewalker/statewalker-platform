@@ -23,6 +23,7 @@ import {
   type FilesSpec,
   type HostBindings,
   instanceName,
+  type JobStart,
   type Kv,
   openState,
   type Remote,
@@ -34,7 +35,9 @@ import {
   type State,
   scopedWorkflow,
   stateDeclarationOf,
+  type Workflow,
   type WorkflowCaller,
+  type WorkflowCode,
   type WorkflowInstanceStatus,
   workflowBindingOf,
   workflowNameIn,
@@ -43,15 +46,18 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Env } from "./env.js";
 import { openFiles, watchFiles } from "./files-backends.js";
-import { type JobRecord, type JobReport, JobStore } from "./jobs.js";
+import type { JobReport } from "./job-run.js";
+import { type JobRecord, JobStore } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
-import type { FacetCall, FacetHost } from "./server-facet.js";
+import { callWorkflow, type FacetCall, type FacetHost } from "./server-facet.js";
 
 /** A fragment's server half loaded at run time, in a facet of the instance's supervisor
  * (server-facet.ts; statewalker/statewalker-root#981). */
 export interface LoadedServer {
+  /** The archive it comes from: the code the Workflow instances it creates keep. */
+  code: WorkflowCode;
   /** Whether the server half has method `method`. */
   has(method: string): Promise<boolean>;
   /** Runs its method `method` for `call`; `host` answers what the supervisor keeps. */
@@ -63,6 +69,10 @@ export interface LoadedServer {
  * the fragment's compiled-in server part (its catalog's). */
 export interface LoadedServers {
   of(appRuntime: string, fragmentId: string): Promise<LoadedServer | undefined>;
+  /** The host's one Workflow of the fragments it loads at run time
+   * (statewalker/statewalker-root#983); undefined on a host that binds none: a loaded server half
+   * then has no `ctx.workflows`. */
+  workflows?: Workflow;
   /** Deletes everything the loaded server halves stored (the instance's purge). */
   purge(): void | Promise<void>;
   /** What the instance loaded, for the debug `stats`. */
@@ -197,8 +207,13 @@ export class FragmentCell {
     } satisfies Partial<ServerContext>;
     if (loaded) {
       // the server half runs in its facet; it asks the platform's part through this host, bound
-      // to this call (statewalker/statewalker-root#981). Workflows and jobs of a loaded server
-      // half are #983's.
+      // to this call (statewalker/statewalker-root#981). Its Workflows and jobs (#983) run on the
+      // host's one Workflow, on the archive installed now; from the main instance only, as below
+      const { code } = loaded;
+      const runs = key === undefined && this.#loaded?.workflows !== undefined;
+      const main = () => {
+        if (!runs) throw new Error(`"${fragmentId}" runs no Workflows here`);
+      };
       const host: FacetHost = {
         accessCheck: (uris) => platform.access.check(uris),
         emit: (event) => platform.emit(event),
@@ -209,11 +224,25 @@ export class FragmentCell {
           (k === null ? instances.main : instances.get(k))[m]?.(...a) as Promise<unknown>,
         instanceKeys: () => instances.keys(),
         instanceDelete: (k) => instances.delete(k),
+        workflowCall: async (name, op) => {
+          main();
+          return callWorkflow(this.#workflow(appRuntime, fragmentId, name, { code }), op);
+        },
+        jobStart: async (name, options) => {
+          main();
+          return this.#startJob(appRuntime, fragmentId, callEnvelope, String(name), options, code);
+        },
       };
       return loaded.run(
         method,
         args,
-        { appRuntime, fragmentId, ...(key !== undefined ? { key } : {}), envelope: callEnvelope },
+        {
+          appRuntime,
+          fragmentId,
+          ...(key !== undefined ? { key } : {}),
+          envelope: callEnvelope,
+          ...(runs ? { workflows: true } : {}),
+        },
         host,
       );
     }
@@ -321,61 +350,92 @@ export class FragmentCell {
 
   // ---- jobs (statewalker/statewalker-root#880; jobs.ts) ------------------------------------------
 
-  /** The fragment's Workflow `name` of app runtime `appRuntime`, its instances jobs or not. */
+  /** The fragment's Workflow `name` of app runtime `appRuntime`, its instances jobs or not. With
+   * `code`, the host's one Workflow of loaded fragments: the instances it creates run that code. */
   #workflow(
     appRuntime: string,
     fragmentId: string,
     name: string,
-    job = false,
-    caller?: WorkflowCaller,
+    o: { job?: boolean; caller?: WorkflowCaller; code?: WorkflowCode } = {},
   ) {
-    const fragment = this.#catalog.fragments.get(fragmentId);
-    const declared = fragment?.bindings?.workflows?.some((w) => w.name === name);
-    const binding = this.#bindings.workflows?.[workflowBindingOf(fragmentId, name)];
-    if (!declared || !binding) throw new Error(`"${fragmentId}" has no Workflow "${name}" here`);
-    return scopedWorkflow(binding, appRuntime, fragmentId, name, {
-      job,
-      ...(caller ? { caller } : {}),
-    });
+    let binding: Workflow | undefined;
+    if (o.code) binding = this.#loaded?.workflows;
+    else if (
+      this.#catalog.fragments.get(fragmentId)?.bindings?.workflows?.some((w) => w.name === name)
+    )
+      binding = this.#bindings.workflows?.[workflowBindingOf(fragmentId, name)];
+    if (!binding) throw new Error(`"${fragmentId}" has no Workflow "${name}" here`);
+    return scopedWorkflow(binding, appRuntime, fragmentId, name, o);
+  }
+
+  /** The Workflow of job `id`, as its record says it was started: to read or end its instance,
+   * whose code its own envelope names (none is given here). */
+  #workflowOfJob(appRuntime: string, fragmentId: string, workflow: string, id: string) {
+    const { loaded } = this.#jobs.read(id, Number.MAX_SAFE_INTEGER);
+    return this.#workflow(
+      appRuntime,
+      fragmentId,
+      workflow,
+      loaded ? { code: { owner: "", archive: "" } } : {},
+    );
   }
 
   /** `ctx.jobs`: a Workflow started as a job of the envelope's principal (and agent), recorded in
    * the app runtime's index before it starts. */
   #serverJobs(appRuntime: string, fragmentId: string, envelope: Envelope): ServerJobs {
     return {
-      start: async (handle, { title, params }) => {
+      start: async (handle, options) => {
         // by value: the Workflow its server part declares, found by identity (throws otherwise)
         const name = workflowNameIn(this.#catalog.fragments.get(fragmentId) ?? {}, handle);
-        // the run acts as its starter: their principal and agent, never their teams or role as
-        // they stood now (the runtime resolves those when the run calls: a starter out of a team
-        // since leaves the run nothing of it)
-        const caller: WorkflowCaller | undefined = envelope.principal
-          ? {
-              principal: envelope.principal,
-              ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
-            }
-          : undefined;
-        const workflow = this.#workflow(appRuntime, fragmentId, name, true, caller);
-        const id = crypto.randomUUID();
-        // the job's own record: what the index reads, never what a caller of the index says
-        this.#jobs.open(id, {
-          workflow: name,
-          title: String(title ?? ""),
-          starter: envelope.principal ?? "",
-          ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
-        });
-        const index = this.#runtimes?.getByName(appRuntime);
-        await index?.call("jobStarted", [fragmentId, id]);
-        try {
-          await workflow.create({ id, params });
-        } catch (e) {
-          this.#jobs.report(id, { status: "errored", error: String((e as Error)?.message ?? e) });
-          await index?.call("jobUpdate", [id]).catch(() => {});
-          throw e;
-        }
-        return id;
+        return this.#startJob(appRuntime, fragmentId, envelope, name, options);
       },
     };
+  }
+
+  async #startJob(
+    appRuntime: string,
+    fragmentId: string,
+    envelope: Envelope,
+    name: string,
+    { title, params }: JobStart,
+    code?: WorkflowCode,
+  ): Promise<string> {
+    // the run acts as its starter: their principal and agent, never their teams or role as
+    // they stood now (the runtime resolves those when the run calls: a starter out of a team
+    // since leaves the run nothing of it)
+    const caller: WorkflowCaller | undefined = envelope.principal
+      ? {
+          principal: envelope.principal,
+          ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
+        }
+      : undefined;
+    const workflow = this.#workflow(appRuntime, fragmentId, name, {
+      job: true,
+      ...(caller ? { caller } : {}),
+      ...(code ? { code } : {}),
+    });
+    const id = crypto.randomUUID();
+    // the job's own record: what the index reads, never what a caller of the index says
+    this.#jobs.open(
+      id,
+      {
+        workflow: name,
+        title: String(title ?? ""),
+        starter: envelope.principal ?? "",
+        ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
+      },
+      code !== undefined,
+    );
+    const index = this.#runtimes?.getByName(appRuntime);
+    await index?.call("jobStarted", [fragmentId, id]);
+    try {
+      await workflow.create({ id, params });
+    } catch (e) {
+      this.#jobs.report(id, { status: "errored", error: String((e as Error)?.message ?? e) });
+      await index?.call("jobUpdate", [id]).catch(() => {});
+      throw e;
+    }
+    return id;
   }
 
   /** A job's run reports (jobs.ts `jobRun`): kept here, its status line told to the app
@@ -434,7 +494,7 @@ export class FragmentCell {
     if (!engine) return this.#jobs.read(id, since);
     let status: WorkflowInstanceStatus | undefined;
     try {
-      const instance = await this.#workflow(appRuntime, fragmentId, workflow).get(id);
+      const instance = await this.#workflowOfJob(appRuntime, fragmentId, workflow, id).get(id);
       status = await instance.status();
     } catch {
       // no engine here, or the instance has gone: the record alone
@@ -455,7 +515,7 @@ export class FragmentCell {
     waiting = false,
   ): Promise<"cancelled" | "cancelling" | "ended"> {
     this.#jobs.cancel(id);
-    const instance = await this.#workflow(appRuntime, fragmentId, workflow).get(id);
+    const instance = await this.#workflowOfJob(appRuntime, fragmentId, workflow, id).get(id);
     const { status } = await instance.status();
     if (["complete", "errored", "terminated"].includes(status)) return "ended";
     if (status === "running" && !waiting) return "cancelling";

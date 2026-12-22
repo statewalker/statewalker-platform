@@ -197,6 +197,8 @@ Object.
   (`this.env.job`).
 - Each completed step's result is stored, so after a restart the Workflow goes on from its last
   step.
+- Of a fragment installed at run time, each run **finishes on the version it started with**: an
+  upgrade reaches the runs started after it (statewalker/statewalker-root#983).
 
 Adapters never talk to a Workflow: they call a server method that starts one, and they read its
 status through the server part.
@@ -239,8 +241,7 @@ they declare; the old forms are removed (statewalker/statewalker-root#1014). Wha
 moving:
 
 - **Facets are an experiment**: fragments loaded at run time and one facet per fragment are
-  measured in statewalker-root's research notes (statewalker-root#957). Workflows are fixed
-  when the host starts, so a fragment loaded later needs one generic Workflow class.
+  measured in statewalker-root's research notes (statewalker-root#957).
 
 ## Read next
 

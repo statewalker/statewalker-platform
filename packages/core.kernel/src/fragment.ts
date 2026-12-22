@@ -1269,16 +1269,20 @@ export function withServer<S extends ServerMethods, St extends SettingValues>(
   });
 }
 
+/** The Workflows a server part declares (`defineServer(methods, { workflows })`), by name: what a
+ * host that loads the server part alone, without its definition, runs. */
+export function serverWorkflowsOf(server: unknown): WorkflowDeclaration[] {
+  const declared = (
+    server as { [WORKFLOWS]?: Readonly<Record<string, WorkflowClass>> } | undefined
+  )?.[WORKFLOWS];
+  return Object.entries(declared ?? {}).map(([name, c]) => ({ name, class: c }));
+}
+
 function withWorkflows<S extends ServerMethods, St extends SettingValues>(
   fragment: Fragment<S, St>,
 ): Fragment<S, St> {
-  const declared = (
-    fragment.server as { [WORKFLOWS]?: Readonly<Record<string, WorkflowClass>> } | undefined
-  )?.[WORKFLOWS];
-  if (!declared) return fragment;
-  const workflows = Object.entries(declared).map(
-    ([name, c]): WorkflowDeclaration => ({ name, class: c }),
-  );
+  if (!(fragment.server as { [WORKFLOWS]?: unknown } | undefined)?.[WORKFLOWS]) return fragment;
+  const workflows = serverWorkflowsOf(fragment.server);
   return { ...fragment, bindings: { ...fragment.bindings, workflows } };
 }
 

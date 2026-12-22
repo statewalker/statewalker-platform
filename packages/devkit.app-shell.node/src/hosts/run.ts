@@ -149,7 +149,7 @@ export function cellbProject(
       main: `${root}workerd/worker-node.js`,
       vars: { ...config.vars, ...authVars(), ...vars },
       ...(catalog && wranglerWorkflows(catalog).length
-        ? { workflows: wranglerWorkflows(catalog) }
+        ? { workflows: [...(config.workflows ?? []), ...wranglerWorkflows(catalog)] }
         : {}),
     }),
   );
@@ -170,6 +170,7 @@ const wranglerConfig = (
   worker_loaders?: { binding: string }[];
   durable_objects?: { bindings?: { name: string; class_name: string }[] };
   migrations?: { tag: string; new_sqlite_classes?: string[] }[];
+  workflows?: { binding: string; name: string; class_name: string }[];
 } => JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
 
 /** `objects` and the other Durable Objects the application's wrangler.jsonc binds (its archive
@@ -261,7 +262,15 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
     // and the variables its wrangler.jsonc gives, as CellB and Cloudflare give them
     vars: { ...wranglerConfig(app.root).vars, DEBUG_API: "1", ...authVars() },
     // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
-    workflows: catalogWorkflows(app.catalog),
+    // and those its wrangler.jsonc declares (the loaded fragments' one: statewalker-root#983)
+    workflows: [
+      ...(wranglerConfig(app.root).workflows ?? []).map((w) => ({
+        binding: w.binding,
+        name: w.name,
+        className: w.class_name,
+      })),
+      ...catalogWorkflows(app.catalog),
+    ],
     // the fragments' Durable Object classes, beside the runtime's own (#940, #942)
     durableObjects: withOwnObjects(app.root, [
       ...RUNTIME_DURABLE_OBJECTS,
