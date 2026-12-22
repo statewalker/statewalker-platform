@@ -11,6 +11,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | --- | --- | --- | --- | --- |
 | `new` | New Chat | write |  |  |
 | `list` | Chats | read |  |  |
+| `find` | Find in Chats | read |  |  |
 | `send` | Send to the Chat | write |  | `not-found`, `empty`, `unavailable` |
 | `history` | Chat History | read |  | `not-found` |
 | `rename` | Rename Chat | write |  | `not-found`, `no-title` |
@@ -35,7 +36,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 **Halves**
 
-- Server half (its fragment instance): `list`, `create`, `get`, `find`, `rename`, `remove`, `events`, `append`.
+- Server half (its fragment instance): `list`, `search`, `create`, `get`, `find`, `rename`, `remove`, `events`, `append`.
 - Client half (`../client/client.tsx`): the components `ChatSession`, `ChatSessions`.
 
 **Requires**
@@ -43,12 +44,12 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 `system.l10n/api` (adapter), `runtime/views` (adapter), `org.statewalker.assistant/turn` (command)
 <!-- provides:end -->
 
-- `NewSession` (`{ title? }`) creates a session and opens its view; an untitled one is named by its first message's first line (at most 60 characters). `ListSessions` answers the sessions, the last changed first; `SendMessage` (`{ id, text }`) runs a turn and answers the events it added; `SessionHistory`, `RenameSession`, `DeleteSession` (which closes its view) and `OpenSession` act on one session; `ShowSessions` opens the Sessions view. None is exposed to agents: no agent drives a chat.
+- `NewSession` (`{ title? }`) creates a session and opens its view; an untitled one is named by its first message's first line (at most 60 characters). `ListSessions` answers the sessions, the last changed first; `FindSessions` (`{ query }`) answers those whose title or messages hold a text, case and accents ignored, each with the newest passage that does (a tool call's arguments are not searched); `SendMessage` (`{ id, text }`) runs a turn and answers the events it added; `SessionHistory`, `RenameSession`, `DeleteSession` (which closes its view) and `OpenSession` act on one session; `ShowSessions` opens the Sessions view. None is exposed to agents: no agent drives a chat.
 - Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins; it runs on statewalker-ai's agents (`system.agents`) under the model the owner chose. Where no agents run (plain Node, or before the owner chose a model), `SendMessage` fails `unavailable` with why (the assistant's code, which it declares) and the session's view shows it. A command on a session that is not the caller's fails `not-found`; an empty message `empty`; an empty title `no-title`.
 - Each session is a harness session of its member (statewalker/statewalker-root#943): `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session's turns from before it had a thread (on the retired fake model or model proxy, statewalker/statewalker-root#945) stay readable in its view, and its next turn starts its thread without them.
 - Sessions are each member's own: a command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `sessionsView(user)` (`chat-list-<user>`) and `sessionView(user, id)` (`chat-session-<user>-<id>`), each loading as the member it was opened for.
 - The views' tabs are their view types' ("Chats" and "Chat", a session's tab its title); the client half places the Sessions view in the aside column. The server part announces each change of a member's sessions (`ChatsChanged`), which reloads both views; the commands and views reach the sessions only through the `Chats` adapter.
-- The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line); `ChatSessions` draws the list with New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `core.ui.view-shadcn`, inside `webrun-views-react`'s tree.
+- The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line); `ChatSessions` draws the list by day (Today, Yesterday, Previous 7 days, Earlier), with a search in what was said, New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `core.ui.view-shadcn`, inside `webrun-views-react`'s tree.
 - A turn streams into its session's view while it runs (statewalker/statewalker-root#908): `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events.
 - The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's sessions and each one's last 500 events across the runtime's sleep; its methods are checked against `ChatsApi` (`ServerOf<ChatsApi>`), and the `Chats` adapter forwards to them (`forward(...)`).
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
