@@ -1,0 +1,139 @@
+---
+description: "Archives, the archive store, repository versions, supervisors, upgrades and running workflows."
+---
+
+# Loading fragments at run time
+
+An application can be built with all its fragments. It can also install fragments while it runs, from archives that were built alone. This page describes the second way. It spans three packages: [`devkit.app.node`](../../packages/devkit.app.node/README.md) builds the archives, [`core.host`](../../packages/core.host/README.md) keeps them, and [`core.host.workerd`](../../packages/core.host.workerd/README.md) runs them.
+
+It works on workerd, CellB on Node, CellB in a browser tab, and on Cloudflare as one Worker. The host needs a **Worker Loader**, which starts a Worker from code given at run time.
+
+## From a folder to a running fragment
+
+1. `buildFragmentArchive(folder, { shared, out })` bundles the fragment.
+2. The owner uploads it to the runtime: `uploadArchive`.
+3. The owner installs it: `install`. The runtime checks its requirements and asks for new code.
+4. The supervisor loads the runtime again with the new fragment. Its data stays.
+5. The fragment's commands answer.
+
+## Archives
+
+An archive is a folder with `fragment.json` and one module per half:
+
+| Half | Built from |
+| --- | --- |
+| `runtime` | `src/index.ts` |
+| `server` | The server part, when there is one |
+| `client` | The client half it declares |
+
+`fragment.json` has the fragment's id and version, and each half's file, SHA-256 hash and remaining imports. The same source always gives the same hashes.
+
+The platform's modules (`@statewalker/core.*`, and the `/api` entries of other fragments) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in.
+
+`buildRepositoryArchives(folders)` builds many fragments against one set of shared modules.
+
+## The archive store
+
+`ArchiveStoreCell` keeps the archives of a host, by fragment and content. It checks each module against its hash on upload. It knows which runtimes use an archive, and refuses to remove one in use.
+
+An owner sees, installs and removes only the archives they uploaded.
+
+`install` takes the newest version of a fragment (a release before its prereleases). `upgradeFragment(id, hash?)` moves to another one. `install` also takes a list, applied as one change.
+
+## Repository versions
+
+The set of archives a runtime has installed is its **repository version**, shown by `describe().repository`. It is empty when the runtime has only what it was built with. The runtime's code is loaded once per repository version.
+
+A change is applied in this order: the new configuration is set aside, the supervisor loads the new code, and the runtime then commits the change. If it does not fit, for example because a requirement is missing, the previous code comes back, the archive is released and the install fails.
+
+## Supervisors
+
+`runtimeSupervisor(release)` replaces the runtime's Durable Object class with a small one that holds no runtime code. It loads the runtime's code and runs it in a **facet**: a part of the same object with a storage of its own, which can be restarted on new code. `release` is made by `buildRuntimeRelease`: the runtime, the modules fragments import and the fragments built in.
+
+`runtimeWorker(catalog, { shared })` makes the fragment's Durable Object class a supervisor in the same way. An instance whose fragment came from an archive runs its server part in a facet; other instances run the code that was built in.
+
+For the server part:
+
+| The supervisor keeps | The facet has |
+| --- | --- |
+| Who calls, and the access checks | The fragment's code |
+| The alarm | The fragment's state and tables |
+| The list of keyed instances | What the archive declares, such as `LOADER` |
+| Erasing the data | No secret, variable or other binding of the Worker |
+
+The runtime half of an installed fragment is different. It runs in the same Worker as the runtime, whose environment has all the text variables of the host's Worker, the signing key `AUTH_SECRET_KEY` included. Install only fragments you trust as much as the application itself.
+
+An upgrade restarts the facet and keeps its data. So does removing the fragment and installing it again, unless its data was erased on removal.
+
+## Workflows of loaded fragments
+
+A Worker's workflows are fixed when it is deployed. The fragments loaded later therefore share one: `FragmentWorkflow`, declared once in the host's configuration.
+
+- **A workflow finishes on the code it started with.** An upgrade applies to those started after it.
+- The server methods and runtime steps it calls are those of the installed version. Keep them compatible while old workflows run.
+- If the archive a workflow needs is gone, the workflow and its job end with an error that says so.
+- Without that declaration, a loaded server part has no `ctx.workflows` and no `ctx.jobs`.
+
+## The host's configuration
+
+```ts
+// src/hosts/entry-workerd.ts
+import { runtimeSupervisor, runtimeWorker } from "@statewalker/core.host.workerd/worker";
+import { catalog } from "../../catalog.ts";
+import release from "../../workerd/runtime-release.json";
+import shared from "../../workerd/shared-modules.json";
+
+const worker = runtimeWorker(catalog, { shared });
+export const {
+  FragmentDO,
+  FragmentWorkflow,
+  ProfileDO,
+  ArchiveStoreDO,
+  RuntimeEntrypoint,
+  LoaderForward,
+} = worker;
+export const { AppRuntimeDO, RuntimeNamespace, RuntimeSupervision } = runtimeSupervisor(release);
+export default worker.default;
+```
+
+- `runtime-release.json` holds the runtime's modules. `buildWorkerd` writes it when `appBuilder` has the option `runtimeRelease: { catalog }`.
+- `shared-modules.json` holds the modules of the facets of server parts: the `modules` that `buildSharedModules` returns, `FACET_SPECIFIER` among them. Your build script writes it. Without `shared`, only the runtime halves of archives are loaded.
+
+```jsonc
+// wrangler.jsonc
+{
+  "name": "notes",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "workflows": [
+    { "binding": "FRAGMENT_WORKFLOW", "name": "fragment-workflow", "class_name": "FragmentWorkflow" }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" },
+      { "name": "STORE", "class_name": "ArchiveStoreDO" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO", "ArchiveStoreDO"]
+    }
+  ]
+}
+```
+
+## Costs
+
+Measured with 500 small fragments installed as one change, on a container with four cores:
+
+| Host | Memory | Restart |
+| --- | --- | --- |
+| workerd | 204 MB | 0.6 s |
+| CellB in a browser tab | 504 MB, all of Chromium | 2.4 s |
+
+workerd keeps each version of the runtime's code it has loaded, about 11 MB each. Install many fragments as one list, not one by one: 500 separate installs take about 5.5 GB.

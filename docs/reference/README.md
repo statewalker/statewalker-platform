@@ -1,0 +1,20 @@
+---
+description: "What each reference page of the core packages answers."
+---
+
+# Package reference
+
+Each core package has a README that says what it does, how to use it and how it is built. These pages hold the detail: every rule, name and limit. Start with a README, and come here with a question.
+
+| Page | Answers |
+| --- | --- |
+| [core.sdk](core.sdk.md) | How is a fragment declared, what does its server part get, how do jobs, instances, projects and access rules behave? |
+| [core.host](core.host.md) | What do the runtime's cells do: running commands, questions to a person, jobs, views? |
+| [HTTP API](http-api.md) | Which address does what, over HTTP, WebSocket and MCP, and what do errors look like? |
+| [Loading fragments at run time](run-time-loading.md) | How does a runtime install, upgrade and run a fragment that was not built into its host? |
+| [core.host.workerd](core.host.workerd.md) | What does a Worker of the platform need in its configuration, on workerd and on Cloudflare? |
+| [core.shell.browser](core.shell.browser.md) | How does the page start, connect, apply a brand and hold the vault? |
+| [UI components](ui-components.md) | Which components does `core.ui.view-shadcn` offer, and how do the toolbar and the tree behave? |
+| [devkit.app.node](devkit.app.node.md) | What does each build produce, and how does each host run it? |
+
+The signatures of every export are in the site's API section. To learn how to write a fragment, read the [fragment guide](../guide/README.md).

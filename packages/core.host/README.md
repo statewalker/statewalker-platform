@@ -1,98 +1,112 @@
 # @statewalker/core.host
 
-What every host shares to run the platform: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each kind of cell answers, jobs and Workflows, the runtime's view hub on `@statewalker/webrun-views`, and the one HTTP entry every host answers through (`./edge`). It is not a host by itself: `core.host.node`, `core.host.workerd` and `core.host.browser` are. A host constructs the cells, gives them storage and passes its requests to the edge.
+The app runtime itself: what loads an application's fragments, runs their commands, keeps their views in sync on every connected page, and answers HTTP and MCP requests. It is written as plain classes that need only a SQLite storage and a way to call each other, so every host (Node, workerd, Cloudflare, a browser tab) runs the same code. You need this package to build a host or to talk to a runtime; to run an application, use one of the hosts.
 
 ## Provides
 
-- `.`: the cells `RuntimeCell`, `FragmentCell`, `ProfileCell` and their `Env` (`CellNamespace`, `CellStub`). A fragment instance's `alarm()` is its host's alarm, set through `ctx.alarm` (`AlarmPort`).
-- Keyed fragment instances (statewalker/statewalker-root#954): one `FragmentCell` class serves a fragment's main instance and its keyed ones (`<app runtime>/<fragment id>:<key>`, core.sdk `instanceName`), the key the last argument of `invoke`; a host gives the cell its namespace of fragment instances (`FragmentCell`'s last constructor argument) for `ctx.instances`. A keyed instance registers in its main one before its first call runs (`instanceAdd`); the main one lists them (`instanceKeys`), deletes one (`instanceDelete`: its purge, then its key) and, on its own purge, purges every registered key first. `exportRuntime({ data: true })` adds each keyed instance's `export` under `<fragment id>:<key>`, after its main one's, and `importRuntime` gives them back to the same keys. A keyed instance's alarm runs `alarm` with its key. Tested in core.host.node's `tests/keyed-instances.test.ts` (CellB) and core.host.workerd's (workerd).
-- The runtime's public methods include, besides the JSON API, `httpCommand` and `httpRoute` (a command over HTTP), `forward` (a request to a server half's `fetch`) and `openapi` (its OpenAPI document, filtered by the authorizer to what the caller may call), all reached through `entry`. Its internal `instanceEvent` delivers a fragment instance's `ctx.emit` to the fragment's listeners (`f.on`); its `proposeInstall` records the fragments proposed to the owner (`describe().proposals`) until `install` or a `block` consent clears them.
-- The runtime's `tool(name, args, caller, input?)` (MCP's `tools/call`, statewalker/statewalker-root#921, `tool-input.ts`): the arguments are checked, the workspace's `AgentGate` passes the call, then the command runs; it answers `{ result }`. With `input` (a caller that answers questions in band), the call runs with `CommandScope.ask`: a question with no answer yet ends the run, answering `{ asks, state }`; called again with `{ answers, state }`, the run starts over and the answered questions get their answers. The state carries the answers so far; it is sealed (HMAC-SHA-256, under a key the runtime keeps), bound to the caller's user and agent, the tool and a digest of its arguments, lives ten minutes, is used once (a random nonce, recorded as spent when a round opens it: one approval runs its write once), and admits answers only to the questions it asked; a state that fails any of these, or is used again, is a 400. Tested in core.host.node's `tests/tool-input.test.ts`.
-- How a command runs (statewalker/statewalker-root#1005, `command-checks.ts`), on every path: the JSON API, MCP, an http-exposed command, a view's action and a command run by another. The runtime's registry (`CheckedRegistry`) checks the input against the token's `input` before `run`, with that schema's own `~standard.validate` (an SDK schema's, a Valibot schema's; an async one awaited; statewalker/statewalker-root#1031). A refused input is `invalid-input`, with `data.problems: [{ at, message }]`, each problem told by its property's `description` under the runtime's text `error.invalid-input`. A declared error (`fail(Token, code, data)`, its data fitting the code's schema) is answered `{ code, message, data }`, its message the fragment's `error.<code>` text, the schema's `description` by default. Anything else is `internal`: the runtime's `error.internal` text, the details only in the log. The result is checked against `output`, and a mismatch is `internal`, logged. A nested command's failure keeps its code only if the outer command declares it with a schema its data fits. `entry` answers a failure with its status (400, 422 or 500), its message and the failure itself (`failure`). The runtime's own texts are in namespace `runtime`, in English (`RUNTIME_MESSAGES`); language packs translate them. A refusal (`AuthError`, a bad request) passes as it is. A command of the old declaration API (no `output`, no `errors`) keeps its own thrown errors until its fragment migrates. The validator runs only here: no server part bundles it. Tested in core.host.node's `tests/command-checks.test.ts`.
-- The archive store and repository versions (statewalker/statewalker-root#980, `archive-store.ts`; ADR generic-fragment-do-and-run-time-loaded-code point 5). `ArchiveStoreCell` is one object per host (`Env.STORE`, named `host`, optional): fragment archives, as the devkit's `buildFragmentArchive` writes them (`StoredArchive`: `ArchiveManifest` and its modules), kept by fragment id and content hash (`archiveHash`). An upload is checked: each half's module is there and its SHA-256 matches its hash. It knows which app runtimes use each archive (`use`, `release`), so removing one a runtime has installed is refused, naming the runtimes. The runtime configuration gains a host-written `resolved` section (fragment id → `{ version, archive }`), an optional field of format 2, so the previous release reads the document and ignores it; its set is the runtime's **repository version** (`describe().repository`, `repositoryVersion`; `""` for none, the compiled-in catalog alone). `install` resolves a fragment that has archives in the store to its newest one (semver order, a prerelease before its release); `upgradeFragment(id, hash?)` moves it to another; `remove`, and a removed runtime's purge, release it. Each awaits the store before changing the configuration in one step, so concurrent changes are kept. Consent and resolution are unchanged. Until the runtime supervisor (statewalker/statewalker-root#982), the code still comes from the host's catalog: an archive of a fragment the catalog lacks is refused at install. The store is reached through the runtime's `archives`, `uploadArchive` and `removeArchive` (owner only). Until statewalker/statewalker-root#967 decides who publishes, the store has a scope per owner: a runtime resolves, lists and removes only its own owner's uploads. Tested in core.host.node's `tests/archive-store.test.ts`, and on workerd and CellB on Node in the devkit's.
-- A supervised runtime (statewalker/statewalker-root#982, ADR generic-fragment-do-and-run-time-loaded-code point 3): its host loads its code per repository version (core.host.workerd `runtimeSupervisor`) and gives `RuntimeCell` a `RepositoryPort` (`reload(repository)`, the runtime's owner and resolved section). Then `install` takes a fragment found only in the store. Its code is not in the runtime's yet, so the change waits for the next code: the configuration is kept aside and the supervisor asked to `reload`. On the new code the supervisor calls `settle`, which commits it, or, if it doesn't fit (a requirement nothing meets), releases the archive, asks for the previous code back and fails the install. `upgradeFragment` goes the same way, and `remove` and a compiled-in fragment installed from an archive ask for the new code once committed. `install` also takes a list of ids: those found only in the store become one change, one repository version. A command of a fragment removed from the runtime fails as `contribution-removed` (a `CommandFailure` naming the fragment), not as an unknown command. `supervision()` (a debug method) is answered by the supervisor; an unsupervised runtime answers `{ supervised: false }`.
-- Server halves loaded at run time (statewalker/statewalker-root#981, `server-facet.ts`, entry `./facet`; ADR generic-fragment-do-and-run-time-loaded-code point 2). `FragmentCell` takes `loaded` (`LoadedServers`, its last constructor argument): when the instance's app runtime installed the fragment from the store (`resolvedOf`, an internal runtime method, gives the archive), the cell keeps the platform's part (the envelope and the access checks made with it, the alarm, the key registry, the purge) and runs the method through the `LoadedServer` the host gives, with a `FacetHost` bound to the call. `ServerFacetCell` is the other side, what a host runs in the facet beside the fragment's code: its declared state and tables over the facet's own storage, its storages, and `ctx.instances`, `ctx.access`, `ctx.emit`, `ctx.ask` and `ctx.alarm` as calls to that host. Its modules are kept small (core.sdk's, `kv.ts`, `purge.ts`, and the sqlite backend's registration). An archive's manifest may declare `bindings: { loader: true }`, which its hash then covers. core.host.workerd runs it in a Durable Object facet. On a host with the Workflow of loaded fragments (`LoadedServers.workflows`, statewalker/statewalker-root#983), the facet's `ctx.workflows` and `ctx.jobs` find a Workflow by value there and ask the cell for the rest (`FacetHost.workflowCall`, `jobStart`), and `runLoadedWorkflow` runs an instance beside the fragment's code, its `WorkflowHost` answered over RPC. Tested in `tests/server-facet.test.ts`, and on workerd in the devkit's `tests/fragment-supervisor.test.ts`.
-- `.`: the RPC: `dispatch`, `METHODS`, `isKind`, `isPublic`, `runtimePrefix` and `runtimeRoute` (a runtime's one prefix, `/runtimes/<user>/<name>/`), `apiPath`, `contentPath`, `connectionPath`, `connectionOf` (`<prefix>/ws/<kind>`, or the old `/ws/<kind>/<runtime>`).
-- `.`: the view hub `RuntimeViews`; the built-in `sqlite` files backend, which keeps a Mount's files in the cell's own database (loading the entry registers it with `@statewalker/core.sdk/files`); `PageFilesHub` (storages only the page holds), `sqlKv`, `dropTables`.
-- `./page`: the page's end of its storage connection, without the cells: `servePageFiles`, `socketPort`, `runtimePrefix`, `apiPath`, `contentPath`, `connectionPath`, `VaultResponder`.
-- `.`: fragments' Workflows (statewalker/statewalker-root#879): `fragmentWorkflowClasses(catalog, Base, fragmentsOf)`, the entrypoint classes a host's Worker exports, one per Workflow of the catalog by its name (`workflowClassOf`), each extending the host's `Base` (`cloudflare:workers`' WorkflowEntrypoint, or none); a run (`runFragmentWorkflow`) opens the event's envelope (whose instance it is, checked against the class's own Workflow) and runs the class its fragment declares, with a `WorkflowEnv` (its app runtime, and its fragment's own server methods on that runtime's instance). `workflowBindings(catalog, env)`: the catalog's Workflow bindings a Worker's env holds, for its fragment cells.
-- The jobs (statewalker/statewalker-root#880, `jobs.ts`): the runtime cell's job index (`_jobs`) behind the `Jobs` adapter (starter and admins see and cancel; an agent sees its user's jobs and cancels only its own); a fragment instance keeps each job's own record (who started it, its title, its Workflow, where it stands), progress, stamped log lines and result (`_job`, `_job_log`) and starts its jobs (`ctx.jobs`); the index takes a job's start and reports as a nudge naming the job and reads it back from that instance, refusing a fragment the runtime does not run or an id its instance never started; a run started as a job goes through `jobRun`: `env.job`, a recorded cancel polled while a step runs (its abort signal), no step started once cancelled, a wait on a person (`job.waitOn`) kept by the instance and the index (`waits_on`, added to a table made before it) until the wait returns or the job ends (kept while the engine rests the run until the answer), how it ended told to the index. Tested in `tests/job-waits.test.ts`. A waiting job cancelled is terminated at once. A job's run reaches its fragment's runtime steps (`env.runtime`, `Fragment.steps`, statewalker/statewalker-root#882) through its instance (`jobStep`, refused for a job it never started) and the runtime cell (`jobStep`: the index's job, of that fragment, not ended), run as the job's starter: a caller handle held in memory for that step (`#stepCallers`, resolved as a member on every use, failing closed), none for a job of the runtime's own.
-- A fragment's own jobs (statewalker/statewalker-root#885, `JobSources` in `jobs.ts`): a fragment whose jobs are not its Workflows (an FSM process run) provides them from its runtime half's `start` (`Jobs.provide(source)`, removed with the workspace that ran it). The `Jobs` adapter lists them beside the index's, newest first, each named `<fragment>:<id>`; reads and cancels one through its source, as the caller, after the same rules as the index's on the starter and agent the source answers (a 404 for a job the caller does not see, a 403 for one they may not cancel; an ended one stays as it ended); its listeners hear the sources' changes too. A fragment provides only its own jobs, during its own `start` (the runtime knows which fragment starts; any other provide is refused), and a source's answer for another id than the one asked is taken as none. A source that fails to list is logged and left out. Tested in `tests/job-sources.test.ts`, and through the Jobs commands in system.jobs' `tests/sources.test.ts`.
-- `./testing`: `flowsFragment(id)` and `flowsTokens(id)`, a test fragment with a Workflow (a step, a sleep, a step, an event, each step counted in the instance) and the commands that drive it through `ctx.workflows`, for the hosts' Workflows tests.
-- `./testing`: `Subscriber`, a test client of the view hub.
+| Entry | What it holds |
+| --- | --- |
+| `.` | The cells a host runs, each one a Durable Object: `RuntimeCell`, `FragmentCell`, `ProfileCell`, `ArchiveStoreCell`, and `Env`, how they reach each other; `dispatch` and `METHODS`, what each may be asked; the view hub `RuntimeViews`; the `sqlite` storage; the classes that run fragments' Workflows |
+| `./edge` | `edge(request, env, peer?)`: the one HTTP entry. JSON API, files, WebSockets, MCP, fragments' own routes, OpenAPI |
+| `./page` | A page's end of its connection to the runtime, without the cells: the paths to call (`apiPath`, `contentPath`, `connectionPath`) and `servePageFiles`, which serves storages only the browser holds |
+| `./facet` | The part of a fragment instance that runs beside code loaded at run time (`ServerFacetCell`) |
+| `./testing` | `Subscriber`, a client of the view hub for tests, and `flowsFragment`, a fragment with a Workflow for testing a host |
 
-### `./edge`: the one HTTP entry
-
-It checks the caller's token, routes requests to an app runtime's public methods, content, WebSockets, MCP server, HTTP commands and fragments' server halves, and serves sign-in for development. It uses only the Fetch API, so the same edge runs on Node, on workerd and in the browser. It was `@statewalker/core.edge` (statewalker/statewalker-root#948). It imports the package's main entry only, and nothing else in the package imports it (`tests/layering.test.ts`).
-
-`edge(request, env, peer?)`, the entry's only export. Everything of app runtime `<user>/<name>` is under its one prefix, `/runtimes/<user>/<name>/`:
-
-- `POST api/<method>` `{ args }`: the runtime's public methods only. `GET` / `PUT content?uri=…`: a resource's bytes. `POST attach`.
-- `ws/runtime`, `ws/events`, `ws/storage`: the WebSocket upgrades.
-- `POST mcp`: the runtime's `mcp`-exposed commands as an MCP server speaking [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) (`src/mcp.ts`, reached only through `edge`; statewalker/statewalker-root#921). Its core is stateless: no `initialize` (a 2025 client is told the versions spoken here); each request carries its protocol version and the client's capabilities in `_meta`, and its version, method and tool name in the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers. It answers `server/discover`, `tools/list` and `tools/call`. Every result names the server in `_meta`: the runtime's application (its id, title and version, from the runtime's `card`), never the platform (statewalker/statewalker-root#917). A tool's questions (`ask-user`, an approval under Ask) come back to a client that declares elicitation as an `input_required` result, each an `elicitation/create` form, with the runtime's sealed `requestState`; the client's retry brings the answers back. Each tool has its token's `title`, an `outputSchema` (its output; a non-object one wrapped as `{ result }`) and its declared error codes in its description; a result is `structuredContent` too, and a failure is `isError` with its message as text and `structuredContent: { code, data }` (statewalker/statewalker-root#1006).
-- `POST commands/<id>`: a command exposed to `"http"`, its arguments the body; the reply is `{ value }`. `<method> http/<fragment id>/<path>`: a command's declared route (`http: { method, path }`), its arguments the path's parameters, the query's and the body's; the reply is the value. Both run through the runtime's `entry`, as the JSON API does.
-- `<method> fragments/<id>/<path>`: the request, as data and without `Authorization` or `Cookie`, to fragment `<id>`'s server half (its `fetch`). The runtime authorizes it first (read for a GET or a HEAD, write otherwise); the server half's `{ status, headers, body }` is the response.
-- `GET .well-known/openapi.json`: the runtime's OpenAPI document, filtered by the runtime to what the caller may call. Each http-exposed command's operation has its input as the request body and its responses: `200` its output, `400` `invalid-input`, `422` `oneOf` its declared errors' envelopes, `500` `internal`, `403` for access.
-
-Outside the prefix: `GET /.well-known/host.json` (the host's bindings and limits, the runtimes' routes and how to sign in; with a valid token, who the caller is and the runtimes they may reach, each as its `card` `{ id, title, app, links }`; over a peer, only what crosses peers), `POST /auth/dev-login` (only when `AUTH_DEV` is `"1"`) and `POST /debug/<kind>/<method>` (only when `DEBUG_API` is `"1"`).
-
-A request for a runtime is resolved to its route, then checked once, the same way for every route and on every host: no token, a forged or an expired one is a 401. The app runtime then authorizes the request with its path rules (403, or 404 for a hidden resource). No WebSocket crosses peers. A Worker host, whose `fetch(request, env)` takes no `peer` argument, gives the peer HTTPeers proved in the attested header of `@statewalker/core.sdk/access/peer`: `edge` takes the peer from a valid attestation (an in-process `peer` argument wins), strips the header from every request, and answers 401 to one that does not hold.
-
-Every failure is answered `{ error: { code, message, data? } }` (ADR fragment-declaration-api, point 10; statewalker/statewalker-root#1006). A command's failure keeps its code and status: `invalid-input` 400 (`data.problems: [{ at, message }]`), a code its token declares 422 (with its data), `internal` 500 (a code it does not declare is `internal` too, its details logged). A refusal has the code of its status: `bad-request` 400, `unauthenticated` 401, `forbidden` 403, `not-found` 404, `method-not-allowed` 405; anything thrown is `internal`. core.sdk's `failureOf(body, status)` turns such a reply into a `CommandFailure` with `code`, `data` and `status`, as `testApplication`, the devkit's clients and the page throw it.
-
-The old routes still answer as aliases for one release: `POST /api/runtime/<method>` `{ name, args }`, `GET` / `PUT /api/runtime/content?name=…&uri=…`, `/ws/<kind>/<name>`, `POST /mcp/<user>/<name>`.
+Reference: [the cells, commands and jobs](../../docs/reference/core.host.md), [the HTTP API](../../docs/reference/http-api.md), [loading fragments at run time](../../docs/reference/run-time-loading.md).
 
 ## Requires
 
-- `@statewalker/core.sdk`: the model, `./a2ui` surfaces, `./access` (the authorizer the runtime and the edge run) and `./files` (the storages a host can open).
-- `@statewalker/db-sqlite-do` (Durable Object SQL storage), `@statewalker/webrun-files`, `webrun-files-rpc` and `webrun-files-sqlite` (mounts' files), `@statewalker/webrun-views` (the view hub).
-- The Fetch API (`Request`, `Response`) and Web Crypto, for `./edge`: any host.
-- A host that gives each cell a Durable Object storage: `@statewalker/core.host.node`, `@statewalker/core.host.workerd`, `@statewalker/core.host.browser`, or CellB.
+- A host that gives each cell its own SQLite storage: [`core.host.node`](../core.host.node/README.md), [`core.host.workerd`](../core.host.workerd/README.md) or [`core.host.browser`](../core.host.browser/README.md).
+- `@statewalker/core.sdk`: the fragments' model, tokens and access rules.
+- `@statewalker/db-sqlite-do`, `@statewalker/webrun-files` with `webrun-files-rpc` and `webrun-files-sqlite`, and `@statewalker/webrun-views` (the A2UI protocol the view hub speaks).
+- For `./edge`: the Fetch API and Web Crypto.
 
 ## Use
 
+### Call a runtime over HTTP
+
+Everything of the runtime `<user>/<name>` is under one address, `/runtimes/<user>/<name>/`. On a development host you sign in by name:
+
+```sh
+TOKEN=$(curl -s 127.0.0.1:8080/auth/dev-login -d '{"user":"alice"}' | jq -r .token)
+
+# run a command by its id
+curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"args":["org.statewalker.hello/greet",{"name":"Ada"}]}'
+# {"value":{"message":"Hello, Ada!","count":1}}
+```
+
+These addresses work with the template application (`cd apps/template && node scripts/run.ts serve`, then open its page once so that the runtime exists). An MCP client connects to `/runtimes/alice/template/mcp` with the same token.
+
+### Build the addresses in code
+
 ```ts
-import { runtimePrefix } from "@statewalker/core.host";
+import { apiPath, contentPath, runtimePrefix } from "@statewalker/core.host/page";
 
 runtimePrefix("alice/files"); // "/runtimes/alice/files"
+apiPath("runtime", "run", "alice/files"); // "/runtimes/alice/files/api/run"
+contentPath("alice/files", "resource://notes/a.md"); // "/runtimes/alice/files/content?uri=…"
 ```
 
-A host constructs the cells and answers their calls with `dispatch`; it adds the storages it can open with `@statewalker/core.sdk/files`. The page imports `@statewalker/core.host/page` for its storage connection.
+### Answer requests in a host
 
-A host passes every request, with its `Env`, to `./edge`:
+A host gives the edge every request, with the namespaces of its cells and its signing keys:
 
 ```ts
+import type { Env } from "@statewalker/core.host";
 import { edge } from "@statewalker/core.host/edge";
 
-// env: the RUNTIME, FRAGMENT and PROFILE namespaces, AUTH_PUBLIC_KEY, AUTH_SECRET_KEY
-const res = await edge(
-  new Request("http://local/runtimes/alice/files/api/run", {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}` },
-    body: JSON.stringify({ args: ["system.files/list", { uri: "resource://notes" }] }),
-  }),
-  env,
-);
+export default {
+  // env: RUNTIME, FRAGMENT and PROFILE, AUTH_PUBLIC_KEY and AUTH_SECRET_KEY
+  fetch: (request: Request, env: Env) => edge(request, env),
+};
 ```
 
-`fetch: (request, env) => edge(request, env)`: `@statewalker/core.host.workerd`'s Worker and `@statewalker/core.host.node`'s `localHost` do so; `system.peers` attests peers with `@statewalker/core.sdk/access/peer`.
+### Follow a view in a test
+
+```ts
+import { Subscriber } from "@statewalker/core.host/testing";
+
+const tab = new Subscriber("tab", await app.connect()); // app: a testApplication
+const { surfaceId } = await app.run(ShowHello);
+await tab.until(() => tab.model(surfaceId)?.labels);
+await tab.write(surfaceId, "/name", "Grace"); // type in the field
+await tab.act(surfaceId, "greet"); // press the button
+await tab.until(() => tab.model(surfaceId).message === "Hello, Grace!");
+```
+
+## Architecture
+
+![The cells: the edge checks the token and calls the RuntimeCell, which holds access, commands, the view hub, jobs, and the registry with the workspace; it calls one FragmentCell per fragment and per key, the user's ProfileCell and an optional ArchiveStoreCell](../../docs/diagrams/core/cells.svg)
+
+
+What a fragment contributes, and how its adapters, commands and views work together, is drawn in [core.sdk](../core.sdk/README.md#architecture). This package is what runs them:
+
+- `RuntimeCell` is the app runtime. It builds the workspace from the installed fragments and keeps their adapters, commands and views in one registry.
+- `FragmentCell` runs one fragment's server part. A runtime calls it over RPC when an adapter does.
+- `ProfileCell` follows the user to all their runtimes: settings, sealed secrets, mounts.
+- `ArchiveStoreCell` keeps fragments that can be installed while the application runs.
+
+- **A cell is a class without a host.** It takes its storage, the catalog and the other cells' namespaces in its constructor. The host wraps it in a Durable Object of a few lines; that is all a new host has to write.
+- **Cells sleep.** An idle cell is dropped from memory and rebuilt from its storage on the next call. Anything that must last is in SQLite, never in a field.
+- **One list says who may call what.** `METHODS` names each cell's methods as public (the JSON API), internal (cell to cell), edge or debug. `dispatch` refuses anything else, the same way on every host.
+- **Every request is checked twice.** The edge checks that the token is genuine. The runtime then decides what its user may do, with the access list and the path rules, and removes hidden files from what it answers.
+- **Commands have one path.** A button, an agent's tool call, an HTTP request and another command all run through the same input check, access check, handler and result check.
+- **Views live in the runtime.** The view hub holds each open view and sends every connected page the difference when it changes, so two tabs always show the same thing and an agent reads what a person sees.
+
+`./edge` uses only the package's main entry, and nothing in the package uses `./edge`: a host can put another entry in front of the cells.
 
 ## Test
 
-Node only, `pnpm test`:
+`pnpm test`, on Node:
 
-- `tests/views.test.ts`: the view hub. One object is one surface on every connection; a write from one connection reaches the others; the app's values are read-only to subscribers; reconnects resume known surfaces; snapshot and restore; waking does not overwrite a newer write; a member's view reaches only that member's connections, and an action from a client id with mixed tokens is refused; a connection's own view (a connection view, statewalker/statewalker-root#909) reaches only that connection and goes when the last connection under its client id ends.
-- `tests/connection.test.ts`: a runtime's prefix, its connection paths and the page's paths.
-- `tests/entries.test.ts`: the test client is only in `./testing`, and the main entry does not re-export core.sdk's tool names.
-- `tests/layering.test.ts`: `./edge` imports the main entry only and nothing else imports it; the package depends on no host and no token library of its own. It fails on a file that breaks one of them.
-- `tests/edge/mcp.test.ts`: the MCP server against the 2026-07-28 specification's schema (`tests/edge/mcp-2026-07-28.schema.json`): `server/discover`, `tools/list`, `tools/call` with its results, failures and input requests, and the errors (unsupported version, missing `_meta`, header mismatch, unknown method, the 2025 handshake).
-- `tests/edge/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list` and `server/discover` (the server named after the application), every route under the prefix and the old aliases, `commands/<id>`, `http/<fragment>/<path>`, `fragments/<id>/<path>`, the OpenAPI route and `host.json`.
-- `tests/edge/peer-attestation.test.ts`: an attested peer reaches the runtime; a forged, moved, re-queried, re-peered or expired attestation is a 401; a token's signature is no attestation and an attestation no token; the header never reaches the runtime.
-- `tests/edge/entry.test.ts`: the entry exports `edge` alone.
+- **The view hub**: one view on many connections, writes that reach the others, reconnects, members' private views.
+- **The edge**: every route and its refusals, tokens, peers that are not who they say, the OpenAPI document, and the MCP server against the published MCP schema.
+- **Jobs**: who sees and cancels them, waiting for a person's answer.
+- **Server parts loaded at run time**, and the package's layering.
 
-More end to end in `apps/files/tests/edge.test.ts`, `http.test.ts`, `forward.test.ts`, `discovery.test.ts` and `mcp.test.ts`.
-
-The cells run end to end in every application's tests (apps/files' and apps/notes' most).
+The cells run end to end in `core.host.node`'s tests and in every application's.
 
 ## Layer
 

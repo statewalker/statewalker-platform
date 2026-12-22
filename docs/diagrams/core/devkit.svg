@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<title id="t">From an application's files to every host</title>
+<desc id="d">appBuilder reads an application's catalog, its host entries and its page. It writes a Worker for workerd and CellB, the Cloudflare Workers, and the page with the Worker for a browser tab. runOnHost starts a host on them and runs one scenario; serve shows the page to a person. The hosts are node, workerd, cellb, bun, browser and cloudflare; node runs the catalog directly.</desc>
+<defs>
+<marker id="a-a2ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/>
+</marker>
+<marker id="as-a2ui" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#0e7490"/>
+</marker>
+<marker id="a-http" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#3367d6"/>
+</marker>
+<marker id="as-http" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#3367d6"/>
+</marker>
+<marker id="a-call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+</marker>
+<marker id="as-call" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#4b5563"/>
+</marker>
+<marker id="a-lookup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#8a6d00"/>
+</marker>
+<marker id="as-lookup" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#8a6d00"/>
+</marker>
+<marker id="a-rpc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#b86e0b"/>
+</marker>
+<marker id="as-rpc" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#b86e0b"/>
+</marker>
+<marker id="a-emit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#6d4fd1"/>
+</marker>
+<marker id="as-emit" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#6d4fd1"/>
+</marker>
+<marker id="a-workflow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#bb3b63"/>
+</marker>
+<marker id="as-workflow" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#bb3b63"/>
+</marker>
+<marker id="a-load" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#7c5a2e"/>
+</marker>
+<marker id="as-load" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#7c5a2e"/>
+</marker>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#9aa1ab"/>
+</marker>
+<marker id="as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+<path d="M10 0 L0 5 L10 10 z" fill="#9aa1ab"/>
+</marker>
+</defs>
+<rect x="0.5" y="0.5" width="959" height="499" rx="16" fill="#ffffff" stroke="#d4d8de"/>
+<rect x="20" y="18" width="740" height="96" rx="14" fill="#ffffff" stroke="#52525b" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="36" y="42" font-size="14.5" font-weight="700" fill="#3f3f46" text-anchor="start">Your application</text>
+<rect x="40" y="52" width="210" height="50" rx="10" fill="#fbf4d6" stroke="#8a6d00" stroke-width="1.5"/>
+<g transform="translate(226 59) scale(0.6666666666666666)" fill="none" stroke="#8a6d00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4" y="3" width="16" height="18" rx="2"/>
+<path d="M8 8h8M8 12h8M8 16h5"/>
+<circle cx="16.5" cy="16.5" r="0.6"/>
+</g>
+<text x="52" y="74" font-size="13.5" font-weight="650" fill="#6b5400" text-anchor="start">catalog.ts</text>
+<rect x="285" y="52" width="210" height="50" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5"/>
+<text x="297" y="74" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">src/hosts/entry-*.ts</text>
+<rect x="530" y="52" width="210" height="50" rx="10" fill="#e8f0fe" stroke="#3367d6" stroke-width="1.5"/>
+<g transform="translate(716 59) scale(0.6666666666666666)" fill="none" stroke="#3367d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="4" width="18" height="12" rx="2"/>
+<path d="M8 20h8M12 16v4"/>
+</g>
+<text x="542" y="74" font-size="13.5" font-weight="650" fill="#1d4fb8" text-anchor="start">web/</text>
+<path d="M390 114 L390 146" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="20" y="146" width="740" height="48" rx="10" fill="#f3effd" stroke="#6d4fd1" stroke-width="1.5"/>
+<text x="390" y="168" font-size="13.5" font-weight="650" fill="#5236b8" text-anchor="middle">appBuilder: one bundle for each host, as the fragments need</text>
+<rect x="20" y="240" width="226" height="80" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5"/>
+<text x="32" y="262" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">workerd/</text>
+<text x="32" y="282" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">one Worker</text>
+<rect x="277" y="240" width="226" height="80" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5"/>
+<text x="289" y="262" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">cloudflare/</text>
+<text x="289" y="282" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the runtime's Worker,</text>
+<text x="289" y="299" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">and one for each fragment</text>
+<rect x="534" y="240" width="226" height="80" rx="10" fill="#e8f0fe" stroke="#3367d6" stroke-width="1.5"/>
+<text x="546" y="262" font-size="13.5" font-weight="650" fill="#1d4fb8" text-anchor="start">web/build/</text>
+<text x="546" y="282" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the page, and the</text>
+<text x="546" y="299" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">Worker for a tab</text>
+<path d="M133 194 L133 240" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M390 194 L390 240" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M647 194 L647 240" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M133 320 L133 366" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M390 320 L390 366" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M647 320 L647 366" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="20" y="366" width="740" height="48" rx="10" fill="#fbeafd" stroke="#a21caf" stroke-width="1.5"/>
+<text x="390" y="388" font-size="13.5" font-weight="650" fill="#86198f" text-anchor="middle">runOnHost: starts a host, runs one scenario on it, stops it</text>
+<rect x="20" y="446" width="115" height="30" rx="15" fill="#eef0f3" stroke="#6b7280" stroke-width="1.3"/>
+<text x="77" y="466" font-size="12.5" font-weight="650" fill="#374151" text-anchor="middle">node</text>
+<path d="M77 414 L77 446" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="145" y="446" width="115" height="30" rx="15" fill="#eef0f3" stroke="#6b7280" stroke-width="1.3"/>
+<text x="202" y="466" font-size="12.5" font-weight="650" fill="#374151" text-anchor="middle">workerd</text>
+<path d="M202 414 L202 446" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="270" y="446" width="115" height="30" rx="15" fill="#eef0f3" stroke="#6b7280" stroke-width="1.3"/>
+<text x="327" y="466" font-size="12.5" font-weight="650" fill="#374151" text-anchor="middle">cellb</text>
+<path d="M327 414 L327 446" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="395" y="446" width="115" height="30" rx="15" fill="#eef0f3" stroke="#6b7280" stroke-width="1.3"/>
+<text x="452" y="466" font-size="12.5" font-weight="650" fill="#374151" text-anchor="middle">bun</text>
+<path d="M452 414 L452 446" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="520" y="446" width="115" height="30" rx="15" fill="#eef0f3" stroke="#6b7280" stroke-width="1.3"/>
+<text x="577" y="466" font-size="12.5" font-weight="650" fill="#374151" text-anchor="middle">cloudflare</text>
+<path d="M577 414 L577 446" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="645" y="446" width="115" height="30" rx="15" fill="#eef0f3" stroke="#6b7280" stroke-width="1.3"/>
+<text x="702" y="466" font-size="12.5" font-weight="650" fill="#374151" text-anchor="middle">browser</text>
+<path d="M702 414 L702 446" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="778" y="48" width="2" height="38" fill="#6d4fd1"/>
+<text x="790" y="63" font-size="12.5" font-weight="700" fill="#1f2430" text-anchor="start">You write</text>
+<text x="790" y="81" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">a list and entries</text>
+<rect x="778" y="152" width="2" height="38" fill="#6d4fd1"/>
+<text x="790" y="167" font-size="12.5" font-weight="700" fill="#1f2430" text-anchor="start">Build</text>
+<text x="790" y="185" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">nothing per fragment</text>
+<rect x="778" y="262" width="2" height="38" fill="#6d4fd1"/>
+<text x="790" y="277" font-size="12.5" font-weight="700" fill="#1f2430" text-anchor="start">Output</text>
+<text x="790" y="295" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">one folder per kind</text>
+<rect x="778" y="372" width="2" height="38" fill="#6d4fd1"/>
+<text x="790" y="387" font-size="12.5" font-weight="700" fill="#1f2430" text-anchor="start">Test</text>
+<text x="790" y="405" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">one scenario, all hosts</text>
+</svg>
