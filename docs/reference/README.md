@@ -1,3 +1,7 @@
+---
+description: "What each reference page of the core packages answers."
+---
+
 # Package reference
 
 Each core package has a README that says what it does, how to use it and how it is built. These pages hold the detail: every rule, name and limit. Start with a README, and come here with a question.

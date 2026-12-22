@@ -1,3 +1,7 @@
+---
+description: "The configuration of an application's Worker on workerd, on CellB and on Cloudflare."
+---
+
 # core.host.workerd reference
 
 The detail behind [`@statewalker/core.host.workerd`](../../packages/core.host.workerd/README.md). For fragments installed while the application runs, see [Loading fragments at run time](run-time-loading.md).

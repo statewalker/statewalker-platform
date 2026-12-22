@@ -1,3 +1,7 @@
+---
+description: "How the page starts, its address, branding, layouts, languages, the connection and the vault."
+---
+
 # core.shell.browser reference
 
 The detail behind [`@statewalker/core.shell.browser`](../../packages/core.shell.browser/README.md).

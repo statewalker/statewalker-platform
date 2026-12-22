@@ -1,3 +1,7 @@
+---
+description: "What each build writes, serving a page, hosts and scenarios, and building fragments for run time."
+---
+
 # devkit.app.node reference
 
 The detail behind [`@statewalker/devkit.app.node`](../../packages/devkit.app.node/README.md).

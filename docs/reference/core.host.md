@@ -1,3 +1,7 @@
+---
+description: "The runtime's cells, how a command runs, questions to a person, views and jobs."
+---
+
 # core.host reference
 
 The detail behind [`@statewalker/core.host`](../../packages/core.host/README.md). The addresses are on [their own page](http-api.md), and so is [loading fragments at run time](run-time-loading.md).

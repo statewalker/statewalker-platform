@@ -1,3 +1,7 @@
+---
+description: "Every address of a runtime over HTTP, WebSocket and MCP, how to sign in, and how errors are answered."
+---
+
 # HTTP API
 
 Every host answers the same addresses, through `edge` of [`@statewalker/core.host`](../../packages/core.host/README.md).

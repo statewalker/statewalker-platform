@@ -1,3 +1,7 @@
+---
+description: "Declaring fragments, the server part, jobs, keyed instances, the workspace, the runtime's services, access and storages."
+---
+
 # core.sdk reference
 
 The detail behind [`@statewalker/core.sdk`](../../packages/core.sdk/README.md). The [fragment guide](../guide/README.md) teaches the same subjects step by step.

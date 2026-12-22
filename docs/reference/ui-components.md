@@ -1,3 +1,7 @@
+---
+description: "Every export of core.ui.view-shadcn, button variants, and how the toolbar, the tree, icons and text direction behave."
+---
+
 # UI components
 
 The detail behind [`@statewalker/core.ui.view-shadcn`](../../packages/core.ui.view-shadcn/README.md). The components that come from shadcn/ui take the properties of its [documentation](https://ui.shadcn.com/docs/components).

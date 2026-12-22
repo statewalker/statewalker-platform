@@ -1,3 +1,7 @@
+---
+description: "Archives, the archive store, repository versions, supervisors, upgrades and running workflows."
+---
+
 # Loading fragments at run time
 
 An application can be built with all its fragments. It can also install fragments while it runs, from archives that were built alone. This page describes the second way. It spans three packages: [`devkit.app.node`](../../packages/devkit.app.node/README.md) builds the archives, [`core.host`](../../packages/core.host/README.md) keeps them, and [`core.host.workerd`](../../packages/core.host.workerd/README.md) runs them.
