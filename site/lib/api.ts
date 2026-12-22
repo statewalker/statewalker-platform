@@ -8,7 +8,8 @@
 // platform's packages type-check src/ and tests/ together without either. So each package gets
 // a tsconfig of its own here, outside the repository's folders: the package's, narrowed to src/
 // with rootDir src and outDir dist. TypeDoc reads the types that `pnpm run build` wrote, so
-// the packages are built before the site (the workflow's `setup`).
+// the packages are built before the site (the workflow's `setup`). A README's diagrams go into its
+// page.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -16,6 +17,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { GenerateContext, GenerateResult } from "@statewalker/site-astro";
 import { oneLineHtml } from "@statewalker/site-astro/api";
+import { inlineImages } from "./inline-images.ts";
 
 export const CORE = [
   "packages/core.sdk",
@@ -90,7 +92,7 @@ export default async function api({
       mkdirSync(folder, { recursive: true });
       writeFileSync(
         join(folder, "index.md"),
-        `${frontMatter({ title: page.title, description: page.description })}\n\n${oneLineHtml(page.html)}\n`,
+        `${frontMatter({ title: page.title, description: page.description })}\n\n${inlineImages(oneLineHtml(page.html), folder)}\n`,
       );
     }
     count += pages.length;

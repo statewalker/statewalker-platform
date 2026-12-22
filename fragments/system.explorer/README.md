@@ -56,7 +56,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 <!-- provides:end -->
 
 - View objects, shared by every connection: the main explorer `explorer` (every project a root), more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders and selection), file panels `panel-<n>`, File Properties `properties` (follows the selection) and the mounts table `mounts` (shown by the settings dialog in Files › Mounts).
-- What a tab scrolls is its own: an explorer sends every connection its first rows, and a tab's first `scroll` opens that tab's window of the tree, `<explorer>@<client>` (a connection view, `system.explorer/explorer-window`), which only that tab sees and which goes with it. Two tabs scroll the same explorer apart; a window holds at most 1000 rows (webrun-views' convention for long lists, statewalker/statewalker-root#909).
+- What a tab scrolls is its own: an explorer sends every connection its first rows, and a tab's first `scroll` opens that tab's window of the tree, `<explorer>@<client>` (a connection view, `system.explorer/explorer-window`), which only that tab sees and which goes with it. Two tabs scroll the same explorer apart; a window holds at most 1000 rows (webrun-views' convention for long lists).
 - `Reveal` selects a file in the explorer last used that holds it (else the main one) and opens its folders; `Drop` asks Copy or Move (or takes `op`) and then copies or moves.
 - Its menus other fragments add items to: the toolbar `TITLE_MENU` and the rows' context menu `CONTEXT_MENU` (from `@statewalker/system.explorer/api`). The file commands in its menus are `system.files`' own.
 - The adapter `FileSelection` of `system.files`: what the files commands act on without a `uri`.
@@ -95,7 +95,7 @@ An application includes it by listing `system.explorer` in `Application.fragment
 - `tests/contract.test.ts`: the fragment and its api, its commands under its id, its client half and assets in the package, Copy Path.
 - `tests/touch.test.ts`: the page's long press on a row (a held finger presses once, a moving finger scrolls, a mouse never presses).
 - `tests/mount-backends.test.ts`: a new mount is offered the database first, whatever order the host registered its storages in.
-- `tests/files-tree.test.tsx` (jsdom): the tree is the kit's `Tree` in its `focus="tree"` mode, focused itself, each row a kit `TreeItem` with its level, expansion, selection and the cursor (`aria-current`); its keys go to the runtime and the focus stays on the tree; Left and Right swap under `dir="rtl"` (statewalker/statewalker-root#914); it draws its tab's own window and scrolls it there, and asks the explorer again when that window goes (a reconnect).
+- `tests/files-tree.test.tsx` (jsdom): the tree is the kit's `Tree` in its `focus="tree"` mode, focused itself, each row a kit `TreeItem` with its level, expansion, selection and the cursor (`aria-current`); its keys go to the runtime and the focus stays on the tree; Left and Right swap under `dir="rtl"`; it draws its tab's own window and scrolls it there, and asks the explorer again when that window goes (a reconnect).
 
 The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` and `explorer-nav.test.ts`. On Node, the tree's test in jsdom: `pnpm test`.
 
