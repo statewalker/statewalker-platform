@@ -199,7 +199,11 @@ export async function connect(
   const ws = new WebSocket(url);
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
-    ws.onerror = () => reject(new Error(`no connection to ${url}`));
+    ws.onerror = () => {
+      // A refused token looks the same as a server that is away: the next try signs in again.
+      tokens.delete(name.split("/")[0] ?? "");
+      reject(new Error(`no connection to ${name}`));
+    };
   });
   ws.onclose = () => onClose?.();
   return socketPort(ws);

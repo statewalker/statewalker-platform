@@ -76,6 +76,7 @@ import {
   content,
   HOST,
   narrow,
+  pageLink,
   pageStorages,
   RUNTIME,
   rt,
@@ -96,6 +97,7 @@ import {
   pruneLayout,
   stackFront,
 } from "./layouts.js";
+import { LinkBanner, useLink } from "./link.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
 import {
@@ -480,7 +482,7 @@ function Header({ children }: { children: React.ReactNode }) {
     <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
       <BrandMark brand={BRAND} />
       {children}
-      <HostBadges host={HOST} runtime={RUNTIME} brand={BRAND} />
+      <HostBadges host={HOST} runtime={RUNTIME} brand={BRAND} link={useLink()} />
     </header>
   );
 }
@@ -572,6 +574,7 @@ function Shell({ client, registry }: AppProps) {
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
             ) : null}
           </Header>
+          <LinkBanner state={useLink()} onRetry={pageLink.retry} />
           {mirror && client.surface(SETTINGS) ? (
             <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />
           ) : null}
@@ -645,31 +648,28 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // what the runtime reports (another tab's write, an agent's): this page's memos recompute
   const changes: string[] = [];
   attached.workspace.onChange((uri) => changes.push(uri));
-  // A closed socket (the runtime slept, the server restarted): connect again until it answers,
-  // then recompute everything, since events of the gap are lost.
-  const again = () => setTimeout(() => void events(true).catch(again), 1000);
-  const events = async (reconnect = false) => {
-    const port = await connect(RUNTIME, again, "events");
+  // Connected again: recompute everything, since events of the gap are lost.
+  await pageLink.keep(async (closed, again) => {
+    const port = await connect(RUNTIME, closed, "events");
     port.addEventListener("message", (e) => {
       const event = JSON.parse(String(e.data));
       if (isRuntimeEvent(event)) attached.apply(event);
     });
     port.start?.();
-    if (reconnect) attached.reset();
-  };
-  await events();
+    if (again) attached.reset();
+  });
   Object.assign((window as unknown as { pm: object }).pm, {
     workspace: attached.workspace,
     changes,
   });
   const client = new ClientStub(`page-${Math.random().toString(36).slice(2, 8)}`);
   pageClient = client;
-  const attach = async () => {
-    // A closed socket (the runtime slept, the server restarted): connect again, keeping the
-    // surfaces; the hello names them and the hub resumes them.
-    client.connect(await connect(RUNTIME, () => setTimeout(() => void attach(), 1000)));
-  };
-  await attach();
+  // Connected again, the page keeps the surfaces; the hello names them and the hub resumes them.
+  await pageLink.keep(async (closed) => {
+    client.connect(await connect(RUNTIME, closed));
+  });
+  // the network is back: no need to wait for the next try
+  addEventListener("online", pageLink.retry);
   // the application's initial layout (statewalker-platform#340): its views open, each in its dock
   // area, before the dock is drawn, so each lands where the layout puts it
   const laidOut = await openLayout(
