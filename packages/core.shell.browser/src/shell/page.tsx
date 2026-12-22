@@ -90,20 +90,22 @@ import { pageVault } from "../vault/index.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
-import { moveTo, sizeTo, spotFor } from "./dock.js";
-import { openLayout } from "./layout.js";
 import {
-  choices,
-  type DeviceMode,
-  deviceMode,
-  layouts,
-  pruneLayout,
-  stackFront,
-} from "./layouts.js";
+  chosenFor,
+  followMoves,
+  homeInPlace,
+  moveEntries,
+  moveTo,
+  placingOrder,
+  rememberChoice,
+  sizeTo,
+  spotFor,
+} from "./dock.js";
+import { openLayout } from "./layout.js";
+import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
-import type { ChosenZone } from "./view-place.js";
 import {
   ActivityBar,
   type MenuItem,
@@ -308,6 +310,10 @@ type Point = { x: number; y: number };
 /** Opens the menu of a surface's tab at a point. */
 const TabMenu = createContext<(surfaceId: string, at: Point) => void>(() => {});
 
+/** The panels brought to the front, the last one first; kept as the dock is drawn again (another
+ * device mode or direction, the explorer opened again). */
+let recent: readonly string[] = [];
+
 function Dock({
   mirror,
   client,
@@ -325,25 +331,9 @@ function Dock({
   const ids = useSurfaceIds(mirror);
   const ready = useWithModel(client, ids);
   const [closing] = useState(() => new Set<string>());
-  /** The panels brought to the front, the last one first. */
-  const recent = useRef<string[]>([]);
   const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
 
-  /** What the person's choice for a view is remembered under: its view type. An editor has none:
-   * moving one file is no wish for every other. */
-  const typeOf = useCallback(
-    (id: string) =>
-      id.startsWith("editor:") ? undefined : (pageSurfaces.type(client.model(id)) ?? id),
-    [client],
-  );
-  const chosenOf = useCallback(
-    (id: string) => {
-      const type = typeOf(id);
-      return type ? choices.load(RUNTIME, mode)[type] : undefined;
-    },
-    [typeOf, mode],
-  );
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
   const dock = useRef<HTMLDivElement>(null);
@@ -386,27 +376,20 @@ function Dock({
   const menuItems = (id: string): PointMenuEntry[] => {
     const panel = api?.getPanel(id);
     if (!api || !panel) return [];
-    const move = (chosen: ChosenZone | undefined) => () => {
-      const type = typeOf(id);
-      if (type) choices.save(RUNTIME, mode, type, chosen);
-      moveTo(api, panel, spotFor(api, client, dir, recent.current, id, chosen), dir);
-    };
-    const left = { label: t("tab.left", "Move to the left") };
-    const right = { label: t("tab.right", "Move to the right") };
-    const [start, end] = dir === "rtl" ? [right, left] : [left, right];
-    const floats = panel.group.api.location.type === "floating";
-    return [
-      { ...start, onSelect: move("side") },
-      { label: t("tab.centre", "Move to the centre"), onSelect: move("main") },
-      { ...end, onSelect: move("aside") },
-      ...(floats ? [] : [{ label: t("tab.float", "Float"), onSelect: move("floating") }]),
-      {
-        label: t("tab.reset", "Reset location"),
-        separator: true,
-        onSelect: move(undefined),
+    return moveEntries(panel.group.api.location.type === "floating", dir).map(({ text, zone }) => ({
+      label: t(...text),
+      separator: !zone,
+      onSelect() {
+        rememberChoice(client, RUNTIME, mode, id, zone);
+        moveTo(api, panel, spotFor(api, client, dir, recent, id, zone), dir);
       },
-    ];
+    }));
   };
+  // a tab the person drags takes the place it is dropped at
+  useEffect(() => {
+    const off = api && followMoves(api);
+    return () => off?.dispose();
+  }, [api]);
 
   // This mode's arrangement, kept as it changes (N7).
   useEffect(() => {
@@ -416,26 +399,39 @@ function Dock({
     return () => off?.dispose();
   }, [api, mode, dir]);
 
+  // The panel in front, told to the runtime (File Properties shows its file). Before
+  // the panels are added, so the first ones count too.
+  useEffect(() => {
+    const off = api?.onDidActivePanelChange(({ panel }) => {
+      if (!panel) return;
+      recent = [panel.id, ...recent.filter((id) => id !== panel.id)];
+      front.set(client, panel.id);
+    });
+    return () => off?.dispose();
+  }, [api, client]);
+
   // Panels follow the surfaces: one per surface, gone with it. The first ones come back where
   // this mode's saved arrangement had them.
   useEffect(() => {
     if (!api) return;
     if (!restored.current && ids.length) {
       restored.current = true;
-      const saved = pruneLayout(layouts.load(RUNTIME, mode, dir), ids);
+      const saved = pruneLayout(
+        layouts.load(RUNTIME, mode, dir),
+        ids,
+        (id) => !!pageSurfaces.info(id)?.embeds,
+      );
       if (saved) {
         api.fromJSON(saved);
         // titled in today's language, not the saved one
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
     }
-    // of the views that open together, one that goes beside another comes after it
     const fresh = ready.filter((id) => ids.includes(id) && !api.getPanel(id));
-    const after = (id: string) => pageSurfaces.places(client.model(id)).some((p) => "beside" in p);
-    for (const id of [...fresh.filter((i) => !after(i)), ...fresh.filter(after)]) {
+    for (const id of placingOrder(fresh, client)) {
       const homeId = pageSurfaces.home();
       const home = homeId ? api.getPanel(homeId) : undefined;
-      const spot = spotFor(api, client, dir, recent.current, id, chosenOf(id));
+      const spot = spotFor(api, client, dir, recent, id, chosenFor(client, RUNTIME, mode, id));
       api.addPanel({
         id,
         component: "surface",
@@ -451,8 +447,9 @@ function Dock({
             : {}),
       });
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
-      if (homeId && homeWidth && (id === homeId || (!spot.editor && home)))
-        api.getPanel(homeId)?.group.api.setSize({ width: homeWidth });
+      const homePanel = homeId ? api.getPanel(homeId) : undefined;
+      if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
+        homePanel?.group.api.setSize({ width: homeWidth });
       sizeTo(api.getPanel(id), spot);
     }
     for (const panel of api.panels)
@@ -460,7 +457,7 @@ function Dock({
         closing.add(panel.id);
         panel.api.close();
       }
-  }, [api, ids, ready, closing, t, client, dir, chosenOf]);
+  }, [api, ids, ready, closing, t, client, dir, mode]);
 
   // A change of language retitles the panels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
@@ -481,16 +478,6 @@ function Dock({
       }),
     [api, client, t],
   );
-
-  // The panel in front, told to the runtime (File Properties shows its file).
-  useEffect(() => {
-    const off = api?.onDidActivePanelChange(({ panel }) => {
-      if (!panel) return;
-      recent.current = [panel.id, ...recent.current.filter((id) => id !== panel.id)];
-      front.set(client, panel.id);
-    });
-    return () => off?.dispose();
-  }, [api, client]);
 
   // A panel the person closes: the object's `close` (the explorer only hides).
   useEffect(() => {

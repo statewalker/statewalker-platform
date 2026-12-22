@@ -173,6 +173,13 @@
 .dark .dockview-theme-shadcn {
   color-scheme: dark;
 }
+/* A floating window larger than the dock (saved in a larger page) is cut to it, its edges and
+   their handles in reach. */
+.dockview-theme-shadcn .dv-resize-container {
+  max-width: 100%;
+  max-height: 100%;
+  box-sizing: border-box;
+}
 .dockview-theme-shadcn .dv-tab {
   border-inline-end: 1px solid var(--border);
   padding-inline: 0.75rem;

@@ -49,7 +49,8 @@ it("registers its components, and leaves the sandbox view's tab to its view type
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith("SandboxWorkspace", SandboxWorkspace);
-  expect(surface).not.toHaveBeenCalled();
+  // it only says that the view shows an embedded page
+  expect(surface.mock.calls).toEqual([[{ match: SANDBOX_VIEW, embeds: true }]]);
   const type = fragment.contributes?.find((c) => c.kind === "viewType");
   expect(type).toMatchObject({ title: "Sandbox", icon: "app-window" });
 });

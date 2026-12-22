@@ -1,11 +1,10 @@
-// Moving an open view on a real DockView (statewalker/statewalker-root#1060): where each choice puts
-// it, what a view opened later makes of it, and that a move never closes the view.
+// Where a view goes on a real DockView (statewalker/statewalker-root#1059): the order of who places
+// it, the view it opens beside, and what a view opened later makes of it.
 
 import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
-import { moveTo, spotFor } from "../../src/shell/dock.js";
+import { placingOrder, spotFor } from "../../src/shell/dock.js";
 import { pageSurfaces } from "../../src/shell/surfaces.js";
-import type { ChosenZone } from "../../src/shell/view-place.js";
 
 // jsdom has none; the dock is laid out by hand
 globalThis.ResizeObserver ??= class {
@@ -14,25 +13,29 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
-pageSurfaces.add({ match: "dock-files", zone: "side" });
+pageSurfaces.add({ match: "half-side", zone: "side" });
+pageSurfaces.add({ match: "half-placed", zone: "side" });
+const type = (type: string, place?: unknown[]) => ({
+  surface: { type, ...(place ? { place } : {}) },
+});
 const models: Record<string, unknown> = {
-  "dock-tools": {
-    surface: {
-      type: "test/tools",
-      place: [
-        { zone: "aside", width: 200 },
-        { zone: "floating", corner: "bottom-start", width: 180 },
-      ],
-    },
-  },
+  n1: type("test/note"),
+  n2: type("test/note"),
+  outline: type("test/outline", [
+    { beside: "test/note", side: "end", width: 200 },
+    { zone: "aside" },
+  ]),
+  "half-placed": type("test/placed", [{ zone: "aside" }]),
+  props: type("test/props", [{ zone: "aside" }]),
+  nav: type("test/nav", [{ zone: "side" }]),
+  tools: type("test/tools", [{ zone: "floating" }]),
 };
 const client = { model: (id: string) => models[id] } as never;
 
 let api: DockviewApi;
-let removed: string[];
-const spot = (id: string, chosen?: ChosenZone) => spotFor(api, client, "ltr", [], id, chosen);
-const open = (id: string, chosen?: ChosenZone) => {
-  const { floating, position, zone } = spot(id, chosen);
+const spot = (id: string, recent: string[] = []) => spotFor(api, client, "ltr", recent, id);
+const open = (id: string, recent?: string[]) => {
+  const { floating, position, zone } = spot(id, recent);
   api.addPanel({
     id,
     component: "view",
@@ -40,13 +43,7 @@ const open = (id: string, chosen?: ChosenZone) => {
     ...(floating ? { floating } : position ? { position } : {}),
   });
 };
-const move = (id: string, chosen?: ChosenZone) => {
-  const panel = api.getPanel(id);
-  if (!panel) throw new Error(`no ${id}`);
-  moveTo(api, panel, spot(id, chosen), "ltr");
-};
-const groupOf = (id: string) => api.getPanel(id)?.group.panels.map((p) => p.id);
-const floats = (id: string) => api.getPanel(id)?.group.api.location.type === "floating";
+const groups = () => api.groups.map((g) => g.panels.map((p) => p.id));
 
 beforeEach(() => {
   const element = document.createElement("div");
@@ -55,59 +52,54 @@ beforeEach(() => {
     createComponent: () => ({ element: document.createElement("div"), init() {} }),
   });
   api.layout(1000, 600);
-  removed = [];
-  api.onDidRemovePanel((p) => removed.push(p.id));
-  for (const id of ["a", "b", "dock-files"]) open(id);
 });
 
-it("moves a view out to a side, to a window and back to the centre, without closing it", () => {
-  expect(groupOf("a")).toEqual(["a", "b"]);
-  move("b", "aside");
-  expect(groupOf("b")).toEqual(["b"]);
-  move("b", "floating");
-  expect(floats("b")).toBe(true);
-  move("b", "side");
-  expect(floats("b")).toBe(false);
-  expect(groupOf("b")).toEqual(["b"]);
-  move("b", "main");
-  expect(groupOf("a")).toEqual(["a", "b"]);
-  expect(removed).toEqual([]);
-});
-
-it("a view moved to the end joins the column there; an editor opened later doesn't", () => {
-  move("b", "aside");
-  open("c");
-  expect(groupOf("c")).toEqual(["a", "c"]);
-  move("c", "aside");
-  expect(groupOf("b")).toEqual(["b", "c"]);
-});
-
-it("the choice wins over the type's place, with the type's size and corner for that zone", () => {
-  expect(spot("dock-tools")).toMatchObject({ zone: "aside", width: 200 });
-  expect(spot("dock-tools", "floating").floating).toEqual({
-    width: 180,
-    height: 320,
-    position: { bottom: 24, left: 24 },
+it("goes by the layout, then the view type, then the client half, then the centre", () => {
+  open("n1");
+  expect(spot("half-side").position).toEqual({ referencePanel: "n1", direction: "left" });
+  expect(spot("half-placed")).toMatchObject({
+    zone: "aside",
+    position: { referencePanel: "n1", direction: "right" },
   });
-  expect(spot("dock-tools", "main")).toMatchObject({
-    zone: "main",
-    position: { referencePanel: "a", direction: "within" },
-  });
-  pageSurfaces.place("dock-tools", "side");
-  expect(spot("dock-tools").zone).toBeUndefined(); // the layout's area, its surface's own zone
-  expect(spot("dock-tools", "aside")).toMatchObject({ zone: "aside", width: 200 });
+  pageSurfaces.place("half-placed", "side");
+  expect(spot("half-placed").position).toEqual({ referencePanel: "n1", direction: "left" });
+  expect(spot("half-placed").zone).toBeUndefined();
+  expect(spot("n2").position).toEqual({ referencePanel: "n1", direction: "within" });
 });
 
-it("docks the last floating view when nothing is docked", () => {
-  for (const id of ["a", "b", "dock-files"]) move(id, "floating");
-  move("a", "main");
-  expect(floats("a")).toBe(false);
-  expect(groupOf("a")).toEqual(["a"]);
-  move("b"); // reset: the centre
-  expect(groupOf("a")).toEqual(["a", "b"]);
-  // alone on the dock, a view stays where it is
-  move("b", "floating");
-  move("a", "side");
-  expect(groupOf("a")).toEqual(["a"]);
-  expect(removed).toEqual([]);
+it("opens beside the view of the type last in front, and is no place for the next editor", () => {
+  open("n1");
+  open("n2");
+  expect(spot("outline", ["n2", "n1"])).toMatchObject({
+    position: { referencePanel: "n2", direction: "right" },
+    zone: "beside",
+    width: 200,
+  });
+  expect(spot("outline", ["n1", "n2"]).position).toMatchObject({ referencePanel: "n1" });
+  open("outline", ["n2", "n1"]);
+  open("n3");
+  expect(groups()).toContainEqual(["n1", "n2", "n3"]);
+  expect(groups()).toContainEqual(["outline"]);
+});
+
+it("places the views that go beside others after them", () => {
+  expect(placingOrder(["outline", "n1", "props"], client)).toEqual(["n1", "props", "outline"]);
+});
+
+it("keeps each zone's column apart with no editor and no home, and never opens in a window", () => {
+  open("props");
+  open("n1");
+  expect(groups()).toEqual(expect.arrayContaining([["props"], ["n1"]]));
+
+  for (const p of [...api.panels]) p.api.close();
+  open("nav");
+  open("props");
+  expect(groups()).toEqual(expect.arrayContaining([["nav"], ["props"]]));
+
+  for (const p of [...api.panels]) p.api.close();
+  open("nav");
+  open("tools"); // floats, and is in front
+  open("n1");
+  expect(groups()).toEqual(expect.arrayContaining([["nav"], ["tools"], ["n1"]]));
+  expect(api.getPanel("n1")?.group.api.location.type).toBe("grid");
 });

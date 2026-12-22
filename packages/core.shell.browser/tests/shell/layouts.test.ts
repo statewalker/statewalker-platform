@@ -180,3 +180,9 @@ it("remembers where the person moved a type's views, per runtime and mode (state
   localStorage.setItem("statewalker.places:bob/notes:desktop", "{");
   expect(choices.load("bob/notes", "desktop")).toEqual({});
 });
+
+it("a view that shows an embedded page stays put, also from a layout saved before it said so", () => {
+  const pruned = pruneLayout(saved, ["explorer", "notes"], (id) => id === "notes");
+  expect(pruned.panels.notes.renderer).toBe("always");
+  expect(pruned.panels.explorer).toEqual(saved.panels.explorer);
+});

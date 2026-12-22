@@ -73,8 +73,13 @@ export const choices = {
 type Json = any;
 
 /** A DockView layout (`toJSON()`) with only the panels of `open` surfaces, its emptied groups,
- * branches and floating windows dropped; undefined when none is left. */
-export function pruneLayout(layout: Json, open: readonly string[]): Json | undefined {
+ * branches and floating windows dropped; undefined when none is left. A view that shows an
+ * embedded page (`embeds`) stays put in the document, also in a layout saved before it said so. */
+export function pruneLayout(
+  layout: Json,
+  open: readonly string[],
+  embeds: (id: string) => boolean = () => false,
+): Json | undefined {
   if (!layout?.grid?.root || !layout.panels) return undefined;
   const keep = new Set(open);
   const groups = new Set<string>();
@@ -106,7 +111,11 @@ export function pruneLayout(layout: Json, open: readonly string[]): Json | undef
   if (!docked && !floating.length) return undefined;
   // every view floats: the grid is there, empty
   const root = docked ?? { ...layout.grid.root, type: "branch", data: [] };
-  const panels = Object.fromEntries(Object.entries(layout.panels).filter(([id]) => keep.has(id)));
+  const panels = Object.fromEntries(
+    Object.entries(layout.panels as Record<string, Json>)
+      .filter(([id]) => keep.has(id))
+      .map(([id, panel]) => [id, embeds(id) ? { ...panel, renderer: "always" } : panel]),
+  );
   const { activeGroup, floatingGroups: _, ...rest } = layout;
   return {
     ...rest,
@@ -196,4 +205,22 @@ export function placeOf(
   }
   if (editor) return { referencePanel: editor.id, direction: "within" };
   return home && { referencePanel: home.id, direction: end };
+}
+
+/** Where a panel goes when `placeOf` finds no view to go by, so never a tab of whichever group is
+ * in front (which may float): with the views of its zone, else at the zone's side of the dock; a
+ * main view next to the side columns. */
+export function edgeOf(
+  zone: NonNullable<SurfaceInfo["zone"]>,
+  panels: readonly PlacedPanel[],
+  dir: TextDirection = "ltr",
+): { referencePanel: string; direction: "within" } | { direction: "left" | "right" } {
+  const mate = zone === "side" ? undefined : panels.findLast((p) => p.zone === zone);
+  if (mate) return { referencePanel: mate.id, direction: "within" };
+  const atStart =
+    zone === "side" ||
+    (zone === "main" &&
+      panels.some((p) => p.zone === "aside") &&
+      !panels.some((p) => p.zone === "side"));
+  return { direction: atStart === (dir === "ltr") ? "left" : "right" };
 }
