@@ -9,7 +9,7 @@
   "name": "file-sync",
   "main": "workerd/worker-node.js",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
   "durable_objects": {
     "bindings": [
       { "name": "RUNTIME", "class_name": "AppRuntimeDO" },

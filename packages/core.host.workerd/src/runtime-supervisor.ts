@@ -21,8 +21,9 @@
 // What a facet cannot hold, it reaches through this Worker's entrypoints, given as `ctx.exports`
 // stubs in its env: the namespaces (`RuntimeNamespace`) and the supervisor itself
 // (`RuntimeSupervision`: the alarm, which a facet cannot set, and `reload`). An application's
-// Worker exports both under these names. The Worker's text variables pass as they are; no other
-// binding reaches the facet.
+// Worker exports both under these names. Of the Worker's text variables only those the runtime reads
+// pass (`RUNTIME_VARIABLES`): the facet also runs the code of installed archives, which must not see
+// the key that signs tokens or a deployment's other secrets. No other binding reaches the facet.
 //
 // On workerd, CellB on Node and CellB in the browser (statewalker/cellb.dev#500, #501 and #556).
 
@@ -54,7 +55,10 @@ export interface RuntimeRelease {
   hash: string;
 }
 
-/** The facet's env: the Worker's variables, and stubs of its namespaces and its supervisor. */
+/** The Worker's text variables that the runtime reads, and so the only ones its facet gets. */
+const RUNTIME_VARIABLES = ["AUTH_PUBLIC_KEY", "RUNTIME_REMOVAL_DAYS"];
+
+/** The facet's env: the variables the runtime reads, and stubs of its namespaces and its supervisor. */
 interface FacetEnv {
   SUPERVISOR: SupervisionStub;
   [binding: string]: unknown;
@@ -257,7 +261,10 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     #facetEnv(): FacetEnv {
       const exports = this.#ctx.exports;
       const vars = Object.fromEntries(
-        Object.entries(this.env).filter(([, v]) => typeof v === "string"),
+        RUNTIME_VARIABLES.filter((name) => typeof this.env[name] === "string").map((name) => [
+          name,
+          this.env[name],
+        ]),
       );
       const bindings = Object.fromEntries(
         NAMESPACES.filter((b) => this.env[b]).map((binding) => [

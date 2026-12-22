@@ -73,17 +73,37 @@ export interface SharingState {
  */
 export type GuestStatus = "online" | "away" | "left" | "revoked";
 
+/** An Invite the Sharer made, as its dialog shows it. */
+export interface SharerInvite {
+  id: string;
+  url: string;
+  expiresAt: number;
+  /** Whom the Sharer made it for; empty when it did not say. */
+  guestName: string;
+  /** Somebody joined with it. */
+  used: boolean;
+}
+
 export interface GuestRecord {
   peerId: string;
-  /** When the Guest joined, in the hub's time (ms). */
-  joinedAt: number;
+  /** The name the Sharer gave when it invited them. */
+  name?: string;
+  /** When the Guest joined (ms); absent for one who joined before this was kept. */
+  joinedAt?: number;
   status: GuestStatus;
   /** When it left or was revoked (ms). */
   endedAt?: number;
 }
 
+/**
+ * `invite`: opened, not answered yet; `unreachable`: a Join or a Resume that did not reach the
+ * Sharer, so this page is not in; `machine-offline`: it was in, and the Sharer went offline.
+ */
 export type GuestStage =
   | "no-link"
+  | "invite"
+  | "declined"
+  | "unreachable"
   | "joined"
   | "invite-used"
   | "invite-expired"

@@ -69,6 +69,21 @@ export class GuestSession {
     return { ...this.current };
   }
 
+  /** Whose Invite a link is, before joining it: `returning` when this browser joined that Sharer
+   * before. Throws when the link is no Invite. Nothing is stored or sent. */
+  async invited(link: string): Promise<{ sharerName: string; returning: boolean }> {
+    const invite = decodeInvite(link);
+    const saved = await this.mesh.guestStore.load();
+    const returning = saved?.sharerPeerId === invite.sharerPeerId;
+    return { sharerName: invite.sharerName || (returning ? saved.sharerName : ""), returning };
+  }
+
+  /** The Sharer whose session this browser saved, if any: what `resume` comes back to. */
+  async saved(): Promise<{ sharerName: string } | undefined> {
+    const identity = await this.mesh.guestStore.load();
+    return identity && { sharerName: identity.sharerName };
+  }
+
   async join(link: string): Promise<GuestState> {
     const invite = decodeInvite(link);
     // Already a member of this Sharer's mesh (joined before; Try again after an outage; a
@@ -183,8 +198,10 @@ export class GuestSession {
         return this.state();
       }
       // A refused Invite leaves the Guest where it was; an offline Sharer
-      // keeps the identity, so the Guest can come back (rung 10).
-      return { stage: joinOutcome(error), ...who };
+      // keeps the identity, so the Guest can come back (rung 10). It did not get in, which is not
+      // the `machine-offline` of a Guest whose Sharer left while it was in.
+      const outcome = joinOutcome(error);
+      return { stage: outcome === "machine-offline" ? "unreachable" : outcome, ...who };
     }
     await this.mesh.guestStore.save(identity);
     this.current = {

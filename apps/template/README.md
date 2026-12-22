@@ -9,7 +9,7 @@ hosts and its page fit together.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.template`, "Template", version 1.0.0.
 
-**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
+**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.jobs`](../../fragments/system.jobs), [`system.members`](../../fragments/system.members), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
 
 **Opens on:** `org.statewalker.hello/show`, `system.jobs/show` (aside).
 
@@ -25,6 +25,9 @@ With [`system.jobs`](../../fragments/system.jobs), its Greet later runs as the m
 listed in their Jobs list, followed (its log, its progress, its result) in the job's view,
 cancelled there, and the member notified when it ends.
 
+With [`system.members`](../../fragments/system.members), View > Team shows who may use the
+workspace, and lets its owner add someone, change their role or remove them.
+
 Its page opens on the Hello view, with the member's Jobs list beside it. `node scripts/run.ts
 screenshots` takes it on the browser host at deviceScaleFactor 2:
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (a name
@@ -32,7 +35,7 @@ greeted, the count), [at phone width](tests/screenshots/3-phone.png), and the jo
 [the Jobs list](tests/screenshots/4-jobs.png) with a greeting waiting,
 [a job's view](tests/screenshots/5-job.png) (its progress, log and result, and the notification
 that it is done), and both [at phone width](tests/screenshots/6-jobs-phone.png)
-([the job](tests/screenshots/7-job-phone.png)), and [its brand in the dark theme](tests/screenshots/8-dark.png) (statewalker/statewalker-root#915: its logo, favicon, tokens and font, `branding` in `application.ts`, its files in `web/assets/`). The view is the runtime's view object, drawn from
+([the job](tests/screenshots/7-job-phone.png)), the [Team view](tests/screenshots/9-team.png) and it [at phone width](tests/screenshots/10-team-phone.png), and [its brand in the dark theme](tests/screenshots/8-dark.png) (statewalker/statewalker-root#915: its logo, favicon, tokens and font, `branding` in `application.ts`, its files in `web/assets/`). The view is the runtime's view object, drawn from
 A2UI; its tab's title and icon come from its view type (`viewType({ title, icon })` in
 `org.statewalker.hello`), which the hub sends with its surface, so a fragment of A2UI views needs
 no client half on the page (statewalker/statewalker-root#1007).
@@ -94,7 +97,7 @@ opens on the Hello view, with the Jobs list beside it.
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.members`](../../fragments/system.members), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

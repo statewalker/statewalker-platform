@@ -44,10 +44,7 @@ async function buildTab(root: string): Promise<string> {
   const wrangler = JSON.parse(
     readFileSync(join(root, "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""),
   );
-  writeFileSync(
-    join(out, "wrangler.json"),
-    JSON.stringify({ ...wrangler, main: "worker.js", compatibility_flags: [] }),
-  );
+  writeFileSync(join(out, "wrangler.json"), JSON.stringify({ ...wrangler, main: "worker.js" }));
   // the host worker (its imports resolve from this package's dependencies)
   const entry = join(out, "host.ts");
   writeFileSync(
