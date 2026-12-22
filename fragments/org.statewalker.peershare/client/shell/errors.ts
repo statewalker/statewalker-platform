@@ -44,7 +44,7 @@ function isRelayEnvelope(response: Response): boolean {
   return (response.headers.get("content-type") ?? "").includes(ENVELOPE_TYPE);
 }
 
-function wantsHtml(request: Request): boolean {
+export function wantsHtml(request: Request): boolean {
   if (request.mode === "navigate") return true;
   return (request.headers.get("accept") ?? "").includes("text/html");
 }

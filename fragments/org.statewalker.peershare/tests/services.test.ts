@@ -74,7 +74,16 @@ test("one Default: taken by a new Default, handed on when edited off or removed"
   expect(sharer.services).toEqual([]);
 });
 
-test("an edit keeps the id and the switch; toggling hides a Service; unknown ids are refused", () => {
+test("a name is used once, whatever its case; a Service keeps its own", () => {
+  const draft = { name: "Docs", kind: "direct" as const, target: "https://a.org" };
+  let sharer = add(EMPTY, draft).sharer;
+  expect(refusal(() => add(sharer, { ...draft, name: " docs " }))).toBe("name-taken");
+  sharer = add(sharer, { ...draft, name: "Wiki" }).sharer;
+  expect(refusal(() => edit(sharer, "wiki", { ...draft, name: "DOCS" }))).toBe("name-taken");
+  expect(edit(sharer, "wiki", { ...draft, name: "WIKI" }).services[1]?.name).toBe("WIKI");
+});
+
+test("an edit keeps the id and the switch; toggling pauses a Service; unknown ids are refused", () => {
   let sharer = add(EMPTY, { name: "A", kind: "direct", target: "https://a.org" }).sharer;
   sharer = toggle(sharer, "a", false);
   sharer = edit(sharer, "a", { name: "Renamed", kind: "bridged", target: "http://localhost:1" });

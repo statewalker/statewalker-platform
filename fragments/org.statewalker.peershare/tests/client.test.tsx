@@ -5,6 +5,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { Toaster } from "@statewalker/core.ui.view-shadcn";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -131,8 +132,8 @@ it("the Sharer draws the Services; without a relay it cannot start; its forms ru
   fireEvent.click(screen.getAllByText(labels["sharer.save"] as string)[0] as HTMLElement);
   expect(run).toHaveBeenLastCalledWith(id, { name: "set-name", context: { name: "Dirk B." } });
 
-  // hide it from Guests
-  fireEvent.click(screen.getByLabelText(labels["services.shown"] as string));
+  // pause it
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
   expect(run).toHaveBeenLastCalledWith(id, {
     name: "toggle",
     context: { id: "app", enabled: false },
@@ -346,7 +347,9 @@ it("the Invite dialog asks whom it is for, then shows the link, and says when it
   };
   view.rerender(<InviteDialog labels={labels} {...on} invite={invite} />);
   expect(screen.getByRole("heading").textContent).toBe("Invite Claudia");
-  expect((screen.getByTestId("invite-link") as HTMLInputElement).value).toBe(invite.url);
+  // the page's own part draws the link and its Copy button, in the interface language
+  expect(screen.getByText(invite.url).closest("[data-slot=copy-text]")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy Invite link" })).toBeTruthy();
   const qr = screen.getByRole("img", { name: labels["guests.invite.qr"] as string });
   expect(qr.querySelector("svg")).toBeTruthy();
   expect(screen.getByText("The link works once. It expires in 3 h.")).toBeTruthy();
@@ -354,7 +357,7 @@ it("the Invite dialog asks whom it is for, then shows the link, and says when it
   // spent or expired: nothing left to send, and a new link to make
   view.rerender(<InviteDialog labels={labels} {...on} invite={{ ...invite, used: true }} />);
   expect(screen.getByTestId("invite-ended").textContent).toContain("Claudia joined with this link");
-  expect(screen.queryByTestId("invite-link")).toBeNull();
+  expect(screen.queryByText(invite.url)).toBeNull();
   view.rerender(<InviteDialog labels={labels} {...on} invite={{ ...invite, expiresAt: 1 }} />);
   expect(screen.getByTestId("invite-ended").textContent).toBe(labels["guests.invite.expired"]);
   expect(screen.queryByRole("img")).toBeNull();
@@ -386,7 +389,7 @@ it("the Guests list names each Guest, and Revoke asks first", async () => {
   expect(onRevoke).toHaveBeenCalledExactlyOnceWith("12D3KooWClaudia");
 });
 
-it("the viewer keeps a paused Service's tab and says why, and says when the Sharer is away", () => {
+it("the viewer keeps a paused Service's tab and says why, and says when the Sharer is away", async () => {
   const on = { onSelect: vi.fn(), onClose: vi.fn() };
   const app = { id: "app", name: "App", paused: false };
   const docs = { id: "docs", name: "Docs", paused: false };
@@ -394,25 +397,43 @@ it("the viewer keeps a paused Service's tab and says why, and says when the Shar
     labels,
     sharerName: "Dirk",
     offline: false,
+    down: [] as string[],
+    onTryAgain: vi.fn(),
     shown: "app",
     frame: (s: { name: string }) => <p>frame of {s.name}</p>,
     ...on,
   };
+  render(<Toaster />);
   const view = render(<GuestViewer {...base} services={[app, docs]} />);
   expect(screen.getByTestId("guest-link").textContent).toBe("Connected");
   expect(screen.getByText("frame of App")).toBeTruthy();
-  expect(screen.queryByTestId("guest-offline")).toBeNull();
+  expect(screen.queryByText(/reconnects by itself/)).toBeNull();
 
   view.rerender(<GuestViewer {...base} services={[{ ...app, paused: true }, docs]} />);
   expect(screen.getByRole("tab", { name: "App" })).toBeTruthy();
   expect(screen.getByText("Dirk paused App")).toBeTruthy();
   expect(screen.queryByText("frame of App")).toBeNull();
 
-  // away: what was on screen stays, dimmed, under the reason
+  // away: what was on screen stays, dimmed, and a toast says why until the Sharer is back
   view.rerender(<GuestViewer {...base} offline services={[app, docs]} />);
   expect(screen.getByTestId("guest-link").textContent).toBe("Offline");
-  expect(screen.getByTestId("guest-offline").textContent).toContain("reconnects by itself");
+  expect(await screen.findByText(/reconnects by itself/)).toBeTruthy();
   expect(screen.getByText("frame of App")).toBeTruthy();
+
+  // back, and away again while the first toast is still leaving: said again
+  view.rerender(<GuestViewer {...base} services={[app, docs]} />);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  view.rerender(<GuestViewer {...base} offline services={[app, docs]} />);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(screen.getByText(/reconnects by itself/)).toBeTruthy();
+
+  // the Sharer is there, the Service is not: said in its place, with a way to try again
+  view.rerender(<GuestViewer {...base} services={[app, docs]} down={["app"]} />);
+  await waitFor(() => expect(screen.queryByText(/reconnects by itself/)).toBeNull());
+  expect(screen.getByText("App isn't answering")).toBeTruthy();
+  expect(screen.queryByText("frame of App")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(base.onTryAgain).toHaveBeenCalledExactlyOnceWith("app");
 
   view.rerender(<GuestViewer {...base} services={[]} />);
   expect(screen.getByText("Dirk isn't sharing anything right now")).toBeTruthy();

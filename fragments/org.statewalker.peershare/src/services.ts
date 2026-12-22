@@ -65,9 +65,16 @@ const found = (sharer: Sharer, id: string) => {
   return service;
 };
 
+/** A name is used once, whatever its case: Guests tell the Services apart by it. */
+const nameFree = (services: readonly SharedService[], name: string, id?: string) => {
+  const same = (s: SharedService) => s.name.trim().toLowerCase() === name.toLowerCase();
+  if (services.some((s) => s.id !== id && same(s))) throw new Refused("name-taken");
+};
+
 /** Adds a Service; the first one is the Default whatever the draft says. */
 export function add(sharer: Sharer, input: ServiceDraft): { sharer: Sharer; id: string } {
   const draft = checked(input);
+  nameFree(sharer.services, draft.name);
   const id = uniqueId(draft.name, sharer.services);
   const isDefault = draft.isDefault === true || sharer.services.length === 0;
   const service: SharedService = {
@@ -87,6 +94,7 @@ export function add(sharer: Sharer, input: ServiceDraft): { sharer: Sharer; id: 
 export function edit(sharer: Sharer, id: string, input: ServiceDraft): Sharer {
   const draft = checked(input);
   const old = found(sharer, id);
+  nameFree(sharer.services, draft.name, id);
   let services = sharer.services.map((s) =>
     s.id === id ? { ...old, name: draft.name, kind: draft.kind, target: draft.target } : s,
   );
