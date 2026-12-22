@@ -39,6 +39,8 @@ const key: string =
 /** This run's names: no object and no code of an earlier run is warm. */
 const run = randomBytes(4).toString("hex");
 const RT = `alice/measured-${run}`;
+/** The measured fragment's id in this run: a kept deployment's store has the earlier ones. */
+const FRAGMENT = `${PROBE}-${run}`;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const quantile = (xs: number[], q: number) =>
@@ -102,8 +104,8 @@ async function measure(send: Fetch, where: string) {
         `${id}/call`,
         { method, args, ...(instance ? { key: instance } : {}) },
       ]);
-  const call = callOf(RT, PROBE);
-  const on = (instance: string) => callOf(RT, PROBE, instance);
+  const call = callOf(RT, FRAGMENT);
+  const on = (instance: string) => callOf(RT, FRAGMENT, instance);
   /** The debug routes: what a supervising object loaded. */
   const inspect = async (kind: string, name: string, method: string) =>
     (await timed(`/debug/${kind}/${method}`, { name, args: [] })).value;
@@ -118,7 +120,9 @@ async function measure(send: Fetch, where: string) {
     await wait(2_000);
   }
 
-  const [v1, v2] = await Promise.all([buildProbe("v1"), buildProbe("v2")]);
+  const [v1, v2] = (await Promise.all([buildProbe("v1"), buildProbe("v2")])).map((a) =>
+    renamed(a, FRAGMENT),
+  ) as [StoredArchive, StoredArchive];
 
   await part("The Worker answers only with its key", async () => {
     const bare = await send(new Request("http://local/.well-known/host.json"));
@@ -140,13 +144,13 @@ async function measure(send: Fetch, where: string) {
     const created = await api("create", [{ id: RT, owner: "alice", application: measuredApp.id }]);
     record("create a runtime (its first dynamic worker), ms", created.ms);
     await api("uploadArchive", [v1]);
-    record("install (the runtime starts on new code), ms", (await api("install", [PROBE])).ms);
+    record("install (the runtime starts on new code), ms", (await api("install", [FRAGMENT])).ms);
     const first = await call("version");
     record("first call (new pair, new code), ms", first.ms);
     check("the installed fragment answers", first.value === "v1", first.value);
     await call("inc");
     const runtime = await inspect("runtime", RT, "supervision");
-    const instance = (await inspect("fragment", `${RT}/${PROBE}`, "stats")).loaded;
+    const instance = (await inspect("fragment", `${RT}/${FRAGMENT}`, "stats")).loaded;
     check(
       "one dynamic worker per object",
       runtime.workers.length === 1 && instance.workers.length === 1,
@@ -168,7 +172,7 @@ async function measure(send: Fetch, where: string) {
 
   const N = quick ? 16 : 30;
   await part(`A new pair, new code (${N} fragments)`, async () => {
-    const ids = Array.from({ length: N }, (_, i) => `${PROBE}-${run}-${i}`);
+    const ids = Array.from({ length: N }, (_, i) => `${FRAGMENT}-${i}`);
     for (const id of ids) await api("uploadArchive", [renamed(v1, id)]);
     record(`install ${N} fragments as one change, ms`, (await api("install", [ids])).ms);
     const times: number[] = [];
@@ -223,7 +227,7 @@ async function measure(send: Fetch, where: string) {
     await api("uploadArchive", [v2]);
     record(
       "upgrade (the runtime starts on new code), ms",
-      (await api("upgradeFragment", [PROBE])).ms,
+      (await api("upgradeFragment", [FRAGMENT])).ms,
     );
     const first = await call("version");
     record("first call after an upgrade, ms", first.ms);
@@ -259,7 +263,7 @@ async function measure(send: Fetch, where: string) {
     // each archive is one value of the store's object
     const sizes: Record<string, string> = {};
     for (const mb of quick ? [1, 3] : [1, 1.9, 3, 7, 9]) {
-      const big = runtimeOnly(v1, `${PROBE}-${run}-big`);
+      const big = runtimeOnly(v1, `${FRAGMENT}-big`);
       const file = big.manifest.halves.runtime.file;
       const padded: StoredArchive = {
         ...big,
@@ -267,7 +271,7 @@ async function measure(send: Fetch, where: string) {
       };
       sizes[`${mb} MB`] = await api("uploadArchive", [
         // renamed hashes the padded module anew
-        renamed(padded, `${PROBE}-${run}-big${String(mb).replace(".", "-")}`),
+        renamed(padded, `${FRAGMENT}-big${String(mb).replace(".", "-")}`),
       ]).then(
         () => "stored",
         (e: Error) => e.message,
@@ -303,7 +307,8 @@ async function measure(send: Fetch, where: string) {
 
   if (!quick)
     await part("After the objects went idle (about 5 minutes)", async () => {
-      const wakesOf = async () => (await inspect("fragment", `${RT}/${PROBE}:idle`, "stats")).wakes;
+      const wakesOf = async () =>
+        (await inspect("fragment", `${RT}/${FRAGMENT}:idle`, "stats")).wakes;
       const idle = on("idle");
       await idle("arm", 150_000);
       const before = await wakesOf();

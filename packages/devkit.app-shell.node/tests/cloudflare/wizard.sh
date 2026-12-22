@@ -278,6 +278,9 @@ pause "Deployed. Press Enter to go on"
 
 stage "Measure (about 8 minutes)"
 say "Five of these minutes wait for idle objects to leave memory. Leave it running."
+# only this run's table is shown below: earlier ones are put aside
+mkdir -p "$here/results/earlier"
+mv "$here"/results/*-cloudflare.* "$here/results/earlier/" 2>/dev/null || true
 node tests/cloudflare/measure.ts "$WORKER_URL" || warn "Some checks failed: that is a result too, send it."
 say ""
 say "Copy the table below into the project thread. It names neither your account nor the address."
@@ -293,7 +296,8 @@ note "Keep it if a second run may be useful: re-running this wizard uses it agai
 if confirm "Delete them now?"; then
   # the Workflow first: it belongs to the Worker
   wr workflows delete "$WORKER_NAME-fragment-workflow" || warn "Delete the Workflow in the dashboard: Workers & Pages, Workflows."
-  if wr delete "$WORKER_NAME" -c "tests/cloudflare/cloudflare/$WORKER_NAME/wrangler.json"; then
+  # --force: this wizard asked already, and a "no" to wrangler's own question would still exit 0
+  if wr delete "$WORKER_NAME" --force -c "tests/cloudflare/cloudflare/$WORKER_NAME/wrangler.json"; then
     rm -f "$ENV_FILE" "$here/secrets.json" "$here/deploy.ndjson"
     WRITTEN_ENV=()
   else
