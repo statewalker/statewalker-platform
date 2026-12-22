@@ -1,0 +1,118 @@
+// What a Guest sees once it is in, after statewalker-sandbox's peershare-ui-protos
+// (viewer-frame.tsx): whose Services these are, which one, and the Service itself, or why it does
+// not show. It takes data and callbacks only; client.tsx connects it and draws each Service's frame.
+
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@statewalker/core.ui.view-shadcn";
+import type { ReactNode, Ref } from "react";
+import { type Labels, say } from "./guest-screens.js";
+
+export interface ViewedService {
+  id: string;
+  name: string;
+  paused: boolean;
+}
+
+export interface GuestViewerProps {
+  labels: Labels;
+  sharerName: string;
+  /** The Sharer went offline while this Guest was in: it comes back by itself. */
+  offline: boolean;
+  /** All the Sharer's Services, the paused ones too. */
+  services: readonly ViewedService[];
+  /** The one on screen. */
+  shown?: string;
+  onSelect(serviceId: string): void;
+  onClose(): void;
+  /** Draws a Service that is not paused; it stays mounted while another one is on screen. */
+  frame(service: ViewedService): ReactNode;
+  /** The element that holds the Services' frames. */
+  frames?: Ref<HTMLDivElement>;
+}
+
+/** In a Service's place: what happened, and what comes next. */
+function Notice({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div role="status" className="grid place-content-center gap-2 p-8 text-center">
+      <p className="font-medium">{title}</p>
+      <p className="max-w-md text-sm text-muted-foreground">{hint}</p>
+    </div>
+  );
+}
+
+export function GuestViewer({
+  labels,
+  sharerName: name,
+  offline,
+  services,
+  shown,
+  onSelect,
+  onClose,
+  frame,
+  frames,
+}: GuestViewerProps) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle className="text-base">{say(labels, "guest.joined", { name })}</CardTitle>
+          <Badge variant={offline ? "outline" : "secondary"} data-testid="guest-link">
+            {say(labels, offline ? "guest.offline" : "guest.connected")}
+          </Badge>
+        </div>
+        <Button variant="outline" size="sm" onClick={onClose}>
+          {say(labels, "guest.close")}
+        </Button>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {offline ? (
+          <Alert data-testid="guest-offline">
+            <AlertDescription>{say(labels, "guest.machine-offline", { name })}</AlertDescription>
+          </Alert>
+        ) : null}
+        {services.length === 0 ? (
+          <Notice
+            title={say(labels, "guest.empty", { name })}
+            hint={say(labels, "guest.empty.hint")}
+          />
+        ) : (
+          <Tabs value={shown} onValueChange={onSelect}>
+            <TabsList>
+              {services.map((s) => (
+                <TabsTrigger key={s.id} value={s.id}>
+                  {s.name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <div ref={frames} className={offline ? "opacity-50" : undefined}>
+              {services.map((s) => (
+                <TabsContent key={s.id} value={s.id} forceMount hidden={s.id !== shown}>
+                  {s.paused ? (
+                    <Notice
+                      title={say(labels, "guest.paused", { name, service: s.name })}
+                      hint={say(labels, "guest.paused.hint", { name })}
+                    />
+                  ) : (
+                    frame(s)
+                  )}
+                </TabsContent>
+              ))}
+            </div>
+          </Tabs>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

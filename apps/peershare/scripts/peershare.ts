@@ -241,6 +241,26 @@ export async function peershareChecks(
     await dirk.screenshot({ path: `${shots}/peershare-sharer.png` });
     await claudia.screenshot({ path: `${shots}/peershare-guest.png` });
 
+    // Dirk pauses his app: her tab stays and says so; then he shares it again
+    const appShared = sharer.getByRole("checkbox", { name: "Shared" }).first();
+    await appShared.click();
+    await guest.getByText("Dirk paused App").waitFor({ timeout: 30_000 });
+    await claudia.screenshot({ path: `${shots}/peershare-paused.png` });
+    await appShared.click();
+    await guest.locator("iframe").first().waitFor({ timeout: 30_000 });
+    // he stops sharing: she is told, and is back by herself when he starts again
+    await sharer.getByRole("button", { name: "Stop sharing" }).click();
+    await guest.getByTestId("guest-offline").waitFor({ timeout: 60_000 });
+    await claudia.screenshot({ path: `${shots}/peershare-offline.png` });
+    await sharer.getByRole("button", { name: "Start sharing" }).click();
+    await guest
+      .getByTestId("guest-link")
+      .filter({ hasText: "Connected" })
+      .waitFor({ timeout: 90_000 });
+    console.log(
+      "   Claudia is told when the app is paused and when Dirk is away, and is back after",
+    );
+
     // Dirk sees her, and revokes her: she is told
     const guests = sharer.getByTestId("guests");
     await guests.getByText("Online").waitFor({ timeout: 30_000 });
