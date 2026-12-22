@@ -35,6 +35,9 @@ export interface GuestViewerProps {
   /** The one on screen. */
   shown?: string;
   onSelect(serviceId: string): void;
+  /** The Services that do not answer, though the Sharer does. */
+  down: readonly string[];
+  onTryAgain(serviceId: string): void;
   onClose(): void;
   /** Draws a Service that is not paused; it stays mounted while another one is on screen. */
   frame(service: ViewedService): ReactNode;
@@ -43,11 +46,12 @@ export interface GuestViewerProps {
 }
 
 /** In a Service's place: what happened, and what comes next. */
-function Notice({ title, hint }: { title: string; hint: string }) {
+function Notice({ title, hint, children }: { title: string; hint: string; children?: ReactNode }) {
   return (
     <div role="status" className="grid place-content-center gap-2 p-8 text-center">
       <p className="font-medium">{title}</p>
       <p className="max-w-md text-sm text-muted-foreground">{hint}</p>
+      {children}
     </div>
   );
 }
@@ -59,6 +63,8 @@ export function GuestViewer({
   services,
   shown,
   onSelect,
+  down,
+  onTryAgain,
   onClose,
   frame,
   frames,
@@ -104,6 +110,19 @@ export function GuestViewer({
                       title={say(labels, "guest.paused", { name, service: s.name })}
                       hint={say(labels, "guest.paused.hint", { name })}
                     />
+                  ) : down.includes(s.id) && !offline ? (
+                    <Notice
+                      title={say(labels, "guest.down", { service: s.name })}
+                      hint={say(labels, "guest.down.hint", { name })}
+                    >
+                      <Button
+                        variant="outline"
+                        className="justify-self-center"
+                        onClick={() => onTryAgain(s.id)}
+                      >
+                        {say(labels, "guest.try-again")}
+                      </Button>
+                    </Notice>
                   ) : (
                     frame(s)
                   )}

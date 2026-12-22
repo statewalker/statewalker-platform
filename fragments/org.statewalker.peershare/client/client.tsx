@@ -7,18 +7,10 @@
 // name and Services.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { CopyValue, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AlertTitle,
   Badge,
   Button,
@@ -27,7 +19,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Checkbox,
   Icon,
   Input,
   Label,
@@ -41,7 +32,8 @@ import {
   type SharedService,
   ShowGuest,
 } from "../src/api.js";
-import { GuestEnd, GuestInvite, isGuestEnd, type Labels, say } from "./guest-screens.js";
+import { Confirm } from "./confirm.js";
+import { copyWords, GuestEnd, GuestInvite, isGuestEnd, type Labels, say } from "./guest-screens.js";
 import { GuestViewer } from "./guest-viewer.js";
 import { browserMesh } from "./mesh/browser.js";
 import type { ServiceHealth } from "./mesh/types.js";
@@ -194,7 +186,6 @@ function ServiceRow({
   onProbe(): void;
 }) {
   const [confirm, setConfirm] = useState(false);
-  const id = useId();
   return (
     // one layout for every row (#349): its details, then its actions below them at the left,
     // whether or not it has Make default
@@ -210,20 +201,19 @@ function ServiceRow({
         <Health health={health} labels={labels} />
       </div>
       <div className="flex flex-wrap items-center gap-2" data-testid="service-actions">
-        <Checkbox
-          id={id}
-          checked={service.enabled}
-          onCheckedChange={(v) => run("toggle", { id: service.id, enabled: v === true })}
-        />
-        <Label htmlFor={id} className="text-sm">
-          {say(labels, "services.shown")}
-        </Label>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => run("toggle", { id: service.id, enabled: !service.enabled })}
+        >
+          {say(labels, service.enabled ? "services.pause" : "services.resume")}
+        </Button>
         {service.isDefault ? null : (
           <Button size="sm" variant="ghost" onClick={() => run("default", { id: service.id })}>
             {say(labels, "services.make-default")}
           </Button>
         )}
-        <Button size="sm" variant="ghost" onClick={onProbe}>
+        <Button size="sm" variant="ghost" disabled={!service.enabled} onClick={onProbe}>
           <Icon name="refresh-cw" plain />
           {say(labels, "services.test")}
         </Button>
@@ -243,21 +233,15 @@ function ServiceRow({
         >
           <Icon name="trash-2" plain />
         </Button>
-        <AlertDialog open={confirm} onOpenChange={setConfirm}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {say(labels, "services.remove")} «{service.name}»
-              </AlertDialogTitle>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{say(labels, "services.cancel")}</AlertDialogCancel>
-              <AlertDialogAction onClick={() => run("remove", { id: service.id })}>
-                {say(labels, "services.remove")}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <Confirm
+          open={confirm}
+          title={`${say(labels, "services.remove")} «${service.name}»`}
+          description={say(labels, "services.remove.hint")}
+          cancel={say(labels, "services.cancel")}
+          action={say(labels, "services.remove")}
+          onConfirm={() => run("remove", { id: service.id })}
+          onClose={() => setConfirm(false)}
+        />
       </div>
     </li>
   );
@@ -448,7 +432,11 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
           </div>
         </form>
         <p className="text-xs text-muted-foreground">{say(labels, "proxy.command")}</p>
-        <code className="break-all rounded bg-muted px-2 py-1 text-xs">{proxyCommand()}</code>
+        <CopyValue
+          text={proxyCommand()}
+          label={say(labels, "proxy.title")}
+          words={copyWords(labels)}
+        />
       </Section>
       {inviting && sharing ? (
         <InviteDialog
@@ -562,6 +550,8 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
           services={services}
           shown={shown?.id}
           onSelect={setTab}
+          down={state.down}
+          onTryAgain={(id) => page.tryAgain(id)}
           onClose={() => setConfirm(true)}
           frames={frames}
           frame={(s) =>
@@ -615,22 +605,15 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
           </form>
         </Section>
       )}
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{say(labels, "guest.close.confirm")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {say(labels, "guest.close.hint", { name: who })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{say(labels, "guest.close.keep")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void page.close()}>
-              {say(labels, "guest.close")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <Confirm
+        open={confirm}
+        title={say(labels, "guest.close.confirm")}
+        description={say(labels, "guest.close.hint", { name: who })}
+        cancel={say(labels, "guest.close.keep")}
+        action={say(labels, "guest.close")}
+        onConfirm={() => void page.close()}
+        onClose={() => setConfirm(false)}
+      />
       <Status text={error} />
     </div>
   );

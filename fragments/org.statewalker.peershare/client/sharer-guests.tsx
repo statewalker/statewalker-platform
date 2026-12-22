@@ -2,17 +2,10 @@
 // (invite-dialog.tsx, guests.tsx): the Invite dialog and the Guests list. They take data and
 // callbacks only, so each state is drawn without a mesh; client.tsx connects them.
 
+import { CopyValue } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
   Dialog,
@@ -21,13 +14,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Icon,
   Input,
   Label,
 } from "@statewalker/core.ui.view-shadcn";
 import { qrSvg } from "@statewalker/httpeers-qr";
 import { useEffect, useId, useMemo, useState } from "react";
-import { type Labels, say } from "./guest-screens.js";
+import { Confirm } from "./confirm.js";
+import { copyWords, type Labels, say } from "./guest-screens.js";
 import type { GuestRecord, SharerInvite } from "./mesh/types.js";
 
 /** "3 h", "12 min": what is left of an Invite. */
@@ -89,7 +82,6 @@ export function InviteDialog({
   onClose,
 }: InviteDialogProps) {
   const [name, setName] = useState("");
-  const [copied, setCopied] = useState("");
   const now = useNow(15_000);
   const id = useId();
   const who = invite?.guestName || say(labels, "guests.someone");
@@ -142,20 +134,11 @@ export function InviteDialog({
             ) : (
               <div className="flex flex-col gap-3">
                 <InviteQr url={invite.url} label={say(labels, "guests.invite.qr")} />
-                <Label htmlFor={id}>{say(labels, "guests.invite.link")}</Label>
-                <div className="flex gap-2">
-                  <Input id={id} readOnly value={invite.url} data-testid="invite-link" />
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(invite.url);
-                      setCopied(invite.url);
-                    }}
-                  >
-                    <Icon name="copy" plain />
-                    {say(labels, copied === invite.url ? "guests.copied" : "guests.copy")}
-                  </Button>
-                </div>
+                <CopyValue
+                  text={invite.url}
+                  label={say(labels, "guests.invite.link")}
+                  words={copyWords(labels)}
+                />
                 <p className="text-xs text-muted-foreground">
                   {say(labels, "guests.invite.expires", {
                     left: timeLeft(labels, invite.expiresAt - now),
@@ -227,31 +210,17 @@ export function GuestList({ labels, guests, canRevoke, onRevoke }: GuestListProp
           );
         })}
       </ul>
-      <AlertDialog
+      <Confirm
         open={revoking != null}
-        onOpenChange={(open) => (open ? null : setRevoking(undefined))}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {say(labels, "guests.revoke.confirm", { name: revoking?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {say(labels, "guests.revoke.hint")} {say(labels, "guests.revoke.back")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{say(labels, "services.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (revoking) onRevoke(revoking.peerId);
-              }}
-            >
-              {say(labels, "guests.revoke")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={say(labels, "guests.revoke.confirm", { name: revoking?.name ?? "" })}
+        description={`${say(labels, "guests.revoke.hint")} ${say(labels, "guests.revoke.back")}`}
+        cancel={say(labels, "services.cancel")}
+        action={say(labels, "guests.revoke")}
+        onConfirm={() => {
+          if (revoking) onRevoke(revoking.peerId);
+        }}
+        onClose={() => setRevoking(undefined)}
+      />
     </>
   );
 }

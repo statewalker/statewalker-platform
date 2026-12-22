@@ -22,7 +22,11 @@ beforeAll(async () => {
     createBridge({ token: "k", allowedOrigins: ["http://localhost:8795"] }),
   );
   const server = createServer((req, res) =>
-    res.writeHead(200, { "content-type": "text/html" }).end(`<html><head></head>${req.url}</html>`),
+    req.url === "/gone"
+      ? res.destroy()
+      : res
+          .writeHead(200, { "content-type": "text/html" })
+          .end(`<html><head></head>${req.url}</html>`),
   );
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const address = server.address() as { port: number };
@@ -105,6 +109,18 @@ test("without a relay nothing starts; with one, the Sharer shares the runtime's 
   expect(res.status).toBe(200);
   expect(await res.text()).toBe("<html><head></head>/hello</html>");
   expect(sharer.getSnapshot().health.app?.health).toBe("ok");
+
+  // the app hangs up: a page that does not come says the Service is down, not that Dirk is away
+  const ask = (accept: string) =>
+    (handler as (r: Request) => Promise<Response>)(
+      new Request("http://ps-app.localhost:8795/gone", { headers: { accept } }),
+    );
+  await ask("image/png");
+  expect(guest.getSnapshot().down).toEqual([]);
+  await ask("text/html");
+  expect(guest.getSnapshot()).toMatchObject({ down: ["app"], guest: { stage: "joined" } });
+  guest.tryAgain("app");
+  expect(guest.getSnapshot().down).toEqual([]);
 
   // Dirk sees Claudia; Close session ends her sessions and leaves
   await expect.poll(() => sharer.getSnapshot().guests.length).toBe(1);

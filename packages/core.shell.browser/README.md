@@ -12,7 +12,7 @@ The platform's shell in a browser page: the workbench around an application (men
 - Logical CSS throughout (statewalker/statewalker-root#914): the chrome, the settings dialog and `./styles.css` (Markdown and rich-text lists, quotes, tables and callouts) use logical utilities and properties, so they follow the page's direction.
 - `pageRegistry`: the page's components (the basic types, the workbench's own surfaces and settings dialog, A2UI) and those the fragments' client halves add.
 - `configurePage`, from `./connection`.
-- What client halves draw with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`, `dragProps`, `useNarrow`, `useCoarse`.
+- What client halves draw with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`, `dragProps`, `useNarrow`, `useCoarse`, `CopyValue` (a value with its Copy button, what `CopyText` draws).
 - `./styles.css`: the page's styles every application imports after Tailwind: shadcn/ui's tokens (light and dark), DockView themed with the same tokens, the editors' syntax colours, and the sources this page and its renderer use. The application names its own fragments' sources.
 
 ### `./connection`: a page and its app runtime

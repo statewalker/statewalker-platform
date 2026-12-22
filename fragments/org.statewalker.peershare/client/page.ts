@@ -4,6 +4,7 @@
 // an external store (React's `useSyncExternalStore`): the components read a snapshot and act
 // through methods. Both live as long as the page: sharing stops with the tab, not with the view.
 
+import { unreachable } from "@statewalker/httpeers-share";
 import type { SharedService } from "../src/api.js";
 import { GuestSession } from "./mesh/guest.js";
 import { upstreamKinds } from "./mesh/kinds.js";
@@ -24,6 +25,7 @@ import {
   type ProxyStatus,
   saveProxySettings,
 } from "./proxy.js";
+import { wantsHtml } from "./shell/errors.js";
 
 /** What a view gives the page: the relay and the page Invites open (empty: this page). */
 export interface MeshSettings {
@@ -259,6 +261,8 @@ export interface GuestSnapshot {
   services: { id: string; name: string; isDefault: boolean; paused: boolean }[];
   /** Each opened Service's session URL. */
   sessions: Record<string, string>;
+  /** The Services whose page did not come: the Sharer is there, the Service is not. */
+  down: readonly string[];
   error: string;
 }
 
@@ -278,7 +282,14 @@ export class GuestPage extends Store<GuestSnapshot> {
       handler: (request: Request) => Promise<Response>,
     ) => Promise<{ url(path?: string): string; close(): Promise<void> }>,
   ) {
-    super({ guest: { stage: "no-link" }, busy: false, services: [], sessions: {}, error: "" });
+    super({
+      guest: { stage: "no-link" },
+      busy: false,
+      services: [],
+      sessions: {},
+      down: [],
+      error: "",
+    });
   }
 
   /** The mesh's settings, as the Guest view has them. The relay a Guest joins through comes from
@@ -345,9 +356,13 @@ export class GuestPage extends Store<GuestSnapshot> {
   open(serviceId: string): void {
     if (this.state.sessions[serviceId] || this.opening.has(serviceId)) return;
     const session = this.required();
-    const opened = this.openSession(serviceId, (request) =>
-      session.fetchService(serviceId, request),
-    )
+    const opened = this.openSession(serviceId, async (request) => {
+      const response = await session.fetchService(serviceId, request);
+      // only a page: an image or a call that fails is the Service's own affair
+      if (wantsHtml(request) && unreachable(response) && !this.state.down.includes(serviceId))
+        this.set({ down: [...this.state.down, serviceId] });
+      return response;
+    })
       .then((s) => {
         this.closers.push(() => s.close());
         this.set({ sessions: { ...this.state.sessions, [serviceId]: s.url("/") } });
@@ -355,6 +370,11 @@ export class GuestPage extends Store<GuestSnapshot> {
       .catch((e) => this.set({ error: message(e) }))
       .finally(() => this.opening.delete(serviceId));
     this.opening.set(serviceId, opened);
+  }
+
+  /** Try again: its frame is drawn anew, and asks for its page. */
+  tryAgain(serviceId: string): void {
+    this.set({ down: this.state.down.filter((id) => id !== serviceId) });
   }
 
   /** A socket a session frame asked for, over the mesh. */
@@ -401,7 +421,7 @@ export class GuestPage extends Store<GuestSnapshot> {
   private async closeSessions(): Promise<void> {
     const closers = this.closers.splice(0);
     await Promise.all(closers.map((c) => c().catch(() => {})));
-    this.set({ sessions: {} });
+    this.set({ sessions: {}, down: [] });
   }
 }
 
