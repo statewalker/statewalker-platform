@@ -21,17 +21,35 @@
 // `FacetHost`) as an `RpcTarget`: what the fragment's code reaches of the platform is bound to the
 // call's runtime, instance and envelope. Keyed instances of one fragment share the code id, and so
 // the dynamic worker; their facets are each their own object's.
+//
+// Its WORKFLOWS (statewalker/statewalker-root#983; ADR point 6) run on one Workflow of the host,
+// `FragmentWorkflow` (workerd-config.ts `FRAGMENT_WORKFLOW`), whatever fragments are installed.
+// Each instance's envelope names its app runtime, fragment and Workflow, and the archive it
+// started with; `run` loads that archive's dynamic worker (the facet's code id, so no other worker)
+// and forwards to its `WorkflowRunner`. An instance keeps its archive to its end: an upgrade reaches
+// the instances created after it, and never the steps of one already running.
 
-import { RpcTarget, WorkerEntrypoint } from "cloudflare:workers";
+import { RpcTarget, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import type {
   ArchiveManifest,
+  Env,
   FacetCall,
   FacetHost,
   LoadedServer,
   LoadedServers,
   StoredArchive,
+  WorkflowHost,
+  WorkflowOp,
 } from "@statewalker/core.app-runtime";
-import { STORE_OBJECT } from "@statewalker/core.app-runtime";
+import { STORE_OBJECT, workflowHost } from "@statewalker/core.app-runtime";
+import {
+  type JobStart,
+  openWorkflowEvent,
+  type Workflow,
+  type WorkflowEvent,
+  type WorkflowStep,
+} from "@statewalker/core.kernel";
+import type { ForwardedRun } from "./facet.js";
 import { FACET_SPECIFIER, type SharedModulesMap, sharedModulesFor } from "./shared-modules.js";
 import { COMPATIBILITY_DATE, FacetSlot, type Facets } from "./supervision.js";
 
@@ -39,6 +57,8 @@ import { COMPATIBILITY_DATE, FacetSlot, type Facets } from "./supervision.js";
 const FACET = "server";
 /** The facet's class in the dynamic worker's main. */
 const FACET_CLASS = "ServerFacet";
+/** The entrypoint that runs its Workflows, there too. */
+const RUNNER_CLASS = "WorkflowRunner";
 
 type Call = { call(method: string, args: unknown[]): Promise<unknown> };
 type Namespace = { getByName(name: string): Call };
@@ -50,7 +70,10 @@ interface Loader {
     code: () => Promise<WorkerCode> | WorkerCode,
   ): {
     getDurableObjectClass(name: string): unknown;
-    getEntrypoint(name?: string): { fetch(request: Request): Promise<Response> };
+    getEntrypoint(name?: string): {
+      fetch(request: Request): Promise<Response>;
+      run(run: ForwardedRun, step: WorkflowStep, host: WorkflowHost): Promise<unknown>;
+    };
   };
 }
 interface WorkerCode {
@@ -79,6 +102,8 @@ export interface SupervisorEnv {
   RUNTIME: Namespace;
   STORE?: Namespace;
   LOADER?: Loader;
+  /** The host's Workflow of loaded fragments (workerd-config.ts `FRAGMENT_WORKFLOW`). */
+  FRAGMENT_WORKFLOW?: Workflow;
 }
 
 /** The cell's host for one call, as an `RpcTarget`: the facet calls it back over RPC. */
@@ -112,6 +137,30 @@ class CallHost extends RpcTarget implements FacetHost {
   instanceDelete(key: string) {
     return this.#host.instanceDelete(key);
   }
+  workflowCall(name: string, op: WorkflowOp) {
+    return this.#host.workflowCall(name, op);
+  }
+  jobStart(name: string, options: JobStart) {
+    return this.#host.jobStart(name, options);
+  }
+}
+
+/** A run's host, as an `RpcTarget`: the loaded Workflow calls it back over RPC. */
+class RunHost extends RpcTarget implements WorkflowHost {
+  #host: WorkflowHost;
+  constructor(host: WorkflowHost) {
+    super();
+    this.#host = host;
+  }
+  server(method: string, args: unknown[]) {
+    return this.#host.server(method, args);
+  }
+  report(report: Parameters<WorkflowHost["report"]>[0]) {
+    return this.#host.report(report);
+  }
+  runtime(method: string, args: unknown[]) {
+    return this.#host.runtime(method, args);
+  }
 }
 
 /** The dynamic worker of a server half: the shared modules its module imports, the module, and a
@@ -142,8 +191,9 @@ export function serverCode(
       [half.file]: code,
       "main.js": [
         `import * as half from "./${half.file}";`,
-        `import { serverFacet } from "${FACET_SPECIFIER}";`,
+        `import { serverFacet, workflowRunner } from "${FACET_SPECIFIER}";`,
         `export const ${FACET_CLASS} = serverFacet(half);`,
+        `export const ${RUNNER_CLASS} = workflowRunner(half);`,
       ].join("\n"),
     },
     env,
@@ -163,6 +213,38 @@ export function codeIdOf(fragmentId: string, manifest: ArchiveManifest): string 
   return `${fragmentId}@${half.hash}${declared(manifest).includes("LOADER") ? "+loader" : ""}`;
 }
 
+/** Archive `id`@`hash` of `owner`, from the host's store. */
+async function readArchive(env: SupervisorEnv, owner: string, id: string, hash: string) {
+  if (!env.STORE) throw new Error("This host has no archive store (STORE)");
+  const archive = (await env.STORE.getByName(STORE_OBJECT).call("get", [owner, id, hash])) as
+    | StoredArchive
+    | undefined;
+  if (!archive) throw new Error(`No archive ${id}@${hash} in the store`);
+  return archive;
+}
+
+/** The dynamic worker of code id `codeId`: the same one, with the same env, for the fragment's
+ * facets and its Workflows' runs, whichever comes first. */
+function serverWorker(
+  env: SupervisorEnv,
+  exports: SupervisorState["exports"],
+  shared: SharedModulesMap,
+  codeId: string,
+  manifest: ArchiveManifest,
+  archive: () => Promise<StoredArchive>,
+) {
+  if (!env.LOADER) throw new Error("This host has no Worker Loader (LOADER)");
+  return env.LOADER.get(codeId, async () =>
+    serverCode(
+      await archive(),
+      shared,
+      declared(manifest).includes("LOADER")
+        ? { LOADER: exports.LoaderForward?.({ props: { prefix: codeId } }) }
+        : {},
+    ),
+  );
+}
+
 /**
  * The loaded server halves of the FragmentDO whose state is `ctx` (the `loaded` port of its
  * `FragmentCell`): `shared` is the host release's shared modules.
@@ -176,18 +258,14 @@ export function fragmentSupervision(
   /** The manifests read, by `<owner>/<id>@<archive>`: an archive never changes under its hash. */
   const manifests = new Map<string, ArchiveManifest>();
 
-  const store = () => {
-    if (!env.STORE) throw new Error("This host has no archive store (STORE)");
-    return env.STORE.getByName(STORE_OBJECT);
-  };
   const read = async (owner: string, id: string, hash: string) => {
-    const archive = (await store().call("get", [owner, id, hash])) as StoredArchive | undefined;
-    if (!archive) throw new Error(`No archive ${id}@${hash} in the store`);
+    const archive = await readArchive(env, owner, id, hash);
     manifests.set(`${owner}/${id}@${hash}`, archive.manifest);
     return archive;
   };
 
   return {
+    ...(env.FRAGMENT_WORKFLOW ? { workflows: env.FRAGMENT_WORKFLOW } : {}),
     async of(appRuntime, fragmentId): Promise<LoadedServer | undefined> {
       const resolved = (await env.RUNTIME.getByName(appRuntime).call("resolvedOf", [
         fragmentId,
@@ -201,19 +279,20 @@ export function fragmentSupervision(
         manifest = pending.manifest;
       }
       const codeId = codeIdOf(fragmentId, manifest);
-      const names = declared(manifest);
+      const known = manifest;
       const facet = slot.get(codeId, async () => {
-        if (!env.LOADER) throw new Error("This host has no Worker Loader (LOADER)");
-        const worker = env.LOADER.get(codeId, async () => {
-          const stored = pending ?? (await read(owner, fragmentId, archive));
-          const facetEnv = names.includes("LOADER")
-            ? { LOADER: ctx.exports.LoaderForward?.({ props: { prefix: codeId } }) }
-            : {};
-          return serverCode(stored, shared, facetEnv);
-        });
+        const worker = serverWorker(
+          env,
+          ctx.exports,
+          shared,
+          codeId,
+          known,
+          async () => pending ?? (await read(owner, fragmentId, archive)),
+        );
         return { class: worker.getDurableObjectClass(FACET_CLASS), id: ctx.id };
       });
       return {
+        code: { owner, archive },
         has: (method) => facet.has(method),
         run: (method, args, call, host) => facet.run(method, args, call, new CallHost(host)),
       };
@@ -221,6 +300,49 @@ export function fragmentSupervision(
     // the facet's storage goes with it, whichever code it ran
     purge: () => slot.delete(),
     stats: () => slot.stats(),
+  };
+}
+
+/** The host's one Workflow class (ADR point 6): every instance of every fragment loaded at run
+ * time runs through it. `fragmentsOf(env)`: the host's namespace of fragment instances. */
+export function fragmentWorkflowClass(
+  shared: SharedModulesMap,
+  fragmentsOf: (env: never) => Pick<Env["FRAGMENT"], "getByName">,
+): new (
+  ctx: never,
+  env: never,
+) => object {
+  return class FragmentWorkflow extends WorkflowEntrypoint<SupervisorEnv> {
+    async run(event: WorkflowEvent<unknown>, step: WorkflowStep): Promise<unknown> {
+      const opened = await openWorkflowEvent(event);
+      if (!opened?.code)
+        throw new Error(`Instance ${event.instanceId} is not a loaded fragment's Workflow`);
+      const { appRuntime, fragment, workflow, code, job } = opened;
+      const instance = fragmentsOf(this.env as never).getByName(`${appRuntime}/${fragment}`);
+      const host = workflowHost(instance, opened);
+      let runner: ReturnType<ReturnType<Loader["get"]>["getEntrypoint"]>;
+      try {
+        const archive = await readArchive(this.env, code.owner, fragment, code.archive);
+        runner = serverWorker(
+          this.env,
+          (this.ctx as Pick<SupervisorState, "exports">).exports,
+          shared,
+          codeIdOf(fragment, archive.manifest),
+          archive.manifest,
+          async () => archive,
+        ).getEntrypoint(RUNNER_CLASS);
+      } catch (e) {
+        // its code is gone (its archive removed from the store after an upgrade): the instance
+        // ends, and the job's record says so, as the run itself can't
+        if (job) await host.report({ status: "errored", error: String((e as Error)?.message) });
+        throw e;
+      }
+      return runner.run(
+        { workflow, appRuntime, ...(job ? { job } : {}), event: opened.event },
+        step,
+        new RunHost(host),
+      );
+    }
   };
 }
 

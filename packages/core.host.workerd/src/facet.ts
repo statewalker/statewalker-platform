@@ -5,22 +5,28 @@
 // module, and a main generated over this entry:
 //
 //   import * as half from "./server.<hash>.js";
-//   import { serverFacet } from "@statewalker/core.host.workerd/facet";
+//   import { serverFacet, workflowRunner } from "@statewalker/core.host.workerd/facet";
 //   export const ServerFacet = serverFacet(half);
+//   export const WorkflowRunner = workflowRunner(half);
+//
+// `WorkflowRunner` runs the half's Workflows (statewalker/statewalker-root#983): the host's one
+// Workflow class (fragment-supervisor.ts `fragmentWorkflowClass`) forwards each run to it.
 //
 // The class holds the fragment's own storage (the facet's SQLite, kept across code changes) and
 // nothing of the platform's: each call brings, as an RPC stub, the supervisor's host for that
 // call (core.app-runtime server-facet.ts `FacetHost`). Its env holds only what the archive's
 // manifest declares: `LOADER`, a forwarding stub of the supervisor's Worker Loader.
 
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import {
   type FacetCall,
   type FacetHost,
+  runLoadedWorkflow,
   ServerFacetCell,
   serverOfModule,
+  type WorkflowHost,
 } from "@statewalker/core.app-runtime/facet";
-import type { WorkerLoader } from "@statewalker/core.kernel";
+import type { WorkerLoader, WorkflowEvent, WorkflowStep } from "@statewalker/core.kernel";
 
 /** The forwarding stub of the supervisor's Worker Loader (fragment-supervisor.ts `LoaderForward`):
  * a loader can't be handed to a facet, so each `fetch` of a dynamic worker is forwarded. */
@@ -51,15 +57,28 @@ const forwardingLoader = (stub: LoaderForwardStub): WorkerLoader => ({
  * when the call returns, unless duplicated). */
 type Duplicable = FacetHost & { dup?(): FacetHost; [Symbol.dispose]?(): void };
 
-/** The facet's Durable Object class over an archive's server module (its `server` export, or its
- * definition's). */
-export function serverFacet(module: {
-  server?: unknown;
-  default?: { server?: unknown };
-}): new (
-  ctx: never,
-  env: never,
-) => object {
+/** An archive's server module: its `server` export, or its definition's. */
+type ServerModule = Parameters<typeof serverOfModule>[0];
+
+/** A run, as the host's Workflow class forwards it. */
+export interface ForwardedRun {
+  workflow: string;
+  appRuntime: string;
+  job?: true;
+  event: WorkflowEvent<unknown>;
+}
+
+/** The entrypoint that runs an archive's Workflows: `step` and `host` are RPC stubs. */
+export function workflowRunner(module: ServerModule): new (ctx: never, env: never) => object {
+  return class WorkflowRunner extends WorkerEntrypoint<FacetEnv> {
+    async run({ workflow, ...run }: ForwardedRun, step: WorkflowStep, host: WorkflowHost) {
+      return runLoadedWorkflow(module, workflow, this.ctx, run, step, host);
+    }
+  };
+}
+
+/** The facet's Durable Object class over an archive's server module. */
+export function serverFacet(module: ServerModule): new (ctx: never, env: never) => object {
   const server = serverOfModule(module);
   return class ServerFacet extends DurableObject<FacetEnv> {
     cell = new ServerFacetCell(

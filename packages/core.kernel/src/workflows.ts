@@ -23,6 +23,10 @@
 // of the host, so `workflowOf(ctx, …)` scopes their ids to the app runtime that calls: the host's id is
 // `<the runtime's scope><the fragment's id>`, the scope a fixed-length hash of the runtime's name
 // (`workflowScopeOf`), and the fragment sees its own id only.
+// A fragment whose code is loaded at run time (statewalker/statewalker-root#983) has no Workflow of
+// its own on the host: every such fragment's instances are the host's one Workflow's. Their scope
+// then hashes the runtime, the fragment and the Workflow's name together, and their envelope also
+// names the code they run (`WorkflowCode`), for their whole life.
 // The params travel inside an envelope that says whose instance it is (`openWorkflowEvent`), so the
 // host's entrypoint class for the Workflow checks it runs its own fragment's instances only.
 //
@@ -275,21 +279,40 @@ export function workflowsOf(catalog: Catalog): CatalogWorkflow[] {
 /** The longest instance id workerd and Cloudflare take. */
 const MAX_ID = 100;
 
+/** The code an instance runs when its fragment is loaded at run time: the archive its app runtime
+ * had installed when the instance was created, in the store's scope of `owner`. The instance keeps
+ * it to its end, whatever is installed since (statewalker/statewalker-root#983): a run that starts
+ * again replays its steps, which only the same code names alike. */
+export interface WorkflowCode {
+  owner: string;
+  archive: string;
+}
+
 const scopes = new Map<string, Promise<string>>();
 
 /** The scope of an app runtime's instance ids: "r", the first 128 bits of the SHA-256 of its name
  * in hex, and "-": the same length for every runtime (34 characters), so the ids a fragment gives
  * keep 66 of the host's 100, and two runtimes never share one but by a collision of SHA-256. */
-export function workflowScopeOf(appRuntime: string): Promise<string> {
-  let scope = scopes.get(appRuntime);
+export const workflowScopeOf = (appRuntime: string): Promise<string> => scopeOf(appRuntime);
+
+/** The scope of the ids of fragment `fragment`'s Workflow `workflow` in app runtime `appRuntime`
+ * within the host's one Workflow of loaded fragments, whose instances every fragment shares. */
+export const loadedWorkflowScopeOf = (
+  appRuntime: string,
+  fragment: string,
+  workflow: string,
+): Promise<string> => scopeOf(JSON.stringify([appRuntime, fragment, workflow]));
+
+function scopeOf(name: string): Promise<string> {
+  let scope = scopes.get(name);
   if (!scope) {
-    scope = crypto.subtle.digest("SHA-256", new TextEncoder().encode(appRuntime)).then((hash) => {
+    scope = crypto.subtle.digest("SHA-256", new TextEncoder().encode(name)).then((hash) => {
       const hex = [...new Uint8Array(hash).slice(0, 16)]
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
       return `r${hex}-`;
     });
-    scopes.set(appRuntime, scope);
+    scopes.set(name, scope);
   }
   return scope;
 }
@@ -309,13 +332,15 @@ export interface WorkflowCaller {
 }
 
 interface Envelope {
-  /** `job`: started as a job of the platform's (`ctx.jobs`); `caller`: who it runs for. */
+  /** `job`: started as a job of the platform's (`ctx.jobs`); `caller`: who it runs for; `code`:
+   * the archive it runs, for a fragment loaded at run time. */
   [ENVELOPE]: {
     fragment: string;
     workflow: string;
     appRuntime: string;
     job?: true;
     caller?: WorkflowCaller;
+    code?: WorkflowCode;
   };
   payload: unknown;
 }
@@ -332,6 +357,7 @@ export async function openWorkflowEvent<P = unknown>(
       appRuntime: string;
       job?: true;
       caller?: WorkflowCaller;
+      code?: WorkflowCode;
       event: WorkflowEvent<P>;
     }
   | undefined
@@ -339,7 +365,9 @@ export async function openWorkflowEvent<P = unknown>(
   const sealed = event.payload as Partial<Envelope> | undefined;
   const who = sealed?.[ENVELOPE];
   if (!who || typeof who.appRuntime !== "string") return undefined;
-  const scope = await workflowScopeOf(who.appRuntime);
+  const scope = await (who.code
+    ? loadedWorkflowScopeOf(who.appRuntime, who.fragment, who.workflow)
+    : workflowScopeOf(who.appRuntime));
   if (!event.instanceId.startsWith(scope)) return undefined;
   return {
     ...who,
@@ -354,15 +382,18 @@ export async function openWorkflowEvent<P = unknown>(
 /** Workflow `binding` as fragment `fragment` of app runtime `appRuntime` reaches its Workflow
  * `workflow`: ids scoped to the runtime, params sealed with whose they are; with `job`, the
  * instances it creates are the platform's jobs (`ctx.jobs`: their run gets `env.job`), run for
- * `caller` when given. */
+ * `caller` when given; with `code`, `binding` is the host's one Workflow of loaded fragments: the
+ * ids are this fragment's Workflow's own there, and the instances it creates run that code. */
 export function scopedWorkflow(
   binding: Workflow,
   appRuntime: string,
   fragment: string,
   workflow: string,
-  options: { job?: boolean; caller?: WorkflowCaller } = {},
+  options: { job?: boolean; caller?: WorkflowCaller; code?: WorkflowCode } = {},
 ): Workflow {
-  const scope = workflowScopeOf(appRuntime);
+  const scope = options.code
+    ? loadedWorkflowScopeOf(appRuntime, fragment, workflow)
+    : workflowScopeOf(appRuntime);
   const checked = async (id: string) => {
     if (!ID.test(id) || id.length > MAX_WORKFLOW_ID)
       throw new Error(
@@ -379,6 +410,7 @@ export function scopedWorkflow(
         appRuntime,
         ...(options.job ? { job: true as const } : {}),
         ...(options.caller ? { caller: options.caller } : {}),
+        ...(options.code ? { code: options.code } : {}),
       },
       payload: o.params,
     } satisfies Envelope,
