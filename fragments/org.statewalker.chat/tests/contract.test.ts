@@ -84,6 +84,7 @@ test("the runtime half stands alone; the package pairs it with its server part a
   expect(fragment.version).toBe(pkg.version);
   expect(Object.keys(fragment.server ?? {})).toEqual([
     "list",
+    "search",
     "create",
     "get",
     "find",
