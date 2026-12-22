@@ -7,7 +7,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { activate, MatrixPanel, setProbe } from "../client/client.js";
+import { activate, FRAME_SANDBOX, MatrixPanel, setProbe } from "../client/client.js";
 import { DEFAULT_CLIENT, DEFAULT_HOMESERVER, frameUrl, MATRIX_PANEL } from "../src/api.js";
 import fragment from "../src/index.js";
 
@@ -51,6 +51,10 @@ test("a homeserver that answers: the client is framed, pointed at it", async () 
     "http://localhost:5173/__cellb/client.html?hs=http%3A%2F%2F127.0.0.1%3A8008",
   );
   expect(probe).toHaveBeenCalledWith("http://127.0.0.1:8008");
+  // sandboxed: the framed page never navigates the workbench; its origin is shown
+  expect(frame.getAttribute("sandbox")).toBe(FRAME_SANDBOX);
+  expect(frame.getAttribute("sandbox")).not.toContain("allow-top-navigation");
+  expect(screen.getByText("http://localhost:5173 → http://127.0.0.1:8008")).toBeTruthy();
   expect(screen.getByText("Open in a new tab").closest("a")?.getAttribute("href")).toBe(frame.src);
 });
 

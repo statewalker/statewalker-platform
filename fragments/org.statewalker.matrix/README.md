@@ -46,6 +46,10 @@ the homeserver are.
   (`GET <homeserver>/_matrix/client/versions`). When nothing answers, the view says so and names
   the command that starts it, `pnpm matrix node`. Retry reads the settings again and asks again.
   Open in a new tab opens the client on its own.
+- The frame is sandboxed (`allow-scripts allow-same-origin allow-forms allow-popups`): the page a
+  setting names runs on its own origin but never navigates the workbench. The panel always shows
+  the framed page's origin (and the homeserver), since a member who may change the runtime's
+  settings chooses what every member's view frames.
 - The settings, with the addresses `pnpm matrix node` prints as defaults:
   - `client`: the client page, `http://localhost:5173/__cellb/client.html`;
   - `homeserver`: the homeserver, `http://127.0.0.1:8008`. Empty: the client keeps its own origin

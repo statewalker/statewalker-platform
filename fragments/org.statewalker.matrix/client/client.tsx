@@ -39,6 +39,17 @@ export function setProbe(p: Probe | undefined): void {
   probe = p ?? fetchProbe;
 }
 
+/** What the framed client may do: matrix-js-sdk needs scripts and its own origin's storage. */
+export const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups";
+
+const originOf = (url: string) => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+};
+
 const fill = (text: string, params: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (all, k: string) => params[k] ?? all);
 
@@ -70,7 +81,11 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
   return (
     <div className="flex h-full flex-col gap-2 p-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">{hs || m.client}</span>
+        {/* the framed page's origin, always shown: the frame is whatever the setting names */}
+        <span className="text-muted-foreground" data-matrix="origin">
+          {originOf(m.frame || m.client || "")}
+          {hs ? ` → ${hs}` : ""}
+        </span>
         <Button size="sm" variant="outline" onClick={retry}>
           {t("retry", "Retry")}
         </Button>
@@ -116,6 +131,9 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
           <iframe
             title="Matrix"
             src={m.frame}
+            // a page a setting names: it runs its scripts, forms and popups on its own origin, but
+            // never navigates the workbench (no allow-top-navigation)
+            sandbox={FRAME_SANDBOX}
             className="min-h-0 w-full flex-1 rounded-md border bg-background"
           />
         </>
