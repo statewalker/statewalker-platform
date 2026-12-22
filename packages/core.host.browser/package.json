@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/core.host.browser",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The browser host: CellB in the page's Dedicated Worker running the application's Worker (`./worker`, `serveBrowserHost`), `./backends`, the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.",
   "bugs": {
@@ -69,5 +69,8 @@
   "sideEffects": [
     "./src/backends.ts",
     "./dist/backends.js"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

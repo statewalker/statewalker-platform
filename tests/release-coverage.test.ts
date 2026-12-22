@@ -31,29 +31,101 @@ function packGlobs(): string[] {
   return loop.trim().split(/\s+/);
 }
 
-/** Public packages under the directories that may hold publishable packages. */
-function publicPackageDirs(): string[] {
+/** The core packages and the application shell: one version (a changesets `fixed` group). */
+const CORE_SET = [
+  "packages/core.app-runtime",
+  "packages/core.host.browser",
+  "packages/core.host.node",
+  "packages/core.host.workerd",
+  "packages/core.kernel",
+  "packages/core.page.browser",
+  "packages/core.ui.view-shadcn",
+  "packages/core.workbench.view-shadcn",
+  "packages/devkit.app-shell.node",
+];
+
+/** The published fragments, each on its own version. */
+const FRAGMENTS = [
+  "fragments/system.agents",
+  "fragments/system.explorer",
+  "fragments/system.files",
+  "fragments/system.jobs",
+  "fragments/system.l10n",
+  "fragments/system.s3",
+  "fragments/system.workbench",
+];
+
+type Manifest = {
+  name: string;
+  private?: boolean;
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+};
+
+const manifest = (dir: string): Manifest =>
+  JSON.parse(readFileSync(join(ROOT, dir, "package.json"), "utf8"));
+
+/** The packages in the directories that may hold publishable ones. */
+function packageDirs(): string[] {
   const dirs: string[] = [];
   for (const parent of ["packages", "fragments"]) {
     const full = join(ROOT, parent);
     if (!existsSync(full)) continue;
     for (const entry of readdirSync(full, { withFileTypes: true })) {
-      const manifest = join(full, entry.name, "package.json");
-      if (!entry.isDirectory() || !existsSync(manifest)) continue;
-      if (JSON.parse(readFileSync(manifest, "utf8")).private === true) continue;
+      if (!entry.isDirectory() || !existsSync(join(full, entry.name, "package.json"))) continue;
       dirs.push(`${parent}/${entry.name}`);
     }
   }
   return dirs;
 }
 
+const publicPackageDirs = () => packageDirs().filter((dir) => manifest(dir).private !== true);
+
 describe("release coverage", () => {
-  // A guard that the scan sees public packages at all. packages/ holds only private ones until the
-  // core.* packages are first published (statewalker-root#760 emptied the attic); the public one
-  // is core.ui.view-shadcn (published as core.ui.view-shadcn up to 0.1.5).
-  it("finds public packages in packages/", () => {
-    const dirs = publicPackageDirs();
-    expect(dirs.some((d) => d.startsWith("packages/"))).toBe(true);
+  // The decided set (ADR packaging-and-first-publish 6, statewalker/statewalker-root#952). A package
+  // joins it by a decision, so publishing one by mistake fails here. core.ui.view-shadcn was
+  // published as ui.view.shadcn up to 0.1.5.
+  it("the public packages are the decided set", () => {
+    expect(publicPackageDirs().sort()).toEqual([...CORE_SET, ...FRAGMENTS].sort());
+  });
+
+  it("the core set is one changesets fixed group", () => {
+    const { fixed } = JSON.parse(readFileSync(join(ROOT, ".changeset", "config.json"), "utf8")) as {
+      fixed: string[][];
+    };
+    expect(fixed.map((group) => [...group].sort())).toEqual([
+      CORE_SET.map((dir) => manifest(dir).name).sort(),
+    ]);
+  });
+
+  // A private package is never on npm, so a public one that needs it cannot be installed.
+  it("no public package depends on a private one", () => {
+    const workspace = new Map(packageDirs().map((dir) => [manifest(dir).name, manifest(dir)]));
+    const wrong = publicPackageDirs().flatMap((dir) => {
+      const m = manifest(dir);
+      const deps = { ...m.dependencies, ...m.peerDependencies, ...m.optionalDependencies };
+      return Object.keys(deps)
+        .filter((dep) => workspace.get(dep)?.private === true)
+        .map((dep) => `${m.name} -> ${dep}`);
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  // `changeset version` refuses a changeset that names both, and then no version pull request opens.
+  it("no changeset names both public and private packages", () => {
+    const isPublic = new Set(publicPackageDirs().map((dir) => manifest(dir).name));
+    const mixed = readdirSync(join(ROOT, ".changeset"))
+      .filter((file) => file.endsWith(".md") && file !== "README.md")
+      .filter((file) => {
+        const text = readFileSync(join(ROOT, ".changeset", file), "utf8");
+        const front = /^---\n([\s\S]*?)---/.exec(text)?.[1] ?? "";
+        const kinds = [...front.matchAll(/^["']?(@[^"':]+)["']?:/gm)].map((m) =>
+          isPublic.has(m[1] ?? ""),
+        );
+        return kinds.includes(true) && kinds.includes(false);
+      });
+    expect(mixed).toEqual([]);
   });
 
   it("every public package is a workspace package", () => {

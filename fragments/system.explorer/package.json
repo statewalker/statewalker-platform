@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/system.explorer",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The explorer core fragment (id `system.explorer`): the projects' files as a tree view object, its menus and keys, and the commands that reveal, refresh and collapse it.",
   "bugs": {
@@ -84,5 +84,8 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@statewalker/core.ui.view-shadcn",
-  "version": "0.1.5",
+  "version": "0.0.0",
   "private": false,
   "type": "module",
   "description": "Shadcn/ui primitives and the cn() class-merging helper, one package for the platform's page renderer and the fragments' React client halves.",

@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/system.agents",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The agents core fragment (id `system.agents`): statewalker-ai's agent harness (Flue's loop, pi-ai's model connectors) bound in the application's Worker as Durable Objects, given the runtime's members, its files under the path rules for agents, and the owner's model settings and vault key; a member's agent session, sent to, read and started anew by the assistant.",
   "bugs": {
@@ -89,5 +89,8 @@
   "sideEffects": [
     "./src/objects.ts",
     "./dist/objects.js"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -132,11 +132,9 @@ catalog:
   "@earendil-works/pi-ai": ~1.4.0
   "@statewalker/webrun-files-sqlite": ^0.13.1
   # The views layer (statewalker/statewalker-root#806): view objects, the hub, the declarative view
-  # types, and their React renderer (0.3.0: SurfaceCtx exported). Until their next releases (postponed),
-  # the root package.json's `pnpm.overrides` takes both from vendor/webrun-views/, packed at a commit
-  # of webrun-views' main (its README; statewalker/webrun-views#25, statewalker/statewalker-root#906).
-  "@statewalker/webrun-views": ^0.3.0
-  "@statewalker/webrun-views-react": ^0.5.0
+  # types, and their React renderer.
+  "@statewalker/webrun-views": ^0.4.0
+  "@statewalker/webrun-views-react": ^0.6.0
   # The FSM process engine (statewalker/statewalker-root#785): not on npm before its first release
   # (statewalker/statewalker-root#669), so the root package.json's `pnpm.overrides` takes it from
   # vendor/statewalker-fsm/, packed at a commit of statewalker-fsm's main (its README). Once 0.1.0
@@ -168,6 +166,9 @@ catalog:
   "@statewalker/webrun-bundler": ^0.4.2
   "@statewalker/webrun-modules": ^0.5.2
   "esbuild-wasm": ^0.28.2
+  # CellB's Node half (`@statewalker/cellb/node`) loads it, an optional peer: core.host.node and the
+  # devkit declare it, so a clean install has it.
+  esbuild: ^0.28.2
   # The notebooks builder (statewalker/statewalker-root#859): notebook-build's stages (Markdown and
   # Notebook Kit notebooks to pages), linkedom as their DOM on every host.
   "@statewalker/notebook-build": ^0.6.0
@@ -186,11 +187,10 @@ catalogs:
     "@valibot/to-json-schema": ^1.8.1
     valibot: ^1.6.0
   # The platform's versions where they differ from the default catalog (statewalker-root#759):
-  # CellB (0.29.0 at cellb.dev 080ac8a, not on npm: the root package.json's `pnpm.overrides` takes
-  # it from vendor/cellb/, its README) and webrun-biscuit 0.3 are what it runs on; the default
-  # entries serve the rest of the repository.
+  # CellB and webrun-biscuit 0.3 are what it runs on; the default entries serve the rest of the
+  # repository.
   # Each moves to the default catalog once nothing needs the older line.
   platform:
-    "@statewalker/cellb": 0.29.0
+    "@statewalker/cellb": ^0.30.0
     "@statewalker/webrun-biscuit": ^0.3.1
     "@types/node": ^24.19.5
