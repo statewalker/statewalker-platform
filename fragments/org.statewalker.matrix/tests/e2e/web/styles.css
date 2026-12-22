@@ -1,0 +1,10 @@
+/* The Matrix launcher's test page styles: Tailwind v4, the platform's page styles and its
+   fragments' sources. */
+
+@import "tailwindcss";
+@import "@statewalker/core.shell.browser/styles.css";
+
+@source "../../../src";
+@source "../../../client";
+@source "../../../../system.workbench/src";
+@source "../web";

@@ -1,0 +1,16 @@
+{
+  "menus.view.org.statewalker.matrix/show": "Matrix",
+  "settings.client.description": "Адрес страницы клиента Matrix (cellb.dev apps/matrix)",
+  "settings.client.title": "Клиент",
+  "settings.homeserver.description": "Сервер Matrix, которым пользуется клиент; пусто — собственный адрес клиента",
+  "settings.homeserver.title": "Сервер Matrix",
+  "settingsGroups.org.statewalker.matrix/matrix.title": "Matrix",
+  "view.badclient": "Настройка клиента — не адрес http(s): {client}",
+  "view.checking": "Ищем сервер Matrix…",
+  "view.down": "По адресу {homeserver} не отвечает ни один сервер Matrix.",
+  "view.nohomeserver": "Сервер не задан: клиент использует свой собственный адрес (установку в браузере; держите её вкладку-хост открытой).",
+  "view.open": "Открыть в новой вкладке",
+  "view.retry": "Повторить",
+  "view.start": "Запустите его командой {command} в cellb.dev/apps/matrix и нажмите «Повторить».",
+  "views.matrix": "Matrix"
+}
