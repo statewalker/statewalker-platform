@@ -111,9 +111,9 @@ function Item({ entry, path }: { entry: Entry; path: string }) {
 
 ## Architecture
 
-Three kinds of code draw with these components: the page's own menus and panels, the standard A2UI components that most views are made of, and fragments' own React components.
+Two kinds of code draw with these components: the page's own menus, panels and dialogs, and fragments' own React components. The standard A2UI components that most views are made of, such as `Button`, come from `@statewalker/webrun-views-react`. It has its own copies of the shadcn/ui components and uses the same theme variables, so they look the same; a change to a component here does not change them.
 
-![Where the UI components are used: under the page's shell, the standard A2UI components and the fragments' components; the page exchanges actions and changes with view objects in the app runtime over A2UI](../../docs/diagrams/core/views.svg)
+![Where the UI components are used: under the page's shell and the fragments' components, beside the standard A2UI components; the page exchanges actions and changes with view objects in the app runtime over A2UI](../../docs/diagrams/core/views.svg)
 
 Inside the package:
 

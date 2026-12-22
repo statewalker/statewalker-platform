@@ -281,24 +281,31 @@ writeSvg(
   960,
   700,
   "From a click to the server part and back: view objects, commands, A2UI and UI components",
-  "The page draws a view from standard A2UI components and from the fragment's own React components, all made of the shared UI components. 1: a click is sent to the view object as an action over A2UI. 2: the view object runs a command. 3: the command calls an adapter. 4: the adapter calls its fragment's server part over RPC. 5: the adapter announces a change. 6: the view object loads its data again through adapters. 7: every page that shows the view gets the difference over A2UI.",
+  "The page draws a view from standard A2UI components, which come from webrun-views-react, and from the fragment's own React components, which use the UI components of core.ui.view-shadcn, as the shell does. 1: a click is sent to the view object as an action over A2UI. 2: the view object runs a command. 3: the command calls an adapter. 4: the adapter calls its fragment's server part over RPC. 5: the server part announces the change, and the runtime passes it to the open views. 6: the view object loads its data again through adapters. 7: every page that shows the view gets the difference over A2UI.",
   [
     frame(20, 18, 740, 192, "client", "Page", "core.shell.browser"),
-    part(40, 72, 210, 62, "client", "Menus, panels, dialogs", ["the shell"], { glyph: false }),
-    part(270, 72, 220, 62, "view", "Standard components", ["Text, Button, List, …"], {
-      glyph: false,
-    }),
+    part(
+      40,
+      72,
+      210,
+      120,
+      "view",
+      "Standard components",
+      ["Text, Button, List, …", "from webrun-views-react,", "in the same theme"],
+      { glyph: false },
+    ),
+    part(270, 72, 220, 62, "client", "Menus, panels, dialogs", ["the shell"], { glyph: false }),
     part(510, 72, 230, 62, "view", "Fragment's components", ["React, from its `client.ts`"], {
       glyph: false,
     }),
-    `<rect x="40" y="152" width="700" height="40" rx="9" fill="#ffffff" stroke="${KINDS.client.stroke}" stroke-width="1.5"/>`,
-    line(390, 177, "UI components: buttons, menus, trees, tables (core.ui.view-shadcn)", {
+    `<rect x="270" y="152" width="470" height="40" rx="9" fill="#ffffff" stroke="${KINDS.client.stroke}" stroke-width="1.5"/>`,
+    line(505, 177, "UI components (core.ui.view-shadcn)", {
       size: 12.5,
       weight: 650,
       fill: KINDS.client.label,
       anchor: "middle",
     }),
-    ...[145, 380, 625].map((x) =>
+    ...[380, 625].map((x) =>
       arrow([
         [x, 134],
         [x, 152],
@@ -340,7 +347,7 @@ writeSvg(
       { kind: "call" },
     ),
     badge(2, 425, 372),
-    part(40, 470, 700, 52, "adapter", "Adapters", ["typed objects, found by token"]),
+    part(190, 470, 550, 52, "adapter", "Adapters", ["typed objects, found by token"]),
     arrow(
       [
         [610, 420],
@@ -351,22 +358,23 @@ writeSvg(
     badge(3, 610, 443),
     arrow(
       [
-        [250, 470],
-        [250, 420],
+        [250, 640],
+        [110, 640],
+        [110, 420],
       ],
       { kind: "emit" },
     ),
-    badge(5, 250, 446, "emit"),
-    tag(264, 450, "change", "start"),
+    badge(5, 110, 580, "emit"),
+    tag(124, 584, "change", "start"),
     arrow(
       [
-        [110, 420],
-        [110, 470],
+        [290, 420],
+        [290, 470],
       ],
       { kind: "call" },
     ),
-    badge(6, 110, 443),
-    tag(124, 450, "load", "start"),
+    badge(6, 290, 443),
+    tag(304, 447, "load", "start"),
     object(250, 600, 280, "Server part", [
       "the fragment's Durable Object,",
       "with its own storage",
@@ -555,7 +563,7 @@ writeSvg(
   960,
   560,
   "The parts of the page and what each talks to",
-  "startPage starts the shell, written in React. The shell draws panels, menus and dialogs, standard A2UI components and the fragments' own components from the page registry, all with the UI components of core.ui.view-shadcn. Under it, without React, the vault keeps the user's key in the page, and the connection talks to the app runtime: commands and files over HTTP, views over a WebSocket. The runtime is on a server or in a Web Worker of this page.",
+  "startPage starts the shell, written in React. The shell draws panels, menus and dialogs, standard A2UI components and the fragments' own components from the page registry. The standard ones come from webrun-views-react; the rest use the UI components of core.ui.view-shadcn, in the same theme. Under it, without React, the vault keeps the user's key in the page, and the connection talks to the app runtime: commands and files over HTTP, views over a WebSocket. The runtime is on a server or in a Web Worker of this page.",
   [
     frame(20, 18, 740, 382, "client", "Page", "`startPage(options)`"),
     group(40, 76, 700, 178, "client", "Shell", "React"),
@@ -571,7 +579,7 @@ writeSvg(
       [498, 161],
     ]),
     `<rect x="56" y="206" width="668" height="34" rx="9" fill="#ffffff" stroke="${KINDS.client.stroke}" stroke-width="1.5"/>`,
-    line(390, 228, "UI components: core.ui.view-shadcn", {
+    line(390, 228, "UI components: core.ui.view-shadcn and webrun-views-react, one theme", {
       size: 12.5,
       weight: 650,
       fill: KINDS.client.label,

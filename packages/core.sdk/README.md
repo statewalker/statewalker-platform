@@ -191,15 +191,15 @@ A **command** is an action with a checked input and result. A button, an agent, 
 
 A **view object** is one open view. It lives in the runtime and holds the state of the user interface: the data it loaded and the fields people type in. It describes itself with [A2UI](https://a2ui.org/) components, which are data. The page draws them and sends back actions. Both use adapters only, and know nothing of server parts.
 
-![One click: the page sends an action over A2UI, the view object runs a command, the command calls an adapter, the adapter calls the server part over RPC and announces a change, the view object loads again, and every page gets the difference over A2UI](../../docs/diagrams/core/views.svg)
+![One click: the page sends an action over A2UI, the view object runs a command, the command calls an adapter, the adapter calls the server part over RPC, the server part announces the change, the view object loads again, and every page gets the difference over A2UI](../../docs/diagrams/core/views.svg)
 
 1. Someone presses a button. The page sends the action to the view object.
 2. The view object runs a command.
 3. The command calls an adapter.
-4. The adapter calls its fragment's server part, which stores the new data.
-5. The adapter announces the change.
+4. The adapter calls its fragment's server part, which stores the new data and announces the change with `emit(changed(...))`.
+5. The runtime passes the change on to the open views. An adapter that changes data without a server part publishes the change itself.
 6. Each view object that listens to this change loads its data again.
-7. Every page that shows the view gets the difference, and draws it with the shared UI components.
+7. Every page that shows the view gets the difference, and draws it.
 
 An agent takes the same way from step 2, so a page shows at once what an agent did.
 
