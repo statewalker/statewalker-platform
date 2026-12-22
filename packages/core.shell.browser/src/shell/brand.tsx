@@ -7,6 +7,8 @@
 
 import type { Branding } from "@statewalker/core.sdk";
 import { Badge } from "@statewalker/core.ui.view-shadcn";
+import type { LinkState } from "../connection/index.js";
+import { LinkBadge } from "./link.js";
 import { useT } from "./workbench.js";
 
 /** The brand as the header draws it: its title, accent and logo URLs, resolved. */
@@ -115,23 +117,27 @@ export function BrandMark({ brand }: { brand: PageBrand }) {
   );
 }
 
-/** Where the runtime runs, in words that name no platform (statewalker/statewalker-root#917), and
+/** Where the runtime runs and, on a server, how the connection to it stands, in words that name no platform (statewalker/statewalker-root#917), and
  * the runtime's id unless the brand hides it. */
 export function HostBadges({
   host,
   runtime,
   brand,
+  link = "connected",
 }: {
   host: string;
   runtime: string;
   brand: PageBrand;
+  link?: LinkState;
 }) {
   const t = useT();
   return (
     <span className="ms-auto flex items-center gap-2 max-md:hidden">
-      <Badge variant="secondary">
-        {host === "browser" ? t("host.browser", "in this tab") : t("host.server", "server")}
-      </Badge>
+      {host === "browser" ? (
+        <Badge variant="secondary">{t("host.browser", "in this tab")}</Badge>
+      ) : (
+        <LinkBadge state={link} />
+      )}
       {brand.runtimeBadge === false ? null : <Badge variant="secondary">{runtime}</Badge>}
     </span>
   );
