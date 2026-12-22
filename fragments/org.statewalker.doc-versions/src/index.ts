@@ -5,7 +5,7 @@
 // never imports its server part (src/server.ts, the package's `./server` entry): the host pairs
 // the two halves.
 
-import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.kernel";
+import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { DocumentFormat, ID, VERSIONS_PANEL } from "./api.js";

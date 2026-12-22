@@ -3,7 +3,7 @@
 // Worker.
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { FRAGMENTS, notebooksTestApp } from "../app-catalog.js";
 
 const worker = runtimeWorker(newCatalog([notebooksTestApp], FRAGMENTS));

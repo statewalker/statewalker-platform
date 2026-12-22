@@ -4,12 +4,12 @@
 //
 //   node tests/conformance/run.ts node|workerd|cellb|bun|browser
 //
-// The test application (build.ts) runs on the host through @statewalker/devkit.app-shell.node/
+// The test application (build.ts) runs on the host through @statewalker/devkit.app.node/
 // hosts; its runtime's command `run` runs each scenario in the fragment instance there (suite.ts).
 // The build's bundler is this process's esbuild over HTTP (bundler.ts). Fails when a scenario is
 // not as expected.ts lists it. `CONFORMANCE_ONLY=<regex>` runs only the scenarios it matches.
 
-import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app-shell.node/hosts";
+import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { conformanceApp } from "./application.ts";
 import { app } from "./build.ts";
 import { serveBundler } from "./bundler.ts";

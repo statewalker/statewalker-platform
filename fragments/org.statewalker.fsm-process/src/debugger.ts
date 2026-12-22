@@ -9,8 +9,8 @@
 // process (members.ts, statewalker/statewalker-root#787): a member demoted since sees the refusal,
 // not what they read as an owner.
 
-import { type Ctx, type Principal, viewType, type Workspace } from "@statewalker/core.kernel";
-import type { View } from "@statewalker/core.kernel/views";
+import { type Ctx, type Principal, viewType, type Workspace } from "@statewalker/core.sdk";
+import type { View } from "@statewalker/core.sdk/views";
 import {
   DEBUGGER_ACTIONS,
   DEBUGGER_FIELDS,

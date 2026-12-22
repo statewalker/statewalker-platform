@@ -4,9 +4,9 @@
 // with this editor) shows its text and saves an edit to the file; a reader is refused the editor. The
 // Markdown <-> Portable Text conversion runs in the page (tests/markdown.test.ts).
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";

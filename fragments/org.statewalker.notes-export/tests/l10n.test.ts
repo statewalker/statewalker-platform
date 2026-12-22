@@ -6,9 +6,9 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { defineSidecar, type JobDetail } from "@statewalker/core.kernel";
+import { defineSidecar, type JobDetail } from "@statewalker/core.sdk";
 import { AddNote, ShowNotes } from "@statewalker/fragment.notes/api";
 import jobs from "@statewalker/system.jobs";
 import { GetJob } from "@statewalker/system.jobs/api";

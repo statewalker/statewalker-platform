@@ -4,10 +4,10 @@
 // Node host, driven through the runtime's command API at the edge, as a page or an agent calls it.
 // alice owns the runtime (an admin); bob and carol write.
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { type Application, newCatalog } from "@statewalker/core.kernel";
+import { type Application, newCatalog } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";

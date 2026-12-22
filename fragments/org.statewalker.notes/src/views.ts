@@ -3,9 +3,9 @@
 // reads the notes through `Notes`, and reloads when they change (`on: [NotesChanged]`), whoever
 // changed them. Its tab's title and icon are the view type's.
 
-import type { Provider, Workspace } from "@statewalker/core.kernel";
-import { viewType } from "@statewalker/core.kernel";
-import { act, bind, column, list, row, text } from "@statewalker/core.kernel/a2ui";
+import type { Provider, Workspace } from "@statewalker/core.sdk";
+import { viewType } from "@statewalker/core.sdk";
+import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   AddNote,

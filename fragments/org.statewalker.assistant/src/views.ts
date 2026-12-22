@@ -6,8 +6,8 @@
 // without `params.user` (the shared one of earlier versions, restored from a snapshot) shows no
 // session. Its tab's title and icon are its view type's.
 
-import { viewType } from "@statewalker/core.kernel";
-import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
+import { viewType } from "@statewalker/core.sdk";
+import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
 import {
   CHAT_TYPE,
   Send,

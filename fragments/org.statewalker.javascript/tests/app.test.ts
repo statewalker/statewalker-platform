@@ -4,7 +4,7 @@
 // Markdown summary, as renditions (the runtime's `open`), following the file's writes.
 
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";

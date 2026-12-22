@@ -2,8 +2,8 @@
 // the platform's own renderer. A surface is a view object of the app runtime as one connection
 // sees it: `ClientStub` (webrun-views) mirrors it over a connection to the runtime's view hub, and
 // `ViewsSurface` (webrun-views-react) draws it with the platform page's registry of components
-// (core.workbench.view-shadcn's `pageRegistry`, on shadcn/ui), as the platform's page does.
-import { pageRegistry } from "@statewalker/core.workbench.view-shadcn";
+// (core.shell.browser's `pageRegistry`, on shadcn/ui), as the platform's page does.
+import { pageRegistry } from "@statewalker/core.shell.browser";
 import { ClientStub } from "@statewalker/webrun-views";
 import { useSurfaceMirror, ViewsSurface } from "@statewalker/webrun-views-react";
 import type { ReactNode } from "react";

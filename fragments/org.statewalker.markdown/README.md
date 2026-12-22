@@ -54,7 +54,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`, `OpenResource`, and `./code-editor` for the editor) and `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.kernel` (with `./a2ui`), and `marked` for the HTML and the preview.
+- `@statewalker/core.sdk` (with `./a2ui`), and `marked` for the HTML and the preview.
 - Its settings (the theme) are changed through `system.workbench`.
 
 ## Use
@@ -65,7 +65,7 @@ import files from "@statewalker/system.files";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import runtimeHalf from "@statewalker/fragment.markdown";
 import { OutlineOf, RecentOf, SaveMarkdown } from "@statewalker/fragment.markdown/api";
 import { server } from "@statewalker/fragment.markdown/server";
@@ -92,8 +92,8 @@ Its tests pair the halves by its package's entries and take its version from `pa
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

@@ -4,7 +4,7 @@
 // its `.git` (statewalker-root#863). The package's `./server` entry, built and loaded apart from the
 // runtime half (which imports it as a type only); checked against `VersionsServerApi` (api.ts).
 
-import { defineServer, type ServerOf } from "@statewalker/core.kernel";
+import { defineServer, type ServerOf } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
   type FilesRpc,

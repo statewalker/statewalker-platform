@@ -37,7 +37,7 @@ Builds a web page's sources into ES modules a browser loads, with no bundler: ea
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import buildRuntime from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
 import { server as buildServer } from "@statewalker/fragment.build/server";
@@ -77,8 +77,8 @@ An application includes it by listing `org.statewalker.build-modules` in `Applic
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

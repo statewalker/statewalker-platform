@@ -2,7 +2,7 @@
 // search run as the member who acts, so it shows only what they may read; a result opens in its
 // editor.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { WriteFile } from "@statewalker/system.files/api";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";

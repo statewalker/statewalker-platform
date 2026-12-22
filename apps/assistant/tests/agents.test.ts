@@ -11,11 +11,11 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
-import { apiPath } from "@statewalker/core.app-runtime";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { createVault, vaultAgent } from "@statewalker/core.page.browser/vault";
-import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app-shell.node/hosts";
+import { apiPath } from "@statewalker/core.host";
+import { servePageFiles } from "@statewalker/core.host/page";
+import { Subscriber } from "@statewalker/core.host/testing";
+import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
+import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { Send } from "@statewalker/fragment.assistant/api";
 import { AddTodo, ListTodos } from "@statewalker/fragment.todos/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";

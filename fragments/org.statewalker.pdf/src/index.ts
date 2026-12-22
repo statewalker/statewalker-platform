@@ -7,7 +7,7 @@
 // Source of the pattern: statewalker-platform fragments/system.a2ui (a fragment contributes a
 // catalog component to the `catalog` point) and apps/files' editors chosen by MIME type.
 
-import { defineFragment } from "@statewalker/core.kernel";
+import { defineFragment } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
 import { ID as PDF, PDF_VIEWER } from "./api.js";
 import { views } from "./views.js";

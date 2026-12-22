@@ -25,7 +25,7 @@ import {
   jobEnded,
   Texts,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { ID, type IndexReport, WikiStore } from "./api.js";
 import { isIndexRequest } from "./events.js";

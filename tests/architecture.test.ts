@@ -25,11 +25,7 @@ const CORE: string[] = CORE_LIST;
  * `core.*` libraries outside the core (ADR minimal-core, 2): each has users beyond one fragment and
  * that fragment's dependants. Name → that reason.
  */
-const FEATURE_LIBRARIES: Record<string, string> = {
-  // statewalker/statewalker-root#834: it left the core as the library of system.peers
-  "core.edge-peers":
-    "the HTTPeers transport: system.peers' ./host, which every host serving its edge to a mesh imports",
-};
+const FEATURE_LIBRARIES: Record<string, string> = {};
 
 /**
  * The fragment a core package draws and may therefore name (ADR minimal-core, amendment of
@@ -37,9 +33,8 @@ const FEATURE_LIBRARIES: Record<string, string> = {
  * settings dialog. Every other fragment brings its views through its client half.
  */
 const RENDERS: Record<string, string[]> = {
-  "core.workbench.view-shadcn": ["@statewalker/system.workbench"],
-  // the page's runtime reports what a page item did through the workbench's notifications
-  "core.page.browser": ["@statewalker/system.workbench"],
+  // and ./connection reports what a page item did through the workbench's notifications
+  "core.shell.browser": ["@statewalker/system.workbench"],
 };
 
 type Rule =
@@ -447,7 +442,7 @@ function logicalCssSources(): string[] {
   );
   return [
     join(ROOT, "packages/core.ui.view-shadcn/src"),
-    join(ROOT, "packages/core.workbench.view-shadcn/src"),
+    join(ROOT, "packages/core.shell.browser/src"),
     ...fragments,
   ].flatMap(walk);
 }

@@ -1,5 +1,5 @@
 // A generator (site.json `generators`): the live demos' stylesheet, `/demos.css`. The demos draw
-// the platform's views with its own renderer (@statewalker/core.workbench.view-shadcn on
+// the platform's views with its own renderer (@statewalker/core.shell.browser on
 // @statewalker/webrun-views-react and @statewalker/core.ui.view-shadcn: shadcn/ui on Tailwind CSS v4).
 // The kit compiles Tailwind over its own components only, so this compiles the utilities those
 // packages, the demos' fragments and the demos themselves use, with the Tailwind CLI. The colours
@@ -13,7 +13,7 @@ import type { GenerateContext, GenerateResult } from "@statewalker/site-astro";
 
 /** The folders whose sources use the utilities the demos need. */
 const SOURCES = [
-  "packages/core.workbench.view-shadcn/src",
+  "packages/core.shell.browser/src",
   "packages/core.ui.view-shadcn/src",
   "fragments/org.statewalker.hello/src",
   "fragments/org.statewalker.tally/src",
@@ -61,10 +61,7 @@ export default function demoStyles({
   const tailwind = find("tailwindcss");
   const cli = join(find("@tailwindcss/cli"), "dist/index.mjs");
   const viewsReact = realpathSync(
-    join(
-      repoRoot,
-      "packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/src",
-    ),
+    join(repoRoot, "packages/core.shell.browser/node_modules/@statewalker/webrun-views-react/src"),
   );
   const input = [
     "@layer theme, base, utilities;",

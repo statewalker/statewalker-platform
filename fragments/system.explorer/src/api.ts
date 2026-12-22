@@ -1,11 +1,11 @@
 // The explorer fragment's public contract: its view objects' ids, the commands of its layouts
-// (explorers, panels, File Properties) with their title, input, output and errors (the kernel's
+// (explorers, panels, File Properties) with their title, input, output and errors (core.sdk's
 // schema builders, plain JSON Schema; ADR fragment-declaration-api), and the typed changes that reload its
 // views. The commands on files themselves (open, create, rename, move, delete, the clipboard,
 // mounts) are the files fragment's (fragments/system.files/api.ts); the explorer provides their
 // selection (`FileSelection`) and puts them in its menus.
 
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.explorer";
 const { command, change, key } = declare(ID);

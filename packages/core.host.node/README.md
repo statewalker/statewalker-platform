@@ -4,7 +4,7 @@ Runs an app runtime inside one Node process, for development servers, quick runs
 
 ## Provides
 
-- `.`: `localHost(catalog, { debug, data, env, bindings })`: the app runtime's three Durable Object classes (`AppRuntimeDO`, `FragmentDO`, `ProfileDO`, over the cells of `@statewalker/core.app-runtime`) run by CellB in this process (`createProjectRuntime` over the Worker's configuration, unbundled), with the Worker's env (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call CellB's RPC). It returns:
+- `.`: `localHost(catalog, { debug, data, env, bindings })`: the app runtime's three Durable Object classes (`AppRuntimeDO`, `FragmentDO`, `ProfileDO`, over the cells of `@statewalker/core.host`) run by CellB in this process (`createProjectRuntime` over the Worker's configuration, unbundled), with the Worker's env (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call CellB's RPC). It returns:
   - `fetch(request, peer?)`: the edge; `login(user)`: a token from the development issuer.
   - `connect(runtime, kind?)`: a connection to a runtime's view hub (or its `storage` or `events` connection) over a MessageChannel, unchecked; `connectWith(token, runtime, kind?)`: the same, with the token checked and admitted as the edge would.
   - `api(kind, name, method, ...args)`: a Durable Object called directly, for tests; `env`.
@@ -12,22 +12,22 @@ Runs an app runtime inside one Node process, for development servers, quick runs
   - `sleep()`: every idle object evicted as workerd evicts it (its writes committed, its instance dropped; the next call wakes it from storage); `alarms()` and `runAlarms(now?)`: the alarms of runtimes and of fragment instances (`ctx.alarm`), which CellB also fires by itself when they come.
   - `disk("<kind>:<name>")`: an object's SQL storage, for tests that look under the cells; `close()`: the host stops, its data directory stays.
   - Fragments' Workflows (`bindings.workflows`, statewalker/statewalker-root#879) run on CellB's Workflows engine, workerd's own: the Worker's configuration declares one Workflow per (fragment, name), its entrypoint `FragmentWorkflow`, and each fragment's server methods get its own as `ctx.workflows.<name>`. The runtime is up once CellB has loaded that engine: every call waits for it (`ready`), and `env` holds the variables until then.
-  - `bindings`: the host bindings it gives the fragments that declare them (core.kernel `HostBindings`); none by default, as the in-process host has no Worker Loader of its own.
+  - `bindings`: the host bindings it gives the fragments that declare them (core.sdk `HostBindings`); none by default, as the in-process host has no Worker Loader of its own.
   - Each object's storage is CellB's `ctx.storage` (node:sqlite): in memory by default, or with `data` one file per object in that directory, so a host started again over it has every profile, mount, runtime and instance, and fires their alarms.
 - `./testing`: `testApplication(fragments, { owner, settings, offered, messages })`, a fragment's test application: a minimal application of the given fragments (the one under test and what it requires) in an app runtime of this host, driven through the edge as its owner (`call`, `run`) or as another user it is shared with (`callAs`, `runAs`), with `connect(user)` (a member's subscriber connection) and `sleep()`; and `fragmentPackage(dir)`, a fragment package's runtime half (`.`) and server part (`./server`) paired by its entries, with its `package.json` version.
 - `./backends`: importing it registers the `node` files backend, a Mount in a directory of the machine (`{ backend: "node", root: "/abs/dir" }`), and its watcher: `fs.watch` over the directory, recursive, reporting the paths changed outside the runtime in batches (`WATCH_BATCH_MS`). The host itself registers no fragment's backend.
 
 ## Requires
 
-- `@statewalker/core.app-runtime` (the cells), `@statewalker/core.app-runtime/edge` (its `fetch`), `@statewalker/core.kernel` (`Catalog`), `@statewalker/core.app-runtime/access` and `@statewalker/webrun-biscuit` (the gateway's keys).
+- `@statewalker/core.host` (the cells), `@statewalker/core.host/edge` (its `fetch`), `@statewalker/core.sdk` (`Catalog`), `@statewalker/core.sdk/access/tokens` and `@statewalker/webrun-biscuit` (the gateway's keys).
 - `@statewalker/cellb` (the Durable Objects' runtime, its node:sqlite storage and its Workflows engine), `@statewalker/webrun-files-mem` (the project's files CellB keeps), `@statewalker/db-sqlite-do` (the storage's type) and `@statewalker/webrun-files-node` (the `node` backend).
 - Node with `node:sqlite`.
 
 ## Use
 
 ```ts
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { testApplication } from "@statewalker/core.host.node/testing";
 
 const Echo = commandToken("org.example.echo/echo", {
@@ -67,8 +67,8 @@ Node, `pnpm test`; most of the applications' tests run on this host too.
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Hosts**, layer 4 of 8: where the runtime runs: Node in process, workerd, Cloudflare and CellB, the browser.
+**Hosts**, layer 3 of 7: where the runtime runs: Node in process, workerd, Cloudflare and CellB, the browser.
 
-- Builds on: [`core.app-runtime`](../core.app-runtime), [`core.kernel`](../core.kernel).
-- Used by: [`devkit.app-shell.node`](../devkit.app-shell.node), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
+- Builds on: [`core.host`](../core.host), [`core.sdk`](../core.sdk).
+- Used by: [`devkit.app.node`](../devkit.app.node), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

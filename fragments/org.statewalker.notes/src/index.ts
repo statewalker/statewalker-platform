@@ -18,7 +18,7 @@ import {
   settingsGroup,
   Views,
   via,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ACTIVITYBAR, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {

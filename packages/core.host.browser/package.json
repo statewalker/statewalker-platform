@@ -55,7 +55,8 @@
   "dependencies": {
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/cellb": "catalog:platform",
-    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-browser": "catalog:"
   },

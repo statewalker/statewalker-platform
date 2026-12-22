@@ -1,7 +1,7 @@
 // PROTOTYPE: the notes application, a template as plain data: which fragments, branding and
 // application-level setting defaults. An app runtime is created from it (runtime-cell.ts create).
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as NOTES, ShowNotes } from "@statewalker/fragment.notes/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";

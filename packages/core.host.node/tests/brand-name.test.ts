@@ -3,7 +3,7 @@
 // gives as its title, is the brand's title, not the application's internal one; the MCP server's
 // name is the application's id, never the platform's.
 
-import { type Application, defineFragment, newCatalog } from "@statewalker/core.kernel";
+import { type Application, defineFragment, newCatalog } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 

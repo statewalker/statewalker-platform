@@ -61,14 +61,14 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.workbench.view-shadcn": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"
@@ -76,12 +76,11 @@
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/ai-environment": "catalog:",
-    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
-    "@statewalker/core.page.browser": "workspace:^",
-    "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",

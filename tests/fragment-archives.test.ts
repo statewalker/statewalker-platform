@@ -11,7 +11,7 @@ import { expect, onTestFinished, test } from "vitest";
 import {
   buildRepositoryArchives,
   isRuntimeBuiltin,
-} from "../packages/devkit.app-shell.node/src/archive.js";
+} from "../packages/devkit.app.node/src/archive.js";
 import { archiveFolders } from "../scripts/fragment-archives.js";
 
 test("every fragment builds alone into an archive against the shared modules", async () => {

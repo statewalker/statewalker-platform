@@ -3,7 +3,7 @@
 // HTTPeers mesh whose hub is the member's page; a Guest opens each shared Service in an isolated
 // session origin of its own. The files and the explorer stay beside it, as in every application.
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as PEERSHARE, ShowSharer } from "@statewalker/fragment.peershare/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";

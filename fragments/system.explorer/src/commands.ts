@@ -4,7 +4,7 @@
 // (state.ts, `FileSelection`) and puts them in its menus (menus.ts). Their order here keeps the
 // order of the menus' items (contribution order, within each group).
 
-import { type CommandToken, type Ctx, command, fail, Views } from "@statewalker/core.kernel";
+import { type CommandToken, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
 import { CopyTo, MoveTo } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {

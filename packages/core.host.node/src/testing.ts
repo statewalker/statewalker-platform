@@ -12,7 +12,7 @@ import {
   failureOf,
   newCatalog,
   withServer,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { localHost } from "./local-host.js";
 
 type Entry = string | { source?: string; import?: string; default?: string };
@@ -104,7 +104,7 @@ export async function testApplication(
     run: (command: { id: string } | string, args: object = {}) => runAs(owner, command, args),
     /** Runs a command as another user. */
     runAs,
-    /** A subscriber connection to the runtime's view hub (core.app-runtime/testing's Subscriber),
+    /** A subscriber connection to the runtime's view hub (core.host/testing's Subscriber),
      * as `user` (the owner by default): a member's own views and dialogs come on it. */
     connect: async (user = owner) => host.connectWith(await host.login(user), runtime),
     /** Every object goes to sleep; the next call wakes it from its storage. */

@@ -54,10 +54,10 @@ lists the client halves of its fragments in the snapshot a page gets when it att
 
 ## `activate(renderer)`
 
-**Status: today** (the contract, `packages/core.kernel/src/client-half.ts`, is on `main`; its
+**Status: today** (the contract, `packages/core.sdk/src/client-half.ts`, is on `main`; its
 header still calls it a prototype, as it may change before 0.1.0).
 
-A client module exports up to three functions. From `packages/core.kernel/src/client-half.ts`:
+A client module exports up to three functions. From `packages/core.sdk/src/client-half.ts`:
 
 ```ts
 export interface ClientModule {
@@ -163,24 +163,24 @@ Only adapters: a client half contributes no commands, views or menus; those live
 
 ### What a client half may reach
 
-`ClientContext` (`packages/core.kernel/src/client-half.ts`) is everything a client half gets from
+`ClientContext` (`packages/core.sdk/src/client-half.ts`) is everything a client half gets from
 the page: `run(command, args)` (a command of the runtime, as the page's user), `content`
 (resources' bytes by URI, through the runtime's content route) and, optionally, `narrow(code)` (a
 link under a narrowed token). Never an adapter's method: the runtime's edge is closed to them.
 
 ## One React, shared modules, prebuilt styles
 
-**Status: today.** The page is `core.workbench.view-shadcn`'s `startPage`: one React tree, Dockview
+**Status: today.** The page is `core.shell.browser`'s `startPage`: one React tree, Dockview
 for the tabs and zones, the components of `@statewalker/core.ui.view-shadcn` (shadcn/ui). Every client
 half renders in that tree, with the page's React. An application is built once
-(`devkit.app-shell.node`'s `appBuilder().buildWeb()`, one Rolldown build): the page, one
+(`devkit.app.node`'s `appBuilder().buildWeb()`, one Rolldown build): the page, one
 `fragments/<id>.js` per client half, and what they share (React, core.ui.view-shadcn, CodeMirror) in
 `chunks/`, loaded once. One Tailwind build gives `app.css`; the application lists every source
 whose utilities it uses. From `apps/template/web/styles.css`:
 
 ```css
 @import "tailwindcss";
-@import "@statewalker/core.workbench.view-shadcn/styles.css";
+@import "@statewalker/core.shell.browser/styles.css";
 
 @source "../../../fragments/org.statewalker.hello/src";
 @source "../../../fragments/system.jobs/src";
@@ -188,7 +188,7 @@ whose utilities it uses. From `apps/template/web/styles.css`:
 ```
 
 So a client half imports `react`, `@statewalker/core.ui.view-shadcn` and
-`@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`) and bundles none of them.
+`@statewalker/core.shell.browser` (`useModel`, `runOn`) and bundles none of them.
 
 **Status: planned, under review.** ADR *react-only-shell-with-shared-modules* decided an import map
 for the shared modules and prebuilt CSS per fragment, so a fragment's client half can be built and
@@ -259,15 +259,15 @@ builds the application's web code.
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `client` (in `defineFragment`) | `{ source, components, entries? }` | `packages/core.kernel/src/fragment.ts` | today |
-| `ClientModule` | `{ activate?(renderer), contributes?(link), start?(context) }` | `packages/core.kernel/src/client-half.ts` | today |
-| `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)` | `packages/core.kernel/src/client-half.ts` | today |
-| `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home? }` | `packages/core.kernel/src/client-half.ts` | today |
-| `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.kernel/src/client-half.ts` | today |
-| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)` | `packages/core.kernel/src/client-half.ts` | today |
-| `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.kernel/src/client-half.ts` | today |
-| `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.kernel/src/client.ts` | today |
-| `useModel`, `runOn` | a view object's data model; run its action | `packages/core.workbench.view-shadcn` | today |
-| `pageRegistry` | the page's component registry | `packages/core.workbench.view-shadcn/src/components.tsx` | today |
+| `client` (in `defineFragment`) | `{ source, components, entries? }` | `packages/core.sdk/src/fragment.ts` | today |
+| `ClientModule` | `{ activate?(renderer), contributes?(link), start?(context) }` | `packages/core.sdk/src/client-half.ts` | today |
+| `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)` | `packages/core.sdk/src/client-half.ts` | today |
+| `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home? }` | `packages/core.sdk/src/client-half.ts` | today |
+| `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.sdk/src/client-half.ts` | today |
+| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)` | `packages/core.sdk/src/client-half.ts` | today |
+| `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.sdk/src/client-half.ts` | today |
+| `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.sdk/src/client.ts` | today |
+| `useModel`, `runOn` | a view object's data model; run its action | `packages/core.shell.browser` | today |
+| `pageRegistry` | the page's component registry | `packages/core.shell.browser/src/components.tsx` | today |
 | Tab title and icon from `viewType` | no client half for A2UI-only fragments | ADR *fragment-declaration-api*, point 5 | planned |
 | Shared modules by import map, CSS per fragment | client halves built and installed apart | ADR *react-only-shell-with-shared-modules* | planned, under review |

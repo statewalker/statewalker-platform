@@ -198,7 +198,7 @@
 </g>
 <text x="332" y="462" font-size="13.5" font-weight="650" fill="#5236b8" text-anchor="start">One dynamic worker: code id <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="12.5">runtime@&lt;repository version&gt;</tspan>
 </text>
-<text x="332" y="482" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the shared modules (the kernel's declaration API) and every installed runtime half</text>
+<text x="332" y="482" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the shared modules (core.sdk's declaration API) and every installed runtime half</text>
 <text x="332" y="499" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">a new repository version (install, upgrade, remove) restarts it</text>
 <rect x="855" y="100" width="220" height="110" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5" stroke-dasharray="6 4"/>
 <g transform="translate(1051 107) scale(0.6666666666666666)" fill="none" stroke="#b86e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

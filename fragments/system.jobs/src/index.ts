@@ -5,7 +5,7 @@
 // a Jobs list and a job view per member, drawn by its React client half; the starter notified
 // through the workbench when a job ends.
 
-import { defineFragment, Jobs, Views } from "@statewalker/core.kernel";
+import { defineFragment, Jobs, Views } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID, JOB_PANEL, JOBS_PANEL } from "./api.js";

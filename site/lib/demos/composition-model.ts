@@ -3,7 +3,7 @@
 // `remove` are the app runtime's own methods: the runtime re-assembles its registry from the
 // fragments it now has, and the view hub drops the views of fragments that left. `state` reads
 // back what the runtime says it runs, the commands it answers, and the views each fragment opens.
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import helloRuntime from "@statewalker/fragment.hello";
 import { ShowHello } from "@statewalker/fragment.hello/api";
 import helloPackage from "@statewalker/fragment.hello/package.json" with { type: "json" };

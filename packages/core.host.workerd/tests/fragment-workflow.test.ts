@@ -1,14 +1,14 @@
 // The host's one Workflow class (statewalker/statewalker-root#983, fragment-supervisor.ts
 // `fragmentWorkflowClass`), host-free: which code an instance loads, and how it ends without it.
-// It runs on workerd and CellB in devkit.app-shell.node's tests/run-time-workflows.test.ts.
+// It runs on workerd and CellB in devkit.app.node's tests/run-time-workflows.test.ts.
 
-import type { StoredArchive } from "@statewalker/core.app-runtime";
+import type { StoredArchive } from "@statewalker/core.host";
 import {
   scopedWorkflow,
   type Workflow,
   type WorkflowCode,
   type WorkflowCreateOptions,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { codeIdOf, fragmentWorkflowClass } from "../src/fragment-supervisor.js";
 

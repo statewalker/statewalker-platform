@@ -1,7 +1,7 @@
 // What this application's hosts can run: the application and every fragment it names, with their
 // languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
 
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import helloRuntime from "@statewalker/fragment.hello";
 import helloPackage from "@statewalker/fragment.hello/package.json" with { type: "json" };
 import { server as helloServer } from "@statewalker/fragment.hello/server";

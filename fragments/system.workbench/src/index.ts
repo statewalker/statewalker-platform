@@ -14,7 +14,7 @@ import {
   setting,
   settingsGroup,
   Views,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { L10n, LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
   Notify,

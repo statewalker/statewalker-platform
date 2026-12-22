@@ -1,7 +1,7 @@
-// The types hello's tokens give their callers (statewalker-root research 08, kernel schema API):
-// pinned on the Valibot api.ts, kept when api.ts moves to `@statewalker/core.kernel/schema`.
+// The types hello's tokens give their callers (statewalker-root research 08, SDK schema API):
+// pinned on the Valibot api.ts, kept when api.ts moves to `@statewalker/core.sdk/schema`.
 
-import type { ArgsOf, ErrorsOf, ResultOf } from "@statewalker/core.kernel";
+import type { ArgsOf, ErrorsOf, ResultOf } from "@statewalker/core.sdk";
 import { expectTypeOf, test } from "vitest";
 import type {
   CountGreetings,

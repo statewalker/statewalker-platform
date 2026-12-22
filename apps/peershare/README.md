@@ -74,9 +74,9 @@ on a test application of its own (`fragments/org.statewalker.peershare/tests/app
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
+**Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

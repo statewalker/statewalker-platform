@@ -4,8 +4,8 @@
 // body; the harness's fetch is the Worker's (objects.ts registers it in the realm). Where the host
 // binds no class (plain Node) the instance says so. It also keeps each member's current session id.
 
-import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { ASK, registry } from "./host.js";
 import { harnessEnv } from "./vars.js";
 

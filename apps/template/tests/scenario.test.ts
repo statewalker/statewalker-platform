@@ -2,7 +2,7 @@
 // through the edge, as on the Worker hosts.
 
 import { localHost } from "@statewalker/core.host.node";
-import { devLogin, userOf, viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
+import { devLogin, userOf, viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { test } from "vitest";
 import { catalog } from "../catalog.ts";
 import { templateScenario } from "../scripts/scenario.ts";

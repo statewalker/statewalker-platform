@@ -3,7 +3,7 @@
 // projects stored in the runtime (`sqlite`), the only files backend there.
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { fragments, searchTestApp } from "../app-catalog.js";
 
 const worker = runtimeWorker(newCatalog([searchTestApp], fragments));

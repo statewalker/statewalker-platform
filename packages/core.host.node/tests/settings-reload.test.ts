@@ -3,7 +3,7 @@
 // so no command loops over `Views.list` and `reload` after setting one, and no view type has to
 // declare it (statewalker/statewalker-root#1008).
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import {
   command,
   commandToken,
@@ -13,7 +13,7 @@ import {
   settingsGroup,
   Views,
   viewType,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { test } from "vitest";
 import { testApplication } from "../src/testing.js";
 

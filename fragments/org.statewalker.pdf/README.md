@@ -30,13 +30,13 @@ Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, se
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`), and `@statewalker/core.kernel` (with `./a2ui`).
-- The application's page build copies `@embedpdf/snippet` and its PDFium wasm to `build/vendor/embedpdf`, through the `vendor` option of `@statewalker/devkit.app-shell.node`'s build (as `apps/notes/scripts/build.ts` does).
+- `@statewalker/system.files` (`FileContent`), and `@statewalker/core.sdk` (with `./a2ui`).
+- The application's page build copies `@embedpdf/snippet` and its PDFium wasm to `build/vendor/embedpdf`, through the `vendor` option of `@statewalker/devkit.app.node`'s build (as `apps/notes/scripts/build.ts` does).
 
 ## Use
 
 ```ts
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import files from "@statewalker/system.files";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
@@ -63,8 +63,8 @@ An application includes it by listing `org.statewalker.pdf` in its `Application.
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

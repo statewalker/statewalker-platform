@@ -1,7 +1,7 @@
 // The sandbox's grant (statewalker/statewalker-root#848; ADR 2026-11-19-code-kinds-and-trust):
 // what a sandbox may reach, empty by default. Checked here, by the fragment's set-grant command and
 // by the page's broker alike, and turned into the Biscuit block that narrows the page's token
-// (core.kernel/client `ClientContext.narrow`), so the runtime's authorizer refuses what the grant does not
+// (core.sdk/client `ClientContext.narrow`), so the runtime's authorizer refuses what the grant does not
 // name even if the broker were wrong.
 //
 // What a sandbox is never granted: a system fragment's command (installing fragments, the vault,

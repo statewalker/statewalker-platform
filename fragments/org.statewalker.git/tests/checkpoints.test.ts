@@ -6,8 +6,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { command, commandToken, defineFragment, withServer } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { command, commandToken, defineFragment, withServer } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { type AgentRunHook, AgentRunHooks } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";

@@ -7,7 +7,7 @@
 
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import gitRuntime from "@statewalker/fragment.git";
 import { server as gitServer } from "@statewalker/fragment.git/server";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";

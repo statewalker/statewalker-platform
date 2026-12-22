@@ -5,7 +5,7 @@
 // fragment runs statewalker-fsm's engine in its instance (#785); the debugger's panels come with
 // #786.
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as FSM_PROCESS, ShowProcesses, ShowRuns } from "@statewalker/fragment.fsm-process/api";
 import { ID as JOBS } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";

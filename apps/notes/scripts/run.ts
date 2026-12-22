@@ -1,4 +1,4 @@
-// The notes application on its hosts (@statewalker/devkit.app-shell.node/hosts; statewalker-platform#338):
+// The notes application on its hosts (@statewalker/devkit.app.node/hosts; statewalker-platform#338):
 //   `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`  its part of the cross-host
 //            scenario (scripts/scenario.ts: the platform's model on notes runtimes, from creating
 //            them from the application to export and import); in the browser, first that its page
@@ -17,7 +17,7 @@ import {
   runOnHost,
   serve,
   servePage,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { catalog } from "../catalog.ts";
 import { app } from "./build.ts";
 import { scenario } from "./scenario.ts";

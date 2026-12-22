@@ -30,7 +30,7 @@ part is. Every section that describes an interface starts with one marker line:
 | **Status: in design** | being designed; the section says what is known and links the design | no ADR yet |
 
 The declaration API of the ADR *fragment-declaration-api* (statewalker-root) is decided (its
-amendment of 2026-12-21) and built on this branch as a prototype: `declare(ID)`, the kernel's schema API `s.*` (`@statewalker/core.kernel/schema`),
+amendment of 2026-12-21) and built on this branch as a prototype: `declare(ID)`, core.sdk's schema API `s.*` (`@statewalker/core.sdk/schema`),
 `forward(...)`, `ServerOf<Api>`, `contributes` as an array, the `./server` entry and
 `withServer`, `via(Adapter, "method")` and `failed(code, data)`; a library's schemas are taken
 through the same `./schema` entry (there is no `./valibot` entry). `command(Token, run, { menu })`, `fail`, `ctx.get` and change tokens are today.
@@ -107,7 +107,7 @@ adapter announces.
 
 One declaration per command, one API for people, agents, MCP and programs. The token in
 `api.ts` (`command(key, { title, input, output, errors, access, expose })` from `declare(ID)`),
-schemas in the kernel's `s.*` API, the handler (`command(Token, run, { menu })`), its context
+schemas in core.sdk's `s.*` API, the handler (`command(Token, run, { menu })`), its context
 (`ctx.get`, `ctx.setting`, `ctx.t`, `ctx.runtime.run`), menus and keys, exposures (agents as
 tools, MCP, the JSON API with OpenAPI, HTTP routes), declared errors (`fail`, `invalid-input`,
 `internal`, nested failures), access levels and the caller.
@@ -119,7 +119,7 @@ tools, MCP, the JSON API with OpenAPI, HTTP routes), declared errors (`fail`, `i
   tool, an MCP tool and an HTTP route).
 - **Code:** hello's `api.ts` tokens and `index.ts` handlers; `fragments/org.statewalker.notes/src/commands.ts`;
   `fragments/system.files/src/commands.ts` (many commands, access levels);
-  `packages/core.kernel/src/schema.ts` and `errors.ts` (the reference).
+  `packages/core.sdk/src/schema.ts` and `errors.ts` (the reference).
 - **Transparent command calls.** `command(Token, via(Adapter, "method"))` for a command that only
   forwards, `failed(code, data)` for a declared error answered as data, and commands called as
   functions (research 09, decided by the ADR's amendment of 2026-12-21, prototype P5).
@@ -144,7 +144,7 @@ declarative view types.
   screenshot: hello's view in a second tab).
 - **Code:** hello's `viewType(Hello, ...)`; `fragments/org.statewalker.notes/src/views.ts`;
   `fragments/system.jobs/src/views.ts` (a list that follows changes);
-  `packages/core.kernel/src/a2ui.ts` (the components).
+  `packages/core.sdk/src/a2ui.ts` (the components).
 - **Demo:** the site's *Elements* page (two panes on one view object); `apps/template` in two
   tabs.
 
@@ -157,7 +157,7 @@ components; catalog components; client adapters and page work; why most fragment
 - **Diagrams:** `06-client-half.svg` (the clients lane zoomed: the page, its renderer, the
   component catalog, a fragment's `client.ts`; the A2UI arrow to the view hub unchanged).
 - **Code:** `fragments/system.files/src/client.ts` (editors), the workbench's renderer in
-  `packages/core.workbench.view-shadcn`; `packages/core.kernel/src/client-half.ts`.
+  `packages/core.shell.browser`; `packages/core.sdk/src/client-half.ts`.
 - **Demo:** `apps/files` (the explorer and its editors): `cd apps/files && node scripts/run.ts serve`.
 
 ### 07 Runtime and server over RPC
@@ -173,8 +173,8 @@ wakes one on its first call; placement changes nothing in the code.
   acts as whom: a command's caller through the adapter, a view's `load` as the runtime, an action
   as the connection, `asRuntime()`), `07-wake.svg` (a lazy stand-in, the first call waking the
   instance, the second call direct).
-- **Code:** hello's gateway and `ServerOf`; `packages/core.app-runtime/src/rpc.ts` and
-  `fragment-cell.ts` (the reference); `packages/core.kernel/src/fragment.ts` (`forward`).
+- **Code:** hello's gateway and `ServerOf`; `packages/core.host/src/rpc.ts` and
+  `fragment-cell.ts` (the reference); `packages/core.sdk/src/fragment.ts` (`forward`).
 - **Demo:** `apps/template`'s greet across a sleep on workerd:
   `cd apps/template && node scripts/run.ts workerd`.
 
@@ -192,7 +192,7 @@ dynamic worker in a facet, adding and removing fragments while an app runs, and 
   upgrade and remove in its caption).
 - **Code:** `apps/template/catalog.ts` and `application.ts`; `withServer` and
   `fragmentPackage(dir)` (`packages/core.host.node/src/testing.ts`); hello's `package.json`
-  entries; `packages/core.kernel/src/catalog.ts`.
+  entries; `packages/core.sdk/src/catalog.ts`.
 - **Demo:** the site's *Why* page adds and removes the tally fragment live; `apps/assistant`'s catalog
   offers fragments to add while it runs.
 

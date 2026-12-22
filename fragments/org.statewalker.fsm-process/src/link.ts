@@ -9,7 +9,7 @@
 // fragment reloads, but a run's debugger only for its own run (`ItsRunChanged`, #554), and its job
 // index and request views follow (jobs.ts, requests.ts).
 
-import { type AdapterLink, adapter, type Workspace } from "@statewalker/core.kernel";
+import { type AdapterLink, adapter, type Workspace } from "@statewalker/core.sdk";
 import { type DebuggerTarget, Engine, type EngineApi, RunsChanged } from "./api.js";
 import type { server } from "./server.js";
 

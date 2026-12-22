@@ -62,7 +62,7 @@ the homeserver are.
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`) for its texts, and the runtime's `Views` for its view.
-- For the client half: `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.ui.view-shadcn`
+- For the client half: `@statewalker/core.shell.browser`, `@statewalker/core.ui.view-shadcn`
   and React.
 - A running Matrix homeserver and its client: a checkout of
   [statewalker/cellb.dev](https://github.com/statewalker/cellb.dev) with `pnpm install` run in it.
@@ -124,8 +124,8 @@ the fragment's `homeserver` setting to empty, so the client uses its own origin,
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`core.shell.browser`](../../packages/core.shell.browser), [`system.l10n`](../system.l10n).
 - Used by: nothing.
 <!-- layer:end -->

@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
+import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -49,10 +49,10 @@ test("its menu item is the Show command's own: Versions… in the explorer's con
   expect((declaredContributions(fragment) ?? []).some((c) => c.kind === "menu")).toBe(false);
 });
 
-// statewalker/statewalker-root#1020: the tokens built by `declare(ID)` from the kernel's schemas
+// statewalker/statewalker-root#1020: the tokens built by `declare(ID)` from core.sdk's schemas
 // equal those of the API before it (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`),
 // kept in tests/fixtures/api-before.json.
-test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+test("its tokens are those of the API before declare(ID) and core.sdk's schemas", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;

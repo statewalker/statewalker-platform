@@ -16,7 +16,7 @@
 // Each fragment Worker binds back to the app runtime's Worker (RUNTIME_SERVICE, its
 // RuntimeEntrypoint, #428): its instances' access checks and events. The bindings go both ways, so
 // a first deployment puts the runtime's Worker up without its `services`, then the fragment
-// Workers, then the runtime's Worker as generated (devkit.app-shell.node's build.ts).
+// Workers, then the runtime's Worker as generated (devkit.app.node's build.ts).
 //
 // A fragment's Worker has no public URL (`workers_dev: false`, no route): its instances are reached
 // only through the app runtime, as on workerd and CellB, where they are not routed either.
@@ -26,7 +26,7 @@
 // (AUTH_PUBLIC_KEY, AUTH_SECRET_KEY) are not in them: a deployment sets them as secrets of the app
 // runtime's Worker (`wrangler secret put`); an application's `node scripts/run.ts cloudflare` passes them as vars.
 
-import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.app-runtime";
+import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.host";
 import {
   type Catalog,
   instanceOf,
@@ -35,12 +35,12 @@ import {
   workflowBindingOf,
   workflowClassOf,
   workflowNameOf,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { checkWorkflows, type WorkflowDeclaration } from "./workerd-config.js";
 
 /** What a fragment Worker's entrypoint answers over its service binding (fragment-worker.ts). */
 export interface FragmentService {
-  /** Runs `method` (one the fragment kind answers, core.app-runtime rpc.ts) on the instance `name`. */
+  /** Runs `method` (one the fragment kind answers, core.host rpc.ts) on the instance `name`. */
   call(name: string, method: string, args: unknown[]): Promise<unknown>;
 }
 
@@ -216,7 +216,7 @@ type FragmentStub = ReturnType<FragmentNamespace["getByName"]>;
 /**
  * The app runtime's FRAGMENT namespace when its instances live in other Workers: an instance
  * "<app runtime>/<fragment id>" (or keyed, "<…>:<key>") is reached through the service binding of
- * its fragment's Worker (core.kernel `instanceOf`).
+ * its fragment's Worker (core.sdk `instanceOf`).
  */
 export function fragmentsOverServices(env: object): FragmentNamespace {
   const bindings = env as Record<string, FragmentService | undefined>;

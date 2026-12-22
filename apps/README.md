@@ -10,10 +10,10 @@ panels, dialogs, notifications and settings. A folder holds only:
 - its hosts: `src/hosts/entry-*.ts` (the Worker for workerd and Cloudflare, CellB on Node, CellB in
   a tab), `src/hosts/backends.ts` when it enables storage backends of its own, `wrangler.jsonc`;
 - its page: `web/` (`index.html`, `main.tsx` calling `startPage` from
-  `@statewalker/core.workbench.view-shadcn`, `styles.css` importing that package's styles, and
+  `@statewalker/core.shell.browser`, `styles.css` importing that package's styles, and
   `cellb-host.ts`);
-- its scripts: `scripts/build.ts` (on `@statewalker/devkit.app-shell.node`'s `appBuilder`) and
-  `scripts/run.ts` (on `@statewalker/devkit.app-shell.node/hosts`: `node scripts/run.ts <host>`
+- its scripts: `scripts/build.ts` (on `@statewalker/devkit.app.node`'s `appBuilder`) and
+  `scripts/run.ts` (on `@statewalker/devkit.app.node/hosts`: `node scripts/run.ts <host>`
   runs its part of the cross-host scenario on node, workerd, cloudflare, cellb, bun or browser, and
   `serve` its page for a person), with its part of the scenario beside them;
 - its tests (`tests/`) and its views' screenshots (`tests/screenshots/`, `node scripts/run.ts

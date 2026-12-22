@@ -21,8 +21,8 @@ import {
   type Principal,
   type ResourceAccess,
   type Workspace,
-} from "@statewalker/core.kernel";
-import type { View } from "@statewalker/core.kernel/views";
+} from "@statewalker/core.sdk";
+import type { View } from "@statewalker/core.sdk/views";
 import { type EngineApi, processUri, runUri } from "./api.js";
 
 /** A principal and what the runtime's rules let them do at a URI. */

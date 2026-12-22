@@ -4,12 +4,12 @@
 // commands with their title, input, output and errors, its adapter (the runtime half's only gateway
 // to its server part, `ServerOf<EngineApi>` in server.ts), its typed change, its view types and the
 // explorer's surface contract. Every key is `<id>/<local>`, built by `declare(ID)` from the id
-// written once; the schemas are the kernel's (`s.*`, plain JSON Schema). Its types are the engine's
+// written once; the schemas are core.sdk's (`s.*`, plain JSON Schema). Its types are the engine's
 // own (`@statewalker/fsm.process`'s `explorer/contract.ts`, statewalker-root#785); the view ids,
 // component names and actions keep the engine explorer's names.
 
-import type { CommandAccess } from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+import type { CommandAccess } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import type {
   Actor,
   Breakpoint,
@@ -265,8 +265,8 @@ export type DebuggerPanelRead = Omit<DebuggerRead, "models"> & {
   models: { [P in DebuggerPanel]?: DebuggerModels[P] };
 };
 
-/** A caller as the engine sees it: the kernel's `Principal`, written here because an api.ts
- * takes only tokens, schema and storage types from the kernel. */
+/** A caller as the engine sees it: core.sdk's `Principal`, written here because an api.ts
+ * takes only tokens, schema and storage types from core.sdk. */
 export interface Principal {
   user: string;
   teams?: string[];

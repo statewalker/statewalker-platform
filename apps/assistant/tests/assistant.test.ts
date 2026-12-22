@@ -7,7 +7,7 @@
 // planner's plugin on statewalker-ai's harness: tests/agents.test.ts and
 // fragments/system.agents/tests/tools.test.ts.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   AskUser,

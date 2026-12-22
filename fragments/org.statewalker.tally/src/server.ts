@@ -3,8 +3,8 @@
 // fragment's instance, so it survives its sleep. It announces each change as `TallyChanged`, and
 // the views that declare it reload. It knows no view.
 
-import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type TallyApi, TallyChanged } from "./api.js";
 
 /** Its stored state: the count. */

@@ -4,7 +4,7 @@
 // nobody is sent what they may not see), and a job that ends notifies its starter alone (the
 // workbench's per-member notifications), with a button that opens the job's view.
 
-import { type Ctx, type JobEvent, Jobs } from "@statewalker/core.kernel";
+import { type Ctx, type JobEvent, Jobs } from "@statewalker/core.sdk";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID, JobsChanged, OpenJob } from "./api.js";
 import { ENDED } from "./texts.js";

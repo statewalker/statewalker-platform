@@ -8,7 +8,7 @@
 // nothing comes from a CDN. It is imported on the first PDF opened, so other pages never load
 // its ~7 MB.
 
-import type { ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientRenderer } from "@statewalker/core.sdk/client";
 import { PDF_VIEWER, type PdfViewerProps } from "./api.js";
 
 const vendor = new URL("./vendor/embedpdf/", new URL("..", import.meta.url)); // build/vendor/…

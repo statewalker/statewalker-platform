@@ -12,8 +12,8 @@ import {
   type WorkflowRun,
   workflow,
   workflowOf,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import {
   type GreeterApi,
   type GreetingJobStatus,

@@ -1,7 +1,7 @@
 // What the harness's classes and its fetch are told beside the Worker's env
 // (statewalker/statewalker-root#940): where their bindings are (the fragment's own, under its
 // prefix), and that their telemetry is off. No import of the harness here: the server half reads it.
-import { objectBindingOf } from "@statewalker/core.kernel";
+import { objectBindingOf } from "@statewalker/core.sdk";
 import { ID } from "./api.js";
 
 /** The prefix of the harness's bindings in the Worker's env: `OBJECT__SYSTEM_AGENTS__`. */

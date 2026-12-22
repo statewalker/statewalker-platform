@@ -53,8 +53,8 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:"
   },
   "devDependencies": {

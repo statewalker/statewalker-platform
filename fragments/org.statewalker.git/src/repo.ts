@@ -12,7 +12,6 @@
 //
 // One operation at a time per project: they share the index.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   CommandFailure,
@@ -20,7 +19,8 @@ import {
   fail,
   type Mount,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Git, type GitOptions } from "@statewalker/vcs-commands";
 import { createGitFilesBackend, openGitLinkedWorktrees } from "@statewalker/vcs-store-files";

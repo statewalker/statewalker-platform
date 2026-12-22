@@ -4,10 +4,10 @@
 // driven through the runtime's command API at the edge, as a page or an agent calls it. It
 // declares the hosting need the builders bring: a cross-origin isolated page.
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
-import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.kernel";
+import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.sdk";
 import { WriteFile } from "@statewalker/system.files/api";
 import { buildTestApp, FRAGMENTS } from "./app-catalog.js";
 

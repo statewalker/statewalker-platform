@@ -13,7 +13,7 @@
 // runtime is awake (a command or the versions view); a change made while it was not followed is
 // what a version list reports as `changed`, and the next save takes it.
 
-import type { Workspace } from "@statewalker/core.kernel";
+import type { Workspace } from "@statewalker/core.sdk";
 import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { DocumentFormat } from "./api.js";

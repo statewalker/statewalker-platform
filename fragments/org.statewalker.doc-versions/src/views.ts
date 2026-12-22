@@ -17,7 +17,7 @@ import {
   Views,
   viewType,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import {
   FileSelection,
   type FileSelectionApi,

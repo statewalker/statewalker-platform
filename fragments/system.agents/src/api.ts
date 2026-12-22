@@ -8,8 +8,8 @@
 // its key from their vault. A host that does not bind the harness's Durable Objects (plain Node)
 // leaves it unavailable, and every call says so.
 
-import type { CommandAccess } from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+import type { CommandAccess } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.agents";
 const { adapter, command, key } = declare(ID);

@@ -1,0 +1,286 @@
+// PROTOTYPE: what every app runtime provides to every fragment, as tokens (cells/runtime-cell.ts
+// registers the providers). Fragments import these, never the runtime itself.
+
+import type { CommandScope } from "./fragment.js";
+import type { FilesSpec, ProjectData } from "./storage.js";
+import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
+import type { View, ViewRef } from "./views.js";
+import type { MountDeclaration } from "./workspace.js";
+
+/** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
+ * workspace, one mount, or one project (its manifest's `settings`, edited as a file, or its
+ * declaration's). */
+export type SettingScope = "user" | "workspace" | "mount" | "project";
+
+/** Who a write of the owner's profile is for: the caller's token (`CommandScope.caller`),
+ * server-side only. Without it, such a write is refused. */
+export interface CallerOptions {
+  caller?: string;
+}
+
+export interface SettingsApi {
+  /** The value and the scope it came from: project, workspace, profile, application, feature,
+   * fragment. */
+  resolve(key: string): Promise<{ value: unknown; from: string }>;
+  get(key: string): Promise<unknown>;
+  /** Sets the value in `scope` (this adapter's level by default); `undefined` or `null` removes it
+   * there (it goes back to the next scope's). The `user` scope writes the runtime owner's profile:
+   * only under that owner's token, `caller` (the command's `scope.caller`); refused otherwise. */
+  set(key: string, value: unknown, scope?: SettingScope, options?: CallerOptions): Promise<void>;
+  /** The value of every scope that has one (the fragment's default as `default`). */
+  inspect(
+    key: string,
+  ): Promise<Partial<Record<SettingScope | "application" | "feature" | "default", unknown>>>;
+}
+
+/** A vault's header, kept in the profile: the data key, wrapped by the password key. */
+export interface VaultHeader {
+  salt: string;
+  iv: string;
+  wrapped: string;
+}
+
+/** A value sealed with the vault's data key. */
+export interface Sealed {
+  iv: string;
+  data: string;
+}
+
+/** What a runtime asks the client holding the vault: seal a value (creating the vault if the
+ * profile has none: the answer then carries its header), or unseal one. */
+export type VaultRequest =
+  | { op: "seal"; header?: VaultHeader; value: unknown }
+  | { op: "unseal"; header: VaultHeader; sealed: Sealed };
+export type VaultAnswer = { header?: VaultHeader; sealed: Sealed } | { value: unknown };
+
+/** The user's vault. The profile stores it sealed; only a client holding the password (a page)
+ * seals and unseals, on the runtime's request over the page's connection. A secret unsealed for
+ * this runtime stays in its memory until it sleeps. */
+export interface VaultApi {
+  keys(): Promise<string[]>;
+  /** A sealed value: only the client (the vault's password holder) opens it. */
+  sealed(key: string): Promise<unknown>;
+  /** Seals `value` (asking the page, which may ask for the password) and stores it in the
+   * profile; returns its reference, `vault:<key>`, to keep in its place. The vault is the
+   * owner's profile: only under the owner's token, `caller`. */
+  put(key: string, value: string, options?: CallerOptions): Promise<string>;
+  /** `value` with each `vault:<key>` string in it replaced by the secret. Throws "The vault is
+   * locked: …" when no page can unseal it. */
+  fill<T>(value: T): Promise<T>;
+  /** Only under the owner's token, `caller`, as `put`. */
+  remove(key: string, options?: CallerOptions): Promise<void>;
+}
+
+/** A reference to a vault entry, kept where the secret would be. */
+export const vaultRef = (key: string) => `vault:${key}`;
+export const isVaultRef = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith("vault:");
+
+/** Settings by scope, at workspace and project level. Keys are "<fragment-id>/<key>". */
+export const Settings = adapterToken<SettingsApi>("runtime/settings");
+export const Vault = adapterToken<VaultApi>("runtime/vault");
+
+/** A resource's bytes, as the runtime serves them to its clients (the content route,
+ * src/hosts/edge.ts): what a client half reads and uploads. The fragment that stores resources
+ * provides it (the files fragment). */
+export interface ContentApi {
+  bytes(): Promise<Uint8Array | undefined>;
+  write(bytes: Uint8Array): Promise<void>;
+}
+export const Content = adapterToken<ContentApi>("runtime/content");
+
+/** The texts of the interface language, as a declaration's `ctx.t` reads them (`Ctx`): the
+ * runtime's, provided by its l10n fragment (system.l10n). */
+export interface TextsApi {
+  /** The texts of `namespace` (a fragment id): `key`'s text, `english` without one, `{name}`
+   * filled from `params`. */
+  translator(
+    namespace: string,
+  ): Promise<(key: string, english: string, params?: Readonly<Record<string, unknown>>) => string>;
+}
+
+export const Texts = adapterToken<TextsApi>("runtime/texts");
+
+/** The runtime's view hub, as fragments reach it: publish a view object (every subscriber
+ * connection gets its surface), reload or close one. */
+export interface ViewsApi {
+  /** Publishes the object (loading it), or finds it open; returns its id (= its surface id). */
+  open(ref: ViewRef): Promise<string>;
+  reload(id: string): Promise<void>;
+  close(id: string): void;
+  /** The ids of the open objects. */
+  list(): Promise<string[]>;
+  /** An open object's current values, or undefined. */
+  get(id: string): Promise<View | undefined>;
+  /** Writes fields of an open object (as the app), then reloads it. Does not wait for the
+   * reload: an action of that object may be running (and waiting on this). */
+  update(id: string, fields: Record<string, unknown>): Promise<void>;
+  /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
+   * answer a dialog. With `user`: those that see a view of that member's (`params.user`) and
+   * may act on it, their own that do not only read and the runtime's in-process ones
+   * (statewalker-platform#328). */
+  connections(user?: string): number;
+  /** The members the hub serves now (its live connections served as a user, those that only
+   * read included), each with whether they may see a URI under every token their connections
+   * hold (the narrowest wins; a member with no token that holds sees nothing): what a fragment
+   * checks before it sends a member something of their own, a notification say
+   * (statewalker-platform#415). Their tokens stay in the runtime. Absent where no hub serves
+   * members. */
+  members?(): { user: string; sees(uri: string): boolean }[];
+}
+
+export const Views = adapterToken<ViewsApi>("runtime/views");
+
+/** The runtime's own methods a command may call (its `scope.runtime`). */
+export interface RuntimeApi {
+  /** Mounts a storage. One outside this runtime (any backend but `sqlite`) is the user's: stored
+   * in their profile, it appears in every runtime of theirs, so adding, changing or removing it
+   * needs the owner's token, `caller` (a command's `scope.runtime` passes its own caller:
+   * `withCaller`). */
+  addMount(declaration: MountDeclaration, options?: CallerOptions): Promise<void>;
+  /** Takes a mount out of the workspace (its files stay where they are). */
+  removeMount(name: string, options?: CallerOptions): Promise<void>;
+  /** Renames a mount for people, or moves it (`resource://<mountPoint>/…`). */
+  updateMount(
+    name: string,
+    patch: { title?: string; mountPoint?: string },
+    options?: CallerOptions,
+  ): Promise<void>;
+  /** @deprecated `addMount`. Removed after the next release (statewalker-root#857). */
+  addProject(declaration: MountDeclaration, options?: CallerOptions): Promise<void>;
+  /** @deprecated `removeMount`. Removed after the next release. */
+  removeProject(name: string, options?: CallerOptions): Promise<void>;
+  /** @deprecated `updateMount`. Removed after the next release. */
+  updateProject(
+    name: string,
+    patch: { title?: string; mountPoint?: string },
+    options?: CallerOptions,
+  ): Promise<void>;
+  run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
+  /** The names of the files backends this host registered (storage/files-backends.ts). */
+  backends(): string[];
+  /** Who the caller is on this runtime: its user and level (the owner "admin", a member the
+   * level the access list gives). Throws a 401 without a caller (none, or an ambiguous one: a
+   * view connection id holding different tokens) or for a token that does not hold, and a 403
+   * for a user who is not a member. Never falls back to the owner. */
+  principal(options?: CallerOptions): Principal;
+  /** A member as this runtime knows them now, when no call of theirs runs (a view of theirs
+   * loading, or reloaded after someone else's act; statewalker/statewalker-root#787): their level
+   * from the owner and the access list as it stands, through their own grant or a team's (the
+   * teams the latest token of theirs this runtime verified named; none while it has seen no
+   * token of theirs). Throws a 403 for a user who is not a member. Never their agent: an agent
+   * acts only through a call. */
+  member(user: string): Principal;
+  /** Asks the owner to install fragments this runtime lacks (a project's nature or manifest wants
+   * them, ADR projects-natures-builders-and-history 10): each is recorded as a proposal, with its
+   * reason, until the owner installs it (`install`) or blocks it (`consent`). Nothing is installed
+   * here. Ids the catalog does not have, those installed and those blocked are skipped; returns
+   * the ids proposed now. */
+  proposeInstall(ids: string[], options?: CallerOptions & { reason?: string }): Promise<string[]>;
+}
+
+/** A fragment someone asked the owner to install (`RuntimeApi.proposeInstall`): why, by whom
+ * (the caller's user; none for the runtime's own work), and when (ms). */
+export interface InstallProposal {
+  id: string;
+  reasons: string[];
+  by?: string;
+  at: number;
+}
+
+/** A caller as a runtime knows it: the token's user, the teams it names, and its level on the
+ * runtime (owner "admin", editor "write", viewer "read"). */
+export interface Principal {
+  user: string;
+  teams?: string[];
+  level: CommandAccess;
+  /** The agent acting for the user, when the caller's token was narrowed for one. */
+  agent?: string;
+}
+
+/** What a principal may do at a URI: `hidden`, or a level (path rules narrow the level). */
+export type ResourceAccess = "hidden" | CommandAccess;
+
+/** The runtime's access list and path rules, for fragments acting for a caller. Enforcement is
+ * the runtime's (at its entry, over every reply and view frame); this is for code that walks
+ * storages for a caller (a recursive copy, a search), so that hidden paths are never read and
+ * read-only ones never written. */
+export interface AccessApi {
+  /** The caller's rules compiled once: what they may do at a URI (a view URI is its resource's).
+   * Throws a 401 without a caller, a 403 for one who is not a member. */
+  of(options: CallerOptions): (uri: string) => ResourceAccess;
+  /** A member's rules as `of` compiles a caller's, for the member `RuntimeApi.member` gives
+   * (their level and teams now): what code acting for a member without their call (a view of
+   * theirs loading) may show them. Throws a 403 for one who is not a member. Absent where no
+   * runtime checks: everything at the member's level. */
+  ofMember?(user: string): (uri: string) => ResourceAccess;
+  /** Throws unless the caller may `need` at `uri`: a 404 where it is hidden (as if missing), a 403
+   * where it is read-only and `need` is "write". Without a caller (the runtime's own work), passes.
+   * For code that writes a resource's content itself (a save) rather than through a storage the
+   * runtime guards. */
+  assert(uri: string, need: "read" | "write", options: CallerOptions): void;
+  /** Whether whoever may read something under `to` may read `from` too, for every member and
+   * agent under the runtime's path rules (core.sdk/access `covers`, conservative): what the runtime's
+   * own work may copy from `from` into `to` (a build's output, statewalker/statewalker-root#859)
+   * without showing it to more people. Absent where no runtime checks: everything is covered. */
+  covers?(from: string, to: string): boolean;
+  /** A command run in process for a caller (`withCaller`: a command running another, a view's
+   * action, an agent's tool call), checked as the runtime's entry checks a call
+   * (statewalker-platform#345): the caller's token authorized for the command (their level, a
+   * narrowed token's own checks: 401 or 403), every URI the arguments name readable (404), then
+   * `go`, its reply without what the caller may not read. Absent where no runtime checks. */
+  run?<R>(
+    command: { id: string; access?: CommandAccess; expose?: readonly string[] },
+    args: unknown,
+    options: CallerOptions,
+    go: () => Promise<R>,
+  ): Promise<R>;
+}
+
+export const Access = adapterToken<AccessApi>("runtime/access");
+
+/** What an agent's call of a command passes before it runs (ADR agent-and-ui-protocols 9,
+ * commands-exposures-and-agents 6): the runtime runs it for every MCP tool call, the agents'
+ * exposure, with the call's scope (its caller, and `ask` when the client answers in band). It
+ * throws to refuse (the reason reaches the agent), and may ask the caller's person first (an
+ * approval under Ask). A fragment provides it at the workspace level (the assistant: the user's
+ * Allow/Ask/Block policy); without one, the call runs. */
+export interface AgentGateApi {
+  pass(
+    scope: CommandScope,
+    command: { id: string; access: CommandAccess },
+    args: unknown,
+  ): Promise<void>;
+}
+
+export const AgentGate = adapterToken<AgentGateApi>("runtime/agent-gate");
+
+/** Storages a page holds (its browser's OPFS, folders picked there), served to this runtime over
+ * the page's storage connection (src/storage/page-files.ts): a project with the backend
+ * "page-opfs" or "page-local" calls its FilesApi through it. */
+export interface PageFilesApi {
+  call(spec: FilesSpec, method: string, args: unknown[]): Promise<unknown>;
+}
+
+export const PageFiles = adapterToken<PageFilesApi>("runtime/page-files");
+
+/** Which peers of an HTTPeers mesh may reach this runtime (statewalker/statewalker-root#834): a
+ * runtime answers a request a peer sends (the edge passes the peer HTTPeers proved) only when a
+ * fragment provides this at the workspace level and it admits that peer; otherwise the runtime
+ * is not there for the peer (404). The `system.peers` fragment provides it. Only the HTTP routes
+ * cross; the WebSockets never do. */
+export interface PeersApi {
+  admits(peer: string): Promise<boolean>;
+}
+
+export const Peers = adapterToken<PeersApi>("runtime/peers");
+
+/** The workspace's projects as a caller sees them (ADR projects-natures-builders-and-history 3-5):
+ * found lazily per mount by the fragment that keeps the files (system.files), or declared. With a
+ * `caller`, only the projects whose folders they see, without a manifest they may not read. */
+export interface ProjectsApi {
+  list(options?: { caller?: string; under?: string }): Promise<ProjectData[]>;
+  /** The project holding `uri` (its folder, or one above it). */
+  of(uri: string, options?: { caller?: string }): Promise<ProjectData | undefined>;
+}
+export const Projects = adapterToken<ProjectsApi>("runtime/projects");

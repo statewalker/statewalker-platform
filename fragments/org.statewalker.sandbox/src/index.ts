@@ -10,7 +10,7 @@
 // (an array), read without running anything. It never imports the server part (src/server.ts, the
 // `./server` entry) but as a type: the host pairs the two halves.
 
-import { adapter, defineFragment, Views } from "@statewalker/core.kernel";
+import { adapter, defineFragment, Views } from "@statewalker/core.sdk";
 import { ID } from "./api.js";
 import { commands, offeredCommands } from "./commands.js";
 import { checkGrant } from "./grant.js";

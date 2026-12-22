@@ -3,7 +3,6 @@
 // the envelope of the caller the runtime verified. Reading needs read on the runtime, anything
 // else write; the token never reaches the server half.
 
-import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import {
   command,
@@ -14,8 +13,9 @@ import {
   type ForwardedResponse,
   newCatalog,
   type ServerContext,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
+import { s } from "@statewalker/core.sdk/schema";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog as base } from "../catalog.ts";

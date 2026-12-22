@@ -1,7 +1,7 @@
-// The agents test application's build, on @statewalker/devkit.app-shell.node's builder: workerd/
+// The agents test application's build, on @statewalker/devkit.app.node's builder: workerd/
 // (the Worker CellB on Node runs, the harness's classes in it).
-import { appBuilder } from "@statewalker/devkit.app-shell.node";
-import type { HostApp } from "@statewalker/devkit.app-shell.node/hosts";
+import { appBuilder } from "@statewalker/devkit.app.node";
+import type { HostApp } from "@statewalker/devkit.app.node/hosts";
 import { ID as AGENTS } from "../../src/api.ts";
 import { catalog } from "./catalog.ts";
 import { PROBE } from "./probe/index.ts";

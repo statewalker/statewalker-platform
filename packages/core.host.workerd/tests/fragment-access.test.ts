@@ -4,7 +4,7 @@
 // every other host; with no way to ask, a check for a caller answers no access, never admin.
 
 import { DatabaseSync } from "node:sqlite";
-import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.kernel";
+import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.sdk";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";

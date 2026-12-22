@@ -2,7 +2,7 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";

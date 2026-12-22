@@ -6,7 +6,6 @@
 // client's tool calls pass it, their approvals asked in band, as input requests, when the client
 // answers that way (statewalker/statewalker-root#921).
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
 import {
   type AdapterToken,
   type CommandScope,
@@ -14,8 +13,9 @@ import {
   Settings as SettingsApi,
   validate,
   withCaller,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { s } from "@statewalker/core.sdk/schema";
 import type { AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {

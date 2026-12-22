@@ -5,8 +5,8 @@
 // through the page in the browser); the page's own part (the editor, the preview's frame) is in
 // scripts/run.ts. `remote` is a bare repository's smart HTTP URL (scripts/git-server.ts).
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import type { HostRun } from "@statewalker/devkit.app-shell.node/hosts";
+import { Subscriber } from "@statewalker/core.host/testing";
+import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { AddRemote, Commit, GetStatus, Init, Log, Push } from "@statewalker/fragment.git/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";

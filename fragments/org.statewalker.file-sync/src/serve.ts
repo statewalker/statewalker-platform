@@ -12,8 +12,8 @@
 // its files are brought to the new commit (git's `receive.denyCurrentBranch=updateInstead`,
 // safe here because the folder was just committed), and the change stream hears the paths.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
-import type { CommandScope, Ctx } from "@statewalker/core.kernel";
+import type { CommandScope, Ctx } from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import {
   accessOf,
   type GitProject,

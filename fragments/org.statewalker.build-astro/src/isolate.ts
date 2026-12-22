@@ -10,7 +10,7 @@
 // The runtime's side (`astro.ts`) asks `isolated` first, and sends the project when it is true;
 // on a host without a Worker Loader it builds in its own realm, if the host trusts its projects.
 
-import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.kernel";
+import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { esbuild } from "@statewalker/fragment.build-bundle/esbuild";
 import { chainPackages, nodeModulesPackages, npmPackages } from "@statewalker/webrun-bundler";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";

@@ -4,7 +4,7 @@
 // hosts (src/hosts/, wrangler.jsonc, web/) are the platform's, as an application of apps/ has them;
 // `node tests/agents/run.ts <host>` runs its scenario there (scenario.ts).
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as FSM } from "@statewalker/fragment.fsm-process/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";

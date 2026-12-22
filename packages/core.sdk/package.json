@@ -1,0 +1,111 @@
+{
+  "name": "@statewalker/core.sdk",
+  "version": "0.0.0",
+  "private": false,
+  "type": "module",
+  "description": "What fragments are written against, free of any host: the fragment format and its checks, typed tokens and keys, the registry of contributions, the workspace of projects and resources, the catalog and the app runtime's API; how a fragment describes its views (`./a2ui`) and the contract of its client half (`./client`); who may do what (`./access`) and the storages a host can open (`./files`).",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/core.sdk#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "packages/core.sdk"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./views": {
+      "source": "./src/views.ts",
+      "types": "./dist/views.d.ts",
+      "import": "./dist/views.js",
+      "default": "./dist/views.js"
+    },
+    "./a2ui": {
+      "source": "./src/a2ui.ts",
+      "types": "./dist/a2ui.d.ts",
+      "import": "./dist/a2ui.js",
+      "default": "./dist/a2ui.js"
+    },
+    "./client": {
+      "source": "./src/client-half.ts",
+      "types": "./dist/client-half.d.ts",
+      "import": "./dist/client-half.js",
+      "default": "./dist/client-half.js"
+    },
+    "./schema": {
+      "source": "./src/schema.ts",
+      "types": "./dist/schema.d.ts",
+      "import": "./dist/schema.js",
+      "default": "./dist/schema.js"
+    },
+    "./access": {
+      "source": "./src/access/index.ts",
+      "types": "./dist/access/index.d.ts",
+      "import": "./dist/access/index.js",
+      "default": "./dist/access/index.js"
+    },
+    "./access/tokens": {
+      "source": "./src/access/tokens.ts",
+      "types": "./dist/access/tokens.d.ts",
+      "import": "./dist/access/tokens.js",
+      "default": "./dist/access/tokens.js"
+    },
+    "./access/peer": {
+      "source": "./src/access/peer.ts",
+      "types": "./dist/access/peer.d.ts",
+      "import": "./dist/access/peer.js",
+      "default": "./dist/access/peer.js"
+    },
+    "./files": {
+      "source": "./src/files/index.ts",
+      "types": "./dist/files/index.d.ts",
+      "import": "./dist/files/index.js",
+      "default": "./dist/files/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "catalog:",
+    "@statewalker/webrun-biscuit": "catalog:platform",
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-views": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "valibot": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  }
+}

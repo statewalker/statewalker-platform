@@ -12,7 +12,7 @@
 // process; paired with `./server` as the default export is); the default export uses the host's
 // (`./host`'s `hostMesh`).
 
-import { adapter, defineFragment, Views } from "@statewalker/core.kernel";
+import { adapter, defineFragment, Views } from "@statewalker/core.sdk";
 import { GitMesh, type GitMeshApi } from "@statewalker/fragment.git/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";

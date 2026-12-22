@@ -2,7 +2,7 @@
 // requires (system.l10n's L10n; the runtime's Views), in an app runtime of the in-process host,
 // tested through its commands as every caller runs them.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";

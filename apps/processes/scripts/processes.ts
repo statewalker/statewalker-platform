@@ -8,8 +8,8 @@
 
 import assert from "node:assert/strict";
 import { gunzipSync, inflateRawSync } from "node:zlib";
-import type { Port } from "@statewalker/core.app-runtime";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import type { Port } from "@statewalker/core.host";
+import { Subscriber } from "@statewalker/core.host/testing";
 import {
   AnswerRequest,
   DownloadFiles,

@@ -1,7 +1,7 @@
 // Its stored state (statewalker/statewalker-root#1027): data an instance stored before `state`,
 // plain JSON under the same keys, reads unchanged; a value of another shape is refused.
 
-import { serverInstance } from "@statewalker/core.app-runtime/testing";
+import { serverInstance } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
 import { server } from "../src/server.js";
 

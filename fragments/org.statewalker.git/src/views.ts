@@ -14,7 +14,7 @@ import {
   Views,
   viewType,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { ProjectChanges } from "@statewalker/system.files/api";
 import {
   type Branches,

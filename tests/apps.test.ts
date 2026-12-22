@@ -171,7 +171,7 @@ describe("every application is a folder of configuration, hosts and tests", () =
     // gate of statewalker-platform#280)
     const file = join(APPS, app, "web", "styles.css");
     const css = readFileSync(file, "utf8");
-    expect(css).toContain('@import "@statewalker/core.workbench.view-shadcn/styles.css";');
+    expect(css).toContain('@import "@statewalker/core.shell.browser/styles.css";');
     const sources = [...css.matchAll(/^@source "([^"*]+)[^"]*";/gm)].map((m) => m[1] ?? "");
     expect(sources.length).toBeGreaterThan(1);
     expect(sources.filter((s) => !existsSync(resolve(dirname(file), s)))).toEqual([]);
@@ -245,7 +245,7 @@ describe("the import rules between fragments", () => {
   test("an api.ts imports only the platform's types and tokens and other fragments' api", () => {
     // and the schema library its contracts are written in (ADR fragment-declaration-api, 11)
     const allowed =
-      /^@statewalker\/(core\.kernel|core\.kernel\/schema|core\.a2ui|core\.runtime-storage)$|\/api$|^valibot$|^@valibot\/to-json-schema$/;
+      /^@statewalker\/(core\.sdk|core\.sdk\/schema|core\.a2ui|core\.runtime-storage)$|\/api$|^valibot$|^@valibot\/to-json-schema$/;
     const offences: string[] = [];
     // any package for its types; for values, only the model and other fragments' api
     for (const file of apis)
@@ -256,11 +256,11 @@ describe("the import rules between fragments", () => {
     expect(offences).toEqual([]);
   });
 
-  test("an api.ts takes only tokens, schema and storage types from @statewalker/core.kernel", () => {
-    const kernel = join(ROOT, "packages", "core.kernel", "src");
+  test("an api.ts takes only tokens, schema and storage types from @statewalker/core.sdk", () => {
+    const sdk = join(ROOT, "packages", "core.sdk", "src");
     const exported = (file: string) =>
       [
-        ...readFileSync(join(kernel, file), "utf8").matchAll(
+        ...readFileSync(join(sdk, file), "utf8").matchAll(
           /^export (?:declare )?(?:const|function|interface|type|class|enum) ([A-Za-z0-9_]+)/gm,
         ),
       ].map((m) => m[1] ?? "");
@@ -270,7 +270,7 @@ describe("the import rules between fragments", () => {
       ...exported("storage.ts"),
       // the jobs' data types (JobInfo, JobDetail, …: statewalker/statewalker-root#880)
       ...exported("jobs.ts"),
-      // the kernel's own schema API (research 08), its builders `s` included
+      // core.sdk's own schema API (research 08), its builders `s` included
       ...exported("schema.ts"),
       // a server method's declared error across RPC (failed(), research 09; the ADR's amendment)
       "Failed",
@@ -280,12 +280,12 @@ describe("the import rules between fragments", () => {
     const offences = apis.flatMap((file) =>
       [
         ...readFileSync(file, "utf8").matchAll(
-          /^(?:import|export) (?:type )?\{([^}]*)\} from "@statewalker\/core\.kernel(\/[^"]*)?"/gms,
+          /^(?:import|export) (?:type )?\{([^}]*)\} from "@statewalker\/core\.sdk(\/[^"]*)?"/gms,
         ),
       ]
         .flatMap((m) =>
           m[2] && m[2] !== "/schema"
-            ? [`@statewalker/core.kernel${m[2]}`]
+            ? [`@statewalker/core.sdk${m[2]}`]
             : (m[1] ?? "")
                 .split(",")
                 .map(
@@ -307,7 +307,7 @@ describe("the import rules between fragments", () => {
     const offences = apis.flatMap((file) =>
       [
         ...readFileSync(file, "utf8").matchAll(
-          /^(?:import|export) [^"]*?from "@statewalker\/core\.app-runtime[^"]*"/gms,
+          /^(?:import|export) [^"]*?from "@statewalker\/core\.host[^"]*"/gms,
         ),
       ].map((m) => `${relative(ROOT, file)}: ${m[0]}`),
     );

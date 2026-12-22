@@ -8,8 +8,8 @@ import {
   failed,
   type ServerContext,
   type ServerOf,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type Bookmark, type BookmarkList, type BookmarksApi, BookmarksChanged } from "./api.js";
 
 /** Its stored state: the bookmarks, none at first. */

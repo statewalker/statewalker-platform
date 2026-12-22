@@ -5,7 +5,7 @@
 // A change to a wiki's pages re-indexes it in the background, as a job of the runtime's own (its
 // Workflow, workflow.ts; its runtime half, background.ts; statewalker-platform#323).
 
-import { defineFragment, provide, Views } from "@statewalker/core.kernel";
+import { defineFragment, provide, Views } from "@statewalker/core.sdk";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { Search } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";

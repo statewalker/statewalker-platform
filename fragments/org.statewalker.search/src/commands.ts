@@ -3,8 +3,8 @@
 // with its menu item. They reach the server part through the fragment's adapter (`SearchIndex`),
 // as their caller.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
-import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.kernel";
+import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { SearchIndex } from "./adapter.js";
 import {
   GetBlock,

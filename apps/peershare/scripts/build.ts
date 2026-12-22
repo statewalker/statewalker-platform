@@ -1,12 +1,12 @@
 // The PeerShare application's build: its folder, its catalog and its fragments' folders, on
-// @statewalker/devkit.app-shell.node's builder (the conventions and the bundles are described there).
+// @statewalker/devkit.app.node's builder (the conventions and the bundles are described there).
 //
 // `node scripts/build.ts` builds workerd/ and web/build/; `node scripts/build.ts cloudflare` the
 // Cloudflare deployment in cloudflare/.
 
 import { existsSync } from "node:fs";
-import { appBuilder } from "@statewalker/devkit.app-shell.node";
-import type { HostApp } from "@statewalker/devkit.app-shell.node/hosts";
+import { appBuilder } from "@statewalker/devkit.app.node";
+import type { HostApp } from "@statewalker/devkit.app.node/hosts";
 import { catalog } from "../catalog.ts";
 
 export const root = new URL("..", import.meta.url).pathname;
@@ -32,7 +32,7 @@ export const { buildWorkerd, buildWeb, buildCloudflare, catalogFragments } = app
   ],
 });
 
-/** This application, as @statewalker/devkit.app-shell.node/hosts runs it. */
+/** This application, as @statewalker/devkit.app.node/hosts runs it. */
 export const app: HostApp = {
   root,
   name: "peershare",

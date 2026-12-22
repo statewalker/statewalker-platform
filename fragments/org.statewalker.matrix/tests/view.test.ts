@@ -2,7 +2,7 @@
 // settings (by default the ones `pnpm matrix node` prints), and Retry (its `refresh` action) takes
 // a setting changed since and asks again.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";

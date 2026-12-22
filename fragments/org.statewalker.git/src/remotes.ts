@@ -4,8 +4,8 @@
 // only `http(s)://`, `httpeers://` and `httpeers+git://` (never a path or `file://`, which would
 // reach the host's own files, nor ssh). A `vault:<key>` token is the owner's vault's secret.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
-import { type Ctx, command, fail, isVaultRef, Vault } from "@statewalker/core.kernel";
+import { type Ctx, command, fail, isVaultRef, Vault } from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { type Git, isPushSuccessful } from "@statewalker/vcs-commands";
 import { createDefaultTransports, type GitTransportRegistry } from "@statewalker/vcs-transport";
 import { createHttpeersConnector } from "@statewalker/vcs-transport-httpeers";

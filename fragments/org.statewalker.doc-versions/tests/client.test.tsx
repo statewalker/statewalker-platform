@@ -3,7 +3,7 @@
 // the versions views' tab; the panel draws the model's versions, comparison and diff with the
 // labels it is given, and its buttons run the view's actions.
 
-import { declaredContributions } from "@statewalker/core.kernel";
+import { declaredContributions } from "@statewalker/core.sdk";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";

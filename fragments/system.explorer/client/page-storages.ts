@@ -1,8 +1,8 @@
 // PROTOTYPE: mounting a storage this page holds (a picked folder, a directory of OPFS) as a project
-// of the workspace, through system.files' Mount; @statewalker/core.page.browser serves them.
+// of the workspace, through system.files' Mount; @statewalker/core.shell.browser serves them.
 
 import { folderHandles } from "@statewalker/core.host.browser";
-import { rt, run } from "@statewalker/core.page.browser";
+import { rt, run } from "@statewalker/core.shell.browser/connection";
 import { Mount } from "@statewalker/system.files/api";
 
 type PickerWindow = {

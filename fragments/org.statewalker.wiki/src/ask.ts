@@ -5,7 +5,7 @@
 // answer quotes the sections found. Either way only the citations that resolve to a section found are
 // kept, and an unresolved one leaves the text.
 
-import { type Ctx, fail } from "@statewalker/core.kernel";
+import { type Ctx, fail } from "@statewalker/core.sdk";
 import { Model } from "@statewalker/system.agents/api";
 import { type Answer, Ask, type Citation, type SearchResult } from "./api.js";
 import { find } from "./find.js";

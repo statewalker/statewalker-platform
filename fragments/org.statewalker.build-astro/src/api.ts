@@ -7,7 +7,7 @@
 // isolated (the application's `hosting.crossOriginIsolated`). Configured by the manifest's entry:
 // `builders: [{ "id": "org.statewalker.build-astro", "npm": true }]`.
 
-import { declare } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "org.statewalker.build-astro";

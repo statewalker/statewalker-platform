@@ -15,8 +15,18 @@
 // shows them. The tree is the kit's Tree (statewalker-platform#208) in its focus="tree" mode: the
 // runtime holds the whole tree, its keys and its rows' states. No column resizing.
 
-import { connectionViewOf } from "@statewalker/core.kernel/views";
-import { grantFolder, pageStorages, run } from "@statewalker/core.page.browser";
+import { connectionViewOf } from "@statewalker/core.sdk/views";
+import {
+  dragProps,
+  runOn,
+  useCoarse,
+  useContextMenu,
+  useDrop,
+  useModel,
+  useNarrow,
+  useT,
+} from "@statewalker/core.shell.browser";
+import { grantFolder, pageStorages, run } from "@statewalker/core.shell.browser/connection";
 import {
   Button,
   cn,
@@ -34,16 +44,6 @@ import {
   SelectValue,
   Tree,
 } from "@statewalker/core.ui.view-shadcn";
-import {
-  dragProps,
-  runOn,
-  useCoarse,
-  useContextMenu,
-  useDrop,
-  useModel,
-  useNarrow,
-  useT,
-} from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Refresh } from "../src/api.js";

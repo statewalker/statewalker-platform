@@ -2,7 +2,7 @@
 // panels (debugger.ts) and a run's debugger (debug-view.ts) import them without a cycle between
 // the two.
 
-import { changeWhen } from "@statewalker/core.kernel";
+import { changeWhen } from "@statewalker/core.sdk";
 import { RunsChanged } from "./api.js";
 
 /** `RunsChanged` for a view of one run (`params.run`, a run's debugger): it reloads for a change

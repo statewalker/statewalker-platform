@@ -5,11 +5,11 @@ description: Add a view to a StateWalker platform fragment: viewObject in api.ts
 
 # Add a view
 
-A **view** is a view object the app runtime keeps and publishes to the page as a surface (A2UI): its `data` (only the runtime writes it), its `fields` (subscribers write them: what is typed), its `actions` (what its buttons run, as the connection's member). Its components say how to draw it. It runs in the runtime half: it reads through adapters and acts through commands, never the server part. The page draws every surface with the workbench (`@statewalker/core.workbench.view-shadcn`, shadcn/ui and Tailwind), so a fragment brings no UI kit of its own. The guide's pages are `docs/guide/05-views-and-a2ui.md` and `docs/guide/06-client-components.md`; the rules are `docs/guide/10-for-agents.md`.
+A **view** is a view object the app runtime keeps and publishes to the page as a surface (A2UI): its `data` (only the runtime writes it), its `fields` (subscribers write them: what is typed), its `actions` (what its buttons run, as the connection's member). Its components say how to draw it. It runs in the runtime half: it reads through adapters and acts through commands, never the server part. The page draws every surface with the workbench (`@statewalker/core.shell.browser`, shadcn/ui and Tailwind), so a fragment brings no UI kit of its own. The guide's pages are `docs/guide/05-views-and-a2ui.md` and `docs/guide/06-client-components.md`; the rules are `docs/guide/10-for-agents.md`.
 
 Two ways to draw it, one contract:
 
-- **A2UI components** (`@statewalker/core.kernel/a2ui`: `column`, `row`, `text`, `field`, `list`, `divider`, `button`, `image`, `act`, `bind`), when a form, a list and buttons say it all. Models: `.claude/skills/create-fragment/template/src/index.ts` (a form and a list with a button per row), `fragments/org.statewalker.hello/src/index.ts`.
+- **A2UI components** (`@statewalker/core.sdk/a2ui`: `column`, `row`, `text`, `field`, `list`, `divider`, `button`, `image`, `act`, `bind`), when a form, a list and buttons say it all. Models: `.claude/skills/create-fragment/template/src/index.ts` (a form and a list with a button per row), `fragments/org.statewalker.hello/src/index.ts`.
 - **A React component** of the client half, `client/client.tsx`, built only from `@statewalker/core.ui.view-shadcn` (its exports: `packages/core.ui.view-shadcn/src/index.ts`; Button, Card, Table, Badge, Alert, ScrollArea, Input, …) when a table, cards or richer layout is needed. The view's components are one node, `[{ id: "root", component: "<Name>" }]`. Models: `fragments/org.statewalker.notes` (`client/client.tsx`, its `NoteEditor`), `fragments/org.statewalker.build` (`client/client.tsx`, `tests/client.test.tsx`).
 
 Either way the view object is what an agent, a test and the page read: design its `data`, `fields` and `actions` first.
@@ -50,7 +50,7 @@ Either way the view object is what an agent, a test and the page read: design it
    ),
    ```
 
-   A member's view: `open({ id: booksView(user), type: BookmarksView.type, params: { user } })`, `user` the caller's (`ctx.caller ? (ctx.runtime.principal().user ?? "") : ""`); the view hub serves a view with `params.user` to that member alone. `Views` (`@statewalker/core.kernel`) goes in `requires`.
+   A member's view: `open({ id: booksView(user), type: BookmarksView.type, params: { user } })`, `user` the caller's (`ctx.caller ? (ctx.runtime.principal().user ?? "") : ""`); the view hub serves a view with `params.user` to that member alone. `Views` (`@statewalker/core.sdk`) goes in `requires`.
 
 4. **Describe it** in `contributes` with `viewType({...})`. From the template:
 
@@ -101,7 +101,7 @@ Either way the view object is what an agent, a test and the page read: design it
    }
    ```
 
-   A React component reads the model with `useModel(client, surfaceId)` and runs an action with `runOn(client, surfaceId, "<action>", input)` (both from `@statewalker/core.workbench.view-shadcn`); its texts are the model's `labels`. In `defineFragment`, `client: { source: "../client/client.tsx", components: [BOOKS_PANEL] }`; the package gets a `./client` entry and depends on `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`, with React, jsdom and `@testing-library/react` for tests, as `fragments/org.statewalker.build/package.json` has them. Test it in `tests/client.test.tsx` under `// @vitest-environment jsdom` with webrun-views' `ClientStub`, as build's does. Done when the client test passes.
+   A React component reads the model with `useModel(client, surfaceId)` and runs an action with `runOn(client, surfaceId, "<action>", input)` (both from `@statewalker/core.shell.browser`); its texts are the model's `labels`. In `defineFragment`, `client: { source: "../client/client.tsx", components: [BOOKS_PANEL] }`; the package gets a `./client` entry and depends on `@statewalker/core.shell.browser`, `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`, with React, jsdom and `@testing-library/react` for tests, as `fragments/org.statewalker.build/package.json` has them. Test it in `tests/client.test.tsx` under `// @vitest-environment jsdom` with webrun-views' `ClientStub`, as build's does. Done when the client test passes.
 
 6. **Texts.** Every label key into the sidecar (`create-fragment`, step 6). Done when the fragment's `tests/l10n.test.ts` passes.
 

@@ -5,7 +5,8 @@
 // member) and runs the view's actions; its texts are the view's `labels`, in the interface
 // language.
 
-import type { ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -33,7 +34,6 @@ import {
   TableHeader,
   TableRow,
 } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { type PartChange, VERSIONS_PANEL, type Version } from "../src/api.js";

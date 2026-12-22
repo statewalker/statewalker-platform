@@ -10,7 +10,7 @@
 // typed change the builds announce. Its server part is the package's `./server` entry, imported
 // here as a type only: the host pairs the halves (`withServer`, `fragmentPackage`).
 
-import { adapter, defineFragment, Jobs, Views } from "@statewalker/core.kernel";
+import { adapter, defineFragment, Jobs, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { BuildJobs, type BuildJobsApi, ID, PROBLEMS_PANEL } from "./api.js";

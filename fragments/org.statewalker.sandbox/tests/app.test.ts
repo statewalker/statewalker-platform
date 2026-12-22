@@ -5,7 +5,6 @@
 // only the owner sets it; and the page's token narrowed to a grant (what the broker runs with)
 // passes the granted commands, the file commands with a folder, and nothing else, until revoked.
 
-import { attenuate } from "@statewalker/core.app-runtime/access";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
   adapterToken,
@@ -13,7 +12,8 @@ import {
   commandToken,
   defineFragment,
   withServer,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import notesRuntime from "@statewalker/fragment.notes";
 import { AddNote, ListNotes } from "@statewalker/fragment.notes/api";
 import { server as notesServer } from "@statewalker/fragment.notes/server";

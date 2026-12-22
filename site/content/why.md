@@ -53,7 +53,7 @@ await host.api("runtime", RT, "create", {
 ```js cell
 // 1. A person: the Hello view, as a page tab holds it. Type a name, press Greet.
 import { MCP_META, mcpHeaders } from "@site/lib/demos/hello-exchanges.ts";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 
 const tab = new Subscriber("tab", await host.connect(RT));
 const { surfaceId } = await host.api("runtime", RT, "run", ShowHello.id, {});

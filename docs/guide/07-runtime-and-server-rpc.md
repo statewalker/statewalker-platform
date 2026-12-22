@@ -59,10 +59,10 @@ the interface in `api.ts`, which imports nothing from the server part. From
   },
 ```
 
-What `forward` builds is a gateway over a remote. The kernel's `contribute` gives every fragment a `Proxy`
+What `forward` builds is a gateway over a remote. core.sdk's `contribute` gives every fragment a `Proxy`
 whose properties are the server part's methods: each call goes to the runtime's link with the
 method's name, its arguments, the caller and the key. From
-`packages/core.kernel/src/fragment.ts`:
+`packages/core.sdk/src/fragment.ts`:
 
 ```ts
   const remote = (caller?: string, key?: string) =>
@@ -83,7 +83,7 @@ The remote has no `then`, so `await f.server` calls nothing, and every method an
 
 A gateway that composes (it calls two methods, or adds a value only the runtime has) is written
 by hand with the factory form. Its link (`AdapterLink`) holds both ways to the server part. From
-`packages/core.kernel/src/fragment.ts`:
+`packages/core.sdk/src/fragment.ts`:
 
 ```ts
   /** The server part, as the caller (ADR point 3). */
@@ -130,7 +130,7 @@ and reaching the adapter from the workspace, the old way to act as the runtime, 
 **Status: today.**
 
 The runtime half never names an instance or builds an envelope: the app runtime's link does, for
-every call. From `packages/core.app-runtime/src/runtime-cell.ts`:
+every call. From `packages/core.host/src/runtime-cell.ts`:
 
 ```ts
       const envelope: Envelope = { appRuntime: runtimeId };
@@ -201,7 +201,7 @@ A server part answers its call, and it may also speak first:
 - **A typed change** is an event of one shape, `changed(Token, payload)`: hello's `greet` emits
   `changed(GreetingsChanged, { count, last: name })` (above). The server part knows no view; the
   runtime republishes the change to every open view whose type lists it in `on`, and those views
-  reload. From `packages/core.kernel/src/fragment.ts`:
+  reload. From `packages/core.sdk/src/fragment.ts`:
 
   ```ts
     const stop = listen((event) => {
@@ -211,7 +211,7 @@ A server part answers its call, and it may also speak first:
   ```
 
   The events go to the app runtime as its internal method `instanceEvent`; from
-  `packages/core.app-runtime/src/fragment-cell.ts`:
+  `packages/core.host/src/fragment-cell.ts`:
 
   ```ts
       emit: (event) => {
@@ -260,7 +260,7 @@ planned with run-time loading ([loading and catalogs](08-loading-and-catalogs.md
 
 A fragment may have more instances of itself than its main one: one per key it chooses (a run, a
 document), each with its own storage and alarm (ADR keyed-fragment-instances). Their names put the
-key after the fragment id with a colon. From `packages/core.kernel/src/instances.ts`:
+key after the fragment id with a colon. From `packages/core.sdk/src/instances.ts`:
 
 ```ts
 export function instanceName(appRuntime: string, fragmentId: string, key?: string): string {
@@ -378,19 +378,19 @@ a Cloudflare account and `wrangler`.
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `adapter(Token, factory)` | `(f: AdapterLink) => T` | `packages/core.kernel/src/fragment.ts` | today |
-| `forward(...names)` | a gateway forwarding each name, as the caller | `packages/core.kernel/src/fragment.ts` | prototype |
-| `ServerOf<Api>` | the server methods that give `Api` | `packages/core.kernel/src/fragment.ts` | prototype |
-| `Remote<S>` | the server methods without context, async | `packages/core.kernel/src/fragment.ts` | today |
+| `adapter(Token, factory)` | `(f: AdapterLink) => T` | `packages/core.sdk/src/fragment.ts` | today |
+| `forward(...names)` | a gateway forwarding each name, as the caller | `packages/core.sdk/src/fragment.ts` | prototype |
+| `ServerOf<Api>` | the server methods that give `Api` | `packages/core.sdk/src/fragment.ts` | prototype |
+| `Remote<S>` | the server methods without context, async | `packages/core.sdk/src/fragment.ts` | today |
 | `f.server`, `f.instance(key).server` | the server part, as the caller | `AdapterLink` | today |
 | `f.asRuntime()` | the same, as the runtime | `AdapterLink` | today |
 | `f.on(listener)` | the runtime half hears events | `FragmentLink` | today |
 | `answer: handler` in `defineFragment` (`f.answer(handler)`, older) | the runtime half answers asks | `Fragment` | prototype |
-| `Envelope` | `{ appRuntime, principal?, teams?, role?, agent? }` | `packages/core.kernel/src/fragment.ts` | today |
+| `Envelope` | `{ appRuntime, principal?, teams?, role?, agent? }` | `packages/core.sdk/src/fragment.ts` | today |
 | `ctx.emit(event)`, `ctx.ask(op, args)` | to the app runtime that called | `ServerContext` | today |
-| `changed(Token, payload)`, `isChangeEvent` | a typed change as an event | `packages/core.kernel/src/errors.ts` | today |
-| `failed(code, data)`, `isFailed` | a declared error answered as data | `packages/core.kernel/src/errors.ts` | prototype |
-| `instanceName`, `instanceOf` | `<app runtime>/<fragment id>[:<key>]` | `packages/core.kernel/src/instances.ts` | today |
-| `instancesOf<S>(ctx)` | `ctx.instances`, typed | `packages/core.kernel/src/fragment.ts` | prototype |
-| `FragmentCell.invoke` | the instance's side of every call | `packages/core.app-runtime/src/fragment-cell.ts` | today |
+| `changed(Token, payload)`, `isChangeEvent` | a typed change as an event | `packages/core.sdk/src/errors.ts` | today |
+| `failed(code, data)`, `isFailed` | a declared error answered as data | `packages/core.sdk/src/errors.ts` | prototype |
+| `instanceName`, `instanceOf` | `<app runtime>/<fragment id>[:<key>]` | `packages/core.sdk/src/instances.ts` | today |
+| `instancesOf<S>(ctx)` | `ctx.instances`, typed | `packages/core.sdk/src/fragment.ts` | prototype |
+| `FragmentCell.invoke` | the instance's side of every call | `packages/core.host/src/fragment-cell.ts` | today |
 | owner events, call ids, one retry | `moved`, `down`; a write's call id | ADR generic-fragment-do, point 10 | planned |

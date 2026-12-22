@@ -2,7 +2,7 @@
 // setting defaults). An app runtime is created from it. Copy this folder to start an application:
 // change the id, the title, the brand and the fragments.
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as HELLO, ShowHello } from "@statewalker/fragment.hello/api";
 import { ID as JOBS, ShowJobs } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";

@@ -4,7 +4,7 @@
 // is in its own instance, as a real builder's. A manifest's `delay` (ms) makes each task wait that
 // long first: a build long enough to restart the host or clean in the middle of.
 
-import { adapter, adapterToken, defineFragment, provide } from "@statewalker/core.kernel";
+import { adapter, adapterToken, defineFragment, provide } from "@statewalker/core.sdk";
 // the package's own name (its sources under vitest, its dist/ on the hosts' runs, tests/on-hosts)
 import {
   Builder,

@@ -7,7 +7,7 @@
 // server part announces. Its contributions are data (an array), read without running anything. It
 // never imports the server part (src/server.ts, the `./server` entry): the host pairs the halves.
 
-import { adapter, defineFragment, forward, Views } from "@statewalker/core.kernel";
+import { adapter, defineFragment, forward, Views } from "@statewalker/core.sdk";
 import { RunTurn } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Chats, ID } from "./api.js";

@@ -1,7 +1,7 @@
 // What a browser host adds, checked where there is no browser: importing ./backends registers
 // "opfs" and "local", and "local" without a folder handle key is refused with the reason.
 
-import { filesBackends, openFiles } from "@statewalker/core.app-runtime";
+import { filesBackends, openFiles } from "@statewalker/core.sdk/files";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 

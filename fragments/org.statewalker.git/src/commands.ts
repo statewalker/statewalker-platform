@@ -3,7 +3,7 @@
 // `.git` must be theirs to reach, a change to the working tree needs the whole project writable,
 // and what they read is only what they see.
 
-import { type CommandScope, command, fail } from "@statewalker/core.kernel";
+import { type CommandScope, command, fail } from "@statewalker/core.sdk";
 import type { Git } from "@statewalker/vcs-commands";
 import {
   type Branches,

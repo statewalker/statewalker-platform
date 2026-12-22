@@ -6,7 +6,7 @@
 // builds announce `BuildsChanged` (ADR fragment-declaration-api): the view reloads, its `stale`
 // moves on, and its panel reads it again as its member: that is the builds' status and progress.
 
-import { type Ctx, Views, viewType } from "@statewalker/core.kernel";
+import { type Ctx, Views, viewType } from "@statewalker/core.sdk";
 import {
   Build,
   type BuildInfo,

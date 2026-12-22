@@ -55,21 +55,20 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
-    "@statewalker/core.workbench.view-shadcn": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "catalog:",
-    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
-    "@statewalker/core.page.browser": "workspace:^",
-    "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@tailwindcss/cli": "catalog:",
     "@testing-library/react": "catalog:",

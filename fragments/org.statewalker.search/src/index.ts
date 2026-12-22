@@ -8,7 +8,7 @@
 // declaration per command, its view's tab with its type; its
 // client half draws the view's data (SearchPanel, a React component).
 
-import { defineFragment, Views } from "@statewalker/core.kernel";
+import { defineFragment, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { searchIndex } from "./adapter.js";

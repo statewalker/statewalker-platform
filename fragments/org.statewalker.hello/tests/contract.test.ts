@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
+import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
@@ -44,7 +44,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 // Prototype P1 (H1, H2): the tokens built by `declare(ID)` from Valibot schemas as they are equal
 // those of the API before it (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`),
 // kept in tests/fixtures/api-before.json, byte for byte.
-test("its tokens are byte for byte those of the API before declare(ID) and core.kernel/valibot", () => {
+test("its tokens are byte for byte those of the API before declare(ID) and core.sdk/valibot", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;

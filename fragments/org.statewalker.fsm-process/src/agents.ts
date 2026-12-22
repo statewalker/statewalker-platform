@@ -20,7 +20,7 @@
 // Which adapter an agent state runs on is the application's setting `agents` (`scripted`, the
 // bundles' stand-ins, by default; `model`), unless its chart or its run binds one.
 
-import type { State } from "@statewalker/core.kernel";
+import type { State } from "@statewalker/core.sdk";
 import {
   type AgentAdapter,
   type AgentCall,

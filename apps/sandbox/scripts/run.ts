@@ -1,4 +1,4 @@
-// The sandbox application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The sandbox application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's view, its
 //            frame open (statewalker-platform#340), then its scenario in Chromium
 //            (scripts/sandbox.ts): a script in an iframe on a random origin, behind the page's broker
@@ -10,7 +10,7 @@ import {
   serve,
   serveLocalPage,
   withChromium,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { app } from "./build.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window

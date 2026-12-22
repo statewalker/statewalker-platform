@@ -4,7 +4,8 @@
 // chips and its sources (show the section, open the document), a cited section's text, and the
 // saved answers and reports.
 
-import type { ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Badge,
   Button,
@@ -26,7 +27,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, Fragment, useEffect, useState } from "react";
 import {

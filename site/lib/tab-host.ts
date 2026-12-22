@@ -1,8 +1,8 @@
 // The platform's app runtime in this tab, on CellB. These are the platform's own cells
-// (core.app-runtime) as the three Durable Object classes every host runs (AppRuntimeDO,
+// (core.host) as the three Durable Object classes every host runs (AppRuntimeDO,
 // FragmentDO, ProfileDO), held by CellB's runtime in this page (createCellRuntime), each with its
 // own SQLite database: sqlite-wasm, in memory. Requests go through the platform's one edge
-// (core.app-runtime/edge), as on every host. This is core.host.node's in-process host (localHost), with
+// (core.host/edge), as on every host. This is core.host.node's in-process host (localHost), with
 // sqlite-wasm in place of node:sqlite and without its files and alarms bookkeeping. As there, the
 // Worker's configuration declares the catalog's Workflows (statewalker/statewalker-root#879),
 // which CellB runs on workerd's engine (createProjectRuntime), so a fragment's jobs run here too.
@@ -26,10 +26,10 @@ import {
   ProfileCell,
   RuntimeCell,
   workflowBindings,
-} from "@statewalker/core.app-runtime";
-import { hex } from "@statewalker/core.app-runtime/access";
-import { edge } from "@statewalker/core.app-runtime/edge";
-import { type Catalog, failureOf, workflowsOf } from "@statewalker/core.kernel";
+} from "@statewalker/core.host";
+import { edge } from "@statewalker/core.host/edge";
+import { type Catalog, failureOf, workflowsOf } from "@statewalker/core.sdk";
+import { hex } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { catalog as templateCatalog } from "../../apps/template/catalog.ts";

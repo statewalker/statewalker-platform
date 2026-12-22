@@ -1,4 +1,4 @@
-// The PeerShare application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The PeerShare application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views (the
 //            explorer and the Sharer; statewalker-platform#340), then its scenario in Chromium
 //            (scripts/peershare.ts): two members, a relay, a local proxy, a Service in a session
@@ -13,7 +13,7 @@ import {
   serve,
   serveLocalPage,
   withChromium,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { app, root } from "./build.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window

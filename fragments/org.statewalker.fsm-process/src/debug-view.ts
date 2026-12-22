@@ -8,8 +8,8 @@
 // engine's Run control instead, and the breakpoints are the engine's too. An owner's, as every
 // debugger: opened from a run's Debug.
 
-import { type Ctx, viewType } from "@statewalker/core.kernel";
-import type { View } from "@statewalker/core.kernel/views";
+import { type Ctx, viewType } from "@statewalker/core.sdk";
+import type { View } from "@statewalker/core.sdk/views";
 import { evaluateCel } from "@statewalker/fsm.process";
 import {
   DEBUG_COMPONENT,

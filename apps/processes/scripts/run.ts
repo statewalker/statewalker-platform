@@ -1,4 +1,4 @@
-// The processes application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The processes application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`  the FSM process explorer's
 //            and debugger's tests on the host (scripts/processes.ts `processesSteps`), through its
 //            edge and view hub; in the browser, then the page driven by clicks
@@ -15,7 +15,7 @@ import {
   pageScreenshots,
   runOnHost,
   serve,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { processExamplesApp, processesApp } from "../application.ts";
 import { app, root } from "./build.ts";
 import { processesPageChecks, processesSteps } from "./processes.ts";

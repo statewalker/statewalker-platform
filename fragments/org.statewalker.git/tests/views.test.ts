@@ -2,7 +2,7 @@
 // project, `params.user` its audience; its data read as that member (their path rules), and its
 // actions run as the member whose connection acts.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
 import { historyView, ShowHistory, type Status } from "../src/api.js";
 import { RT, start } from "./app.js";

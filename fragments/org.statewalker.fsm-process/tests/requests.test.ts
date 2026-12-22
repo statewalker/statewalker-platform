@@ -5,7 +5,7 @@
 // admin, open and answer one. Driven through the commands and the views' actions, as a page does,
 // on the fragment's own test application.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";

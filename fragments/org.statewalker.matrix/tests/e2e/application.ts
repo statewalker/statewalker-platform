@@ -1,7 +1,7 @@
 // The Matrix launcher's test application: the fragment and what it requires (system.l10n,
 // system.workbench), its layout opening the Matrix view. Host-free: tests/e2e/ serves it.
 
-import type { AnyFragment, Application } from "@statewalker/core.kernel";
+import type { AnyFragment, Application } from "@statewalker/core.sdk";
 // by its package name: node runs tests/e2e/ without a TypeScript resolver (its build, dist/)
 import matrix from "@statewalker/fragment.matrix";
 import { ShowMatrix } from "@statewalker/fragment.matrix/api";

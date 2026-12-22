@@ -1,0 +1,7 @@
+// @statewalker/core.sdk/access: who may do what, without cryptography: the refusal (errors.ts),
+// roles and levels (levels.ts), path rules and redaction (paths.ts). What signs and verifies
+// tokens is an entry of its own, ./access/tokens (it brings @statewalker/webrun-biscuit), and so
+// is a host's word for a proven peer, ./access/peer.
+export * from "./errors.js";
+export * from "./levels.js";
+export * from "./paths.js";

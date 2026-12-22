@@ -19,7 +19,7 @@ Gives every JavaScript and TypeScript file four more views: its syntax tree, its
 `text` (view)
 <!-- provides:end -->
 
-For `.ts`, `.mts`, `.cts`, `.js`, `.mjs` and `.cjs` files, each view cached by the kernel and made from the one before it (the file's text, then its syntax tree):
+For `.ts`, `.mts`, `.cts`, `.js`, `.mjs` and `.cjs` files, each view cached by core.sdk and made from the one before it (the file's text, then its syntax tree):
 
 - `resource+ast://<project>/<path>` (`AstView`): the syntax tree as JSON (`application/vnd.lezer.tree+json`, Lezer's JavaScript grammar in its TypeScript dialect).
 - `resource+org.statewalker.javascript.javascript://…` (`JavaScriptView`): the source with its types removed (`text/javascript`). Code the parser does not understand is refused, not printed.
@@ -31,7 +31,7 @@ A file of another kind has none of these views. system.files' `ViewsOf` lists th
 ## Requires
 
 - `@statewalker/system.files` (the `Text` view each of its views starts from).
-- `@statewalker/core.kernel`, and `@lezer/javascript` for the syntax tree.
+- `@statewalker/core.sdk`, and `@lezer/javascript` for the syntax tree.
 
 ## Use
 
@@ -62,8 +62,8 @@ An application includes it by listing `org.statewalker.javascript` in its `Appli
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files).
 - Used by: [`apps/files`](../../apps/files).
 <!-- layer:end -->

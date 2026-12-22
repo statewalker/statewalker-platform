@@ -7,8 +7,8 @@
 // Exports view's button starts one as its member's and opens their view of it, and lists the
 // export once the job ends.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import type { JobInfo } from "@statewalker/core.kernel";
+import { Subscriber } from "@statewalker/core.host/testing";
+import type { JobInfo } from "@statewalker/core.sdk";
 import { AddNote } from "@statewalker/fragment.notes/api";
 import { CancelJob, ListJobs } from "@statewalker/system.jobs/api";
 import { expect, test } from "vitest";

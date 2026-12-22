@@ -1,6 +1,6 @@
 // The fragment's runs in the Jobs views (statewalker/statewalker-root#885; ADR jobs-as-workflows,
 // decision 6: "the Jobs views and the access rules treat FSM runs and Workflow instances alike").
-// Its runtime half's `start` provides them to the runtime's job index (core.kernel's `JobSource`):
+// Its runtime half's `start` provides them to the runtime's job index (core.sdk's `JobSource`):
 //
 //   a run as a job   `<fragment>:<run>`; its starter the run's owner, its agent mark the agent
 //                    that started it (kept by the server half's `start`); `workflow` its process;
@@ -29,7 +29,7 @@ import {
   type JobStatus,
   Jobs,
   jobEnded,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { Engine, ID, type RunJob, RunsChanged, runUri } from "./api.js";
 import { type Member, onRun } from "./members.js";
 

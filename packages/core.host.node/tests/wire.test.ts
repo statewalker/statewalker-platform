@@ -21,12 +21,10 @@ import {
   fail,
   newCatalog,
   validate,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import Ajv2020 from "ajv/dist/2020.js";
 import { expect, test } from "vitest";
-import schema from "../../core.app-runtime/tests/edge/mcp-2026-07-28.schema.json" with {
-  type: "json",
-};
+import schema from "../../core.host/tests/edge/mcp-2026-07-28.schema.json" with { type: "json" };
 import { localHost } from "../src/index.js";
 import { testApplication } from "../src/testing.js";
 
@@ -122,7 +120,7 @@ async function setUp() {
 const responseSchema = (operation: Json, status: string) =>
   operation.responses?.[status]?.content?.["application/json"]?.schema;
 
-/** Whether `value` fits `schema` (the kernel's validator, JSON Schema 2020-12 as OpenAPI 3.1's). */
+/** Whether `value` fits `schema` (core.sdk's validator, JSON Schema 2020-12 as OpenAPI 3.1's). */
 const fits = (schema: Json, value: unknown) => validate(schema, value).length === 0;
 
 test("OpenAPI: each http-exposed command's input, output and errors, by status", async () => {

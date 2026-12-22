@@ -10,7 +10,7 @@
 //   `fragments`) is only ever asked for "<app runtime>/<fragment id>";
 // - no code but the edge matches a `fragments` path segment, and the edge only under a runtime's
 //   prefix (its own tests send the old routes and see a 404 that reaches no instance:
-//   packages/core.app-runtime/tests/edge/edge.test.ts).
+//   packages/core.host/tests/edge/edge.test.ts).
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the planted and kept examples are source text
 import { execFileSync } from "node:child_process";
@@ -82,7 +82,7 @@ const BY_KIND: Record<string, string> = {
 };
 
 /** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts, or
- * core.kernel's `instanceName(<app runtime>, <fragment id>[, <key>])`, which names a fragment's
+ * core.sdk's `instanceName(<app runtime>, <fragment id>[, <key>])`, which names a fragment's
  * main or keyed instance (statewalker/statewalker-root#954). */
 const isInstanceName = (arg: string) =>
   /^(["'`]).+\/.+\1$/s.test(arg) || /^instanceName\([^,]+,[^,]+(,[^,]+)?\)$/.test(arg);
@@ -111,9 +111,9 @@ const FRAGMENTS_ROUTE = new RegExp(
 );
 const ROUTE_OWNERS: Record<string, RegExp> = {
   // routeOf: `head === "fragments"` on the parts after a runtime's prefix (runtimeRoute)
-  "packages/core.app-runtime/src/edge/edge.ts": /head === "fragments"/,
+  "packages/core.host/src/edge/edge.ts": /head === "fragments"/,
   // the OpenAPI document's paths, relative to the runtime's prefix (its `servers`)
-  "packages/core.app-runtime/src/runtime-cell.ts": /`\/fragments\/\$\{id\}\/\{path\}`/,
+  "packages/core.host/src/runtime-cell.ts": /`\/fragments\/\$\{id\}\/\{path\}`/,
 };
 
 /** Every way `text`, the source at `file`, routes to a fragment instance by its own id. */

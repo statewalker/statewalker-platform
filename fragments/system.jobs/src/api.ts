@@ -6,8 +6,8 @@
 // those; an agent sees its user's jobs and cancels only its own. A job the caller does not see is
 // answered `not-found`, as one that does not exist.
 
-import { JOB_WAITS } from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { JOB_WAITS } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export type {
   JobDetail,
@@ -15,7 +15,7 @@ export type {
   JobLogLine,
   JobProgress,
   JobStatus,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 
 export const ID = "system.jobs";
 const { change, command, key } = declare(ID);

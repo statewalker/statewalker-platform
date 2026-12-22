@@ -21,7 +21,7 @@
 // ephemeral questions of a call in progress, answered on the page that waits; an engine request is
 // the run's durable form data, kept by the engine until it is answered, and it is answered here.
 
-import { Access, type Ctx, Views } from "@statewalker/core.kernel";
+import { Access, type Ctx, Views } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {

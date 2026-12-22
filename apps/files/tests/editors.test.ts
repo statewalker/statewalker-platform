@@ -1,7 +1,7 @@
 // The Markdown editors: CodeMirror with its preview by default, Portable Text when the setting
 // "Markdown editor" says so, every one of them through Open With; text files in CodeMirror.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { EditorsFor, OpenResource, OpenWith, WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";

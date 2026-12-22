@@ -8,8 +8,8 @@
 // once; a job that ends tells its starter, on her own pages (statewalker/statewalker-root#880).
 
 import assert from "node:assert/strict";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import type { HostRun } from "@statewalker/devkit.app-shell.node/hosts";
+import { Subscriber } from "@statewalker/core.host/testing";
+import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import {
   CountGreetings,
   Greet,

@@ -19,9 +19,9 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
   workflowOf,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 
-import { s } from "@statewalker/core.kernel/schema";
+import { s } from "@statewalker/core.sdk/schema";
 export const STAND_IN = "test.jobs-work";
 
 export interface WorkParams {

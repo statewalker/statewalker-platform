@@ -7,7 +7,7 @@
 // audience and finishes with a title) and Triage/Classify (it calls a tool it lacks, asks a person, then classifies);
 // every step it is given is kept, for the tests to read (`ModelSteps`). Only the test applications have it: the fragment ships without it.
 
-import { command, commandToken, defineFragment, provide } from "@statewalker/core.kernel";
+import { command, commandToken, defineFragment, provide } from "@statewalker/core.sdk";
 import {
   Model,
   type ModelStep as Step,

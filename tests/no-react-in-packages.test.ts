@@ -1,4 +1,4 @@
-// Only a package whose aspect starts with `view-` may use React (`core.workbench.view-shadcn`);
+// Only a package whose aspect starts with `view-` may use React (`core.shell.browser`);
 // every other package in `packages/` is UI-free and isomorphic (ADR
 // 2026-12-19-packaging-and-first-publish in statewalker-root, decision 2). The rule is a Biome
 // lint, so `lint:check` fails any React import there.

@@ -20,15 +20,15 @@ import type {
   ProjectsApi,
   SettingsApi,
   Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import {
   Access,
   command,
   fail,
-  Projects as KernelProjects,
+  Projects as ProjectsToken,
   provide,
   Settings,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { tryReadText, writeText } from "@statewalker/webrun-files";
 import {
   FileSelection,
@@ -275,7 +275,7 @@ export const projects = (describe?: Describe, suggest?: SuggestNatures) => {
     return finder;
   };
   return [
-    provide(KernelProjects, { level: "workspace", create: (ws) => finderOf(ws) }),
+    provide(ProjectsToken, { level: "workspace", create: (ws) => finderOf(ws) }),
     // the project scope (ADR 7): a resource's settings are its project's, over its mount's
     provide(Settings, {
       level: "resource",

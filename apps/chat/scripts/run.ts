@@ -1,11 +1,11 @@
-// The chat application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The chat application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views: the
 //            explorer, the wiki and the chats (statewalker-platform#340)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/ (statewalker-platform#338)
 
-import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app-shell.node/hosts";
+import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
 

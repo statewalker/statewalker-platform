@@ -1,13 +1,13 @@
 // The search fragment's server half in a browser page (tests/browser.test.ts bundles it): the
-// fragment instance (core.app-runtime's FragmentCell, as CellB's browser host runs it) over a
+// fragment instance (core.host's FragmentCell, as CellB's browser host runs it) over a
 // Durable Object's storage on sqlite-wasm, the SQLite every browser host's instance keeps. An
 // index is filled, searched for a caller (the runtime's `access/check` answered here: a member
 // who may not see `secret/`), and found again by a new instance over the same storage, as after
 // the runtime's sleep. Answers what it found.
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
-import { FragmentCell } from "@statewalker/core.app-runtime";
-import { newCatalog, type SqlStorage, withServer } from "@statewalker/core.kernel";
+import { FragmentCell } from "@statewalker/core.host";
+import { newCatalog, type SqlStorage, withServer } from "@statewalker/core.sdk";
 import { blocksOf, hashOf } from "../../src/blocks.js";
 import runtime from "../../src/index.js";
 import { server } from "../../src/server.js";

@@ -6,7 +6,7 @@
 // routes under the runtime's prefix cross, at `/peers/<peerId>/runtimes/<user>/<name>/…` on the
 // calling peer; the WebSockets never do.
 
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.peers";
 const { adapter, command } = declare(ID);

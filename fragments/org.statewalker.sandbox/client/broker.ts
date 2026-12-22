@@ -13,7 +13,7 @@
 // does not list, a path outside its folder, an origin not granted, the page's credentials
 // (requests go without cookies and refuse redirects), a secret value.
 
-import type { NarrowedLink } from "@statewalker/core.kernel/client";
+import type { NarrowedLink } from "@statewalker/core.sdk/client";
 import {
   checkGrant,
   EMPTY_GRANT,

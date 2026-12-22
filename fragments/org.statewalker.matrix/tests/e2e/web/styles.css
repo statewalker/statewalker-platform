@@ -2,7 +2,7 @@
    fragments' sources. */
 
 @import "tailwindcss";
-@import "@statewalker/core.workbench.view-shadcn/styles.css";
+@import "@statewalker/core.shell.browser/styles.css";
 
 @source "../../../src";
 @source "../../../client";

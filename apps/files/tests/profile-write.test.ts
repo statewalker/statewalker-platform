@@ -3,13 +3,13 @@
 // tool) and from a view connection's actions (the token kept at admission) down to the profile
 // write, which authorizes it. No client ever receives a token.
 
-import { type Port, RuntimeViews, USER_MOUNTS } from "@statewalker/core.app-runtime";
-import { attenuate } from "@statewalker/core.app-runtime/access";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { type Port, RuntimeViews, USER_MOUNTS } from "@statewalker/core.host";
+import { servePageFiles } from "@statewalker/core.host/page";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { Vault } from "@statewalker/core.kernel";
-import { vaultAgent } from "@statewalker/core.page.browser/vault";
+import { Vault } from "@statewalker/core.sdk";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
 import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
 import { SetSetting, ShowSettings, ToggleTheme } from "@statewalker/system.workbench/api";

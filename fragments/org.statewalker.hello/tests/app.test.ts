@@ -5,9 +5,9 @@
 // name checked; the count survives a sleep; the Hello view greets the name typed in it; agents and
 // MCP reach greet and the count, not the view; a stranger is refused.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { defineFragment, messages } from "@statewalker/core.kernel";
+import { defineFragment, messages } from "@statewalker/core.sdk";
 import jobs from "@statewalker/system.jobs";
 import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";

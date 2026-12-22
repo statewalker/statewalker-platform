@@ -6,8 +6,8 @@
 // Its tab's title and icon are its type's (no client half), and it reloads when the shares or the
 // joins change (`SyncChanged`), whoever changed them.
 
-import { type Ctx, Views, viewType } from "@statewalker/core.kernel";
-import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
+import { type Ctx, Views, viewType } from "@statewalker/core.sdk";
+import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
 import {
   Join,
   Leave,

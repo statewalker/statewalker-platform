@@ -3,10 +3,10 @@
 // adapter, as a fragment's own code does: to everyone, to one member, and per member with what
 // each may see (#415). Driven through the runtime's command API at the edge.
 
-import type { Port } from "@statewalker/core.app-runtime";
+import type { Port } from "@statewalker/core.host";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { command, defineFragment } from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { command, defineFragment } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import l10n from "@statewalker/system.l10n";
 import { Workbench } from "../src/api.js";
 import workbench from "../src/index.js";
@@ -57,7 +57,7 @@ const notifier = defineFragment({
 export interface App {
   run(command: { id: string } | string, args?: object): Promise<unknown>;
   call(method: string, ...args: unknown[]): Promise<unknown>;
-  /** A subscriber connection to the view hub, as `user` (core.app-runtime/testing's Port). */
+  /** A subscriber connection to the view hub, as `user` (core.host/testing's Port). */
   connect(user?: string): Promise<Port>;
 }
 

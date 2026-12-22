@@ -1,6 +1,6 @@
 // The Matrix launcher's test page: the platform's page (the workbench), its layout opening the
 // Matrix view.
-import { startPage } from "@statewalker/core.workbench.view-shadcn";
+import { startPage } from "@statewalker/core.shell.browser";
 import { matrixTestApp } from "../application.ts";
 
 // this module runs as build/app.js: the build is beside it

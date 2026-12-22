@@ -5,8 +5,8 @@
 // the page's token narrowed to a grant (what the broker runs with) passes the granted commands, the
 // file commands with a folder, and nothing else, until it is revoked.
 
-import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
+import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import { AddNote, ListNotes } from "@statewalker/fragment.notes/api";
 import { GetGrant, SetGrant, ShowSandbox } from "@statewalker/fragment.sandbox/api";
 import {

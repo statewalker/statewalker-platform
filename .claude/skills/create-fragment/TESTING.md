@@ -4,12 +4,12 @@ A fragment is tested through its **commands**, as a page, an agent or MCP call t
 
 ## The test application
 
-`testApplication(fragments, options)` and `fragmentPackage(dir)` from `@statewalker/core.host.node/testing` (source: `packages/core.host.node/src/testing.ts`). `fragmentPackage` pairs the fragment's runtime half (`.`) with its server part (`./server`) and its `package.json` version, as a host's loader does: import `../src/index.js` alone and the fragment has no server part. List the fragment and every fragment it requires; a sidecar listed there is loaded with its fragment. `commandsOf(app, api)` (`@statewalker/core.kernel`) gives every command of the api module as a typed function. From `template/tests/app.test.ts`:
+`testApplication(fragments, options)` and `fragmentPackage(dir)` from `@statewalker/core.host.node/testing` (source: `packages/core.host.node/src/testing.ts`). `fragmentPackage` pairs the fragment's runtime half (`.`) with its server part (`./server`) and its `package.json` version, as a host's loader does: import `../src/index.js` alone and the fragment has no server part. List the fragment and every fragment it requires; a sidecar listed there is loaded with its fragment. `commandsOf(app, api)` (`@statewalker/core.sdk`) gives every command of the api module as a typed function. From `template/tests/app.test.ts`:
 
 ```ts
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf } from "@statewalker/core.kernel";
+import { commandsOf } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -42,7 +42,7 @@ What `testApplication` returns:
 | `sleep()` | every object sleeps; the next call wakes it from its storage |
 | `host`, `runtime` | the in-process host (`host.login(user)` gives a user's token, `host.fetch` takes a request) and the runtime's name, for calls the helpers above do not make |
 
-`devDependencies` of the fragment: `@statewalker/core.host.node` and `@statewalker/core.app-runtime` (for `Subscriber`), as the template has them.
+`devDependencies` of the fragment: `@statewalker/core.host.node` and `@statewalker/core.host` (for `Subscriber`), as the template has them.
 
 ## Refusals and declared errors
 
@@ -70,7 +70,7 @@ A member's view (`params.user`) comes only on that member's connection: `await a
 
 ## An agent's call
 
-`asAgent(token, "assistant")` (`@statewalker/core.app-runtime/access`, a devDependency) narrows a user's token for an agent: it runs only the commands exposed to agents, and anything else is refused with a 403. Through the edge, on the test application:
+`asAgent(token, "assistant")` (`@statewalker/core.sdk/access/tokens`) narrows a user's token for an agent: it runs only the commands exposed to agents, and anything else is refused with a 403. Through the edge, on the test application:
 
 ```ts
 const agent = asAgent(await app.host.login("alice"), "assistant");

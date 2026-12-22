@@ -2,7 +2,6 @@
 // and the JSON API: save, versions, parts, compare, reconstruct, download and restore. Each runs
 // for its caller (src/documents.ts): what it reports leaves out the parts they may not see.
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   adapter,
@@ -11,7 +10,8 @@ import {
   command,
   fail,
   toBase64,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { FileContent } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import {

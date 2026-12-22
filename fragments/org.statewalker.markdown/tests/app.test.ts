@@ -4,9 +4,9 @@
 // HTML rendition follow its writes; a note opened in its editor shows its text and outline,
 // saves, and is listed among the notes opened last, across a sleep; a stranger reaches none of it.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";

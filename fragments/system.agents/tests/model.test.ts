@@ -4,11 +4,11 @@
 // settings and the key from her vault, and nothing else.
 
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
+import { servePageFiles } from "@statewalker/core.host/page";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { command, commandToken, defineFragment, fail } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
-import { vaultAgent } from "@statewalker/core.page.browser/vault";
+import { command, commandToken, defineFragment, fail } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";

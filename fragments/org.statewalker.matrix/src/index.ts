@@ -12,7 +12,7 @@ import {
   settingsGroup,
   Views,
   viewType,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   CLIENT_SETTING,

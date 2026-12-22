@@ -1,7 +1,7 @@
 // The JavaScript fragment's public contract: types and tokens only. Views of a TypeScript or
 // JavaScript resource (statewalker-root#705), each made from the syntax tree.
 
-import { declare, type Rendition, viewToken } from "@statewalker/core.kernel";
+import { declare, type Rendition, viewToken } from "@statewalker/core.sdk";
 
 export const ID = "org.statewalker.javascript";
 const { view } = declare(ID);

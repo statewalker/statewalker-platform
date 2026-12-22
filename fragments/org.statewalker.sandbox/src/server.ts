@@ -3,8 +3,8 @@
 // fragment's own instance, with its revision. It knows no view: it announces each change as the
 // typed change `GrantChanged`, and the views that declare it reload.
 
-import { changed, defineServer, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { changed, defineServer, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { GrantChanged } from "./api.js";
 import { EMPTY_GRANT, type SandboxGrant } from "./grant.js";
 import type { GrantsApi } from "./grants.js";

@@ -7,7 +7,7 @@
 // `laterMenus()` after them, which keeps each group's order. Source: statewalker-platform
 // apps/files fragments/system.files/fragment.client.jsonc (menus, keybindings).
 
-import { menu } from "@statewalker/core.kernel";
+import { menu } from "@statewalker/core.sdk";
 import {
   ConfigureDefaultEditor,
   Copy,

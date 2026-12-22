@@ -1,4 +1,4 @@
-// @statewalker/devkit.app-shell.node/hosts' cellb-server: CellB serving the platform's Worker over HTTP in a process of its own,
+// @statewalker/devkit.app.node/hosts' cellb-server: CellB serving the platform's Worker over HTTP in a process of its own,
 // the server `node scripts/run.ts bun` runs the scenario against on Bun (statewalker-root#738).
 // Here it is checked under the runtime `CELLB_SERVER_RUNTIME` names (default this Node): a process
 // restart keeps an app runtime's files, and the WebSocket upgrade reaches the runtime's view hub.
@@ -6,14 +6,14 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { socketPort } from "@statewalker/core.app-runtime";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { socketPort } from "@statewalker/core.host";
+import { Subscriber } from "@statewalker/core.host/testing";
 import {
   cellbProject,
   cellbServerScript,
   devLogin,
   viaFetch,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { buildWorkerd, root } from "../scripts/build.ts";

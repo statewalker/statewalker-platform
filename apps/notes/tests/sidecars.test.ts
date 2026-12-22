@@ -13,7 +13,7 @@ import {
   defineSidecar,
   messages,
   Registry,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as EXPLORER } from "@statewalker/system.explorer/api";
 import explorerTexts from "@statewalker/system.explorer/l10n";
@@ -32,7 +32,7 @@ function bundlesOf(...fragments: AnyFragment[]) {
 
 test("every fragment's declared assets are in its folder, and nothing else is", async () => {
   const { catalogFragments } = await import("../scripts/build.ts");
-  const { copyAssets } = await import("@statewalker/devkit.app-shell.node");
+  const { copyAssets } = await import("@statewalker/devkit.app.node");
   const out = mkdtempSync(`${tmpdir()}/assets-`);
   for (const { folder, fragment: f } of catalogFragments())
     expect(() => copyAssets(`${folder}/assets`, f, `${out}/${f.id}`)).not.toThrow();

@@ -10,7 +10,7 @@ import {
   defineSidecar,
   messages,
   Registry,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { canonicalLocale, localeChain } from "../src/format.js";

@@ -3,9 +3,9 @@
 // `Workbench` adapter), its commands with their title, input, output and errors (written in
 // Valibot, plain JSON Schema at run time), and the typed changes that reload its views. Menus are
 // not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
-// `@statewalker/core.kernel`), the workbench shows them.
+// `@statewalker/core.sdk`), the workbench shows them.
 
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
 const { adapter, change, command, key } = declare(ID);

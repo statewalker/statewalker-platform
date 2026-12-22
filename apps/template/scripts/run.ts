@@ -1,4 +1,4 @@
-// The template on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The template on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`  its part of the cross-host
 //            scenario (scripts/scenario.ts) on that host; in the browser, first that its page opens
 //            on the view of its layout, the Hello view (statewalker-platform#340)
@@ -14,7 +14,7 @@ import {
   pageScreenshots,
   runOnHost,
   serve,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
 import { templateScenario } from "./scenario.ts";

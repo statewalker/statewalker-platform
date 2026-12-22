@@ -6,7 +6,8 @@
 // view's `labels`, in the interface language. A panel reads its view again as its member when it
 // mounts (a page reloaded catches up) and whenever the runtime marks it stale (a job moved on).
 
-import type { ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -26,7 +27,6 @@ import {
   TableHeader,
   TableRow,
 } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect } from "react";
 import {

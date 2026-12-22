@@ -4,8 +4,8 @@
 // view type's; it reloads when the storages change (`StoragesChanged`). Source: statewalker-platform
 // apps/files fragments/system.s3/client/view.tsx (the Storages category of the settings).
 
-import { type CommandToken, type Ctx, viewType } from "@statewalker/core.kernel";
-import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
+import { type CommandToken, type Ctx, viewType } from "@statewalker/core.sdk";
+import { act, bind, column, row, text } from "@statewalker/core.sdk/a2ui";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AddConnection,

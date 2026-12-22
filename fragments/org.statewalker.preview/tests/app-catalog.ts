@@ -4,7 +4,7 @@
 // The Node host runs it (`tests/app.ts`), and workerd (`tests/hosts/entry-workerd.ts`). It
 // declares the hosting need the builders bring: a cross-origin isolated page.
 
-import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
+import { type AnyFragment, type Application, withServer } from "@statewalker/core.sdk";
 import buildRuntime from "@statewalker/fragment.build";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";

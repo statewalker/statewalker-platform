@@ -9,7 +9,7 @@
 
 import { join } from "node:path";
 import { catalogWorkflows } from "@statewalker/core.host.workerd";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import { ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {

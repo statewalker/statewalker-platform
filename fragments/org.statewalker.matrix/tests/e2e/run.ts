@@ -18,7 +18,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { freePort, launchChromium, serve } from "@statewalker/devkit.app-shell.node/hosts";
+import { freePort, launchChromium, serve } from "@statewalker/devkit.app.node/hosts";
 import { app } from "./build.ts";
 
 const matrixApp = resolve(

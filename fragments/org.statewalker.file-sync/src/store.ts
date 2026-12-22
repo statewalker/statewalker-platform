@@ -4,8 +4,8 @@
 // reads the server part itself), and a serve command's caller, which is the grant, is told from
 // any other here. Not in `./api`: no other fragment needs it.
 
-import { adapter } from "@statewalker/core.kernel";
-import { declare } from "@statewalker/core.kernel/schema";
+import { adapter } from "@statewalker/core.sdk";
+import { declare } from "@statewalker/core.sdk/schema";
 import { ID, type Joined, type Share } from "./api.js";
 import { sha256 } from "./bytes.js";
 import type { Server, StoredJoin, StoredShare, server } from "./server.js";

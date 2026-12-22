@@ -3,10 +3,10 @@
 // system.l10n, system.workbench), run in the Node host in one process and driven through the
 // runtime's command API at the edge, as a page or an agent calls it.
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
-import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.kernel";
+import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.sdk";
 import { WriteFile } from "@statewalker/system.files/api";
 import { FRAGMENTS, modulesTestApp } from "./app-catalog.js";
 

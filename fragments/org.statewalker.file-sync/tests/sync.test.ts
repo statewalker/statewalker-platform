@@ -5,7 +5,7 @@
 // left for a person, never overwritten. Who may sync what: only the share's peer, only with its
 // grant, only what its mode allows, and nothing once the share ends.
 
-import { CommandFailure } from "@statewalker/core.kernel";
+import { CommandFailure } from "@statewalker/core.sdk";
 import { GetStatus } from "@statewalker/fragment.git/api";
 import { afterEach, expect, test } from "vitest";
 import { Join, Leave, ListSync, ServeRead, ShareProject, Sync, Unshare } from "../src/api.js";

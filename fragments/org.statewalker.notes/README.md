@@ -62,7 +62,7 @@ Quick notes: a Notes view where people write, list, copy and remove short notes,
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`), `@statewalker/system.workbench` (`Workbench`, for the dialog and notifications), and the runtime's `Views`.
-- `@statewalker/core.kernel` (with `./a2ui`; its contract in the kernel's schema API, no schema library); for the client half, `@statewalker/core.workbench.view-shadcn`, `@statewalker/system.files/code-editor`, `@statewalker/core.ui.view-shadcn` and React.
+- `@statewalker/core.sdk` (with `./a2ui`; its contract in core.sdk's schema API, no schema library); for the client half, `@statewalker/core.shell.browser`, `@statewalker/system.files/code-editor`, `@statewalker/core.ui.view-shadcn` and React.
 
 ## Use
 
@@ -70,7 +70,7 @@ Quick notes: a Notes view where people write, list, copy and remove short notes,
 import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import runtimeHalf from "@statewalker/fragment.notes";
 import { AddNote, ListNotes, NewNote, RemoveNote } from "@statewalker/fragment.notes/api";
 import { server } from "@statewalker/fragment.notes/server";
@@ -96,8 +96,8 @@ Its tests pair the halves by its package's entries and take its version from `pa
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`apps/notes`](../../apps/notes), [`apps/sandbox`](../../apps/sandbox).
 <!-- layer:end -->

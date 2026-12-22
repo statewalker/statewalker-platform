@@ -4,7 +4,7 @@
 // PeerShare apps/peershare, the sandbox apps/sandbox, the processes
 // apps/processes, the files apps/files.
 
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import markdownRuntime from "@statewalker/fragment.markdown";

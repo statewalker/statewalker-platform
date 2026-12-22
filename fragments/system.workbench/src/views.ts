@@ -11,7 +11,7 @@
 //                                          its failure becomes an error notification
 //                     answer {id, choice, values}, dismiss {id}
 //            The page draws it as the menu bar, a modal dialog and toasts (one app component,
-//            `Workbench`, core.workbench.view-shadcn/src/components.tsx), not as a panel. Its
+//            `Workbench`, core.shell.browser/src/components.tsx), not as a panel. Its
 //            dialog is one anyone connected answers: a dialog `answeredBy` a member shows in
 //   dialogs (one per member, `params.user`: served to that member alone, #328)  data: dialog (the
 //            oldest waiting for them), notifications (their own, #415); actions: answer {id,
@@ -28,8 +28,8 @@
 // system.settings (categories, the settings page), as apps/files uses them; the settings dialog
 // after Theia's preferences view (groups as a tree, search, User and Workspace scopes, reset).
 
-import type { CommandToken, Ctx, Workspace } from "@statewalker/core.kernel";
-import { declare, Settings, Views, viewType } from "@statewalker/core.kernel";
+import type { CommandToken, Ctx, Workspace } from "@statewalker/core.sdk";
+import { declare, Settings, Views, viewType } from "@statewalker/core.sdk";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import {
   ACTIVITYBAR,

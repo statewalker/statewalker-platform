@@ -5,7 +5,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { localHost } from "@statewalker/core.host.node";
-import { viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
+import { viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { Mount, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";

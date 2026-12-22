@@ -51,19 +51,19 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 - The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line); `ChatSessions` draws the list with New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `core.ui.view-shadcn`, inside `webrun-views-react`'s tree.
 - A turn streams into its session's view while it runs (statewalker/statewalker-root#908): `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events.
 - The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's sessions and each one's last 500 events across the runtime's sleep; its methods are checked against `ChatsApi` (`ServerOf<ChatsApi>`), and the `Chats` adapter forwards to them (`forward(...)`).
-- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Its texts in other languages are in the sidecar `org.statewalker.chat.l10n`.
 
 ## Requires
 
 - `@statewalker/fragment.assistant` (`RunTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.agents` and `system.workbench`.
-- `@statewalker/core.kernel`; for the client half `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`.
+- `@statewalker/core.sdk`; for the client half `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`.
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import chatRuntime from "@statewalker/fragment.chat";
@@ -97,8 +97,8 @@ Its language, with its sidecar, runs in `apps/chat/tests/chat.test.ts`. All on N
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

@@ -1,6 +1,6 @@
 // What the agents test application's hosts run: the application and its fragments.
 
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import fsmProcessRuntime from "@statewalker/fragment.fsm-process";
 import fsmProcessPackage from "@statewalker/fragment.fsm-process/package.json" with {
   type: "json",

@@ -4,7 +4,7 @@
 // test serves them (an application serves them beside its page).
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";

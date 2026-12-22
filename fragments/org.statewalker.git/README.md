@@ -80,10 +80,10 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 
 ## Requires
 
-- `@statewalker/system.files` (`ProjectFiles`: each Mount's FilesApi; `ProjectChanges`, `Nature`), `@statewalker/core.kernel` (`Projects`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
+- `@statewalker/system.files` (`ProjectFiles`: each Mount's FilesApi; `ProjectChanges`, `Nature`), `@statewalker/core.sdk` (`Projects`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
 - Optionally `GitMesh`, for HTTPeers remotes; `@statewalker/fragment.assistant/api` (`AgentRunHooks`) for the checkpoints before agent runs, which hold with any fragment that runs them.
-- `@statewalker/core.app-runtime/access` (`AuthError`), `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`, `@statewalker/vcs-transport-httpeers`).
-- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, React.
+- `@statewalker/core.sdk/access` (`AuthError`), `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`, `@statewalker/vcs-transport-httpeers`).
+- For the client half: `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, React.
 
 ## Use
 
@@ -126,8 +126,8 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
 <!-- layer:end -->

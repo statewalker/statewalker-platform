@@ -1,4 +1,4 @@
-// The file-sync application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+// The file-sync application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views (the
 //            explorer and the Sync view; statewalker-platform#340), on no mesh; then two peers,
 //            each runtime in its own tab, on one HTTPeers mesh through a relay, share a folder
@@ -17,7 +17,7 @@ import {
   runOnHost,
   serve,
   withChromium,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { app, root } from "./build.ts";
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);

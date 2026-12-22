@@ -1,11 +1,11 @@
 // A fragment's own jobs in the Jobs commands and views (statewalker/statewalker-root#885;
-// core.kernel's `JobSource`), on the test application (app.ts) with the source stand-in
+// core.sdk's `JobSource`), on the test application (app.ts) with the source stand-in
 // (source-stand-in.ts): its tasks listed beside the Workflows' jobs, newest first, each named by
 // its fragment; read and cancelled by their starter and admins only (404 for the others), an
 // agent's task marked with it and cancelled by it alone (403 for another); a member's Jobs list
 // going stale as a task changes, and its starter notified when it ends.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
 import {

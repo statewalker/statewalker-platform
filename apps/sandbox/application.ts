@@ -4,7 +4,7 @@
 // the page's token narrowed to the grant; the notes fragment's commands are what a sandbox may be
 // granted (apps/sandbox's notebook), and the files fragment holds the folder it may be given.
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as NOTES } from "@statewalker/fragment.notes/api";
 import { ID as SANDBOX, ShowSandbox } from "@statewalker/fragment.sandbox/api";
 import { ID as FILES } from "@statewalker/system.files/api";

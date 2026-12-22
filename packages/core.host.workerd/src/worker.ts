@@ -7,18 +7,18 @@
 // Simplified against kernel-legacy.core (docs/platform-notes.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
 // "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
-// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.app-runtime/edge):
+// methods its kind lists (core.host rpc.ts). Requests go through the edge (@statewalker/core.host/edge):
 // the runtime's public methods, the content route and the WebSocket upgrades; the debug routes
 // only with DEBUG_API = "1".
 //
 // Subscribers of the runtime's view hub connect with a WebSocket: GET /ws/runtime/<name> is
 // forwarded to that runtime's Durable Object, which accepts the socket and serves its hub over it
-// (core.app-runtime runtime-cell.ts `serve`). A page serves the storages it holds to the runtime the same
+// (core.host runtime-cell.ts `serve`). A page serves the storages it holds to the runtime the same
 // way, GET /ws/storage/<name> (`serveStorage`). The socket is a standard one (`accept()`), so the object
 // stays in memory while someone watches; hibernatable sockets are not tried here (docs/platform-notes.md §11).
 
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
-import type { AlarmPort, Env, RepositoryPort } from "@statewalker/core.app-runtime";
+import type { AlarmPort, Env, RepositoryPort } from "@statewalker/core.host";
 import {
   ArchiveStoreCell,
   connectionOf,
@@ -31,10 +31,10 @@ import {
   RuntimeCell,
   socketPort,
   workflowBindings,
-} from "@statewalker/core.app-runtime";
-import { bearer } from "@statewalker/core.app-runtime/access";
-import { edge } from "@statewalker/core.app-runtime/edge";
-import { type Catalog, objectBindings } from "@statewalker/core.kernel";
+} from "@statewalker/core.host";
+import { edge } from "@statewalker/core.host/edge";
+import { type Catalog, objectBindings } from "@statewalker/core.sdk";
+import { bearer } from "@statewalker/core.sdk/access/tokens";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 import {
   fragmentSupervision,
@@ -81,7 +81,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     }
 
     /** A subscriber connection to the view hub (/ws/runtime/…), or a page's storage connection
-     * (/ws/storage/…: the storages it holds, @statewalker/core.app-runtime's page-files.ts). */
+     * (/ws/storage/…: the storages it holds, @statewalker/core.host's page-files.ts). */
     fetch(request: Request): Response {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
         return new Response("expected a WebSocket upgrade", { status: 426 });
@@ -217,7 +217,7 @@ export interface WorkerOptions {
    */
   alarms?: (object: AlarmContext) => AlarmPort;
   /**
-   * The host release's shared modules (shared-modules.ts; @statewalker/devkit.app-shell.node's
+   * The host release's shared modules (shared-modules.ts; @statewalker/devkit.app.node's
    * `buildSharedModules`, with `FACET_SPECIFIER` among them). Given, a fragment instance whose app
    * runtime installed the fragment from the archive store runs that archive's server half in a
    * facet, loaded at run time (fragment-supervisor.ts, statewalker/statewalker-root#981); the

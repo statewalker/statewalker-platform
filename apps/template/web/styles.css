@@ -1,11 +1,11 @@
 /* The template's page styles: Tailwind v4, the platform's page styles (shadcn/ui's tokens, DockView,
-   the editors' colours: @statewalker/core.workbench.view-shadcn/styles.css), and the sources whose
+   the editors' colours: @statewalker/core.shell.browser/styles.css), and the sources whose
    utilities it uses: its fragments (packages of the repository's fragments/) and this page.
    An application copied from this one names its own fragments here.
    Built by scripts/build.ts with the Tailwind CLI into web/build/app.css. */
 
 @import "tailwindcss";
-@import "@statewalker/core.workbench.view-shadcn/styles.css";
+@import "@statewalker/core.shell.browser/styles.css";
 
 @source "../../../fragments/org.statewalker.hello/src";
 @source "../../../fragments/system.jobs/src";

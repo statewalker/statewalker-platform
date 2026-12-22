@@ -34,10 +34,10 @@
 // file-panel.tsx, panel.ts, properties.tsx, selection.ts). Simplified: the explorer selects one
 // entry (a panel several); no keyboard navigation inside the tree.
 
-import type { Ctx, Mount as MountHandle } from "@statewalker/core.kernel";
-import { type CommandToken, Settings, Views, viewType } from "@statewalker/core.kernel";
-import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
-import { connectionViewId, type View } from "@statewalker/core.kernel/views";
+import type { Ctx, Mount as MountHandle } from "@statewalker/core.sdk";
+import { type CommandToken, Settings, Views, viewType } from "@statewalker/core.sdk";
+import { act, bind, column, row, text } from "@statewalker/core.sdk/a2ui";
+import { connectionViewId, type View } from "@statewalker/core.sdk/views";
 import {
   EditMount,
   EditorsFor,
@@ -480,6 +480,12 @@ async function activate(ctx: Ctx, object: View) {
 const fromList = (v: unknown) =>
   (Array.isArray(v) ? v.map(String) : String(v ?? "").split("\n")).filter(Boolean);
 
+/** What a new mount may be kept in, of the storages its host registered, in the order the dialog
+ * offers them. The page preselects the first: the database, which every host has and which needs no
+ * folder, whatever order the host's modules registered them in. */
+export const mountBackends = (registered: readonly string[]) =>
+  ["sqlite", "node", "opfs"].filter((b) => registered.includes(b));
+
 export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
@@ -535,7 +541,7 @@ export const views = () => [
       column("root", ["head", "tree"]),
       row("head", ["head.title", "tools"], { justify: "spaceBetween" }),
       text("head.title", bind("/labels/title"), "h4"),
-      // the toolbar's items, icons from the explorer's assets (core.workbench.view-shadcn/src/workbench.tsx `Toolbar`)
+      // the toolbar's items, icons from the explorer's assets (core.shell.browser/src/workbench.tsx `Toolbar`)
       { id: "tools", component: "Toolbar", menu: "toolbar" },
       // the breadcrumb, the mode switch and the window of rows, drawn by the page as a list as
       // tall as the whole tree (client/files-components.tsx `FilesTree`), which sends the actions
@@ -730,9 +736,7 @@ export const views = () => [
         };
       });
       // what a new mount may be kept in, here (a page adds its own browser storages)
-      object.data.backends = runtime
-        .backends()
-        .filter((b) => b === "sqlite" || b === "node" || b === "opfs");
+      object.data.backends = mountBackends(runtime.backends());
       object.data.labels = {
         ...(await texts({
           name: ctx.t("mounts.name", "Name"),

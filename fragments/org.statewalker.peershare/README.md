@@ -63,7 +63,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
   - `relay`: the relay's multiaddrs, comma separated;
   - `invite-page`: the page invite links open; empty means this page as anyone opens it, without the `runtime` it names, so a Guest opens the application in a runtime of their own.
 - A server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports): each member's Sharer, which survives the runtime's sleep; its methods are checked against `SharersApi` (`ServerOf<SharersApi>`).
-- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array read without running anything; its version is its `package.json`'s.
+- `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array read without running anything; its version is its `package.json`'s.
 - The mesh in the page (`client/mesh/`), for the client half. It runs in the member's page, not in the runtime: the Services are on the member's machine, which only the member's browser reaches, and sharing stops when the page does.
   - `SharedServices`: the runtime's Services served to Guests at `/s` (httpeers-share's service table), each tested through the upstream Guests use (`probe`). Health is `ok`, `slow` or `down`, with a cause: `service-down`, `bridge-down` or `cors-missing`.
   - `upstreamKinds`: `bridged` through the local proxy (its address and key read per request), `direct` with `fetch`. Each also opens a Service's WebSocket for Guests' live connections.
@@ -86,21 +86,21 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 The session-origin isolation fits in the app runtime's page. The isolation is a property of each session origin, not of the page that drives it: the workbench page plays the role sandclaw's Guest page played, as the sandbox fragment's iframe on `sbx-<id>.localhost` does.
 
 The shell is the one part outside the page, by construction. It must be served at the root of each session origin, and a fragment's assets are served under `/fragments/<id>/assets/`, where a ServiceWorker cannot control `/`.
-- On the loopback, a session is `ps-<name>.localhost` on the page's port. Browsers resolve every `*.localhost` to the loopback, and the development server answers those names with the shell (`@statewalker/devkit.app-shell.node`'s `servePage`, its `hosts`). A shell on `*.localhost` accepts a page on the loopback as its parent.
+- On the loopback, a session is `ps-<name>.localhost` on the page's port. Browsers resolve every `*.localhost` to the loopback, and the development server answers those names with the shell (`@statewalker/devkit.app.node`'s `servePage`, its `hosts`). A shell on `*.localhost` accepts a page on the loopback as its parent.
 - Elsewhere, a deployment publishes the built shell on a wildcard zone of its own, built for its zones (`PEERSHARE_SESSION_ZONE=s.example.org PEERSHARE_PARENT_ZONE=example.org`), and names it in the page: `<meta name="peershare-session-origin" content="https://{name}.s.example.org">`. This is how httpeers serves `*.s.httpeers.net`. Without either, the Guest view says no Service can open here: the page's own origin is never a fallback.
 
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`: the tokens in its `requires`.
-- `@statewalker/core.kernel`; `@statewalker/httpeers-share` (the target rules, the service table, the probe, invites, tunnels).
-- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`, React; `@statewalker/webrun-http-browser` (the session shell and its client).
+- `@statewalker/core.sdk`; `@statewalker/httpeers-share` (the target rules, the service table, the probe, invites, tunnels).
+- For the client half: `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`, React; `@statewalker/webrun-http-browser` (the session shell and its client).
 - For the mesh in the page: `@statewalker/httpeers-access`, `-core`, `-hub`, `-libp2p`, `-member`, `@statewalker/webrun-http-proxy`, `@libp2p/crypto`, `idb-keyval`; a relay (the `relay` setting).
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import runtimeHalf from "@statewalker/fragment.peershare";
@@ -132,8 +132,8 @@ A target its kind cannot share fails `refused`, with its reason and why in the i
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.preview`](../org.statewalker.preview), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/peershare`](../../apps/peershare).
 <!-- layer:end -->

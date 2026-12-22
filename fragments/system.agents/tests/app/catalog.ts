@@ -1,5 +1,5 @@
 // What the agents test application's hosts run: the application and its fragments.
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import filesRuntime from "@statewalker/system.files";

@@ -4,7 +4,7 @@
 // it stale; its actions run as the member; a build that starts failing, and one that recovers,
 // is a notification to each member, naming no project, counting the errors they see (#415).
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { Build, problemsView, ShowProblems } from "../src/api.js";

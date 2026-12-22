@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Only a package whose aspect starts with `view-` may use React (`core.workbench.view-shadcn`: the
-// name decides, not the folder; statewalker-root ADR 2026-12-19-packaging-and-first-publish, decision
-// 2). Every other package in packages/ is UI-free and isomorphic. Biome's noRestrictedImports refuses
+// Only a package whose aspect starts with `view-` may use React (`core.ui.view-shadcn`: the name
+// decides, not the folder; statewalker-root ADR 2026-12-19-packaging-and-first-publish, decision
+// 2), and the page's shell, `core.shell.browser`, which is named for where it runs: there, only its
+// `src/shell/`, `src/index.ts` and tests, never `src/connection/` or `src/vault/`
+// (statewalker-root ADR 2026-12-22-package-names-and-boundaries). Every other package in packages/ is UI-free and isomorphic. Biome's noRestrictedImports refuses
 // React imports there; this script refuses the ways React enters without an import: .tsx/.jsx
 // files (JSX under the automatic runtime), a tsconfig `jsx` option, and React in a package.json.
 // A core fragment's src/ is React-free too (its client half is in client/, which may use React,
@@ -23,6 +25,9 @@ const DEPENDENCY_FIELDS = [
   "optionalDependencies",
 ];
 const SKIP = new Set(["node_modules", "dist", "dist-browser", ".turbo"]);
+
+/** The packages that use React without a `view-` aspect, and their folders that may not. */
+const SHELLS = { "core.shell.browser": ["src/connection", "src/vault"] };
 
 const problems = [];
 const where = (file) => relative(ROOT, file);
@@ -93,7 +98,9 @@ if (existsSync(PACKAGES)) {
   for (const entry of readdirSync(PACKAGES, { withFileTypes: true })) {
     if (!entry.isDirectory() || SKIP.has(entry.name)) continue;
     const dir = join(PACKAGES, entry.name);
-    if (!mayUseReact(unscopedNameOf(dir))) walk(dir);
+    const name = unscopedNameOf(dir);
+    if (SHELLS[name]) for (const folder of SHELLS[name]) walk(join(dir, folder));
+    else if (!mayUseReact(name)) walk(dir);
   }
 }
 if (existsSync(FRAGMENTS)) {
@@ -105,7 +112,7 @@ if (existsSync(FRAGMENTS)) {
 
 if (problems.length > 0) {
   console.error(
-    "React is allowed only in a package whose aspect starts with view- and in a fragment's client/:",
+    "React is allowed only in a package whose aspect starts with view-, in core.shell.browser's src/shell/ and in a fragment's client/:",
   );
   for (const problem of problems) console.error(`  ${problem}`);
   process.exit(1);

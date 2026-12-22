@@ -1,11 +1,11 @@
 // The S3 fragment's public contract: its commands (for the menus, the storages page and agents)
-// with their title, input, output and errors (the kernel's schema builders, plain JSON
+// with their title, input, output and errors (core.sdk's schema builders, plain JSON
 // Schema; ADR fragment-declaration-api, amended 2026-12-21), its page's view object id, and the typed change that reloads it. A
 // connection is a project of the workspace, `s3-<id>`, whose storage is `{ backend: "s3", s3: { …
 // } }`; its secret key is never answered back.
 
-import type { ArgsOf } from "@statewalker/core.kernel";
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import type { ArgsOf } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.s3";
 const { command, change, key } = declare(ID);

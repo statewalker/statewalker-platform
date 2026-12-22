@@ -12,8 +12,8 @@ import {
   failed,
   type ServerContext,
   type ServerOf,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import {
   type RefusedDraft,
   SERVICE_KINDS,

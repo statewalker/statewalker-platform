@@ -10,8 +10,8 @@ import {
   attachWorkspace,
   isRuntimeEvent,
   type RuntimeLink,
-} from "@statewalker/core.kernel";
-import type { ClientModule } from "@statewalker/core.kernel/client";
+} from "@statewalker/core.sdk";
+import type { ClientModule } from "@statewalker/core.sdk/client";
 import { ID as MARKDOWN, Outline, OutlineOf } from "@statewalker/fragment.markdown/api";
 import * as markdownClient from "@statewalker/fragment.markdown/client";
 import { WriteFile } from "@statewalker/system.files/api";

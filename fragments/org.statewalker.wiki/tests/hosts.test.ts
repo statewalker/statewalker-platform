@@ -2,7 +2,7 @@
 // the edge, as on the Worker hosts; `node tests/hosts/run.ts <host>` runs it on the others.
 
 import { localHost } from "@statewalker/core.host.node";
-import { devLogin, viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
+import { devLogin, viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { test } from "vitest";
 import { catalog } from "./hosts/catalog.ts";
 import { wikiScenario } from "./hosts/scenario.ts";

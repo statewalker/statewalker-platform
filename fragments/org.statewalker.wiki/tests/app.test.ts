@@ -4,9 +4,9 @@
 // Tested through its commands, as every caller runs them, signed in through the edge (its
 // language, with its sidecar: apps/chat's tests).
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { isFail, withServer } from "@statewalker/core.kernel";
+import { isFail, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import chatRuntime from "@statewalker/fragment.chat";

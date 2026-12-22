@@ -2,7 +2,7 @@
 // that id, which the build fragment runs, and the nature of a web page.
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { declaredContributions } from "@statewalker/core.kernel";
+import { declaredContributions } from "@statewalker/core.sdk";
 import { Builder } from "@statewalker/fragment.build/api";
 import { Nature } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";

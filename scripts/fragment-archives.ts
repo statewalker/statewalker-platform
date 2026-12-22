@@ -1,5 +1,5 @@
 // Builds every fragment of fragments/ alone into an archive, against one shared-modules map
-// (statewalker/statewalker-root#979; @statewalker/devkit.app-shell.node `buildRepositoryArchives`):
+// (statewalker/statewalker-root#979; @statewalker/devkit.app.node `buildRepositoryArchives`):
 // each archive in its fragment's dist/archive/, the map in dist/archives/shared.json. Prints each
 // archive's halves and sizes; exits 1 if any fragment fails. Translation sidecars (`*.l10n`) are
 // not archives of their own.
@@ -7,7 +7,7 @@
 //   pnpm run archives
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { buildRepositoryArchives } from "../packages/devkit.app-shell.node/src/archive.js";
+import { buildRepositoryArchives } from "../packages/devkit.app.node/src/archive.js";
 
 const root = resolve(import.meta.dirname, "..");
 /** The fragment folders that are archives: every fragment but the translation sidecars. */

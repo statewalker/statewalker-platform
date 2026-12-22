@@ -1,5 +1,5 @@
 // How the indexes follow the files (statewalker/statewalker-root#862): one index per project (a
-// folder with `.project/manifest.json`, or a declared one: the kernel's `Projects`), and one for
+// folder with `.project/manifest.json`, or a declared one: core.sdk's `Projects`), and one for
 // each mount's files outside its projects. Files are read through their mount's FilesApi (the
 // files fragment's `ProjectFiles`) as the runtime, so an index is the same whoever used it last;
 // what each caller may read is decided at search (`access.check`).
@@ -10,7 +10,7 @@
 // In between it follows the change stream (`ProjectChanges`): what changed in an index used since
 // the runtime woke is indexed again in the background, and a search waits for it.
 
-import { Projects as KernelProjects, type Mount, type Workspace } from "@statewalker/core.kernel";
+import { type Mount, Projects as ProjectsToken, type Workspace } from "@statewalker/core.sdk";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { type FilesApi, readText } from "@statewalker/webrun-files";
 import type { IndexReport } from "./api.js";
@@ -41,8 +41,8 @@ const trim = (uri: string) => uri.replace(/\/+$/, "");
 
 /** Every index's scope: the projects, and each mount's root unless a project is there. */
 export async function scopesOf(ws: Workspace): Promise<ProjectScope[]> {
-  const projects = ws.registry.has(KernelProjects.id)
-    ? (await ws.require(KernelProjects).list()).map((p) => trim(p.uri))
+  const projects = ws.registry.has(ProjectsToken.id)
+    ? (await ws.require(ProjectsToken).list()).map((p) => trim(p.uri))
     : [];
   const out: ProjectScope[] = [];
   for (const mount of ws.mounts()) {

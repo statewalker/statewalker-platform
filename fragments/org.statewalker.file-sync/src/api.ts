@@ -11,11 +11,11 @@
 // runtime's, changed by the owner (share) and its editors (join, sync); none is an agent's.
 //
 // In the fragment declaration API (ADR fragment-declaration-api, amended 2026-12-21): each
-// command's title, input, output and errors in the kernel's schema API (plain JSON Schema), every
+// command's title, input, output and errors in core.sdk's schema API (plain JSON Schema), every
 // key built by `declare(ID)`, and the typed change its server part announces when its shares or
 // joins change.
 
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.file-sync";
 const { command, change, key } = declare(ID);

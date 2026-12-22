@@ -6,8 +6,7 @@
 // clashes, free names, a folder never into itself, open tabs following) and packages/files.core
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
-import { AuthError } from "@statewalker/core.app-runtime/access";
-import type { CommandScope, Ctx, Resource, ResourceAccess } from "@statewalker/core.kernel";
+import type { CommandScope, Ctx, Resource, ResourceAccess } from "@statewalker/core.sdk";
 import {
   Access,
   childUri,
@@ -16,8 +15,9 @@ import {
   Views,
   Workspace,
   within,
-} from "@statewalker/core.kernel";
-import { Editor } from "@statewalker/core.kernel/a2ui";
+} from "@statewalker/core.sdk";
+import { Editor } from "@statewalker/core.sdk/a2ui";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";

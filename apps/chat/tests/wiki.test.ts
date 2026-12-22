@@ -3,7 +3,7 @@
 // (its Markdown and text files' sections, incrementally) whenever it is searched; its search is
 // an agent tool, and an agent plugin points every session at it.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   Ask,

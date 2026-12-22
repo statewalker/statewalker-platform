@@ -2,14 +2,14 @@
 // Types and tokens only; no implementation (test/architecture.test.ts holds every fragment to it).
 // Its commands are declared in the fragment declaration API (ADR fragment-declaration-api,
 // statewalker/statewalker-root#1009): each token says its title, its input, its output and the
-// errors a caller can act on, in the kernel's schema builders (`s.*`, plain JSON Schema as they
+// errors a caller can act on, in core.sdk's schema builders (`s.*`, plain JSON Schema as they
 // are; statewalker/statewalker-root#1020), every key `<id>/<local>` built by `declare(ID)`. An error's description
 // is its English message, `{field}` filled from its data; other languages say it as
 // `error.<code>` (the `./l10n` sidecar). One code means one message across every command.
 
-import type { CommandToken, FilesSpec, ProjectData } from "@statewalker/core.kernel";
-import { type Rendition, viewToken } from "@statewalker/core.kernel";
-import { declare, type Schema, type SchemaLike, s } from "@statewalker/core.kernel/schema";
+import type { CommandToken, FilesSpec, ProjectData } from "@statewalker/core.sdk";
+import { type Rendition, viewToken } from "@statewalker/core.sdk";
+import { declare, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export type { FilesSpec };
@@ -145,7 +145,7 @@ const opening = {
   "not-its-editor": NotItsEditor,
 } as const;
 
-/** `token`, its result typed `R`: a kernel type its output schema describes loosely (`R` must
+/** `token`, its result typed `R`: an SDK type its output schema describes loosely (`R` must
  * fit the schema's type). */
 const resultOf =
   <R>() =>
@@ -632,7 +632,7 @@ export const WatchFiles = command("watch", {
 /** Where a folder's project configuration is, under the folder. */
 export const MANIFEST = ".project/manifest.json";
 
-/** A project as the commands answer it (core.kernel's `ProjectData`): its manifest is what its
+/** A project as the commands answer it (core.sdk's `ProjectData`): its manifest is what its
  * folder holds, any JSON object. */
 const ProjectSchema = s.object({
   uri: s.string(),

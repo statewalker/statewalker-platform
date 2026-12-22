@@ -5,11 +5,11 @@
 // user's has not. Skipped when no S3 endpoint answers (devkit's `s3Target`: S3_TEST_ENDPOINT).
 
 import assert from "node:assert/strict";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import type { CommandToken } from "@statewalker/core.kernel";
-import { createVault, vaultAgent } from "@statewalker/core.page.browser/vault";
-import type { HostRun } from "@statewalker/devkit.app-shell.node/hosts";
+import { servePageFiles } from "@statewalker/core.host/page";
+import { Subscriber } from "@statewalker/core.host/testing";
+import type { CommandToken } from "@statewalker/core.sdk";
+import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
+import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import {
   CopyTo,

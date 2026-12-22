@@ -5,8 +5,8 @@
 // (statewalker/statewalker-root#862). It starts the background re-index jobs and carries their
 // steps to the runtime half and back (workflow.ts, background.ts; statewalker-platform#323).
 
-import { defineServer, failed, type ServerOf, workflowOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { defineServer, failed, type ServerOf, workflowOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import {
   type Answer,
   REINDEX_FLOW,

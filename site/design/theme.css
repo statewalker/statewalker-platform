@@ -191,7 +191,7 @@ header.header {
   margin: 0;
 }
 .sl-markdown-content .swp-layer-item {
-  /* Wide enough for the longest name (core.workbench.view-shadcn) on one line. */
+  /* Wide enough for the longest name (core.shell.browser) on one line. */
   flex: 1 1 12.5rem;
   margin: 0;
   border: 1px solid var(--border);

@@ -57,10 +57,10 @@ Each rule is a check you can make on your diff.
 | R3 | A command runs another command through `ctx`: `ctx.command(Token)(input)`, `ctx.commands(api).name(input)` or `ctx.runtime.run(Token, input)`. Never call its handler. | [04](04-commands.md), "Transparent command calls" |
 | R4 | A call acts as its caller. The gateway (`forward`) does it for you. Acting as the runtime is written out: `f.asRuntime().server`, only for the fragment's own background work. A view's `load` acts as the runtime; its actions as the connection's member. | [07](07-runtime-and-server-rpc.md), "Who a call acts as" |
 | R5 | Only cloneable values cross RPC: plain data, no functions, no class instances, no live objects. | [07](07-runtime-and-server-rpc.md), "What may cross" |
-| R6 | `api.ts` imports only `@statewalker/core.kernel` (and `/schema`), other fragments' `/api`, and at most a schema library through `./schema`. No implementation code. | [04](04-commands.md), ADR point 11 |
+| R6 | `api.ts` imports only `@statewalker/core.sdk` (and `/schema`), other fragments' `/api`, and at most a schema library through `./schema`. No implementation code. | [04](04-commands.md), ADR point 11 |
 | R7 | Every key comes from `declare(ID)`: `command("greet", …)` is `<ID>/greet`. Never write `` `${ID}/greet` `` by hand for a token. | [04](04-commands.md) |
-| R8 | Schemas are the kernel's builders `s.*` (plain JSON Schema). A library (Valibot, zod 4, ArkType) goes through `./schema`: `declare(ID, { toJsonSchema })` or `s.from(schema, toJsonSchema)`. No refinements or transforms. | [04](04-commands.md), "Schemas" |
-| R9 | Exported types are read from tokens or kernel schemas: `ResultOf<typeof Token>`, `ArgsOf<…>`, `Infer<typeof KernelSchema>`. Never `v.InferOutput` or `z.infer` of a library schema. | below, "Common mistakes" |
+| R8 | Schemas are core.sdk's builders `s.*` (plain JSON Schema). A library (Valibot, zod 4, ArkType) goes through `./schema`: `declare(ID, { toJsonSchema })` or `s.from(schema, toJsonSchema)`. No refinements or transforms. | [04](04-commands.md), "Schemas" |
+| R9 | Exported types are read from tokens or SDK schemas: `ResultOf<typeof Token>`, `ArgsOf<…>`, `Infer<typeof SdkSchema>`. Never `v.InferOutput` or `z.infer` of a library schema. | below, "Common mistakes" |
 | R10 | A server method that returns another (keyed) instance's answer writes its return type out, or its type depends on itself. Adapter interfaces in `api.ts` spell every method's `Promise<…>`. | [02](02-server-part.md), "Keyed instances" |
 | R11 | No `version` in source: it comes from `package.json`. `defineFragment` takes none. | [08](08-loading-and-catalogs.md) |
 | R12 | The runtime half never imports `./server` as a value. `import type` only; the host pairs the halves (`withServer`, `fragmentPackage`). | [08](08-loading-and-catalogs.md), "A module per half" |
@@ -169,11 +169,11 @@ fragment with a client half adds `./client` (`fragments/org.statewalker.hello/pa
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
     "@statewalker/system.l10n": "workspace:^"
   },
   "devDependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
@@ -206,11 +206,11 @@ export default defineConfig({
 
 ```ts
 // The bookmarks fragment's public contract: its id, its commands (title, input, output, errors),
-// its adapter, its typed change and its view. It imports only the kernel's declaration and schema
+// its adapter, its typed change and its view. It imports only core.sdk's declaration and schema
 // API, so a build can evaluate it into `api.json`.
 
-import type { Failed } from "@statewalker/core.kernel";
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import type { Failed } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.bookmarks";
 const { command, adapter, change, viewObject } = declare(ID);
@@ -305,8 +305,8 @@ import {
   failed,
   type ServerContext,
   type ServerOf,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type Bookmark, type BookmarkList, type BookmarksApi, BookmarksChanged } from "./api.js";
 
 /** Its stored state: the bookmarks, none at first. */
@@ -360,8 +360,8 @@ import {
   Views,
   via,
   viewType,
-} from "@statewalker/core.kernel";
-import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
+} from "@statewalker/core.sdk";
+import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   AddBookmark,
@@ -460,7 +460,7 @@ keys the chrome derives from the contributions (`menus.<menu>.<command id>`; a s
 // The translation sidecar of org.statewalker.bookmarks: its German, French and Russian texts,
 // one <locale>.json each. Nothing else of the fragment imports it.
 
-import { defineSidecar } from "@statewalker/core.kernel";
+import { defineSidecar } from "@statewalker/core.sdk";
 import { ID } from "../api.js";
 import de from "./de.json" with { type: "json" };
 import fr from "./fr.json" with { type: "json" };
@@ -476,7 +476,7 @@ export default defineSidecar({ of: ID, locales: { de, fr, ru } });
 // tokens are plain data, and the package pairs its halves.
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
+import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
@@ -522,9 +522,9 @@ test("the runtime half stands alone; the package pairs it with its server part",
 // The bookmarks fragment on its own test application: its commands as people, agents and MCP run
 // them, its view on a subscriber, what survives a sleep, what a stranger is refused.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf } from "@statewalker/core.kernel";
+import { commandsOf } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -720,15 +720,15 @@ Found by the prototypes of the declaration API (research 07–10, statewalker-ro
 
 - **A library type in `api.d.ts`.** `export type Greeting = v.InferOutput<typeof Greeting>` over a
   raw Valibot schema makes the built `api.d.ts` import `valibot`, or inline 650 KB of its types.
-  Write exported types over kernel schemas (`Infer<typeof s.object(...)>`), over `s.from(...)`, or
+  Write exported types over SDK schemas (`Infer<typeof s.object(...)>`), over `s.from(...)`, or
   as `ResultOf<typeof Token>`. Check: `grep -c "valibot\|zod" dist/api.d.ts` is 0.
 - **`{}` is a strict object.** In a token, a record of schemas (`input: { name: Name }`, and
   `input: {}`) is a *strict* object: no other property passes. An open object, a result that may
   grow, is `s.object({...})`.
 - **A stale `dist/`.** Fragment tests resolve other workspace packages from their `dist/`. After
-  a change in the kernel or another package, build first
+  a change in core.sdk or another package, build first
   (`pnpm --filter "@statewalker/fragment.<name>^..." run build`), or the test sees the old code;
-  a fragment built without the kernel's `dist/` writes its tokens as `any`.
+  a fragment built without core.sdk's `dist/` writes its tokens as `any`.
 - **Returning the server stub.** A hand-written adapter `(f) => f.server` gives the remote Proxy
   itself: an `await` of it, or returning it from an `async` function, calls a server method named
   `then`. Use `forward(...)`, which answers no `then` and refuses names it does not list.
@@ -751,15 +751,15 @@ Found by the prototypes of the declaration API (research 07–10, statewalker-ro
 
 | Name | Where | Status |
 | --- | --- | --- |
-| `declare(ID, { toJsonSchema? })` → `{ command, adapter, change, viewObject }` | `packages/core.kernel/src/schema.ts` | prototype |
-| `s.string`, `s.integer`, `s.object`, `s.strict`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`, `s.json<T>`, `s.from` | `packages/core.kernel/src/schema.ts` | prototype |
-| `defineFragment({ id, title, requires, settings, contributes: [...] })` | `packages/core.kernel/src/fragment.ts` | today; array form prototype |
-| `adapter(Token, forward(...))`, `adapter(Token, (f) => impl)`, `provide(Token, {...})` | `packages/core.kernel/src/fragment.ts` | prototype, today, today |
-| `command(Token, run, { menu })`, `command(Token, via(A, "m"), { args })` | `packages/core.kernel/src/fragment.ts` | today, prototype |
-| `defineServer(methods, { state, workflows })`, `ServerOf<Api, typeof state>`, `workflow(fn)`, `instancesOf` | `packages/core.kernel/src/fragment.ts` | today, prototype, today, prototype |
-| `fail`, `failed`, `isFailed`, `isFail`, `changed` | `packages/core.kernel/src/errors.ts` | today, prototype, prototype, prototype, today |
-| `ctx.get`, `ctx.t`, `ctx.setting`, `ctx.command`, `ctx.commands` (`Ctx`) | `packages/core.kernel/src/fragment.ts` | today, today, prototype, prototype, prototype |
-| `callOf`, `commandsOf`, `settle` | `packages/core.kernel/src/calls.ts` | prototype |
-| `ArgsOf`, `ResultOf`, `ErrorsOf` | `packages/core.kernel/src/tokens.ts` | today |
+| `declare(ID, { toJsonSchema? })` → `{ command, adapter, change, viewObject }` | `packages/core.sdk/src/schema.ts` | prototype |
+| `s.string`, `s.integer`, `s.object`, `s.strict`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`, `s.json<T>`, `s.from` | `packages/core.sdk/src/schema.ts` | prototype |
+| `defineFragment({ id, title, requires, settings, contributes: [...] })` | `packages/core.sdk/src/fragment.ts` | today; array form prototype |
+| `adapter(Token, forward(...))`, `adapter(Token, (f) => impl)`, `provide(Token, {...})` | `packages/core.sdk/src/fragment.ts` | prototype, today, today |
+| `command(Token, run, { menu })`, `command(Token, via(A, "m"), { args })` | `packages/core.sdk/src/fragment.ts` | today, prototype |
+| `defineServer(methods, { state, workflows })`, `ServerOf<Api, typeof state>`, `workflow(fn)`, `instancesOf` | `packages/core.sdk/src/fragment.ts` | today, prototype, today, prototype |
+| `fail`, `failed`, `isFailed`, `isFail`, `changed` | `packages/core.sdk/src/errors.ts` | today, prototype, prototype, prototype, today |
+| `ctx.get`, `ctx.t`, `ctx.setting`, `ctx.command`, `ctx.commands` (`Ctx`) | `packages/core.sdk/src/fragment.ts` | today, today, prototype, prototype, prototype |
+| `callOf`, `commandsOf`, `settle` | `packages/core.sdk/src/calls.ts` | prototype |
+| `ArgsOf`, `ResultOf`, `ErrorsOf` | `packages/core.sdk/src/tokens.ts` | today |
 | `testApplication`, `fragmentPackage` | `packages/core.host.node/src/testing.ts` | today, prototype |
-| `withServer`, `declaredContributions` | `packages/core.kernel/src/fragment.ts` | prototype |
+| `withServer`, `declaredContributions` | `packages/core.sdk/src/fragment.ts` | prototype |

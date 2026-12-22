@@ -3,7 +3,7 @@
 // the caller's level on the app runtime, on statewalker-fsm's engine in the fragment's instance
 // (statewalker-root#785).
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   AnswerRequest,

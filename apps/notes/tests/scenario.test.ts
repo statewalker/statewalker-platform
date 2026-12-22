@@ -3,7 +3,7 @@
 
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { devLogin, userOf, viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
+import { devLogin, userOf, viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { test } from "vitest";
 import { catalog } from "../catalog.ts";
 import { scenario } from "../scripts/scenario.ts";

@@ -2,7 +2,7 @@
 // fragment (statewalker/statewalker-root#862), which brings its index up to date first and answers
 // only what the caller may read.
 
-import { type CommandScope, type Ctx, fail } from "@statewalker/core.kernel";
+import { type CommandScope, type Ctx, fail } from "@statewalker/core.sdk";
 import { Search } from "@statewalker/fragment.search/api";
 import { type SearchResult, SearchWiki, WikiStore } from "./api.js";
 import { citation, WIKI_EXTENSIONS } from "./index-core.js";

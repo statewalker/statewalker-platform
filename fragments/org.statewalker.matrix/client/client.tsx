@@ -4,9 +4,9 @@
 // and then frames the Matrix client on the client's own origin; when nothing answers, it says so
 // and names the command that starts it. Retry reads the settings again and asks again.
 
-import type { ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { MATRIX_PANEL } from "../src/api.js";

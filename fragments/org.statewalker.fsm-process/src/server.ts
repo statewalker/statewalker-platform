@@ -12,7 +12,7 @@ import {
   type Principal,
   type Remote,
   type ServerOf,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import {
   type ActorApi,
   type AnswerWrite,

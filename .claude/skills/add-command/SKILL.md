@@ -9,7 +9,7 @@ A **command** is the one way anything acts on a fragment: a view's button, a men
 
 ## Steps
 
-1. **Declare its token** in `src/api.ts`, with the `command` of `declare(ID)` (`@statewalker/core.kernel/schema`). From the template's `src/api.ts`:
+1. **Declare its token** in `src/api.ts`, with the `command` of `declare(ID)` (`@statewalker/core.sdk/schema`). From the template's `src/api.ts`:
 
    ```ts
    export const RemoveBookmark = command("remove", {
@@ -27,7 +27,7 @@ A **command** is the one way anything acts on a fragment: a view's button, a men
    - `access`: `"read"` (viewers may run it), `"write"` (the default: editors and the owner), `"admin"` (the owner). It is the caller's level in the runtime, not ownership of the data. Keep `write` unless viewers should.
    - `expose`: `["agent", "mcp"]` when agents and MCP may call it; leave it out for what only a person does (a Show command). An agent's token runs nothing else.
    - `input`: a record of schemas is a strict object (`{}` takes no property at all). Limits go in the schema (`maxLength`, `pattern`, `minimum`), each property with a `description`: a refused input's message names it by that description. `output`: the result's schema; an object that may grow is `s.object({...})`. `errors`: one schema per code, its `description` the message (`{field}` filled from the data).
-   - Schemas are the kernel's `s.*`. A library schema (Valibot, zod 4) is allowed through `./schema` (`declare(ID, { toJsonSchema })`, `s.from(schema, toJsonSchema)`); no refinements or transforms.
+   - Schemas are core.sdk's `s.*`. A library schema (Valibot, zod 4) is allowed through `./schema` (`declare(ID, { toJsonSchema })`, `s.from(schema, toJsonSchema)`); no refinements or transforms.
    - Types for callers are read back: `ArgsOf<typeof RemoveBookmark>`, `ResultOf<…>`, `ErrorsOf<…>`.
 
    Done when `pnpm --filter @statewalker/fragment.<name> typecheck` passes and `contractProblems(api)` (the contract test) is empty.
@@ -53,7 +53,7 @@ A **command** is the one way anything acts on a fragment: a view's button, a men
      }),
      ```
 
-   What `ctx` gives (`Ctx`, `packages/core.kernel/src/fragment.ts`):
+   What `ctx` gives (`Ctx`, `packages/core.sdk/src/fragment.ts`):
    - `ctx.get(Adapter)`: an adapter acting as this call's caller, this fragment's or another's. State is only reached this way (`add-adapter`), never the server part directly.
    - `ctx.command(Token)(input)`, `.settle(input)` (`{ value } | { error }`), `ctx.commands(api).name(input)`: another command, typed, as the same caller; `isFail(e, Token, code)` tells its declared failure. `ctx.runtime.run(Token, input)` is the same call untyped.
    - `fail(Token, code, data)` ends it with a declared error; any other throw reaches the caller as `internal`. When command A runs B and B fails, A's caller gets B's code only if A declares it.

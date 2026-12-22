@@ -9,7 +9,7 @@ import {
   type Ctx,
   contractProblems,
   declaredContributions,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { TITLE_MENU } from "@statewalker/system.explorer/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -41,9 +41,9 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 // The amended declaration API (statewalker/statewalker-root#1020): the tokens built by
-// `declare(ID)` from kernel schemas are those written before with `commandToken` and Valibot,
+// `declare(ID)` from SDK schemas are those written before with `commandToken` and Valibot,
 // kept in tests/fixtures/api-before.json.
-test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+test("its tokens are those of the API before declare(ID) and core.sdk's schemas", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;

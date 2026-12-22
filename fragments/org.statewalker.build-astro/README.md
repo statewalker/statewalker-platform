@@ -44,13 +44,13 @@ Builds an Astro site from a Project's sources into what Astro's Cloudflare build
 - `@statewalker/fragment.build` (`Builder`, `Build`, `./builder`) and `@statewalker/system.files` (`Nature`); `@statewalker/fragment.build-bundle/esbuild`.
 - `@statewalker/webrun-bundler`, `@statewalker/webrun-modules` (the registry), `@statewalker/webrun-files`, `@statewalker/webrun-files-mem`, `esbuild-wasm`, `@napi-rs/wasm-runtime`, `@emnapi/core`, `@emnapi/runtime`.
 - Network access to the npm registry while building (Astro's packages and its compiler), from the loaded Worker too.
-- A Worker Loader from its host, to build without trusting its projects' writers (`LOADER`, core.kernel `bindings`); workerd needs `--experimental` for it.
+- A Worker Loader from its host, to build without trusting its projects' writers (`LOADER`, core.sdk `bindings`); workerd needs `--experimental` for it.
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import buildRuntime from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
 import { server as buildServer } from "@statewalker/fragment.build/server";
@@ -92,8 +92,8 @@ An application includes it by listing `org.statewalker.build-astro` in `Applicat
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`system.files`](../system.files).
 - Used by: nothing.
 <!-- layer:end -->

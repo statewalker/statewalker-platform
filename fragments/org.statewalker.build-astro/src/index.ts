@@ -6,7 +6,7 @@
 // Its server part is the package's `./server` entry, imported here as a type only: the host pairs
 // the halves.
 
-import { adapter, defineFragment, provide } from "@statewalker/core.kernel";
+import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
 import { Build, Builder } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";

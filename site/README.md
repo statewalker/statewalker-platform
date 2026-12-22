@@ -41,7 +41,7 @@ content/*.md           Why, Architecture, Runs everywhere, Elements (the concept
 design/                the site's look, a Starlight plugin over the kit's base design (below)
 lib/modules.ts         the Modules sidebar, read from the repository's folders
 lib/api.ts             the core packages' API reference
-lib/two-fragments.ts   two fragments and the kernel's model alone (the Elements page runs it)
+lib/two-fragments.ts   two fragments and core.sdk's model alone (the Elements page runs it)
 lib/tab-host.ts        the template application's app runtime in the tab (Why, Architecture, Runs everywhere)
 lib/assert.ts          `node:assert/strict` for the tab, so the template's scenario runs unchanged
 tsconfig.json          tsc over lib/: the samples the pages run compile against main
@@ -50,12 +50,12 @@ tsconfig.json          tsc over lib/: the samples the pages run compile against 
 ### Live examples: the platform in the reader's tab
 
 The concept pages run the platform's own code in the page. `lib/tab-host.ts` runs the three
-Durable Object classes of `core.app-runtime` on CellB in the page (`createCellRuntime`), each with
-its SQLite database in memory (sqlite-wasm), and answers through the edge of `core.app-runtime/edge`: the
+Durable Object classes of `core.host` on CellB in the page (`createCellRuntime`), each with
+its SQLite database in memory (sqlite-wasm), and answers through the edge of `core.host/edge`: the
 in-process Node host (`core.host.node`'s `localHost`) with sqlite-wasm in place of `node:sqlite`. The Why page greets
 through the Hello view, the JSON API and MCP; Architecture lists the objects awake around a sleep;
 Runs everywhere runs `apps/template/scripts/scenario.ts`, the scenario CI runs on six hosts,
-unchanged; Elements assembles `lib/two-fragments.ts` with the kernel alone. `sw-site check` fails
+unchanged; Elements assembles `lib/two-fragments.ts` with core.sdk alone. `sw-site check` fails
 a page whose cell throws, so these are checked on every pull request.
 
 The site is not a workspace package, so its cells reach the platform's packages through
@@ -107,7 +107,7 @@ which has no front matter, so the kit takes its first paragraph after the title 
 ### The live demos (statewalker-root#894)
 
 Four demos run the platform in the reader's tab, on CellB, each a module of `lib/demos/` embedded
-in its concept page by a cell, drawn with the platform's own renderer (`core.workbench.view-shadcn`
+in its concept page by a cell, drawn with the platform's own renderer (`core.shell.browser`
 over `webrun-views-react` and `core.ui.view-shadcn`):
 
 | Demo | Page | What the reader does |

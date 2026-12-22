@@ -18,7 +18,7 @@ import {
   setting,
   settingsGroup,
   Views,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { adapters } from "./adapters.js";

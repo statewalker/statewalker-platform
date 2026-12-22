@@ -56,12 +56,12 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 - `GitMesh` (`org.statewalker.git`'s adapter, per workspace): each request of a push or a pull to `httpeers://<peer>/<user>/<runtime>/<share>` becomes one serve command on that runtime, over the host's mesh, with the grant the join keeps.
 - The Sync view, `syncView(user)` (served to that member alone): this device's peer id, the shares (Unshare), a Share form (folder, peer, mode) and the link it made, the joined projects (Sync, Leave), a Join form (link, folder), the outcome and a refusal's reason. Its actions run the commands as the member who acted. Its view type gives its tab a title and an icon (no client half), and it reloads when the shares or the joins change (`SyncChanged`, announced by the server part), whoever changed them.
 - **Errors:** what a caller can act on is a declared error (`code`, `data`, a message translated as `error.<code>`): `no-mesh`, `unknown-project`, `not-found` (Unshare), `joined-already`, `not-empty`, `not-joined`, `not-synced`, `pull-failed` and `push-refused` (its `reason` git's). A refusal of access (an agent, an editor's share, a serve command without its grant) stays a 401, 403 or 404.
-- `./host` (`@statewalker/core.edge-peers`' host mesh, one per realm): `joinMesh(link)` (a host's entry puts the host on a mesh: its peer id and a fetch reaching another peer's edge), `hostMesh()`, and `peersMeshLink(self, peersFetch)` over `system.peers`' `peersFetch`. `fileSync({ mesh })` makes the fragment over another mesh (several machines in one process); the default export uses the host's.
+- `./host` (`@statewalker/system.peers/mesh`' host mesh, one per realm): `joinMesh(link)` (a host's entry puts the host on a mesh: its peer id and a fetch reaching another peer's edge), `hostMesh()`, and `peersMeshLink(self, peersFetch)` over `system.peers`' `peersFetch`. `fileSync({ mesh })` makes the fragment over another mesh (several machines in one process); the default export uses the host's.
 
 ## Requires
 
 - `@statewalker/fragment.git` (its commands, run as the caller through `runtime.run`, and `./repo`), `@statewalker/system.files` (`ProjectFiles`, `ReadFile`), `@statewalker/system.peers` (`expose`, `unexpose`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
-- `@statewalker/core.app-runtime/access` (`attenuate`, `AuthError`), webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`).
+- `@statewalker/core.sdk/access` (`AuthError`), `@statewalker/core.sdk/access/tokens` (`attenuate`), webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`).
 - A host on a mesh (`./host`'s `joinMesh`): without one, `ShareProject` and `Join` are refused and the view says the device is on no mesh.
 
 ## Use
@@ -101,8 +101,8 @@ All on Node: `pnpm test`.
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.edge-peers`](../../packages/core.edge-peers), [`core.kernel`](../../packages/core.kernel), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.peers`](../system.peers).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.peers`](../system.peers).
 - Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
 <!-- layer:end -->

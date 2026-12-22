@@ -8,8 +8,8 @@
 // lacks them, are the project's `missing`, which the commands propose to the owner
 // (`RuntimeApi.proposeInstall`): nothing is installed here.
 
-import type { CommandScope, Mount, Workspace } from "@statewalker/core.kernel";
-import { Access, command } from "@statewalker/core.kernel";
+import type { CommandScope, Mount, Workspace } from "@statewalker/core.sdk";
+import { Access, command } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
   Nature,

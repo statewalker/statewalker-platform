@@ -6,7 +6,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { asAgent } from "@statewalker/core.app-runtime/access";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
 import {
@@ -15,7 +15,7 @@ import {
   type MountDeclaration,
   newCatalog,
   withServer,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";

@@ -4,8 +4,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AnyFragment } from "@statewalker/core.kernel";
-import { checkersIn, schemaVendorsOf } from "@statewalker/devkit.app-shell.node";
+import type { AnyFragment } from "@statewalker/core.sdk";
+import { checkersIn, schemaVendorsOf } from "@statewalker/devkit.app.node";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 import { buildCloudflare, buildWeb, buildWorkerd, root } from "../scripts/build.ts";
@@ -38,7 +38,7 @@ test("builds the Worker for each host and the page", { timeout: 240_000 }, async
 // "Standard Schema is the validation API"; statewalker/statewalker-root#1031): no host and no cell
 // installs a validator, so a fragment's Worker carries the checkers its own schemas need and no
 // other (devkit's `schemaVendorsOf`, `checkersIn`). hello declares `s.*` only, so its Worker
-// carries @cfworker/json-schema and not Valibot; the runtime's Worker carries the kernel's, for
+// carries @cfworker/json-schema and not Valibot; the runtime's Worker carries core.sdk's, for
 // plain-JSON contracts. A fragment all in Valibot, whose Worker carries no @cfworker/json-schema,
 // is the devkit's tests/standard-schema/.
 test("each fragment's Worker carries the checkers its own schemas need, and no other", {

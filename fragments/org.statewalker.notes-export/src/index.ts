@@ -19,8 +19,8 @@ import {
   provide,
   Views,
   viewType,
-} from "@statewalker/core.kernel";
-import { act, bind, column, list, row, text } from "@statewalker/core.kernel/a2ui";
+} from "@statewalker/core.sdk";
+import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { NoteActions, Notes } from "@statewalker/fragment.notes/api";
 import { OpenJob } from "@statewalker/system.jobs/api";
 import { L10n } from "@statewalker/system.l10n/api";

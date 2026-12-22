@@ -4,14 +4,14 @@
 //   node tests/agents/run.ts node|workerd|browser
 //
 // The test application (application.ts, build.ts) runs on the host through
-// @statewalker/devkit.app-shell.node/hosts, driven through its runtime's commands as alice (the
+// @statewalker/devkit.app.node/hosts, driven through its runtime's commands as alice (the
 // runtime's owner): fsm.process's Summarize, its agent state Draft on the model (the scripted
 // stand-in of the model provider, model.ts, in the runtime half) and a person's approval; then
 // Triage, whose agent asks a person, the host restarted while it waits (every object asleep), and
 // the answer resuming the call from its transcript.
 
 import assert from "node:assert/strict";
-import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app-shell.node/hosts";
+import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { AnswerRequest, ListRuns, StartRun } from "@statewalker/fragment.fsm-process/api";
 import { agentsApp } from "./application.ts";
 import { app } from "./build.ts";

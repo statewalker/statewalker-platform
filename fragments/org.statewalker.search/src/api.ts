@@ -2,10 +2,10 @@
 // projects-natures-builders-and-history, decision 12), in the fragment declaration API (ADR
 // fragment-declaration-api, statewalker/statewalker-root#1009): full-text search of the projects'
 // files, one index per project, fed by the change stream, filtered per caller. Its search is a
-// read for views, people, agents and MCP. It imports only the kernel's declaration and schema API
+// read for views, people, agents and MCP. It imports only core.sdk's declaration and schema API
 // (plain JSON Schema), so a build can evaluate it into `api.json`.
 
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.search";
 const { command, key } = declare(ID);

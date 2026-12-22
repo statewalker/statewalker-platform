@@ -12,8 +12,8 @@ import {
   Views,
   via,
   viewType,
-} from "@statewalker/core.kernel";
-import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
+} from "@statewalker/core.sdk";
+import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   AddBookmark,

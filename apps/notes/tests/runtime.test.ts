@@ -1,8 +1,8 @@
 // Changing a runtime's fragments: a set that does not hold together is refused and not stored.
 
 import { localHost } from "@statewalker/core.host.node";
-import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as FILES } from "@statewalker/system.files/api";

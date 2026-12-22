@@ -4,7 +4,7 @@
 // its member on statewalker-ai's agents, system.agents, statewalker/statewalker-root#943) and the
 // wikis (every top-level folder of a project, searched by the agent).
 
-import type { Application } from "@statewalker/core.kernel";
+import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";

@@ -4,7 +4,7 @@
 // output as its member, through the content route: what they may not read, the preview does
 // not show. The view reloads when the change stream touches the output.
 
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.preview";
 const { command, key } = declare(ID);

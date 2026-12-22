@@ -92,9 +92,9 @@ opens on the Hello view, with the Jobs list beside it.
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
+**Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 
@@ -120,17 +120,17 @@ opens on the Hello view, with the Jobs list beside it.
    each to `web/styles.css`'s `@source` list. The repository's
    architecture test checks the layout and the keys. List each in `catalog.ts`, with its
    language sidecars, and in the application's `fragments`.
-4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.workbench.view-shadcn`
+4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.shell.browser`
    connects to the app runtime (creating it when new: `onCreate`), draws every surface it sends,
    shows the application's brand in its header, opens the views of the application's `layout`
    (here: the Hello view; statewalker-platform#340). `web/styles.css`
-   imports the platform's page styles (`@statewalker/core.workbench.view-shadcn/styles.css`) and
+   imports the platform's page styles (`@statewalker/core.shell.browser/styles.css`) and
    names the fragments whose classes it uses; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host,
    one call to `@statewalker/core.host.browser/worker`'s `serveBrowserHost({ name })` (rename the
    name with the app, or two apps on one origin share their objects).
 5. **Build, serve and test it**: `pnpm run build` (`scripts/build.ts`, on
-   `@statewalker/devkit.app-shell.node`); `pnpm serve [node|cellb|browser] [port]` and
-   `node scripts/run.ts <host>` (`scripts/run.ts`, on `@statewalker/devkit.app-shell.node/hosts`:
+   `@statewalker/devkit.app.node`); `pnpm serve [node|cellb|browser] [port]` and
+   `node scripts/run.ts <host>` (`scripts/run.ts`, on `@statewalker/devkit.app.node/hosts`:
    its part of the cross-host scenario, `scripts/scenario.ts`, on node, workerd, cloudflare,
    cellb, bun or browser; give the application's entries to the CI's `apps` matrix); and
    `tests/hello.test.ts`, which runs the application in an app runtime of the in-process host

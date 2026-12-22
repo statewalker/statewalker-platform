@@ -5,7 +5,7 @@
 //                                         FileSystemDirectoryHandle in IndexedDB under this key
 // A worker cannot ask for permission (no user gesture): the page asks when the user picks the
 // folder, and the grant holds for the origin until the page closes. After a reload the backend
-// fails with "Permission ... not granted" until the user re-picks or re-grants (core.workbench.view-shadcn src/page.tsx).
+// fails with "Permission ... not granted" until the user re-picks or re-grants (core.shell.browser src/shell/page.tsx).
 // Both are watched where the browser has a `FileSystemObserver` (statewalker-root#857): changes
 // made outside the runtime (another tab, the user's own editor on a picked folder) are reported
 // in batches; where it has none, the caller scans.
@@ -14,7 +14,7 @@ import {
   type FilesWatcher,
   registerFilesBackend,
   registerFilesWatcher,
-} from "@statewalker/core.app-runtime";
+} from "@statewalker/core.sdk/files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 import { folderHandles } from "./folder-handles.js";
 

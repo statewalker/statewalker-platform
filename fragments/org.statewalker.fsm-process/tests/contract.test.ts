@@ -7,8 +7,8 @@ import {
   contractProblems,
   declaredContributions,
   type MenuContribution,
-} from "@statewalker/core.kernel";
-import { reloadsOn, type ViewChange } from "@statewalker/core.kernel/views";
+} from "@statewalker/core.sdk";
+import { reloadsOn, type ViewChange } from "@statewalker/core.sdk/views";
 import * as engine from "@statewalker/fsm.process";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";

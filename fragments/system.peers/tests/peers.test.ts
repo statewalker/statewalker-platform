@@ -1,8 +1,8 @@
 // The system.peers fragment (statewalker/statewalker-root#834, step 5): which peers of an HTTPeers
 // mesh may reach this runtime (the runtime's `Peers` adapter, from the list its server part
 // keeps), the admin commands that change it, and the host's transport (`./host`, its library
-// @statewalker/core.edge-peers).
-import { serverInstance } from "@statewalker/core.app-runtime/testing";
+// @statewalker/system.peers/mesh).
+import { serverInstance } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import {
   checkKeys,
@@ -12,7 +12,7 @@ import {
   Registry,
   Workspace,
   withServer,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { ANY_PEER, Expose, ID, ListPeers, Unexpose } from "../src/api.js";
@@ -82,7 +82,7 @@ test("a peer id with whitespace is refused as invalid input; only an admin expos
   expect(await app.runAs("bob", ListPeers, {})).toEqual(["bob-laptop"]);
 }, 60_000);
 
-test("./host is the transport: core.edge-peers' and the Worker hosts' attested edge", () => {
+test("./host is the transport: ./mesh's and the Worker hosts' attested edge", () => {
   expect(Object.keys(host).sort()).toEqual([
     "peerCallFetch",
     "peersFetch",

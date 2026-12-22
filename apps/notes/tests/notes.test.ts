@@ -3,7 +3,7 @@
 // the fragment's own instance; its commands add, list and remove them (agents and MCP too); its
 // view lists them, following the settings "Sort" and "Copy buttons", in the interface language.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   AddNote,

@@ -10,8 +10,8 @@ import {
   defineServer,
   type Remote,
   type ServerContext,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { expect, test } from "vitest";
 import { testApplication } from "../src/testing.js";
 

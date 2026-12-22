@@ -4,7 +4,7 @@
 // them on or off; a nature or a manifest that asks for a fragment the application lacks has it
 // proposed to the owner, never installed.
 
-import { defineFragment, type InstallProposal, provide } from "@statewalker/core.kernel";
+import { defineFragment, type InstallProposal, provide } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { Nature, Natures, ProjectOf, Projects, WriteFile } from "../src/api.js";
 import { testRuntime } from "./app.js";

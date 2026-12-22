@@ -6,8 +6,8 @@
 //   (statewalker/statewalker-root#1014): a gateway is reached only through a call's context.
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import jobs from "@statewalker/system.jobs";
 import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";

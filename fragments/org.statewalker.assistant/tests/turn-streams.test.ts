@@ -2,7 +2,7 @@
 // statewalker-platform#474): a key another member names, however they learn it, takes nothing
 // of theirs and shows them nothing; and no answer of `has` tells them a turn is running.
 
-import type { CommandScope } from "@statewalker/core.kernel";
+import type { CommandScope } from "@statewalker/core.sdk";
 import { expect, it } from "vitest";
 import { type SessionEvent, turnStreams } from "../src/api.js";
 import { progressOf } from "../src/session.js";

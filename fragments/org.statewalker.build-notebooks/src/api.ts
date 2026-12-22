@@ -5,7 +5,7 @@
 // stages; other files are copied. Configured by the manifest's entry for it:
 // `builders: [{ "id": "org.statewalker.build-notebooks", "cdn": "https://esm.sh/" }]`.
 
-import { declare } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "org.statewalker.build-notebooks";

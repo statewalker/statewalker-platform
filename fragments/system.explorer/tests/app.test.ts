@@ -4,10 +4,10 @@
 // edge: the tree shows the mounts and reveals a file, a file's properties, a file panel on a
 // folder, a drop that copies, and a stranger refused.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
-import { connectionViewOf } from "@statewalker/core.kernel/views";
+import { withServer } from "@statewalker/core.sdk";
+import { connectionViewOf } from "@statewalker/core.sdk/views";
 import filesRuntime from "@statewalker/system.files";
 import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";

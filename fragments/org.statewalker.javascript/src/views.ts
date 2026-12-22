@@ -1,9 +1,9 @@
 // The views of a JavaScript or TypeScript file, each made from another through the view context
 // (a chain): text (the files fragment) -> ast -> javascript, minified, markdown. Every one is
-// cached by the kernel: it depends on the file alone.
+// cached by core.sdk: it depends on the file alone.
 
-import type { Rendition, View } from "@statewalker/core.kernel";
-import { declare, provide } from "@statewalker/core.kernel";
+import type { Rendition, View } from "@statewalker/core.sdk";
+import { declare, provide } from "@statewalker/core.sdk";
 import { Text } from "@statewalker/system.files/api";
 import { AstView, ID, JavaScriptView, MarkdownView, MinifiedView, type SyntaxNode } from "./api.js";
 import { declarations, minify, parse, stripTypes } from "./syntax.js";

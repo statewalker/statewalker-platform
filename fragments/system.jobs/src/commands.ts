@@ -3,7 +3,7 @@
 // through the runtime's `Jobs` adapter (what they see, what they may cancel), and the commands
 // that open a member's Jobs views.
 
-import { type Ctx, command, Jobs, Views } from "@statewalker/core.kernel";
+import { type Ctx, command, Jobs, Views } from "@statewalker/core.sdk";
 import {
   CancelJob,
   GetJob,

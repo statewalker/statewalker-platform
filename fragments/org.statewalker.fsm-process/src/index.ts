@@ -9,7 +9,7 @@
 // #1023): its `Engine` adapter (link.ts) is the only gateway to its server part, every view
 // reloads on the typed change `RunsChanged`, and its contributions are data (an array).
 
-import { defineFragment, Views } from "@statewalker/core.kernel";
+import { defineFragment, Views } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   DEBUG_COMPONENT,

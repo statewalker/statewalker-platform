@@ -5,7 +5,7 @@
 // settings inline; it never imports its server part (src/server.ts, the `./server` entry): the
 // host pairs the two halves.
 
-import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.kernel";
+import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.sdk";
 import { Nature, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CHECKPOINTS, GIT_PANEL, ID } from "./api.js";

@@ -16,7 +16,7 @@ import {
   Settings,
   toBase64,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ConfigureDefaultEditor,

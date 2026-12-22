@@ -1,4 +1,4 @@
-import { Access, command, via } from "@statewalker/core.kernel";
+import { Access, command, via } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
 import { outline } from "./adapters.js";
 import { Outline, OutlineOf, RecentNotes, RecentOf, SaveMarkdown } from "./api.js";

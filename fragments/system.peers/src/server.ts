@@ -3,8 +3,8 @@
 // kept in its storage, never a setting (an editor could change one, a profile supply one, an
 // export carry one over).
 
-import { defineServer, type ServerOf } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { defineServer, type ServerOf } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import type { PeerListApi } from "./api.js";
 
 /** Its stored state: the peers exposed to. */

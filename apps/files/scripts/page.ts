@@ -5,14 +5,14 @@
 // keys; then phones (scripts/phone.ts) and apps/files' data carried into the application.
 
 import { createRequire } from "node:module";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import {
   type HostPage,
   type HostRun,
   minimalPdf,
   s3Target,
   servePage,
-} from "@statewalker/devkit.app-shell.node/hosts";
+} from "@statewalker/devkit.app.node/hosts";
 import { app, root } from "./build.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window and JSON replies

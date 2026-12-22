@@ -6,9 +6,9 @@
 // tests/archive-store.test.ts runs the same on workerd and CellB on Node.
 
 import { createHash } from "node:crypto";
-import { compareArchiveVersions, type StoredArchive } from "@statewalker/core.app-runtime";
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+import { compareArchiveVersions, type StoredArchive } from "@statewalker/core.host";
+import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { expect, test, vi } from "vitest";
 import { testApplication } from "../src/testing.js";
 
@@ -31,7 +31,7 @@ const hash16 = (code: string) => createHash("sha256").update(code).digest("hex")
 /** An archive as the devkit's buildFragmentArchive writes it, made by hand. */
 function archive(id: string, version: string, code: string): StoredArchive {
   const hash = hash16(code);
-  const half = { file: `runtime.${hash}.js`, hash, imports: ["@statewalker/core.kernel"] };
+  const half = { file: `runtime.${hash}.js`, hash, imports: ["@statewalker/core.sdk"] };
   return {
     manifest: { id, version, package: "@example/counted", halves: { runtime: half, server: half } },
     files: { [half.file]: code },

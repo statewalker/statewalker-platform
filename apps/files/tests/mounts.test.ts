@@ -2,10 +2,10 @@
 // point wins), edited while the runtime runs; and a storage a page holds, served over the page's
 // storage connection on a host that is not the browser.
 
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { servePageFiles } from "@statewalker/core.host/page";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
+import { viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { EditMount, Mount, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { readText } from "@statewalker/webrun-files";

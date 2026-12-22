@@ -16,8 +16,8 @@ import {
   newCatalog,
   provide,
   type QuestionAnswer,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { afterEach, expect, test, vi } from "vitest";
 import { localHost } from "../src/index.js";
 

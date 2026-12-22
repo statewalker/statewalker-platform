@@ -1,7 +1,7 @@
 // The Sandbox application's Worker as CellB on Node runs it (src/hosts/entry-node.ts, bundled
 // into workerd/worker-node.js by scripts/build.ts). workerd gets a generated config.capnp with the
 // same three classes and bindings over src/hosts/entry-workerd.ts
-// (@statewalker/devkit.app-shell.node/hosts); a browser bundles src/hosts/entry-browser.ts.
+// (@statewalker/devkit.app.node/hosts); a browser bundles src/hosts/entry-browser.ts.
 // The auth bindings (AUTH_PUBLIC_KEY, AUTH_SECRET_KEY: the gateway's key pair; AUTH_DEV) are not
 // here: the runner adds them to a project folder per run (devkit's `cellbProject`); a deployment
 // sets the keys as secrets.

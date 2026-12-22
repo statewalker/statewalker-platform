@@ -223,16 +223,16 @@ two views of one object live.
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `declare(ID)` | `{ command, adapter, change, viewObject }`, every key `<ID>/<local>` | `packages/core.kernel/src/schema.ts` (`@statewalker/core.kernel/schema`) | prototype |
-| `s.*` | plain JSON Schema builders: `s.string`, `s.integer`, `s.object`, … | `packages/core.kernel/src/schema.ts` | prototype |
-| `defineFragment` | `({ id, title, settings, requires, contributes: [...] })` | `packages/core.kernel/src/fragment.ts` | today (array `contributes`: prototype) |
-| `adapter(Token, forward(...names))` | the gateway: forwards named methods to the server part as the caller | `packages/core.kernel/src/fragment.ts` | prototype |
-| `command(Token, run, { menu })` | one declaration per command: handler, title, menu item | `packages/core.kernel/src/fragment.ts` | today |
-| `ctx.command(Token).settle(args)` | runs a command from a view or a handler; the value or the error as data | `packages/core.kernel/src/calls.ts` | prototype |
-| `ctx.get(Token)` | an adapter for the call's caller, found by token | `packages/core.kernel/src/fragment.ts` | today |
-| `changed(Token, payload)` | a typed change; `on: [Token]` reloads the views that list it | `packages/core.kernel/src/errors.ts` | today |
-| `defineServer(methods, { state, workflows })` | the server part: methods `(ctx, ...args)`, its stored state, its Workflows | `packages/core.kernel/src/fragment.ts` | today |
-| `ServerOf<Api>` | checks the server methods against the gateway's interface | `packages/core.kernel/src/fragment.ts` | prototype |
-| `withServer(runtime, server, { version })` | pairs the halves in a catalog or a test | `packages/core.kernel/src/fragment.ts` | prototype |
-| `toolName(command)` | `org.statewalker.hello/greet` → `org_statewalker_hello__greet` | `packages/core.kernel/src/keys.ts` | today |
-| `POST /mcp/<user>/<name>` | a runtime's `mcp`-exposed commands as an MCP server | `packages/core.app-runtime/src/edge/mcp.ts` | today |
+| `declare(ID)` | `{ command, adapter, change, viewObject }`, every key `<ID>/<local>` | `packages/core.sdk/src/schema.ts` (`@statewalker/core.sdk/schema`) | prototype |
+| `s.*` | plain JSON Schema builders: `s.string`, `s.integer`, `s.object`, … | `packages/core.sdk/src/schema.ts` | prototype |
+| `defineFragment` | `({ id, title, settings, requires, contributes: [...] })` | `packages/core.sdk/src/fragment.ts` | today (array `contributes`: prototype) |
+| `adapter(Token, forward(...names))` | the gateway: forwards named methods to the server part as the caller | `packages/core.sdk/src/fragment.ts` | prototype |
+| `command(Token, run, { menu })` | one declaration per command: handler, title, menu item | `packages/core.sdk/src/fragment.ts` | today |
+| `ctx.command(Token).settle(args)` | runs a command from a view or a handler; the value or the error as data | `packages/core.sdk/src/calls.ts` | prototype |
+| `ctx.get(Token)` | an adapter for the call's caller, found by token | `packages/core.sdk/src/fragment.ts` | today |
+| `changed(Token, payload)` | a typed change; `on: [Token]` reloads the views that list it | `packages/core.sdk/src/errors.ts` | today |
+| `defineServer(methods, { state, workflows })` | the server part: methods `(ctx, ...args)`, its stored state, its Workflows | `packages/core.sdk/src/fragment.ts` | today |
+| `ServerOf<Api>` | checks the server methods against the gateway's interface | `packages/core.sdk/src/fragment.ts` | prototype |
+| `withServer(runtime, server, { version })` | pairs the halves in a catalog or a test | `packages/core.sdk/src/fragment.ts` | prototype |
+| `toolName(command)` | `org.statewalker.hello/greet` → `org_statewalker_hello__greet` | `packages/core.sdk/src/keys.ts` | today |
+| `POST /mcp/<user>/<name>` | a runtime's `mcp`-exposed commands as an MCP server | `packages/core.host/src/edge/mcp.ts` | today |

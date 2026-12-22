@@ -18,7 +18,7 @@
 //
 // The engine is experimental in workerd: the config then needs `--experimental` (`args`).
 
-import { type Catalog, objectsOf, workflowsOf } from "@statewalker/core.kernel";
+import { type Catalog, objectsOf, workflowsOf } from "@statewalker/core.sdk";
 
 /** A Workflow a Worker runs: its binding in the Worker's env, its name, and the class extending
  * `WorkflowEntrypoint` the Worker exports. */
@@ -59,7 +59,7 @@ export interface WorkerdConfigOptions {
 }
 
 /** The catalog's Workflows as the app runtime's Worker runs them on workerd and CellB
- * (statewalker/statewalker-root#879): each named and bound as core.kernel `workflowsOf` says,
+ * (statewalker/statewalker-root#879): each named and bound as core.sdk `workflowsOf` says,
  * each run by its own class of the Worker's `workflows` (worker.ts). */
 export const catalogWorkflows = (catalog: Catalog): WorkflowDeclaration[] =>
   workflowsOf(catalog).map((w) => ({
@@ -81,7 +81,7 @@ export const wranglerWorkflows = (
 
 /**
  * A wrangler configuration with the catalog's fragments' Durable Object classes added
- * (statewalker/statewalker-root#940; core.kernel `objectsOf`), for CellB on Node, on Bun and in a
+ * (statewalker/statewalker-root#940; core.sdk `objectsOf`), for CellB on Node, on Bun and in a
  * browser: each bound under its `objectBindingOf` name, its class created by a migration of its own
  * (tag `object:<class>`), so a class added later adds a tag and the others stay as they were.
  */
@@ -115,7 +115,7 @@ export function withWranglerObjects<
   };
 }
 
-/** The catalog's fragments' Durable Object classes (statewalker/statewalker-root#940, #942; core.kernel
+/** The catalog's fragments' Durable Object classes (statewalker/statewalker-root#940, #942; core.sdk
  * `objectsOf`), as the app runtime's Worker exports them (the devkit's build) and binds them under
  * their `objectBindingOf` names, beside its own (`RUNTIME_DURABLE_OBJECTS`). */
 export const catalogObjects = (catalog: Catalog): DurableObjectDeclaration[] =>

@@ -12,8 +12,8 @@ import {
   newCatalog,
   type ServerContext,
   withServer,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 

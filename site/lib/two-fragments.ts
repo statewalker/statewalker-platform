@@ -22,8 +22,8 @@ import {
   type ServerContext,
   stateDeclarationOf,
   Workspace,
-} from "@statewalker/core.kernel";
-import { s } from "@statewalker/core.kernel/schema";
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 
 // --- the greeter fragment: its contract (api.ts) and the fragment ---
 

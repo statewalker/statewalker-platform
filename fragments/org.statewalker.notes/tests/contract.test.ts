@@ -7,7 +7,7 @@ import {
   contractProblems,
   declaredContributions,
   type MenuContribution,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";

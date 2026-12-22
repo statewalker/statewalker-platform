@@ -2,7 +2,7 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 
-import { newCatalog, withServer } from "@statewalker/core.kernel";
+import { newCatalog, withServer } from "@statewalker/core.sdk";
 import notesRuntime from "@statewalker/fragment.notes";
 import notesTexts from "@statewalker/fragment.notes/l10n";
 import notesPackage from "@statewalker/fragment.notes/package.json" with { type: "json" };

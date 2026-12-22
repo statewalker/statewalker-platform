@@ -12,7 +12,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { catalogWorkflows } from "@statewalker/core.host.workerd";
-import { newCatalog } from "@statewalker/core.kernel";
+import { newCatalog } from "@statewalker/core.sdk";
 import {
   Build,
   type BuildInfo,

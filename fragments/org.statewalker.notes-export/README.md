@@ -51,13 +51,13 @@ Adds an Export button to the Notes view: each export keeps the notes as they wer
 - `@statewalker/fragment.notes` (`Notes` to read the notes, `NoteActions` to add its button).
 - `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`; a host that runs Workflows (every host does).
 - `@statewalker/system.jobs`'s `OpenJob`, for the Exports view's Export as a job; without system.jobs in the runtime the job runs all the same. An application that offers export jobs includes system.jobs, so that people can follow and cancel them.
-- `@statewalker/core.kernel` (with `./a2ui`; its contract in the kernel's schema API, no schema library).
+- `@statewalker/core.sdk` (with `./a2ui`; its contract in core.sdk's schema API, no schema library).
 
 ## Use
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import notesRuntime from "@statewalker/fragment.notes";
 import { AddNote } from "@statewalker/fragment.notes/api";
 import { server as notesServer } from "@statewalker/fragment.notes/server";
@@ -98,8 +98,8 @@ Its tests pair the halves by its package's entries and take its version from `pa
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`org.statewalker.notes`](../org.statewalker.notes), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.notes`](../org.statewalker.notes), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n).
 - Used by: [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

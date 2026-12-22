@@ -4,7 +4,7 @@
 
 import { existsSync } from "node:fs";
 import { localHost } from "@statewalker/core.host.node";
-import type { Branding } from "@statewalker/core.kernel";
+import type { Branding } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { templateApp } from "../application.ts";
 import { catalog } from "../catalog.ts";

@@ -4,11 +4,11 @@
 // `[[/<path>#<section>]]`, its path relative to the wiki.
 //
 // In the amended fragment declaration API (ADR fragment-declaration-api, amendment of 2026-12-21;
-// statewalker/statewalker-root#1021): every key built by `declare(ID)`, the schemas the kernel's
-// builders (plain JSON Schema as they are). It imports only the kernel's declaration and schema API.
+// statewalker/statewalker-root#1021): every key built by `declare(ID)`, the schemas core.sdk's
+// builders (plain JSON Schema as they are). It imports only core.sdk's declaration and schema API.
 
-import type { Failed } from "@statewalker/core.kernel";
-import { declare, s } from "@statewalker/core.kernel/schema";
+import type { Failed } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.wiki";
 const { command, adapter, change, key } = declare(ID);
@@ -91,7 +91,7 @@ export interface Snapshot {
 }
 export type SnapshotInfo = Omit<Snapshot, "answers"> & { count: number };
 
-// ---- the schemas (the kernel's builders, plain JSON Schema: ADR fragment-declaration-api)
+// ---- the schemas (core.sdk's builders, plain JSON Schema: ADR fragment-declaration-api)
 
 const WikiId = s.string({
   description:

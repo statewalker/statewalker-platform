@@ -2,7 +2,7 @@
 // plugin, declared as data; it has no server part, and its version is its package's.
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { declaredContributions } from "@statewalker/core.kernel";
+import { declaredContributions } from "@statewalker/core.sdk";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";

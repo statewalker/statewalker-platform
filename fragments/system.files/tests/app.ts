@@ -5,7 +5,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { registerFilesBackend } from "@statewalker/core.app-runtime";
+import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
@@ -16,7 +16,7 @@ import {
   type DeclaredProject,
   type MountDeclaration,
   newCatalog,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { NodeFilesApi } from "@statewalker/webrun-files-node";

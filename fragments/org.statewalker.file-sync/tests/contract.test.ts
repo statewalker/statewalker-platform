@@ -3,7 +3,7 @@
 // parts, and `./host`'s mesh registration.
 
 import { readFileSync } from "node:fs";
-import { contractProblems, declaredContributions } from "@statewalker/core.kernel";
+import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { parseLink } from "../src/commands.js";
@@ -108,9 +108,9 @@ test("./host: the host joins a mesh and leaves it", () => {
 });
 
 // The amended declaration API (statewalker/statewalker-root#1020): the tokens built by
-// `declare(ID)` from the kernel's schemas equal those of the Valibot API before it, kept in
+// `declare(ID)` from core.sdk's schemas equal those of the Valibot API before it, kept in
 // tests/fixtures/api-before.json.
-test("its tokens are those of the API before declare(ID) and the kernel's schemas", () => {
+test("its tokens are those of the API before declare(ID) and core.sdk's schemas", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;

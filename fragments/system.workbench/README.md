@@ -51,11 +51,11 @@ The workbench every application's page shows: the menu bar, the status and activ
 - The settings group `appearance` and the setting `system.workbench/theme`, set in the User scope.
 - Two bars other fragments put menu items in (`command(Token, run, { menu })`): `STATUSBAR` (buttons at the page's foot, at the item's `align` end; an item with `when` only while one of those surfaces is in front) and `ACTIVITYBAR` (icon buttons at the page's side). The workbench view's `menus` carries them as `status` and `activity`.
 - The badge on View › Display Language… is the asset `language.svg`; each language sidecar gives its own.
-- No client half: `@statewalker/core.workbench.view-shadcn` draws its surfaces.
+- No client half: `@statewalker/core.shell.browser` draws its surfaces.
 
 ## Requires
 
-- `@statewalker/core.kernel` (the fragment format; the runtime's `Views` and `Settings`).
+- `@statewalker/core.sdk` (the fragment format; the runtime's `Views` and `Settings`).
 - `@statewalker/system.l10n` (`L10n`, `LOCALE_SETTING`).
 
 ## Use
@@ -73,7 +73,7 @@ await app.run(Notify, { message: "Saved" }); // { ok: true }
 await app.run(SetLanguage, {}); // throws: no page to ask "Display Language"
 ```
 
-Every application includes it by listing `system.workbench` in `Application.fragments`. A fragment lists `Workbench` in its `requires` to ask and notify (`ctx.get(Workbench).ask({ title, choices })` in a command or a view's action), and adds menu items with its commands (`command(Token, run, { menu })` from `@statewalker/core.kernel`). The workbench's views reload on the typed changes its adapter announces (`WorkbenchChanged`, `DialogsChanged`).
+Every application includes it by listing `system.workbench` in `Application.fragments`. A fragment lists `Workbench` in its `requires` to ask and notify (`ctx.get(Workbench).ask({ title, choices })` in a command or a view's action), and adds menu items with its commands (`command(Token, run, { menu })` from `@statewalker/core.sdk`). The workbench's views reload on the typed changes its adapter announces (`WorkbenchChanged`, `DialogsChanged`).
 
 ## Test
 
@@ -88,8 +88,8 @@ Dialogs, settings and the language run in the applications' tests: `apps/files/t
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+**Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.l10n`](../system.l10n).
-- Used by: [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.fsm-process`](../org.statewalker.fsm-process), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.peershare`](../org.statewalker.peershare), [`org.statewalker.sandbox`](../org.statewalker.sandbox), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.s3`](../system.s3), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.l10n`](../system.l10n).
+- Used by: [`core.shell.browser`](../../packages/core.shell.browser), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.fsm-process`](../org.statewalker.fsm-process), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.peershare`](../org.statewalker.peershare), [`org.statewalker.sandbox`](../org.statewalker.sandbox), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.s3`](../system.s3), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

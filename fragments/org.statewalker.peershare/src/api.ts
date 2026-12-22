@@ -5,12 +5,12 @@
 // because only the member's browser reaches what is on the member's machine. No command here is
 // exposed to agents: sharing a machine's services is its owner's act. In the fragment declaration
 // API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): commands with their title,
-// input, output and errors in the kernel's schema API (plain JSON Schema as they are), every key
+// input, output and errors in core.sdk's schema API (plain JSON Schema as they are), every key
 // built by `declare(ID)` from the id written once, an adapter as the only gateway to the server
-// part, a typed change. It imports only the kernel's declaration and schema API.
+// part, a typed change. It imports only core.sdk's declaration and schema API.
 
-import type { ArgsOf, Failed } from "@statewalker/core.kernel";
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import type { ArgsOf, Failed } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.peershare";
 const { command, adapter, change, viewObject } = declare(ID);

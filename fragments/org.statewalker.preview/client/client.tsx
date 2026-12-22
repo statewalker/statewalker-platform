@@ -6,7 +6,8 @@
 // page's member (`client/serve.ts`). The frame reloads when the view's `version` moves on (a
 // build wrote the output).
 
-import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -18,7 +19,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@statewalker/core.ui.view-shadcn";
-import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   APP_SERVICE_KEY,
   openSession,

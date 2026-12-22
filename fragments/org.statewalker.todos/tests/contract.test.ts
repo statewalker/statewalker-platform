@@ -8,7 +8,7 @@ import {
   declaredContributions,
   type MenuContribution,
   type ViewTypeContribution,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";

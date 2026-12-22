@@ -4,9 +4,9 @@
 // `resource+thumb:`, the runtime's `open`), its viewer opened by system.files' Open, and a
 // stranger refused.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.kernel";
+import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";

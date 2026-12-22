@@ -1227,7 +1227,7 @@ agents over commands, MCP), test-first.
   with schemas, calls, a page that sees the new file, an unknown tool, wrong arguments,
   "unavailable", a read-only agent and Bob refused. Scenario step 16 runs the same JSON-RPC on
   node, workerd and CellB (the browser run has no raw edge to post to).
-- **Since statewalker-root#921** the server speaks MCP 2026-07-28 (`packages/core.edge/src/mcp.ts`, now `packages/core.app-runtime/src/edge/mcp.ts`):
+- **Since statewalker-root#921** the server speaks MCP 2026-07-28 (`packages/core.edge/src/mcp.ts`, now `packages/core.host/src/edge/mcp.ts`):
   no `initialize` or `ping`; `server/discover`, `tools/list`, `tools/call`, each request with its
   version and capabilities in `_meta` and its method in headers; `ask-user` and Ask approvals come
   back as input requests. The official client is `@modelcontextprotocol/client` (v2).
@@ -1426,7 +1426,7 @@ core), after the grilling of statewalker-root#756, recorded as the root ADR
 **Tests:** `test/naming.test.ts` (ids, keys, tool names, refusals, folder = id = `api.ts`'s `ID`),
 `test/sidecars.test.ts` (multi-locale, precedence, refusals); every host passes.
 
-**Not renamed, left for follow-ups:** the kernel's own vocabulary (`runtime/*` tokens, the view
+**Not renamed, left for follow-ups:** core.sdk's own vocabulary (`runtime/*` tokens, the view
 tokens `editor`, `html`, `thumb`, `meta`), the menu bars (`file`, `edit`, `view`, `settings`,
 `toolbar`), settings group ids (a dot hierarchy: prefixing needs a parent field), and client
 component names (`CodeEditor`).
@@ -1490,22 +1490,22 @@ each module can move to a package in a pull request of its own.
 **Decided by the human on 2026-12-14**, recorded in the root ADR `library-package-families`: the
 platform's libraries are `@statewalker/core.{domain}[.{aspect}]`, aspects none, `view`,
 `view-react`, `view-shadcn`, `browser`, `node`, `workerd`. §28's `access.core` is now
-`packages/core.access` (`@statewalker/core.app-runtime/access`); the split's names become `core.kernel`,
-`core.ui.view-shadcn`, `core.a2ui`, `core.runtime-storage`, `core.vault`, `core.app-runtime`.
+`packages/core.access` (`@statewalker/core.sdk/access`); the split's names become `core.sdk`,
+`core.ui.view-shadcn`, `core.a2ui`, `core.runtime-storage`, `core.vault`, `core.host`.
 The old kernel stays `kernel-legacy.core` until it is retired (#760): published and retired names
 are not renamed.
 
-## 30. The model as a package: `@statewalker/core.kernel` (statewalker-root#759, S2)
+## 30. The model as a package: `@statewalker/core.sdk` (statewalker-root#759, S2)
 
-- `src/model/` is now `packages/core.kernel` (`src/*.ts` unchanged but their relative imports,
+- `src/model/` is now `packages/core.sdk` (`src/*.ts` unchanged but their relative imports,
   `.ts` → `.js`), private at 0.0.0. Its main entry re-exports every module but `views.ts`, which is
-  the entry `@statewalker/core.kernel/views`: its `View` (a view object) and the tokens' `View` (an
+  the entry `@statewalker/core.sdk/views`: its `View` (a view object) and the tokens' `View` (an
   adapter that opens) share a name. `test/model.test.ts` moved with it (`tests/model.test.ts`).
-- Every import of `src/model/*.ts` here is now `@statewalker/core.kernel` (or `/views` from
+- Every import of `src/model/*.ts` here is now `@statewalker/core.sdk` (or `/views` from
   `src/views/runtime-views.ts`), run from its `dist/` like `core.access`.
 - `test/architecture.test.ts`: "src/model imports only itself" becomes the package's own
   `tests/boundaries.test.ts` (its modules and declared dependencies only), and the api.ts rule
-  now reads `@statewalker/core.kernel` imports by name: an `api.ts` takes only what `tokens.ts`
+  now reads `@statewalker/core.sdk` imports by name: an `api.ts` takes only what `tokens.ts`
   and `json-schema.ts` export, as when they were `src/model/` files.
 
 ## 31. The page on `@statewalker/ui.view.shadcn` (statewalker-root#759, S3)
@@ -1527,8 +1527,8 @@ copied, not installed" no longer holds); the package keeps its name for this rel
 ## 32. A2UI as a package: `@statewalker/core.a2ui` (statewalker-root#759, S4)
 
 - `src/a2ui/{messages,views,client}.ts` are now `packages/core.a2ui` (one entry, private at
-  0.0.0, depending on `@statewalker/core.kernel` only; `views.ts` takes `ViewRef` from
-  `@statewalker/core.kernel/views` instead of `src/views/runtime-views.ts`). Its
+  0.0.0, depending on `@statewalker/core.sdk` only; `views.ts` takes `ViewRef` from
+  `@statewalker/core.sdk/views` instead of `src/views/runtime-views.ts`). Its
   `tests/boundaries.test.ts` holds it to its own modules and declared packages.
 - `src/a2ui/code-editor.ts` stays: it is CodeMirror for the files and markdown fragments' client
   halves (browser, DOM), copied from `file-editor.view.react`, not A2UI. It moves with those
@@ -1539,7 +1539,7 @@ copied, not installed" no longer holds); the package keeps its name for this rel
 
 - `src/vault/vault-client.ts` is `packages/core.vault` (`@statewalker/core.vault`, no
   dependencies); `src/storage/{files-backends,kv,page-files}.ts` are `packages/core.runtime-storage`
-  (`@statewalker/core.runtime-storage`: core.kernel, core.vault, db-sqlite-do and the webrun-files
+  (`@statewalker/core.runtime-storage`: core.sdk, core.vault, db-sqlite-do and the webrun-files
   family). Both private at 0.0.0, each with a `tests/boundaries.test.ts`.
 - `src/storage/s3/` (the s3 backend and the DOMParser the AWS SDK needs in a Worker) stays: it
   moves with the `system.s3` fragment (S10).
@@ -1555,7 +1555,7 @@ copied, not installed" no longer holds); the package keeps its name for this rel
   caller the connection's token; read-only users; `connections`, `update`, `list`; dotted
   component ids rewritten; `socketPort`. Two fixes come with the module: typing not yet saved
   survives any action's reload, and a draft restored after a sleep is autosaved.
-- `@statewalker/core.kernel`'s A2UI and view types are webrun-views' (`ViewType` is
+- `@statewalker/core.sdk`'s A2UI and view types are webrun-views' (`ViewType` is
   `DeclarativeType<CommandScope>` with `scope` for `context`); `@statewalker/core.a2ui`'s
   builders are webrun-views' `ui` (button labels are now `<id>Label`).
 - The page: webrun-views-react draws Text, Column, Row, Card, Divider and Image with shadcn/ui;
@@ -1573,7 +1573,7 @@ adapters local or proxied over the runtime's commands, and hears events over a W
   the runtime's id, its projects (its own and the user's mounts), the registry's providers and
   commands as data (`snapshotOf`, `Registry.providers()`), and the client halves (what
   `clientModules` gave). The page boots with it instead of `clientModules`.
-- **`attachWorkspace(snapshot, link, halves)`** (`@statewalker/core.kernel`, `client.ts`): a
+- **`attachWorkspace(snapshot, link, halves)`** (`@statewalker/core.sdk`, `client.ts`): a
   `Workspace` over a registry of its own, with the runtime's `Content` over the content route and
   each client half's adapters. A client module may now export `contributes(link)` beside
   `activate` (`@statewalker/core.a2ui`'s `ClientModule`); it gives adapters only (commands, views
@@ -1584,7 +1584,7 @@ adapters local or proxied over the runtime's commands, and hears events over a W
   Object, the in-process host, the dev server, the tab's CellB relay). The runtime sends each
   `resource-changed` of its workspace as a JSON frame (`RuntimeEvent`); `attached.apply(event)`
   calls the client workspace's `changed(uri)`, so its memos recompute and its listeners hear.
-- Tests: `packages/core.kernel/tests/client.test.ts`; `test/attach.test.ts` (a live runtime
+- Tests: `packages/core.sdk/tests/client.test.ts`; `test/attach.test.ts` (a live runtime
   through the edge: the snapshot, the proxied `Outline`, another client's write as an event, read
   access, a sleep); scenario step 10b on the four hosts; the browser run's step 24 (the notes app
   in two tabs of one server runtime: tab one writes, tab two's outline follows).
@@ -1610,7 +1610,7 @@ application upgrade, remove an app runtime with a window to restore it, export a
 here, not in kernel-legacy.core, by ADR prototype-is-the-platform; tests in
 `test/lifecycle.test.ts`, and scenario step 17 on every host.
 
-- **Features** (`@statewalker/core.kernel` catalog): `{ id, version, includes, settings }`, plain
+- **Features** (`@statewalker/core.sdk` catalog): `{ id, version, includes, settings }`, plain
   data like applications; an application lists `features` beside `fragments`. The overlay keeps
   its flat shape, `{ add, exclude }`, now of fragment *or* feature ids. Resolving flattens the
   application, its features and the overlay, skipping what is excluded, so excluding a feature
@@ -1656,7 +1656,7 @@ refused).
 of its file. One TypeScript file as text, a syntax tree, JavaScript, minified JavaScript and
 Markdown; one PNG as a smaller JPEG and as metadata JSON. ADR porcelain-layer had settled the
 address (`resource+<view>://…?params`, `resource.view(name, params)`, the provider by priority, no
-view adapters); this round answers the rest. Tests: `packages/core.kernel/tests/resource-views.test.ts`
+view adapters); this round answers the rest. Tests: `packages/core.sdk/tests/resource-views.test.ts`
 (the rules) and `test/resource-views.test.ts` (the examples, through a runtime).
 
 - **Sync and async.** The lookup stays synchronous (a provider's `create`); `open(params,
@@ -1679,7 +1679,7 @@ view adapters); this round answers the rest. Tests: `packages/core.kernel/tests/
   open point "changes from outside the runtime" below holds for views too.
 - **Fragments.** `provide(token, { level, mime, extensions, priority, view, cache, needs,
   create })`; `requires` may name a view token (some provider of that view must be there, which
-  the kernel checked as an adapter id before). Two tokens per view stay (the adapter's id, for
+  core.sdk checked as an adapter id before). Two tokens per view stay (the adapter's id, for
   removal and Open With; the view's name, for the URI).
 - **Editors pick views.** A provider may declare `needs: [Text]`: it is offered only for
   resources that have those views, whatever their MIME type. Not yet applied to the text editor
@@ -1701,14 +1701,14 @@ view adapters); this round answers the rest. Tests: `packages/core.kernel/tests/
 statewalker-root#834): one URL space per runtime, commands over plain HTTP, the forwarded fetch to
 server halves (#813), discovery, and peers as a fragment. It updates N2 (§22: MCP) and N3 (the
 peers glue). Tests: `test/edge.test.ts`, `http.test.ts`, `forward.test.ts`, `discovery.test.ts`,
-`peers.test.ts`, and `packages/core.app-runtime/tests/edge/edge.test.ts`.
+`peers.test.ts`, and `packages/core.host/tests/edge/edge.test.ts`.
 
 - **One prefix.** Everything of runtime `<user>/<name>` is under `/runtimes/<user>/<name>/`:
   `api/<method>` (`{ args }`, the runtime named by the path), `content?uri=`, `attach`,
   `ws/runtime|events|storage`, `mcp` (N2's server, unchanged but for its address), and the routes
   below. The edge resolves a request to its route, then checks the token once for all of them,
   the same on every host, and the runtime's `entry` and `admit` decide with the authorizer and
-  the path rules, as before. `core.app-runtime` gives the paths (`runtimePrefix`,
+  the path rules, as before. `core.host` gives the paths (`runtimePrefix`,
   `connectionPath`, `apiPath(kind, method, runtime)`, `contentPath`), and the page, the browser
   host, devkit's `servePage` and the scripts use them. The old routes answer as aliases for one
   release.
@@ -1728,7 +1728,7 @@ peers glue). Tests: `test/edge.test.ts`, `http.test.ts`, `forward.test.ts`, `dis
   viewer's document has no writes and a narrowed token's has only what it narrows to.
   `/.well-known/host.json` gives the host's routes, how to sign in, and the caller when the token
   is valid.
-- **Peers (N3).** `system.peers` is a fragment, with `core.edge-peers` as its library (its
+- **Peers (N3).** `system.peers` is a fragment, with its `./mesh` as its library (its
   `./host`). A runtime is there for a peer only when it has the fragment and the list its instance keeps
   (changed only by its admin commands) admits the peer (`runtime/peers`, the `Peers` adapter); otherwise a peer's
   request is a 404, before authorization. The owner's grant, narrowed to the peer, is still what

@@ -5,7 +5,7 @@
 // client and the homeserver are. Research: statewalker-root
 // subjects/platform/research/matrix-on-the-platform.md, option C.
 
-import { declare, s } from "@statewalker/core.kernel/schema";
+import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.matrix";
 const { command, key } = declare(ID);

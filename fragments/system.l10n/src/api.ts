@@ -17,7 +17,7 @@
 //   page.<…>                               the page's own texts (the workbench's)
 // Any other key is the fragment's own, read with `translator(namespace)`.
 
-import { declare } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.sdk";
 
 export const ID = "system.l10n";
 const { adapter, key } = declare(ID);

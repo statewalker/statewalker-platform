@@ -2,7 +2,7 @@
 // fragment, through its api.ts) in the runtime's process, so the markdown instance wakes only for
 // its own data (the recent list).
 
-import { adapter, declare, forward, provide, type Resource } from "@statewalker/core.kernel";
+import { adapter, declare, forward, provide, type Resource } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
 import { type Heading, ID, Outline, RecentNotes } from "./api.js";
 

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The peers core fragment (id `system.peers`): which peers of an HTTPeers mesh may reach a runtime (a list its own instance keeps, the runtime's `Peers` adapter, the admin commands that change it), and the host's HTTPeers transport (`./host`, its library @statewalker/core.edge-peers).",
+  "description": "The peers core fragment (id `system.peers`): which peers of an HTTPeers mesh may reach a runtime (a list its own instance keeps, the runtime's `Peers` adapter, the admin commands that change it), and the host's HTTPeers transport (`./host`, its library `./mesh`).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -49,6 +49,18 @@
       "import": "./dist/browser.js",
       "default": "./dist/browser.js"
     },
+    "./mesh": {
+      "source": "./src/mesh/index.ts",
+      "types": "./dist/mesh/index.d.ts",
+      "import": "./dist/mesh/index.js",
+      "default": "./dist/mesh/index.js"
+    },
+    "./mesh/libp2p": {
+      "source": "./src/mesh/libp2p.ts",
+      "types": "./dist/mesh/libp2p.d.ts",
+      "import": "./dist/mesh/libp2p.js",
+      "default": "./dist/mesh/libp2p.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -68,18 +80,18 @@
   "dependencies": {
     "@libp2p/circuit-relay-v2": "catalog:",
     "@libp2p/websockets": "catalog:",
-    "@statewalker/core.app-runtime": "workspace:^",
-    "@statewalker/core.edge-peers": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/httpeers-access": "catalog:",
+    "@statewalker/httpeers-bridge": "catalog:",
+    "@statewalker/httpeers-core": "catalog:",
     "@statewalker/httpeers-libp2p": "catalog:"
   },
   "devDependencies": {
     "@chainsafe/libp2p-noise": "catalog:",
     "@chainsafe/libp2p-yamux": "catalog:",
     "@libp2p/identify": "catalog:",
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
-    "@statewalker/httpeers-access": "catalog:",
-    "@statewalker/httpeers-bridge": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
     "libp2p": "catalog:",

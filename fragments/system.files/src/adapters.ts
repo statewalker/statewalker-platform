@@ -4,7 +4,7 @@
 // A storage spec may name secrets as `vault:<key>` (an S3 key): the user's vault fills them in for
 // each call, so the stored spec never holds one.
 
-import type { Mount } from "@statewalker/core.kernel";
+import type { Mount } from "@statewalker/core.sdk";
 import {
   adapter,
   adapterToken,
@@ -13,7 +13,7 @@ import {
   PageFiles,
   provide,
   Vault,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.js";
@@ -45,7 +45,7 @@ export const Storage = adapterToken<StorageApi>(`${ID}/storage`);
 /** Whether the page that keeps a storage is connected, where `PageFiles` says (unknown:
  * assumed). */
 const connected = (page: unknown) => (page as { connected?: boolean }).connected !== false;
-/** The app runtime's answer when no page keeps the storage (core.app-runtime's page-files.ts),
+/** The app runtime's answer when no page keeps the storage (core.host's page-files.ts),
  * until its `PageFiles` says whether one is connected. */
 const NO_PAGE = "This storage is kept by a browser";
 

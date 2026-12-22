@@ -1,10 +1,10 @@
 // The TypeScript editor: an editor of a TypeScript or JavaScript file, above the files fragment's
-// text editor. A view object per file (core.app-runtime), as the text editor's: its text is a
+// text editor. A view object per file (core.host), as the text editor's: its text is a
 // field every connection shares (a draft), Save (or a pause in typing) writes it through
 // `FileContent`, a write from anywhere reloads it. Its client half (client/client.ts) draws it on
 // CodeMirror with completions, problems and hover from this fragment's commands.
 
-import { Access, declare, provide, type View, viewType } from "@statewalker/core.kernel";
+import { Access, declare, provide, type View, viewType } from "@statewalker/core.sdk";
 import {
   act,
   bind,
@@ -16,8 +16,8 @@ import {
   row,
   text,
   watchesOwn,
-} from "@statewalker/core.kernel/a2ui";
-import type { ViewRef } from "@statewalker/core.kernel/views";
+} from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { ID, TYPESCRIPT_EDITOR } from "./api.js";
 

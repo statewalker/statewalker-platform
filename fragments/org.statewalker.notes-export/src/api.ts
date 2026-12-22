@@ -1,10 +1,10 @@
 // The notes-export fragment's public contract (statewalker-root#831, N4), in the fragment
 // declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): its id, its
-// commands with their title, input, output and errors (in the kernel's schema API, plain JSON
+// commands with their title, input, output and errors (in core.sdk's schema API, plain JSON
 // Schema as they are), its adapter (the only gateway to its server part), its typed change and its
 // view. Every key is `<id>/<local>`, built by `declare(ID)` from the id written once.
 
-import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { Note } from "@statewalker/fragment.notes/api";
 
 export const ID = "org.statewalker.notes-export";

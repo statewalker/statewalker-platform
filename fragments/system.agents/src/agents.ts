@@ -5,7 +5,6 @@
 // instance (server.ts): their current session (a new one when they have none or it is gone), the
 // message, and the turn followed to its end, its items read as they come.
 
-import { asAgent } from "@statewalker/core.app-runtime/access";
 import {
   declare,
   isVaultRef,
@@ -13,7 +12,8 @@ import {
   Vault,
   vaultRef,
   type Workspace,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";

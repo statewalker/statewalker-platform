@@ -8,7 +8,7 @@
 // result reach the model as the conversation's text (the agent's, then the user's side).
 
 import type { ModelMessage, ResolvedSecret } from "@statewalker/ai-environment";
-import type { Workspace } from "@statewalker/core.kernel";
+import type { Workspace } from "@statewalker/core.sdk";
 import { hasOwnerKey, ownerKey, ownerModel, SECRET } from "./agents.js";
 import { ID, type ModelApi, type ModelStep, type ModelStepAnswer } from "./api.js";
 

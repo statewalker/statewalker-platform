@@ -5,7 +5,7 @@
 // mesh itself runs in the page (its client half's tests); its language, with its sidecar, runs in
 // apps/peershare's tests.
 
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";

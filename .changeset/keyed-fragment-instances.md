@@ -1,6 +1,6 @@
 ---
-"@statewalker/core.kernel": minor
-"@statewalker/core.app-runtime": minor
+"@statewalker/core.sdk": minor
+"@statewalker/core.host": minor
 "@statewalker/core.host.workerd": minor
 "@statewalker/core.host.node": minor
 ---

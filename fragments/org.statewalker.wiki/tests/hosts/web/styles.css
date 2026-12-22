@@ -2,7 +2,7 @@
    sources. */
 
 @import "tailwindcss";
-@import "@statewalker/core.workbench.view-shadcn/styles.css";
+@import "@statewalker/core.shell.browser/styles.css";
 
 @source "../../../../org.statewalker.search/src";
 @source "../../../../org.statewalker.search/client";

@@ -6,15 +6,8 @@
 // never imports the server part (src/server.ts, the `./server` entry): the host pairs the two
 // halves.
 
-import {
-  adapter,
-  command,
-  defineFragment,
-  forward,
-  Views,
-  viewType,
-} from "@statewalker/core.kernel";
-import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
+import { adapter, command, defineFragment, forward, Views, viewType } from "@statewalker/core.sdk";
+import { act, bind, column, row, text } from "@statewalker/core.sdk/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   CountTally,

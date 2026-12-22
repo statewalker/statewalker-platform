@@ -8,7 +8,7 @@
 // announces a change of the sessions (`on: [ChatsChanged]`). Their tabs' titles and icons are their
 // view types' (the client half places the Sessions view in the aside column).
 
-import { viewType } from "@statewalker/core.kernel";
+import { viewType } from "@statewalker/core.sdk";
 import { streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
 import {
   CHAT_SESSION,

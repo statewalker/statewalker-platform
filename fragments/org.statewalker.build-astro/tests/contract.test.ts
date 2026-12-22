@@ -3,7 +3,7 @@
 // the builder's state and builds in a Worker its host's Worker Loader loads, which it declares.
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
-import { declaredContributions } from "@statewalker/core.kernel";
+import { declaredContributions } from "@statewalker/core.sdk";
 import { Builder } from "@statewalker/fragment.build/api";
 import { Nature } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
