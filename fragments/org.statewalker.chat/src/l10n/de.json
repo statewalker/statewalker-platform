@@ -19,5 +19,11 @@
   "menus.view.org.statewalker.chat/sessions": "Chats",
   "menus.file.org.statewalker.chat/new": "Neuer Chat",
   "error.not-found": "Keine Sitzung „{id}“",
-  "views.session": "Chat"
+  "views.session": "Chat",
+  "sessions.find": "In Chats suchen",
+  "sessions.none": "In keinem Chat gefunden",
+  "sessions.today": "Heute",
+  "sessions.yesterday": "Gestern",
+  "sessions.week": "Letzte 7 Tage",
+  "sessions.earlier": "Älter"
 }
