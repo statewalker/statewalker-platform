@@ -89,19 +89,12 @@ import { pageVault } from "../vault/index.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
+import { placingOrder, sizeTo, spotFor } from "./dock.js";
 import { openLayout } from "./layout.js";
-import {
-  type DeviceMode,
-  deviceMode,
-  layouts,
-  placeOf,
-  pruneLayout,
-  stackFront,
-} from "./layouts.js";
+import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
-import { type MetPlace, meetPlace } from "./view-place.js";
 import {
   ActivityBar,
   type MenuItem,
@@ -127,16 +120,6 @@ const notPanel = (id: string) =>
   id === SETTINGS ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
-/** What a docked panel is to the views opened after it: `beside`, one its view type's `place` put
- * next to another view, so no zone's own; else its zone. Kept in the panel's `params`, so in the
- * saved arrangement. */
-type PanelZone = "main" | "side" | "aside" | "settings" | "beside";
-interface PanelParams {
-  surfaceId: string;
-  zone?: PanelZone;
-}
-const zoneOf = (panel: { id: string; params?: Partial<PanelParams> | undefined }): PanelZone =>
-  panel.params?.zone ?? pageSurfaces.zone(panel.id);
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 /** This page's client stub: whose connection views are not panels. */
 let pageClient: ClientStub | undefined;
@@ -293,14 +276,9 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
-/** What a view placed at `met` is to the views opened after it (`PanelZone`): a tab is what the
- * view it joins is. */
-function panelZoneOf(met: MetPlace, api: DockviewApi): PanelZone | undefined {
-  if (met.kind === "zone") return met.zone;
-  if (met.kind === "floating") return undefined;
-  const mate = met.direction === "within" ? api.getPanel(met.referencePanel) : undefined;
-  return mate ? zoneOf(mate) : "beside";
-}
+/** The panels brought to the front, the last one first; kept as the dock is drawn again (another
+ * device mode or direction, the explorer opened again). */
+let recent: readonly string[] = [];
 
 function Dock({
   mirror,
@@ -319,8 +297,6 @@ function Dock({
   const ids = useSurfaceIds(mirror);
   const ready = useWithModel(client, ids);
   const [closing] = useState(() => new Set<string>());
-  /** The panels brought to the front, the last one first. */
-  const recent = useRef<string[]>([]);
   const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
 
@@ -332,87 +308,57 @@ function Dock({
     return () => off?.dispose();
   }, [api, mode, dir]);
 
+  // The panel in front, told to the runtime (File Properties shows its file). Before
+  // the panels are added, so the first ones count too.
+  useEffect(() => {
+    const off = api?.onDidActivePanelChange(({ panel }) => {
+      if (!panel) return;
+      recent = [panel.id, ...recent.filter((id) => id !== panel.id)];
+      front.set(client, panel.id);
+    });
+    return () => off?.dispose();
+  }, [api, client]);
+
   // Panels follow the surfaces: one per surface, gone with it. The first ones come back where
   // this mode's saved arrangement had them.
   useEffect(() => {
     if (!api) return;
     if (!restored.current && ids.length) {
       restored.current = true;
-      const saved = pruneLayout(layouts.load(RUNTIME, mode, dir), ids);
+      const saved = pruneLayout(
+        layouts.load(RUNTIME, mode, dir),
+        ids,
+        (id) => !!pageSurfaces.info(id)?.embeds,
+      );
       if (saved) {
         api.fromJSON(saved);
         // titled in today's language, not the saved one
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
     }
-    // where a view type would like its view, unless the application's layout placed it
-    const placesOf = (id: string) =>
-      pageSurfaces.layoutZone(id) ? [] : pageSurfaces.places(client.model(id));
-    // of the views that open together, one that goes beside another comes after it
     const fresh = ready.filter((id) => ids.includes(id) && !api.getPanel(id));
-    const after = (id: string) => placesOf(id).some((p) => "beside" in p);
-    for (const id of [...fresh.filter((i) => !after(i)), ...fresh.filter(after)]) {
+    for (const id of placingOrder(fresh, client)) {
       const homeId = pageSurfaces.home();
       const home = homeId ? api.getPanel(homeId) : undefined;
-      const info = pageSurfaces.info(id);
-      const front = (panel: string) => {
-        const at = recent.current.indexOf(panel);
-        return at < 0 ? recent.current.length : at;
-      };
-      const met = meetPlace(
-        placesOf(id),
-        [...api.panels]
-          .sort((a, b) => front(a.id) - front(b.id))
-          .map((p) => ({
-            id: p.id,
-            type: pageSurfaces.type(client.model(p.id)),
-            floating: p.group.api.location.type === "floating",
-          })),
-        dir,
-      );
-      const zone = met?.kind === "zone" ? met.zone : pageSurfaces.zone(id);
-      const groupOf = (panel: string, zone: PanelZone) =>
-        zone === "main" ? pageSurfaces.info(panel)?.group?.id : undefined;
-      // a floating window is no place to open a view in: only the docked panels are references
-      const docked = api.panels.filter((p) => p.group.api.location.type === "grid");
-      const placed = docked.flatMap((p) => {
-        const zone = zoneOf(p);
-        return zone === "beside" ? [] : [{ id: p.id, zone, group: groupOf(p.id, zone) }];
-      });
-      const editor = placed.find((p) => p.zone === "main" && !p.group);
-      const group = zone === "main" ? info?.group : undefined;
-      const position =
-        met?.kind === "beside"
-          ? { referencePanel: met.referencePanel, direction: met.direction }
-          : (placeOf(id, zone, group, placed, homeId, dir) ??
-            // no docked view to go by: a group of its own, not a tab of whichever is in front
-            (placed.length || !api.panels.length ? undefined : { direction: "right" as const }));
-      const panelZone = met && panelZoneOf(met, api);
+      const spot = spotFor(api, client, dir, recent, id);
       api.addPanel({
         id,
         component: "surface",
         title: titleOf(id, t, client),
         tabComponent: "surface",
-        params: { surfaceId: id, ...(panelZone ? { zone: panelZone } : {}) },
+        params: { surfaceId: id, ...(spot.zone ? { zone: spot.zone } : {}) },
         // an embedded page loads again when its element moves in the document: it stays put instead
-        ...(info?.embeds ? { renderer: "always" as const } : {}),
-        ...(met?.kind === "floating"
-          ? { floating: { width: met.width, height: met.height, position: met.position } }
-          : position
-            ? { position }
+        ...(pageSurfaces.info(id)?.embeds ? { renderer: "always" as const } : {}),
+        ...(spot.floating
+          ? { floating: spot.floating }
+          : spot.position
+            ? { position: spot.position }
             : {}),
       });
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
-      if (homeId && homeWidth && (id === homeId || (!editor && home)))
+      if (homeId && homeWidth && (id === homeId || (!spot.editor && home)))
         api.getPanel(homeId)?.group.api.setSize({ width: homeWidth });
-      const opened = api.getPanel(id);
-      if (met && met.kind !== "floating") {
-        // its own group takes the size it asked for; one it joined keeps its own
-        const { width, height } = met;
-        if (opened?.group.panels.length === 1 && (width || height))
-          opened.group.api.setSize({ ...(width ? { width } : {}), ...(height ? { height } : {}) });
-      } else if (!met && zone === "aside" && info?.width)
-        opened?.group.api.setSize({ width: info.width });
+      sizeTo(api.getPanel(id), spot);
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {
@@ -440,16 +386,6 @@ function Dock({
       }),
     [api, client, t],
   );
-
-  // The panel in front, told to the runtime (File Properties shows its file).
-  useEffect(() => {
-    const off = api?.onDidActivePanelChange(({ panel }) => {
-      if (!panel) return;
-      recent.current = [panel.id, ...recent.current.filter((id) => id !== panel.id)];
-      front.set(client, panel.id);
-    });
-    return () => off?.dispose();
-  }, [api, client]);
 
   // A panel the person closes: the object's `close` (the explorer only hides).
   useEffect(() => {

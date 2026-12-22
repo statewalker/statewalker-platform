@@ -67,7 +67,7 @@ pnpm screenshots      # its views into tests/screenshots/
   invites Claudia; her Guest view shows the invite, says so while Dirk is away, and joins once he
   is back, and the app shows in a session origin of its own
   (`ps-<name>.localhost`, the session shell served by the page server's `hosts`), its WebSocket
-  over the mesh; Dirk revokes her and she is told. Screenshots go to `data/peershare-*.png`.
+  over the mesh; she is told when he pauses it, when it is down and when he is away; Dirk revokes her and she is told. Screenshots go to `data/peershare-*.png`.
 
 The `tests/` files run on Node in the `ci` job. Its fragment is also tested through its commands
 on a test application of its own (`fragments/org.statewalker.peershare/tests/app.test.ts`).

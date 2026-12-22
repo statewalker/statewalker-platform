@@ -65,6 +65,7 @@ The page's language and direction follow the user's language at once. In a right
 | `useContextMenu`, `MenuItem` | Opens a resource's menu |
 | `useDrop`, `dragProps`, `DRAG_TYPE` | Drags files between views |
 | `useNarrow`, `useCoarse` | Whether the view is small, and whether the pointer is a finger |
+| `CopyValue` | Draws a value with its Copy button, as A2UI's `CopyText` does |
 | `pageRegistry` | Registers components, from a client half's `activate` |
 
 ## The connection: `./connection`
