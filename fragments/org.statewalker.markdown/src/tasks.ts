@@ -43,12 +43,16 @@ export function todoLines(text: string): (number | undefined)[] {
 }
 
 /** The change that ticks (or unticks) the todo on `line` of `text`: one character, by its column.
- * Not by an offset in the text: the editor counts every line end as one character. */
+ * Not by an offset in the text: the editor counts every line end as one character. `of` is the
+ * line as it stands, for the caller to check that it changes that one. */
 export function tick(
   text: string,
   line: number,
   done: boolean,
-): { line: number; column: number; insert: string } | undefined {
-  const mark = TODO.exec(linesOf(text)[line] ?? "");
-  return mark ? { line, column: (mark[1] as string).length, insert: done ? "x" : " " } : undefined;
+): { line: number; of: string; column: number; insert: string } | undefined {
+  const of = linesOf(text)[line] ?? "";
+  const mark = TODO.exec(of);
+  return mark
+    ? { line, of, column: (mark[1] as string).length, insert: done ? "x" : " " }
+    : undefined;
 }

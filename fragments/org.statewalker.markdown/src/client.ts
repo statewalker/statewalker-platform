@@ -146,9 +146,12 @@ export function activate(renderer: ClientRenderer): void {
       const source = el("div", "min-w-0 overflow-hidden rounded-md border");
       const shown = preview(props.uri, context, (was, line, done) => {
         const change = was === draft.text ? tick(was, line, done) : undefined;
-        // as if typed there: sent, saved after the pause, and undone by Undo
-        if (change) {
-          const from = editor.view.state.doc.line(change.line + 1).from + change.column;
+        const { doc } = editor.view.state;
+        const at = change && change.line < doc.lines ? doc.line(change.line + 1) : undefined;
+        // as if typed there: sent, saved after the pause, and undone by Undo; never on a line
+        // that is not the todo's
+        if (change && at?.text === change.of) {
+          const from = at.from + change.column;
           editor.view.dispatch({ changes: { from, to: from + 1, insert: change.insert } });
         }
         // drawn at once, so that the next box ticked is of the text as it is now (and one ticked

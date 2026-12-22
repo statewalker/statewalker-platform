@@ -53,6 +53,7 @@ test("a tick is one character of its own line, whatever the line ends are", () =
       const change = tick(text, line, true);
       if (!change) throw new Error(`no change on line ${line}`);
       expect(change.line).toBe(line);
+      expect(change.of).toBe(lines[line]);
       expect(lines[line]?.slice(change.column - 1, change.column + 2)).toMatch(/^\[[ xX]\]$/);
     }
   }
@@ -116,6 +117,21 @@ test("in a note with Windows line ends, a box ticks its own todo", () => {
     vi.advanceTimersByTime(500);
     const wrote = String(write.mock.lastCall?.[1]).replaceAll("\r\n", "\n");
     expect(wrote).toBe(note.replaceAll("\r\n", "\n").replace(`[ ] ${name}`, `[x] ${name}`));
+    editor.dispose();
+    document.body.innerHTML = "";
+  }
+});
+
+test("a note changed elsewhere, whatever ends its lines: a box still ticks its own todo", () => {
+  for (const end of ["\n", "\r\n", "\r"]) {
+    const note = (milk: string) => ["# Shopping", "", `- [ ] ${milk}`, "- [ ] Bread"].join(end);
+    const { editor, write, box } = opened(note("Milk"));
+    editor.update({ uri: "resource://notes/a.md", text: note("Oat milk") });
+    vi.advanceTimersByTime(500);
+    expect(box("Oat milk")).not.toBeNull();
+    box("Bread").click();
+    vi.advanceTimersByTime(500);
+    expect(write).toHaveBeenLastCalledWith("text", "# Shopping\n\n- [ ] Oat milk\n- [x] Bread");
     editor.dispose();
     document.body.innerHTML = "";
   }
