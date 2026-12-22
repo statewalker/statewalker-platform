@@ -8,6 +8,7 @@
 // of rows, menus, settings), as the data model is the object's and the components only draw it:
 // `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
 
+import { toBase64 } from "@statewalker/core.kernel";
 import { runPageItem } from "@statewalker/core.page.browser";
 import {
   Button,
@@ -155,27 +156,54 @@ export const dragProps = (uris: () => string[]) => ({
   },
 });
 
-/** A drop target that runs the object's `drop` action with `to`. */
+/** The files a drop from the computer carries (the OS's file explorer), each its name and bytes
+ * as base64; a dropped folder is left out (only files are uploaded). Read the drop's list now: the
+ * DataTransfer empties once the drop's handler returns, its files stay readable. */
+function droppedFiles(dt: DataTransfer): Promise<{ name: string; base64: string }[]> {
+  const kinds = [...(dt.items ?? [])].filter((i) => i.kind === "file");
+  const files = [...dt.files].filter((_, i) => !kinds[i]?.webkitGetAsEntry?.()?.isDirectory);
+  return Promise.all(
+    files.map(async (f) => ({
+      name: f.name,
+      base64: toBase64(new Uint8Array(await f.arrayBuffer())),
+    })),
+  );
+}
+
+/** A drop target that runs the object's `drop` action with `to`: `from`, the URIs of entries
+ * dragged from a view of the page, or `files`, the files dragged from the computer. */
 export function useDrop(p: Pick<ComponentProps, "client" | "surfaceId">, to: string | undefined) {
   const [over, setOver] = useState(false);
   if (!to) return { over: false, props: {} };
+  const ours = (e: React.DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
+  const external = (e: React.DragEvent) => !ours(e) && e.dataTransfer.types.includes("Files");
   return {
     over,
     props: {
       onDragOver: (e: React.DragEvent) => {
-        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        if (!ours(e) && !external(e)) return;
         e.preventDefault();
         e.stopPropagation();
+        if (external(e)) e.dataTransfer.dropEffect = "copy";
         setOver(true);
       },
       onDragLeave: () => setOver(false),
       onDrop: (e: React.DragEvent) => {
         setOver(false);
-        const from = e.dataTransfer.getData(DRAG_TYPE);
-        if (!from) return;
-        e.preventDefault();
-        e.stopPropagation();
-        runOn(p.client, p.surfaceId, "drop", { from: from.split("\n"), to });
+        if (ours(e)) {
+          const from = e.dataTransfer.getData(DRAG_TYPE);
+          if (!from) return;
+          e.preventDefault();
+          e.stopPropagation();
+          runOn(p.client, p.surfaceId, "drop", { from: from.split("\n"), to });
+        } else if (external(e)) {
+          // never the browser's own drop, which would open the file in place of the page
+          e.preventDefault();
+          e.stopPropagation();
+          void droppedFiles(e.dataTransfer).then(
+            (files) => files.length && runOn(p.client, p.surfaceId, "drop", { files, to }),
+          );
+        }
       },
     },
   };
