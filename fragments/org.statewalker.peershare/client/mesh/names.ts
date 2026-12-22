@@ -12,6 +12,8 @@ interface Kept {
   invites: Record<string, { name: string; expiresAt: number }>;
   /** Members, by peer id. */
   guests: Record<string, string>;
+  /** When each member joined, by peer id: the hub stamps its members anew each time it starts. */
+  joined: Record<string, number>;
 }
 
 export class GuestNames {
@@ -27,11 +29,20 @@ export class GuestNames {
     } catch {
       // unreadable names are lost names: the Guests are still members, shown by their id
     }
-    return new GuestNames(storage, { invites: kept.invites ?? {}, guests: kept.guests ?? {} });
+    return new GuestNames(storage, {
+      invites: kept.invites ?? {},
+      guests: kept.guests ?? {},
+      joined: kept.joined ?? {},
+    });
   }
 
   of(peerId: string): string | undefined {
     return this.kept.guests[peerId];
+  }
+
+  /** When this member joined; unknown for one who did before the times were kept. */
+  joinedAt(peerId: string): number | undefined {
+    return this.kept.joined[peerId];
   }
 
   async invited(id: string, name: string, expiresAt: number): Promise<void> {
@@ -47,12 +58,14 @@ export class GuestNames {
     // a Guest who comes back with an unnamed Invite is not who the old name says
     if (invite) this.kept.guests[peerId] = invite.name;
     else delete this.kept.guests[peerId];
+    this.kept.joined[peerId] = Date.now();
     delete this.kept.invites[id];
     await this.save();
   }
 
   async forget(peerId: string): Promise<void> {
     delete this.kept.guests[peerId];
+    delete this.kept.joined[peerId];
     await this.save();
   }
 

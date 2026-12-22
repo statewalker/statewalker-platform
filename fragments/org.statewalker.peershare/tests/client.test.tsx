@@ -33,9 +33,17 @@ vi.mock("../client/mesh/browser.js", async () => {
   };
 });
 
+// the page is on a public address, whose browser asks before it lets it reach this machine
+const asks = vi.hoisted(() => ({ value: false }));
+vi.mock("../client/proxy.js", async (original) => ({
+  ...(await original<typeof import("../client/proxy.js")>()),
+  asksLocalNetwork: async () => asks.value,
+}));
+
 const { activate, invitePageOf, PeerShareGuest, PeerShareSharer, start } = await import(
   "../client/client.js"
 );
+const { SharerHub } = await import("../client/mesh/sharing.js");
 const { pendingInvite } = await import("../client/page.js");
 const { PEERSHARE_GUEST, PEERSHARE_SHARER, ShowGuest, guestView, sharerView } = await import(
   "../src/api.js"
@@ -148,6 +156,79 @@ it("the Sharer draws the Services; without a relay it cannot start; its forms ru
   fireEvent.click(screen.getByLabelText(`${labels["services.remove"]} App`));
   fireEvent.click(await screen.findByRole("button", { name: labels["services.remove"] as string }));
   expect(run).toHaveBeenLastCalledWith(id, { name: "remove", context: { id: "app" } });
+});
+
+it("the Sharer invites once its name is saved and a Service is shared, and is told which is missing", async () => {
+  // sharing is on, without a mesh
+  const spies = [
+    vi.spyOn(SharerHub.prototype, "start").mockResolvedValue({ sharing: true }),
+    vi.spyOn(SharerHub.prototype, "state").mockReturnValue({ sharing: true }),
+    vi.spyOn(SharerHub.prototype, "guests").mockReturnValue([]),
+  ];
+  const drawn = async (member: string, model: object) => {
+    const { props } = clientWith(sharerView(member), {
+      mesh: { relayAddrs: ["/ip4/127.0.0.1/tcp/1/ws"], invitePage: "" },
+      labels,
+      ...model,
+    });
+    const view = render(<PeerShareSharer {...props} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("sharing-state").textContent).toBe(labels["sharer.on"]),
+    );
+    const invite = screen.getByRole("button", { name: labels["guests.invite"] as string });
+    const said = ["guests.invite.needs-name", "guests.invite.needs-service"].filter((k) =>
+      screen.queryByText(labels[k] as string),
+    );
+    view.unmount();
+    return { disabled: (invite as HTMLButtonElement).disabled, said };
+  };
+  try {
+    expect(await drawn("unnamed", { name: " ", services: [service] })).toEqual({
+      disabled: true,
+      said: ["guests.invite.needs-name"],
+    });
+    const paused = { ...service, enabled: false };
+    expect(await drawn("empty", { name: "Dirk", services: [paused] })).toEqual({
+      disabled: true,
+      said: ["guests.invite.needs-service"],
+    });
+    expect(await drawn("ready", { name: "Dirk", services: [service] })).toEqual({
+      disabled: false,
+      said: [],
+    });
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+});
+
+it("the Sharer reads why the browser asks before the page reaches this machine", async () => {
+  asks.value = true;
+  const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("refused"));
+  const mesh = { relayAddrs: [], invitePage: "" };
+  // a website needs no local proxy: there is nothing to ask
+  const site = { ...service, kind: "direct", target: "https://docs.example.com" };
+  const web = clientWith(sharerView("web"), { name: "Dirk", services: [site], mesh, labels });
+  const view = render(<PeerShareSharer {...web.props} />);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(screen.queryByTestId("local-network")).toBeNull();
+  view.unmount();
+  fetched.mockClear();
+
+  const { props } = clientWith(sharerView("asked"), {
+    name: "Dirk",
+    services: [service],
+    mesh,
+    labels,
+  });
+  render(<PeerShareSharer {...props} />);
+  const notice = await screen.findByTestId("local-network");
+  expect(notice.textContent).toContain(labels["proxy.asks.hint"]);
+  expect(fetched).not.toHaveBeenCalled();
+  fireEvent.click(within(notice).getByRole("button", { name: labels["proxy.connect"] as string }));
+  expect(screen.queryByTestId("local-network")).toBeNull();
+  await waitFor(() => expect(fetched).toHaveBeenCalled());
+  asks.value = false;
+  fetched.mockRestore();
 });
 
 it("the Guest asks for a link, and says when it is not an Invite", async () => {
