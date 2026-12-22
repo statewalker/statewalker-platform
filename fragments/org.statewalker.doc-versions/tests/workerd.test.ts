@@ -73,6 +73,18 @@ async function stop() {
     return; // gone already
   }
   await gone;
+  // that was its launcher: workerd itself may still drain what is in flight when it is told to
+  // stop. It closes its port first and holds its databases a second or two more, so the
+  // next one waits for the process group to be gone (statewalker-platform#229)
+  for (let i = 0; i < 100; i++) {
+    try {
+      process.kill(-p.pid, i === 50 ? "SIGKILL" : 0);
+    } catch {
+      return; // gone
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("workerd did not stop");
 }
 
 beforeAll(async () => {
