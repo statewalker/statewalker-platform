@@ -5,7 +5,7 @@
 // ends, its starter alone is notified, with a button that opens its view.
 
 import { Subscriber } from "@statewalker/core.host/testing";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
 import { GetJob, type JobDetail, jobsView, jobView, OpenJob, ShowJobs } from "../src/api.js";
 import { start, until } from "./app.js";
@@ -110,6 +110,24 @@ test("when a job ends, its starter alone is notified, with a button that opens i
   expect(notes(b, "bob").find((n) => n.message.includes("Doomed"))).toMatchObject({
     level: "error",
   });
+}, 60_000);
+
+test("a job's end follows its setting: not told, or in the bell's list alone", async () => {
+  const { alice, bob, ok, b, work, get } = await pages();
+  await ok(alice, ShowWorkbench);
+  const notes = () => ((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[];
+  const ended = async (title: string, value: string) => {
+    await ok(alice, SetSetting, { key: "system.jobs/notify", value });
+    const job = await work(bob, { title, steps: 1 });
+    await until(async () => (await get(bob, job)).status === "complete");
+    await new Promise((r) => setTimeout(r, 300)); // the notification follows the end
+  };
+  await ended("Dropped", "off");
+  await ended("Listed", "bell");
+  await b.until(() => notes().length > 0);
+  expect(notes()).toHaveLength(1);
+  expect(notes()[0]).toMatchObject({ quiet: true });
+  expect(notes()[0].message).toContain("Listed");
 }, 60_000);
 
 // Each view reloads on `JobsChanged` (no `Views.list` by hand): a job's view is marked stale when
