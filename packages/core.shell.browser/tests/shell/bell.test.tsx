@@ -66,6 +66,29 @@ it("a cleared notice does not come back while the runtime holds it", () => {
   expect(messages(reloaded)).toEqual(["Notice 2"]);
 });
 
+it("two pages share the list: cleared or read in one, it is in the other", () => {
+  const [a, b] = [of(), of()];
+  const drawn = vi.fn();
+  const stop = b.subscribe(drawn);
+  for (const page of [a, b]) page.update("workbench", [note(3), note(4)], vi.fn());
+  a.markRead();
+  b.update("workbench", [note(3), note(4), note(2)], vi.fn());
+  expect(b.getSnapshot().map((n) => !!n.read)).toEqual([false, true, true]);
+  a.clear();
+  // told by the browser, and even before that: what is stored next has nothing of the cleared
+  b.update("workbench", [note(1)], vi.fn());
+  expect(messages(b)).toEqual(["Notice 1"]);
+  expect(messages(of())).toEqual(["Notice 1"]);
+  drawn.mockClear();
+  a.clear();
+  dispatchEvent(new StorageEvent("storage", { key: "another" }));
+  expect(drawn).not.toHaveBeenCalled();
+  dispatchEvent(new StorageEvent("storage", { key: "notices" }));
+  expect(drawn).toHaveBeenCalled();
+  expect(messages(b)).toEqual([]);
+  stop();
+});
+
 it("counts the new ones until the list is opened, and says when there is nothing", async () => {
   const notices = of();
   const { rerender } = render(<Bell notices={notices} />);

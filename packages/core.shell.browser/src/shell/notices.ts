@@ -1,7 +1,8 @@
 // What happened, kept after its toast is gone (sandclaw's Notifications prototype, its variant A):
 // every notification this page was given, the runtime's to everyone and the member's own, in this
 // browser only, for 30 days and at most 100. Its buttons are not kept: they are the runtime's, for
-// as long as it holds the notification (an Undo of yesterday is not offered).
+// as long as it holds the notification (an Undo of yesterday is not offered). Pages of the same
+// runtime share the list: each takes in what the others stored before it stores its own.
 
 export interface Notice {
   /** Its id and time: a runtime that started again counts its ids from one. */
@@ -46,13 +47,22 @@ export class Notices {
   ) {}
 
   subscribe = (listener: () => void): (() => void) => {
+    if (this.listeners.size === 0) addEventListener("storage", this.stored);
     this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+      if (this.listeners.size === 0) removeEventListener("storage", this.stored);
+    };
+  };
+
+  /** Another page stored its list. */
+  private readonly stored = (e: StorageEvent): void => {
+    if (e.key === this.storageKey()) this.set(this.merged(), false);
   };
 
   /** Newest first. */
   getSnapshot = (): readonly Notice[] => {
-    this.list ??= this.load();
+    this.list ??= this.merged();
     return this.list;
   };
 
@@ -74,7 +84,8 @@ export class Notices {
         ]),
       ),
     );
-    const known = new Set(this.getSnapshot().map((n) => n.key));
+    const list = this.merged();
+    const known = new Set(list.map((n) => n.key));
     const added = notes
       .filter((note) => !known.has(noticeKey(note)) && !(note.at && note.at <= this.clearedAt))
       .map((note) => ({
@@ -84,7 +95,7 @@ export class Notices {
         at: note.at ?? this.now(),
       }));
     // the buttons may have changed too: a new list, so that it is drawn again
-    this.set([...added, ...this.getSnapshot()], added.length > 0);
+    this.set([...added, ...list], added.length > 0);
   }
 
   actions(key: string): NoticeAction[] {
@@ -92,12 +103,12 @@ export class Notices {
   }
 
   markRead(): void {
-    if (this.getSnapshot().some((n) => !n.read))
-      this.set(this.getSnapshot().map((n) => ({ ...n, read: true })));
+    const list = this.merged();
+    if (list.some((n) => !n.read)) this.set(list.map((n) => ({ ...n, read: true })));
   }
 
   clear(): void {
-    this.clearedAt = Math.max(this.clearedAt, ...this.getSnapshot().map((n) => n.at));
+    this.clearedAt = Math.max(this.clearedAt, ...this.merged().map((n) => n.at));
     this.set([]);
   }
 
@@ -116,14 +127,21 @@ export class Notices {
     for (const listener of this.listeners) listener();
   }
 
-  private load(): readonly Notice[] {
+  /** This page's list with what is stored, which another page may have changed: cleared for one is
+   * cleared for all, and so is read. */
+  private merged(): readonly Notice[] {
+    const byKey = new Map((this.list ?? []).map((n) => [n.key, n]));
     try {
       const { list, clearedAt } = JSON.parse(localStorage.getItem(this.storageKey()) ?? "{}");
-      this.clearedAt = Number(clearedAt) || 0;
-      return Array.isArray(list) ? this.kept(list.filter((n) => typeof n?.key === "string")) : [];
+      this.clearedAt = Math.max(this.clearedAt, Number(clearedAt) || 0);
+      for (const n of (Array.isArray(list) ? list : []) as Notice[]) {
+        if (typeof n?.key !== "string") continue;
+        byKey.set(n.key, n.read || !byKey.get(n.key)?.read ? n : { ...n, read: true });
+      }
     } catch {
-      return [];
+      // storage refused, or not ours: what this page has
     }
+    return this.kept([...byKey.values()].filter((n) => n.at > this.clearedAt));
   }
 
   private kept(list: readonly Notice[]): readonly Notice[] {
