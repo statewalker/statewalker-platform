@@ -41,6 +41,8 @@ const { PEERSHARE_GUEST, PEERSHARE_SHARER, ShowGuest, guestView, sharerView } = 
   "../src/api.js"
 );
 const { TEXTS } = await import("../src/texts.js");
+const { GuestEnd, GuestInvite } = await import("../client/guest-screens.js");
+const { encodeInvite } = await import("@statewalker/httpeers-share");
 const fragment = (await import("../src/index.js")).default;
 
 afterEach(() => {
@@ -188,3 +190,56 @@ it("Invites open this page as anyone opens it: without the Sharer's runtime", ()
     ),
   ).toBe("http://127.0.0.1:8794/?host=server&app=x");
 });
+
+it("the Guest view shows a pending Invite before joining it, and Decline drops it", async () => {
+  const link = encodeInvite("http://localhost:3000/", {
+    relayAddrs: ["/ip4/127.0.0.1/tcp/1/ws"],
+    sharerPeerId: "12D3KooWDirk",
+    invitationId: "one",
+    sharerName: "Dirk",
+  });
+  history.replaceState(null, "", new URL(link).pathname + new URL(link).hash);
+  await start({ run: vi.fn().mockResolvedValue(undefined) } as never);
+  const id = guestView("declining");
+  const { props } = clientWith(id, { mesh: { relayAddrs: [], invitePage: "" }, labels });
+  render(<PeerShareGuest {...props} />);
+  await screen.findByText("Dirk invited you to see their services");
+  expect(screen.getByRole("button", { name: "Join Dirk" })).toBeTruthy();
+  expect(screen.queryByLabelText(labels["guest.link"] as string)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: labels["guest.decline"] as string }));
+  expect(screen.getByTestId("guest-stage").textContent).toBe("You declined Dirk's invite");
+  expect(screen.getByText(labels["guest.declined.hint"] as string)).toBeTruthy();
+  // another link can still be joined
+  expect(screen.getByLabelText(labels["guest.link"] as string)).toBeTruthy();
+});
+
+it("the Invite says what it is doing, and offers Try again when the Sharer does not answer", () => {
+  const on = { onJoin: vi.fn(), onDecline: vi.fn(), onClose: vi.fn() };
+  const base = { labels, sharerName: "Dirk", returning: false, joining: false, ...on };
+  const view = render(<GuestInvite {...base} joining connecting="relay" unreachable={false} />);
+  expect((screen.getByText("Joining…") as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("status").textContent).toBe(labels["guest.connecting.relay"]);
+
+  view.rerender(<GuestInvite {...base} unreachable />);
+  expect(screen.getByTestId("guest-unreachable").textContent).toContain(
+    "Dirk's computer isn't answering",
+  );
+  fireEvent.click(screen.getByText("Try again"));
+  expect(on.onJoin).toHaveBeenCalledOnce();
+
+  // who joined before has a session to close, not an Invite to decline
+  view.rerender(<GuestInvite {...base} returning unreachable />);
+  expect(screen.queryByText("Decline")).toBeNull();
+  fireEvent.click(screen.getByText("Close session"));
+  expect(on.onClose).toHaveBeenCalledOnce();
+});
+
+it.each(["invite-used", "invite-expired", "declined", "revoked"] as const)(
+  "the end page %s names the Sharer and says what to do",
+  (stage) => {
+    render(<GuestEnd labels={labels} sharerName="Dirk" stage={stage} />);
+    const text = screen.getByRole("status").textContent ?? "";
+    expect(text).toContain((labels[`guest.${stage}`] as string).replace("{name}", "Dirk"));
+    expect(text).toContain((labels[`guest.${stage}.hint`] as string).replace("{name}", "Dirk"));
+  },
+);
