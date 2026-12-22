@@ -38,10 +38,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -54,6 +50,7 @@ import {
   ShowGuest,
 } from "../src/api.js";
 import { GuestEnd, GuestInvite, isGuestEnd, type Labels, say } from "./guest-screens.js";
+import { GuestViewer } from "./guest-viewer.js";
 import { browserMesh } from "./mesh/browser.js";
 import type { ServiceHealth } from "./mesh/types.js";
 import {
@@ -593,11 +590,14 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
     entered.add(surfaceId);
   }, [settings, model.labels]);
 
-  const services = state.services.filter((s) => !s.paused);
-  const shown = tab ?? services.find((s) => s.isDefault)?.id ?? services[0]?.id;
+  const { services } = state;
+  // the tab the Guest chose, unless that Service is gone
+  const shown =
+    services.find((s) => s.id === tab) ?? services.find((s) => s.isDefault) ?? services[0];
+  const opens = shown && !shown.paused && state.guest.stage === "joined" ? shown.id : undefined;
   useEffect(() => {
-    if (shown && state.guest.stage === "joined") page.open(shown);
-  }, [shown, state.guest.stage]);
+    if (opens) page.open(opens);
+  }, [opens]);
 
   // Live connections: the shim in each session frame asks for sockets here.
   useEffect(() => {
@@ -622,46 +622,23 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
   return (
     <div className="flex flex-col gap-4 p-2" data-testid="peershare-guest">
       {inside ? (
-        <Section
-          title={say(labels, "guest.joined", { name: who })}
-          description={
-            guest.stage === "machine-offline"
-              ? say(labels, "guest.machine-offline", { name: who })
-              : undefined
+        <GuestViewer
+          labels={labels}
+          sharerName={who}
+          offline={guest.stage === "machine-offline"}
+          services={services}
+          shown={shown?.id}
+          onSelect={setTab}
+          onClose={() => setConfirm(true)}
+          frames={frames}
+          frame={(s) =>
+            state.sessions[s.id] ? (
+              <ServiceFrame url={state.sessions[s.id]} title={s.name} />
+            ) : (
+              <p className="text-sm text-muted-foreground">{say(labels, "guest.opening")}</p>
+            )
           }
-          action={
-            <Button variant="outline" size="sm" onClick={() => setConfirm(true)}>
-              {say(labels, "guest.close")}
-            </Button>
-          }
-        >
-          {services.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{say(labels, "guest.empty")}</p>
-          ) : (
-            <Tabs value={shown} onValueChange={setTab}>
-              <TabsList>
-                {services.map((s) => (
-                  <TabsTrigger key={s.id} value={s.id}>
-                    {s.name}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              <div ref={frames}>
-                {services.map((s) => (
-                  <TabsContent key={s.id} value={s.id} forceMount hidden={s.id !== shown}>
-                    {state.sessions[s.id] ? (
-                      <ServiceFrame url={state.sessions[s.id]} title={s.name} />
-                    ) : (
-                      <p className="text-sm text-muted-foreground">
-                        {say(labels, "guest.opening")}
-                      </p>
-                    )}
-                  </TabsContent>
-                ))}
-              </div>
-            </Tabs>
-          )}
-        </Section>
+        />
       ) : entry ? (
         <GuestInvite
           labels={labels}
@@ -709,7 +686,9 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{say(labels, "guest.close.confirm")}</AlertDialogTitle>
-            <AlertDialogDescription>{say(labels, "guest.close.hint")}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {say(labels, "guest.close.hint", { name: who })}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{say(labels, "guest.close.keep")}</AlertDialogCancel>
