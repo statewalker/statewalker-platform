@@ -84,7 +84,8 @@ it("registers its components, and leaves the tabs to its view types", () => {
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(PEERSHARE_SHARER, PeerShareSharer);
   expect(component).toHaveBeenCalledWith(PEERSHARE_GUEST, PeerShareGuest);
-  expect(surface).not.toHaveBeenCalled();
+  // it only says that its views show an embedded page
+  expect(surface.mock.calls).toEqual([[{ match: expect.any(Function), embeds: true }]]);
   const types = (fragment.contributes ?? []).filter((c) => c.kind === "viewType");
   expect(
     types.map((t) => [(t as { title?: string }).title, (t as { icon?: string }).icon]),
