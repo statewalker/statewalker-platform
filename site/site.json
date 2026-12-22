@@ -240,7 +240,10 @@
     "@statewalker/system.workbench/l10n": "../fragments/system.workbench/dist/l10n/index.js",
     "@statewalker/system.jobs": "../fragments/system.jobs/dist/index.js",
     "@statewalker/system.jobs/api": "../fragments/system.jobs/dist/api.js",
-    "@statewalker/system.jobs/l10n": "../fragments/system.jobs/dist/l10n/index.js"
+    "@statewalker/system.jobs/l10n": "../fragments/system.jobs/dist/l10n/index.js",
+    "@statewalker/system.members": "../fragments/system.members/dist/index.js",
+    "@statewalker/system.members/api": "../fragments/system.members/dist/api.js",
+    "@statewalker/system.members/l10n": "../fragments/system.members/dist/l10n/index.js"
   },
   "llms": {
     "sections": [

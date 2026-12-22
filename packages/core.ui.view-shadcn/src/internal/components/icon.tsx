@@ -66,6 +66,7 @@ import {
   Trash2,
   Unplug,
   Upload,
+  Users,
   Workflow,
   X,
 } from "lucide-react";
@@ -138,6 +139,7 @@ const ICONS: Record<string, LucideIcon> = {
   unplug: Unplug,
   workflow: Workflow,
   upload: Upload,
+  users: Users,
   x: X,
 };
 
