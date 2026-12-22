@@ -22,6 +22,12 @@ export type Labels = Record<string, string>;
 export const say = (labels: Labels, key: string, params: Record<string, string> = {}) =>
   (labels[key] ?? key).replace(/\{(\w+)\}/g, (_, p: string) => params[p] ?? "");
 
+/** The words of a Copy button. */
+export const copyWords = (labels: Labels) => ({
+  copy: say(labels, "guests.copy"),
+  copied: say(labels, "guests.copied"),
+});
+
 export interface GuestInviteProps {
   labels: Labels;
   sharerName: string;
