@@ -262,7 +262,7 @@ builds the application's web code.
 | `client` (in `defineFragment`) | `{ source, components, entries? }` | `packages/core.sdk/src/fragment.ts` | today |
 | `ClientModule` | `{ activate?(renderer), contributes?(link), start?(context) }` | `packages/core.sdk/src/client-half.ts` | today |
 | `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)` | `packages/core.sdk/src/client-half.ts` | today |
-| `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home? }` | `packages/core.sdk/src/client-half.ts` | today |
+| `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home?, embeds? }` | `packages/core.sdk/src/client-half.ts` | today |
 | `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.sdk/src/client-half.ts` | today |
 | `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)` | `packages/core.sdk/src/client-half.ts` | today |
 | `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.sdk/src/client-half.ts` | today |

@@ -42,31 +42,47 @@ export const layouts = {
 // biome-ignore lint/suspicious/noExplicitAny: DockView's serialized layout, walked as JSON
 type Json = any;
 
-/** A DockView layout (`toJSON()`) with only the panels of `open` surfaces, its emptied groups and
- * branches dropped; undefined when none is left. */
+/** A DockView layout (`toJSON()`) with only the panels of `open` surfaces, its emptied groups,
+ * branches and floating windows dropped; undefined when none is left. */
 export function pruneLayout(layout: Json, open: readonly string[]): Json | undefined {
   if (!layout?.grid?.root || !layout.panels) return undefined;
   const keep = new Set(open);
   const groups = new Set<string>();
+  const pruneGroup = (group: Json): Json | undefined => {
+    const views = (group?.views ?? []).filter((v: string) => keep.has(v));
+    if (!views.length) return undefined;
+    groups.add(group.id);
+    const activeView = views.includes(group.activeView) ? group.activeView : views[0];
+    return { ...group, views, activeView };
+  };
   const prune = (node: Json): Json | undefined => {
     if (node.type === "leaf") {
-      const views = (node.data?.views ?? []).filter((v: string) => keep.has(v));
-      if (!views.length) return undefined;
-      groups.add(node.data.id);
-      const activeView = views.includes(node.data.activeView) ? node.data.activeView : views[0];
-      return { ...node, data: { ...node.data, views, activeView } };
+      const data = pruneGroup(node.data);
+      return data && { ...node, data };
     }
     const data = (node.data ?? []).map(prune).filter(Boolean);
     return data.length ? { ...node, data } : undefined;
   };
-  const root = prune(layout.grid.root);
-  if (!root) return undefined;
+  // a floating window holds one group (`data`) or a grid of its own
+  const floating = (layout.floatingGroups ?? []).flatMap((window: Json) => {
+    if (window.grid) {
+      const root = prune(window.grid.root);
+      return root ? [{ ...window, grid: { ...window.grid, root } }] : [];
+    }
+    const data = pruneGroup(window.data);
+    return data ? [{ ...window, data }] : [];
+  });
+  const docked = prune(layout.grid.root);
+  if (!docked && !floating.length) return undefined;
+  // every view floats: the grid is there, empty
+  const root = docked ?? { ...layout.grid.root, type: "branch", data: [] };
   const panels = Object.fromEntries(Object.entries(layout.panels).filter(([id]) => keep.has(id)));
-  const { activeGroup, ...rest } = layout;
+  const { activeGroup, floatingGroups: _, ...rest } = layout;
   return {
     ...rest,
     grid: { ...layout.grid, root },
     panels,
+    ...(floating.length ? { floatingGroups: floating } : {}),
     ...(groups.has(activeGroup) ? { activeGroup } : {}),
   };
 }
