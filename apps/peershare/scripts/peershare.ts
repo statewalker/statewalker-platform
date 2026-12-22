@@ -48,21 +48,27 @@ async function startRelay() {
 
 /** Dirk's app: a page whose script opens a WebSocket to its own host and shows what it says. */
 async function startApp() {
-  const server = createServer((_req, res) =>
+  let down = false;
+  const server = createServer((_req, res) => {
+    if (down) return void res.destroy();
     res
       .writeHead(200, { "content-type": "text/html" })
       .end(
         `<!doctype html><html><head><title>Dirk's app</title></head><body><h1>Dirk's app</h1>` +
           `<p id="live">waiting</p><script>const ws = new WebSocket("ws://" + location.host + "/live");` +
           `ws.onmessage = (e) => { document.getElementById("live").textContent = e.data; };</script></body></html>`,
-      ),
-  );
+      );
+  });
   const wss = new WebSocketServer({ server });
   wss.on("connection", (socket, req) => socket.send(`live ${req.url}`));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as { port: number };
   return {
     origin: `http://127.0.0.1:${port}`,
+    /** It hangs up on every request, as a crashed app does, until told otherwise. */
+    down: (on: boolean) => {
+      down = on;
+    },
     close: () =>
       new Promise<void>((r) => {
         for (const c of wss.clients) c.terminate();
@@ -173,12 +179,23 @@ export async function peershareChecks(
     console.log(
       "   each Service's actions sit in one place, below its name, Make default or not (#349)",
     );
+    // the Service form: a mistake keeps it open, and where the Service is follows from its address
+    await sharer.getByRole("button", { name: "Share a service" }).click();
+    const form = dirk.getByRole("dialog");
+    await form.getByLabel("Name").fill("App");
+    await form.getByLabel("Address").fill("http://example.org");
+    await form.getByRole("button", { name: "Save" }).click();
+    await form.getByText("Another service already has this name.").waitFor();
+    await form.getByText("A website's address must start with https://.").waitFor();
+    await dirk.screenshot({ path: `${shots}/peershare-service-form.png` });
+    await form.getByRole("button", { name: "Cancel" }).click();
+
     // the Invite dialog: whom it is for, then the link and its QR code
     await sharer.getByRole("button", { name: "Invite a guest" }).click();
     const dialog = dirk.getByRole("dialog");
     await dialog.getByLabel("Who is it for?").fill("Claudia");
     await dialog.getByRole("button", { name: "Make the link" }).click();
-    const invite = (await dialog.getByTestId("invite-link").inputValue()) ?? "";
+    const invite = (await dialog.locator("[data-slot=copy-text] code").textContent()) ?? "";
     await dialog.getByRole("img", { name: "QR code of the invite link" }).waitFor();
     await dirk.screenshot({ path: `${shots}/peershare-invite-dialog.png` });
     await dialog.getByRole("button", { name: "Done" }).click();
@@ -240,6 +257,34 @@ export async function peershareChecks(
 
     await dirk.screenshot({ path: `${shots}/peershare-sharer.png` });
     await claudia.screenshot({ path: `${shots}/peershare-guest.png` });
+
+    // Dirk pauses his app: her tab stays and says so; then he shares it again
+    await sharer.getByRole("button", { name: "Pause", exact: true }).first().click();
+    await guest.getByText("Dirk paused App").waitFor({ timeout: 30_000 });
+    await claudia.screenshot({ path: `${shots}/peershare-paused.png` });
+    // it comes back while his app is down: she is told which of the two is missing, and tries again
+    app.down(true);
+    await sharer.getByRole("button", { name: "Resume", exact: true }).click();
+    await guest.getByText("App isn't answering").waitFor({ timeout: 30_000 });
+    await claudia.screenshot({ path: `${shots}/peershare-service-down.png` });
+    app.down(false);
+    await guest.getByRole("button", { name: "Try again" }).click();
+    await inside.getByRole("heading", { name: "Dirk's app" }).waitFor({ timeout: 30_000 });
+    // he stops sharing: she is told, and is back by herself when he starts again
+    await sharer.getByRole("button", { name: "Stop sharing" }).click();
+    await sharer.getByTestId("sharing-off").waitFor({ timeout: 10_000 });
+    await sharer.getByTestId("guests").getByText("Away").waitFor({ timeout: 10_000 });
+    await claudia.getByText(/reconnects by itself/).waitFor({ timeout: 60_000 });
+    await claudia.waitForTimeout(500); // the toast slides in
+    await claudia.screenshot({ path: `${shots}/peershare-offline.png` });
+    await sharer.getByRole("button", { name: "Start sharing" }).click();
+    await guest
+      .getByTestId("guest-link")
+      .filter({ hasText: "Connected" })
+      .waitFor({ timeout: 90_000 });
+    console.log(
+      "   Claudia is told when the app is paused, when it is down and when Dirk is away, and is back after",
+    );
 
     // Dirk sees her, and revokes her: she is told
     const guests = sharer.getByTestId("guests");

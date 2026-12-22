@@ -22,7 +22,11 @@ beforeAll(async () => {
     createBridge({ token: "k", allowedOrigins: ["http://localhost:8795"] }),
   );
   const server = createServer((req, res) =>
-    res.writeHead(200, { "content-type": "text/html" }).end(`<html><head></head>${req.url}</html>`),
+    req.url === "/gone"
+      ? res.destroy()
+      : res
+          .writeHead(200, { "content-type": "text/html" })
+          .end(`<html><head></head>${req.url}</html>`),
   );
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const address = server.address() as { port: number };
@@ -105,6 +109,39 @@ test("without a relay nothing starts; with one, the Sharer shares the runtime's 
   expect(res.status).toBe(200);
   expect(await res.text()).toBe("<html><head></head>/hello</html>");
   expect(sharer.getSnapshot().health.app?.health).toBe("ok");
+
+  // the app hangs up: a page that does not come says the Service is down, not that Dirk is away
+  const ask = (accept: string) =>
+    (handler as (r: Request) => Promise<Response>)(
+      new Request("http://ps-app.localhost:8795/gone", { headers: { accept } }),
+    );
+  await ask("image/png");
+  expect(guest.getSnapshot().down).toEqual([]);
+  await ask("text/html");
+  expect(guest.getSnapshot()).toMatchObject({ down: ["app"], guest: { stage: "joined" } });
+  guest.tryAgain("app");
+  expect(guest.getSnapshot().down).toEqual([]);
+
+  // down, then paused and resumed: the Service is asked again, not taken for down
+  await ask("text/html");
+  expect(guest.getSnapshot().down).toEqual(["app"]);
+  const settings = { relayAddrs: [relay.addr], invitePage: "" };
+  sharer.update([{ ...app(site.origin), enabled: false }], "Dirk", settings);
+  await expect.poll(() => guest.getSnapshot().services[0]?.paused, { timeout: 20_000 }).toBe(true);
+  expect(guest.getSnapshot().down).toEqual([]);
+  sharer.update([app(site.origin)], "Dirk", settings);
+  await expect.poll(() => guest.getSnapshot().services[0]?.paused, { timeout: 20_000 }).toBe(false);
+  expect(guest.getSnapshot().down).toEqual([]);
+
+  // down, then Dirk is away and back: asked again too
+  await ask("text/html");
+  expect(guest.getSnapshot().down).toEqual(["app"]);
+  await sharer.stop();
+  const stage = () => guest.getSnapshot().guest.stage;
+  await expect.poll(stage, { timeout: 40_000 }).toBe("machine-offline");
+  await sharer.start();
+  await expect.poll(stage, { timeout: 40_000 }).toBe("joined");
+  expect(guest.getSnapshot().down).toEqual([]);
 
   // Dirk sees Claudia; Close session ends her sessions and leaves
   await expect.poll(() => sharer.getSnapshot().guests.length).toBe(1);
@@ -212,11 +249,34 @@ test("a Guest carries the name its Invite was made for, in every page the Sharer
   await ines.close();
   await expect.poll(names).toEqual(["Hugo: online", "Ines: left"]);
   await sharer.stop();
+  // off: the Guests are still there, and none is online
+  expect(names()).toEqual(["Hugo: away", "Ines: left"]);
   await sharer.start();
   expect(sharer.getSnapshot().guests.map((g) => g.name)).toEqual(["Hugo"]);
   // and he joined when he did, not when the sharing started again
   expect(joined()).toBe(joinedAt);
 }, 90_000);
+
+test("this machine is not reached before the Sharer knows why the browser asks", async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = (...a) => {
+    calls++;
+    return fetch(...a);
+  };
+  const proxy = { url: bridge.origin, key: "k" };
+  const sharer = new SharerPage("lena", makeMesh, win, proxy, fetcher, async () => true);
+  sharer.update([app(site.origin)], "Lena", { relayAddrs: [], invitePage: "" });
+  await expect.poll(() => sharer.getSnapshot().asksLocalNetwork).toBe(true);
+  await new Promise((r) => setTimeout(r, 100));
+  // nothing asked, and nothing said to be out of reach
+  expect(calls).toBe(0);
+  expect(sharer.getSnapshot()).toMatchObject({ proxyStatus: "unchecked", health: {} });
+
+  sharer.connectProxy();
+  expect(sharer.getSnapshot().asksLocalNetwork).toBe(false);
+  await expect.poll(() => sharer.getSnapshot().proxyStatus).toBe("ok");
+  await expect.poll(() => sharer.getSnapshot().health.app?.health).toBe("ok");
+});
 
 test("a link that is no Invite is said so, and offers nothing to join", async () => {
   const guest = new GuestPage("mallory", makeMesh, () => Promise.reject(new Error("not opened")));

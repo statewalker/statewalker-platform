@@ -35,6 +35,7 @@ import {
 /** The English of each refusal; the sidecar translates `refusal.<reason>`. */
 export const REFUSALS: Record<Refusal, string> = {
   "needs-name": "A Service needs a name",
+  "name-taken": "Another Service already has this name",
   "unknown-kind": "Choose how the Service is reached",
   "unknown-service": "No such Service",
   "not-a-url": "The address is not a URL",

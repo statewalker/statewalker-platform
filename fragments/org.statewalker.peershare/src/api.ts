@@ -23,6 +23,7 @@ export type ServiceKind = (typeof SERVICE_KINDS)[number];
 /** Why a draft is refused: a key of the fragment's texts (`refusal.<reason>`). */
 export const REFUSAL_REASONS = [
   "needs-name",
+  "name-taken",
   "unknown-kind",
   "unknown-service",
   "not-a-url",
@@ -64,7 +65,7 @@ const Refused = s.object(
 );
 
 /** A shared Service, as the runtime keeps it: its id (its name made an id, `dev-server`, unique
- * among the Sharer's Services), name, kind and target; `enabled` off hides it from Guests;
+ * among the Sharer's Services), name, kind and target; `enabled` off pauses it;
  * `isDefault` is what a Guest opens first, exactly one while there is any Service. */
 export type SharedService = Infer<typeof ServiceSchema>;
 
@@ -102,9 +103,9 @@ export const RemoveService = command("remove-service", {
   output: SharerSchema,
   errors: { refused: Refused },
 });
-/** Shown to Guests, or hidden from them. */
+/** Pauses a Service (Guests are told so) or resumes it. */
 export const ToggleService = command("toggle-service", {
-  title: "Show or Hide a Shared Service",
+  title: "Pause or Resume a Shared Service",
   input: { id: ServiceId, enabled: s.boolean({ description: "Shown to Guests" }) },
   output: ServiceSchema,
   errors: { refused: Refused },
