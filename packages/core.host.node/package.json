@@ -60,6 +60,7 @@
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-node": "catalog:",
+    "@statewalker/webrun-views": "catalog:",
     "esbuild": "catalog:"
   },
   "devDependencies": {

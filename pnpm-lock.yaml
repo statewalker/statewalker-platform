@@ -4060,6 +4060,9 @@ importers:
       '@statewalker/webrun-files-node':
         specifier: 'catalog:'
         version: 0.12.1
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.4.0
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -4366,6 +4369,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../core.kernel
+      '@statewalker/db-sqlite-do':
+        specifier: 'catalog:'
+        version: 0.1.4
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1

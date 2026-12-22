@@ -53,6 +53,7 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "esbuild": "catalog:",
     "playwright-core": "catalog:",

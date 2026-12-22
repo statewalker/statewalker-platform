@@ -68,7 +68,9 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "publishConfig": {
     "access": "public"
   }
