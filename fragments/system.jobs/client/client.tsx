@@ -134,10 +134,11 @@ function byDay(jobs: JobInfo[], l: Labels) {
   ].filter((part) => part.jobs.length);
 }
 
-/** What is going on, in a line: the jobs running, and those waiting for a person's answer. */
-function summary(jobs: JobInfo[], l: Labels): string {
+/** What is going on, in a line: the jobs in progress, and those waiting for `member`'s own answer
+ * (an admin sees other members' jobs too, and those wait for them). */
+function summary(jobs: JobInfo[], member: string | undefined, l: Labels): string {
   const open = jobs.filter((j) => !ENDS.includes(j.status));
-  const waits = open.filter((j) => j.waitsOn).length;
+  const waits = open.filter((j) => j.waitsOn && j.starter === member).length;
   const running = open.length - waits;
   const line = [
     running ? text(l, "jobs.count.running", "In progress: {count}", { count: `${running}` }) : "",
@@ -161,6 +162,8 @@ const WRAP = "whitespace-normal [overflow-wrap:anywhere]";
 interface ListModel {
   labels?: Labels;
   jobs?: JobInfo[];
+  /** Whose list it is. */
+  member?: string;
   error?: string;
   stale?: number;
 }
@@ -183,7 +186,7 @@ export function JobsList({ client, surfaceId }: ComponentProps) {
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <CardTitle>{text(l, "view.title", "Jobs")}</CardTitle>
-            {jobs.length ? <CardDescription>{summary(jobs, l)}</CardDescription> : null}
+            {jobs.length ? <CardDescription>{summary(jobs, m.member, l)}</CardDescription> : null}
           </div>
           <Button variant="outline" size="sm" onClick={() => act("refresh")}>
             {text(l, "view.refresh", "Refresh")}

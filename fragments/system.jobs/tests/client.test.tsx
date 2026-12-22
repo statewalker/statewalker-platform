@@ -152,23 +152,33 @@ test("the list is by day, says how long a job took and what is going on", () => 
   const jobs = [
     { ...job, id: "j1", title: "Still running", created: old },
     { ...job, id: "j2", title: "Asks", created: now, status: "waiting", waitsOn: "approval" },
+    // an admin sees it, and it waits for bob
+    {
+      ...job,
+      id: "j5",
+      title: "Asks bob",
+      created: now,
+      status: "waiting",
+      waitsOn: "approval",
+      starter: "bob",
+    },
     done({ id: "j3", title: "Quick", created: now, ended: now + 5_000 }),
     done({ id: "j4", title: "Slow", created: old, ended: old + 90 * 60_000 }),
   ];
-  const { props } = clientWith(id, { labels: TEXTS, jobs });
+  const { props } = clientWith(id, { labels: TEXTS, member: "alice", jobs });
   render(<JobsList {...props} />);
-  expect(screen.getByText("In progress: 1 · Waiting for you: 1")).toBeTruthy();
+  expect(screen.getByText("In progress: 2 · Waiting for you: 1")).toBeTruthy();
   const rows = screen.getAllByRole("row").map((r) => r.textContent ?? "");
   const at = (words: string) => rows.findIndex((r) => r.includes(words));
   // a job still running is today's, whenever it started
   const order = ["Today", "Still running", "Asks", "Quick", "Earlier", "Slow"].map(at);
-  expect(order).toEqual([1, 2, 3, 4, 5, 6]);
-  expect(rows[4]).toContain("took 5 sec");
-  expect(rows[6]).toContain("took 1.5 hr");
+  expect(order).toEqual([1, 2, 3, 5, 6, 7]);
+  expect(rows[5]).toContain("took 5 sec");
+  expect(rows[7]).toContain("took 1.5 hr");
   expect(rows[2]).not.toContain("took");
 
   document.body.innerHTML = "";
-  const idle = clientWith(id, { labels: TEXTS, jobs: [jobs[2]] });
+  const idle = clientWith(id, { labels: TEXTS, jobs: [jobs[3]] });
   render(<JobsList {...idle.props} />);
   expect(screen.getByText("Nothing in progress")).toBeTruthy();
   expect(screen.queryByText("Earlier")).toBeNull();

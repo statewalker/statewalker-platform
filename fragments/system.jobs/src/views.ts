@@ -86,9 +86,7 @@ export const views = () => {
   const readJob = (o: ViewObject, ctx: Ctx) =>
     jobOf(ctx, String(o.params?.job ?? ""), o.data.job as JobDetail | undefined);
   /** Cancels a job once the member said yes, in the workbench's dialog, on their own page. */
-  const cancel = async (ctx: Ctx, job: unknown, shown: readonly (JobInfo | undefined)[]) => {
-    const title = shown.find((j) => j?.id === job)?.title ?? String(job);
-    const user = ctx.runtime.principal().user;
+  const askCancel = async (ctx: Ctx, user: string | undefined, job: string, title: string) => {
     const t = (key: string) => ctx.t(key, ASKED[key] ?? "", { title });
     const answer = await ctx.get(Workbench).ask({
       ...(user ? { answeredBy: user } : {}),
@@ -99,7 +97,16 @@ export const views = () => {
         { id: "cancel", label: await t("cancel.no") },
       ],
     });
-    if (answer.choice === "yes") await ctx.runtime.run(CancelJob, { job: String(job) });
+    if (answer.choice === "yes") await ctx.runtime.run(CancelJob, { job });
+  };
+  /** The same WITHOUT waiting for the answer: a view does nothing else while an action of it runs,
+   * and would show the job as it was until then. Its end reaches the view as any job change. */
+  const cancel = (ctx: Ctx, job: unknown, shown: readonly (JobInfo | undefined)[]) => {
+    const title = shown.find((j) => j?.id === job)?.title ?? String(job);
+    const user = ctx.runtime.principal().user;
+    void askCancel(ctx, user, String(job), title).catch((e) =>
+      ctx.get(Workbench).notify("error", failure(e), user ? { user } : {}),
+    );
   };
   return [
     viewType({
@@ -107,19 +114,18 @@ export const views = () => {
       title: "Jobs",
       icon: "list",
       on: [JobsChanged],
-      data: ["labels", "jobs", "error", "stale"],
+      data: ["labels", "jobs", "member", "error", "stale"],
       async load(object, ctx) {
         object.data.labels = await labelsOf(ctx);
+        object.data.member = String(object.params?.user ?? "");
         // any job's change may be one of the member's
         mark(object);
       },
       components: () => [{ id: "root", component: JOBS_PANEL }],
       actions: {
         refresh: acting(async () => {}, readList),
-        cancel: acting(
-          (ctx, { job }, object) => cancel(ctx, job, (object.data.jobs ?? []) as JobInfo[]),
-          readList,
-        ),
+        cancel: async ({ object, input, ctx }) =>
+          cancel(ctx, input?.job, (object.data.jobs ?? []) as JobInfo[]),
         open: acting((ctx, { job }) => ctx.runtime.run(OpenJob, { job: String(job) }), readList),
       },
     }),
@@ -162,11 +168,8 @@ export const views = () => {
       components: () => [{ id: "root", component: JOB_PANEL }],
       actions: {
         refresh: acting(async () => {}, readJob),
-        cancel: acting(
-          (ctx, _input, object) =>
-            cancel(ctx, object.params?.job, [object.data.job as JobInfo | undefined]),
-          readJob,
-        ),
+        cancel: async ({ object, ctx }) =>
+          cancel(ctx, object.params?.job, [object.data.job as JobInfo | undefined]),
       },
     }),
   ];
