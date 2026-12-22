@@ -3,7 +3,7 @@
   "menus.view.org.statewalker.search/show": "Поиск",
   "view.again": "Прочитать снова",
   "view.checked": "проверено {when}",
-  "view.done": "{project}: прочитано заново. Прочитано файлов: {count}",
+  "view.done": "Файлы прочитаны заново.",
   "view.empty": "Введите слова, чтобы найти их в файлах проектов.",
   "view.kind": "не текстовый файл",
   "view.lines": "строки {start}–{end}",

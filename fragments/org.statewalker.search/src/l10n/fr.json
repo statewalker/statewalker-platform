@@ -3,7 +3,7 @@
   "menus.view.org.statewalker.search/show": "Recherche",
   "view.again": "Relire",
   "view.checked": "vérifié le {when}",
-  "view.done": "{project} a été relu. Fichiers lus : {count}",
+  "view.done": "Les fichiers ont été relus.",
   "view.empty": "Saisissez des mots pour les trouver dans les fichiers des projets.",
   "view.kind": "pas un fichier texte",
   "view.lines": "lignes {start}–{end}",

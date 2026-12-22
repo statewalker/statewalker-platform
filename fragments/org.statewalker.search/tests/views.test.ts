@@ -47,9 +47,11 @@ test("the search view searches as its member and opens a result", async () => {
   expect(alice.model(surfaceId).rereading).toBe("");
   // the files left out are never in the view's data: a member's agent may receive it
   expect(JSON.stringify(alice.model(surfaceId))).not.toContain("scan.pdf");
+  // nor are the project and its count in the notification, which that agent may receive too
   await alice.until(() =>
-    JSON.stringify(alice.model(dialogsView("alice")) ?? {}).includes("was read again"),
+    JSON.stringify(alice.model(dialogsView("alice")) ?? {}).includes("The files were read again."),
   );
+  expect(JSON.stringify(alice.model(dialogsView("alice")))).not.toMatch(/notes|Files read/);
   await alice.act(surfaceId, "open", { uri: "resource://notes/a/open.md" });
   await alice.until(
     () => alice.model("workbench")?.focus?.id === "editor:resource://notes/a/open.md",

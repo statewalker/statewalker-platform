@@ -82,20 +82,16 @@ export const views = () => [
         object.data.rereading = under;
         await flush();
         try {
-          const { indexes } = await ctx.runtime.run(Reindex, { under, force: true });
+          await ctx.runtime.run(Reindex, { under, force: true });
           object.data.reread = Date.now();
           object.data.status = "";
-          const done = indexes.find((i) => i.project === under);
           const user = ctx.runtime.principal().user;
-          if (done && user && ctx.workspace.registry.has(Workbench.id))
-            ctx.get(Workbench).notify(
-              "success",
-              await ctx.t("view.done", "{project} was read again. Files read: {count}", {
-                project: under.replace(/^resource:\/\//, ""),
-                count: done.documents,
-              }),
-              { user },
-            );
+          // The project and how many files it has are not named: an agent of the member, who may be
+          // kept out of some of them, can receive the member's notifications.
+          if (user && ctx.workspace.registry.has(Workbench.id))
+            ctx
+              .get(Workbench)
+              .notify("success", await ctx.t("view.done", "The files were read again."), { user });
         } catch (e) {
           object.data.status = failure(e);
         } finally {
