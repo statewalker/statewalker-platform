@@ -17,6 +17,7 @@ import {
   NewSession,
   SendMessage,
   SessionHistory,
+  StopMessage,
 } from "@statewalker/fragment.chat/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
 import { WriteFile } from "@statewalker/system.files/api";
@@ -207,6 +208,26 @@ test.each(HOSTS)(
         await bob("run", SendMessage.id, { id: theirs.id, text: "date" });
         expect(asked(from)[0]).toEqual(["date"]);
       }
+
+      // two chats answer at once: stopping one leaves the other's turn running, whichever was
+      // started last, and the chat goes on after it
+      const [s1, s2] = [await run(NewSession), await run(NewSession)];
+      const one = run(SendMessage, { id: s1.id, text: "HOLD one" });
+      await model.held("one");
+      const two = run(SendMessage, { id: s2.id, text: "HOLD two" });
+      await model.held("two");
+      expect(await run(StopMessage, { id: s1.id })).toEqual({ stopped: true });
+      expect(texts((await one).events)).toEqual(["user: HOLD one"]);
+      expect(await run(StopMessage, { id: s1.id })).toEqual({ stopped: false });
+      model.release("one");
+      model.release("two");
+      expect(texts((await two).events)).toEqual(["user: HOLD two", "agent: OK"]);
+      expect(texts((await run(SendMessage, { id: s1.id, text: "go on" })).events)).toEqual([
+        "user: go on",
+        "agent: OK",
+      ]);
+      await run(DeleteSession, { id: s1.id });
+      await run(DeleteSession, { id: s2.id });
 
       // a session past the harness's budget (100k tokens, a token about 4 characters) is
       // compacted: its oldest messages become a summary, the last 8 stay whole, and it keeps

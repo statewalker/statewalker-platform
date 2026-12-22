@@ -4,7 +4,7 @@
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { runCommand, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +33,7 @@ import {
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
+  StopMessage,
 } from "../src/api.js";
 
 type Labels = Record<string, string>;
@@ -80,8 +81,37 @@ function Message({ event, labels }: { event: SessionEvent; labels: Labels }) {
   );
 }
 
+/** A message of the user's that is not in the conversation (queued, or not answered): why, and
+ * what can be done with it. */
+function Waiting({
+  text,
+  note,
+  actions,
+}: {
+  text: string;
+  note?: string;
+  actions: { label?: string; disabled?: boolean; run: () => void }[];
+}) {
+  return (
+    <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
+      <div className="whitespace-pre-wrap break-words rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground opacity-60">
+        {text}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
+        {note}
+        {actions.map((a) => (
+          <Button key={a.label} size="sm" variant="ghost" disabled={a.disabled} onClick={a.run}>
+            {a.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** A session: its events, oldest first, the newest in sight, then the turn running now
- * (`current`, its text growing as it streams); a composer that runs `send`. */
+ * (`current`, its text growing as it streams), then what is not answered or waits its turn; a
+ * composer that runs `send`, and `stop` while a turn runs. */
 export function ChatSession({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
@@ -91,19 +121,41 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
   // the agent's text of the running turn, once it starts to come
   const answering = current.some((e) => e.role !== "user" && e.text);
   const streamed = current.map((e) => e.text).join("\n").length;
+  const stopped = model.stopped === true;
+  const unsent = (model.unsent ?? []) as string[];
   const [text, setText] = useState("");
+  // what was sent while a turn runs waits here, in the page, so that it can still be taken back
+  const [queue, setQueue] = useState<{ id: number; text: string }[]>([]);
+  const nextId = useRef(0);
+  // a message on its way, until the view says it is busy
+  const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   // scrolls to the newest when the events change
   useEffect(() => {
     // a block, not an expression: Chromium's scrollIntoView answers a promise, which React would
     // take for the effect's cleanup
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [events.length, busy, streamed]);
+  }, [events.length, busy, streamed, queue.length, unsent.length]);
+  const post = (context: { text: string; retry?: number }) => {
+    setSending(true);
+    void client.run(surfaceId, { name: "send", context }).finally(() => setSending(false));
+  };
   const send = () => {
-    if (busy || !text.trim()) return;
-    runOn(client, surfaceId, "send", { text });
+    if (!text.trim()) return;
+    if (busy || sending || queue.length) setQueue((q) => [...q, { id: nextId.current++, text }]);
+    else post({ text });
     setText("");
   };
+  useEffect(() => {
+    if (busy) setSending(false);
+  }, [busy]);
+  // the next in the queue once the turn ends; one not answered holds the rest back
+  const [next] = queue;
+  useEffect(() => {
+    if (busy || sending || unsent.length || !next) return;
+    setQueue((q) => q.filter((m) => m.id !== next.id));
+    post({ text: next.text });
+  });
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -123,11 +175,42 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           {current.map((event, i) => (
             <Message key={`current-${i}`} event={event} labels={labels} />
           ))}
+          {stopped && !busy && (
+            <p className="self-start text-xs text-muted-foreground">{labels.stopped}</p>
+          )}
+          {unsent.map((said, i) => (
+            <Waiting
+              key={`unsent-${i}`}
+              text={said}
+              note={labels.unsent}
+              actions={[
+                {
+                  label: labels.retry,
+                  disabled: busy || sending,
+                  run: () => post({ text: said, retry: i }),
+                },
+                { label: labels.remove, run: () => runOn(client, surfaceId, "forget", { at: i }) },
+              ]}
+            />
+          ))}
           {busy && !answering && (
             <p className="animate-pulse self-start text-sm text-muted-foreground">
               {labels.thinking}
             </p>
           )}
+          {queue.map((m) => (
+            <Waiting
+              key={m.id}
+              text={m.text}
+              note={labels.queued}
+              actions={[
+                {
+                  label: labels.remove,
+                  run: () => setQueue((q) => q.filter((other) => other.id !== m.id)),
+                },
+              ]}
+            />
+          ))}
           <div ref={end} />
         </div>
       </ScrollArea>
@@ -146,7 +229,15 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
         />
-        <Button aria-label={labels.send} disabled={busy || !text.trim()} onClick={send}>
+        {busy && (
+          <Button
+            variant="outline"
+            onClick={() => runCommand(client, StopMessage.id, { id: model.session })}
+          >
+            {labels.stop}
+          </Button>
+        )}
+        <Button aria-label={labels.send} disabled={!text.trim()} onClick={send}>
           <Icon name="send" plain />
         </Button>
       </div>

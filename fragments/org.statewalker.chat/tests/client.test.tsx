@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { ViewTypeContribution } from "@statewalker/core.sdk";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, ChatSession, ChatSessions } from "../client/client.js";
 import {
@@ -46,6 +46,12 @@ const labels = {
   you: "You",
   agent: "Agent",
   tool: "Tool",
+  stop: "Stop",
+  stopped: "Stopped",
+  queued: "Will be sent after this answer",
+  unsent: "Not answered",
+  retry: "Retry",
+  remove: "Remove",
 };
 
 it("is the client half the fragment declares, and in the package", () => {
@@ -97,7 +103,7 @@ it("draws the events: the user's, the agent's, a tool call; and the empty sessio
   expect(screen.queryByText("Start the conversation")).toBeNull();
 });
 
-it("sends what is typed with its button or Enter (Shift+Enter is a new line), then empties", () => {
+it("sends what is typed with its button or Enter (Shift+Enter is a new line), then empties", async () => {
   const { props, run } = clientWith("v", { labels, events: [] });
   render(<ChatSession {...props} />);
   const box = screen.getByPlaceholderText("Ask anything") as HTMLTextAreaElement;
@@ -111,7 +117,10 @@ it("sends what is typed with its button or Enter (Shift+Enter is a new line), th
   fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
   expect(run).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(box, { key: "Enter" });
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "again" } });
+  // it waits for the first to be on its way
+  await waitFor(() =>
+    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "again" } }),
+  );
 });
 
 it("shows that the agent is thinking and why a send failed, and sends nothing while busy", () => {
@@ -269,4 +278,66 @@ it("keeps the newest message in sight, where scrollIntoView answers a promise (C
   }).not.toThrow();
   expect(scroll).toHaveBeenCalled();
   delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
+
+it("while an answer comes: Stop, and what is sent waits, can be taken back, and goes out after it", async () => {
+  const model: Record<string, unknown> = { labels, session: "s1", events: [], busy: true };
+  const { props, run } = clientWith("v", model);
+  const { rerender } = render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything");
+  const type = (value: string) => {
+    fireEvent.change(box, { target: { value } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  };
+  type("first");
+  type("second");
+  type("third");
+  expect(run).not.toHaveBeenCalled();
+  expect(screen.getAllByText("Will be sent after this answer")).toHaveLength(3);
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1] as HTMLElement);
+  expect(screen.queryByText("second")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  // a command of the page, not an action of the view: those wait for `send` to end
+  expect(run).toHaveBeenLastCalledWith("workbench", {
+    name: "run",
+    context: { command: "org.statewalker.chat/stop", args: { id: "s1" } },
+  });
+  run.mockClear();
+
+  // the turn ends: one goes out, the other waits for that one's answer
+  run.mockReturnValue(new Promise(() => {}) as never);
+  model.busy = false;
+  model.stopped = true;
+  rerender(<ChatSession {...props} />);
+  expect(run.mock.calls).toEqual([["v", { name: "send", context: { text: "first" } }]]);
+  expect(screen.getByText("third")).toBeTruthy();
+  expect(screen.getByText("Stopped")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  model.busy = true;
+  rerender(<ChatSession {...props} />);
+  expect(run).toHaveBeenCalledTimes(1);
+  model.busy = false;
+  rerender(<ChatSession {...props} />);
+  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "third" } });
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+it("a message not answered is kept, with Retry and Remove, and holds the queue back", () => {
+  const model: Record<string, unknown> = { labels, events: [], busy: true };
+  const { props, run } = clientWith("v", model);
+  const { rerender } = render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything");
+  fireEvent.change(box, { target: { value: "later" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  Object.assign(model, { busy: false, unsent: ["hello"], status: "The model does not answer" });
+  rerender(<ChatSession {...props} />);
+  expect(screen.getByText("Not answered")).toBeTruthy();
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);
+  expect(run).toHaveBeenLastCalledWith("v", { name: "forget", context: { at: 0 } });
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "hello", retry: 0 },
+  });
 });

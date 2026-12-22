@@ -6,7 +6,7 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 
 | Entry | What you use it for |
 | --- | --- |
-| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens) |
+| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `runCommand` (a runtime command, beside them), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens) |
 | `./connection` | How a page talks to its runtime, without React: `run`, `call`, `content`, `connect`, `narrow`, `servePageStorages` |
 | `./vault` | The user's vault for secrets, on the page's side: `createVault`, `unlockVault`, `seal`, `unseal`, and passkeys. It needs only Web Crypto, so it works outside a page too |
 | `./styles.css` | The page's styles, for the application's Tailwind stylesheet |

@@ -4,7 +4,8 @@
 // object's whole data model; its actions run the chat's commands, and a failure shows as `status`.
 // A turn streams into the session's view while it runs: `busy`, and `current`, the turn's events
 // so far (the agent's text growing), written whole about every 100 ms; `events` is written once,
-// when the turn ends (statewalker/statewalker-root#908). Both reload when the server part
+// when the turn ends (statewalker/statewalker-root#908). A view's actions run one after another, so
+// a stop is the command `stop`, which the page runs beside `send` (through the workbench's view). Both reload when the server part
 // announces a change of the sessions (`on: [ChatsChanged]`). Their tabs' titles and icons are their
 // view types' (the client half places the Sessions view in the aside column).
 
@@ -24,9 +25,15 @@ import {
   SESSIONS_TYPE,
   SendMessage,
 } from "./api.js";
-import { whose } from "./commands.js";
+import { takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** The messages of a session's view that got no answer, oldest first. */
+const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as string[];
+const forget = (data: Record<string, unknown>, at: number) => {
+  data.unsent = unsentOf(data).filter((_, i) => i !== at);
+};
 
 export const views = () => [
   viewType({
@@ -113,7 +120,7 @@ export const views = () => [
     title: "Chat",
     icon: "messages-square",
     on: [ChatsChanged],
-    data: ["session", "events", "current", "labels", "status", "busy"],
+    data: ["session", "events", "current", "labels", "status", "busy", "stopped", "unsent"],
     async load(object, ctx) {
       const params = object.params as { user?: string; session?: string };
       const user = String(params?.user ?? "");
@@ -133,15 +140,28 @@ export const views = () => [
         you: await ctx.t("session.you", "You"),
         agent: await ctx.t("session.agent", "Agent"),
         tool: await ctx.t("session.tool", "Tool"),
+        stop: await ctx.t("session.stop", "Stop"),
+        stopped: await ctx.t("session.stopped", "Stopped"),
+        queued: await ctx.t("session.queued", "Will be sent after this answer"),
+        unsent: await ctx.t("session.unsent", "Not answered"),
+        retry: await ctx.t("session.retry", "Retry"),
+        remove: await ctx.t("session.remove", "Remove"),
       };
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;
+      object.data.stopped ??= false;
+      object.data.unsent ??= [];
     },
     components: () => [{ id: "root", component: CHAT_SESSION }],
     actions: {
       async send({ object, input, ctx, flush }) {
         const id = String(object.data.session ?? "");
+        const said = String(input.text ?? "");
+        // a message sent again leaves those not answered
+        if (typeof input.retry === "number") forget(object.data, input.retry);
+        object.data.stopped = false;
+        takeStopped(ctx, id);
         const stream = streamKey();
         const shown = throttled(flush);
         const stop = ctx.workspace.registry.has(TurnStreams.id)
@@ -153,10 +173,13 @@ export const views = () => [
         object.data.busy = true;
         await flush();
         try {
-          await ctx.runtime.run(SendMessage, { id, text: String(input.text ?? ""), stream });
+          await ctx.runtime.run(SendMessage, { id, text: said, stream });
           object.data.status = "";
+          object.data.stopped = takeStopped(ctx, id);
         } catch (e) {
           object.data.status = failure(e);
+          // kept, to send again or remove: its text is nowhere else
+          if (said.trim()) object.data.unsent = [...unsentOf(object.data), said];
         } finally {
           stop();
           shown.stop();
@@ -164,6 +187,11 @@ export const views = () => [
           object.data.current = null;
           object.data.busy = false;
         }
+      },
+      /** Drops a message that was not answered. */
+      async forget({ object, input }) {
+        forget(object.data, Number(input.at));
+        if (!unsentOf(object.data).length) object.data.status = "";
       },
     },
   }),
