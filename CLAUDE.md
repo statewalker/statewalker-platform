@@ -16,7 +16,9 @@ to the platform, ships with it:
   first paragraph that says what the module is for and stands alone, then Provides, Requires, Use
   (with an example), Test and Layer. Run `pnpm run docs` to fill the generated parts (a fragment's
   commands, views, menus, keys, settings and adapters; an application's fragments and hosts;
-  every module's layer), and commit what it writes;
+  every module's layer), and commit what it writes. A package has an Architecture section too. A
+  README describes the module as it is: no decision records (ADRs), tickets, pull requests or
+  history. Long detail goes to a page of [docs/reference/](docs/reference/README.md);
 - **its site page**: the site's Modules section ([site/](site)) renders every `README.md` of
   `packages/`, `fragments/` and `apps/` in place (`site.json` `sources`), so
   the README is the page and needs no entry of its own. Write it for a person reading the site:
