@@ -7,7 +7,7 @@ import { generateKeyPair } from "@libp2p/crypto/keys";
 import type { Libp2p } from "@libp2p/interface";
 import { selfCertifyingKeys, withAccess } from "@statewalker/httpeers-access";
 import { mintToken } from "@statewalker/httpeers-access/issuer";
-import { ANONYMOUS, type FetchHandler, lookupPeer } from "@statewalker/httpeers-core";
+import { ANONYMOUS, type FetchHandler, lookupPeer, type Mounts } from "@statewalker/httpeers-core";
 import { createHub, type Hub, usesTransportIdentity } from "@statewalker/httpeers-hub";
 import {
   dialRelay,
@@ -17,14 +17,16 @@ import {
   waitForCircuitReservation,
 } from "@statewalker/httpeers-libp2p";
 import { encodeInvite, revokeGuest, stampGuest } from "@statewalker/httpeers-share";
+import { GuestNames } from "./names.js";
 import { INVITE_TTL_MS, PEERSHARE_RULES } from "./rules.js";
-import type { GuestRecord, MeshInit, SharingState } from "./types.js";
+import type { GuestRecord, MeshInit, SharerInvite, SharingState } from "./types.js";
 
 interface Running {
   node: Libp2p;
   hub: Hub;
   peer: Peer;
   watch: ReturnType<typeof setInterval>;
+  names: GuestNames;
 }
 
 /**
@@ -38,6 +40,34 @@ const PRESENCE_SWEEP_MS = 5_000;
 /** Guests who left or were revoked, kept for the Sharer to see: the most recent ones. */
 const DEPARTED_KEPT = 20;
 
+/** Where a Guest redeems its Invite, on the hub. */
+const REDEEM = "/.well-known/invite";
+
+const named = (name: string | undefined) => (name ? { name } : {});
+
+/** The hub's mounts, each redeemed Invite giving its name to the peer the mesh proved. */
+function namingGuests(mounts: Mounts, names: GuestNames): Mounts {
+  return {
+    match: (path) => {
+      const handler = mounts.match(path);
+      if (path !== REDEEM || handler == null) return handler;
+      return async (request) => {
+        const guest = lookupPeer(request);
+        const body = request.clone();
+        const response = await handler(request);
+        if (response.ok && guest != null && guest !== ANONYMOUS) {
+          // the Guest is in by now: a name that cannot be kept must not turn it away
+          await body
+            .json()
+            .then(({ id }: { id: string }) => names.redeemed(id, guest))
+            .catch(() => {});
+        }
+        return response;
+      };
+    },
+  };
+}
+
 export class SharerHub {
   private running: Running | undefined;
   private peerId: string | undefined;
@@ -48,9 +78,6 @@ export class SharerHub {
     private readonly sharerName: () => string,
     private readonly notify: () => void = () => {},
   ) {}
-
-  /** The last Invite made, for the Invite dialog. */
-  lastInvite: { url: string; expiresAt: number } | undefined;
 
   state(): SharingState {
     return {
@@ -74,6 +101,7 @@ export class SharerHub {
     for (const addr of relayAddrs) await dialRelay(node, addr);
     await waitForCircuitReservation(node);
 
+    const names = await GuestNames.load(hubStorage);
     const signer = signerOf(privateKey);
     const hub = await createHub({
       selfPeerId: peerId,
@@ -103,7 +131,7 @@ export class SharerHub {
 
     const peer = await servePeer({
       node,
-      mounts: hub.mounts,
+      mounts: namingGuests(hub.mounts, names),
       access: withAccess({
         issuer: peerId,
         rules: PEERSHARE_RULES,
@@ -129,7 +157,7 @@ export class SharerHub {
         this.notify();
       }
     }, MEMBERS_WATCH_MS);
-    this.running = { node, hub, peer, watch };
+    this.running = { node, hub, peer, watch, names };
     this.peerId = peerId;
     this.notify();
     return this.state();
@@ -155,18 +183,22 @@ export class SharerHub {
   }
 
   /** A one-time Invite to all the Sharer's Services, valid 24 h (rungs 05, 06). */
-  async invite(): Promise<{ url: string; expiresAt: number }> {
-    const hub = this.required().hub;
+  async invite(guestName = ""): Promise<SharerInvite> {
+    const { hub, names } = this.required();
     const { id, expiresAt } = await hub.invitations.create(["guest"], INVITE_TTL_MS);
+    await names.invited(id, guestName, expiresAt);
     const url = encodeInvite(this.mesh.invitePage, {
       relayAddrs: this.mesh.relayAddrs,
       sharerPeerId: this.peerId as string,
       invitationId: id,
       sharerName: this.sharerName(),
     });
-    this.lastInvite = { url, expiresAt };
-    this.notify();
-    return this.lastInvite;
+    return { id, url, expiresAt, guestName, used: false };
+  }
+
+  /** Whether somebody joined with this Invite. */
+  used(invitationId: string): boolean {
+    return this.running?.hub.invitations.status(invitationId) === "redeemed";
   }
 
   /** The Guests who are members now, then those who left or were revoked, most recent first. */
@@ -179,7 +211,8 @@ export class SharerHub {
       .filter((m) => m.peerId !== this.peerId)
       .map((m) => ({
         peerId: m.peerId,
-        joinedAt: m.updatedAt,
+        ...named(this.running?.names.of(m.peerId)),
+        joinedAt: this.running?.names.joinedAt(m.peerId),
         status: online.has(m.peerId) ? "online" : "away",
       }));
     const current = new Set(members.map((m) => m.peerId));
@@ -194,7 +227,10 @@ export class SharerHub {
 
   /** A Guest stops being a member: revoked by the Sharer, or left by its own Close session. */
   private end(peerId: string, status: "left" | "revoked"): void {
-    const hub = this.required().hub;
+    const { hub, names } = this.required();
+    const name = names.of(peerId);
+    const joinedAt = names.joinedAt(peerId);
+    void names.forget(peerId).catch(() => {});
     const member = hub.members.list().find((m) => m.peerId === peerId);
     revokeGuest(hub, peerId);
     for (const end of this.open.get(peerId) ?? []) end();
@@ -202,7 +238,8 @@ export class SharerHub {
       this.departed.delete(peerId);
       this.departed.set(peerId, {
         peerId,
-        joinedAt: member.updatedAt,
+        ...named(name),
+        joinedAt,
         status,
         endedAt: Date.now(),
       });

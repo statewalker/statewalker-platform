@@ -95,6 +95,14 @@ export async function checkProxy(
   return body?.bridge === "peershare" ? "ok" : "bridge-not-running";
 }
 
+/**
+ * Whether the browser would ask about local network access at the page's first request to the proxy:
+ * the page then says why before it makes one. A page on this machine reaches it unasked.
+ */
+export async function asksLocalNetwork(hostname: string): Promise<boolean> {
+  return !LOOPBACK.includes(hostname) && (await localNetworkPermission()) === "prompt";
+}
+
 async function localNetworkPermission(): Promise<PermissionState | "unsupported"> {
   try {
     return (await navigator.permissions.query({ name: "local-network-access" as PermissionName }))

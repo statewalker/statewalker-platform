@@ -61,6 +61,7 @@ The page's language and direction follow the user's language at once. In a right
 | `useContextMenu`, `MenuItem` | Opens a resource's menu |
 | `useDrop`, `dragProps`, `DRAG_TYPE` | Drags files between views |
 | `useNarrow`, `useCoarse` | Whether the view is small, and whether the pointer is a finger |
+| `CopyValue` | Draws a value with its Copy button, as A2UI's `CopyText` does |
 | `pageRegistry` | Registers components, from a client half's `activate` |
 
 ## The connection: `./connection`
@@ -71,6 +72,7 @@ The page's language and direction follow the user's language at once. In a right
 | `rt(method, …args)`, `call(kind, name, method, …args)` | Calls a public method of the page's runtime, or of another |
 | `content` | Reads and writes a file's bytes |
 | `connect(…)` | Opens a WebSocket to the runtime |
+| `pageLink` | How the page's connections stand (`connected`, `connecting`, `offline`), and `retry()`. A connection that closes is opened again until it answers |
 | `narrow(code, params)` | A link that may do less than the page: its token is narrowed by a rule. `revoke()` ends it. Give one to code you do not trust |
 | `servePageStorages`, `pageStorages`, `grantFolder` | The storages of this browser, and the permission for a picked folder |
 | `runPageItem` | The part of a menu item that needs a page: choosing files to upload, saving a download, copying to the clipboard |
