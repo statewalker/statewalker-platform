@@ -94,14 +94,6 @@ export function useModel(client: ClientStub, surfaceId: string): Json {
 export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) =>
   void client.run(surfaceId, { name, context });
 
-/** The workbench's view object: the menus' commands run through it. */
-export const WORKBENCH = "workbench";
-
-/** Runs a command of the runtime as the page's member, beside whatever a view's own actions do
- * (those of one view run one after another). A failure shows as a notification. */
-export const runCommand = (client: ClientStub, command: string, args: Json = {}) =>
-  runOn(client, WORKBENCH, "run", { command, args });
-
 /** Menu entries from items, groups apart. */
 export const entries = (items: MenuItem[], select: (item: MenuItem) => void): PointMenuEntry[] =>
   items.map((item, i) => ({

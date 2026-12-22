@@ -11,7 +11,7 @@ import {
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { RunTurn } from "@statewalker/fragment.assistant/api";
+import { RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { Agents } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -28,7 +28,7 @@ import {
   SendMessage,
   SessionHistory,
   ShowSessions,
-  StopMessage,
+  StopSession,
   sessionsView,
   sessionView,
 } from "./api.js";
@@ -58,8 +58,8 @@ export const takeStopped = (scope: CommandScope, id: string): boolean =>
 
 type OnOne =
   | typeof SendMessage
+  | typeof StopSession
   | typeof SessionHistory
-  | typeof StopMessage
   | typeof RenameSession
   | typeof DeleteSession
   | typeof OpenSession;
@@ -107,22 +107,18 @@ export const commands = () => [
     await ctx.get(Chats).append(user, id, events, titleOf(said), Date.now());
     return { events };
   }),
-  command(StopMessage, async (ctx, { id }) => {
-    await theirs(ctx, StopMessage, id);
-    if (!ctx.caller || !ctx.workspace.registry.has(Agents.id)) return { stopped: false };
-    const { user, level } = ctx.runtime.principal({ caller: ctx.caller });
+  command(StopSession, async (ctx, { id }) => {
+    await theirs(ctx, StopSession, id);
     const marks = stopped.get(ctx.workspace) ?? new Set();
     stopped.set(ctx.workspace, marks);
     // marked first: the turn may end before the stop answers
     marks.add(stopKey(ctx, id));
-    const done = await ctx
-      .get(Agents)
-      .stop({ user, level, caller: ctx.caller }, threadOf(id))
-      .catch((e) => {
-        takeStopped(ctx, id);
-        throw e;
-      });
-    if (!done) takeStopped(ctx, id);
+    let done = false;
+    try {
+      done = (await ctx.runtime.run(StopTurn, { thread: threadOf(id) })).stopped;
+    } finally {
+      if (!done) takeStopped(ctx, id);
+    }
     return { stopped: done };
   }),
   command(SessionHistory, async (ctx, { id }) => {

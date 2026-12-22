@@ -3,8 +3,8 @@
 // object's whole data model with the shadcn kit. ChatSession: a session's events (the user's, the
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { runCommand, runOn, useModel } from "@statewalker/core.shell.browser";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
+import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,8 +33,11 @@ import {
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
-  StopMessage,
+  StopSession,
 } from "../src/api.js";
+
+/** The page's context, once the client half started: what Stop runs its command through. */
+let page: ClientContext | undefined;
 
 type Labels = Record<string, string>;
 
@@ -111,7 +114,8 @@ function Waiting({
 
 /** A session: its events, oldest first, the newest in sight, then the turn running now
  * (`current`, its text growing as it streams), then what is not answered or waits its turn; a
- * composer that runs `send`, and `stop` while a turn runs. */
+ * composer that runs `send`, and beside it Stop while a turn runs: the command, not an action of
+ * the view, which would wait for `send` to end. */
 export function ChatSession({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
@@ -124,6 +128,7 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
   const stopped = model.stopped === true;
   const unsent = (model.unsent ?? []) as string[];
   const [text, setText] = useState("");
+  const [failed, setFailed] = useState("");
   // what was sent while a turn runs waits here, in the page, so that it can still be taken back
   const [queue, setQueue] = useState<{ id: number; text: string }[]>([]);
   const nextId = useRef(0);
@@ -137,6 +142,7 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
     end.current?.scrollIntoView?.({ block: "end" });
   }, [events.length, busy, streamed, queue.length, unsent.length]);
   const post = (context: { text: string; retry?: number }) => {
+    setFailed("");
     setSending(true);
     void client.run(surfaceId, { name: "send", context }).finally(() => setSending(false));
   };
@@ -145,6 +151,12 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
     if (busy || sending || queue.length) setQueue((q) => [...q, { id: nextId.current++, text }]);
     else post({ text });
     setText("");
+  };
+  const stop = () => {
+    page
+      ?.run(StopSession.id, { id: String(model.session ?? "") })
+      .then(() => setFailed(""))
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
   };
   useEffect(() => {
     if (busy) setSending(false);
@@ -214,9 +226,9 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           <div ref={end} />
         </div>
       </ScrollArea>
-      {model.status ? (
+      {failed || model.status ? (
         <p role="alert" className="text-sm text-destructive">
-          {String(model.status)}
+          {failed || String(model.status)}
         </p>
       ) : null}
       <div className="flex items-end gap-2">
@@ -230,11 +242,8 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           onKeyDown={onKey}
         />
         {busy && (
-          <Button
-            variant="outline"
-            onClick={() => runCommand(client, StopMessage.id, { id: model.session })}
-          >
-            {labels.stop}
+          <Button aria-label={labels.stop} variant="outline" onClick={stop}>
+            <Icon name="square" plain />
           </Button>
         )}
         <Button aria-label={labels.send} disabled={!text.trim()} onClick={send}>
@@ -458,4 +467,8 @@ export function activate(renderer: ClientRenderer): void {
     width: 280,
   });
   // each session's tab is its view type's: its title (the session's, as its load says) and icon
+}
+
+export function start(context: ClientContext): void {
+  page = context;
 }

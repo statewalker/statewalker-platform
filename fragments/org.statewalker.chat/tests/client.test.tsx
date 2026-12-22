@@ -10,7 +10,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, ChatSession, ChatSessions } from "../client/client.js";
+import { activate, ChatSession, ChatSessions, start } from "../client/client.js";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -41,12 +41,12 @@ function clientWith(id: string, model: object) {
 const labels = {
   placeholder: "Ask anything",
   send: "Send",
+  stop: "Stop",
   empty: "Start the conversation",
   thinking: "Thinking…",
   you: "You",
   agent: "Agent",
   tool: "Tool",
-  stop: "Stop",
   stopped: "Stopped",
   queued: "Will be sent after this answer",
   unsent: "Not answered",
@@ -132,6 +132,24 @@ it("shows that the agent is thinking and why a send failed, and sends nothing wh
   fireEvent.change(box, { target: { value: "hello" } });
   fireEvent.keyDown(box, { key: "Enter" });
   expect(run).not.toHaveBeenCalled();
+});
+
+it("offers Stop beside Send while a turn runs: the command, as the view's actions wait for send", async () => {
+  const command = vi.fn(async () => ({ stopped: true }));
+  start({ run: command } as never);
+  const idle = clientWith("v", { labels, events: [] });
+  render(<ChatSession {...idle.props} />);
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  document.body.innerHTML = "";
+  const { props, run } = clientWith("v", { labels, session: "s1", events: [], busy: true });
+  render(<ChatSession {...props} />);
+  expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(command).toHaveBeenLastCalledWith("org.statewalker.chat/stop", { id: "s1" });
+  expect(run).not.toHaveBeenCalled();
+  command.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(await screen.findByText("offline")).toBeTruthy();
 });
 
 const listLabels = {
@@ -296,12 +314,6 @@ it("while an answer comes: Stop, and what is sent waits, can be taken back, and 
   expect(screen.getAllByText("Will be sent after this answer")).toHaveLength(3);
   fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1] as HTMLElement);
   expect(screen.queryByText("second")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-  // a command of the page, not an action of the view: those wait for `send` to end
-  expect(run).toHaveBeenLastCalledWith("workbench", {
-    name: "run",
-    context: { command: "org.statewalker.chat/stop", args: { id: "s1" } },
-  });
   run.mockClear();
 
   // the turn ends: one goes out, the other waits for that one's answer

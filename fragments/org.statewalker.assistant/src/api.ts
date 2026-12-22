@@ -82,11 +82,14 @@ export const AnswerApproval = command("answer-approval", {
   output: Events,
   errors: { unavailable: Unavailable },
 });
-/** Stops the caller's running turn: whether one was running. */
+/** Stops the caller's running turn: whether one was running. `thread` names the harness session
+ * whose turn it is (as `RunTurn` takes it); none, their latest turn. */
 export const StopTurn = command("stop", {
   title: "Stop",
   access: "read",
-  input: {},
+  input: {
+    thread: s.optional(s.string({ description: "The caller's harness session whose turn stops" })),
+  },
   output: s.object({ stopped: s.boolean({ description: "Whether a turn was running" }) }),
 });
 /** A new session for the caller: their events go. */

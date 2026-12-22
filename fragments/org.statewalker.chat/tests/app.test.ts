@@ -26,7 +26,7 @@ import {
   SendMessage,
   SessionHistory,
   ShowSessions,
-  StopMessage,
+  StopSession,
   sessionsView,
   sessionView,
 } from "../src/api.js";
@@ -109,7 +109,7 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   await tab.until(() => tab.model(surfaceId).unsent.length === 0);
   expect(tab.model(surfaceId).status).toBe("");
   // nothing runs: a stop says so
-  expect(await run(StopMessage, { id })).toEqual({ stopped: false });
+  expect(await run(StopSession, { id })).toEqual({ stopped: false });
   // deleting closes its view
   await tab.act(list, "delete", { id });
   await tab.until(() => tab.model(list).sessions.length === 0);

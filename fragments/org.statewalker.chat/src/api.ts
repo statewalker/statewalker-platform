@@ -93,10 +93,10 @@ export const SendMessage = command("send", {
     unavailable: s.object({ reason: s.string() }, { description: "{reason}" }),
   },
 });
-/** Stops the turn a session runs: what was said so far stays. Another session's turn goes on. */
-export const StopMessage = command("stop", {
-  title: "Stop the Chat's Answer",
-  access: "read",
+/** Stops a session's running turn, and no other session's: whether one was running. Its `send`
+ * ends, with what the turn added so far. */
+export const StopSession = command("stop", {
+  title: "Stop the Chat",
   input: { id: Id },
   output: s.object({ stopped: s.boolean({ description: "Whether a turn was running" }) }),
   errors: { "not-found": NotFound },

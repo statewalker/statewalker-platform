@@ -4,8 +4,7 @@
 // object's whole data model; its actions run the chat's commands, and a failure shows as `status`.
 // A turn streams into the session's view while it runs: `busy`, and `current`, the turn's events
 // so far (the agent's text growing), written whole about every 100 ms; `events` is written once,
-// when the turn ends (statewalker/statewalker-root#908). A view's actions run one after another, so
-// a stop is the command `stop`, which the page runs beside `send` (through the workbench's view). Both reload when the server part
+// when the turn ends (statewalker/statewalker-root#908). Both reload when the server part
 // announces a change of the sessions (`on: [ChatsChanged]`). Their tabs' titles and icons are their
 // view types' (the client half places the Sessions view in the aside column).
 
@@ -135,12 +134,12 @@ export const views = () => [
       object.data.labels = {
         placeholder: await ctx.t("session.placeholder", "Ask anything"),
         send: await ctx.t("session.send", "Send"),
+        stop: await ctx.t("session.stop", "Stop"),
         empty: await ctx.t("session.empty", "Start the conversation"),
         thinking: await ctx.t("session.thinking", "Thinking…"),
         you: await ctx.t("session.you", "You"),
         agent: await ctx.t("session.agent", "Agent"),
         tool: await ctx.t("session.tool", "Tool"),
-        stop: await ctx.t("session.stop", "Stop"),
         stopped: await ctx.t("session.stopped", "Stopped"),
         queued: await ctx.t("session.queued", "Will be sent after this answer"),
         unsent: await ctx.t("session.unsent", "Not answered"),
@@ -193,6 +192,8 @@ export const views = () => [
         forget(object.data, Number(input.at));
         if (!unsentOf(object.data).length) object.data.status = "";
       },
+      // no `stop`: an object's actions run one at a time, so one would wait for `send`; the client
+      // half runs the StopSession command
     },
   }),
 ];

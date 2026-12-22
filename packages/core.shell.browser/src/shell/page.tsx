@@ -103,16 +103,15 @@ import {
   type MenuItem,
   PageItems,
   PageTexts,
-  runCommand,
   runOn,
   StatusBar,
   useCoarse,
   useModel,
   useNarrow,
   useT,
-  WORKBENCH,
 } from "./workbench.js";
 
+const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
@@ -467,7 +466,8 @@ function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity"
   const active = useFront();
   const items = (wb.menus?.[kind] ?? []) as MenuItem[];
   const run = (item: MenuItem) =>
-    runPageItem(item) || runCommand(client, item.command, item.args ?? {});
+    runPageItem(item) ||
+    runOn(client, WORKBENCH, "run", { command: item.command, args: item.args ?? {} });
   return kind === "status" ? (
     <StatusBar items={items} active={active} run={run} />
   ) : (
