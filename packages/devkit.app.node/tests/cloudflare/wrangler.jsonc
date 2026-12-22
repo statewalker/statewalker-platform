@@ -7,7 +7,7 @@
   "name": "sw-one-worker",
   "main": "workerd/worker-node.js",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
   "vars": { "AUTH_DEV": "1", "DEBUG_API": "1" },
   "worker_loaders": [{ "binding": "LOADER" }],
   "workflows": [

@@ -239,6 +239,31 @@ export interface AccessApi {
 
 export const Access = adapterToken<AccessApi>("runtime/access");
 
+/** A name of the runtime's access list, or its owner: a user or a team (the list does not tell
+ * them apart), and its level. */
+export interface MemberGrant {
+  name: string;
+  level: CommandAccess;
+  /** The runtime's owner: "admin" whatever the access list says, and never taken off it. */
+  owner?: true;
+}
+
+/** Who may use this runtime, for the commands and views that show and change it (system.members).
+ * A change is checked as the runtime's own `share`: an admin's token, never an agent's. */
+export interface MembersApi {
+  /** The owner, then the access list by name. With a caller: a 401 or 403 unless a member. */
+  list(options?: CallerOptions): MemberGrant[];
+  /** Gives `name` a level, or changes it. Refused (401, 403) without an admin's own token. */
+  set(name: string, level: CommandAccess, options: CallerOptions): Promise<void>;
+  /** Takes access back, and closes the connections it held. Refused as `set`. */
+  remove(name: string, options: CallerOptions): Promise<void>;
+  /** Hears the access list change, however it was changed, and members' pages connect or leave
+   * (`ViewsApi.members`), while the runtime is awake; returns what stops it. */
+  onChange(listener: () => void): () => void;
+}
+
+export const Members = adapterToken<MembersApi>("runtime/members");
+
 /** What an agent's call of a command passes before it runs (ADR agent-and-ui-protocols 9,
  * commands-exposures-and-agents 6): the runtime runs it for every MCP tool call, the agents'
  * exposure, with the call's scope (its caller, and `ask` when the client answers in band). It
