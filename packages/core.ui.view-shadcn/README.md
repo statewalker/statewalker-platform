@@ -111,6 +111,12 @@ function Item({ entry, path }: { entry: Entry; path: string }) {
 
 ## Architecture
 
+Three kinds of code draw with these components: the page's own menus and panels, the standard A2UI components that most views are made of, and fragments' own React components.
+
+![Where the UI components are used: under the page's shell, the standard A2UI components and the fragments' components; the page exchanges actions and changes with view objects in the app runtime over A2UI](../../docs/diagrams/core/views.svg)
+
+Inside the package:
+
 ```
   platform page, fragments' components
               │

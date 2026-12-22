@@ -78,17 +78,15 @@ await tab.until(() => tab.model(surfaceId).message === "Hello, Grace!");
 
 ## Architecture
 
-```
-  page, agent, MCP client, program
-              │  HTTP, WebSocket
-            edge            checks the token, finds the runtime
-              │
-         RuntimeCell        one per user and application: configuration, registry,
-          │   │   │         commands, view hub, jobs, access rules
-          │   │   └──────── ProfileCell       one per user: settings, vault, mounts
-          │   └──────────── ArchiveStoreCell  one per host: uploaded fragments (optional)
-     FragmentCell           one per runtime and fragment: the fragment's server part
-```
+![The cells: the edge checks the token and calls the RuntimeCell, which holds access, commands, the view hub, jobs, and the registry with the workspace; it calls one FragmentCell per fragment and per key, the user's ProfileCell and an optional ArchiveStoreCell](../../docs/diagrams/core/cells.svg)
+
+
+What a fragment contributes, and how its adapters, commands and views work together, is drawn in [core.sdk](../core.sdk/README.md#architecture). This package is what runs them:
+
+- `RuntimeCell` is the app runtime. It builds the workspace from the installed fragments and keeps their adapters, commands and views in one registry.
+- `FragmentCell` runs one fragment's server part. A runtime calls it over RPC when an adapter does.
+- `ProfileCell` follows the user to all their runtimes: settings, sealed secrets, mounts.
+- `ArchiveStoreCell` keeps fragments that can be installed while the application runs.
 
 - **A cell is a class without a host.** It takes its storage, the catalog and the other cells' namespaces in its constructor. The host wraps it in a Durable Object of a few lines; that is all a new host has to write.
 - **Cells sleep.** An idle cell is dropped from memory and rebuilt from its storage on the next call. Anything that must last is in SQLite, never in a field.

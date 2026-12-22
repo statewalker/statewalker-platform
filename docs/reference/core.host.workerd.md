@@ -72,7 +72,7 @@ It returns the configuration of the runtime's Worker and one for each fragment w
 
 - A fragment's Worker is named `<prefix>-<fragment id>`, with dots turned into hyphens. Names have at most 63 characters.
 - It has no public address. Only the runtime's Worker reaches it, over a service binding.
-- It binds back to the runtime's Worker for access checks and events. Without that binding, it refuses every caller.
+- It binds back to the runtime's Worker for access checks, events, jobs and questions to its runtime half. The runtime answers nothing else there. Without that binding, it refuses every caller.
 - A fragment's workflows and its Worker Loader are declared on its own Worker only. A workflow's name starts with the prefix, because names are shared in a Cloudflare account. A fragment with workflows needs a server part.
 
 ### The first deployment

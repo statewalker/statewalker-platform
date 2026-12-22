@@ -6,7 +6,7 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 
 | Entry | What you use it for |
 | --- | --- |
-| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (commands), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens) |
+| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens) |
 | `./connection` | How a page talks to its runtime, without React: `run`, `call`, `content`, `connect`, `narrow`, `servePageStorages` |
 | `./vault` | The user's vault for secrets, on the page's side: `createVault`, `unlockVault`, `seal`, `unseal`, and passkeys. It needs only Web Crypto, so it works outside a page too |
 | `./styles.css` | The page's styles, for the application's Tailwind stylesheet |
@@ -18,7 +18,7 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 | `base` | Where the page's build is |
 | `runtime` | The runtime to open, `<user>/<name>`. It is created when it does not exist |
 | `application` | The application it runs |
-| `homeProject` | The project shown first |
+| `homeProject` | A project whose name is left out of the titles of its files' tabs |
 | `onCreate(start)` | Runs once for a new runtime, to give it its first data |
 | `afterStart(start)` | Runs each time the page has started |
 
@@ -90,17 +90,12 @@ await unseal(await unlockVault(header, "open sesame"), sealed); // { secret: "s3
 
 ## Architecture
 
-```
-  startPage
-     │
-   shell (React)       draws: DockView or a phone's stack, menus, dialogs, fragments' components
-     │        │
-     │      vault      seals and opens secrets; the key stays in the page
-     │        │
-   connection          commands and files over HTTP, views over a WebSocket
-     │
-   the app runtime     on a server, or in a Web Worker of this page
-```
+![The page: the shell draws panels, menus, A2UI components and fragments' components with the shared UI components; under it, the vault and the connection work without React; the connection reaches the app runtime over HTTP and A2UI](../../docs/diagrams/core/page.svg)
+
+A view reaches the page as [A2UI](https://a2ui.org/) data. The page registry has a React component for each A2UI component type. A fragment can add its own types from its client half; they are drawn the same way, in the same panels:
+
+![One click: the page sends an action over A2UI, the view object runs a command, the command calls an adapter, the adapter calls the server part over RPC and announces a change, the view object loads again, and every page gets the difference over A2UI](../../docs/diagrams/core/views.svg)
+
 
 - **The page holds no state of its own.** The runtime sends each view as data, and the page draws it and sends back what the user does. A reload, or a second tab, shows the same thing. Only the arrangement of the panels is kept in the browser.
 - **Three layers, one direction.** The shell uses the connection and the vault; the connection uses the vault; neither knows React. A command-line client can use the lower two.

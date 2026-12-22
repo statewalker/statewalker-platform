@@ -73,6 +73,8 @@ The devkit's `buildCloudflare(prefix)` calls it, bundles each Worker and writes 
 
 ## Architecture
 
+![One application on four hosts: Node and a browser tab with CellB, workerd, and Cloudflare; the catalog, the cells of core.host and the server parts are the same code, and each host brings what runs it and where its data is kept](../../docs/diagrams/core/hosts.svg)
+
 On workerd and on CellB, one Worker holds everything:
 
 ```
@@ -85,7 +87,10 @@ On Cloudflare each fragment with a server part has its own Worker, so that it ca
 ```
   runtime's Worker                         a fragment's Worker
   edge ──► AppRuntimeDO ──service binding──► FragmentDO
-              ProfileDO ◄──service binding──   access checks and events only
+     ▲            │                              │
+     │         ProfileDO                         │
+     └─ RuntimeEntrypoint ◄──service binding─────┘
+        access checks, events, jobs and questions, answered by AppRuntimeDO
 ```
 
 When fragments are installed at run time, two of the classes become supervisors. They stay small and stable, and run the changing code beside them:
@@ -97,7 +102,7 @@ When fragments are installed at run time, two of the classes become supervisors.
 
 - **The Durable Object classes are shells.** Each gives its storage to a cell of `core.host` and forwards calls. No behaviour of the platform lives here.
 - **Configuration is generated.** Workflows, Durable Objects and service bindings come from what the fragments declare, so adding a fragment to the catalog changes the deployment without a hand-written line.
-- **The supervisor keeps what must not change with a fragment**: the caller's identity, access checks, the alarm and the erasing of data. A loaded fragment reaches them by asking, and gets none of the Worker's secrets.
+- **The supervisor keeps what must not change with a fragment**: the caller's identity, access checks, the alarm and the erasing of data. A loaded server part reaches them by asking, and gets none of the Worker's secrets. A loaded runtime half does: it runs with the runtime, whose environment has the Worker's text variables. Install only fragments you trust.
 - **A missing connection means no access.** A fragment that cannot reach its runtime to check a caller refuses the caller.
 
 ## Test

@@ -103,6 +103,10 @@ To serve the application's page as well, use [`devkit.app.node`](../devkit.app.n
 
 ## Architecture
 
+![One application on four hosts: Node and a browser tab with CellB, workerd, and Cloudflare; the catalog, the cells of core.host and the server parts are the same code, and each host brings what runs it and where its data is kept](../../docs/diagrams/core/hosts.svg)
+
+On Node:
+
 ```
   tests, server ──► localHost ──► edge ──► AppRuntimeDO ──► FragmentDO, ProfileDO
                                             └──── Durable Objects on CellB, in this process

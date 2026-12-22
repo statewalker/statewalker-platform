@@ -58,7 +58,7 @@ A `HostApp` describes the application:
 | `connect(runtime, kind?)` | A page's connection. `Subscriber` of `core.host/testing` reads views from it |
 | `restart()` | Puts everything to sleep, or restarts the host |
 | `mounts` | Storages of this host to try, with a way to check their files |
-| `s3` | A bucket to write to, when `S3_TEST_ENDPOINT` is set |
+| `s3` | A bucket to write to, when an S3 server answers at `S3_TEST_ENDPOINT` (`http://127.0.0.1:9000` by default). The bucket is created there |
 | `edge` | `fetch` and `login`. Not in the browser |
 | `page` | The page, in the browser only |
 

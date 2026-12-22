@@ -64,6 +64,10 @@ const docs = { name: "docs", files: { backend: "local", handle: "docs" } };
 
 ## Architecture
 
+![One application on four hosts: Node and a browser tab with CellB, workerd, and Cloudflare; the catalog, the cells of core.host and the server parts are the same code, and each host brings what runs it and where its data is kept](../../docs/diagrams/core/hosts.svg)
+
+In a browser tab:
+
 ```
   page ◄── messages ──► Web Worker: serveBrowserHost
                           └─ CellB: the application's Worker

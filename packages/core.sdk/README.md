@@ -146,26 +146,72 @@ registerFilesBackend("disk", ({ root }) => {
 
 ## Architecture
 
-A fragment has up to three halves, each built and loaded on its own. They share only `api.ts`.
+![The parts of an application: a page, agents and programs reach the app runtime through the edge; view objects and commands in the runtime use adapters, which fragments attach to the workspace, its projects, mounts and resources; each fragment's adapters call its own Durable Object over RPC](../../docs/diagrams/core/parts.svg)
 
-```
-        api.ts: tokens and types, imported by every half and by other fragments
-           │                      │                         │
-     client.ts               index.ts                  server.ts
-     the page                the app runtime           the fragment's own instance
-     draws custom   ◄─A2UI─  views, commands,  ─RPC─►  data, long work
-     components              adapters                  (a Durable Object)
+| Part | What it is | Where it runs |
+| --- | --- | --- |
+| **App runtime** | One application of one user: its fragments, its files, its open views and who may use it | A Durable Object |
+| **Fragment, runtime half** | The views, commands, adapters, settings and texts it contributes: `index.ts` | In the app runtime, beside those of the other fragments |
+| **Fragment, server part** | Its data and its long work: `server.ts` | A Durable Object of its own, one per runtime |
+| **Fragment, client half** | React components, when the standard ones are not enough: `client.ts` | In the page |
+| **Contract** | The tokens and types the halves and the other fragments share: `api.ts` | Imported by all of them |
+
+### The workspace and its adapters
+
+What people work on is a tree. The **workspace** holds **mounts**, where storages attach, and **projects**, which are folders with a manifest. A mount holds **resources**, its files and folders. Each has a URI and is a handle that code can ask for an adapter.
+
+An **adapter** is a typed object that a fragment attaches to one of these levels. This is how a fragment adds a capability to something it did not create: a file gets an outline because the markdown fragment is installed.
+
+![Adapters on the workspace, a project, a mount and a resource: Outline calls FileContent and FileContent calls ProjectFiles directly; RecentNotes and ProjectFiles call their own fragments' Durable Objects over RPC](../../docs/diagrams/core/adapters.svg)
+
+- **Adapters call each other directly.** They live in the same runtime, so a call from one to another, also to another fragment's, is an ordinary method call. `Outline` asks the same file for its `FileContent`, by token. It does not know which fragment answers.
+- **An adapter calls its own server part over RPC.** What must last is in the fragment's Durable Object, and only the fragment's own adapters reach it. `ProjectFiles` is such a gateway. Another fragment that needs those files uses `ProjectFiles`, never the object behind it.
+- **A lookup goes up the tree.** A resource asks its mount, and a mount or a project asks the workspace. On one level, a provider can be limited to some file types, and the highest priority wins.
+
+In code, the two kinds of adapter look like this:
+
+```ts
+contributes: [
+  // computes from another adapter of the same resource
+  provide(Outline, {
+    level: "resource",
+    mime: ["text/markdown"],
+    create: (resource) => ({
+      headings: async () => headingsOf((await resource.require(FileContent).text()) ?? ""),
+    }),
+  }),
+  // passes its calls to the fragment's own server part, as the caller
+  adapter(RecentNotes, forward("list", "opened")),
+],
 ```
 
-- **Everything is found by token.** A token is a typed id such as `org.example.counter/add`. A fragment contributes values under its tokens to the `Registry`; a caller asks for a token and gets whichever fragment provides it. Fragments never import each other's code, only each other's `api.ts`.
+### Commands, view objects and the page
+
+A **command** is an action with a checked input and result. A button, an agent, a program and another command run the same one, and each may do only what its caller may do.
+
+A **view object** is one open view. It lives in the runtime and holds the state of the user interface: the data it loaded and the fields people type in. It describes itself with [A2UI](https://a2ui.org/) components, which are data. The page draws them and sends back actions. Both use adapters only, and know nothing of server parts.
+
+![One click: the page sends an action over A2UI, the view object runs a command, the command calls an adapter, the adapter calls the server part over RPC and announces a change, the view object loads again, and every page gets the difference over A2UI](../../docs/diagrams/core/views.svg)
+
+1. Someone presses a button. The page sends the action to the view object.
+2. The view object runs a command.
+3. The command calls an adapter.
+4. The adapter calls its fragment's server part, which stores the new data.
+5. The adapter announces the change.
+6. Each view object that listens to this change loads its data again.
+7. Every page that shows the view gets the difference, and draws it with the shared UI components.
+
+An agent takes the same way from step 2, so a page shows at once what an agent did.
+
+### Rules
+
+- **Everything is found by token.** A token is a typed id such as `org.example.counter/add`. Fragments import each other's `api.ts` and never each other's code.
 - **Declarations are data.** `contributes` is a list that can be read without running the fragment. The runtime builds menus, agents' tools and the HTTP API from it.
 - **A call carries its caller.** `ctx.get(Token)` returns an adapter made for the person or agent behind the call, and the server part sees who that is. Acting as the runtime itself has to be written out: `f.asRuntime()`.
-- **The workspace is a tree of handles**: the workspace, its mounts (where storages attach), projects (folders with a manifest) and resources (files and folders), each named by a URI. Fragments attach adapters to any level, and a lookup walks up the tree until one answers.
-- **Checks are at the edges.** A command's input and result are checked against its schemas by the runtime, and stored state on every `put`. A handler gets data of the type it declared.
+- **Checks are at the edges.** The runtime checks a command's input and result against its schemas, and the state checks every `put`. A handler gets data of the type it declared.
+- **A bundle carries only what it uses.** `./access` and `./files` are apart from the fragment model, and only `./access/tokens` loads the cryptography.
 
-Inside the package, `./access` and `./files` are kept apart from the fragment model, and only `./access/tokens` loads the cryptography, so a fragment's bundle carries only what it uses.
-
-The parts of a fragment and the rules between them are drawn in [the parts and how they talk](../../docs/architecture.md).
+[The parts and how they talk](../../docs/architecture.md) continues with keyed instances, workflows and where a server part can run.
 
 ## Test
 

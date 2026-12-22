@@ -52,12 +52,16 @@ A change is applied in this order: the new configuration is set aside, the super
 
 `runtimeWorker(catalog, { shared })` makes the fragment's Durable Object class a supervisor in the same way. An instance whose fragment came from an archive runs its server part in a facet; other instances run the code that was built in.
 
+For the server part:
+
 | The supervisor keeps | The facet has |
 | --- | --- |
 | Who calls, and the access checks | The fragment's code |
 | The alarm | The fragment's state and tables |
 | The list of keyed instances | What the archive declares, such as `LOADER` |
 | Erasing the data | No secret, variable or other binding of the Worker |
+
+The runtime half of an installed fragment is different. It runs in the same Worker as the runtime, whose environment has all the text variables of the host's Worker, the signing key `AUTH_SECRET_KEY` included. Install only fragments you trust as much as the application itself.
 
 An upgrade restarts the facet and keeps its data. So does removing the fragment and installing it again, unless its data was erased on removal.
 
@@ -98,6 +102,9 @@ export default worker.default;
 ```jsonc
 // wrangler.jsonc
 {
+  "name": "notes",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "worker_loaders": [{ "binding": "LOADER" }],
   "workflows": [
@@ -110,7 +117,13 @@ export default worker.default;
       { "name": "PROFILE", "class_name": "ProfileDO" },
       { "name": "STORE", "class_name": "ArchiveStoreDO" }
     ]
-  }
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO", "ArchiveStoreDO"]
+    }
+  ]
 }
 ```
 

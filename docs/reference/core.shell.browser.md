@@ -57,7 +57,7 @@ The page's language and direction follow the user's language at once. In a right
 | --- | --- |
 | `useModel` | Reads a view's data and follows its changes |
 | `useT` | Translates a text |
-| `runOn` | Runs a command on a resource |
+| `runOn` | Runs an action of a view. For a command, use `run` of `./connection` |
 | `useContextMenu`, `MenuItem` | Opens a resource's menu |
 | `useDrop`, `dragProps`, `DRAG_TYPE` | Drags files between views |
 | `useNarrow`, `useCoarse` | Whether the view is small, and whether the pointer is a finger |

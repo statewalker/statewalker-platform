@@ -46,7 +46,7 @@ The same steps apply to a button, an agent, an HTTP request, an MCP client and a
 
 1. The caller's token is checked: their level, a narrowed token's limits, and whether they can see every URI in the arguments.
 2. The input is checked against the command's `input`. A refusal is `invalid-input` with `data.problems`, a list of `{ at, message }` that uses the descriptions in the schema.
-3. For an agent, the runtime's `AgentGate` may refuse or ask the person first.
+3. When it is called as a tool (over MCP, or the `tool` method), the runtime's `AgentGate` may refuse, or ask the person first. A direct `run` with an agent's token does not pass the gate: there, the command must be exposed to agents, and the agent's level and path rules apply.
 4. The handler runs.
 5. The result is checked against `output`.
 6. Anything the caller may not see is removed from the result.

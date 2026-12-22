@@ -94,19 +94,12 @@ for (const host of HOSTS) {
 
 ## Architecture
 
-```
-  catalog.ts, src/hosts/, web/
-            │
-        appBuilder ────► workerd/      one Worker: workerd, CellB on Node and Bun
-            │      └───► cloudflare/   one Worker, and one per fragment
-            │      └───► web/build/    the page, and the Worker for a tab
-            │
-        runOnHost ─────► starts a host, runs the scenario, stops the host
-```
+![appBuilder reads an application's catalog, host entries and page, and writes one bundle for each kind of host; runOnHost starts a host and runs one scenario on it](../../docs/diagrams/core/devkit.svg)
+
 
 - **The fragments decide the build.** The catalog says which client halves, workflows and assets exist, and the builder bundles those. Adding a fragment to an application changes no build script.
 - **A scenario sees one interface.** On every host it gets the same calls, connections and restart. A scenario that passes on Node and fails on workerd has found a real difference between them.
-- **Hosts are real.** Except for `node`, each runs as its own process or browser, on a free port of its own.
+- **Hosts are real.** `node` and `cellb` run in this process; the others are processes or browsers of their own, each on a free port.
 - **The scenario entry is separate.** `./hosts` loads browsers and servers; `.` only builds.
 
 ## Test

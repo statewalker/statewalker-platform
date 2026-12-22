@@ -64,7 +64,9 @@ await app.run(Increment); // { count: 1 }
   its commands. For an application, it is the commands that build and run it.
 - **Architecture** shows the module's main parts, how they work together and the choices a reader
   has to know about. A package must have it. Say why something is the way it is in plain words,
-  where a reader needs the reason.
+  where a reader needs the reason. The core packages' diagrams are drawn by
+  `site/scripts/core-diagrams.mjs`, with the kit and the colours of the
+  [legend](guide/legend.md).
 - **Test** says what the tests show, not just which files exist: the behaviour each test checks,
   and the hosts it runs on (Node, workerd, the browser).
 - **Layer** is generated: the module's layer and the modules it builds on and that use it, read

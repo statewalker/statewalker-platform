@@ -93,7 +93,7 @@ Rules worth knowing:
 
 `failed(code, data)` returns a declared error from a server method. The storage survives sleep and restarts; removing the fragment from a runtime, or the runtime itself, erases it.
 
-A server part may also export `fetch`. It then answers the requests to `/runtimes/<user>/<name>/fragments/<id>/<path>`, which it receives as data (`ForwardedRequest`), without the caller's token.
+The methods given to `defineServer` may include `fetch(ctx, request)`, which returns `{ status, headers, body }`. It answers the requests to `/runtimes/<user>/<name>/fragments/<id>/<path>`, and receives them as data (`ForwardedRequest`), without the caller's token.
 
 `withServer(fragment, server, { version })` pairs a runtime half with its server part.
 
@@ -142,7 +142,7 @@ The runtime's `Jobs` service lists, reads and cancels them, each call as its cal
 
 ### Steps that need the runtime
 
-A workflow runs beside the server part, not in the runtime. For a project's files or another fragment's command, declare a function under the fragment's `steps` and call it with `env.runtime(name, …args)`. It runs in the runtime, for the job's starter, and is refused if they are no longer a member. A step cut by a restart counts as a failed attempt: give it retries, and make it safe to run twice.
+A workflow runs beside the server part, not in the runtime. For a project's files or another fragment's adapters, declare a function under the fragment's `steps`. The workflow calls it with `this.env.runtime(name, …args)`, which needs the longer form of a workflow: a class that extends `WorkflowEntrypoint`, with `run(event, step)` ([the server part](../guide/02-server-part.md) shows one). The function runs in the runtime, for the job's starter, and is refused if they are no longer a member. It cannot run commands for them, because the starter's token is not kept. A step cut by a restart counts as a failed attempt: give it retries, and make it safe to run twice.
 
 ### Jobs of another kind
 
@@ -152,14 +152,14 @@ A fragment whose long work is not a workflow can still show it in the Jobs list:
 
 ```
 workspace://<runtime>
- └─ mount://<name>             where a storage attaches
-     ├─ project://<name>       a folder with .project/manifest.json, or a declared one
-     └─ resource://<mount>/…   a file or a folder
+ ├─ mount://<name>             where a storage attaches
+ │   └─ resource://<mount>/…   a file or a folder
+ └─ project://<name>           a folder with .project/manifest.json, or a declared one
 ```
 
 - A **mount** is declared as `{ name, title?, mountPoint?, files: { backend, root? } }`. Its resources are under `resource://<mountPoint or name>/`.
 - A **project** is found by its manifest, or declared in the runtime's configuration. `resource.project` is the project that holds a resource.
-- An adapter is looked up on the resource first (by priority, then file type or name ending), then on its project, its mount and the workspace.
+- An adapter is looked up on the resource first, then on its mount, then on the workspace. A project's lookup goes on to the workspace; a resource's does not pass through its project. On one level, only the providers that take the file's type or name ending count, and the highest priority wins.
 - `parseUri`, `parentUri`, `childUri` and `mimeOfName` read and build URIs.
 
 The names from before mounts and projects were separated still work for one release and are marked deprecated in the types: `ProjectDeclaration`, a workspace's `projects` option, `RuntimeApi.addProject`, `updateProject` and `removeProject`.
@@ -180,7 +180,7 @@ Reached with `ctx.get(Token)`:
 | `Access` | What a caller may do at a URI; `run`, a command run with every check; `covers(from, to)`, whether everyone who may read `to` may read `from` |
 | `Projects` | The projects a caller can see |
 | `Jobs` | Running and finished jobs |
-| `AgentGate` | Provided by one fragment: what an agent's call passes before it runs |
+| `AgentGate` | Provided by one fragment: what a tool call (MCP, or the runtime's `tool` method) passes before it runs. A direct `run` does not pass it |
 | `Peers` | Provided by one fragment: which peers may reach the runtime |
 | `PageFiles` | Storages that only the page holds |
 
