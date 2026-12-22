@@ -111,6 +111,34 @@ export interface WorkbenchApi {
 
 export const Workbench = adapter<WorkbenchApi>("api");
 
+/** A setting known only once the runtime runs, declared as `setting()` declares one. */
+export interface ComputedSetting {
+  /** Its key among the fragment's own (the full key is "<fragment-id>/<key>"; no "/" in it). */
+  key: string;
+  /** A settings group's id. */
+  group: string;
+  title: string;
+  description?: string;
+  type: "boolean" | "string" | "choice";
+  /** A choice's values. */
+  choices?: readonly { value: string; label: string }[];
+  /** What it shows where no scope sets it. */
+  default?: string | boolean;
+}
+
+/** Settings a fragment works out when the settings dialog loads (one per command, say), beside
+ * those it declares. Their keys are the fragment's own, stored and set as any other's. */
+export interface MoreSettingsApi {
+  settings(): Promise<{
+    /** Groups under one already there ("agent-policy.files"), or new ones; in this order. */
+    groups?: readonly { id: string; title: string; description?: string }[];
+    settings: readonly ComputedSetting[];
+  }>;
+}
+
+/** Provided by any number of fragments (`provide(MoreSettings, …)`), on the workspace. */
+export const MoreSettings = adapter<MoreSettingsApi>("more-settings");
+
 /** The longest notification a caller sends, in characters. */
 export const MAX_MESSAGE = 2000;
 /** The longest language tag, in characters (BCP 47's longest useful tags are shorter). */

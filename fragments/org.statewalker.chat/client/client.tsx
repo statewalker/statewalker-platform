@@ -25,10 +25,11 @@ import {
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
+  type FoundSession,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
@@ -155,10 +156,13 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
 
 function SessionRow({
   session,
+  passage,
   labels,
   run,
 }: {
   session: Session;
+  /** What was said there, where the list is narrowed to a search. */
+  passage?: string;
   labels: Labels;
   run: (name: string, context?: object) => void;
 }) {
@@ -192,10 +196,26 @@ function SessionRow({
     <li className="group flex items-center gap-1">
       <Button
         variant="ghost"
-        className="flex-1 justify-start truncate"
+        className="h-auto min-w-0 flex-1 flex-col items-stretch gap-0 whitespace-normal px-2 py-1.5 text-start"
+        aria-label={session.title}
         onClick={() => run("open", { id: session.id })}
       >
-        {session.title}
+        <span className="flex items-baseline gap-2">
+          <span dir="auto" className="min-w-0 flex-1 truncate">
+            {session.title}
+          </span>
+          <time
+            dateTime={new Date(session.updated).toISOString()}
+            className="shrink-0 text-xs font-normal text-muted-foreground"
+          >
+            {when(session.updated)}
+          </time>
+        </span>
+        {passage ? (
+          <span dir="auto" className="line-clamp-2 text-xs font-normal text-muted-foreground">
+            {passage}
+          </span>
+        ) : null}
       </Button>
       <Button
         size="icon"
@@ -235,12 +255,58 @@ function SessionRow({
   );
 }
 
-/** The sessions, the last changed first: New, and per session Open, Rename and Delete. */
+/** The day `days` before today, from its first moment. */
+const dayStart = (days: number) => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime();
+};
+
+/** The time of today's, the day of the others', in the page's language. */
+const when = (at: number) => {
+  const locale = document.documentElement.lang || undefined;
+  return at >= dayStart(0)
+    ? new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(at)
+    : new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(at);
+};
+
+/** The groups of the list, each from a day on. */
+const GROUPS = [
+  { label: "today", days: 0 },
+  { label: "yesterday", days: 1 },
+  { label: "week", days: 7 },
+  { label: "earlier", days: Number.POSITIVE_INFINITY },
+];
+const groupOf = (at: number) =>
+  GROUPS.find(({ days }) => days === Number.POSITIVE_INFINITY || at >= dayStart(days))?.label;
+
+/** The wait after the last letter typed, before the search runs. */
+const TYPING_MS = 200;
+
+/** The sessions, the last changed first, by day: New, a search in what was said, and per session
+ * Open, Rename and Delete. */
 export function ChatSessions({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const sessions = (model.sessions ?? []) as Session[];
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
+  const [typed, setTyped] = useState("");
+  const query = typed.trim();
+  // asked again when the sessions change: a chat may say it now, or be gone
+  const changed = sessions.map((s) => `${s.id}@${s.updated}`).join();
+  useEffect(() => {
+    if (!query) return;
+    const timer = setTimeout(() => runOn(client, surfaceId, "find", { query }), TYPING_MS);
+    return () => clearTimeout(timer);
+  }, [client, surfaceId, query, changed]);
+  // the answer to what is typed here (the view is the member's, open perhaps in another tab too),
+  // kept until the next one comes: the list does not jump back to all of them at each letter
+  const answer = model.found as { query: string; sessions: FoundSession[] } | null | undefined;
+  const kept = useRef<FoundSession[]>(undefined);
+  if (!query) kept.current = undefined;
+  else if (answer?.query === query) kept.current = answer.sessions;
+  const found = kept.current;
+  const passages = new Map(found?.map((f) => [f.id, f.passage]));
+  const listed = found ? sessions.filter((s) => passages.has(s.id)) : sessions;
   return (
     <div className="flex flex-col gap-2">
       <Button size="sm" variant="outline" onClick={() => run("new")}>
@@ -250,11 +316,35 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
       {sessions.length === 0 ? (
         <p className="text-sm text-muted-foreground">{labels.empty}</p>
       ) : (
-        <ul className="flex flex-col">
-          {sessions.map((s) => (
-            <SessionRow key={s.id} session={s} labels={labels} run={run} />
-          ))}
-        </ul>
+        <>
+          <Input
+            type="search"
+            className="h-8"
+            value={typed}
+            placeholder={labels.find}
+            aria-label={labels.find}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+          <p role="status" className="text-sm text-muted-foreground empty:hidden">
+            {listed.length === 0 ? labels.none : ""}
+          </p>
+          <ul className="flex flex-col">
+            {listed.map((s, i) => {
+              const group = groupOf(s.updated);
+              const before = listed[i - 1];
+              return (
+                <Fragment key={s.id}>
+                  {before && groupOf(before.updated) === group ? null : (
+                    <li className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                      {labels[group ?? ""]}
+                    </li>
+                  )}
+                  <SessionRow session={s} passage={passages.get(s.id)} labels={labels} run={run} />
+                </Fragment>
+              );
+            })}
+          </ul>
+        </>
       )}
       {model.status ? (
         <p role="alert" className="text-sm text-destructive">

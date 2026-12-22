@@ -7,7 +7,14 @@
 
 import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import { type ChatSession, type ChatsApi, ChatsChanged, type SessionEvent } from "./api.js";
+import {
+  type ChatSession,
+  type ChatsApi,
+  ChatsChanged,
+  type FoundSession,
+  type SessionEvent,
+} from "./api.js";
+import { passageOf } from "./find.js";
 
 /** The events kept per session, the newest. */
 const KEEP = 500;
@@ -50,6 +57,17 @@ const methods = {
   /** A member's sessions, the last changed first. */
   list: (ctx, user: string): ChatSession[] =>
     [...sessionsOf(ctx, user)].sort((a, b) => b.updated - a.updated || b.id.localeCompare(a.id)),
+  /** The member's sessions that hold `query` in their title, or in what they or the agent said
+   * (a tool call's arguments are not what was said): each with its newest passage. */
+  search: (ctx, user: string, query: string): FoundSession[] =>
+    methods.list(ctx, user).flatMap(({ id, title }) => {
+      const said = eventsOf(ctx).get(`${user}/${id}`);
+      for (const { role, text } of said.reverse()) {
+        const passage = role === "tool" ? undefined : passageOf(text, query);
+        if (passage) return [{ id, passage }];
+      }
+      return passageOf(title, query) ? [{ id }] : [];
+    }),
   create: (ctx, user: string, title: string, now: number): ChatSession => {
     const { state, emit } = ctx;
     const n = state.get("next") + 1;
