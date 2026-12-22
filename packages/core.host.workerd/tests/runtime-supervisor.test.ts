@@ -22,7 +22,12 @@ function supervisor(answers: Record<string, unknown>) {
   const read: unknown[][] = [];
   const deleted: string[] = [];
   const { AppRuntimeDO } = runtimeSupervisor(release);
-  const facet = { call: async (method: string) => answers[method] };
+  const facet = {
+    call: async (method: string) => {
+      const answer = answers[method];
+      return typeof answer === "function" ? answer() : answer;
+    },
+  };
   const started = new Map<string, Promise<unknown>>();
   const object = new (
     AppRuntimeDO as unknown as new (
@@ -30,7 +35,7 @@ function supervisor(answers: Record<string, unknown>) {
       env: unknown,
     ) => {
       call(method: string, args?: unknown[]): Promise<unknown>;
-      reload(runtime: string, repository: unknown): void;
+      reload(runtime: string, repository: unknown, from?: unknown): void;
       alarm(): Promise<void>;
     }
   )(
@@ -85,16 +90,16 @@ test("the first archive records whose facet it is, and no later change names ano
   await object.call("describe");
   object.reload("alice/a", { owner: "alice", resolved });
   await object.call("describe");
-  object.reload("alice/a", { owner: "bob", resolved: { ...resolved, y: { archive: "b" } } });
+  const scope = { runtime: "alice/a", owner: "alice" };
+  object.reload("alice/a", { owner: "bob", resolved: { ...resolved, y: { archive: "b" } } }, scope);
   await object.call("describe");
   await settled();
 
   // the host's own code is shared; installed code is loaded for this runtime alone
-  const scope = { runtime: "alice/a", owner: "alice" };
   expect(loaded).toEqual([
     { id: "runtime@", scope: undefined },
-    { id: expect.stringMatching(/^alice\/a\/runtime@./), scope },
-    { id: expect.stringMatching(/^alice\/a\/runtime@./), scope },
+    { id: expect.stringMatching(/^alice\/alice\/a\/runtime@./), scope },
+    { id: expect.stringMatching(/^alice\/alice\/a\/runtime@./), scope },
   ]);
   expect(read.map(([owner]) => owner)).toEqual(["alice", "alice", "alice"]);
   expect(await object.call("resolvedOf", ["org.example.x"])).toEqual({
@@ -117,4 +122,110 @@ test("a runtime that is gone leaves its name free: no code, owner or data of the
   await object.alarm();
   expect([...kv.keys()]).toEqual([]);
   expect(deleted).toEqual(["runtime"]);
+});
+
+test("a facet that asks for code while it is taken away gets none", async () => {
+  const scope = { runtime: "alice/a", owner: "alice" };
+  const answers: Record<string, unknown> = {};
+  const { object, kv, loaded, settled } = supervisor(answers);
+  object.reload("alice/a", { owner: "alice", resolved });
+  await object.call("describe");
+  answers.dump = () => {
+    object.reload("alice/a", { owner: "bob", resolved }, scope);
+    return {};
+  };
+  await object.alarm();
+  loaded.length = 0;
+  await object.call("describe");
+  await settled();
+  expect(loaded).toEqual([{ id: "runtime@", scope: undefined }]);
+  expect([...kv.keys()]).toEqual([]);
+
+  // nor later, by a stub it kept
+  expect(() => object.reload("alice/a", { owner: "bob", resolved }, scope)).toThrow(
+    /^Not this app runtime's/,
+  );
+  expect([...kv.keys()]).toEqual([]);
+});
+
+test("a runtime made again under the name by another owner gets a worker of its own", async () => {
+  const answers: Record<string, unknown> = { dump: {} };
+  const { object, loaded, settled } = supervisor(answers);
+  object.reload("alice/a", { owner: "alice", resolved });
+  await object.call("describe");
+  await object.alarm();
+  object.reload("alice/a", { owner: "team", resolved });
+  await object.call("describe");
+  await settled();
+  const last = loaded.pop();
+  expect(last?.scope).toEqual({ runtime: "alice/a", owner: "team" });
+  expect(loaded.map((l) => l.id)).not.toContain(last?.id);
+  expect(last?.id.split("@")[1]).toBe(loaded.find((l) => !l.id.endsWith("@"))?.id.split("@")[1]);
+});
+
+test("a new runtime under the name waits until the old one is gone", async () => {
+  const order: string[] = [];
+  let dumped = () => {};
+  const answers: Record<string, unknown> = {
+    dump: () =>
+      new Promise((done) => {
+        dumped = () => {
+          order.push("gone");
+          done({});
+        };
+      }),
+    entry: () => order.push("created"),
+  };
+  const { object, settled } = supervisor(answers);
+  object.reload("alice/a", { owner: "alice", resolved });
+  await object.call("describe");
+  const closing = object.alarm();
+  const creating = object.call("entry", ["token", "alice/a", "create", [{}]]);
+  await settled();
+  dumped();
+  await Promise.all([closing, creating]);
+  expect(order).toEqual(["gone", "created"]);
+});
+
+test("installed code without a record of its owner does not start", async () => {
+  const { object, kv, loaded } = supervisor({});
+  kv.set("repository", { owner: "alice", resolved });
+  await expect(object.call("describe")).rejects.toThrow(/no record of its owner/);
+  expect(loaded).toEqual([]);
+});
+
+test("a call of its own instance names its own runtime, whatever the arguments say", async () => {
+  const calls: unknown[][] = [];
+  const { RuntimeNamespace } = runtimeSupervisor(release);
+  const fragments = new (
+    RuntimeNamespace as unknown as new (
+      ctx: unknown,
+      env: unknown,
+    ) => {
+      call(name: string, method: string, args: unknown[]): unknown;
+    }
+  )(
+    { props: { binding: "FRAGMENT", scope: { runtime: "alice/a", owner: "alice" } } },
+    {
+      FRAGMENT: {
+        getByName: (n: string) => ({ call: (...c: unknown[]) => calls.push([n, ...c]) }),
+      },
+    },
+  );
+  fragments.call("alice/a/x", "instanceDelete", ["bob/b", "y", "key"]);
+  fragments.call("alice/a/x:k", "invoke", [
+    "bob/b",
+    "y",
+    "m",
+    [],
+    { appRuntime: "bob/b" },
+    "other",
+  ]);
+  fragments.call("alice/a/x", "jobRead", ["bob/b", "y", "flow", "1"]);
+  expect(calls).toEqual([
+    ["alice/a/x", "instanceDelete", ["alice/a", "x", "key"]],
+    ["alice/a/x:k", "invoke", ["alice/a", "x", "m", [], { appRuntime: "bob/b" }, "k"]],
+    ["alice/a/x", "jobRead", ["alice/a", "x", "flow", "1"]],
+  ]);
+  expect(() => fragments.call("bob/b/x", "stats", [])).toThrow(/^Not this app runtime's/);
 });
