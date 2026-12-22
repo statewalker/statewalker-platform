@@ -63,6 +63,8 @@ For the server part:
 
 The runtime half of an installed fragment is different. It runs in the same Worker as the runtime. Of the text variables of the host's Worker, that Worker has only `AUTH_PUBLIC_KEY` and `RUNTIME_REMOVAL_DAYS`. Install only fragments you trust as much as the application itself.
 
+**On CellB, keep the variables out of `process.env`.** With `nodejs_compat`, CellB copies the Worker's text variables, `AUTH_SECRET_KEY` included, into the `process.env` of its process, and loaded code reads the same one. Set `nodejs_compat_do_not_populate_process_env` beside it, as in the configuration below, and don't pass the signing key in the environment of the CellB process.
+
 An upgrade restarts the facet and keeps its data. So does removing the fragment and installing it again, unless its data was erased on removal.
 
 ## Workflows of loaded fragments
@@ -105,7 +107,7 @@ export default worker.default;
   "name": "notes",
   "main": "workerd/worker-node.js",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
   "worker_loaders": [{ "binding": "LOADER" }],
   "workflows": [
     { "binding": "FRAGMENT_WORKFLOW", "name": "fragment-workflow", "class_name": "FragmentWorkflow" }
