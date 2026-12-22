@@ -127,28 +127,54 @@ export async function measureBrowserData(stores = thisBrowser()): Promise<Browse
 export const protectBrowserData = async (stores = thisBrowser()): Promise<boolean> =>
   (await stores.storage?.persist?.().catch(() => false)) ?? false;
 
-async function copyInto(from: Dir, to: FileSystemDirectoryHandle): Promise<number> {
-  let files = 0;
+/** `name` as any disk takes it, and unlike those `taken` there: a browser's private storage keeps
+ * names that a disk refuses, and tells apart those that differ by case alone. */
+function nameOn(taken: Set<string>, name: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: disks refuse them
+  const clean = name.replace(/[\u0000-\u001f:?*"<>|\\]/g, "_").replace(/[. ]+$/, "_");
+  const dot = clean.lastIndexOf(".");
+  const [stem, ending] = dot > 0 ? [clean.slice(0, dot), clean.slice(dot)] : [clean, ""];
+  const same = (n: string) => n.normalize("NFC").toLowerCase();
+  let free = clean;
+  for (let n = 2; taken.has(same(free)); n++) free = `${stem} (${n})${ending}`;
+  taken.add(same(free));
+  return free;
+}
+
+/** What a copy did: how many files it wrote, and those it could not. */
+interface Copied {
+  files: number;
+  skipped: string[];
+}
+
+/** Copies a folder's entries; one that fails is skipped, and the others still copied. */
+async function copyInto(from: Dir, to: FileSystemDirectoryHandle, path: string, did: Copied) {
+  const taken = new Set<string>();
   for await (const [name, handle] of from.entries()) {
-    if (handle.kind === "directory") {
-      files += await copyInto(handle as Dir, await to.getDirectoryHandle(name, { create: true }));
-      continue;
+    const at = `${path}/${name}`;
+    try {
+      const as = nameOn(taken, name);
+      if (handle.kind === "directory") {
+        await copyInto(handle as Dir, await to.getDirectoryHandle(as, { create: true }), at, did);
+        continue;
+      }
+      const file = await (handle as FileSystemFileHandle).getFile();
+      const out = await (await to.getFileHandle(as, { create: true })).createWritable();
+      await file.stream().pipeTo(out);
+      did.files++;
+    } catch {
+      did.skipped.push(at);
     }
-    const file = await (handle as FileSystemFileHandle).getFile();
-    const out = await (await to.getFileHandle(name, { create: true })).createWritable();
-    await file.stream().pipeTo(out);
-    files++;
   }
-  return files;
 }
 
 /** Copies the files kept in this browser into a new folder of `target`, named after the day:
- * nothing already there is replaced. */
+ * nothing already there is replaced. `skipped` names the files and folders it could not copy. */
 export async function copyBrowserFiles(
   target: FileSystemDirectoryHandle,
   day = new Date(),
   stores = thisBrowser(),
-): Promise<{ folder: string; files: number }> {
+): Promise<{ folder: string } & Copied> {
   const taken = new Set<string>();
   for await (const [name] of (target as Dir).entries()) taken.add(name);
   const two = (n: number) => String(n).padStart(2, "0");
@@ -157,14 +183,14 @@ export async function copyBrowserFiles(
   for (let n = 2; taken.has(folder); n++) folder = `${base}-${n}`;
   const root = (await stores.storage?.getDirectory()) as Dir | undefined;
   const into = await target.getDirectoryHandle(folder, { create: true });
-  let files = 0;
+  const did: Copied = { files: 0, skipped: [] };
   if (root)
     for await (const [name, handle] of root.entries())
       if (handle.kind === "directory" && isFiles(name)) {
         // the storage's own name, without the page's prefix
         const own = name.replace(/^pm-(page-)?/, "");
         const as = name.startsWith("pm-page-") ? own : `${own}-in-tab`;
-        files += await copyInto(handle as Dir, await into.getDirectoryHandle(as, { create: true }));
+        await copyInto(handle as Dir, await into.getDirectoryHandle(as, { create: true }), as, did);
       }
-  return { folder, files };
+  return { folder, ...did };
 }

@@ -13,7 +13,10 @@ import { BrowserDataSettings, sizeText } from "../../src/shell/browser-data-sett
 
 type Tree = { [name: string]: string | Tree };
 
-/** A directory handle over a plain tree. */
+/** A file's text whose write the browser refuses, as its Safe Browsing does. */
+const BLOCKED = "blocked";
+
+/** A directory handle over a plain tree; as on a disk, a name it refuses is an error. */
 function dir(tree: Tree, name = ""): FileSystemDirectoryHandle {
   const child = (key: string) => {
     const node = tree[key];
@@ -27,7 +30,11 @@ function dir(tree: Tree, name = ""): FileSystemDirectoryHandle {
       return {
         size: text.length,
         stream: () => ({
-          pipeTo: async (out: { put(t: string): void }) => out.put(text),
+          pipeTo: async (out: { put(t: string): void }) => {
+            if (text === BLOCKED)
+              throw Object.assign(new Error("Blocked by Safe Browsing."), { name: "AbortError" });
+            out.put(text);
+          },
         }),
       };
     },
@@ -48,6 +55,7 @@ function dir(tree: Tree, name = ""): FileSystemDirectoryHandle {
       return child(key);
     },
     async getFileHandle(key: string) {
+      if (/[?*:|<>"]/.test(key)) throw new TypeError("Name is not allowed.");
       tree[key] ??= "";
       return child(key);
     },
@@ -117,12 +125,46 @@ it("copies the files into a new folder and replaces nothing", async () => {
     template: { db: "not a file of the person's" },
   });
   const done = await copyBrowserFiles(dir(target), new Date(2026, 11, 22), from);
-  expect(done).toEqual({ folder: "browser-files-2026-12-22-2", files: 2 });
+  expect(done).toEqual({ folder: "browser-files-2026-12-22-2", files: 2, skipped: [] });
   expect(target).toEqual({
     "browser-files-2026-12-22": { "mine.txt": "keep" },
     "browser-files-2026-12-22-2": {
       files: { sub: { "b.md": "hello" } },
       "files-in-tab": { "c.md": "tab" },
+    },
+  });
+});
+
+it("copies every file it can: under a name the disk takes, none over another, past one that fails", async () => {
+  const target: Tree = {};
+  const done = await copyBrowserFiles(
+    dir(target),
+    new Date(2026, 11, 22),
+    stores({
+      "pm-page-files": {
+        "What next?.md": "1",
+        "README.md": "2",
+        "Readme.md": "3",
+        Notes: { "a.md": "4" },
+        notes: { "a.md": "5" },
+        "blocked.exe": BLOCKED,
+        "z.md": "6",
+      },
+    }),
+  );
+  expect(done).toEqual({
+    folder: "browser-files-2026-12-22",
+    files: 6,
+    skipped: ["files/blocked.exe"],
+  });
+  expect(Object.values(target)[0]).toMatchObject({
+    files: {
+      "What next_.md": "1",
+      "README.md": "2",
+      "Readme (2).md": "3",
+      Notes: { "a.md": "4" },
+      "notes (2)": { "a.md": "5" },
+      "z.md": "6",
     },
   });
 });
@@ -176,6 +218,19 @@ describe("the settings group", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Save a Copy/ }));
     await waitFor(() => expect(screen.getByText(/^Files saved in browser-files-/)).toBeTruthy());
     expect(Object.values(target)).toEqual([{ files: { "a.md": "12345" } }]);
+  });
+
+  it("says which files were not saved, also when the browser aborted their write", async () => {
+    storage.getDirectory = async () => dir({ "pm-page-files": { "a.exe": BLOCKED, "b.md": "1" } });
+    Object.assign(window, { showDirectoryPicker: async () => dir({}) });
+    render(
+      <>
+        <BrowserDataSettings />
+        <Toaster />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Save a Copy/ }));
+    expect(await screen.findByText(/: 1\. Not saved: 1 \(files\/a\.exe\)$/)).toBeTruthy();
   });
 
   it("says nothing when the person closes the picker", async () => {

@@ -88,6 +88,7 @@
   "page.browserData.copy.about": "Speichert die Dateien aus diesem Browser in einem neuen Ordner auf Ihrem Datenträger.",
   "page.browserData.copy.failed": "Das Kopieren wurde abgebrochen: {message}",
   "page.browserData.copy.done": "Dateien in {folder} gespeichert: {files}",
+  "page.browserData.copy.partly": "Dateien in {folder} gespeichert: {files}. Nicht gespeichert: {count} ({names})",
   "page.browserData.copy.save": "Kopie speichern…",
   "page.browserData.measuring": "Wird gemessen…",
   "error.not-a-language": "Kein Sprach-Tag: „{locale}“",

@@ -91,16 +91,36 @@ export function BrowserDataSettings() {
     if (!pick) return;
     setBusy("copy");
     try {
-      const done = await copyBrowserFiles(await pick.call(window, { mode: "readwrite" }));
-      toast.success(t("browserData.copy.done", "Files saved in {folder}: {files}", done));
-    } catch (e) {
       // the person closed the picker: nothing to say
-      if ((e as Error).name !== "AbortError")
-        toast.error(
-          t("browserData.copy.failed", "The copy stopped: {message}", {
-            message: (e as Error).message,
-          }),
-        );
+      const target = await pick.call(window, { mode: "readwrite" }).catch((e: Error) => {
+        if (e.name !== "AbortError") throw e;
+      });
+      if (target) {
+        const { folder, files, skipped } = await copyBrowserFiles(target);
+        if (skipped.length === 0)
+          toast.success(
+            t("browserData.copy.done", "Files saved in {folder}: {files}", { folder, files }),
+          );
+        else
+          toast.error(
+            t(
+              "browserData.copy.partly",
+              "Files saved in {folder}: {files}. Not saved: {count} ({names})",
+              {
+                folder,
+                files,
+                count: skipped.length,
+                names: skipped.slice(0, 3).join(", ") + (skipped.length > 3 ? ", …" : ""),
+              },
+            ),
+          );
+      }
+    } catch (e) {
+      toast.error(
+        t("browserData.copy.failed", "The copy stopped: {message}", {
+          message: (e as Error).message,
+        }),
+      );
     }
     setBusy(undefined);
   };

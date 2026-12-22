@@ -88,6 +88,7 @@
   "page.browserData.copy.about": "يحفظ الملفات المحفوظة في هذا المتصفح في مجلد جديد على قرصك.",
   "page.browserData.copy.failed": "توقف النسخ: {message}",
   "page.browserData.copy.done": "الملفات المحفوظة في {folder}: {files}",
+  "page.browserData.copy.partly": "الملفات المحفوظة في {folder}: {files}. لم يُحفظ: {count} ({names})",
   "page.browserData.copy.save": "حفظ نسخة…",
   "page.browserData.measuring": "جارٍ القياس…",
   "error.not-a-language": "ليس وسم لغة: «{locale}»",

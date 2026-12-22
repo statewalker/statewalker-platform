@@ -88,6 +88,7 @@
   "page.browserData.copy.about": "Enregistre les fichiers gardés dans ce navigateur dans un nouveau dossier de votre disque.",
   "page.browserData.copy.failed": "La copie s'est arrêtée : {message}",
   "page.browserData.copy.done": "Fichiers enregistrés dans {folder} : {files}",
+  "page.browserData.copy.partly": "Fichiers enregistrés dans {folder} : {files}. Non enregistrés : {count} ({names})",
   "page.browserData.copy.save": "Enregistrer une copie…",
   "page.browserData.measuring": "Mesure en cours…",
   "error.not-a-language": "Pas une étiquette de langue : « {locale} »",

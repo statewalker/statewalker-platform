@@ -88,6 +88,7 @@
   "page.browserData.copy.about": "Сохраняет файлы из этого браузера в новую папку на вашем диске.",
   "page.browserData.copy.failed": "Копирование остановилось: {message}",
   "page.browserData.copy.done": "Файлов сохранено в {folder}: {files}",
+  "page.browserData.copy.partly": "Файлов сохранено в {folder}: {files}. Не сохранено: {count} ({names})",
   "page.browserData.copy.save": "Сохранить копию…",
   "page.browserData.measuring": "Подсчёт…",
   "error.not-a-language": "Не тег языка: «{locale}»",
