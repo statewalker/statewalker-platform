@@ -1,0 +1,94 @@
+{
+  "name": "@statewalker/fragment.matrix",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The fragment `org.statewalker.matrix`: a Matrix view that frames the browser Matrix client of cellb.dev's apps/matrix on its own origin, pointed at a Matrix homeserver on CellB that the fragment does not run (statewalker-root#1039). Translations: de, fr, ru.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/org.statewalker.matrix#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/org.statewalker.matrix"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "client"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/core.workbench.view-shadcn": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/webrun-views": "catalog:",
+    "@statewalker/webrun-views-react": "catalog:"
+  },
+  "devDependencies": {
+    "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.browser": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/core.page.browser": "workspace:^",
+    "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@tailwindcss/cli": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "playwright-core": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "tailwindcss": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  }
+}
