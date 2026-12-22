@@ -97,7 +97,7 @@ import {
   pruneLayout,
   stackFront,
 } from "./layouts.js";
-import { LinkBanner, useLink } from "./link.js";
+import { LinkToast, useLink } from "./link.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
 import {
@@ -574,7 +574,7 @@ function Shell({ client, registry }: AppProps) {
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
             ) : null}
           </Header>
-          <LinkBanner state={useLink()} onRetry={pageLink.retry} />
+          <LinkToast state={useLink()} onRetry={pageLink.retry} />
           {mirror && client.surface(SETTINGS) ? (
             <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />
           ) : null}

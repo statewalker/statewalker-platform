@@ -1,20 +1,17 @@
-// How the page's connection to its runtime stands (the Group status prototype's pill and banner):
-// quiet in the header while it is fine; while the server does not answer, what that means and Retry
-// under it. The page draws both itself: a runtime that is away sends no view.
+// How the page's connection to its runtime stands (the Group status prototype's pill):
+// quiet in the header while it is fine; while the server does not answer, a toast says what that
+// means and offers Try again. The page raises it itself: a runtime that is away sends no notification.
 
 import {
-  Alert,
-  AlertDescription,
   Badge,
-  Button,
   cn,
-  Icon,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
+  toast,
 } from "@statewalker/core.ui.view-shadcn";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { type LinkState, type PageLink, pageLink } from "../connection/index.js";
 import { useT } from "./workbench.js";
 
@@ -56,25 +53,32 @@ export function LinkBadge({ state }: { state: LinkState }) {
   );
 }
 
-/** Under the header while the server does not answer. */
-export function LinkBanner({ state, onRetry }: { state: LinkState; onRetry(): void }) {
+const OFFLINE = "link-offline";
+
+/** A toast that stays while the server does not answer: what that means, and Try again. It goes
+ * when the page is connected; closed by hand, it stays closed until the server is lost again. */
+export function LinkToast({ state, onRetry }: { state: LinkState; onRetry(): void }) {
   const t = useT();
-  if (state !== "offline") return null;
-  return (
-    <Alert role="status" data-testid="link-offline" className="rounded-none border-x-0 border-t-0">
-      <Icon name="alert" />
-      <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 flex-1">
-          {t(
-            "link.offline.banner",
-            "The server isn't answering. What you see may be out of date, and changes can't be saved until it is back. This page reconnects by itself.",
-          )}
-        </span>
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          <Icon name="refresh-cw" plain />
-          {t("link.retry", "Try again")}
-        </Button>
-      </AlertDescription>
-    </Alert>
-  );
+  // raised when the state changes, not on each drawing (a closed toast would come back)
+  useEffect(() => {
+    if (state === "connected") toast.dismiss(OFFLINE);
+    if (state !== "offline") return;
+    toast.warning(t("link.offline.title", "The server isn't answering"), {
+      id: OFFLINE,
+      description: t(
+        "link.offline.text",
+        "What you see may be out of date, and changes can't be saved until it is back. This page reconnects by itself.",
+      ),
+      duration: Number.POSITIVE_INFINITY,
+      action: {
+        label: t("link.retry", "Try again"),
+        // Sonner closes a toast whose action is used: this one stays until the server answers
+        onClick: (event) => {
+          event.preventDefault();
+          onRetry();
+        },
+      },
+    });
+  }, [state]);
+  return null;
 }
