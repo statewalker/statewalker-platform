@@ -16,7 +16,7 @@ const REASONS: [Reason, RegExp][] = [
   ["denied", /\b(AccessDenied|Forbidden)\b|\(HTTP 403\)/],
   [
     "silent",
-    /Failed to fetch|fetch failed|NetworkError|Network connection lost|TimeoutError|\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH)\b/i,
+    /Failed to fetch|fetch failed|Load failed|NetworkError|Network connection lost|TimeoutError|\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH)\b/i,
   ],
 ];
 

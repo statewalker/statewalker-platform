@@ -67,7 +67,7 @@ Adding a connection stores its key in the user's vault, which the page unlocks; 
 
 - `tests/contract.test.ts`: the fragment and its api, its commands under its id, its client half in the package.
 - `tests/s3.test.ts`: importing `./backend` registers `s3`; a spec without a connection is refused with the reason; an S3 error reads as one line; the DOMParser stand-in reads a listing S3 answers.
-- `tests/reasons.test.ts`: each mistake, answered by a server as S3 does and opened through the backend, is told apart; the words name the bucket and the address.
+- `tests/reasons.test.ts`: each mistake, answered by a server as S3 does and opened through the backend, is told apart, also when the storage worked at first; the words name the bucket and the address, in the notification and on the page.
 - `tests/dom-parser.test.ts`: the AWS SDK's browser XML parser, over the DOMParser stand-in, reads S3's answers as its Node parser does, and reports bad XML.
 - `tests/files-app-data.test.ts`: the data the old `apps/files` left in a browser carried over on the page's first start: the Browser Storage's files into a storage mounted as `browser`, its settings to the platform's keys, each S3 connection added again (its secret key asked again), each part marked once done.
 
