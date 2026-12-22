@@ -8,6 +8,7 @@
 
 import type { SurfaceGroup, SurfaceInfo } from "@statewalker/core.sdk/client";
 import type { TextDirection } from "./direction.js";
+import { CHOSEN_ZONES, type ChosenZone } from "./view-place.js";
 
 /** The device mode: a phone (the narrow stack, #635), a tablet (a touch screen wide enough to
  * dock), or a desktop. */
@@ -35,6 +36,35 @@ export const layouts = {
       localStorage.setItem(keyOf(runtime, mode, dir), JSON.stringify(layout));
     } catch {
       // storage refused or full: the layout is not remembered
+    }
+  },
+};
+
+const choicesKey = (runtime: string, mode: DeviceMode) => `statewalker.places:${runtime}:${mode}`;
+
+/** Where the person moved the views of a type, in this browser, per runtime and mode: a view type's
+ * name to the zone chosen for it. Zones are logical, so both directions share them. */
+export const choices = {
+  load(runtime: string, mode: DeviceMode): Record<string, ChosenZone> {
+    try {
+      const saved = JSON.parse(localStorage.getItem(choicesKey(runtime, mode)) ?? "{}");
+      return Object.fromEntries(
+        Object.entries(saved ?? {}).filter(([, zone]) => CHOSEN_ZONES.includes(zone as ChosenZone)),
+      ) as Record<string, ChosenZone>;
+    } catch {
+      return {};
+    }
+  },
+  /** Remembers `zone` for a type, or forgets the type's (undefined). */
+  save(runtime: string, mode: DeviceMode, type: string, zone: ChosenZone | undefined): void {
+    const { [type]: _, ...rest } = this.load(runtime, mode);
+    try {
+      localStorage.setItem(
+        choicesKey(runtime, mode),
+        JSON.stringify(zone ? { ...rest, [type]: zone } : rest),
+      );
+    } catch {
+      // storage refused or full: the choice is not remembered
     }
   },
 };

@@ -31,6 +31,15 @@ export type MetPlace =
       direction: "left" | "right" | "above" | "below" | "within";
     } & Size);
 
+/** The zones a person can move a view to (its tab's menu). */
+export const CHOSEN_ZONES = ["side", "main", "aside", "floating"] as const;
+export type ChosenZone = (typeof CHOSEN_ZONES)[number];
+
+/** The place a person's choice asks for: the view type's own wish of that zone, if it has one (its
+ * size, its corner), else the zone. */
+export const chosenPlace = (zone: ChosenZone, places: readonly ViewPlace[]): ViewPlace =>
+  places.find((p) => "zone" in p && p.zone === zone) ?? { zone };
+
 const FLOATING = { width: 360, height: 320, margin: 24 };
 
 /** The first of `places` that can be met with the panels `open`, the last in front first;

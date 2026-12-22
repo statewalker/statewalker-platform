@@ -40,6 +40,7 @@ import {
   cn,
   fileIconName,
   Icon,
+  PointMenu,
   setAssetBase,
 } from "@statewalker/core.ui.view-shadcn";
 import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -89,19 +90,20 @@ import { pageVault } from "../vault/index.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
+import { moveTo, sizeTo, spotFor } from "./dock.js";
 import { openLayout } from "./layout.js";
 import {
+  choices,
   type DeviceMode,
   deviceMode,
   layouts,
-  placeOf,
   pruneLayout,
   stackFront,
 } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
-import { type MetPlace, meetPlace } from "./view-place.js";
+import type { ChosenZone } from "./view-place.js";
 import {
   ActivityBar,
   type MenuItem,
@@ -127,16 +129,6 @@ const notPanel = (id: string) =>
   id === SETTINGS ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
-/** What a docked panel is to the views opened after it: `beside`, one its view type's `place` put
- * next to another view, so no zone's own; else its zone. Kept in the panel's `params`, so in the
- * saved arrangement. */
-type PanelZone = "main" | "side" | "aside" | "settings" | "beside";
-interface PanelParams {
-  surfaceId: string;
-  zone?: PanelZone;
-}
-const zoneOf = (panel: { id: string; params?: Partial<PanelParams> | undefined }): PanelZone =>
-  panel.params?.zone ?? pageSurfaces.zone(panel.id);
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 /** This page's client stub: whose connection views are not panels. */
 let pageClient: ClientStub | undefined;
@@ -181,7 +173,9 @@ const iconOf = (surfaceId: string, client?: ClientStub) =>
   pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
   fileIconName(surfaceId.replace(/#.*$/, ""));
 
-/** A panel's tab: DockView's default tab (its classes), with the surface's icon. */
+/** A panel's tab: DockView's default tab (its classes), with the surface's icon and the menu that
+ * moves the view, opened by its button, a right click or a long press, or, on the tab, by the menu
+ * key or Shift+F10. */
 function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
   const [title, setTitle] = useState(api.title);
   const [icon, setIcon] = useState(() => iconOf(params.surfaceId, pageClient));
@@ -197,12 +191,29 @@ function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: stri
       }),
     [params.surfaceId],
   );
+  const t = useT();
+  const openMenu = useContext(TabMenu);
   return (
-    <div className="dv-default-tab gap-1.5" title={title}>
+    <div className="dv-default-tab gap-1.5" title={title} data-tab={params.surfaceId}>
       <Icon name={icon} className="size-3.5" />
       <span className="dv-default-tab-content" dir="auto">
         {title}
       </span>
+      <button
+        type="button"
+        className="dv-default-tab-action"
+        tabIndex={-1}
+        aria-haspopup="menu"
+        aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.preventDefault();
+          const { left, bottom } = e.currentTarget.getBoundingClientRect();
+          openMenu(params.surfaceId, { x: left, y: bottom });
+        }}
+      >
+        <Icon name="chevron-down" plain className="size-3.5" />
+      </button>
       <button
         type="button"
         className="dv-default-tab-action"
@@ -293,14 +304,9 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
-/** What a view placed at `met` is to the views opened after it (`PanelZone`): a tab is what the
- * view it joins is. */
-function panelZoneOf(met: MetPlace, api: DockviewApi): PanelZone | undefined {
-  if (met.kind === "zone") return met.zone;
-  if (met.kind === "floating") return undefined;
-  const mate = met.direction === "within" ? api.getPanel(met.referencePanel) : undefined;
-  return mate ? zoneOf(mate) : "beside";
-}
+type Point = { x: number; y: number };
+/** Opens the menu of a surface's tab at a point. */
+const TabMenu = createContext<(surfaceId: string, at: Point) => void>(() => {});
 
 function Dock({
   mirror,
@@ -324,6 +330,84 @@ function Dock({
   const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
 
+  /** What the person's choice for a view is remembered under: its view type. An editor has none:
+   * moving one file is no wish for every other. */
+  const typeOf = useCallback(
+    (id: string) =>
+      id.startsWith("editor:") ? undefined : (pageSurfaces.type(client.model(id)) ?? id),
+    [client],
+  );
+  const chosenOf = useCallback(
+    (id: string) => {
+      const type = typeOf(id);
+      return type ? choices.load(RUNTIME, mode)[type] : undefined;
+    },
+    [typeOf, mode],
+  );
+  const [menu, setMenu] = useState<{ id: string; at: Point }>();
+  const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
+  const dock = useRef<HTMLDivElement>(null);
+  // the tab that takes the focus, and the click around its text, is DockView's, made again when
+  // the panel changes group: the dock listens for them all
+  useEffect(() => {
+    const element = dock.current;
+    if (!element) return;
+    const open = (e: Event, at?: Point) => {
+      const tab = (e.target as Element).closest(".dv-tab");
+      const id = tab?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab;
+      if (!tab || !id) return;
+      e.preventDefault();
+      const { left, bottom } = tab.getBoundingClientRect();
+      openMenu(id, at ?? { x: left, y: bottom });
+    };
+    // the menu key's own event gives no point to open at
+    const onMenu = (e: MouseEvent) =>
+      open(e, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) open(e);
+    };
+    element.addEventListener("contextmenu", onMenu);
+    element.addEventListener("keydown", onKey);
+    return () => {
+      element.removeEventListener("contextmenu", onMenu);
+      element.removeEventListener("keydown", onKey);
+    };
+  }, [openMenu]);
+  const closeMenu = (id: string) => {
+    setMenu(undefined);
+    // the focus goes back to the tab, wherever it is by then
+    setTimeout(() =>
+      dock.current
+        ?.querySelector(`[data-tab="${CSS.escape(id)}"]`)
+        ?.closest<HTMLElement>(".dv-tab")
+        ?.focus(),
+    );
+  };
+  const menuItems = (id: string): PointMenuEntry[] => {
+    const panel = api?.getPanel(id);
+    if (!api || !panel) return [];
+    const move = (chosen: ChosenZone | undefined) => () => {
+      const type = typeOf(id);
+      if (type) choices.save(RUNTIME, mode, type, chosen);
+      moveTo(api, panel, spotFor(api, client, dir, recent.current, id, chosen), dir);
+    };
+    const left = { label: t("tab.left", "Move to the left") };
+    const right = { label: t("tab.right", "Move to the right") };
+    const [start, end] = dir === "rtl" ? [right, left] : [left, right];
+    const floats = panel.group.api.location.type === "floating";
+    return [
+      { ...start, onSelect: move("side") },
+      { label: t("tab.centre", "Move to the centre"), onSelect: move("main") },
+      { ...end, onSelect: move("aside") },
+      ...(floats ? [] : [{ label: t("tab.float", "Float"), onSelect: move("floating") }]),
+      {
+        label: t("tab.reset", "Reset location"),
+        separator: true,
+        onSelect: move(undefined),
+      },
+    ];
+  };
+
   // This mode's arrangement, kept as it changes (N7).
   useEffect(() => {
     const off = api?.onDidLayoutChange(() => {
@@ -345,81 +429,38 @@ function Dock({
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
     }
-    // where a view type would like its view, unless the application's layout placed it
-    const placesOf = (id: string) =>
-      pageSurfaces.layoutZone(id) ? [] : pageSurfaces.places(client.model(id));
     // of the views that open together, one that goes beside another comes after it
     const fresh = ready.filter((id) => ids.includes(id) && !api.getPanel(id));
-    const after = (id: string) => placesOf(id).some((p) => "beside" in p);
+    const after = (id: string) => pageSurfaces.places(client.model(id)).some((p) => "beside" in p);
     for (const id of [...fresh.filter((i) => !after(i)), ...fresh.filter(after)]) {
       const homeId = pageSurfaces.home();
       const home = homeId ? api.getPanel(homeId) : undefined;
-      const info = pageSurfaces.info(id);
-      const front = (panel: string) => {
-        const at = recent.current.indexOf(panel);
-        return at < 0 ? recent.current.length : at;
-      };
-      const met = meetPlace(
-        placesOf(id),
-        [...api.panels]
-          .sort((a, b) => front(a.id) - front(b.id))
-          .map((p) => ({
-            id: p.id,
-            type: pageSurfaces.type(client.model(p.id)),
-            floating: p.group.api.location.type === "floating",
-          })),
-        dir,
-      );
-      const zone = met?.kind === "zone" ? met.zone : pageSurfaces.zone(id);
-      const groupOf = (panel: string, zone: PanelZone) =>
-        zone === "main" ? pageSurfaces.info(panel)?.group?.id : undefined;
-      // a floating window is no place to open a view in: only the docked panels are references
-      const docked = api.panels.filter((p) => p.group.api.location.type === "grid");
-      const placed = docked.flatMap((p) => {
-        const zone = zoneOf(p);
-        return zone === "beside" ? [] : [{ id: p.id, zone, group: groupOf(p.id, zone) }];
-      });
-      const editor = placed.find((p) => p.zone === "main" && !p.group);
-      const group = zone === "main" ? info?.group : undefined;
-      const position =
-        met?.kind === "beside"
-          ? { referencePanel: met.referencePanel, direction: met.direction }
-          : (placeOf(id, zone, group, placed, homeId, dir) ??
-            // no docked view to go by: a group of its own, not a tab of whichever is in front
-            (placed.length || !api.panels.length ? undefined : { direction: "right" as const }));
-      const panelZone = met && panelZoneOf(met, api);
+      const spot = spotFor(api, client, dir, recent.current, id, chosenOf(id));
       api.addPanel({
         id,
         component: "surface",
         title: titleOf(id, t, client),
         tabComponent: "surface",
-        params: { surfaceId: id, ...(panelZone ? { zone: panelZone } : {}) },
+        params: { surfaceId: id, ...(spot.zone ? { zone: spot.zone } : {}) },
         // an embedded page loads again when its element moves in the document: it stays put instead
-        ...(info?.embeds ? { renderer: "always" as const } : {}),
-        ...(met?.kind === "floating"
-          ? { floating: { width: met.width, height: met.height, position: met.position } }
-          : position
-            ? { position }
+        ...(pageSurfaces.info(id)?.embeds ? { renderer: "always" as const } : {}),
+        ...(spot.floating
+          ? { floating: spot.floating }
+          : spot.position
+            ? { position: spot.position }
             : {}),
       });
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
-      if (homeId && homeWidth && (id === homeId || (!editor && home)))
+      if (homeId && homeWidth && (id === homeId || (!spot.editor && home)))
         api.getPanel(homeId)?.group.api.setSize({ width: homeWidth });
-      const opened = api.getPanel(id);
-      if (met && met.kind !== "floating") {
-        // its own group takes the size it asked for; one it joined keeps its own
-        const { width, height } = met;
-        if (opened?.group.panels.length === 1 && (width || height))
-          opened.group.api.setSize({ ...(width ? { width } : {}), ...(height ? { height } : {}) });
-      } else if (!met && zone === "aside" && info?.width)
-        opened?.group.api.setSize({ width: info.width });
+      sizeTo(api.getPanel(id), spot);
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {
         closing.add(panel.id);
         panel.api.close();
       }
-  }, [api, ids, ready, closing, t, client, dir]);
+  }, [api, ids, ready, closing, t, client, dir, chosenOf]);
 
   // A change of language retitles the panels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
@@ -464,14 +505,24 @@ function Dock({
   // targets, tab reordering and tab overflow break under dir="rtl"); only the zones are mirrored.
   // `isolate`: the floating windows' layers stay inside the dock, under dialogs and menus.
   return (
-    <div dir="ltr" className="isolate min-w-0 flex-1">
-      <DockviewReact
-        floatingGroupBounds="boundedWithinViewport"
-        theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
-        components={{ surface: SurfacePanel }}
-        tabComponents={{ surface: SurfaceTab }}
-        onReady={(e: DockviewReadyEvent) => setApi(e.api)}
-      />
+    <div ref={dock} dir="ltr" className="isolate min-w-0 flex-1">
+      <TabMenu.Provider value={openMenu}>
+        <DockviewReact
+          floatingGroupBounds="boundedWithinViewport"
+          theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
+          components={{ surface: SurfacePanel }}
+          tabComponents={{ surface: SurfaceTab }}
+          onReady={(e: DockviewReadyEvent) => setApi(e.api)}
+        />
+      </TabMenu.Provider>
+      {menu ? (
+        <PointMenu
+          at={menu.at}
+          items={menuItems(menu.id)}
+          label={t("tab.menu", "Move {title}", { title: titleOf(menu.id, t, client) })}
+          onClose={() => closeMenu(menu.id)}
+        />
+      ) : null}
     </div>
   );
 }
