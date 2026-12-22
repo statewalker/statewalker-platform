@@ -55,8 +55,6 @@ function Notice({ title, hint, children }: { title: string; hint: string; childr
   );
 }
 
-const OFFLINE = "peershare-guest-offline";
-
 export function GuestViewer({
   labels,
   sharerName: name,
@@ -71,11 +69,12 @@ export function GuestViewer({
   frames,
 }: GuestViewerProps) {
   const away = say(labels, "guest.machine-offline", { name });
-  // in the page's own toasts, for as long as it lasts
+  // in the page's own toasts, for as long as it lasts; a new one each time: under an id of its
+  // own, one shown again while the last is still leaving would leave with it
   useEffect(() => {
     if (!offline) return;
-    toast.warning(away, { id: OFFLINE, duration: Number.POSITIVE_INFINITY });
-    return () => void toast.dismiss(OFFLINE);
+    const id = toast.warning(away, { duration: Number.POSITIVE_INFINITY });
+    return () => void toast.dismiss(id);
   }, [offline, away]);
   return (
     <Card>

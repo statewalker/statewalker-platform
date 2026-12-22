@@ -420,6 +420,13 @@ it("the viewer keeps a paused Service's tab and says why, and says when the Shar
   expect(await screen.findByText(/reconnects by itself/)).toBeTruthy();
   expect(screen.getByText("frame of App")).toBeTruthy();
 
+  // back, and away again while the first toast is still leaving: said again
+  view.rerender(<GuestViewer {...base} services={[app, docs]} />);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  view.rerender(<GuestViewer {...base} offline services={[app, docs]} />);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(screen.getByText(/reconnects by itself/)).toBeTruthy();
+
   // the Sharer is there, the Service is not: said in its place, with a way to try again
   view.rerender(<GuestViewer {...base} services={[app, docs]} down={["app"]} />);
   await waitFor(() => expect(screen.queryByText(/reconnects by itself/)).toBeNull());
