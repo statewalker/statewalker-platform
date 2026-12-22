@@ -269,8 +269,8 @@ no cast. The rules:
 
 ## Workflows
 
-**Status: today** (`defineServer(…, { workflows })`, `workflow(...)`, `ctx.jobs`, `workflowOf`); the generic
-Workflow class that loads a fragment's Workflow at run time is **planned**.
+**Status: today** (`defineServer(…, { workflows })`, `workflow(...)`, `ctx.jobs`, `workflowOf`), for a fragment
+installed at run time too (statewalker/statewalker-root#983).
 
 ![A Workflow of the server part: the Hello view runs Greet later, its handler calls the Greeter gateway, the server part starts the Workflow greet-later as a job, which sleeps, then calls server.greet in a step; greet announces GreetingsChanged, and the step's log and progress reach the Jobs view](../diagrams/guide/02-workflow.svg)
 
@@ -333,6 +333,11 @@ throws. The key in `workflows: { … }` stays the Workflow's identity: the hosts
 and class from it, and its jobs and running instances store it. Renaming it orphans the running
 ones, so each fragment's contract test records its Workflow names
 (`fragment.bindings?.workflows?.map((w) => w.name)`).
+
+**Upgrades.** A run of a fragment installed at run time finishes on the version it started with:
+its completed steps are matched by name when it resumes, which only the same code guarantees. New
+runs use the installed version. The server methods and runtime `steps` an old run calls are the
+installed version's, so keep them compatible while runs are open.
 
 The steps of the diagram:
 

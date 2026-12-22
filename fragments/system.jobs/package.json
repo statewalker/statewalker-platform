@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/system.jobs",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The jobs core fragment (id `system.jobs`): the app runtime's jobs (fragments' Workflows started through `ctx.jobs`) for people, agents and MCP: list, follow (progress, the log from a stamp, the result) and cancel, each as its starter or an admin; a Jobs list and a job view per member, drawn by its React client half; the starter notified when a job ends.",
   "bugs": {
@@ -81,5 +81,8 @@
     "react": "catalog:peers",
     "react-dom": "catalog:peers"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -1,1 +1,1 @@
-{ "excludeEntrypoints": ["styles"] }
+{ "excludeEntrypoints": ["styles", "styles.css"] }

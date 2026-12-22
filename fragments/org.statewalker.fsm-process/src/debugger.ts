@@ -27,9 +27,12 @@ import {
   TARGETS_COMPONENT,
   TARGETS_TYPE,
 } from "./api.js";
+import { ItsRunChanged } from "./changes.js";
 import { openRunDebugger } from "./debug-view.js";
 import { callerOf, type Member, onProcess, onRun, visibleRuns } from "./members.js";
 import { loadAs, openFor } from "./views.js";
+
+export { ItsRunChanged } from "./changes.js";
 
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
@@ -112,7 +115,8 @@ function panelType(panel: DebuggerPanel) {
   const actions = Object.values(DEBUGGER_ACTIONS[panel]) as string[];
   return viewType({
     type: debugType(panel),
-    on: [RunsChanged],
+    // its own run's acts only: an act on another run moves nothing it shows (#554)
+    on: [ItsRunChanged],
     data: ["title", "labels", "context", ...fields, "status", "refused"],
     async load(object, scope) {
       const { workspace } = scope;

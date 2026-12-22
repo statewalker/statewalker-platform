@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/core.page.browser",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The page's runtime without React: how a page reaches its app runtime on each host (the JSON API, the view hub, the content route), the storages it holds and serves to the runtime, its page actions, and the vault's client half (WebCrypto).",
   "bugs": {
@@ -61,5 +61,8 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -135,9 +135,13 @@ jobs:
           - { app: agents tools, host: bun, dir: fragments/system.agents, package: "@statewalker/system.agents", self: true, vitest: tests/tools.test.ts }
           # the limits of the app runtime's supervisor (statewalker/statewalker-root#982, ADR
           # generic-fragment-do-and-run-time-loaded-code point 9): 500 fragments from the archive
-          # store in one app runtime, against its memory and restart budgets (CellB in the
-          # browser once statewalker/cellb.dev#501 is fixed)
+          # store in one app runtime, against its memory and restart budgets
           - { app: runtime supervisor limits, host: workerd, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/limits/runtime-fragments.ts }
+          - { app: runtime supervisor limits, host: browser, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/limits/runtime-fragments.ts }
+          # the one Worker of a supervised application as Cloudflare deploys it, under `wrangler
+          # dev` (statewalker/statewalker-root#984): install, upgrade while running, alarm,
+          # Workflows; its deployment to an account is measured by tests/cloudflare/wizard.sh
+          - { app: one Worker, host: cloudflare, dir: packages/devkit.app-shell.node, package: "@statewalker/devkit.app-shell.node", self: true, script: tests/cloudflare/measure.ts }
     defaults:
       run:
         working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}

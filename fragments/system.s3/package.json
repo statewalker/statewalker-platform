@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/system.s3",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The S3 core fragment (id `system.s3`): S3 buckets (under an optional prefix) mounted as projects' files, the dialog that adds one, and the \"s3\" files backend (`./backend`) an application's host entries import.",
   "bugs": {
@@ -84,5 +84,8 @@
   "sideEffects": [
     "./src/backend.ts",
     "./dist/backend.js"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

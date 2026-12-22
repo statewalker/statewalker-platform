@@ -11,6 +11,7 @@ import * as m_Notes from "./Notes.js";
 import * as m_Pair from "./Pair.js";
 import * as m_Steps from "./Steps.js";
 import * as m_Trio from "./Trio.js";
+import * as m_doze from "./doze.js";
 import * as m_greet from "./greet.js";
 import * as m_nap from "./nap.js";
 import * as m_remind from "./remind.js";
@@ -908,6 +909,77 @@ export const BUNDLES: ProcessBundle[] = [
   },
   {
     "manifest": {
+      "name": "doze",
+      "version": 1,
+      "description": "Dozes a second, sleeps a second, then ends",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "bundleFormat": 1,
+      "hash": "1f21b1b830d94e149dd563ee30c343d797936b352ed42d27bd6541ecda4beaaf",
+      "inputs": {
+        "process.fsm.json": "4556111ee9e7f2c5673a87371a4bee69ab794b1fb136999970ae75d3e904dc80",
+        "process.json": "28ece9b36c12002e5cb57b0f95ddc57f385842e904d93857b26b2986088cb821",
+        "triggers/doze.ts": "5ca71e80119fb2cade8be231872e16ce3f24570dc9f877b82f0710a1512e7acd"
+      },
+      "spawns": {}
+    },
+    "chart": {
+      "key": "doze",
+      "description": "Doze, then sleep: two timers in a row.",
+      "outcome": "Slept.",
+      "transitions": [
+        [
+          "",
+          "*",
+          "Doze"
+        ],
+        [
+          "Doze",
+          "woke",
+          "Sleep"
+        ],
+        [
+          "Sleep",
+          "woke",
+          ""
+        ]
+      ],
+      "states": [
+        {
+          "key": "Doze",
+          "description": "Doze a second: its timer moves the run on to Sleep.",
+          "outcome": "Woke.",
+          "after": {
+            "1s": "woke"
+          },
+          "events": {
+            "woke": {
+              "description": "Woke."
+            }
+          }
+        },
+        {
+          "key": "Sleep",
+          "description": "Sleep a second: its timer ends the run.",
+          "outcome": "Woke.",
+          "after": {
+            "1s": "woke"
+          },
+          "events": {
+            "woke": {
+              "description": "Woke."
+            }
+          }
+        }
+      ]
+    },
+    "prompts": {},
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:triggers/doze.ts\nvar doze_exports = {};\n__export(doze_exports, {\n  Doze: () => Doze,\n  Sleep: () => Sleep\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/doze.ts\nvar Doze = observe({ watch: [] }, () => void 0);\nvar Sleep = observe({ watch: [] }, () => void 0);\n\n// process:__entry__.ts\nvar triggers = { ...doze_exports };\nvar handlers = {};\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+  },
+  {
+    "manifest": {
       "name": "greet",
       "version": 1,
       "description": "Greets someone, then ends",
@@ -1258,6 +1330,7 @@ export const MODULES: Record<string, ModuleExports> = {
   "1b7d05cf1a5713c63cd6b009290be3288d9e7b78abff5de062fe1737f671d3b5": m_Pair,
   "1624facbddf6cb6d5f844e705ae0183caf88152ad362588d240b3cb60f3a75be": m_Steps,
   "02f28d9a4f2b1993b79b70b7b85dd954006742e775ec2486d412de162d819546": m_Trio,
+  "1f21b1b830d94e149dd563ee30c343d797936b352ed42d27bd6541ecda4beaaf": m_doze,
   "ef9f15106e97cac5f3308fe8940756b46729c33b237ec8b7ea0fdc8798447ff6": m_greet,
   "e30fce6b2c22c9906dca184841766a7c23abb20d930a0af2068bb8094d9851a6": m_nap,
   "bf797ba9ab66caca005d53e8fd9ad9bcded9d6fc6407ddc72d5229ad7b967570": m_remind,

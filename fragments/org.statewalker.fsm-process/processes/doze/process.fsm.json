@@ -1,0 +1,22 @@
+{
+  "key": "doze",
+  "description": "Doze, then sleep: two timers in a row.",
+  "outcome": "Slept.",
+  "transitions": [["", "*", "Doze"], ["Doze", "woke", "Sleep"], ["Sleep", "woke", ""]],
+  "states": [
+    {
+      "key": "Doze",
+      "description": "Doze a second: its timer moves the run on to Sleep.",
+      "outcome": "Woke.",
+      "after": { "1s": "woke" },
+      "events": { "woke": "Woke." }
+    },
+    {
+      "key": "Sleep",
+      "description": "Sleep a second: its timer ends the run.",
+      "outcome": "Woke.",
+      "after": { "1s": "woke" },
+      "events": { "woke": "Woke." }
+    }
+  ]
+}

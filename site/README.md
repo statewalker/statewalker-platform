@@ -17,22 +17,12 @@ $SW_SITE dev site                                           # serve with live re
 $SW_SITE check site                                         # build, then open every page in Chromium
 ```
 
-`SW_SITE` is the kit's command. Until a release of `@statewalker/site-astro` carries `llms.txt`
-(releases are postponed), the site runs the kit from statewalker-knowledge's main, built from
-source at the commit `.github/workflows/site.yml` names in `kit-ref`, the same way CI does:
+`SW_SITE` is the kit's command, the published version CI uses
+(`.github/workflows/site.yml`, `site-astro-version`):
 
 ```sh
-git clone https://github.com/statewalker/statewalker-knowledge ../statewalker-knowledge
-git -C ../statewalker-knowledge checkout d7e264b39be0f399d855e65efa1f9ca96e7249e0
-(cd ../statewalker-knowledge && pnpm install --frozen-lockfile \
-  && pnpm --filter "@statewalker/site-astro..." run build)
-SW_SITE="node ../statewalker-knowledge/packages/site-astro/dist/cli.mjs"
+SW_SITE="npx -p @statewalker/site-astro@^0.4.0 sw-site"
 ```
-
-The kit is built in its own workspace, so its `catalog:` and `workspace:` dependencies resolve
-there and nothing is vendored here. Once a release has it, `SW_SITE` is
-`npx -p @statewalker/site-astro@<version> sw-site` and the workflow's `kit-ref` goes back to
-`site-astro-version`.
 
 The site is not a workspace package: the kit installs `site/package.json` (the fonts) itself
 when `site/node_modules` is missing. `check` builds into `site/dist/`, opens every page in

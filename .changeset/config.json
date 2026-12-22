@@ -2,7 +2,19 @@
   "$schema": "https://unpkg.com/@changesets/config@4.0.1/schema.json",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
-  "fixed": [],
+  "fixed": [
+    [
+      "@statewalker/core.app-runtime",
+      "@statewalker/core.host.browser",
+      "@statewalker/core.host.node",
+      "@statewalker/core.host.workerd",
+      "@statewalker/core.kernel",
+      "@statewalker/core.page.browser",
+      "@statewalker/core.ui.view-shadcn",
+      "@statewalker/core.workbench.view-shadcn",
+      "@statewalker/devkit.app-shell.node"
+    ]
+  ],
   "linked": [],
   "access": "public",
   "baseBranch": "main",

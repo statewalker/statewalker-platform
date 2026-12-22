@@ -1851,16 +1851,20 @@ export class RuntimeCell {
   /** A fragment's instance started job `id` (`ctx.jobs`): it joins the index, queued, as that
    * instance recorded it. Refused for a fragment this runtime does not run, a Workflow it does not
    * declare, or an id its instance never started (on Cloudflare, a fragment Worker's binding back
-   * reaches this with any runtime's name: statewalker-platform#445, gate pass 1). */
+   * reaches this with any runtime's name: statewalker-platform#445, gate pass 1). For a server half
+   * loaded at run time, the job's record is enough: the catalog here holds the runtime half alone,
+   * and the instance's facet checked the Workflow (statewalker/statewalker-root#983). */
   async jobStarted(fragment: string, id: string) {
     await this.#ready();
     this.#ws; // assembled: the index's listeners (system.jobs) hear it
     if (typeof fragment !== "string" || !this.fragmentIds().includes(fragment))
       throw new Error(`No fragment "${String(fragment)}" runs jobs in ${this.config.id}`);
-    const { job } = await this.#jobRecord(fragment, id);
-    const declared = this.#catalog.fragments
-      .get(fragment)
-      ?.bindings?.workflows?.some((w) => w.name === job?.workflow);
+    const { job, loaded } = await this.#jobRecord(fragment, id);
+    const declared =
+      loaded ||
+      this.#catalog.fragments
+        .get(fragment)
+        ?.bindings?.workflows?.some((w) => w.name === job?.workflow);
     if (!job || !declared) throw new Error(`"${fragment}" started no job ${String(id)}`);
     this.#jobs.record({ id: String(id), fragment, ...job });
   }

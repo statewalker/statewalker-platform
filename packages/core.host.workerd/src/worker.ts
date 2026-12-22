@@ -38,6 +38,7 @@ import { type Catalog, objectBindings } from "@statewalker/core.kernel";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 import {
   fragmentSupervision,
+  fragmentWorkflowClass,
   loaderForwardClass,
   type SupervisorEnv,
   type SupervisorState,
@@ -186,6 +187,10 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     ArchiveStoreDO,
     RuntimeEntrypoint,
     LoaderForward: loaderForwardClass(),
+    FragmentWorkflow: fragmentWorkflowClass(
+      options.shared ?? { modules: {}, imports: {} },
+      (env: Env) => cellEnv(env).FRAGMENT,
+    ),
     workflows,
     default: handler,
   };
@@ -216,8 +221,9 @@ export interface WorkerOptions {
    * `buildSharedModules`, with `FACET_SPECIFIER` among them). Given, a fragment instance whose app
    * runtime installed the fragment from the archive store runs that archive's server half in a
    * facet, loaded at run time (fragment-supervisor.ts, statewalker/statewalker-root#981); the
-   * Worker then binds `STORE` and `LOADER`, and its entry exports `LoaderForward`. Without it,
-   * every instance runs the catalog's compiled-in server part.
+   * Worker then binds `STORE` and `LOADER`, and its entry exports `LoaderForward`; with
+   * `FRAGMENT_WORKFLOW` (workerd-config.ts) declared and `FragmentWorkflow` exported, those
+   * fragments' Workflows run too (statewalker/statewalker-root#983). Without it, every instance runs the catalog's compiled-in server part.
    */
   shared?: SharedModulesMap;
   /**
@@ -262,6 +268,12 @@ export interface RuntimeWorker {
   /** The Worker Loader's forwarding entrypoint a loaded fragment that declares `bindings.loader`
    * gets (fragment-supervisor.ts): an entry with `shared` exports it under this name. */
   LoaderForward: new (
+    ctx: never,
+    env: never,
+  ) => object;
+  /** The one Workflow class of the fragments loaded at run time (fragment-supervisor.ts): an entry
+   * with `shared` that declares `FRAGMENT_WORKFLOW` exports it under this name. */
+  FragmentWorkflow: new (
     ctx: never,
     env: never,
   ) => object;

@@ -1,7 +1,7 @@
 {
   "name": "@statewalker/core.host.node",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "The in-process host on Node: the app runtime's Durable Objects on CellB in this process (`createCellRuntime`), their storage in memory or in a data directory, alarms kept across a restart, for fast runs, development servers and tests (`localHost(catalog)`, with its test helpers on top); and `./backends`, the Node files backend (a project in a directory of the machine).",
   "bugs": {
@@ -59,7 +59,9 @@
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-mem": "catalog:",
-    "@statewalker/webrun-files-node": "catalog:"
+    "@statewalker/webrun-files-node": "catalog:",
+    "@statewalker/webrun-views": "catalog:",
+    "esbuild": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -74,5 +76,8 @@
   "sideEffects": [
     "./src/backends.ts",
     "./dist/backends.js"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

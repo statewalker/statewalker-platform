@@ -58,7 +58,13 @@ import type {
   View,
   ViewToken,
 } from "./tokens.js";
-import type { ActionContext, View as ViewObject, ViewType } from "./views.js";
+import type {
+  ActionContext,
+  ChangeFilter,
+  ViewChange,
+  View as ViewObject,
+  ViewType,
+} from "./views.js";
 import {
   type ServerWorkflows,
   scopedWorkflow,
@@ -800,18 +806,40 @@ export type ViewDeclaration = Omit<ViewType, "load" | "actions" | "on"> & {
    * gets it as `title`. */
   title?: string;
   icon?: string;
-  /** The typed changes that reload its open objects: no `Views.reload` by hand. */
-  on?: readonly ChangeToken<unknown>[];
+  /** The typed changes that reload its open objects: no `Views.reload` by hand. A token reloads
+   * every one; `changeWhen(Token, filter)` the ones its filter picks. */
+  // biome-ignore lint/suspicious/noExplicitAny: each filter takes its own change's payload
+  on?: readonly (ChangeToken<unknown> | ChangeWhen<any>)[];
   load?: (object: ViewObject, ctx: Ctx) => void | Promise<void>;
   actions?: Readonly<Record<string, (context: ActionContext & { ctx: Ctx }) => Promise<void>>>;
 };
+
+/** A typed change that reloads only the open objects `when` picks (`ViewDeclaration.on`). */
+export interface ChangeWhen<P> {
+  readonly change: ChangeToken<P>;
+  readonly when: ChangeFilter<P>;
+}
+
+/** `Token`'s change reloads only the open objects `when` picks, from its payload and each one's
+ * params: `on: [changeWhen(RunsChanged, (p, params) => !p.run || p.run === params.run)]`. */
+export const changeWhen = <P>(change: ChangeToken<P>, when: ChangeFilter<P>): ChangeWhen<P> => ({
+  change,
+  when,
+});
 
 /** A view object type: how its objects load, draw and act. */
 export const viewType = ({ on, ...type }: ViewDeclaration): ViewTypeContribution =>
   ({
     kind: "viewType",
     ...type,
-    ...(on ? { on: on.map((c) => c.id) } : {}),
+    ...(on
+      ? {
+          on: on.map(
+            (c): ViewChange =>
+              "change" in c ? { change: c.change.id, when: c.when as ChangeFilter } : c.id,
+          ),
+        }
+      : {}),
   }) as ViewTypeContribution;
 
 export interface ProvideOptions<T, L extends Level> {
@@ -1269,16 +1297,20 @@ export function withServer<S extends ServerMethods, St extends SettingValues>(
   });
 }
 
+/** The Workflows a server part declares (`defineServer(methods, { workflows })`), by name: what a
+ * host that loads the server part alone, without its definition, runs. */
+export function serverWorkflowsOf(server: unknown): WorkflowDeclaration[] {
+  const declared = (
+    server as { [WORKFLOWS]?: Readonly<Record<string, WorkflowClass>> } | undefined
+  )?.[WORKFLOWS];
+  return Object.entries(declared ?? {}).map(([name, c]) => ({ name, class: c }));
+}
+
 function withWorkflows<S extends ServerMethods, St extends SettingValues>(
   fragment: Fragment<S, St>,
 ): Fragment<S, St> {
-  const declared = (
-    fragment.server as { [WORKFLOWS]?: Readonly<Record<string, WorkflowClass>> } | undefined
-  )?.[WORKFLOWS];
-  if (!declared) return fragment;
-  const workflows = Object.entries(declared).map(
-    ([name, c]): WorkflowDeclaration => ({ name, class: c }),
-  );
+  if (!(fragment.server as { [WORKFLOWS]?: unknown } | undefined)?.[WORKFLOWS]) return fragment;
+  const workflows = serverWorkflowsOf(fragment.server);
   return { ...fragment, bindings: { ...fragment.bindings, workflows } };
 }
 

@@ -129,6 +129,16 @@ export const ARCHIVE_STORE_OBJECT: DurableObjectDeclaration = {
   className: "ArchiveStoreDO",
 };
 
+/** The host's one Workflow of the fragments it loads at run time (worker.ts `FragmentWorkflow`,
+ * statewalker/statewalker-root#983; ADR generic-fragment-do-and-run-time-loaded-code point 6): an
+ * application that installs fragments from the store declares it once, whatever their Workflows.
+ * Not declared by default, as `ARCHIVE_STORE_OBJECT`. */
+export const FRAGMENT_WORKFLOW: WorkflowDeclaration = {
+  binding: "FRAGMENT_WORKFLOW",
+  name: "fragment-workflow",
+  className: "FragmentWorkflow",
+};
+
 /** The app runtime Worker's Durable Objects (worker.ts). */
 export const RUNTIME_DURABLE_OBJECTS: DurableObjectDeclaration[] = [
   { binding: "RUNTIME", className: "AppRuntimeDO" },

@@ -18,8 +18,8 @@ import {
   Engine,
   viewPrefixes as P,
   RUN_TYPE,
-  RunsChanged,
 } from "./api.js";
+import { ItsRunChanged } from "./changes.js";
 import {
   type DebugBreakpoint,
   type Evaluate,
@@ -192,7 +192,7 @@ function debugViewType() {
     type: DEBUG_TYPE,
     title: "Debugger",
     icon: "eye",
-    on: [RunsChanged],
+    on: [ItsRunChanged],
     data: [
       "title",
       "labels",
