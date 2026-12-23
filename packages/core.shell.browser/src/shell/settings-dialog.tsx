@@ -85,6 +85,14 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
   const groupOf = (id: string) => all.find((g) => g.id === id) ?? { id, title: id };
   const path = (g: Json): string =>
     g.parent ? `${path(groupOf(g.parent))} › ${g.title}` : str(g.title);
+  // a group with no icon has its parent's
+  const iconOf = (g: Json): string => g.icon ?? (g.parent ? iconOf(groupOf(g.parent)) : "settings");
+  // The list is flat: a group names its parent when its own title and icon do not tell it apart
+  // (what agents may do with Git, beside Git's own settings).
+  const parentOf = (g: Json): string | undefined =>
+    g.parent && (!g.icon || groups.some((o) => o.id !== g.id && o.title === g.title))
+      ? path(groupOf(g.parent))
+      : undefined;
   const q = query.trim().toLowerCase();
   const found = settings.filter((s) => matches(s, q));
   // a group showing a view (the mounts) is found by its title
@@ -163,8 +171,13 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
                         className={cn(entry, active && "bg-accent font-medium")}
                         onClick={() => show(g.id)}
                       >
-                        <Icon plain name={g.icon ?? "settings"} className={icon} />
-                        <span className="truncate">{g.title}</span>
+                        <Icon plain name={iconOf(g)} className={icon} />
+                        <span className="truncate">
+                          {g.title}
+                          {parentOf(g) ? (
+                            <span className="text-muted-foreground"> · {parentOf(g)}</span>
+                          ) : null}
+                        </span>
                       </button>
                     );
                   })}
@@ -244,7 +257,7 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
                       className={cn(entry, "w-auto font-semibold")}
                       onClick={() => show(g.id)}
                     >
-                      <Icon plain name={g.icon ?? "settings"} className={icon} />
+                      <Icon plain name={iconOf(g)} className={icon} />
                       {path(g)}
                     </button>
                   </h3>

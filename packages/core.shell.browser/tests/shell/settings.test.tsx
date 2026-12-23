@@ -23,11 +23,16 @@ const MODEL = {
     { id: "files", title: "Files", section: "options" },
     { id: "files.tree", title: "Tree", parent: "files", icon: "folder-tree" },
     { id: "git", title: "Git" },
+    { id: "policy", title: "Agents", icon: "bot" },
+    { id: "policy.git", title: "Git", parent: "policy" },
+    { id: "policy.shell", title: "Shell", parent: "policy" },
   ],
   settings: [
     setting("w/dark", "look", "Dark"),
     setting("e/hidden", "files.tree", "Hidden files", { description: "Show them", user: true }),
     setting("g/save", "git", "Checkpoints", { workspace: true }),
+    setting("a/git", "policy.git", "Commit"),
+    setting("a/shell", "policy.shell", "Run"),
   ],
   pages: [{ command: "s3/show", title: "S3 Storages…" }],
 };
@@ -56,6 +61,9 @@ it("lists the groups with something to show, each with an icon, in two parts", (
   expect(part("Features")).toEqual([
     ["Tree", "folder-tree"],
     ["Git", "settings"],
+    // named with their parent: the same title as another, or no icon of their own
+    ["Git · Agents", "bot"],
+    ["Shell · Agents", "bot"],
     ["S3 Storages…", "app-window"],
   ]);
 });
