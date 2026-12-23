@@ -58,6 +58,23 @@ export const ListSessions = command("list", {
     sessions: s.array(SessionSchema, { description: "The sessions, the last changed first" }),
   }),
 });
+/** The sessions whose title or messages hold a text, the last changed first. */
+export const FindSessions = command("find", {
+  title: "Find in Chats",
+  access: "read",
+  input: { query: s.string({ description: "What was said, or a part of a title" }) },
+  output: s.object({
+    found: s.array(
+      s.object({
+        id: s.string({ description: "The session's id" }),
+        passage: s.optional(
+          s.string({ description: "What was said there (none: only its title matches)" }),
+        ),
+      }),
+      { description: "The sessions found, the last changed first; case and accents are ignored" },
+    ),
+  }),
+});
 /** Sends the user's text to a session and runs its turn: the events it added. */
 export const SendMessage = command("send", {
   title: "Send to the Chat",
@@ -116,12 +133,20 @@ export const ShowSessions = command("sessions", {
   output: Surface,
 });
 
+/** A session found, and what was said there. */
+export interface FoundSession {
+  id: string;
+  passage?: string;
+}
+
 /** Each member's sessions, kept by the server part (`user`: whose, "" the runtime's own): the
  * only part of the runtime half that knows the server part. It acts as its caller. The server
  * part's methods are checked against it (`ServerOf<ChatsApi>`, src/server.ts). */
 export interface ChatsApi {
   /** A member's sessions, the last changed first. */
   list(user: string): Promise<ChatSession[]>;
+  /** The member's sessions that hold `query`, each with the newest passage that does. */
+  search(user: string, query: string): Promise<FoundSession[]>;
   create(user: string, title: string, now: number): Promise<ChatSession>;
   /** A member's session; null for none of theirs with that id. */
   find(user: string, id: string): Promise<ChatSession | null>;
