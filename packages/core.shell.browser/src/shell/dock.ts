@@ -1,12 +1,14 @@
-// Where a view goes on the page's dock (statewalker/statewalker-root#1059): where the application's
-// layout puts it, else its view type's `place`, else its client half's zone, else the centre.
+// Where a view goes on the page's dock, and how one already open moves there
+// (statewalker/statewalker-root#1059, #1060): where the person moved the views of its type, else
+// where the application's layout puts it, else its view type's `place`, else its client half's zone,
+// else the centre.
 
 import type { ClientStub } from "@statewalker/webrun-views";
 import type { DockviewApi, IDockviewPanel } from "dockview-react";
 import type { TextDirection } from "./direction.js";
-import { edgeOf, placeOf } from "./layouts.js";
+import { choices, type DeviceMode, edgeOf, placeOf } from "./layouts.js";
 import { pageSurfaces } from "./surfaces.js";
-import { type MetPlace, meetPlace } from "./view-place.js";
+import { type ChosenZone, chosenPlace, type MetPlace, meetPlace } from "./view-place.js";
 
 /** What a docked panel is to the views opened after it: `beside`, one its view type's `place` put
  * next to another view, so no zone's own; else its zone. Kept in the panel's `params`, so in the
@@ -30,6 +32,9 @@ function panelZoneOf(met: MetPlace, api: DockviewApi): PanelZone | undefined {
   return mate ? zoneOf(mate) : "beside";
 }
 
+/** A side column's width when a person moves a view there and nothing says its width. */
+const COLUMN_WIDTH = 320;
+
 /** Where a view goes on the dock. */
 export interface Spot {
   floating?: Pick<Extract<MetPlace, { kind: "floating" }>, "width" | "height" | "position">;
@@ -49,23 +54,25 @@ export interface Spot {
 }
 
 /** Where the view `id` goes among the other panels. `recent`: the panels, the last in front
- * first. */
+ * first; `chosen`: the zone the person chose for it. */
 export function spotFor(
   api: DockviewApi,
   client: Pick<ClientStub, "model">,
   dir: TextDirection,
   recent: readonly string[],
   id: string,
+  chosen?: ChosenZone,
 ): Spot {
   const homeId = pageSurfaces.home();
   const info = pageSurfaces.info(id);
+  const wishes = pageSurfaces.places(client.model(id));
   const front = (panel: string) => {
     const at = recent.indexOf(panel);
     return at < 0 ? recent.length : at;
   };
   const others = api.panels.filter((p) => p.id !== id);
   const met = meetPlace(
-    pageSurfaces.layoutZone(id) ? [] : pageSurfaces.places(client.model(id)),
+    chosen ? [chosenPlace(chosen, wishes)] : pageSurfaces.layoutZone(id) ? [] : wishes,
     [...others]
       .sort((a, b) => front(a.id) - front(b.id))
       .map((p) => ({
@@ -79,7 +86,7 @@ export function spotFor(
   const placed = others.flatMap((p) => {
     const zone = zoneOf(p);
     if (p.group.api.location.type !== "grid" || zone === "beside") return [];
-    // one its type put in the centre is there, not in its client half's group
+    // one its type or the person put in the centre is there, not in its client half's group
     const group =
       zone === "main" && !p.params?.zone ? pageSurfaces.info(p.id)?.group?.id : undefined;
     return [{ id: p.id, zone, group }];
@@ -96,13 +103,19 @@ export function spotFor(
   }
   const zone = met?.zone ?? pageSurfaces.zone(id);
   const group = zone === "main" && !met ? info?.group : undefined;
-  const position =
-    placeOf(id, zone, group, placed, homeId, dir) ??
-    (others.length ? edgeOf(zone, placed, dir) : undefined);
+  // a view moved to the end joins the column there, if any
+  const column = chosen === "aside" ? placed.find((p) => p.zone === "aside") : undefined;
+  const position = column
+    ? { referencePanel: column.id, direction: "within" as const }
+    : (placeOf(id, zone, group, placed, homeId, dir) ??
+      (others.length ? edgeOf(zone, placed, dir) : undefined));
   return {
     ...(position ? { position } : {}),
     ...(met ? { zone } : {}),
-    width: met?.width ?? (zone === "aside" ? info?.width : undefined),
+    width:
+      met?.width ??
+      (zone === "aside" || chosen === "side" ? info?.width : undefined) ??
+      (chosen && zone !== "main" ? COLUMN_WIDTH : undefined),
     height: met?.height,
     editor,
   };
@@ -122,4 +135,95 @@ export function sizeTo(
 ) {
   if (!panel || floating || panel.group.panels.length > 1 || !(width || height)) return;
   panel.group.api.setSize({ ...(width ? { width } : {}), ...(height ? { height } : {}) });
+}
+
+/** Moves an open panel to `spot`. It is never removed, so its view doesn't close. */
+export function moveTo(api: DockviewApi, panel: IDockviewPanel, spot: Spot, dir: TextDirection) {
+  const floats = panel.group.api.location.type === "floating";
+  const { position } = spot;
+  if (spot.floating) api.addFloatingGroup(panel, spot.floating);
+  else if (position && "referencePanel" in position) {
+    const group = api.getPanel(position.referencePanel)?.group;
+    const at = {
+      above: "top",
+      below: "bottom",
+      within: "center",
+      left: "left",
+      right: "right",
+    } as const;
+    if (group && !(group === panel.group && position.direction === "within"))
+      panel.api.moveTo({ group, position: at[position.direction] });
+  } else if (position || floats) {
+    const direction = position?.direction ?? (dir === "ltr" ? "right" : "left");
+    panel.api.moveTo({ group: api.addGroup({ direction }) });
+  }
+  // after the move, which `followMoves` reads as a drag
+  panel.api.updateParameters({ zone: spot.zone });
+  sizeTo(panel, spot);
+  panel.api.setActive();
+}
+
+/** Keeps what a docked panel is to the others (`zoneOf`) in step with the tabs a person drags: in
+ * another view's group, what that view is; split off on its own, no zone's (`beside`), but a main
+ * view stays one, where the next editors may open. */
+export function followMoves(api: DockviewApi) {
+  return api.onDidMovePanel(({ panel }) => {
+    if (panel.group.api.location.type !== "grid") return;
+    const mate = panel.group.panels.find((p) => p.id !== panel.id);
+    const was = zoneOf(panel);
+    const zone = mate ? zoneOf(mate) : was === "main" ? was : "beside";
+    if (zone !== was) panel.api.updateParameters({ zone });
+  });
+}
+
+/** Whether the home view is docked in its own zone, whose column takes its width. */
+export const homeInPlace = (home: IDockviewPanel | undefined): boolean =>
+  home?.group.api.location.type === "grid" && zoneOf(home) === pageSurfaces.zone(home.id);
+
+/** What a person's choice for a view is remembered under: its view type. An editor has none:
+ * moving one file is no wish for every other. */
+const choiceKey = (client: Pick<ClientStub, "model">, id: string) =>
+  id.startsWith("editor:") ? undefined : (pageSurfaces.type(client.model(id)) ?? id);
+
+/** The zone the person last chose for the views of `id`'s type, in this browser. */
+export function chosenFor(
+  client: Pick<ClientStub, "model">,
+  runtime: string,
+  mode: DeviceMode,
+  id: string,
+): ChosenZone | undefined {
+  const key = choiceKey(client, id);
+  return key ? choices.load(runtime, mode)[key] : undefined;
+}
+
+/** Remembers the zone chosen for `id`'s type, or forgets it (undefined). */
+export function rememberChoice(
+  client: Pick<ClientStub, "model">,
+  runtime: string,
+  mode: DeviceMode,
+  id: string,
+  zone: ChosenZone | undefined,
+): void {
+  const key = choiceKey(client, id);
+  if (key) choices.save(runtime, mode, key, zone);
+}
+
+/** The entries of a tab's menu: a text's key and English, and the zone it moves the view to (none:
+ * where it would open by itself). They name the side the view goes to, whichever the zone's is. */
+export function moveEntries(
+  floats: boolean,
+  dir: TextDirection,
+): { text: [key: string, english: string]; zone: ChosenZone | undefined }[] {
+  const left: [string, string] = ["tab.left", "Move to the left"];
+  const right: [string, string] = ["tab.right", "Move to the right"];
+  const [start, end] = dir === "rtl" ? [right, left] : [left, right];
+  return [
+    { text: start, zone: "side" },
+    { text: ["tab.centre", "Move to the centre"], zone: "main" },
+    { text: end, zone: "aside" },
+    ...(floats
+      ? []
+      : [{ text: ["tab.float", "Float"] as [string, string], zone: "floating" as const }]),
+    { text: ["tab.reset", "Reset location"], zone: undefined },
+  ];
 }

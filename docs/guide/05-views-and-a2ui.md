@@ -394,8 +394,8 @@ which the first that can be met is used.
 - **`width`, `height`**: the size in pixels, optional. A view that joins a group keeps the group's.
 
 Start and end are the reading direction's: the page mirrors them under a right-to-left locale.
-An application's layout goes before `place`, a client half's `zone` after it, and the centre is
-last. A place is where a view opens the first time: a saved arrangement brings it back where the
+What the person last chose for the type (the tab's menu) goes first, then an application's layout,
+then `place`, then a client half's `zone`, and the centre is last. A place is where a view opens the first time: a saved arrangement brings it back where the
 person left it. A phone shows one view at a time, so nothing is placed there.
 
 ## Examples
