@@ -21,6 +21,7 @@ function setup(loadMs = 0) {
     type: "test/todos",
     title: "Todos",
     icon: "list-todo",
+    place: { zone: "aside", width: 320 },
     on: [TodoChanged.id],
     data: ["title", "n"],
     async load(view) {
@@ -149,16 +150,21 @@ test("a closed object is not reloaded: nothing to unsubscribe", async () => {
   expect(loads.get("home")).toBe(1);
 });
 
-test("a surface carries its type's tab title (as loaded) and icon; a type without them has none", async () => {
+test("a surface carries its type, and the type's tab title (as loaded), icon and place, if any", async () => {
   const { views } = setup();
   const { port1, port2 } = new MessageChannel();
   views.serve(port1);
   const tab = new Subscriber("tab", port2);
   await views.open({ id: "home", type: "test/todos" });
   await views.open({ id: "p", type: "test/plain" });
-  await tab.until(() => tab.model("home")?.surface && tab.model("p"));
-  expect(tab.model("home").surface).toEqual({ title: "Tâches", icon: "list-todo" });
-  expect(tab.model("p").surface).toBeUndefined();
+  await tab.until(() => tab.model("home")?.surface && tab.model("p")?.surface);
+  expect(tab.model("home").surface).toEqual({
+    type: "test/todos",
+    title: "Tâches",
+    icon: "list-todo",
+    place: [{ zone: "aside", width: 320 }],
+  });
+  expect(tab.model("p").surface).toEqual({ type: "test/plain" });
   port1.close();
   port2.close();
 });

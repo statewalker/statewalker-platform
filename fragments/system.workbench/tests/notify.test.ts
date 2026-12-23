@@ -5,8 +5,8 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
-import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
-import { NotifySeen, NotifyTo, start } from "./app.js";
+import { dialogsView, SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
+import { NOTIFIER, NotifyKind, NotifySeen, NotifyTo, start } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
 type Json = any;
@@ -85,4 +85,20 @@ test("a member's button that fails tells that member alone", async () => {
   await bob.until(() => notes(bob, dialogsView("bob")).some((n) => n.level === "error"));
   expect(notes(alice, WORKBENCH_VIEW)).toEqual([]);
   expect(notes(bob, WORKBENCH_VIEW)).toEqual([]);
+});
+
+test("a kind's setting: shown, listed alone (quiet), or not kept at all", async () => {
+  const { app, alice, notes } = await members();
+  const set = (value: string) => app.run(SetSetting, { key: `${NOTIFIER}/kind`, value });
+  await app.run(NotifyKind, { message: "shown" });
+  await alice.until(() => notes(alice, WORKBENCH_VIEW).length === 1);
+  await set("off");
+  await app.run(NotifyKind, { message: "dropped" });
+  await set("bell");
+  await app.run(NotifyKind, { message: "listed" });
+  await alice.until(() => notes(alice, WORKBENCH_VIEW).length === 2);
+  expect(notes(alice, WORKBENCH_VIEW).map((n) => [n.message, n.quiet])).toEqual([
+    ["shown", undefined],
+    ["listed", true],
+  ]);
 });

@@ -123,6 +123,9 @@ export interface SurfaceInfo {
   /** The page's home view: the phone's first tab, and closed only to hide (it comes back with a
    * fresh layout). */
   home?: boolean;
+  /** It shows an embedded page (an `<iframe>`): the page keeps it in place in the document, so it
+   * isn't loaded again when its tab is hidden, floated or docked elsewhere. */
+  embeds?: boolean;
 }
 
 /** A menu item a page runs itself. */

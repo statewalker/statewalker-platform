@@ -21,7 +21,7 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { ID, type OfferedCommand } from "../src/api.js";
+import { ID, type OfferedCommand, Sandbox } from "../src/api.js";
 import { EMPTY_GRANT, type SandboxGrant as Grant } from "../src/grant.js";
 import { createSandboxBroker, type SandboxBroker } from "./broker.js";
 import { openSandboxFrame, type SandboxFrame } from "./frame.js";
@@ -369,7 +369,9 @@ export function SandboxWorkspace(props: ComponentProps) {
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("SandboxWorkspace", SandboxWorkspace);
-  // the view's tab is its view type's (title and icon)
+  // the view's tab is its view type's (title and icon); its frame gets its ports once, so it is
+  // never loaded again
+  renderer.surface?.({ match: Sandbox.id, embeds: true });
 }
 
 /** Keeps what the page gives (its `narrow`). The sandbox view opens by the application's layout

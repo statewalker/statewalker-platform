@@ -25,15 +25,22 @@ import agentsPackage from "@statewalker/system.agents/package.json" with { type:
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView } from "@statewalker/system.workbench/api";
+import {
+  dialogsView,
+  SETTINGS_VIEW,
+  SetSetting,
+  ShowSettings,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AgentContext,
   AgentPlugin,
   AskUser,
   chatView,
+  FirstQuestions,
   GetContext,
   History,
+  Questions,
   RunTurn,
   Send,
   ShowChat,
@@ -125,6 +132,41 @@ const notebook = defineFragment({
 
 const assistantApp = () => testApplication([l10n, workbench, agents, assistant, notebook as never]);
 
+/** A fragment that suggests `questions`, or fails. */
+const asks = (id: string, suggest: () => Promise<string[]>) =>
+  defineFragment({
+    id: `org.example.${id}`,
+    contributes: [provide(Questions, { level: "workspace", create: () => ({ suggest }) })],
+  }) as never;
+
+test("the first questions take one of each fragment in turn, at most four; one that fails gives none", async () => {
+  let files = ["a", "b", "c", "d"];
+  const app = await testApplication([
+    l10n,
+    workbench,
+    agents,
+    assistant,
+    asks("files", async () => files),
+    asks("broken", () => Promise.reject(new Error("no index"))),
+    asks("todos", async () => ["x", "a"]),
+  ]);
+  expect(await app.run(FirstQuestions)).toEqual({ questions: ["a", "x", "b", "c"] });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await app.run(ShowChat);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).questions).toHaveLength(4);
+  expect(tab.model(surfaceId).suggest).toBe("To start, for example:");
+  // one is sent as if typed: here no agents run, so it says why, and they are offered again
+  await tab.act(surfaceId, "ask", { text: "a" });
+  await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
+  await tab.until(() => tab.model(surfaceId).questions.length === 4);
+  // shown again while open, it offers what there is to ask now
+  files = [];
+  await app.run(ShowChat);
+  await tab.until(() => tab.model(surfaceId).questions.length === 2);
+  app.sleep();
+});
+
 test("where no agents run, a turn says why, and the Chat view shows it", async () => {
   const app = await assistantApp();
   await expect(app.run(Send, { text: "hello" })).rejects.toMatchObject({
@@ -180,4 +222,37 @@ test("each member has their own Chat view", async () => {
   expect((await app.run(ShowChat)).surfaceId).toBe(chatView("test"));
   expect((await app.runAs("bob", ShowChat)).surfaceId).toBe(chatView("bob"));
   app.sleep();
+});
+
+test("the settings dialog has a policy choice for each command agents may call, by fragment", async () => {
+  const app = await assistantApp();
+  const tab = new Subscriber("test", await app.connect("test"));
+  await app.run(ShowSettings);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+  const model = () => (tab.model(SETTINGS_VIEW) ?? {}) as any;
+  await tab.until(() => model().settings?.length > 0);
+  // the group comes under the policy's, among the dialog's others
+  const ids = model().groups.map((g: { id: string }) => g.id);
+  const at = ids.indexOf("agent-policy");
+  expect(ids.slice(at + 1, at + 3).sort()).toEqual([
+    "agent-policy.org-example-notebook",
+    "agent-policy.org-statewalker-assistant",
+  ]);
+  const key = `org.statewalker.assistant/policy-command-${NB}:add`;
+  const choice = () => model().settings.find((s: { key: string }) => s.key === key);
+  expect(choice()).toMatchObject({
+    group: "agent-policy.org-example-notebook",
+    title: "Add",
+    type: "choice",
+    value: "level",
+    default: "level",
+    user: null,
+    workspace: null,
+  });
+  expect(choice().choices[0]).toEqual({ value: "level", label: "Same as Writes" });
+  // the user's own command is no agent's: no choice for it
+  expect(model().settings.some((s: { key: string }) => s.key.endsWith(":clear"))).toBe(false);
+  await app.run(SetSetting, { key, value: "block", scope: "user" });
+  await tab.until(() => choice().user === "block");
+  expect(choice().value).toBe("block");
 });

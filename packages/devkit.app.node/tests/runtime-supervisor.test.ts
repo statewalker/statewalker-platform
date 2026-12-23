@@ -33,6 +33,7 @@ const app: HostApp = {
   }),
 };
 const RT = "alice/supervised";
+const BOB = "bob/supervised";
 const LOADED = "org.example.loaded";
 const NEEDY = "org.example.needy";
 const BROKEN = "org.example.broken";
@@ -103,6 +104,33 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
       out.installed = await api("install", LOADED);
       out.v1 = await hello();
       out.variables = await api("run", `${LOADED}/variables`, {});
+      // what the installed code reaches of the host's objects: its own runtime's, no one else's,
+      // also where another user's runtime has the same code
+      const bob = (method: string, ...args: unknown[]) => run.api("runtime", BOB, method, ...args);
+      await bob("create", { id: BOB, owner: "bob", application: supervisedApp.id });
+      await bob("uploadArchive", v1);
+      await bob("install", LOADED);
+      const reach = async (rt: string, me: string, other: string, theirs: string) => {
+        const calls = {
+          ownSettings: ["PROFILE", me, "settings"],
+          ownArchives: ["STORE", "host", "list", me],
+          ownInstance: ["FRAGMENT", `${rt}/${LOADED}`, "stats"],
+          ownIndex: ["PROFILE", other, "unlistRuntime", rt],
+          settings: ["PROFILE", other, "settings"],
+          vault: ["PROFILE", other, "vaultKeys"],
+          index: ["PROFILE", other, "unlistRuntime", theirs],
+          archives: ["STORE", "host", "list", other],
+          release: ["STORE", "host", "release", me, theirs, LOADED, "0123456789abcdef"],
+          instance: ["FRAGMENT", `${theirs}/${LOADED}`, "stats"],
+          runtime: ["RUNTIME", theirs, "dump"],
+        };
+        const answers = (await run.api("runtime", rt, "run", `${LOADED}/reach`, {
+          calls: Object.values(calls),
+        })) as string[];
+        return Object.fromEntries(Object.keys(calls).map((k, i) => [k, answers[i]]));
+      };
+      out.aliceReaches = await reach(RT, "alice", "bob", BOB);
+      out.bobReaches = await reach(BOB, "bob", "alice", RT);
       // the runtime's connections reach its facet through the supervisor
       out.connected = await run.connect(RT, "events").then(
         () => true,
@@ -181,6 +209,22 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
     expect(out.v1).toBe("loaded v1");
     // the key that signs tokens, and the Worker's other variables, stay out of its reach
     expect(out.variables).toEqual(["AUTH_PUBLIC_KEY"]);
+    const refused = expect.stringMatching(/^Not this app runtime's/);
+    const reaches = {
+      ownSettings: "ok",
+      ownArchives: "ok",
+      ownInstance: "ok",
+      ownIndex: "ok",
+      settings: refused,
+      vault: refused,
+      index: refused,
+      archives: refused,
+      release: refused,
+      instance: refused,
+      runtime: "no binding",
+    };
+    expect(out.aliceReaches).toEqual(reaches);
+    expect(out.bobReaches).toEqual(reaches);
     expect(out.connected).toBe(true);
     const installed = out.afterInstall as { supervision: Supervision; repository: string };
     expect(installed.repository).toMatch(/^[0-9a-f]{16}$/);

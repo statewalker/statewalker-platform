@@ -1633,7 +1633,7 @@ here, not in kernel-legacy.core, by ADR prototype-is-the-platform; tests in
   window is 30 days, or less by the host's `RUNTIME_REMOVAL_DAYS`. The runtime sets its Durable
   Object's alarm (`ctx.storage.setAlarm`; the in-process host keeps it, `alarms()` and
   `runAlarms()`); the alarm purges every fragment instance the runtime ever called (recorded in
-  its kv, `instances`) and then its own storage, dropping their tables, so the id is free again.
+  its kv, `instances`) and then its own storage, dropping their tables, so the id is free again (on a supervised host, for the same owner only, once it had an archive installed).
 - **Export and import.** `exportRuntime` gives `{ formatVersion, application, overlay, projects,
   settings: { workspace, project } }`: no owner, members, revocations or removal. With `{ data:
   true }` it adds what each fragment instance's server `export({ projects })` gives; the files
