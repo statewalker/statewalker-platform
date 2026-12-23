@@ -3120,5 +3120,236 @@
         "description": "Give the text or the bytes (base64) to write to {uri}"
       }
     }
+  },
+  "FileActions": {
+    "kind": "adapter",
+    "id": "system.files/file-actions"
+  },
+  "FileActionsFor": {
+    "kind": "command",
+    "id": "system.files/actions-for",
+    "title": "Actions on files",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uris": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 500,
+          "description": "Resource URIs, at most 500"
+        }
+      },
+      "required": ["uris"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string"
+              },
+              "destructive": {
+                "type": "boolean"
+              },
+              "command": {
+                "type": "string",
+                "description": "The command's id"
+              },
+              "args": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": ["title", "command"]
+          }
+        }
+      },
+      "required": ["actions"]
+    }
+  },
+  "FileFields": {
+    "kind": "adapter",
+    "id": "system.files/file-fields"
+  },
+  "FileInfoChanged": {
+    "kind": "change",
+    "id": "system.files/file-info-changed"
+  },
+  "FilePreview": {
+    "kind": "adapter",
+    "id": "system.files/file-preview"
+  },
+  "FileProgress": {
+    "kind": "adapter",
+    "id": "system.files/file-progress"
+  },
+  "FileStatus": {
+    "kind": "adapter",
+    "id": "system.files/file-status"
+  },
+  "FilesInfo": {
+    "kind": "command",
+    "id": "system.files/info",
+    "title": "What is known about files",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uris": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 500,
+          "description": "Resource URIs, at most 500"
+        },
+        "detailed": {
+          "type": "boolean",
+          "description": "Everything, a preview included, not only what a list shows"
+        }
+      },
+      "required": ["uris"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "progress": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "done": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "run": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "command": {
+                        "type": "string",
+                        "description": "The command's id"
+                      },
+                      "args": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": ["title", "command"]
+                  }
+                },
+                "required": ["label"]
+              },
+              "statuses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "severity": {
+                      "enum": ["error", "conflict", "warning", "changed", "ok"],
+                      "type": "string"
+                    },
+                    "word": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "command": {
+                          "type": "string",
+                          "description": "The command's id"
+                        },
+                        "args": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": ["title", "command"]
+                    }
+                  },
+                  "required": ["severity", "word", "text"]
+                }
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "column": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "title", "value"]
+                }
+              },
+              "preview": {
+                "type": "object",
+                "properties": {
+                  "uri": {
+                    "type": "string"
+                  },
+                  "mime": {
+                    "type": "string"
+                  }
+                },
+                "required": ["uri", "mime"]
+              }
+            },
+            "required": ["uri", "statuses", "fields"]
+          }
+        }
+      },
+      "required": ["files"]
+    }
   }
 }

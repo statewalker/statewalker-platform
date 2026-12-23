@@ -1,0 +1,409 @@
+// What other fragments know about files (statewalker/statewalker-root#1073), drawn in the
+// explorer's rows, in the file panels and in File Properties. The views' data models hold none of
+// it, being shared between members: the page asks (`FilesInfo`, as its member) about the files it
+// shows, again whenever the model's `info` changes, at most four times a second.
+//
+//   RowInfo      a row's badge (its heaviest status) and its progress bar
+//   FileDetails  every status with its command, the fields and the preview, in File Properties
+
+import { runOn, useModel, useT } from "@statewalker/core.shell.browser";
+import { run } from "@statewalker/core.shell.browser/connection";
+import {
+  Button,
+  cn,
+  Icon,
+  PointMenu,
+  Progress as ProgressBar,
+} from "@statewalker/core.ui.view-shadcn";
+import {
+  FileActionsFor,
+  type FileInfoEntry,
+  type FileStatusEntry,
+  FilesInfo,
+  MAX_INFO,
+  type Progress,
+  type Severity,
+} from "@statewalker/system.files/api";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { useEffect, useRef, useState } from "react";
+
+/** The least time between two questions, and how long a first one waits for the rest of the rows
+ * (ms). */
+const PACE = { between: 250, first: 40 };
+/** How long work goes on before its bar shows: a short one never flashes (ms). */
+const SHOWN_AFTER = 500;
+/** The least time between two reads of a preview's bytes (ms). */
+const REREAD_AFTER = 1000;
+/** The most columns other fragments add to a panel. */
+const MAX_COLUMNS = 3;
+
+type Known = ReadonlyMap<string, FileInfoEntry>;
+const NOTHING: Known = new Map();
+
+/** What is known about `uris`, asked again when `stamp` changes; nothing while it is empty. */
+export function useFileInfo(uris: string[], stamp: unknown, detailed = false): Known {
+  const [known, setKnown] = useState<Known>(NOTHING);
+  const wanted = useRef<string[]>([]);
+  wanted.current = uris;
+  const pace = useRef({ last: 0, asking: false, again: false });
+  /** Plans the next question: the one of the effect in force. */
+  const plan = useRef(() => {});
+  const key = uris.join("\n");
+  // (`key` stands for `uris`)
+  useEffect(() => {
+    if (!stamp) return setKnown(NOTHING);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    const ask = async () => {
+      const p = pace.current;
+      if (p.asking) {
+        p.again = true;
+        return;
+      }
+      p.asking = true;
+      p.again = false;
+      p.last = Date.now();
+      const asked = wanted.current;
+      try {
+        const chunks: string[][] = [];
+        for (let i = 0; i < asked.length; i += MAX_INFO) chunks.push(asked.slice(i, i + MAX_INFO));
+        const answers = await Promise.all(chunks.map((c) => run(FilesInfo, { uris: c, detailed })));
+        const told = new Map(answers.flatMap((a) => a.files.map((f) => [f.uri, f] as const)));
+        const about = new Set(asked);
+        setKnown((before) => {
+          const now = new Map<string, FileInfoEntry>();
+          for (const uri of new Set([...asked, ...wanted.current])) {
+            const entry = about.has(uri) ? told.get(uri) : before.get(uri);
+            if (entry) now.set(uri, entry);
+          }
+          return now.size || before.size ? now : before;
+        });
+      } catch {
+        // away, or a file just hidden: what is shown stays until the next change
+      } finally {
+        p.asking = false;
+        if (p.again) plan.current();
+      }
+    };
+    const schedule = () => {
+      if (!live) return;
+      clearTimeout(timer);
+      const wait = Math.max(PACE.first, pace.current.last + PACE.between - Date.now());
+      timer = setTimeout(() => void ask(), wait);
+    };
+    plan.current = schedule;
+    schedule();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [key, stamp, detailed]);
+  return known;
+}
+
+/** The columns the fields of the files shown ask for. */
+export function columnsOf(known: Known): { id: string; title: string }[] {
+  const columns = new Map<string, string>();
+  for (const { fields } of known.values())
+    for (const f of fields) if (f.column && !columns.has(f.id)) columns.set(f.id, f.title);
+  return [...columns].slice(0, MAX_COLUMNS).map(([id, title]) => ({ id, title }));
+}
+
+/** The context menu's items other fragments offer on an entry, or on the whole selection when it
+ * is part of it. */
+export const offeredFor = (selection: unknown) => async (uri: string) => {
+  const selected = Array.isArray(selection) ? selection.map(String) : [];
+  const uris = selected.includes(uri) ? selected.slice(0, MAX_INFO) : [uri];
+  return (await run(FileActionsFor, { uris })).actions;
+};
+
+const LOOKS: Record<Severity, { icon: string; text: string }> = {
+  error: { icon: "circle-x", text: "text-destructive" },
+  conflict: { icon: "split", text: "text-destructive" },
+  warning: { icon: "alert", text: "text-amber-700 dark:text-amber-400" },
+  changed: { icon: "file-pen", text: "text-sky-700 dark:text-sky-400" },
+  ok: { icon: "check", text: "text-emerald-700 dark:text-emerald-400" },
+};
+
+const percent = ({ done, total }: Progress) =>
+  total && done !== undefined ? Math.max(0, Math.min(100, (done / total) * 100)) : undefined;
+
+/** Whether work has gone on long enough to show. */
+function useLasting(under: boolean): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!under) return setLasting(false);
+    const timer = setTimeout(() => setLasting(true), SHOWN_AFTER);
+    return () => clearTimeout(timer);
+  }, [under]);
+  return under && lasting;
+}
+
+/** How far the work is: a quiet line, in muted colours until the pointer is over it. What the
+ * pointer meets (`className`) is taller than the line, which would be hard to hit. */
+function Bar({ progress, className }: { progress: Progress; className?: string }) {
+  const at = percent(progress);
+  const value = at === undefined ? "" : ` ${Math.round(at)}%`;
+  return (
+    <span
+      className={cn("group/bar flex h-2 items-end", className)}
+      title={`${progress.label}${value}`}
+    >
+      <ProgressBar
+        aria-label={progress.label}
+        // no value: how far it is is not known
+        value={at === undefined ? null : Math.round(at)}
+        className={cn(
+          "h-0.5 bg-muted-foreground/10 transition-colors group-hover/bar:bg-sky-600/20",
+          "*:data-[slot=progress-indicator]:bg-muted-foreground/35 group-hover/bar:*:data-[slot=progress-indicator]:bg-sky-600 dark:group-hover/bar:*:data-[slot=progress-indicator]:bg-sky-400",
+          at === undefined && "animate-pulse *:data-[slot=progress-indicator]:transform-none!",
+        )}
+      />
+    </span>
+  );
+}
+
+/** A row's heaviest status as a badge (a click lists them all) and its progress, a line at the
+ * row's foot, beside the name in the row's own flex line: when it gets narrow the progress's words
+ * give way first, never the file's name. The row is `relative` and says where its icon starts
+ * (`--file-icon`): the line starts there and ends as far from the row's other side. */
+export function RowInfo({
+  info,
+  name,
+  show,
+}: {
+  info: FileInfoEntry | undefined;
+  name: string;
+  show: ReturnType<typeof useStatusMenu>["show"];
+}) {
+  const working = useLasting(!!info?.progress);
+  const status = info?.statuses.find((s) => s.severity !== "ok");
+  const progress = working ? info?.progress : undefined;
+  const at = progress && percent(progress);
+  return (
+    <>
+      {progress ? (
+        <>
+          {/* beside a badge there is no room for words: the line's tooltip says them */}
+          {status ? null : (
+            <span
+              className="max-w-32 min-w-0 shrink-[99999] truncate text-xs font-normal text-muted-foreground"
+              title={progress.label}
+            >
+              {progress.label}
+            </span>
+          )}
+          {at === undefined ? null : (
+            <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+              {Math.round(at)}%
+            </span>
+          )}
+          <Bar
+            progress={progress}
+            className="absolute inset-x-(--file-icon) bottom-0 min-w-12 pb-0.5"
+          />
+        </>
+      ) : null}
+      {info && status ? (
+        <button
+          type="button"
+          data-severity={status.severity}
+          aria-label={`${name}: ${status.word}`}
+          aria-haspopup="menu"
+          title={status.text}
+          className={cn(
+            "flex h-5 shrink-0 items-center gap-1 rounded-sm px-1 text-xs font-medium hover:bg-accent",
+            LOOKS[status.severity].text,
+          )}
+          onClick={(e) => {
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            show({ x: r.left, y: r.bottom + 2 }, info.statuses);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <Icon name={LOOKS[status.severity].icon} plain className="size-3.5" />
+          <span className="max-w-24 truncate @max-[18rem]:sr-only">{status.word}</span>
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+/** A file's statuses as a menu at its badge: each its sentence, running its command if it has
+ * one. */
+export function useStatusMenu(p: Pick<ComponentProps, "client" | "surfaceId">) {
+  const t = useT();
+  const [open, setOpen] = useState<{ x: number; y: number; statuses: FileStatusEntry[] }>();
+  return {
+    show: (at: { x: number; y: number }, statuses: FileStatusEntry[]) =>
+      setOpen({ ...at, statuses }),
+    element: open ? (
+      <PointMenu
+        label={t("files.status", "File status")}
+        at={open}
+        items={open.statuses.map((s) => ({
+          label: s.text,
+          icon: LOOKS[s.severity].icon,
+          ...(s.run ? { hint: s.run.title } : {}),
+          onSelect: () => {
+            if (s.run) runStatus(p, s.run);
+          },
+        }))}
+        onClose={() => setOpen(undefined)}
+      />
+    ) : null,
+  };
+}
+
+type Run = NonNullable<FileStatusEntry["run"]>;
+
+/** Runs a status's command through the view, as a menu item's. */
+const runStatus = (p: Pick<ComponentProps, "client" | "surfaceId">, { command, args = {} }: Run) =>
+  runOn(p.client, p.surfaceId, "run", { command, args });
+
+function RunButton({ p, run }: { p: ComponentProps; run: Run }) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="h-6 px-2 text-xs"
+      onClick={() => runStatus(p, run)}
+    >
+      {run.title}
+    </Button>
+  );
+}
+
+/** Reads a resource's bytes as the page's member, once the page shows its runtime. */
+let read: ((uri: string) => Promise<Uint8Array | undefined>) | undefined;
+export const readsContent = (reader: NonNullable<typeof read>) => {
+  read = reader;
+};
+
+/** The preview's image, from a blob URL; nothing until it is read, or if it cannot be. The image
+ * stays while its next version is read. */
+function PreviewImage({
+  uri,
+  mime,
+  version,
+  name,
+}: {
+  uri: string;
+  mime: string;
+  /** Another one: the bytes may have changed. */
+  version: string;
+  name: string;
+}) {
+  const t = useT();
+  const [url, setUrl] = useState<string>();
+  /** Asks for the bytes again: the reader of the effect in force. */
+  const again = useRef<() => unknown>(() => {});
+  // (`version` says when; before the next effect, whose first read is its own)
+  useEffect(() => void again.current(), [version]);
+  useEffect(() => {
+    let live = true;
+    let made: string | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let busy = false;
+    let stale = false;
+    const load = async () => {
+      if (busy) {
+        stale = true;
+        return;
+      }
+      busy = true;
+      stale = false;
+      const bytes = await read?.(uri).catch(() => undefined);
+      if (!live) return;
+      if (bytes?.length) {
+        const before = made;
+        made = URL.createObjectURL(new Blob([bytes.slice()], { type: mime }));
+        setUrl(made);
+        if (before) URL.revokeObjectURL(before);
+      }
+      timer = setTimeout(() => {
+        busy = false;
+        if (stale) load();
+      }, REREAD_AFTER);
+    };
+    again.current = load;
+    load();
+    return () => {
+      live = false;
+      again.current = () => {};
+      clearTimeout(timer);
+      if (made) URL.revokeObjectURL(made);
+      setUrl(undefined);
+    };
+  }, [uri, mime]);
+  return url ? (
+    <img
+      src={url}
+      alt={t("files.preview", "Preview of {name}", { name })}
+      className="max-h-48 max-w-full self-start rounded-md border object-contain"
+    />
+  ) : null;
+}
+
+/** What other fragments know about the file File Properties shows. */
+export function FileDetails(p: ComponentProps) {
+  const model = useModel(p.client, p.surfaceId);
+  const uri = String(model.uri ?? "");
+  const stamp = String(model.info ?? "");
+  const info = useFileInfo(uri ? [uri] : [], stamp, true).get(uri);
+  const working = useLasting(!!info?.progress);
+  if (!info) return null;
+  const { progress, statuses, fields, preview } = info;
+  const at = progress && percent(progress);
+  return (
+    <div className="flex flex-col gap-2 text-xs" data-file-details={uri}>
+      {preview ? (
+        // (`info` is `<files changed>.<what is said about them>`: only the first can change bytes)
+        <PreviewImage
+          {...preview}
+          version={stamp.split(".")[0] ?? ""}
+          name={String(model.title ?? "")}
+        />
+      ) : null}
+      {progress && working ? (
+        <div className="flex flex-col gap-1">
+          <span className="flex items-center gap-1.5">
+            <span className="min-w-0 flex-1">
+              {progress.label}
+              {at === undefined ? "" : ` ${Math.round(at)}%`}
+            </span>
+            {progress.run ? <RunButton p={p} run={progress.run} /> : null}
+          </span>
+          <Bar progress={progress} />
+        </div>
+      ) : null}
+      {statuses.length ? (
+        <ul className="flex flex-col gap-1">
+          {statuses.map((s) => (
+            <li key={`${s.severity} ${s.text}`} className="flex items-center gap-1.5">
+              <Icon
+                name={LOOKS[s.severity].icon}
+                plain
+                className={cn("size-3.5 shrink-0", LOOKS[s.severity].text)}
+              />
+              <span className="min-w-0 flex-1">{s.text}</span>
+              {s.run ? <RunButton p={p} run={s.run} /> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {fields.length ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-muted-foreground">
+          {fields.map((f) => (
+            <div key={f.id} className="contents">
+              <dt>{f.title}</dt>
+              <dd className="min-w-0 break-words text-foreground">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </div>
+  );
+}

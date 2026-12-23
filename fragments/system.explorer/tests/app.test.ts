@@ -6,16 +6,29 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.sdk";
+import {
+  type AnyFragment,
+  command,
+  commandToken,
+  defineFragment,
+  provide,
+  withServer,
+} from "@statewalker/core.sdk";
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import filesRuntime from "@statewalker/system.files";
-import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  FileInfoChanged,
+  FileStatus,
+  ListFiles,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { Drop, NewPanel, Properties, Reveal, ShowExplorer } from "../src/api.js";
+import { Drop, FilesRefreshed, NewPanel, Properties, Reveal, ShowExplorer } from "../src/api.js";
 import explorer from "../src/index.js";
 
 // system.files' halves are built apart: its runtime half and its server part, paired
@@ -24,8 +37,16 @@ const files = withServer(filesRuntime, filesServer);
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
 
-async function explorerRuntime() {
-  const app = await testApplication([l10n, workbench, files, explorer], { owner: "alice" });
+/** Announces that what a test fragment says about files changed. */
+const Say = commandToken("test.said/say", { title: "Say" });
+
+/** Puts another storage under the name `box`, as an edited S3 connection does. */
+const Swap = commandToken("test.swap/swap", { title: "Swap" });
+
+async function explorerRuntime(more: AnyFragment[] = []) {
+  const app = await testApplication([l10n, workbench, files, explorer, ...more], {
+    owner: "alice",
+  });
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
   await run(WriteFile, { uri: "resource://notes/docs/plan.md", text: "# Plan\n" });
   await run(WriteFile, { uri: "resource://notes/docs/todo.txt", text: "buy bread" });
@@ -167,4 +188,59 @@ test("a context menu's command brings the view it shows to the front, on its pag
   expect(tab.model(own).focus).toMatchObject({ page: "p1" });
   // not on every page
   expect(tab.model(WORKBENCH_VIEW).focus).toBeFalsy();
+}, 60_000);
+
+test("what other fragments say changes `info`, without listing the panel's folder again", async () => {
+  const said = defineFragment({
+    id: "test.said",
+    contributes: [
+      provide(FileStatus, { level: "workspace", create: () => ({ read: async () => ({}) }) }),
+      command(Say, async (ctx) => {
+        ctx.workspace.publish(FileInfoChanged, { uris: [] });
+        return {};
+      }),
+    ],
+  });
+  const quiet = await explorerRuntime();
+  const { surfaceId: none } = await quiet.run(NewPanel, { uri: "resource://notes/docs" });
+  await quiet.tab.until(() => names(quiet.tab.model(none)?.rows).length === 2);
+  expect(quiet.tab.model(none).info).toBe("");
+
+  const { run, tab } = await explorerRuntime([said]);
+  const { surfaceId } = await run(NewPanel, { uri: "resource://notes/docs" });
+  await tab.until(() => tab.model(surfaceId)?.info);
+  const before = tab.model(surfaceId).info;
+  await run(Say);
+  await tab.until(() => tab.model(surfaceId).info !== before);
+  const [listed, spoken] = tab.model(surfaceId).info.split(".");
+  expect(listed).toBe(before.split(".")[0]);
+  expect(Number(spoken)).toBe(Number(before.split(".")[1]) + 1);
+  // a file added is still seen
+  await run(WriteFile, { uri: "resource://notes/docs/new.txt", text: "n" });
+  await tab.until(() => names(tab.model(surfaceId).rows).includes("new.txt"));
+}, 60_000);
+
+test("a panel lists the storage that replaced its own under the same name", async () => {
+  const swap = defineFragment({
+    id: "test.swap",
+    contributes: [
+      command(Swap, async (ctx, args) => {
+        const root = String(args.root);
+        await ctx.runtime.removeMount("box").catch(() => {});
+        await ctx.runtime.addMount({ name: "box", files: { backend: "sqlite", root } });
+        ctx.workspace.publish(FilesRefreshed, {});
+        return {};
+      }),
+    ],
+  });
+  const { run, tab } = await explorerRuntime([swap]);
+  await run(Swap, { root: "two" });
+  await run(WriteFile, { uri: "resource://box/new.txt", text: "2" });
+  await run(Swap, { root: "one" });
+  await run(WriteFile, { uri: "resource://box/old.txt", text: "1" });
+  const { surfaceId } = await run(NewPanel, { uri: "resource://box" });
+  await tab.until(() => names(tab.model(surfaceId)?.rows).includes("old.txt"));
+  await run(Swap, { root: "two" });
+  await tab.until(() => names(tab.model(surfaceId).rows).includes("new.txt"));
+  expect(names(tab.model(surfaceId).rows)).toEqual(["new.txt"]);
 }, 60_000);

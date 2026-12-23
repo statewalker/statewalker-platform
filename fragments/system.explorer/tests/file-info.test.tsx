@@ -1,0 +1,245 @@
+// @vitest-environment jsdom
+// What other fragments know about files, as the explorer draws it: the page asks as its member
+// about the rows it shows, again when the model's `info` changes and at most four times a second;
+// a row shows its heaviest status and the work under way, File Properties everything.
+
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentType } from "react";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+
+const run = vi.hoisted(() => vi.fn());
+vi.mock("@statewalker/core.shell.browser/connection", async (original) => ({
+  ...(await original<object>()),
+  run,
+}));
+
+import { FileDetails, readsContent } from "../client/file-info.js";
+import { FilePanel, FilesTree } from "../client/files-components.js";
+
+const A = "resource://notes/a.md";
+const B = "resource://notes/b.md";
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+  Element.prototype.scrollIntoView ??= () => {};
+  if (!document.scrollingElement)
+    Object.defineProperty(document, "scrollingElement", { value: document.documentElement });
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as never;
+});
+
+/** What the runtime answers about files, and the actions it offers. */
+let known: object[] = [];
+let actions: object[] = [];
+const asked = () =>
+  run.mock.calls.filter(([c]) => c.id === "system.files/info").map(([, a]) => a.uris);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  known = [
+    {
+      uri: A,
+      statuses: [
+        {
+          severity: "conflict",
+          word: "Conflict",
+          text: "Two versions of it differ.",
+          run: { title: "Resolve", command: "t/resolve", args: { uri: A } },
+        },
+        { severity: "ok", word: "Saved", text: "Its newest version is saved." },
+      ],
+      fields: [{ id: "owner", title: "Owner", value: "Ann", column: true }],
+    },
+  ];
+  actions = [];
+  run.mockImplementation(async (c: { id: string }) =>
+    c.id === "system.files/info" ? { files: known } : { actions },
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  run.mockReset();
+});
+
+const settle = (ms = 60) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+function shown(Component: ComponentType<ComponentProps>, model: Record<string, unknown>) {
+  const listeners = new Set<() => void>();
+  const sent = vi.fn(async (_surface: string, _action: unknown) => undefined);
+  const client = {
+    model: () => model,
+    surfaceIds: () => ["view"],
+    run: sent,
+    onChange: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+  const props = { client, surfaceId: "view", props: {}, node: {} } as unknown as ComponentProps;
+  const view = render(<Component {...props} />);
+  const update = (patch: object) => {
+    Object.assign(model, patch);
+    view.rerender(<Component {...props} />);
+  };
+  const ran = () =>
+    sent.mock.calls
+      .map(([, a]) => a as unknown as { name: string; context: Record<string, unknown> })
+      .filter((a) => a.name === "run")
+      .map(({ context: { page: _, ...rest } }) => rest);
+  return { update, ran };
+}
+
+const row = (uri: string, index = 0) => ({
+  index,
+  uri,
+  name: uri.split("/").pop(),
+  kind: "file",
+  depth: 1,
+  icon: "file",
+});
+const tree = (info = "1") =>
+  shown(FilesTree, {
+    mode: "tree",
+    total: 2,
+    offset: 0,
+    selectedIndex: -1,
+    labels: {},
+    selection: [A],
+    rows: [row(A), row(B, 1)],
+    info,
+  });
+const panel = () =>
+  shown(FilePanel, {
+    folder: "resource://notes",
+    rows: [row(A), row(B)],
+    selection: [A, B],
+    info: "1",
+  });
+
+it("shows a row's heaviest status, and lists them all with their commands", async () => {
+  const { ran } = tree();
+  await settle();
+  expect(asked()).toEqual([[A, B]]);
+  const badge = screen.getByRole("button", { name: "a.md: Conflict" });
+  expect(screen.queryByText("Saved")).toBeNull();
+  fireEvent.click(badge);
+  await settle();
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+    "Two versions of it differ.Resolve",
+    "Its newest version is saved.",
+  ]);
+  fireEvent.click(screen.getAllByRole("menuitem")[0] as HTMLElement);
+  expect(ran()).toEqual([{ command: "t/resolve", args: { uri: A } }]);
+});
+
+it("asks nothing while no fragment has anything to say", async () => {
+  tree("");
+  await settle(1000);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("asks again when something changed, at most four times a second", async () => {
+  const { update } = tree();
+  await settle();
+  for (let i = 2; i < 12; i++) {
+    update({ info: String(i) });
+    await settle(50);
+  }
+  expect(asked().length).toBeLessThanOrEqual(4);
+  known = [];
+  update({ info: "last" });
+  await settle(300);
+  expect(screen.queryByRole("button", { name: "a.md: Conflict" })).toBeNull();
+});
+
+it("shows work once it lasts, with how far it is", async () => {
+  known = [
+    { uri: A, statuses: [], fields: [], progress: { label: "Building", done: 1, total: 4 } },
+    { uri: B, statuses: [], fields: [], progress: { label: "Indexing" } },
+  ];
+  tree();
+  await settle();
+  await settle(300);
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  await settle(400);
+  expect(screen.getByRole("progressbar", { name: "Building" }).getAttribute("aria-valuenow")).toBe(
+    "25",
+  );
+  expect(screen.getByText("25%", { exact: false })).toBeTruthy();
+  expect(screen.getByRole("progressbar", { name: "Indexing" }).hasAttribute("aria-valuenow")).toBe(
+    false,
+  );
+});
+
+it("adds a column for a field that asks for one", async () => {
+  panel();
+  await settle();
+  expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toContain("Owner");
+  expect(screen.getByText("Ann")).toBeTruthy();
+});
+
+it("offers the actions on the whole selection in the context menu", async () => {
+  actions = [{ title: "Compare", command: "t/compare", args: { uris: [A, B] } }];
+  const { ran } = panel();
+  await settle();
+  fireEvent.contextMenu(screen.getByText("a.md"));
+  await settle();
+  expect(run).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "system.files/actions-for" }),
+    { uris: [A, B] },
+  );
+  fireEvent.click(screen.getByRole("menuitem", { name: "Compare" }));
+  expect(ran()).toEqual([{ command: "t/compare", args: { uris: [A, B] } }]);
+});
+
+it("tells everything in File Properties", async () => {
+  const { ran } = shown(FileDetails, { uri: A, title: "a.md", info: "1" });
+  await settle();
+  expect(screen.getByText("Its newest version is saved.")).toBeTruthy();
+  expect(screen.getByText("Owner").nextElementSibling?.textContent).toBe("Ann");
+  fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+  expect(ran()).toEqual([{ command: "t/resolve", args: { uri: A } }]);
+});
+
+it("keeps a preview on screen while other files change, and reads it at most once a second", async () => {
+  let images = 0;
+  URL.createObjectURL = () => `blob:${++images}`;
+  URL.revokeObjectURL = () => {};
+  let reads = 0;
+  readsContent(async () => {
+    reads++;
+    await new Promise((done) => setTimeout(done, 50));
+    return new Uint8Array(9);
+  });
+  known = [{ uri: A, statuses: [], fields: [], preview: { uri: A, mime: "image/png" } }];
+  const { update } = shown(FileDetails, { uri: A, title: "a.png", info: "1.0" });
+  await settle(); // what is known, then the bytes
+  await settle(200);
+  const image = () => screen.queryByRole("img")?.getAttribute("src");
+  expect(image()).toBe("blob:1");
+  // a job on another file: the bytes are not read again
+  for (let i = 1; i <= 8; i++) {
+    update({ info: `1.${i}` });
+    await settle(250);
+    expect(image()).toBe("blob:1");
+  }
+  expect(reads).toBe(1);
+  // files being written: the image stays until its next version is there
+  for (let i = 2; i <= 9; i++) {
+    update({ info: `${i}.8` });
+    await settle(250);
+    expect(image()).toBeTruthy();
+  }
+  expect(reads).toBeGreaterThan(1);
+  expect(reads).toBeLessThanOrEqual(4);
+});

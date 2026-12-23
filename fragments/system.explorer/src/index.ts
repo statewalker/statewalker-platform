@@ -69,7 +69,10 @@ export default defineFragment({
   // the toolbar's icons (Lucide's), served beside the page; a sidecar may replace any per language
   assets: ["new-file.svg", "new-folder.svg", "refresh.svg", "collapse.svg"],
   // its views' React components and where the page places them (client/client.tsx)
-  client: { source: "../client/client.tsx", components: ["FilesTree", "FilePanel", "MountsTable"] },
+  client: {
+    source: "../client/client.tsx",
+    components: ["FilesTree", "FilePanel", "FileDetails", "MountsTable"],
+  },
   requires: [ProjectFiles, FileContent, Views, Settings, Workbench, L10n],
   contributes: [
     provide(State, { level: "workspace", create: (ws) => new FilesState(ws) }),

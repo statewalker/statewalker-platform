@@ -41,6 +41,7 @@ import { connectionViewId, type View } from "@statewalker/core.sdk/views";
 import {
   EditMount,
   EditorsFor,
+  FileInfoChanged,
   type FilesSpec,
   Mount,
   OpenResource,
@@ -426,6 +427,18 @@ async function cachedTree(ctx: Ctx, object: View): Promise<Row[]> {
   return rows;
 }
 
+/** A panel's folder's entries, kept while nothing in the workspace changes. */
+async function listing(ctx: Ctx, panel: string, folder: ReturnType<typeof locate>) {
+  const state = ctx.get(State);
+  const key = `${state.generation} ${folder.uri}`;
+  const kept = state.listings.get(panel);
+  if (kept?.key === key) return kept.entries;
+  const entries: FileInfo[] = [];
+  for await (const e of folder.files.list(folder.path)) entries.push(e);
+  state.listings.set(panel, { key, entries });
+  return entries;
+}
+
 /** Runs a command without waiting for it: a failure becomes an error notification. */
 function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A, page?: unknown) {
   const workbench = ctx.get(Workbench);
@@ -500,9 +513,20 @@ export const views = () => [
     title: "Explorer",
     icon: "files",
     // Refresh lists the files again (any change of any resource reloads it too: `watches`)
-    on: [FilesRefreshed],
+    // (and what other fragments know about files changed: the page asks again, `info`)
+    on: [FilesRefreshed, FileInfoChanged],
     fields: ["selected", "selection", "anchor", "expanded", "closed", "mode", "folder"],
-    data: ["rows", "total", "offset", "selectedIndex", "crumbs", "toolbar", "menu", "labels"],
+    data: [
+      "rows",
+      "total",
+      "offset",
+      "selectedIndex",
+      "crumbs",
+      "toolbar",
+      "menu",
+      "labels",
+      "info",
+    ],
     async load(object, ctx) {
       const { workspace } = ctx;
       const l10n = ctx.get(L10n);
@@ -528,6 +552,7 @@ export const views = () => [
           siblings: [],
         });
       object.data.crumbs = crumbs;
+      object.data.info = ctx.get(State).info;
       object.data.toolbar = await l10n.menus(workspace.registry.menus(TITLE_MENU));
       object.data.menu = await l10n.menus(workspace.registry.menus(CONTEXT_MENU));
       object.data.labels = await texts({
@@ -795,13 +820,14 @@ export const views = () => [
     title: "Properties",
     icon: "info",
     // the view in front, the selection of the view last used, a Refresh
-    on: [ShownChanged, FilesRefreshed],
-    data: ["uri", "title", "lines", "editors", "isFile", "labels"],
+    on: [ShownChanged, FilesRefreshed, FileInfoChanged],
+    data: ["uri", "title", "lines", "editors", "isFile", "labels", "info"],
     async load(object, ctx) {
       const { workspace, runtime } = ctx;
       const locale = await ctx.get(L10n).locale();
       const [uri] = await ctx.get(State).shown();
       object.data.uri = uri ?? "";
+      object.data.info = ctx.get(State).info;
       object.data.editors = [];
       object.data.isFile = false;
       object.data.labels = await texts({
@@ -884,10 +910,12 @@ export const views = () => [
     },
     watches: () => true,
     components: () => [
-      column("root", ["title", "lines", "buttons", "editors"]),
+      column("root", ["title", "lines", "details", "buttons", "editors"]),
       text("title", bind("/title"), "h4"),
       { id: "lines", component: "Column", children: { componentId: "line", path: "/lines" } },
       text("line", bind("text"), "caption"),
+      // what other fragments know about the file, asked by the page as its member
+      { id: "details", component: "FileDetails" },
       row("buttons", ["b.open", "b.copy", "b.reveal"]),
       ...act("b.open", bind("/labels/open"), "open", {}, "primary"),
       // the page writes the clipboard in the click (a browser allows it only in a user gesture)
@@ -911,6 +939,10 @@ export const views = () => [
       async reveal({ object, ctx }) {
         if (object.data.uri) detach(ctx, Reveal, { uri: object.data.uri });
       },
+      /** A status's command. */
+      async run({ input, ctx }) {
+        runItem(ctx, input);
+      },
     },
   }),
 
@@ -918,9 +950,9 @@ export const views = () => [
     type: PANEL_TYPE,
     title: "File Panel",
     icon: "columns-2",
-    on: [FilesRefreshed],
+    on: [FilesRefreshed, FileInfoChanged],
     fields: ["folder", "sort", "selection"],
-    data: ["title", "crumbs", "rows", "status", "menu"],
+    data: ["title", "crumbs", "rows", "status", "menu", "info"],
     async load(object, ctx) {
       const { workspace } = ctx;
       object.fields.folder ||= object.params.folder;
@@ -936,9 +968,8 @@ export const views = () => [
       const { showHidden, foldersFirst } = await settingsOf(ctx);
       const l10n = ctx.get(L10n);
       const locale = await l10n.locale();
-      const entries: FileInfo[] = [];
-      for await (const e of folder.files.list(folder.path))
-        if (showHidden || !e.name.startsWith(".")) entries.push(e);
+      const listed = await listing(ctx, object.id, folder);
+      const entries = listed.filter((e) => showHidden || !e.name.startsWith("."));
       const { by, desc } = object.fields.sort as { by: string; desc: boolean };
       const key = (e: (typeof entries)[number]) =>
         by === "size"
@@ -1015,6 +1046,7 @@ export const views = () => [
           })
         : await ctx.t("items", "{count} items", { count: entries.length });
       object.data.menu = await l10n.menus(workspace.registry.menus(CONTEXT_MENU));
+      object.data.info = ctx.get(State).info;
     },
     watches: () => true,
     components: () => [{ id: "root", component: "FilePanel" }],

@@ -26,6 +26,7 @@ import { CODE_EDITOR, ID as FILES } from "./api.js";
 import { changes } from "./changes.js";
 import { commands } from "./commands.js";
 import { editorChoices } from "./editors.js";
+import { fileInfo } from "./file-info.js";
 import { natures } from "./natures.js";
 import { operations } from "./operations.js";
 import { projects } from "./projects.js";
@@ -102,6 +103,7 @@ export default defineFragment({
     ...views(),
     ...commands(),
     ...operations(),
+    ...fileInfo(),
     ...settings(),
     // English plural forms (the inline text is "other"); the other languages are its sidecars
     messages("en", { "items.one": "{count} item" }),

@@ -9,13 +9,13 @@
 
 import type { CommandToken, FilesSpec, ProjectData } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
-import { declare, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
+import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export type { FilesSpec };
 
 export const ID = "system.files";
-const { command, adapter } = declare(ID);
+const { command, adapter, change } = declare(ID);
 
 /** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
  * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
@@ -734,4 +734,148 @@ export const Natures = command("natures", {
     detected: s.optional(s.array(s.string())),
   }),
   errors: storage,
+});
+
+// ---- what other fragments know about files (statewalker/statewalker-root#1073): their progress,
+// status, details, a preview and the actions they offer. Any number of fragments provide each
+// adapter, at the workspace level:
+//
+//   provide(FileStatus, { level: "workspace", create: (ws) => ({ read: async (uris, { caller }) => … }) })
+//
+// and `FilesInfo` asks them all, for the caller. A view shared between members never holds an
+// answer: whoever shows it asks as its member.
+
+/** The most files one `FilesInfo` or `FileActionsFor` answers for. */
+export const MAX_INFO = 500;
+
+/** Who asks: the caller's token, for the adapters that take one (none: the runtime's own work).
+ * Server-side only: never put it in an answer or a log. */
+export interface AskedBy {
+  caller?: string;
+}
+/** How a source is asked. */
+export interface InfoAsked extends AskedBy {
+  /** The files are shown one by one, with all there is to know (File Properties), not as a list's
+   * rows: what takes reading a whole file is only worth telling then. */
+  detailed?: boolean;
+}
+
+/** A fragment's knowledge about files. `read` answers for many at once, for whoever asks, by URI; a file or folder it knows nothing about is left out.
+ * The URIs given are those the caller sees; what it says of a folder must not tell them of
+ * entries hidden from them. One that takes longer than a few seconds is left out of the answer. */
+export interface FileInfoSource<T> {
+  read(uris: readonly string[], asked: InfoAsked): Promise<Readonly<Record<string, T>>>;
+}
+
+/** A command a status or an action runs: its id and its arguments. */
+const Runs = {
+  command: s.string({ description: "The command's id" }),
+  args: s.optional(s.record(s.unknown())),
+};
+
+/** The same with the words of its button. */
+const RunSchema = s.object({ title: s.string(), ...Runs });
+
+const ProgressSchema = s.object({
+  /** What is being done ("Building"). */
+  label: s.string(),
+  done: s.optional(s.number()),
+  /** Absent when it is not known: the bar then only moves. */
+  total: s.optional(s.number()),
+  /** What shows more of it (its job), for those who may see that. */
+  run: s.optional(RunSchema),
+});
+/** Work under way on a file. */
+export type Progress = Infer<typeof ProgressSchema>;
+
+/** A status's weight, the heaviest first: the one an explorer's row shows. "ok" is told only in
+ * the file's details. */
+export const SEVERITIES = ["error", "conflict", "warning", "changed", "ok"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+const StatusSchema = s.object({
+  severity: s.enum(SEVERITIES),
+  /** One or two words, for a badge ("Conflict", "3 changed"). */
+  word: s.string(),
+  /** A sentence saying what it means. */
+  text: s.string(),
+  /** What the person can do about it. */
+  run: s.optional(RunSchema),
+});
+/** Something a person may need to know about a file. */
+export type FileStatusEntry = Infer<typeof StatusSchema>;
+
+const FieldSchema = s.object({
+  /** Its name among all sources' fields ("org.statewalker.image/dimensions"). */
+  id: s.string(),
+  title: s.string(),
+  value: s.string(),
+  /** Shown as a column of a file panel too. */
+  column: s.optional(s.boolean()),
+});
+/** A detail of a file. */
+export type Field = Infer<typeof FieldSchema>;
+
+const PreviewSchema = s.object({
+  /** The image to show: a resource the page reads through the content route. */
+  uri: s.string(),
+  mime: s.string(),
+});
+/** A picture of a file. */
+export type Preview = Infer<typeof PreviewSchema>;
+
+const ActionSchema = s.object({
+  title: s.string(),
+  icon: s.optional(s.string()),
+  destructive: s.optional(s.boolean()),
+  ...Runs,
+});
+/** An action on the files it was offered for: a context menu's item. */
+export type FileAction = Infer<typeof ActionSchema>;
+export interface FileActionSource {
+  /** The actions on all of `uris` together, for whoever asks. */
+  offer(uris: readonly string[], by: AskedBy): Promise<readonly FileAction[]>;
+}
+
+export const FileProgress = adapter<FileInfoSource<Progress>>("file-progress");
+export const FileStatus = adapter<FileInfoSource<readonly FileStatusEntry[]>>("file-status");
+export const FileFields = adapter<FileInfoSource<readonly Field[]>>("file-fields");
+export const FilePreview = adapter<FileInfoSource<Preview>>("file-preview");
+export const FileActions = adapter<FileActionSource>("file-actions");
+
+/** A source's answers changed for `uris`: what shows files asks again. A change of the files
+ * themselves needs no announcement. */
+export const FileInfoChanged = change<{ uris: string[] }>("file-info-changed");
+
+const InfoSchema = s.object({
+  uri: s.string(),
+  progress: s.optional(ProgressSchema),
+  /** The heaviest first. */
+  statuses: s.array(StatusSchema),
+  fields: s.array(FieldSchema),
+  preview: s.optional(PreviewSchema),
+});
+/** What every source says about one file. */
+export type FileInfoEntry = Infer<typeof InfoSchema>;
+
+const InfoUris = s.array(s.string(), {
+  maxItems: MAX_INFO,
+  description: `Resource URIs, at most ${MAX_INFO}`,
+});
+/** What the installed fragments know about files (their previews only when `detailed`); one nobody knows anything about is left out. */
+export const FilesInfo = command("info", {
+  title: "What is known about files",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uris: InfoUris,
+    detailed: optional(s.boolean(), "Everything, a preview included, not only what a list shows"),
+  }),
+  output: s.object({ files: s.array(InfoSchema) }),
+});
+/** The actions fragments offer on `uris` together. */
+export const FileActionsFor = command("actions-for", {
+  title: "Actions on files",
+  access: "read",
+  input: s.strict({ uris: InfoUris }),
+  output: s.object({ actions: s.array(ActionSchema) }),
 });

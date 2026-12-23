@@ -13,8 +13,17 @@
 import type { Workspace } from "@statewalker/core.sdk";
 import { Views } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
-import type { FileSelectionApi } from "@statewalker/system.files/api";
+import {
+  FileActions,
+  FileFields,
+  FileInfoChanged,
+  FilePreview,
+  FileProgress,
+  type FileSelectionApi,
+  FileStatus,
+} from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import type { FileInfo } from "@statewalker/webrun-files";
 import { EXPLORER_VIEW, FilesRefreshed, ID, isExplorerId, ShownChanged } from "./api.js";
 import { kindOf, locate, parentUri, within } from "./paths.js";
 
@@ -40,13 +49,23 @@ export class FilesState implements FileSelectionApi {
 
   /** Each explorer's rows, by the inputs they were computed from (`key`). */
   readonly trees = new Map<string, { key: string; rows: unknown[] }>();
-  /** Bumped by every change of a resource: a cached tree with an older one is stale. */
+  /** Bumped by every change of a resource, and by `FilesRefreshed` (a storage replaced under the
+   * same name changes no resource): a cached tree with an older one is stale. */
   generation = 0;
+  /** Each panel's folder as listed (`key`: the folder and the generation), so that what other
+   * fragments say about files changes without listing it again. */
+  readonly listings = new Map<string, { key: string; entries: FileInfo[] }>();
+  /** Bumped when what other fragments say about files changes (`FileInfoChanged`). */
+  #said = 0;
 
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
     workspace.onChange(() => {
       this.generation++;
+    });
+    workspace.onPublish((change) => {
+      if (change === FileInfoChanged.id) this.#said++;
+      if (change === FilesRefreshed.id) this.generation++;
     });
     // the page reports the view it shows in front; File Properties follows one with a file
     workspace.require(Workbench).onActive(async (id) => {
@@ -58,6 +77,14 @@ export class FilesState implements FileSelectionApi {
       if (!file) this.lastView = id;
       workspace.publish(ShownChanged, { view: id });
     });
+  }
+
+  /** When to ask what other fragments know about files: a page showing files asks (`FilesInfo`,
+   * as its member) whenever this changes. "" while no fragment has anything to say. */
+  get info(): string {
+    const { registry } = this.#workspace;
+    const sources = [FileProgress, FileStatus, FileFields, FilePreview, FileActions];
+    return sources.some((s) => registry.has(s.id)) ? `${this.generation}.${this.#said}` : "";
   }
 
   /** The explorer last used, else the main one. */
@@ -172,7 +199,6 @@ export class FilesState implements FileSelectionApi {
   /** Lists the files again: the cached trees are stale, and the explorers, the panels, File
    * Properties and the mounts reload (their types declare `FilesRefreshed`). */
   async refresh(): Promise<void> {
-    this.generation++;
     this.#workspace.publish(FilesRefreshed, {});
   }
 }
