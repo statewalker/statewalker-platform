@@ -547,7 +547,9 @@ registerFilesBackend("s3", openS3);
 ```
 
 `openS3` gets the mount's `{ backend, root, … }` and answers a `FilesApi`. The call runs when the
-module is imported, so the server part imports it once.
+module is imported. An application enables the backend on every host by importing it in its
+`src/hosts/backends.ts`, as `apps/files` does; a fragment's server part does not import it, since
+another fragment's instance opens the mounts.
 
 ## The demo
 
