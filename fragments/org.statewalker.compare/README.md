@@ -5,6 +5,24 @@ Shows two versions of a file side by side, with what was added and removed marke
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.compare/<name>`)
+
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `read` | Compare: Read a Version | read | agent, mcp | `unknown-source`, `unreadable` |
+| `show` | Compare | read |  | `unknown-source`, `unreadable` |
+
+**View types**
+
+`org.statewalker.compare/comparison`
+
+**Halves**
+
+- Client half (`../client/client.tsx`): the components `FileComparison`.
+
+**Requires**
+
+`system.files/content` (adapter), `system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
 - The command `show` (`{ before, after }`) opens the caller's own comparison, the older version first. A side is `{ uri, source?, version?, label? }`: without a `source` and a `version`, the file as it is now. Both sides must be the caller's to read. With `page` (the shell's `PAGE`), the comparison comes to the front on that page when it is open already.
@@ -58,4 +76,8 @@ An application includes it by listing `org.statewalker.compare` in its `Applicat
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.git`](../org.statewalker.git), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
 <!-- layer:end -->

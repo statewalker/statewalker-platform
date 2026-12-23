@@ -3,7 +3,13 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
-import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
+import {
+  dialogsView,
+  outlineView,
+  ShowOutline,
+  ShowWorkbench,
+  WORKBENCH_VIEW,
+} from "../src/api.js";
 import { NotifyTo, ShowOwn, start } from "./app.js";
 
 const focus = (tab: Subscriber, id: string) => tab.model(id)?.focus;
@@ -62,4 +68,23 @@ test("a command that shows no view, or that no page ran, moves nothing", async (
   });
   await alice.until(() => alice.model(dialogsView("alice"))?.notifications?.length === 1);
   expect(focus(alice, dialogsView("alice"))).toBeFalsy();
+}, 60_000);
+
+test("the Outline panel is the member's who opened it, on the right", async () => {
+  const app = await start();
+  const alice = new Subscriber("alice", await app.connect("alice"));
+  const bob = new Subscriber("bob", await app.connect("bob"));
+  await app.run(ShowWorkbench);
+  await alice.until(() => !!alice.model(WORKBENCH_VIEW));
+  await alice.act(WORKBENCH_VIEW, "run", { command: ShowOutline.id, page: "p1" });
+  const view = outlineView("alice");
+  await alice.until(() => !!alice.model(view)?.surface);
+  expect(alice.model(view)?.surface).toMatchObject({
+    title: "Outline",
+    icon: "list-tree",
+    place: [{ zone: "aside", width: 280 }],
+  });
+  await app.run(NotifyTo, { message: "last", user: "bob" });
+  await bob.until(() => bob.model(dialogsView("bob"))?.notifications?.length === 1);
+  expect(bob.model(view)).toBeUndefined();
 }, 60_000);

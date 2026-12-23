@@ -64,14 +64,14 @@ test("a note's outline and its HTML rendition follow its writes", async () => {
   expect(await open(HTML)).toMatch(/Plan B/);
 }, 60_000);
 
-test("a note opened in its editor: its text and outline, saved, listed among the last opened", async () => {
+test("a note opened in its editor: its text, saved, listed among the last opened", async () => {
   const { app, run } = await markdownRuntime();
   await run(WriteFile, { uri: NOTE, text: "# Plan\n" });
   await run(WriteFile, { uri: "resource://notes/other.md", text: "# Other\n" });
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await run(OpenResource, { uri: NOTE });
   await tab.until(() => tab.model(surfaceId)?.uri === NOTE);
-  expect(tab.model(surfaceId).outline.map((h: Json) => h.label ?? h.text)).toEqual(["Plan"]);
+  expect(tab.model(surfaceId).text).toBe("# Plan\n");
   await run(OpenResource, { uri: "resource://notes/other.md" });
   expect(await run(RecentOf)).toEqual(["resource://notes/other.md", NOTE]);
 
@@ -79,7 +79,7 @@ test("a note opened in its editor: its text and outline, saved, listed among the
   expect(saved.outline.map((h: Json) => h.label.trim())).toEqual(["Plan", "Done"]);
   expect((await run(ReadFile, { uri: NOTE })).text).toBe("# Plan\n\n## Done\n");
   // the open editor follows the write
-  await tab.until(() => tab.model(surfaceId).outline.length === 2);
+  await tab.until(() => tab.model(surfaceId).text === "# Plan\n\n## Done\n");
 
   app.sleep();
   expect(await run(RecentOf)).toEqual(["resource://notes/other.md", NOTE]);

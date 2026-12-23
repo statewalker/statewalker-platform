@@ -12,7 +12,12 @@
 // it recomputes when the runtime reports the note changed.
 
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.sdk";
-import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.sdk/client";
+import {
+  type ClientRenderer,
+  draftText,
+  type InstanceContext,
+  type OutlineEntry,
+} from "@statewalker/core.sdk/client";
 import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
 import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.js";
@@ -40,6 +45,10 @@ const slug = (text: string) =>
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string) =>
   Object.assign(document.createElement(tag), { className });
+
+/** The ids of an outline's entries, in the document's order. */
+const entryIds = (entries: readonly OutlineEntry[]): string[] =>
+  entries.flatMap((e) => [e.id, ...entryIds(e.children ?? [])]);
 
 /** The preview of `uri`'s Markdown: rendered after a pause in typing, its files through the
  * runtime; `onTick` hears a todo ticked, with its line in the text shown. */
@@ -111,6 +120,13 @@ function preview(
   return {
     element,
     now,
+    /** Shows its heading `at`, counted from the last one: a front matter the source's outline
+     * leaves out may be drawn as one more, at the top. */
+    heading(at: number) {
+      [...element.querySelectorAll("h1, h2, h3, h4, h5, h6")]
+        .at(at)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
     later(text: string) {
       clearTimeout(timer);
       timer = setTimeout(() => now(text), 150);
@@ -165,16 +181,35 @@ export function activate(renderer: ClientRenderer): void {
         editor.setText(t);
         shown.later(t);
       });
-      const editor = createCodeEditor(source, text, languageOf(props.uri), {
-        onChange: (t) => {
-          draft.local(t);
-          shown.later(t);
+      const editor = createCodeEditor(
+        source,
+        text,
+        languageOf(props.uri),
+        {
+          onChange: (t) => {
+            draft.local(t);
+            shown.later(t);
+          },
+          onSave: () => {
+            draft.flush();
+            context.action("save");
+          },
         },
-        onSave: () => {
-          draft.flush();
-          context.action("save");
+        {
+          // going to a heading shows it in the preview too
+          outline: (o) => {
+            const ids = entryIds(o.entries);
+            context.outline?.({
+              ...o,
+              go(id) {
+                o.go(id);
+                const at = ids.indexOf(id);
+                if (at >= 0 && !o.more) shown.heading(at - ids.length);
+              },
+            });
+          },
         },
-      });
+      );
       shown.now(text);
 
       const buttons = new Map<Layout, HTMLButtonElement>();

@@ -28,6 +28,8 @@
 //            closes the dialog. The page draws it as a modal, not a panel (SettingsDialog).
 //   browser-data (a group of the settings dialog)  no data: what the page's browser keeps, which
 //            the page alone can read and draws (BrowserData).
+//   outline (one per member, `params.user`)  no data: the parts of the document worked in, which
+//            its editor gives the page (core.sdk/client's `outline`); the page draws it (Outline).
 //
 // Source: statewalker-platform system.workbench (menus, the menu bar, dialogs, notifications) and
 // system.settings (categories, the settings page), as apps/files uses them; the settings dialog
@@ -59,6 +61,7 @@ import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
+export const OUTLINE_TYPE = declare(WORKBENCH).key("outline");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow. */
 const BAR: Record<string, string> = { file: "File", edit: "Edit", view: "View", help: "Help" };
@@ -303,5 +306,14 @@ export const views = () => [
     title: "Data kept in this browser",
     data: [],
     components: () => [{ id: "root", component: "BrowserData" }],
+  }),
+  viewType({
+    type: OUTLINE_TYPE,
+    title: "Outline",
+    icon: "list-tree",
+    // right of the document: it follows what is worked in
+    place: { zone: "aside", width: 280 },
+    data: [],
+    components: () => [{ id: "root", component: "Outline" }],
   }),
 ];

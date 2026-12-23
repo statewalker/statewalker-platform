@@ -43,6 +43,34 @@ export interface InstanceContext extends ClientContext {
   write(prop: string, value: unknown): void;
   /** Runs an action of the component's view object (`save`). */
   action(name: string, context?: Record<string, unknown>): void;
+  /** Tells the page the outline of what this instance shows now (a document's headings, a
+   * module's declarations), or undefined when it has none; called again as it changes, unsaved
+   * typing included. The page's Outline view shows it while the instance's view is the one worked
+   * in. Optional: a page without that view has none. */
+  outline?(outline: DocumentOutline | undefined): void;
+}
+
+/** An entry of an outline: a heading, a declaration, a key, an element. */
+export interface OutlineEntry {
+  /** Its name in this outline: unique, and the same after a change elsewhere in the document, so
+   * that what was collapsed stays so. */
+  id: string;
+  label: string;
+  /** What it is, in a word of the document's own language ("function", "@media"); a heading has
+   * none. */
+  kind?: string;
+  children?: readonly OutlineEntry[];
+}
+
+/** What an editor or a viewer shows, as a tree of its parts (`InstanceContext.outline`). */
+export interface DocumentOutline {
+  entries: readonly OutlineEntry[];
+  /** The entry the cursor is in. */
+  active?: string;
+  /** Whether the document has more entries than these. */
+  more?: boolean;
+  /** Goes to an entry: moves the cursor there, shows it, takes the focus. */
+  go(id: string): void;
 }
 
 /** A component's instance: its element, and, when it can, an update in place (an editor keeps its
@@ -194,4 +222,34 @@ export function draftText(
     },
     dispose: () => clearTimeout(timer),
   };
+}
+
+/** Nested entries from a document's headings, in its order, each under the last one of a lower
+ * level; `ids` are theirs, one per heading. An entry's id is its label under its parent's (a
+ * repeated one numbered), so it stays the same while the text around it changes. */
+export function headingEntries(headings: readonly { level: number; label: string }[]): {
+  entries: OutlineEntry[];
+  ids: string[];
+} {
+  type Open = { id: string; level: number; children: OutlineEntry[]; names: Map<string, number> };
+  const root: Open = { id: "", level: 0, children: [], names: new Map() };
+  const open = [root];
+  const ids = headings.map(({ level, label }) => {
+    while (open.length > 1 && (open.at(-1) as Open).level >= level) open.pop();
+    const parent = open.at(-1) as Open;
+    const id = entryId(parent.id, label, parent.names);
+    const children: OutlineEntry[] = [];
+    parent.children.push({ id, label, children });
+    open.push({ id, level, children, names: new Map() });
+    return id;
+  });
+  return { entries: root.children, ids };
+}
+
+/** An outline entry's id: its label under its parent's id, numbered when `names` (its siblings'
+ * so far) has it already. */
+export function entryId(parent: string, label: string, names: Map<string, number>): string {
+  const n = (names.get(label) ?? 0) + 1;
+  names.set(label, n);
+  return `${parent}/${encodeURIComponent(label)}${n > 1 ? `~${n}` : ""}`;
 }

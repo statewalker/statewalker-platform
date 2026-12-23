@@ -15,13 +15,19 @@ export function activate(renderer: ClientRenderer): void {
       const element = document.createElement("div");
       element.className = "code-editor sw-fill min-h-64 overflow-hidden rounded-md border";
       const draft = draftText(context, "text", text ?? "", (t) => editor.setText(t));
-      const editor = createCodeEditor(element, text ?? "", languageOf(uri), {
-        onChange: (t) => draft.local(t),
-        onSave: () => {
-          draft.flush();
-          context.action("save");
+      const editor = createCodeEditor(
+        element,
+        text ?? "",
+        languageOf(uri),
+        {
+          onChange: (t) => draft.local(t),
+          onSave: () => {
+            draft.flush();
+            context.action("save");
+          },
         },
-      });
+        { outline: (o) => context.outline?.(o) },
+      );
       return {
         element,
         update: (props) => draft.remote(props.text ?? ""),

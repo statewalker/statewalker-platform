@@ -3,7 +3,7 @@
 
 import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
-import { placingOrder, spotFor } from "../../src/shell/dock.js";
+import { placingOrder, spotFor, workedIn } from "../../src/shell/dock.js";
 import { pageSurfaces } from "../../src/shell/surfaces.js";
 
 // jsdom has none; the dock is laid out by hand
@@ -102,4 +102,26 @@ it("keeps each zone's column apart with no editor and no home, and never opens i
   open("n1");
   expect(groups()).toEqual(expect.arrayContaining([["nav"], ["tools"], ["n1"]]));
   expect(api.getPanel("n1")?.group.api.location.type).toBe("grid");
+});
+
+it("knows the document worked in when a side panel is in front, as after a reload", () => {
+  open("n1");
+  open("nav");
+  open("props");
+  const saved = api.toJSON();
+  api.clear();
+  api.fromJSON(saved);
+  expect(api.activePanel?.id).toBe("props");
+  expect(workedIn(api, [])).toBe("n1");
+  // two in front in the centre: the latest
+  api.addPanel({
+    id: "n2",
+    component: "view",
+    params: { surfaceId: "n2" },
+    position: { referencePanel: "n1", direction: "below" },
+  });
+  expect(workedIn(api, ["props", "n2", "n1"])).toBe("n2");
+  api.clear();
+  open("nav");
+  expect(workedIn(api, ["n1"])).toBeUndefined();
 });

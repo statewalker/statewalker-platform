@@ -20,9 +20,11 @@ import {
   BROWSER_DATA_VIEW,
   NOTICES_GROUP,
   Notify,
+  outlineView,
   SETTINGS_VIEW,
   SetLanguage,
   SetSetting,
+  ShowOutline,
   ShowSettings,
   ShowWorkbench,
   THEME_SETTING,
@@ -32,7 +34,7 @@ import {
   Workbench,
 } from "./api.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { BROWSER_DATA_TYPE, SETTINGS_TYPE, views } from "./views.js";
+import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views } from "./views.js";
 
 const defaults = { theme: "light" };
 
@@ -141,6 +143,18 @@ export default defineFragment({
       {
         menu: { menu: "view", title: "Display Language…", group: "9", icon: "asset:language.svg" },
       },
+    ),
+    command(
+      ShowOutline,
+      async (ctx) => {
+        const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+        return {
+          surfaceId: await ctx
+            .get(Views)
+            .open({ id: outlineView(user), type: OUTLINE_TYPE, params: user ? { user } : {} }),
+        };
+      },
+      { menu: { menu: "view", group: "5", icon: "list-tree" } },
     ),
     // after Display Language…, in the same group of the View menu
     command(

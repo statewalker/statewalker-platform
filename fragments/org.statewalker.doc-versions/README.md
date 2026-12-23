@@ -34,6 +34,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 | `system.files/file-fields` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
+| `org.statewalker.compare/version-source` | workspace | any |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.openxmlformats-officedocument.presentationml.presentation, ..docx, ..xlsx, ..pptx, ..docm, ..xlsm, ..pptm |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.oasis.opendocument.text, application/vnd.oasis.opendocument.spreadsheet, application/vnd.oasis.opendocument.presentation, application/vnd.oasis.opendocument.graphics, ..odt, ..ods, ..odp, ..odg |  |
 
@@ -136,6 +137,6 @@ An application includes it by listing `org.statewalker.doc-versions` in `Applica
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.compare`](../org.statewalker.compare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: nothing.
 <!-- layer:end -->

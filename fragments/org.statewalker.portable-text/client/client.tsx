@@ -18,14 +18,67 @@ import {
   PortableTextEditable,
 } from "@portabletext/editor";
 import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/editor/plugins";
-import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.sdk/client";
-import { useRef } from "react";
+import {
+  type ClientRenderer,
+  draftText,
+  headingEntries,
+  type InstanceContext,
+} from "@statewalker/core.sdk/client";
+import { useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
 import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "./markdown.js";
 import { Content, DocumentUri, nodes } from "./nodes.js";
 import { schemaDefinition } from "./schema.js";
 import { Toolbar } from "./toolbar.js";
+
+/** The document's headings, in its order, each with its block's key. */
+export function headingsOf(blocks: readonly PortableTextBlock[]) {
+  return blocks.flatMap((b) => {
+    const level = /^h([1-6])$/.exec(String(b.style ?? ""))?.[1];
+    if (!level || !Array.isArray(b.children)) return [];
+    const words = (b.children as { text?: unknown }[]).map((c) =>
+      typeof c.text === "string" ? c.text : "",
+    );
+    return [{ key: b._key, level: Number(level), label: words.join("").trim() || "…" }];
+  });
+}
+
+/** Tells the page the outline of what `editor` holds: its headings, and the one the cursor is
+ * under. */
+export function publishOutline(
+  editor: Pick<Editor, "getSnapshot" | "send" | "dom">,
+  context: InstanceContext,
+) {
+  const { value, selection } = editor.getSnapshot().context;
+  const headings = headingsOf(value);
+  const { entries, ids } = headingEntries(headings);
+  const first = selection?.focus.path[0];
+  const key = first && typeof first === "object" && "_key" in first ? first._key : undefined;
+  const cursor = value.findIndex((b) => b._key === key);
+  const order = new Map(value.map((b, i) => [b._key, i]));
+  const at = headings.findLastIndex((h) => (order.get(h.key) ?? 0) <= cursor);
+  context.outline?.({
+    entries,
+    ...(at >= 0 ? { active: ids[at] } : {}),
+    go(id) {
+      const heading = headings[ids.indexOf(id)];
+      const block = editor.getSnapshot().context.value.find((b) => b._key === heading?.key);
+      if (!block) return;
+      const child = (block.children as { _key: string }[])[0]?._key;
+      const point = {
+        path: [{ _key: block._key }, ...(child ? ["children", { _key: child }] : [])],
+        offset: 0,
+      };
+      editor.send({ type: "focus" });
+      editor.send({ type: "select", at: { anchor: point, focus: point } });
+      // once the selection is drawn
+      requestAnimationFrame(() =>
+        editor.dom.getStartBlockElement(editor.getSnapshot())?.scrollIntoView({ block: "start" }),
+      );
+    },
+  });
+}
 
 interface Shown {
   blocks: PortableTextBlock[];
@@ -57,6 +110,15 @@ function RichText({
       if (value) onChange(blocksToMarkdown(value));
     }, 150);
   };
+  // the outline too, after a pause: of a change from anywhere, and of the cursor's moves
+  const outlined = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const outline = () => {
+    clearTimeout(outlined.current);
+    outlined.current = setTimeout(() => {
+      if (editor.current) publishOutline(editor.current, context);
+    }, 150);
+  };
+  useEffect(() => () => clearTimeout(outlined.current), []);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Mod-S inside the editor saves
     <div
@@ -81,6 +143,8 @@ function RichText({
             <EditorRefPlugin ref={editor} />
             <EventListenerPlugin
               on={(event) => {
+                if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
+                  outline();
                 if (event.type === "mutation") changed();
                 else if (event.type === "operation" && event.origin === "local") changed();
               }}

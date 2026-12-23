@@ -66,7 +66,7 @@ export async function signIn(request: Request, url: URL, env: Env): Promise<Repl
       if (taken === "used") return { error: "This invite has been used", status: 409 };
       if (taken === "taken")
         return { error: `Somebody already uses the name "${invite.name}" here`, status: 409 };
-      return { value: { name: invite.name, token: issueToken(secret, invite.name) } };
+      return { value: { name: invite.name, token: issueToken(secret, invite.name, { person }) } };
     }
     const name = body?.name;
     if (!isUserName(name)) return { error: "sign-in: name", status: 400 };
@@ -75,7 +75,7 @@ export async function signIn(request: Request, url: URL, env: Env): Promise<Repl
     // the key first: only its own person writes anything in a profile
     if ((await profile.call("person", [])) !== person) throw new AuthError(401, REFUSED);
     if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
-    return { value: { name, token: issueToken(secret, name) } };
+    return { value: { name, token: issueToken(secret, name, { person }) } };
   } catch (e) {
     if (e instanceof AuthError) return { error: e.message, status: e.status };
     throw e;

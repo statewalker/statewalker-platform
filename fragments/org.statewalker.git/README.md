@@ -44,6 +44,7 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 | `org.statewalker.git/checkpoint-storage` | workspace | any |  |
 | `org.statewalker.assistant/run-hook` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
+| `org.statewalker.compare/version-source` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 
 **Settings**
@@ -141,6 +142,6 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.compare`](../org.statewalker.compare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
 <!-- layer:end -->
