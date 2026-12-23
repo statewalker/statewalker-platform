@@ -1,12 +1,13 @@
 // PROTOTYPE: the files application, apps/files on this platform: the explorer over every
 // storage (S3 buckets among them), the editors (Markdown with its preview, rich text, images,
-// PDF, text in CodeMirror), and the
+// office files, PDF, text in CodeMirror), and the
 // workbench (menus, dialogs, notifications, settings). Plain data, like every application.
 
 import type { Application } from "@statewalker/core.sdk";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as JAVASCRIPT } from "@statewalker/fragment.javascript/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
@@ -28,6 +29,7 @@ export const filesApp: Application = {
     PORTABLE_TEXT,
     IMAGE,
     JAVASCRIPT,
+    OFFICE,
     PDF,
     S3,
   ],

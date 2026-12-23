@@ -15,17 +15,25 @@ import { AuthError, levelOf, roleOf } from "@statewalker/core.sdk/access";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  CancelInvitation,
   ID,
+  INVITATIONS_PANEL,
+  INVITATIONS_TYPE,
+  INVITE_BUTTON,
+  invitationsView,
+  LeaveTeam,
+  ListInvitations,
   ListMembers,
   type MemberList,
   MembersChanged,
   RemoveMember,
   SetRole,
+  ShowInvitations,
   ShowTeam,
   TEAM_TYPE,
   teamView,
 } from "./api.js";
-import { teamType } from "./views.js";
+import { invitationsType, teamType } from "./views.js";
 
 const callerOf = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
 /** The caller's user ("" for the runtime's own work). */
@@ -45,6 +53,27 @@ function listOf(ctx: Ctx): MemberList {
       })),
   };
 }
+
+const invitationsOf = (ctx: Ctx) => ({
+  invitations: ctx
+    .get(Members)
+    .invites(callerOf(ctx))
+    .map(({ id, name, level, by, expires, state, events }) => {
+      const last = events.at(-1);
+      return {
+        id,
+        name,
+        role: roleOf(level),
+        by,
+        created: events[0]?.at ?? 0,
+        expires,
+        state,
+        ...(last && last.kind !== "created"
+          ? { ended: last.at, ...(last.by ? { endedBy: last.by } : {}) }
+          : {}),
+      };
+    }),
+});
 
 /** The grant of `name`, once it is one the caller may change: not the owner's, not their own. */
 function changeable(
@@ -66,6 +95,8 @@ function changeable(
 export default defineFragment({
   id: ID,
   title: "Team",
+  // its client half: the Invite button and the Invitations view (client/client.tsx)
+  client: { source: "../client/client.tsx", components: [INVITE_BUTTON, INVITATIONS_PANEL] },
   requires: [L10n, Views, Workbench, Members],
   // a change made anywhere (these commands, the runtime's `share`), or a page come or gone
   start: ({ workspace }) =>
@@ -111,6 +142,31 @@ export default defineFragment({
       await ctx.get(Members).remove(name, callerOf(ctx));
       return { removed: true };
     }),
+    command(LeaveTeam, async (ctx, { confirm = true }) => {
+      const name = whose(ctx);
+      const own = ctx
+        .get(Members)
+        .list(callerOf(ctx))
+        .some((m) => m.owner && m.name === name);
+      if (own) return fail(LeaveTeam, "fixed", { name });
+      if (confirm) {
+        const answer = await ctx.get(Workbench).ask({
+          ...(name ? { answeredBy: name } : {}),
+          title: await ctx.t("leave.title", "Leave this workspace?"),
+          message: await ctx.t(
+            "leave.message",
+            "You lose access at once, on your other pages too. What you made stays here. To come back, ask an owner to add you again.",
+          ),
+          choices: [
+            { id: "leave", label: await ctx.t("view.leave", "Leave"), variant: "destructive" },
+            { id: "cancel", label: await ctx.t("remove.cancel", "Cancel") },
+          ],
+        });
+        if (answer.choice !== "leave") return { left: false };
+      }
+      await ctx.get(Members).leave(callerOf(ctx));
+      return { left: true };
+    }),
     command(
       ShowTeam,
       async (ctx) => {
@@ -123,6 +179,22 @@ export default defineFragment({
       },
       { menu: { menu: "view", group: "5", icon: "users" } },
     ),
+    command(ListInvitations, async (ctx) => invitationsOf(ctx)),
+    command(CancelInvitation, async (ctx, { id }) => {
+      await ctx.get(Members).cancelInvite(id, callerOf(ctx));
+      return invitationsOf(ctx);
+    }),
+    command(ShowInvitations, async (ctx) => {
+      const user = whose(ctx);
+      return {
+        surfaceId: await ctx.get(Views).open({
+          id: invitationsView(user),
+          type: INVITATIONS_TYPE,
+          params: user ? { user } : {},
+        }),
+      };
+    }),
     teamType,
+    invitationsType,
   ],
 });

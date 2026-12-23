@@ -196,9 +196,29 @@
               "title": "Remove from the team"
             },
             {
+              "id": "system.members/leave",
+              "source": "system.members",
+              "title": "Leave this workspace"
+            },
+            {
               "id": "system.members/show",
               "source": "system.members",
               "title": "Team"
+            },
+            {
+              "id": "system.members/invitations",
+              "source": "system.members",
+              "title": "Invitations"
+            },
+            {
+              "id": "system.members/cancel-invitation",
+              "source": "system.members",
+              "title": "Cancel an invite"
+            },
+            {
+              "id": "system.members/show-invitations",
+              "source": "system.members",
+              "title": "Invitations"
             },
             {
               "id": "org.statewalker.hello/greet",

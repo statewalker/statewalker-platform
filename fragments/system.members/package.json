@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The members core fragment (id `system.members`): who may use this app runtime, on screen: the Team view and the commands that list the access list, give a role and take access back.",
+  "description": "The members core fragment (id `system.members`): who may use this app runtime, on screen: the Team view and the commands that list the access list, give a role and take access back, and what became of the invites made here.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -41,7 +41,8 @@
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "client"
   ],
   "scripts": {
     "build": "tsdown",
@@ -55,17 +56,31 @@
   },
   "dependencies": {
     "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^"
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/webrun-views": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  }
 }

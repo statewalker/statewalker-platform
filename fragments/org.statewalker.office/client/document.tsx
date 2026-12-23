@@ -1,0 +1,318 @@
+// Word documents (and OpenDocument texts), read-only, on Extend's engine (@extend-ai/react-docx):
+// it lays the document out in pages and shows its comments and tracked changes beside them.
+
+import {
+  type DocxCommentCardRenderProps,
+  DocxEditorViewer,
+  type DocxTrackedChangeCardRenderProps,
+  useDocxComments,
+  useDocxEditor,
+  useDocxPageThumbnails,
+  useDocxTrackChanges,
+} from "@extend-ai/react-docx";
+import { headingEntries } from "@statewalker/core.sdk/client";
+import { useDocument } from "@statewalker/core.shell.browser";
+import { Toggle } from "@statewalker/core.ui.view-shadcn";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { FileDiffIcon, MessageSquareIcon } from "lucide-react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  Failed,
+  Frame,
+  Loading,
+  type OfficeFile,
+  PageControl,
+  THUMBNAIL,
+  Thumbnails,
+  ThumbnailsToggle,
+  type Translate,
+  useDark,
+  useFile,
+  type Zoom,
+  ZoomControl,
+} from "./frame.js";
+
+export default function DocumentViewer(props: ComponentProps) {
+  const { reading, t } = useFile(props);
+  if (reading.status === "failed") return <Failed>{t("viewer.failed")}</Failed>;
+  if (reading.status === "loading") return <Loading t={t} />;
+  return <Document surfaceId={props.surfaceId} file={reading.file} t={t} />;
+}
+
+const PAGE = '[data-docx-page-wrapper="true"]';
+
+type Nodes = ReturnType<typeof useDocxEditor>["model"]["nodes"];
+
+/** The document's headings, each with the place of its paragraph among the document's parts. */
+const headingsOf = (nodes: Nodes) =>
+  nodes.flatMap((node, i) => {
+    const level = node.type === "paragraph" ? node.style?.headingLevel : undefined;
+    if (node.type !== "paragraph" || !level) return [];
+    const label = node.children
+      .map((c) => (c.type === "text" ? c.text : ""))
+      .join("")
+      .trim();
+    return label ? [{ level, label, node: i }] : [];
+  });
+
+const NODE = "data-docx-paragraph-node-index";
+/** Shows the paragraph `node` at the top. Only the pages in sight are mounted: from where it should
+ * be, a view's height at a time towards it until its page is there. */
+function showParagraph(scroller: HTMLElement, node: number, count: number) {
+  const step = (left: number) => {
+    const element = scroller.querySelector(`[${NODE}="${node}"]`);
+    if (element)
+      return scroller.scrollBy({
+        top: element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16,
+      });
+    if (!left) return;
+    const mounted = [...scroller.querySelectorAll(`[${NODE}]`)].map((e) =>
+      Number(e.getAttribute(NODE)),
+    );
+    if (mounted.length)
+      scroller.scrollBy({
+        top: (Math.min(...mounted) > node ? -0.8 : 0.8) * scroller.clientHeight,
+      });
+    requestAnimationFrame(() => requestAnimationFrame(() => step(left - 1)));
+  };
+  if (!scroller.querySelector(`[${NODE}="${node}"]`))
+    scroller.scrollTo({ top: (scroller.scrollHeight * node) / Math.max(1, count) });
+  requestAnimationFrame(() => requestAnimationFrame(() => step(40)));
+}
+
+function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
+  const dark = useDark();
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
+  const [count, setCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState<Zoom>("automatic");
+  const [percent, setPercent] = useState(100);
+  const [strip, setStrip] = useState(false);
+  const [inSight, setInSight] = useState<number[]>([]);
+  const editor = useDocxEditor({ initialFileName: file.name });
+  const { importDocxFile, setDocumentTheme } = editor;
+  const comments = useDocxComments(editor);
+  const changes = useDocxTrackChanges(editor);
+  const { thumbnails } = useDocxPageThumbnails(editor, {
+    maxWidthPx: THUMBNAIL.width,
+    maxHeightPx: THUMBNAIL.height,
+    pixelRatio: 2,
+    renderWindow: { visiblePageIndexes: inSight },
+  });
+
+  // the engine holds one document and reads one file at a time: a newer file waits its turn
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    let live = true;
+    queue.current = queue.current.then(async () => {
+      if (!live) return;
+      try {
+        await importDocxFile(new File([file.bytes], file.name));
+        if (live) setState("shown");
+      } catch {
+        if (live) setState("failed");
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [file, importDocxFile]);
+  // the engine reports a file it cannot read by its status, not by a rejection
+  const refused = /^(Failed to load|Only \.)/.test(editor.status);
+
+  useEffect(() => setDocumentTheme(dark ? "dark" : "light"), [dark, setDocumentTheme]);
+
+  // the page being read: the one across the middle of the view
+  useEffect(() => {
+    if (!scroller) return;
+    let frame = 0;
+    const read = () => {
+      const box = scroller.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      for (const element of scroller.querySelectorAll<HTMLElement>(PAGE)) {
+        const { top, bottom } = element.getBoundingClientRect();
+        if (top <= middle && bottom >= middle) setPage(Number(element.dataset.index) + 1);
+      }
+    };
+    const scrolled = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(read);
+    };
+    scroller.addEventListener("scroll", scrolled, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      scroller.removeEventListener("scroll", scrolled);
+    };
+  }, [scroller]);
+
+  const go = useCallback(
+    (to: number) => {
+      if (!scroller) return;
+      setPage(to);
+      const find = () => scroller.querySelector<HTMLElement>(`${PAGE}[data-index="${to - 1}"]`);
+      const reveal = (element: HTMLElement) =>
+        scroller.scrollBy({
+          top: element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16,
+        });
+      const element = find();
+      if (element) return reveal(element);
+      // a page far away is not mounted: near it first, by the height of the pages, then on it
+      scroller.scrollTo({ top: (scroller.scrollHeight * (to - 1)) / Math.max(1, count) });
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const mounted = find();
+          if (mounted) reveal(mounted);
+        }),
+      );
+    },
+    [scroller, count],
+  );
+
+  const { nodes } = editor.model;
+  const outline = useMemo(() => {
+    const headings = headingsOf(nodes);
+    const { entries, ids } = headingEntries(headings);
+    return {
+      entries: state === "shown" ? entries : [],
+      go(id: string) {
+        const heading = headings[ids.indexOf(id)];
+        if (heading && scroller) showParagraph(scroller, heading.node, nodes.length);
+      },
+    };
+  }, [nodes, state, scroller]);
+  useDocument(surfaceId, { outline });
+
+  const virtualization = useMemo(
+    () => ({ enabled: true, overscan: 1, scrollElement: scroller }),
+    [scroller],
+  );
+  if (state === "failed" || refused) return <Failed>{t("viewer.unreadable")}</Failed>;
+  const ready = state === "shown";
+  return (
+    <Frame
+      surfaceId={surfaceId}
+      bar={
+        <>
+          <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />
+          <PageControl
+            t={t}
+            label={t("viewer.page")}
+            page={page}
+            count={ready ? count : 0}
+            onGo={go}
+          />
+          {comments.comments.length ? (
+            <Toggle
+              size="sm"
+              aria-label={t("viewer.comments")}
+              title={t("viewer.comments")}
+              pressed={comments.showComments}
+              onPressedChange={comments.setShowComments}
+            >
+              <MessageSquareIcon />
+            </Toggle>
+          ) : null}
+          {changes.trackedChanges.length ? (
+            <Toggle
+              size="sm"
+              aria-label={t("viewer.changes")}
+              title={t("viewer.changes")}
+              pressed={changes.showTrackedChanges}
+              onPressedChange={changes.setShowTrackedChanges}
+            >
+              <FileDiffIcon />
+            </Toggle>
+          ) : null}
+          <ZoomControl t={t} zoom={zoom} percent={percent} fits onZoom={setZoom} />
+        </>
+      }
+    >
+      {strip && ready ? (
+        <Thumbnails
+          label={t("viewer.thumbnails")}
+          item={t("viewer.page")}
+          heights={thumbnails.map((p) => p.heightPx)}
+          active={page}
+          onWindow={setInSight}
+          onGo={go}
+        >
+          {(i) => {
+            const p = thumbnails[i];
+            return p ? (
+              <canvas
+                ref={p.canvasRef}
+                width={p.pixelWidthPx}
+                height={p.pixelHeightPx}
+                style={{ width: p.widthPx, height: p.heightPx }}
+              />
+            ) : null;
+          }}
+        </Thumbnails>
+      ) : null}
+      <div ref={setScroller} className="min-w-0 flex-1 overflow-auto bg-muted/40">
+        {ready ? (
+          <DocxEditorViewer
+            editor={editor}
+            mode="read-only"
+            zoom={zoom}
+            onZoomChange={(z) => setPercent(z.resolvedZoom)}
+            onPageCountChange={setCount}
+            pageGapBackgroundColor="transparent"
+            pageVirtualization={virtualization}
+            showComments={comments.showComments}
+            showTrackedChanges={changes.showTrackedChanges}
+            renderCommentCard={commentCard}
+            renderTrackedChangeCard={changeCard}
+          />
+        ) : (
+          <Loading t={t} />
+        )}
+      </div>
+    </Frame>
+  );
+}
+
+// The cards beside the page. The engine's own have buttons (Resolve, Accept, Reject) that would
+// change only the copy on the screen: a viewer has none.
+
+function Card(p: {
+  style: CSSProperties;
+  color: string;
+  author?: string;
+  date?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      style={{ ...p.style, borderInlineStartColor: p.color }}
+      className="rounded-sm border border-s-2 bg-background p-2 text-xs text-foreground"
+    >
+      <div className="flex justify-between gap-2">
+        <span className="font-medium">{p.author}</span>
+        <span className="text-muted-foreground">{p.date}</span>
+      </div>
+      <div className="mt-1 line-clamp-6 break-words">{p.children}</div>
+    </div>
+  );
+}
+
+const commentCard = (c: DocxCommentCardRenderProps) => (
+  <Card style={c.style} color={c.accentColor} author={c.comment.author} date={c.formattedDate}>
+    {c.snippet}
+  </Card>
+);
+
+const changeCard = (c: DocxTrackedChangeCardRenderProps) => (
+  <Card style={c.style} color={c.accentColor} author={c.change.author} date={c.formattedDate}>
+    <span className={c.change.kind === "deletion" ? "line-through" : undefined}>{c.snippet}</span>
+  </Card>
+);

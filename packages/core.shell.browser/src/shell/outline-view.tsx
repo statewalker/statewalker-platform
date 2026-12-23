@@ -54,10 +54,10 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
   // what the person collapsed, per view: everything else is open
   const [collapsed, setCollapsed] = useState<Record<string, readonly string[]>>({});
   const root = useRef<HTMLDivElement>(null);
-  const entries = shown?.outline.entries;
+  const entries = shown?.value.entries;
   const parents = useMemo(() => parentsOf(entries ?? []), [entries]);
   const closed = (shown && collapsed[shown.surfaceId]) || [];
-  const active = shown?.outline.active;
+  const active = shown?.value.active;
   // the entry the cursor is in, or the collapsed one that hides it
   const at = active && ((parents.get(active) ?? []).find((p) => closed.includes(p)) ?? active);
   const surfaceId = shown?.surfaceId;
@@ -96,7 +96,7 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
           <Entry key={e.id} entry={e} />
         ))}
       </Tree>
-      {shown.outline.more ? (
+      {shown.value.more ? (
         <p className="text-xs text-muted-foreground">
           {t("outline.more", "Only the first {count} entries are listed.", { count: parents.size })}
         </p>

@@ -23,6 +23,7 @@ import {
   socketPort,
 } from "@statewalker/core.host/page";
 import { type CommandToken, failureOf } from "@statewalker/core.sdk";
+import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
 import { narrower } from "./narrow.js";
 import { personAt, type SignedIn } from "./person.js";
 import { workerUrl } from "./worker-url.js";
@@ -108,18 +109,47 @@ export const person = personAt((path, body) =>
 );
 
 /** Whether this page needs nobody to sign in: its platform is in this tab, or the host signs
- * people in by name, for development (asked once). */
-let development: Promise<boolean> | undefined;
-export function needsNoLogin(): Promise<boolean> {
-  if (HOST === "browser") return Promise.resolve(true);
-  development ??= send("/.well-known/host.json", { method: "GET" }).then(async (res) => {
-    const { auth } = (await res.json()) as { auth?: { devLogin?: string; signIn?: string } };
-    return !!auth?.devLogin || !auth?.signIn;
+ * people in by name, for development. */
+export async function needsNoLogin(): Promise<boolean> {
+  if (HOST === "browser") return true;
+  const auth = await hostAuth();
+  return !!auth.devLogin || !auth.signIn;
+}
+
+/** How people sign in to this page's host, as it says (asked once). */
+let asked: Promise<{ devLogin?: string; signIn?: string; invite?: string }> | undefined;
+function hostAuth() {
+  asked ??= send("/.well-known/host.json", { method: "GET" }).then(
+    async (res) => (await res.json()).auth ?? {},
+  );
+  asked.catch(() => {
+    asked = undefined; // away: asked again
   });
-  development.catch(() => {
-    development = undefined; // away: asked again
+  return asked;
+}
+
+/** Whether an owner may bring people in to this page's host. */
+export const mayInvite = async (): Promise<boolean> =>
+  !(await needsNoLogin()) && !!(await hostAuth()).invite;
+
+/** An invite to this page's runtime for `name`: its link, which only this page ever holds. */
+export async function makeInvite(asks: {
+  name: string;
+  role: "owner" | "editor" | "viewer";
+  days: number;
+}): Promise<{ id: string; name: string; expires: number; link: string }> {
+  const res = await send("/auth/invite", {
+    method: "POST",
+    headers: await auth(RUNTIME),
+    body: JSON.stringify({ runtime: RUNTIME, ...asks }),
   });
-  return development;
+  const reply = await res.json().catch(() => undefined);
+  if (!res.ok) throw failureOf(reply, res.status);
+  const { id, name, expires, invite } = reply;
+  // the page it opens: this one, on this runtime
+  const page = new URL(location.pathname, location.href);
+  page.searchParams.set("runtime", RUNTIME);
+  return { id, name, expires, link: inviteLink(page, name, invite) };
 }
 
 const tokens = new Map<string, Promise<string>>();
@@ -153,9 +183,10 @@ async function tokenFor(name: string): Promise<string> {
 
 /** The page runs as `signed` from now on: its own runtime is theirs, unless the address names
  * another. */
-export function signedInAs({ name, token }: SignedIn): void {
+export function signedInAs({ name, token, runtime }: SignedIn): void {
   tokens.set(PERSON, Promise.resolve(token));
-  if (!params.get("runtime")) RUNTIME = `${name}/${RUNTIME.split("/").slice(1).join("/")}`;
+  if (runtime) RUNTIME = runtime;
+  else if (!params.get("runtime")) RUNTIME = `${name}/${RUNTIME.split("/").slice(1).join("/")}`;
 }
 
 const auth = async (name: string) => ({ authorization: `Bearer ${await tokenFor(name)}` });
@@ -223,20 +254,21 @@ export const run = <A, R>(command: CommandToken<A, R>, args: A) =>
  * "storage": this page serves the storages it holds to the runtime. */
 type ConnectionKind = "runtime" | "events" | "storage";
 
-/** Whether the server refuses `token` itself (it expired, or the server has new keys). A failed
+/** The status with which the server refuses `token`: 401, itself (it expired, or the server has new
+ * keys); 403, its person here (they left, or were removed). Undefined when it does not: a failed
  * WebSocket does not tell that from a server that is away, and a good token must be kept: while
  * the server still holds this page's lost connection, it takes the page back only under the same
  * token (core.host's `callerOf`). */
-async function refused(name: string, token: string): Promise<boolean> {
+async function refusal(name: string, token: string): Promise<401 | 403 | undefined> {
   try {
     const res = await send(apiPath("runtime", "describe", name), {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ name, args: [] }),
     });
-    return res.status === 401;
+    return res.status === 401 || res.status === 403 ? res.status : undefined;
   } catch {
-    return false; // away
+    return undefined; // away
   }
 }
 
@@ -259,8 +291,9 @@ export async function connect(
     ws.onerror = () => resolve(false);
   });
   if (!opened) {
-    if (await refused(name, token)) tokens.delete(await holder(name));
-    throw new Error(`no connection to ${name}`);
+    const status = await refusal(name, token);
+    if (status === 401) tokens.delete(await holder(name));
+    throw Object.assign(new Error(`no connection to ${name}`), status === 403 ? { status } : {});
   }
   ws.onclose = () => onClose?.();
   return socketPort(ws);

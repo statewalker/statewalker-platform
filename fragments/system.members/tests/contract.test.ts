@@ -5,7 +5,16 @@ import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import members from "../src/index.js";
 
-const commands = [api.ListMembers, api.SetRole, api.RemoveMember, api.ShowTeam];
+const commands = [
+  api.ListMembers,
+  api.SetRole,
+  api.RemoveMember,
+  api.LeaveTeam,
+  api.ShowTeam,
+  api.ListInvitations,
+  api.CancelInvitation,
+  api.ShowInvitations,
+];
 
 test("its commands are under its id, only an admin changes the list, and no agent gets one", () => {
   expect(members.id).toBe(api.ID);
@@ -13,7 +22,11 @@ test("its commands are under its id, only an admin changes the list, and no agen
     ["system.members/list", "read", []],
     ["system.members/set-role", "admin", []],
     ["system.members/remove", "admin", []],
+    ["system.members/leave", "read", []],
     ["system.members/show", "read", []],
+    ["system.members/invitations", "admin", []],
+    ["system.members/cancel-invitation", "admin", []],
+    ["system.members/show-invitations", "admin", []],
   ]);
 });
 

@@ -1,7 +1,8 @@
 // COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/schema.ts.
 // The editor's schema: the types @portabletext/markdown produces from Markdown with its default
 // schema (headings, quotes, lists, marks, links, code blocks, images, rules, HTML, tables,
-// callouts), so every block a Markdown file gives can be shown and saved back.
+// callouts), so every block a Markdown file gives can be shown and saved back, and `source`, the
+// Markdown none of them holds (./document.ts).
 import type { SchemaDefinition } from "@portabletext/editor";
 
 const imageFields = [
@@ -64,6 +65,14 @@ export const schemaDefinition = {
     { name: "horizontal-rule", title: "Horizontal rule" },
     { name: "html", title: "HTML", fields: [{ name: "html", type: "string" }] },
     { name: "image", title: "Image", fields: imageFields },
+    {
+      name: "source",
+      title: "Markdown",
+      fields: [
+        { name: "markdown", type: "string" },
+        { name: "properties", type: "boolean" },
+      ],
+    },
     {
       name: "table",
       title: "Table",

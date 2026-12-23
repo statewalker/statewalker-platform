@@ -1,5 +1,5 @@
 // The members fragment's public contract: who may use this app runtime, listed, given a role and
-// taken off, and the Team view of a member. The list is the runtime's own access list (its
+// taken off, the Team view of a member, and what became of the invites made here. The list is the runtime's own access list (its
 // `Members` adapter): this fragment keeps nothing. No command is exposed to agents: who may use a
 // workspace is a person's decision.
 
@@ -80,6 +80,18 @@ export const RemoveMember = command("remove", {
   },
 });
 
+/** Gives up the caller's own access, their open pages included. Asks first on their page, unless
+ * `confirm` is false. */
+export const LeaveTeam = command("leave", {
+  title: "Leave this workspace",
+  access: "read",
+  input: {
+    confirm: s.optional(s.boolean({ description: "Ask on the page first (the default)" })),
+  },
+  output: s.object({ left: s.boolean({ description: "False when the person said no" }) }),
+  errors: { fixed: Fixed },
+});
+
 /** Opens the caller's Team view. */
 export const ShowTeam = command("show", {
   title: "Team",
@@ -87,6 +99,53 @@ export const ShowTeam = command("show", {
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
 });
+
+const InvitationSchema = s.object({
+  id: s.string(),
+  name: s.string({ description: "The name the invite gives" }),
+  role: RoleSchema,
+  by: s.string({ description: "Who made it" }),
+  created: s.number({ description: "When it was made (ms since the epoch)" }),
+  expires: s.number({ description: "When its link ends (ms since the epoch)" }),
+  state: s.enum(["waiting", "accepted", "declined", "expired", "cancelled"]),
+  ended: s.optional(s.number({ description: "When it was answered, cancelled or ran out" })),
+  endedBy: s.optional(s.string({ description: "Who cancelled it" })),
+});
+const InvitationsSchema = s.object({ invitations: s.array(InvitationSchema) });
+export type Invitation = Infer<typeof InvitationSchema>;
+
+/** The invites made in this workspace and what became of them, the latest first. An invite is made
+ * on the host, by an owner's page: no command makes one or tells its link. */
+export const ListInvitations = command("invitations", {
+  title: "Invitations",
+  access: "admin",
+  input: {},
+  output: InvitationsSchema,
+});
+
+/** Ends an invite nobody answered yet: its link opens nothing any more. */
+export const CancelInvitation = command("cancel-invitation", {
+  title: "Cancel an invite",
+  access: "admin",
+  input: { id: s.string({ description: "The invite's id" }) },
+  output: InvitationsSchema,
+});
+
+/** Opens the caller's Invitations view. */
+export const ShowInvitations = command("show-invitations", {
+  title: "Invitations",
+  access: "admin",
+  input: {},
+  output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
+});
+
+/** An owner's Invitations view (`params.user`). */
+export const INVITATIONS_TYPE = key("invitations");
+const INVITATIONS_VIEW = "invitations-";
+export const invitationsView = (user: string) => `${INVITATIONS_VIEW}${encodeURIComponent(user)}`;
+/** The client half's components: the Team view's Invite button, and the Invitations view. */
+export const INVITE_BUTTON = "InviteSomeone";
+export const INVITATIONS_PANEL = "InvitationsPanel";
 
 /** The list changed, or a member's page connected or left: the open Team views reload. */
 export const MembersChanged = change<Record<string, never>>("members-changed");

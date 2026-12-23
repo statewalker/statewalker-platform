@@ -30,7 +30,7 @@ import {
   type LayoutView,
   type RuntimeLink,
 } from "@statewalker/core.sdk";
-import { inviteIn } from "@statewalker/core.sdk/access/sign-in";
+import { deviceLinkIn, inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import type { ClientModule } from "@statewalker/core.sdk/client";
 import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -77,9 +77,14 @@ import {
   configurePage,
   connect,
   content,
+  entryOf,
   HOST,
+  type Invitation,
+  NoAccess,
   narrow,
   needsNoLogin,
+  onSignedOut,
+  openRuntime,
   pageLink,
   pageStorages,
   person,
@@ -112,9 +117,12 @@ import {
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
+import { NewDevice } from "./link-device.js";
 import { pageOutlines } from "./outlines.js";
 import { SignIn } from "./sign-in.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
+import { Toolbox } from "./toolbox.js";
+import { pageTools } from "./tools.js";
 import { VaultDialog } from "./vault-dialog.js";
 import {
   ActivityBar,
@@ -135,6 +143,7 @@ const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** What this browser keeps: a group of the settings dialog. */
 const BROWSER_DATA = "browser-data";
+const YOU = "you";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
  * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
@@ -144,6 +153,7 @@ const notPanel = (id: string) =>
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
   id === BROWSER_DATA ||
+  id === YOU ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
@@ -317,6 +327,12 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
+/** A view came to the front: the Outline and the toolbox follow the document worked in. */
+function inFront(surfaceId: string, worked: boolean) {
+  pageOutlines.inFront(surfaceId, worked);
+  pageTools.inFront(surfaceId, worked);
+}
+
 /** Brings a view to the front with `show` when the Outline view goes to an entry of it. */
 function useReveal(show: (id: string) => void) {
   const latest = useRef(show);
@@ -424,7 +440,7 @@ function Dock({
     const off = api?.onDidActivePanelChange(({ panel }) => {
       if (!panel) return;
       recent = [panel.id, ...recent.filter((id) => id !== panel.id)];
-      pageOutlines.inFront(panel.id, zoneOf(panel) === "main");
+      inFront(panel.id, zoneOf(panel) === "main");
       front.set(client, panel.id);
     });
     return () => off?.dispose();
@@ -445,9 +461,9 @@ function Dock({
         api.fromJSON(saved);
         // the active panel alone was told: the Outline follows the document beside it
         const document = workedIn(api, recent);
-        if (document) pageOutlines.inFront(document, true);
+        if (document) inFront(document, true);
         const active = api.activePanel;
-        if (active) pageOutlines.inFront(active.id, zoneOf(active) === "main");
+        if (active) inFront(active.id, zoneOf(active) === "main");
         // titled in today's language, not the saved one
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
@@ -562,7 +578,7 @@ function Stack({
   useEffect(() => {
     front.set(client, active);
     // a phone has one place for every view: only one with an outline is followed
-    if (active) pageOutlines.inFront(active, false);
+    if (active) inFront(active, false);
     if (restored.current) layouts.save(RUNTIME, "phone", { active }, dir);
   }, [active, client, dir]);
   // one decision per change of the surfaces: the first ones bring back the saved tab
@@ -687,7 +703,11 @@ function App(props: AppProps) {
   );
 }
 
-function Shell({ client, registry }: AppProps) {
+function Shell(props: AppProps) {
+  return useLink() === "ended" ? <AccessEnded /> : <Workspace {...props} />;
+}
+
+function Workspace({ client, registry }: AppProps) {
   const mirror = useSurfaceMirror(client, { registry });
   const narrow = useNarrow();
   const mode = deviceMode({ narrow, coarse: useCoarse() });
@@ -699,7 +719,10 @@ function Shell({ client, registry }: AppProps) {
   );
   const items = usePageItems();
   const ids = useSurfaceIds(mirror);
-  useEffect(() => pageOutlines.keep(ids), [ids]);
+  useEffect(() => {
+    pageOutlines.keep(ids);
+    pageTools.keep(ids);
+  }, [ids]);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
   const [dockKey, setDockKey] = useState(0);
   const homeOpen = useRef(true);
@@ -719,6 +742,7 @@ function Shell({ client, registry }: AppProps) {
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
             ) : null}
           </Header>
+          <Toolbox />
           <LinkToast state={useLink()} onRetry={pageLink.retry} />
           {mirror && client.surface(SETTINGS) ? (
             <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />
@@ -754,36 +778,53 @@ async function signedIn(): Promise<void> {
   if (await needsNoLogin()) return;
   // an invite leaves the address at once: it is not kept in the history, nor copied with it
   const invited = inviteIn(location.hash);
-  if (invited) history.replaceState(null, "", `${location.pathname}${location.search}`);
-  const name = await person.name();
-  let current: SignedIn | undefined;
-  if (name) {
-    try {
-      current = await person.signIn();
-      if (!invited) return signedInAs(current);
-      if (invited.name === name) {
-        // their own link: used up here, so that nobody who finds it can take the name. One that
-        // has ended or was used already changes nothing for them.
-        await person.enroll(invited).catch(() => {});
-        return signedInAs(current);
-      }
-    } catch (e) {
-      // the host refuses this key; anything else (it is away) is not a sign-in's failure
-      if ((e as { status?: number }).status !== 401) throw e;
-    }
-  }
+  const opened = deviceLinkIn(location.hash);
+  if (invited || opened) history.replaceState(null, "", `${location.pathname}${location.search}`);
+  const {
+    signed: already,
+    linking,
+    pending,
+    current,
+    refused,
+  } = await entryOf(person, invited, opened);
+  if (already) return signedInAs(already);
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
+  // what the link gives, and whether it still does: an invite that ended says so at once
+  let invitation: Invitation | undefined;
+  let ended: string | undefined;
+  if (invited)
+    await person.invited(invited.invite).then(
+      (found) => {
+        invitation = found;
+      },
+      (e) => {
+        ended = String((e as Error)?.message ?? e);
+      },
+    );
   const signed = await new Promise<SignedIn>((onSignedIn) =>
     root.render(
-      <SignIn
-        invited={invited}
-        current={current}
-        refused={current ? undefined : name}
-        enroll={(invite) => person.enroll(invite)}
-        onSignedIn={onSignedIn}
-      />,
+      linking ? (
+        <NewDevice
+          given={linking}
+          resumed={pending}
+          current={current}
+          who={person}
+          onSignedIn={onSignedIn}
+        />
+      ) : (
+        <SignIn
+          invited={ended ? undefined : invited}
+          invitation={invitation}
+          ended={ended}
+          current={current}
+          refused={refused}
+          enroll={(invite) => person.enroll(invite)}
+          decline={(invite) => person.decline(invite)}
+          onSignedIn={onSignedIn}
+        />
+      ),
     ),
   );
   root.unmount();
@@ -803,16 +844,16 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     layout?: LayoutView[];
     fragments?: string[];
   };
-  let described: Described;
   await signedIn();
-  try {
-    described = (await rt("describe")) as Described;
-  } catch {
-    const [owner] = RUNTIME.split("/");
-    await rt("create", { id: RUNTIME, owner, application: APPLICATION });
-    await onCreate?.(start());
-    described = (await rt("describe")) as Described;
-  }
+  if (!(await needsNoLogin())) onSignedOut(() => location.reload());
+  const described = await openRuntime(
+    () => rt("describe") as Promise<Described>,
+    async () => {
+      const [owner] = RUNTIME.split("/");
+      await rt("create", { id: RUNTIME, owner, application: APPLICATION });
+      await onCreate?.(start());
+    },
+  );
   // the application's brand: the header, the tab's title and favicon, its tokens and fonts
   BRAND = applyBrand(described.branding, BASE);
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
@@ -825,6 +866,9 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   const starts: NonNullable<ClientModule["start"]>[] = [];
   for (const { id, module } of snapshot.clients) {
     const url = new URL(module, BASE).href; // the build holds the client halves
+    // only the build's: a runtime whose code somebody else wrote names no script of its own
+    if (!url.startsWith(BASE.href))
+      throw new Error(`No client half of this application: ${module}`);
     const half = (await import(/* @vite-ignore */ url)) as ClientModule;
     half.activate?.(page);
     halves.push({ id, contributes: half.contributes });
@@ -929,9 +973,40 @@ function Failure({ error }: { error: unknown }) {
   );
 }
 
+/** In place of the workspace, for somebody who has no access to it (any more): why, and the way
+ * on. */
+function AccessEnded() {
+  const t = useT();
+  return (
+    <div className="flex h-dvh items-start justify-center p-6">
+      <Alert className="max-w-xl">
+        <Icon name="lock" />
+        <AlertTitle>{t("access.title", "You don't have access to this workspace")}</AlertTitle>
+        <AlertDescription>
+          {t(
+            "access.text",
+            "You left it, or an owner ended your access. To come back, ask an owner to add you again, then reload this page.",
+          )}
+          <span className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => location.assign(location.pathname)}>
+              {t("access.own", "Open My Own Workspace")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => location.reload()}>
+              {t("access.reload", "Reload")}
+            </Button>
+          </span>
+        </AlertDescription>
+      </Alert>
+    </div>
+  );
+}
+
 function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
-  if (!root.hasChildNodes()) createRoot(root).render(<Failure error={error} />);
+  if (!root.hasChildNodes())
+    createRoot(root).render(
+      error instanceof NoAccess ? <AccessEnded /> : <Failure error={error} />,
+    );
 }
 
 export function startPage({

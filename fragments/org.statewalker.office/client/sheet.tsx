@@ -1,0 +1,122 @@
+// Excel workbooks, and CSV tables made into one (csv.ts), read-only, on Extend's engine
+// (@extend-ai/react-xlsx): its grid with formulas' values, charts, images and the sheets' tabs.
+
+import {
+  useXlsxViewer,
+  useXlsxViewerZoom,
+  XlsxViewer,
+  XlsxViewerProvider,
+} from "@extend-ai/react-xlsx";
+import { useDocument } from "@statewalker/core.shell.browser";
+import { Tabs, TabsList, TabsTrigger } from "@statewalker/core.ui.view-shadcn";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { useMemo, useRef } from "react";
+import { decodeText, parseCsv, workbookOf } from "./csv.js";
+import {
+  Failed,
+  Frame,
+  Loading,
+  type OfficeFile,
+  type Translate,
+  useDark,
+  useFile,
+  ZoomControl,
+} from "./frame.js";
+
+const MAX_BYTES = 100 * 1024 * 1024;
+
+export default function SheetViewer(props: ComponentProps) {
+  const { reading, t } = useFile(props);
+  if (reading.status === "failed") return <Failed>{t("viewer.failed")}</Failed>;
+  if (reading.status === "loading") return <Loading t={t} />;
+  return <Sheet surfaceId={props.surfaceId} file={reading.file} t={t} />;
+}
+
+/** The workbook to show: the file itself, or the one made of a CSV's rows. */
+function workbook({ name, bytes }: OfficeFile): ArrayBuffer | undefined {
+  if (!/\.(csv|tsv)$/i.test(name)) return bytes;
+  if (bytes.byteLength > MAX_BYTES) return undefined;
+  const made = workbookOf(parseCsv(decodeText(new Uint8Array(bytes))));
+  return made?.slice().buffer as ArrayBuffer | undefined;
+}
+
+function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
+  const dark = useDark();
+  const book = useMemo(() => workbook(file), [file]);
+  if (!book) return <Failed>{t("viewer.tooLarge")}</Failed>;
+  return (
+    <XlsxViewerProvider
+      file={book}
+      fileName={file.name.replace(/\.(csv|tsv)$/i, ".xlsx")}
+      locale={t("viewer.locale")}
+      maxFileSizeBytes={MAX_BYTES}
+      readOnly
+      allowResizeInReadOnly
+    >
+      <Frame surfaceId={surfaceId} bar={<SheetZoom t={t} />} foot={<SheetTabs />}>
+        <SheetOutline surfaceId={surfaceId} />
+        <XlsxViewer
+          className="min-h-0 min-w-0 flex-1"
+          height="100%"
+          experimentalCanvas
+          isDark={dark}
+          readOnly
+          allowResizeInReadOnly
+          rounded={false}
+          showDefaultToolbar={false}
+          loadingState={<Loading t={t} />}
+          errorState={<Failed>{t("viewer.unreadable")}</Failed>}
+          fileTooLargeState={<Failed>{t("viewer.tooLarge")}</Failed>}
+        />
+      </Frame>
+    </XlsxViewerProvider>
+  );
+}
+
+function SheetZoom({ t }: { t: Translate }) {
+  const { zoomScale, setZoomScale } = useXlsxViewerZoom();
+  return (
+    <ZoomControl
+      t={t}
+      zoom={zoomScale}
+      percent={zoomScale}
+      onZoom={(zoom) => typeof zoom === "number" && setZoomScale(zoom)}
+    />
+  );
+}
+
+/** The page's Outline of a workbook: its sheets. */
+function SheetOutline({ surfaceId }: { surfaceId: string }) {
+  const { tabs, activeTabIndex, setActiveTabIndex } = useXlsxViewer();
+  const names = tabs.map((tab) => tab.name).join("\n");
+  // the engine gives new functions as it draws: the last one is called
+  const show = useRef(setActiveTabIndex);
+  show.current = setActiveTabIndex;
+  const outline = useMemo(
+    () => ({
+      entries: names ? names.split("\n").map((label, i) => ({ id: String(i), label })) : [],
+      active: String(activeTabIndex),
+      go: (id: string) => show.current(Number(id)),
+    }),
+    [names, activeTabIndex],
+  );
+  useDocument(surfaceId, { outline });
+  return null;
+}
+
+/** The workbook's sheets, in its order; a workbook of one sheet needs no tabs. */
+function SheetTabs() {
+  const { tabs, activeTabIndex, setActiveTabIndex } = useXlsxViewer();
+  if (tabs.length < 2) return null;
+  return (
+    <Tabs value={String(activeTabIndex)} onValueChange={(i) => setActiveTabIndex(Number(i))}>
+      <TabsList className="flex w-full justify-start overflow-x-auto rounded-none border-t">
+        {tabs.map((tab, i) => (
+          <TabsTrigger key={tab.id} value={String(i)} className="shrink-0">
+            {tab.name}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+}

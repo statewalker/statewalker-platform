@@ -32,9 +32,10 @@ import {
   ID as WORKBENCH,
   WORKBENCH_VIEW,
   Workbench,
+  YOU_VIEW,
 } from "./api.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views } from "./views.js";
+import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
 
 const defaults = { theme: "light" };
 
@@ -99,6 +100,13 @@ export default defineFragment({
         { value: "light", label: "Light" },
         { value: "dark", label: "Dark" },
       ],
+    }),
+    settingsGroup({
+      id: "you",
+      title: "You",
+      description: "Who you are on this server, for everyone you work with",
+      order: 80,
+      view: { id: YOU_VIEW, type: YOU_TYPE },
     }),
     // last: it is about this browser, not a preference
     settingsGroup({

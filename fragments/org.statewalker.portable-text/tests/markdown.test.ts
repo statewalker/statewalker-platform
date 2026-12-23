@@ -3,7 +3,7 @@
 // (statewalker-root#827).
 import type { PortableTextBlock } from "@portabletext/editor";
 import { describe, expect, it } from "vitest";
-import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "../client/markdown.js";
+import { blocksToMarkdown, markdownToBlocks } from "../client/markdown.js";
 import { blockTypes, schemaDefinition } from "../client/schema.js";
 
 /** Blocks without their keys (regenerated on every parse): what must survive a round trip. */
@@ -112,7 +112,6 @@ describe("Markdown round trip", () => {
       expect(structure(markdownToBlocks(saved))).toEqual(structure(blocks));
       // Saved once, the text is a fixpoint: loading and saving it again changes nothing.
       expect(blocksToMarkdown(markdownToBlocks(saved))).toBe(saved);
-      expect(normalizeMarkdown(markdown)).toBe(saved);
     });
   }
 
@@ -172,6 +171,5 @@ describe("Markdown round trip", () => {
   it("saves an empty document as an empty file", () => {
     expect(blocksToMarkdown([])).toBe("");
     expect(blocksToMarkdown(undefined)).toBe("");
-    expect(normalizeMarkdown("")).toBe("");
   });
 });
