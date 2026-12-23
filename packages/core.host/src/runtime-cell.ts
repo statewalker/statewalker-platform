@@ -2936,6 +2936,8 @@ export class RuntimeCell {
     this.#recheckConnections();
     for (const p of dropped) if (p !== config.owner) await this.#index(p, false);
     if (level && who !== config.owner) await this.#index(principal ?? who, true);
+    // a link still waiting would bring back whoever is removed
+    if (!level) this.#endInvitesOf(people[who] ?? who);
     this.#membersChanged();
     return access;
   }
@@ -2996,8 +2998,19 @@ export class RuntimeCell {
   ): Promise<InviteState | undefined> {
     const invite = this.inviteOf(id);
     if (invite?.state !== "waiting") return invite?.state;
-    if (answer === "accepted") await this.share(invite.name, invite.level);
+    if (answer === "accepted") {
+      await this.share(invite.name, invite.level);
+      // one link, one role: another made for the same person would change it later
+      this.#endInvitesOf(invite.name, id);
+    }
     return this.#endInvite(id, answer);
+  }
+
+  /** Ends the invites that wait for the person `name`, but `kept`. */
+  #endInvitesOf(name: string, kept?: string) {
+    for (const i of this.invites())
+      if (i.name === name && i.id !== kept && i.state === "waiting")
+        this.#endInvite(i.id, "cancelled");
   }
 
   /** Ends an invite nobody answered yet. */

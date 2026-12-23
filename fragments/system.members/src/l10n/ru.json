@@ -32,6 +32,7 @@
   "outcome.accepted": "Присоединение: {when}",
   "outcome.cancelled": "Отменено: {by}, {when}",
   "outcome.declined": "Отклонено: {when}",
+  "outcome.ended": "Завершено: {when}. Человек присоединился по другой ссылке, или его доступ отозван",
   "outcome.expired": "Истекло без ответа: {when}",
   "outcome.void": "Ссылка больше не действует: {by} больше не владелец",
   "outcome.waiting": "Ответа пока нет. Ссылка действует до {when}",

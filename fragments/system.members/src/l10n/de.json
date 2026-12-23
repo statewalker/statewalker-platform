@@ -32,6 +32,7 @@
   "outcome.accepted": "Beigetreten am {when}",
   "outcome.cancelled": "Zurückgezogen von {by} am {when}",
   "outcome.declined": "Abgelehnt am {when}",
+  "outcome.ended": "Beendet am {when}: Die Person ist über einen anderen Link beigetreten, oder ihr Zugriff wurde entfernt",
   "outcome.expired": "Ungenutzt abgelaufen am {when}",
   "outcome.void": "Der Link gilt nicht mehr: {by} ist kein Eigentümer mehr",
   "outcome.waiting": "Noch keine Antwort. Der Link gilt bis {when}",
