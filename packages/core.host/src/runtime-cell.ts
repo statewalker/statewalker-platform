@@ -151,6 +151,7 @@ import {
   authorized,
   authorizeProfileWrite,
   type Facts,
+  type Revocation,
   revocationOf,
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
@@ -2272,6 +2273,7 @@ export class RuntimeCell {
   #profileWrite(caller: string | undefined) {
     authorizeProfileWrite(caller, this.#env.AUTH_PUBLIC_KEY, this.config.owner, {
       revoked: this.config.revoked,
+      runtime: this.config.id,
     });
   }
 
@@ -2872,10 +2874,14 @@ export class RuntimeCell {
     };
   }
 
-  /** Revokes `token` (a grant, an agent's token) and every token narrowed from it. */
-  revoke(token: string) {
+  /** Revokes a token (a grant, an agent's token) and every token narrowed from it. The edge sends
+   * the token's revocation in its place, so the token itself never comes here. */
+  revoke(token: string | Revocation) {
     const config = this.config;
-    const { id, expires } = revocationOf(token, this.#env.AUTH_PUBLIC_KEY);
+    const { id, expires } =
+      typeof token === "string" ? revocationOf(token, this.#env.AUTH_PUBLIC_KEY) : token;
+    if (typeof id !== "string" || !Number.isFinite(expires))
+      throw new BadRequest("revoke: a token, or its revocation id and expiry");
     // the ids of tokens expired since are dead: no request can carry them any more
     const now = Date.now();
     const until: Record<string, number> = { ...config.revokedUntil, [id]: expires };
