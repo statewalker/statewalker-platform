@@ -4,14 +4,17 @@
 // and then frames the Matrix client on the client's own origin; when nothing answers, it says so
 // and names the command that starts it. Retry reads the settings again and asks again.
 
+import type { ApplicationStatus } from "@statewalker/core.sdk";
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel } from "@statewalker/core.shell.browser";
-import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
+import { Alert, AlertDescription, Badge, Button } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { MATRIX_PANEL, MATRIX_VIEW } from "../src/api.js";
 
 interface Model {
+  /** The homeserver the fragment itself manages, on a host that runs applications (#1066). */
+  application?: ApplicationStatus | null;
   labels?: Record<string, string>;
   client?: string;
   homeserver?: string;
@@ -61,9 +64,13 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
   // "checking", "up" or "down"; with no homeserver set nothing is asked (the client's own origin)
   const [state, setState] = useState<"checking" | "up" | "down">("checking");
   const hs = m.homeserver ?? "";
+  const [page, setPage] = useState<"client" | "admin">("client");
+  const [busy, setBusy] = useState(false);
+  const own = m.application && m.application.origin === hs ? m.application : undefined;
+  const ownState = own?.state;
 
   useEffect(() => {
-    if (m.frame === undefined) return;
+    if (m.frame === undefined || (ownState && ownState !== "running")) return;
     if (!hs) {
       setState("up");
       return;
@@ -74,12 +81,68 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
     return () => {
       live = false;
     };
-  }, [hs, m.frame, m.checks]);
+  }, [hs, m.frame, m.checks, ownState]);
 
   const retry = () => runOn(client, surfaceId, "refresh", {});
   if (m.frame === undefined) return null;
+  const act = (action: string) => async () => {
+    setBusy(true);
+    try {
+      await runOn(client, surfaceId, action, {});
+    } finally {
+      setBusy(false);
+    }
+  };
+  const admin = own?.frames.admin;
+  const manager = own ? (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <Badge variant={ownState === "running" ? "default" : "secondary"} data-matrix="state">
+        {ownState}
+      </Badge>
+      {ownState === "running" ? (
+        <>
+          <Button size="sm" variant="outline" disabled={busy} onClick={act("stop")}>
+            Stop
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setPage(page === "admin" ? "client" : "admin")}
+          >
+            {page === "admin" ? "Chat" : "Administration"}
+          </Button>
+        </>
+      ) : (
+        <Button size="sm" disabled={busy} onClick={act("start")}>
+          {busy ? "Starting…" : "Start"}
+        </Button>
+      )}
+      {own.error ? <span className="text-destructive">{own.error}</span> : null}
+    </div>
+  ) : null;
+  if (own && ownState !== "running")
+    return (
+      <div className="flex flex-col gap-2 p-2">
+        {manager}
+        <p className="text-muted-foreground text-sm">{own.origin}</p>
+      </div>
+    );
+  if (own && admin && page === "admin")
+    return (
+      <div className="flex h-[calc(100vh-7rem)] flex-col gap-2 p-2">
+        {manager}
+        <iframe
+          title="Matrix administration"
+          src={admin.url}
+          sandbox={admin.sandbox}
+          allow={admin.allow}
+          className="min-h-0 w-full flex-1 rounded-md border bg-background"
+        />
+      </div>
+    );
   return (
-    <div className="flex h-full flex-col gap-2 p-2">
+    <div className={`flex ${own ? "h-[calc(100vh-7rem)]" : "h-full"} flex-col gap-2 p-2`}>
+      {manager}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {/* the framed page's origin, always shown: the frame is whatever the setting names */}
         <span className="text-muted-foreground" data-matrix="origin">

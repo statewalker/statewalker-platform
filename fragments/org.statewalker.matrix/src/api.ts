@@ -5,10 +5,11 @@
 // client and the homeserver are. Research: statewalker-root
 // subjects/platform/research/matrix-on-the-platform.md, option C.
 
+import type { ApplicationStatus } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.matrix";
-const { command, key } = declare(ID);
+const { adapter, change, command, key } = declare(ID);
 
 /** The Matrix view's component (the client half's). */
 export const MATRIX_PANEL = "MatrixPanel";
@@ -48,6 +49,47 @@ export function frameUrl(client: string, homeserver: string): string | undefined
   if (hs) url.searchParams.set("hs", hs);
   return url.href;
 }
+
+const State = s.object({
+  state: s.string({ description: "stopped, starting, running or failed" }),
+  origin: s.string({ description: "The homeserver's address" }),
+});
+
+// SPIKE (statewalker/statewalker-root#1066): on a host that runs external applications the fragment
+// manages a homeserver of its own (./application.ts), which the view uses unless the homeserver
+// setting names another.
+export const StartMatrix = command("start", {
+  title: "Start the Matrix server",
+  access: "admin",
+  input: {},
+  output: State,
+});
+export const StopMatrix = command("stop", {
+  title: "Stop the Matrix server",
+  access: "admin",
+  input: {},
+  output: State,
+});
+/** Gives the homeserver one of its owner's secrets; empty takes it back. Never for agents. */
+export const SetMatrixSecret = command("set-secret", {
+  title: "Set a Matrix server secret",
+  access: "admin",
+  input: {
+    name: s.string({ description: "The secret's name in the declaration" }),
+    value: s.string({ description: "Its value; empty takes it back" }),
+  },
+  output: State,
+});
+
+/** The homeserver as the commands and the view reach it; null: this host runs none. */
+export interface MatrixServerApi {
+  status(): Promise<ApplicationStatus | null>;
+  start(): Promise<ApplicationStatus | null>;
+  stop(): Promise<ApplicationStatus | null>;
+  secret(name: string, value: string): Promise<ApplicationStatus | null>;
+}
+export const MatrixServer = adapter<MatrixServerApi>("server");
+export const MatrixChanged = change<{ state: string }>("changed");
 
 /** Opens the Matrix view. */
 export const ShowMatrix = command("show", {

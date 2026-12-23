@@ -6,8 +6,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buildProject } from "@statewalker/cellb/node";
 import { defineFragment, type ExternalApplication, newCatalog } from "@statewalker/core.sdk";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { WebSocket } from "ws";
 import {
   answerHeaders,
   applicationLabel,
@@ -20,13 +22,40 @@ const WORKBENCH = "http://workbench.localhost:8080";
 const ID = "org.example.counter";
 
 const WORKER = `
+import { DurableObject } from "cloudflare:workers";
+export class Room extends DurableObject {
+  async fetch(request) {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    server.send("host " + request.headers.get("host") + " auth " + request.headers.get("authorization"));
+    return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": "second" } });
+  }
+  webSocketMessage(ws, message) {
+    if (message === "bye") ws.close(4001, "as asked");
+    else for (const one of this.ctx.getWebSockets()) one.send(message);
+  }
+  async webSocketClose(ws, code, reason) { await this.ctx.storage.put("closed", code + " " + reason); }
+  closed() { return this.ctx.storage.get("closed"); }
+}
+let aborted = 0;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/crash") { setTimeout(() => process.exit(3), 10); return new Response("bye"); }
     if (url.pathname === "/env") return Response.json({
-      ...env, KV: undefined, url: request.url, cookie: request.headers.get("cookie"),
+      ...env, KV: undefined, ROOM: undefined, url: request.url, cookie: request.headers.get("cookie"),
       authorization: request.headers.get("authorization"), leaked: process.env.PLATFORM_KEY ?? null });
+    const room = env.ROOM.get(env.ROOM.idFromName("one"));
+    if (url.pathname === "/room")
+      return request.headers.get("upgrade") === "websocket" && !url.searchParams.has("refuse")
+        ? room.fetch(request) : new Response("not here", { status: 403 });
+    if (url.pathname === "/closed") return new Response(String(await room.closed()));
+    if (url.pathname === "/poll") {
+      await new Promise((ok) => request.signal.addEventListener("abort", ok));
+      aborted++;
+      return new Response("late");
+    }
+    if (url.pathname === "/aborted") return new Response(String(aborted));
     if (url.pathname === "/echo") return new Response(request.body);
     if (url.pathname === "/count") {
       const n = Number(await env.KV.get("n") ?? 0) + 1;
@@ -49,6 +78,7 @@ const application: ExternalApplication = {
         URL: { origin: "url" },
         KEY: { generated: "key", prefix: "key_v1_" },
         SAME: { generated: "key" },
+        PLAIN: { generated: "plain", bytes: 34, encoding: "base64" },
         OAUTH: { secret: "oauth", optional: "sign-in" },
       },
     },
@@ -75,6 +105,8 @@ beforeEach(() => {
       main: "worker.js",
       compatibility_date: "2026-02-24",
       compatibility_flags: ["nodejs_compat"],
+      durable_objects: { bindings: [{ name: "ROOM", class_name: "Room" }] },
+      migrations: [{ tag: "v1", new_sqlite_classes: ["Room"] }],
       kv_namespaces: [{ binding: "KV", id: "kv" }],
       vars: { KEPT: "yes" },
     }),
@@ -150,6 +182,7 @@ test("starts from its declaration on an origin of its own, its values given, its
   });
   expect(env.KEY).toMatch(/^key_v1_[\w-]{43}$/);
   expect(env.SAME).toBe(env.KEY);
+  expect(env.PLAIN).toMatch(/^[A-Za-z0-9+/]{46}==$/); // what `atob` takes
   expect(env.OAUTH).toBeUndefined();
   expect((await get(s.origin, "/echo", {}, "a body")).text).toBe("a body");
   expect(
@@ -234,4 +267,87 @@ test("a crash, a missing secret and a missing build are said, not thrown at the 
   });
   const unbuilt = await host({ ...application, workers: { app: { config: "dist/none.json" } } });
   expect((await control(unbuilt).start()).error).toContain("build the application first");
+});
+
+/** A WebSocket to `origin` through the front server, its messages as they come. */
+async function socket(origin: string, path: string, headers: Record<string, string> = {}) {
+  const { host, port } = new URL(origin);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, ["first", "second"], {
+    headers: { host, ...headers },
+  });
+  const got: (string | Buffer)[] = [];
+  ws.on("message", (data: Buffer, binary) => got.push(binary ? data : data.toString()));
+  const closed = new Promise<string>((ok) => ws.on("close", (c, r) => ok(`${c} ${r}`)));
+  await new Promise<void>((ok, fail) => {
+    ws.on("open", ok).on("error", fail);
+    ws.on("unexpected-response", (_, res) => fail(new Error(`refused ${res.statusCode}`)));
+  });
+  return { ws, got, closed };
+}
+
+test("a WebSocket of its Durable Object: text, binary, protocol, closes and refusals pass whole", async () => {
+  const h = await host();
+  const c = control(h);
+  const { origin } = await c.status();
+  await expect(socket(origin, "/room")).rejects.toThrow("refused 503");
+  await c.start();
+  const a = await socket(origin, "/room", { authorization: "Bearer its-own" });
+  const b = await socket(origin, "/room");
+  expect(a.ws.protocol).toBe("second");
+  await expect.poll(() => a.got[0]).toBe(`host ${new URL(origin).host} auth Bearer its-own`);
+  await expect.poll(() => b.got.length).toBe(1);
+  const long = "é".repeat(100_000);
+  a.ws.send(long);
+  a.ws.send(Buffer.from([0, 255, 7]));
+  await expect.poll(() => b.got.length).toBe(3);
+  expect(b.got[1]).toBe(long);
+  expect(b.got[2]).toEqual(Buffer.from([0, 255, 7]));
+
+  a.ws.close(4002, "mine");
+  await expect.poll(async () => (await get(origin, "/closed")).text).toBe("4002 mine");
+  b.ws.send("bye");
+  expect(await b.closed).toBe("4001 as asked");
+
+  await expect(socket(origin, "/room?refuse")).rejects.toThrow("refused 403");
+  await expect(socket(`http://other.workbench.localhost:${h.port}`, "/room")).rejects.toThrow(
+    "refused 404",
+  );
+  const last = await socket(origin, "/room");
+  await c.stop(); // an open socket does not hold it
+  expect(await last.closed).toMatch(/^100[16] /);
+});
+
+test("a client that goes away aborts the Worker's request", async () => {
+  const h = await host();
+  const { origin } = await control(h).start();
+  const { host: name, port } = new URL(origin);
+  const poll = request({ host: "127.0.0.1", port, path: "/poll", headers: { host: name } });
+  poll.on("error", () => {});
+  poll.end();
+  await new Promise((ok) => setTimeout(ok, 300));
+  poll.destroy();
+  await expect.poll(async () => (await get(origin, "/aborted")).text).toBe("1");
+});
+
+test("an application `cellb build` wrote starts as built, its values given, its objects kept", async () => {
+  await buildProject(join(dir, "app"), join(dir, "app/dist/cellb"));
+  rmSync(join(dir, "app/worker.js")); // only the build is there
+  const worker = application.workers.app;
+  const built = {
+    ...application,
+    workers: { app: { ...worker, config: "dist/cellb/wrangler.json" } },
+  };
+  const h = await host(built);
+  const s = await control(h).start();
+  expect(s).toMatchObject({ state: "running" });
+  expect(JSON.parse((await get(s.origin, "/env")).text)).toMatchObject({
+    KEPT: "yes",
+    URL: s.origin,
+  });
+  const a = await socket(s.origin, "/room");
+  a.ws.close(4002, "mine");
+  await expect.poll(async () => (await get(s.origin, "/closed")).text).toBe("4002 mine");
+  await h.close();
+  const again = await host(built);
+  expect((await get((await control(again).status()).origin, "/closed")).text).toBe("4002 mine");
 });

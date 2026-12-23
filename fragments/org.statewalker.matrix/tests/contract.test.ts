@@ -28,15 +28,20 @@ test("its tokens are plain data", () => {
   }
 });
 
-test("a command, a view, two settings; no server part; the defaults are pnpm matrix node's", () => {
+test("four commands, a view, two settings, a server part and its application; the defaults are pnpm matrix node's", () => {
   expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
+    "adapter",
+    "command",
+    "command",
+    "command",
     "command",
     "viewType",
     "settingsGroup",
     "setting",
     "setting",
   ]);
-  expect(fragment.server).toBeUndefined();
+  expect(fragment.server).toBeDefined();
+  expect(fragment.application?.ingress).toBe("homeserver");
   expect(runtimeHalf.settings).toEqual({
     client: "http://localhost:5173/__cellb/client.html",
     homeserver: "http://127.0.0.1:8008",

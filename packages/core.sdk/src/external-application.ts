@@ -51,9 +51,11 @@ export type ApplicationValue =
   | string
   /** A secret the owner gives; `optional`: what is lost without it. */
   | { secret: string; optional?: string }
-  /** A random secret the host makes once and keeps: `bytes` (32) of them, base64url, after
-   * `prefix` (#1062: an application may check its key's form, as EmDash's `emdash_enc_v1_`). */
-  | { generated: string; bytes?: number; prefix?: string }
+  /** A random secret the host makes once and keeps: `bytes` (32) of them in `encoding`
+   * (base64url), after `prefix` (#1062: an application may check its key's form, as EmDash's
+   * `emdash_enc_v1_`; #1066: or decode it, as matrix-workers does with `atob`, which refuses
+   * base64url). */
+  | { generated: string; bytes?: number; prefix?: string; encoding?: "base64" | "base64url" }
   /** The application's public address, or a path under it. */
   | { origin: "url" | "host"; path?: string };
 

@@ -9,10 +9,11 @@
 // - One front server serves every origin, by the request's `Host`. Requests pass untouched; from
 //   answers it takes a cookie's `Domain` (which would reach the workbench), and on the pages the
 //   declaration says are framed it names the workbench, and nobody else, in `frame-ancestors`.
+//   A WebSocket's bytes pass as they are, both ways (statewalker/statewalker-root#1066).
 // - Secrets are the host's: generated ones and the owner's are in `<data>/<name>/secrets.json`,
 //   readable by the host's user only, not encrypted. A fragment gives one and never reads it.
 //
-// Not here: applications of several Workers, services, WebSockets, removal with the app runtime.
+// Not here: applications of several Workers, services, removal with the app runtime.
 
 import { type ChildProcess, fork } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -24,7 +25,9 @@ import {
   request,
   type ServerResponse,
 } from "node:http";
+import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
+import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type {
   ApplicationControl,
@@ -179,7 +182,7 @@ class HostedApplication implements ApplicationControl {
       } else if ("generated" in v) {
         let secret = kept.generated[v.generated];
         if (secret === undefined) {
-          secret = `${v.prefix ?? ""}${randomBytes(v.bytes ?? 32).toString("base64url")}`;
+          secret = `${v.prefix ?? ""}${randomBytes(v.bytes ?? 32).toString(v.encoding ?? "base64url")}`;
           kept.generated[v.generated] = secret;
           made = true;
         }
@@ -195,7 +198,7 @@ class HostedApplication implements ApplicationControl {
     return vars;
   }
 
-  #config(): Record<string, unknown> {
+  #config(): Pick<StartMessage, "config" | "built"> {
     const file = resolve(this.folder, this.#declared().config);
     if (!existsSync(file)) throw new Error(`No ${file}: build the application first`);
     const config = JSON.parse(readFileSync(file, "utf8")) as {
@@ -203,15 +206,20 @@ class HostedApplication implements ApplicationControl {
       assets?: { directory?: string };
       vars?: Record<string, unknown>;
     };
+    const vars = { ...config.vars, ...this.#values() };
+    // `cellb build`'s output: it is loaded as built, its paths left as they are
+    if (existsSync(join(dirname(file), "cellb.json")))
+      return { config: { ...config, vars }, built: dirname(file) };
     const at = (path: string) => resolve(dirname(file), path);
-    return {
+    const placed = {
       ...config,
       ...(config.main ? { main: at(config.main) } : {}),
       ...(config.assets?.directory
         ? { assets: { ...config.assets, directory: at(config.assets.directory) } }
         : {}),
-      vars: { ...config.vars, ...this.#values() },
+      vars,
     };
+    return { config: placed };
   }
 
   // ---- its life -------------------------------------------------------------------------------
@@ -246,7 +254,7 @@ class HostedApplication implements ApplicationControl {
     this.#error = undefined;
     this.#log = [];
     try {
-      const message: StartMessage = { config: this.#config(), data: join(this.dir, "storage") };
+      const message: StartMessage = { ...this.#config(), data: join(this.dir, "storage") };
       mkdirSync(message.data, { recursive: true, mode: 0o700 });
       const deadline = Date.now() + this.startTimeout;
       // none of the host's environment (its keys): only what a process needs to run
@@ -432,6 +440,30 @@ export async function nodeApplications({
     res.on("close", () => out.destroy());
     req.pipe(out);
   };
+
+  // an upgrade: the application's answer (its 101, or its refusal) goes back whole, then both
+  // sockets are one. `sockets`: node's server forgets a socket once it is upgraded
+  const sockets = new Set<Duplex>();
+  front.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket)).on("error", () => socket.destroy());
+    const app = appOf(req);
+    if (app?.port === undefined) {
+      const status = app ? "503 Service Unavailable" : "404 Not Found";
+      return void socket.end(
+        `HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`,
+      );
+    }
+    const to = connect(app.port, "127.0.0.1");
+    to.on("error", () => socket.destroy()).on("close", () => socket.destroy());
+    socket.on("close", () => to.destroy());
+    const lines = [`${req.method} ${req.url} HTTP/1.1`];
+    for (let i = 0; i < req.rawHeaders.length; i += 2)
+      lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+    to.write(`${lines.join("\r\n")}\r\n\r\n`);
+    to.write(head);
+    to.pipe(socket).pipe(to);
+  });
   await new Promise<void>((ok) => front.listen(port, "127.0.0.1", ok));
   const at = (front.address() as { port: number }).port;
 
@@ -470,6 +502,7 @@ export async function nodeApplications({
     async close() {
       await Promise.all([...byLabel.values()].map((a) => a.close()));
       front.closeAllConnections();
+      for (const socket of sockets) socket.destroy();
       await new Promise<void>((ok) => front.close(() => ok()));
     },
   };
