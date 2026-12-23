@@ -14,7 +14,8 @@
 //                   build (its package.json "browser" field), which CellB's own bundling would not pick
 //   buildWeb()      web/build: the page (app.js, React; app.css, Tailwind) and the fragments' client
 //                   halves (fragments/<id>.js, and the entries they declare, fragments/<id>/<name>.js)
-//                   in one build, sharing chunks/; CellB's worker host
+//                   in one build, sharing chunks/, with the workers and the WebAssembly modules
+//                   their packages name by `import.meta.url` (urls.ts); CellB's worker host
 //                   (cellb-host.js), the page's own assets (assets/, from web/assets/), the
 //                   fragments' assets (fragments/<id>/assets/: icons, a sidecar's per language),
 //                   the Worker for the browser (worker.js, by cellb's bundleWorkerForBrowser),
@@ -69,6 +70,7 @@ import {
 } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
 import { buildRuntimeRelease } from "./archive.js";
+import { urlsBeside } from "./urls.js";
 
 /** A WebAssembly module a bundled package imports (a Durable Object class's, statewalker-root#940:
  * statewalker-ai's tool bundler imports esbuild's) stays an import, by its file's absolute path:
@@ -431,6 +433,7 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       input,
       platform: "browser",
       logLevel: "warn",
+      plugins: [urlsBeside()],
       transform: {
         jsx: { runtime: "automatic" },
         define: { "process.env.NODE_ENV": JSON.stringify("production") },
@@ -441,6 +444,7 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       format: "esm",
       entryFileNames: "[name].js",
       chunkFileNames: "chunks/[name]-[hash].js",
+      assetFileNames: "chunks/[name]-[hash][extname]",
     });
     await page.close();
     // Tailwind v4 (with shadcn/ui's tokens and DockView's theme): web/styles.css -> app.css
