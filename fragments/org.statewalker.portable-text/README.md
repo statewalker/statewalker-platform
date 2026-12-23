@@ -26,7 +26,7 @@ Edits a Markdown file as rich text: a WYSIWYG editor with a toolbar, built on Po
 
 - The editor (the view type `org.statewalker.portable-text/editor`) is an `Editor` of `.md` and `.markdown` files at priority -5: after the Markdown editor and before the text editor, so it opens when Open With names it or when system.files' setting `system.files/markdown-editor` is `org.statewalker.portable-text/editor`.
 - Its view object: the file's path as its title, the Markdown as a draft field every connection shares, Save (and a save after a pause in typing) and a status ("Saved …"). A write of the file from anywhere reloads it. Opening it is for a member who may write the file: a reader is refused.
-- The client half (`client/client.tsx`): `RichTextEditor` (`text`, `uri`, `placeholder`), a WYSIWYG editor on `@portabletext/editor` with its toolbar, rendered with the page's React; Markdown in and out through `@portabletext/markdown`.
+- The client half (`client/client.tsx`): `RichTextEditor` (`text`, `uri`, `placeholder`), a WYSIWYG editor on `@portabletext/editor` with its toolbar, rendered with the page's React; Markdown in and out through `@portabletext/markdown`. It gives its headings to the page's Outline panel.
 - No commands, settings or server part.
 
 ## Requires

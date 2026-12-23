@@ -12,7 +12,7 @@ access back. The list is the app runtime's own access list; this fragment stores
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `list` | Team | read |  |  |
-| `set-role` | Give a role | admin |  | `fixed`, `self` |
+| `set-role` | Give a role | admin |  | `fixed`, `self`, `unknown` |
 | `remove` | Remove from the team | admin |  | `fixed`, `self`, `not-found` |
 | `show` | Team | read |  |  |
 

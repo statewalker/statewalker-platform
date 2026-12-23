@@ -30,17 +30,27 @@ export const roleOf = (level: Level): Role => LEVEL_ROLE[level];
 
 const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
 
-/** A principal's level on a runtime, from its owner (a user or a team) and its access list (users
- * and teams, by level or role): the highest that names the user or one of their teams. */
+/** How a person's key is written as a principal (./sign-in `principalOf`). No name has a colon. */
+export const KEY_PREFIX = "key:";
+
+/** The names an access list and a path rule may give a caller access by. Who signed in with a key
+ * is that key, and their teams: their user name, which a recovery passes on to another key, gives
+ * them nothing. Without a key (a development login, a page's own host), it is their user name. */
+export function principalsOf(who: { user: string; teams?: readonly string[] }): string[] {
+  const teams = who.teams ?? [];
+  return teams.some((t) => t.startsWith(KEY_PREFIX)) ? [...teams] : [who.user, ...teams];
+}
+
+/** A principal's level on a runtime, from its owner (a user or a team, by name) and its access list
+ * (`principalsOf`, by level or role): the highest that names them. */
 export function memberLevel(
   who: { user: string; teams?: readonly string[] },
   owner: string,
   rights: Readonly<Record<string, Level | Role>>,
 ): Level | undefined {
-  const names = [who.user, ...(who.teams ?? [])];
-  if (names.includes(owner)) return "admin";
+  if (who.user === owner || who.teams?.includes(owner)) return "admin";
   let best: Level | undefined;
-  for (const name of names) {
+  for (const name of principalsOf(who)) {
     const given = rights[name];
     if (!given) continue;
     const level = levelOf(given);

@@ -12,7 +12,7 @@
 //   object's frame): every URI the principal may not read is dropped from lists, nulled in fields,
 //   and a value that is itself such a URI is gone.
 
-import { type Level, type Role, roleOf } from "./levels.js";
+import { type Level, principalsOf, type Role, roleOf } from "./levels.js";
 
 /** What a path rule allows under its pattern. */
 export type PathMode = "hidden" | "read" | "write";
@@ -22,7 +22,8 @@ export interface PathRule {
    * URIs (`*` within a segment, `**` across segments: `resource://notes/**\/*.key`). */
   path: string;
   mode: PathMode;
-  /** The user or team it applies to. */
+  /** Whom it applies to: a person's key (./sign-in `principalOf`), a team, or a user name. For
+   * someone who signed in with a key, a rule with their user name only narrows (`pathAccess`). */
   user?: string;
   /** The role it applies to. */
   role?: Role;
@@ -175,6 +176,10 @@ export function covers(
  *    something under it: the owner's grant to agents (`resource://p/.git`) lifts a default for
  *    agents; a broader rule (`resource://p`), even one that narrows, does not. A default never
  *    raises anything.
+ *
+ * Then, for a subject with a key, the owner's rules that still name them by their user name (a
+ * project's declaration may) lower the result, and never lift another rule: a name may have passed
+ * to another person, a rule that hides something from it must not stop hiding.
  */
 export function pathAccess(
   rules: readonly PathRule[],
@@ -182,10 +187,16 @@ export function pathAccess(
   defaults: readonly PathRule[] = [],
 ): (uri: string) => Access {
   const role = roleOf(subject.level);
+  const principals = principalsOf(subject);
+  const applies = (r: PathRule) =>
+    (r.role === undefined || r.role === role) && (!r.agent || !!subject.agent);
   const names = (r: PathRule) =>
-    (r.user === undefined || r.user === subject.user || !!subject.teams?.includes(r.user)) &&
-    (r.role === undefined || r.role === role) &&
-    (!r.agent || !!subject.agent);
+    (r.user === undefined || principals.includes(r.user)) && applies(r);
+  const byName = compile(
+    principals.includes(subject.user)
+      ? []
+      : rules.filter((r) => r.user === subject.user && applies(r)),
+  );
   const mine = rules.filter(names);
   const user = compile(mine.filter((r) => !r.agent));
   const agent = subject.agent ? compile(mine) : undefined;
@@ -212,7 +223,8 @@ export function pathAccess(
       if (own) continue;
       access = lower(access, d.mode);
     }
-    return access;
+    const named = first(byName, resource);
+    return named ? lower(access, named.mode) : access;
   };
 }
 

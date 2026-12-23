@@ -258,13 +258,13 @@ export async function scenario({
   assert.ok(rowsOf(tab).includes(README));
 
   await ok(tab.act(EXP, "click", { uri: README, kind: "file" }));
-  await agent.until(() => agent.model(ED)?.outline);
+  await agent.until(() => agent.components(ED).length);
   show(
     "the tab clicked readme.md: the agent sees its editor",
     agent.components(ED).map((c) => c.id),
   );
   assert.ok(
-    agent.components(ED).some((c) => c.id === "outline"),
+    agent.components(ED).some((c) => c.component === "MarkdownEditor"),
     "the markdown editor",
   );
   const typed = "# Edited\n\n## In the page\n";
@@ -273,16 +273,9 @@ export async function scenario({
   show("the tab typed: the agent sees the draft", agent.model(ED).text);
   await ok(agent.act(ED, "save"));
   await tab.until(() => tab.model(ED).status === `Saved ${README}`);
-  // the outline may reach the tab in the message after the status
-  await tab.until(() => tab.model(ED).outline[0]?.text === "Edited");
-  show(
-    "the agent saved: the tab sees the outline",
-    tab.model(ED).outline.map((h: Json) => h.text),
-  );
-  assert.deepEqual(
-    tab.model(ED).outline.map((h: Json) => h.text),
-    ["Edited", "In the page"],
-  );
+  const saved = (await rt(A, "run", OutlineOf.id, { uri: README })).map((h: Json) => h.text);
+  show("the agent saved: the note's outline", saved);
+  assert.deepEqual(saved, ["Edited", "In the page"]);
   assert.equal(await rt(A, "call", README, CONTENT, "text"), typed);
   await rt(A, "call", README, CONTENT, "write", ["# Written by a command\n"]);
   await tab.until(() => tab.model(ED).text === "# Written by a command\n");

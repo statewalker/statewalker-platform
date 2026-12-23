@@ -14,15 +14,16 @@ The workbench every application's page shows: the menu bar, the status and activ
 | `notify` | Notify | write |  |  |
 | `toggle-theme` | Toggle dark mode | write |  |  |
 | `set-language` | Set the display language | write |  | `not-a-language`, `no-page` |
+| `outline` | Outline | read |  |  |
 | `settings` | Settings | write |  |  |
 
 **View types**
 
-`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/browser-data`
+`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/browser-data`, `system.workbench/outline`
 
 **Menu items and keys**
 
-- View: Toggle Dark Mode (`toggle-theme`); Display Language… (`set-language`); Settings (`settings`, key `Ctrl+,`)
+- View: Toggle Dark Mode (`toggle-theme`); Display Language… (`set-language`); Outline (`outline`); Settings (`settings`, key `Ctrl+,`)
 
 **Adapters and resource views**
 
@@ -49,6 +50,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 - `SetSetting` (`key`, `value`, `scope` `workspace` or `user`; a `value` of null resets it) writes a setting, the user scope authorized against the caller's token; the runtime's `Settings` then reloads every open view, since any of them may read it. A key that is not `<fragment id>/<key>` is refused as `invalid-input`. `SetLanguage` sets the interface language (the user scope unless told), or asks it in a dialog; a tag that is none fails `not-a-language`, and with no locale and no page open to ask on it fails `no-page` (an agent gives the locale instead). `ToggleTheme` switches light and dark for the user. `Notify` (`level`, `message` of 1 to 2000 characters) takes no actions: a button runs a command as whoever clicks it, so only a fragment's own code adds them.
 - View objects `workbench` and `settings` (`WORKBENCH_VIEW`, `SETTINGS_VIEW`), drawn by the page as `Workbench` and `SettingsDialog`; and one member's dialogs and notifications, `dialogsView(user)` (`workbench-dialogs-<user>`, served to that member alone; its actions `answer`, `run` a notification's button as the member, its failure theirs alone, and `dismiss` one of theirs), drawn as `WorkbenchDialog` and toasts.
 - The settings group `browser-data`: the view object `browser-data` (`BROWSER_DATA_VIEW`), with no data. The page draws it as `BrowserData`: what its browser keeps, which only it can read.
+- `ShowOutline` (View > Outline) opens the member's Outline panel (`outlineView(user)`), with no data. The page draws it as `Outline`: the parts of the document worked in, which its editor gives the page (`InstanceContext.outline` of `@statewalker/core.sdk/client`); choosing one goes there.
 - The adapter `MoreSettings` (on the workspace, provided by any number of fragments): settings and groups a fragment works out when the settings dialog loads, one per command say, beside those it declares with `setting()`. They are stored and set as any other (`SetSetting`), under the fragment's id; a group whose id extends another's (`agent-policy.files`) nests under it. The assistant's policy per command is made so.
 - The settings group `appearance` and the setting `system.workbench/theme`, set in the User scope.
 - Two bars other fragments put menu items in (`command(Token, run, { menu })`): `STATUSBAR` (buttons at the page's foot, at the item's `align` end; an item with `when` only while one of those surfaces is in front) and `ACTIVITYBAR` (icon buttons at the page's side). The workbench view's `menus` carries them as `status` and `activity`.

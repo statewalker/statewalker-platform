@@ -20,10 +20,15 @@ import {
   toBase64Url,
   verifyingKeyOf,
 } from "@statewalker/httpeers-person";
+import { KEY_PREFIX } from "./levels.js";
 
 /** A person's name on a host: what their runtimes' addresses start with. */
 export const isUserName = (name: unknown): name is string =>
   typeof name === "string" && /^[a-z0-9-]{1,64}$/.test(name);
+
+/** A person as an access list and a path rule name them: by their public key, whatever name they
+ * have on the host. No user or team name has a colon. */
+export const principalOf = (person: string): string => `${KEY_PREFIX}${person}`;
 
 /** The link that brings an invite to a person. The invite is in the part after `#`, which a
  * browser never sends to a server; the name is there only to be shown. */

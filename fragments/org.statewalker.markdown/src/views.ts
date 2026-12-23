@@ -16,19 +16,16 @@ import {
   act,
   bind,
   column,
-  divider,
   Editor,
   editorConflict,
   editorHead,
   editorRef,
-  list,
   row,
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { outline } from "./adapters.js";
 import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.js";
 import { createRenderer } from "./render.js";
 
@@ -66,15 +63,14 @@ export const views = () => [
     create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
   }),
   // The editor, a view object per note: the text is a shared field, Save (or a pause in typing) writes it, and any write
-  // of the note (from this editor, another connection or a command) reloads text and outline.
+  // of the note (from this editor, another connection or a command) reloads its text.
   viewType({
     type: EDITOR,
     fields: ["text"],
-    data: ["uri", "title", "status", "outline", "labels"],
+    data: ["uri", "title", "status", "labels"],
     async load(object, ctx) {
       object.data.labels = {
         save: await ctx.t("editor.save", "Save"),
-        outline: await ctx.t("editor.outline", "Outline"),
         edit: await ctx.t("editor.edit", "Edit"),
         split: await ctx.t("editor.split", "Split"),
         preview: await ctx.t("editor.preview", "Preview"),
@@ -90,22 +86,12 @@ export const views = () => [
       object.data.uri = resource.uri;
       object.data.title = resource.path;
       object.data.status ??= "";
-      object.data.outline = await outline(resource);
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     watches: watchesOwn,
     autosave: "save",
     components: (object) => [
-      column("root", [
-        "head",
-        "conflict",
-        "body",
-        "actions",
-        "status",
-        "divider",
-        "outline.title",
-        "outline",
-      ]),
+      column("root", ["head", "conflict", "body", "actions", "status"]),
       ...editorHead(bind("/title")),
       ...editorConflict(),
       {
@@ -120,17 +106,12 @@ export const views = () => [
       row("actions", ["save"]),
       act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),
-      divider("divider"),
-      text("outline.title", bind("/labels/outline"), "h4"),
-      list("outline", "heading", "/outline"),
-      text("heading", bind("label")),
     ],
     actions: {
       async save({ object, ctx }) {
         ctx.get(Access).assert(object.params.uri, "write", ctx);
         const resource = ctx.workspace.resource(object.params.uri);
         await resource.require(FileContent).write(object.fields.text);
-        object.data.outline = await outline(resource);
         object.data.status = await ctx.t("editor.saved", "Saved {uri}", { uri: resource.uri });
       },
     },

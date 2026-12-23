@@ -23,6 +23,16 @@ export const zoneOf = (panel: {
   params?: Partial<PanelParams> | undefined;
 }): PanelZone => panel.params?.zone ?? pageSurfaces.zone(panel.id);
 
+/** The view worked in on a dock just drawn from a saved arrangement: the one in front in the
+ * centre, the latest of `recent` when several are; the dock itself names only its active panel,
+ * which may be at a side. */
+export function workedIn(api: DockviewApi, recent: readonly string[]): string | undefined {
+  const shown = api.groups.flatMap(({ activePanel }) =>
+    activePanel && zoneOf(activePanel) === "main" ? [activePanel.id] : [],
+  );
+  return recent.find((id) => shown.includes(id)) ?? shown[0];
+}
+
 /** What a view placed at `met` is to the views opened after it (`PanelZone`): a tab is what the
  * view it joins is. */
 function panelZoneOf(met: MetPlace, api: DockviewApi): PanelZone | undefined {

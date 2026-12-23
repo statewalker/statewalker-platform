@@ -12,6 +12,7 @@ import type {
   ClientElement,
   ClientRenderer,
   ComponentRender,
+  DocumentOutline,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -25,6 +26,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { CopyValue } from "./copy-value.js";
+import { Outline } from "./outline-view.js";
+import { pageOutlines } from "./outlines.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
@@ -132,6 +135,8 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
         write: (prop: string, value: unknown) => void latest.current.write(prop, value),
         action: (name: string, ctx: Record<string, unknown> = {}) =>
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
+        outline: (outline: DocumentOutline | undefined) =>
+          pageOutlines.publish(latest.current.surfaceId, host, outline),
       }),
       [],
     );
@@ -147,6 +152,7 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
       () => () => {
         live.current?.dispose?.();
         live.current = undefined;
+        pageOutlines.retire(host);
       },
       [],
     );
@@ -184,7 +190,8 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     WorkbenchDialog: { render: WorkbenchDialog, schema: schema("WorkbenchDialog", {}) },
     Toolbar: { render: Toolbar, schema: schema("Toolbar", { menu: { type: "string" } }) },
     SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
-    // … and one that draws what only this page can read (no data)
+    // … and those that draw what only this page knows (no data)
+    Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
   });
   return {

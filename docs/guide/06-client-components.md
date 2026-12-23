@@ -115,6 +115,13 @@ The pattern every React client component follows:
 `define` wraps plain DOM in a React component of the registry; the page builds the element once
 and calls `update` when a property changes, so an editor keeps its cursor while its text echoes
 back. Markdown's editor binds its text with `draftText` (unsent typing wins over another writer).
+
+An editor or a viewer gives the page the outline of what it shows with `context.outline(...)`: its
+entries as a tree, the one the cursor is in, and `go(id)`. It calls it again as the text is typed;
+the outline stays in the page, and **View > Outline** shows it while that view is the one worked in.
+An editor on `createCodeEditor` (`@statewalker/system.files/code-editor`) passes its `outline`
+option along (`{ outline: (o) => context.outline?.(o) }`) and has it from the text's syntax; one of
+blocks makes its entries from its headings with `headingEntries`.
 From `fragments/org.statewalker.markdown/src/client.ts`:
 
 ```ts
@@ -252,7 +259,7 @@ builds the application's web code.
 | `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)` | `packages/core.sdk/src/client-half.ts` | today |
 | `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home?, embeds? }` | `packages/core.sdk/src/client-half.ts` | today |
 | `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.sdk/src/client-half.ts` | today |
-| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)` | `packages/core.sdk/src/client-half.ts` | today |
+| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)`, `outline(outline)` | `packages/core.sdk/src/client-half.ts` | today |
 | `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.sdk/src/client-half.ts` | today |
 | `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.sdk/src/client.ts` | today |
 | `useModel`, `runOn` | a view object's data model; run its action | `packages/core.shell.browser` | today |

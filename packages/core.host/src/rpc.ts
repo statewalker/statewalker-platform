@@ -101,6 +101,7 @@ export const METHODS = {
     edge: ["person", "enroll", "spend"],
     public: [],
     internal: [
+      "principal",
       "runtimes",
       "listRuntime",
       "unlistRuntime",

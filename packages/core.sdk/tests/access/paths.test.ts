@@ -7,10 +7,12 @@ import {
   AuthError,
   levelOf,
   memberLevel,
+  type PathRule,
   pathAccess,
   redact,
   resourceOf,
 } from "../../src/access/index.js";
+import { principalOf } from "../../src/access/sign-in.js";
 import { authorize, type Facts, hex, issueToken, verifyToken } from "../../src/access/tokens.js";
 
 const root = generateKeypair();
@@ -148,5 +150,44 @@ describe("the safety net", () => {
         visible,
       ),
     ).toEqual([{ surfaceId: "x" }]);
+  });
+});
+
+describe("someone who signed in with a key", () => {
+  const key = principalOf("k1");
+  const bob = { user: "bob", teams: [key, "staff"] };
+
+  test("has access by their key and their teams, never by their user name", () => {
+    expect(memberLevel(bob, "acme", { bob: "admin" })).toBeUndefined();
+    expect(memberLevel(bob, "acme", { bob: "admin", [key]: "write", staff: "read" })).toBe("write");
+    expect(memberLevel(bob, "bob", {})).toBe("admin"); // their own runtime follows the name
+    const token = issueToken(SECRET, "bob", { person: "k1", teams: ["staff"] });
+    const may = (rights: Facts["rights"]) =>
+      status(() => authorize(token, PUBLIC, facts({ rights })));
+    expect(may({ bob: "admin" })).toBe(403);
+    expect(may({ [key]: "read" })).toBe("ok");
+    expect(may({ staff: "read" })).toBe("ok");
+    // another host's key signs nothing here
+    const other = hex(generateKeypair().secretKey);
+    const foreign = issueToken(other, "bob", { person: "k1" });
+    expect(status(() => authorize(foreign, PUBLIC, facts({ rights: { [key]: "admin" } })))).toBe(
+      401,
+    );
+  });
+
+  test("a path rule with their user name only narrows what the others give", () => {
+    const subject = { ...bob, level: "write" as const };
+    const at = (rules: PathRule[]) => pathAccess(rules, subject)("resource://notes/hr/a.md");
+    const all = { path: "resource://notes", mode: "hidden" } as const;
+    const hr = { path: "resource://notes/hr" };
+    expect(at([{ ...hr, mode: "hidden", user: "bob" }])).toBe("hidden");
+    expect(
+      at([
+        { ...hr, mode: "hidden", user: "bob" },
+        { ...hr, mode: "write", user: key },
+      ]),
+    ).toBe("hidden");
+    expect(at([all, { ...hr, mode: "write", user: "bob" }])).toBe("hidden");
+    expect(at([all, { ...hr, mode: "write", user: key }])).toBe("write");
   });
 });
