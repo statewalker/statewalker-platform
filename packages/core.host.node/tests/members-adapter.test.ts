@@ -172,3 +172,27 @@ test("someone else's removal ends no page whose token has expired; the member's 
     vi.useRealTimers();
   }
 });
+
+test("a page lends its storages only while its person is an owner here", async () => {
+  const { h, alice, bob } = await setUp();
+  const lend = async (token: string) => {
+    const port = await h.connectWith(token, RT, "storage");
+    const state = { closed: false };
+    (port as unknown as EventTarget).addEventListener("close", () => {
+      state.closed = true;
+    });
+    return state;
+  };
+  await h.api("runtime", RT, "share", "bob", "owner");
+  const [hers, first] = [await lend(alice), await lend(bob)];
+  await h.api("runtime", RT, "share", "carol", "editor");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(first.closed).toBe(false);
+  await h.api("runtime", RT, "share", "bob", "editor");
+  await expect.poll(() => first.closed).toBe(true);
+  await h.api("runtime", RT, "share", "bob", "owner");
+  const second = await lend(bob);
+  await h.api("runtime", RT, "share", "bob", null);
+  await expect.poll(() => second.closed).toBe(true);
+  expect(hers.closed).toBe(false);
+});

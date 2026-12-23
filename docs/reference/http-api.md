@@ -8,7 +8,7 @@ Every host answers the same addresses, through `edge` of [`@statewalker/core.hos
 
 ## Signing in
 
-A request carries a session token: `Authorization: Bearer <token>`, or `?token=` in a WebSocket's address. A request for a runtime without a valid token gets a 401. The runtime then decides what the user may do: 403 when it is not allowed, 404 for something hidden from them. The runtime gets the token narrowed to itself, so it cannot use a caller's token at another runtime. A sealed token cannot be narrowed: a 401.
+A request carries a session token: `Authorization: Bearer <token>`, or `?token=` in a WebSocket's address. In any other address the token is ignored: a link must not open anything as its reader. A request for a runtime without a valid token gets a 401. The runtime then decides what the user may do: 403 when it is not allowed, 404 for something hidden from them. The runtime gets the token narrowed to itself, so it cannot use a caller's token at another runtime. A sealed token cannot be narrowed: a 401.
 
 A person signs in with a key, not a password. Their browser makes the key pair and keeps it; the host knows the public key only, under the person's name.
 
@@ -16,7 +16,7 @@ A person signs in with a key, not a password. Their browser makes the key pair a
 2. The person opens the link. Their browser makes a key and takes the name with it.
 3. From then on, the page signs in by itself with that key.
 
-A person who lost their browser needs a new link, made with `--recover`: the new key then replaces the old one. A person creates runtimes only under their own name.
+A person who lost their only browser needs a new link, made with `--recover`: the new key then replaces all the old ones. A person creates runtimes only under their own name.
 
 The page does this with three requests. Another client can do the same with [`@statewalker/httpeers-person`](https://github.com/statewalker/httpeers/tree/main/packages/httpeers-person) for the key and `proofOf` of `@statewalker/core.sdk/access/sign-in` for the signature:
 
@@ -33,6 +33,30 @@ To try it on your machine, start an application with `INVITE=alice pnpm serve`: 
 On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "user": "alice" }` returns `{ "token": "…" }`. A name has lowercase letters, digits and hyphens. A build made for a deployment does not have this route, whatever `AUTH_DEV` says.
 
 A platform that runs in the browser tab (`?host=browser`) needs no login: the tab holds its key, and only its own page can call it.
+
+### Several devices for one person
+
+A person can open their name on up to 20 devices. Each has a key of its own, which never leaves it. In Settings > You, a person links a device, sees the list and removes one:
+
+1. The first device asks for a link and shows it, also as a QR code. It works once, for ten minutes.
+2. The new device opens the link. Both devices then show the same six digits.
+3. The person says yes on both. Only then does the new key open the name.
+
+If a second device opens the same link, the link ends and nobody is added. A browser that opens the name already, but used another one since, takes it back with a link and compares nothing. A new device whose page closes before the end goes on where it was when it is opened again.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/devices` | `{ name }` and a proof | `{ devices: [{ key, label, added?, seen? }] }` |
+| `POST /auth/devices/remove` | `{ name, device }` and a proof | the devices left; a 409 for the only one |
+| `POST /auth/link` | `{ name }` and a proof | `{ link, ticket, expires }` |
+| `POST /auth/link/open` | `{ name, link, device, label? }` and the new key's proof | `{ ticket }` |
+| `POST /auth/link/state` | `{ name, ticket }` | `{ state, code?, device?, confirmed? }` |
+| `POST /auth/link/answer` | `{ name, ticket, yes }`; for the first device's yes also `device` and a proof | the same as `/auth/link/state` |
+
+A proof is `{ person, challenge, signature }`, made as for signing in, with the purpose `device` and what `deviceSubject` of `@statewalker/core.sdk/access/sign-in` gives. `deviceLink` turns `link` into an address.
+
+- **Access lists do not change.** A person is known by their first key, whichever device they use.
+- **A removed device** cannot sign in again. A session it has open lasts until its token ends, one hour at most.
 
 ### Inviting people to a runtime
 
@@ -100,6 +124,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | --- | --- |
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
+| `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |
 | `POST /auth/invite`, `/auth/invited`, `/auth/decline` | Invites a person to a runtime. Making an invite needs `AUTH_INVITES` |
 | `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV`, in a development build |
 | `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |

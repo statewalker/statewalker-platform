@@ -33,6 +33,7 @@ import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { pageTools } from "./tools.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
+import { YouSettings } from "./you-settings.js";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const def = (name: string) => ({
@@ -198,6 +199,7 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
+    You: { render: () => <YouSettings />, schema: schema("You", {}) },
   });
   return {
     get registry() {

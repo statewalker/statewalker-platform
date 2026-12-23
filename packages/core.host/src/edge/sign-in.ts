@@ -10,12 +10,13 @@
 //   POST /auth/invite   { runtime, name, role, days? } with the owner's token -> { id, name, expires, invite }
 //   POST /auth/invited  { invite } -> { name, runtime?, by?, level?, state }: what a link gives
 //   POST /auth/decline  { invite } -> { state }
+// A person's devices, each with a key of its own, are ./devices.
 // The profile of a name holds its person's public key, and which challenges and invites were used
 // (profile-cell.ts). An unknown name, another key and a bad signature are refused alike, so an
 // answer never tells whether a name is taken.
 
 import { AuthError, levelOf, type Role } from "@statewalker/core.sdk/access";
-import { isUserName, provedBy } from "@statewalker/core.sdk/access/sign-in";
+import { isUserName, type ProofSubject, provedBy } from "@statewalker/core.sdk/access/sign-in";
 import {
   authorizeInvite,
   bearer,
@@ -27,6 +28,7 @@ import {
   readInvite,
 } from "@statewalker/core.sdk/access/tokens";
 import type { EntryReply, Env } from "../index.js";
+import { DEVICE_ROUTES, devices } from "./devices.js";
 
 type Reply = { value: unknown } | { error: string; status: number };
 
@@ -72,7 +74,7 @@ async function make(request: Request, env: Env, secret: string, enter: Enter): P
   // the runtime first: only its owner learns whether a name is taken
   const allowed = await enter(token as string, runtime, "invites", []);
   if ("status" in allowed) return { error: allowed.error, status: allowed.status };
-  if (await env.PROFILE.getByName(name).call("person", []))
+  if ((await env.PROFILE.getByName(name).call("devices", [])).length)
     return { error: `Somebody already uses the name "${name}" here`, status: 409 };
   const level = levelOf(role as Role);
   const kept = await enter(token as string, runtime, "recordInvite", [
@@ -88,9 +90,10 @@ const recordOf = async (env: Env, { id, runtime }: Invite) =>
 
 const REFUSED = "This key does not open that name here";
 
-const ROUTES = ["challenge", "sign-in", "enroll", "invite", "invited", "decline"].map(
-  (r) => `/auth/${r}`,
-);
+const ROUTES = [
+  ...["challenge", "sign-in", "enroll", "invite", "invited", "decline"].map((r) => `/auth/${r}`),
+  ...DEVICE_ROUTES,
+];
 
 /** Answers a sign-in route; undefined for any other path under /auth. */
 export async function signIn(
@@ -136,15 +139,24 @@ export async function signIn(
     throw e;
   }
   const [person, challenge, signature] = [text("person"), text("challenge"), text("signature")];
+  const proven = async (purpose: ProofSubject["purpose"], subject: string) => {
+    if (!person || !challenge || !signature)
+      throw new AuthError(401, "sign-in: person, challenge and signature");
+    const fresh = readChallenge(challenge, publicKey);
+    const what = { purpose, host, subject, challenge };
+    if (!(await provedBy(person, signature, what))) throw new AuthError(401, REFUSED);
+    return fresh;
+  };
+  try {
+    const answer = await devices(route, body ?? {}, env, person, proven);
+    if (answer) return answer;
+  } catch (e) {
+    if (e instanceof AuthError) return { error: e.message, status: e.status };
+    throw e;
+  }
   if (!person || !challenge || !signature)
     return { error: "sign-in: person, challenge and signature", status: 400 };
   try {
-    const proven = async (purpose: "sign-in" | "enroll", subject: string) => {
-      const fresh = readChallenge(challenge, publicKey);
-      const what = { purpose, host, subject, challenge };
-      if (!(await provedBy(person, signature, what))) throw new AuthError(401, REFUSED);
-      return fresh;
-    };
     if (route === "/auth/enroll") {
       const invite = readInvite(text("invite"), publicKey);
       const { id, expires } = await proven("enroll", text("invite"));
@@ -157,6 +169,7 @@ export async function signIn(
       const taken = await profile.call("enroll", [
         person,
         { id: invite.id, expires: invite.expires, recover: invite.recover },
+        text("label"),
       ]);
       if (taken === "used") return { error: "This invite has been used", status: 409 };
       if (taken === "taken")
@@ -165,7 +178,9 @@ export async function signIn(
       // after the name is theirs: asked again (an answer was lost), the same person gets here
       if (runtime !== undefined)
         await env.RUNTIME.getByName(runtime).call("answerInvite", [invite.id, "accepted"]);
-      const token = issueToken(secret, invite.name, { person });
+      // the person, not the device: what is shared with them names the first key of the name
+      const who = await profile.call("personOf", [person]);
+      const token = issueToken(secret, invite.name, { person: who as string });
       return { value: { name: invite.name, token, ...(runtime !== undefined ? { runtime } : {}) } };
     }
     const name = body?.name;
@@ -173,9 +188,11 @@ export async function signIn(
     const { id, expires } = await proven("sign-in", name);
     const profile = env.PROFILE.getByName(name);
     // the key first: only its own person writes anything in a profile
-    if ((await profile.call("person", [])) !== person) throw new AuthError(401, REFUSED);
+    if (!(await profile.call("personOf", [person]))) throw new AuthError(401, REFUSED);
     if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
-    return { value: { name, token: issueToken(secret, name, { person }) } };
+    const who = await profile.call("personOf", [person, { label: text("label") }]);
+    if (!who) throw new AuthError(401, REFUSED); // removed meanwhile
+    return { value: { name, token: issueToken(secret, name, { person: who as string }) } };
   } catch (e) {
     if (e instanceof AuthError) return { error: e.message, status: e.status };
     throw e;

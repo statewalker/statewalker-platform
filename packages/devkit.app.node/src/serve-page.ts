@@ -155,6 +155,9 @@ export async function servePage({
       unbridge();
       runtime.close();
     });
+    // the runtime ends it (the person's access was taken back): the page hears. A MessagePort and a
+    // wrapped WebSocket both tell, though a `Port` names its messages only
+    (runtime.port as unknown as EventTarget).addEventListener("close", () => page.close());
     unbridge = bridge(page, runtime.port);
   });
   await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));

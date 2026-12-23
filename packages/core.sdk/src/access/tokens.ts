@@ -184,11 +184,15 @@ export function verifyToken(
   return { user, teams, ...(agent !== undefined ? { agent } : {}), verified };
 }
 
-/** The token of a request: `Authorization: Bearer …`, or `?token=` (a WebSocket's URL). */
+/** The token of a request: `Authorization: Bearer …`. Never one in its address: a link would then
+ * open what somebody else wrote as a page of the platform's own origin, whose scripts can sign with
+ * the key of the person who followed it. */
 export const bearer = (request: Request) =>
-  /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ??
-  new URL(request.url).searchParams.get("token") ??
-  undefined;
+  /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+
+/** The token of a WebSocket's upgrade, for which a browser sets no header: also `?token=`. */
+export const socketBearer = (request: Request) =>
+  bearer(request) ?? new URL(request.url).searchParams.get("token") ?? undefined;
 
 /** One request, as the authorizer sees it. */
 export interface Facts {

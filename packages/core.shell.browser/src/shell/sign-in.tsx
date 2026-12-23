@@ -130,7 +130,7 @@ export function SignIn({
             : refused
               ? t(
                   "signIn.refused",
-                  "This browser's key no longer opens “{name}”. Ask the person who runs this application for a new invite link.",
+                  "This browser's key no longer opens “{name}”. Ask the person who runs this application for a new invite link. Or link this browser from another of your devices, in Settings > You.",
                   { name: refused },
                 )
               : t(

@@ -22,6 +22,7 @@ const DOT: Record<LinkState, string> = {
   connected: "bg-emerald-500",
   connecting: "bg-amber-500 animate-pulse",
   offline: "bg-destructive",
+  ended: "bg-destructive",
 };
 
 /** "server · connected", what it means on hover. */
@@ -36,6 +37,10 @@ export function LinkBadge({ state }: { state: LinkState }) {
     offline: [
       t("link.offline", "offline"),
       t("link.offline.hint", "The server isn't answering. The page keeps trying."),
+    ],
+    ended: [
+      t("link.ended", "no access"),
+      t("link.ended.hint", "You no longer have access to this workspace."),
     ],
   }[state];
   return (
@@ -62,7 +67,7 @@ export function LinkToast({ state, onRetry }: { state: LinkState; onRetry(): voi
   const shown = useRef<string | number>(undefined);
   // raised when the state changes, not on each drawing (a closed toast would come back)
   useEffect(() => {
-    if (state === "connected" && shown.current !== undefined) {
+    if (state !== "offline" && state !== "connecting" && shown.current !== undefined) {
       toast.dismiss(shown.current);
       shown.current = undefined;
     }
