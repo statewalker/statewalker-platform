@@ -1,6 +1,6 @@
 // The API reference of the core packages, from their TypeScript exports: /api/<package>/..., one
 // page per package (its README) and per exported symbol, under { "generated": "api" } in the
-// sidebar. The list is the core of ADR minimal-core, as the repository's README names it; the React
+// sidebar. The list is the platform's core, as the repository's README names it; the React
 // renderer and the shadcn kit (the `view-*` packages) are left to their READMEs.
 //
 // This is the kit's `apiReference()` with one change: TypeDoc maps a package's `exports` (which
@@ -90,13 +90,19 @@ export default async function api({
     for (const page of pages) {
       const folder = folderOf(page.slug);
       mkdirSync(folder, { recursive: true });
+      // the package's page is its README, whose own title would repeat the page's; a symbol's page
+      // leads back to its package
+      const html =
+        page.slug === slug
+          ? page.html.replace(/<h1[^>]*>[\s\S]*?<\/h1>/, "")
+          : `<p><a href="/${slug}/">← ${short}</a></p>${page.html}`;
       writeFileSync(
         join(folder, "index.md"),
-        `${frontMatter({ title: page.title, description: page.description })}\n\n${inlineImages(oneLineHtml(page.html), folder)}\n`,
+        `${frontMatter({ title: page.title, description: page.description })}\n\n${inlineImages(oneLineHtml(html), folder)}\n`,
       );
     }
     count += pages.length;
-    items.push({ page: slug, label: name });
+    items.push({ page: slug, label: short });
   }
   return {
     pages: count,

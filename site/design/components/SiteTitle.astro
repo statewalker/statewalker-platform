@@ -1,6 +1,7 @@
 ---
-// The platform's mark, the badge (what the pages describe), and the top bar's links.
-import { badge, header as links } from "../config.ts";
+// The platform's mark, the badge (what the pages describe), the top bar's links, and the home page's
+// menu for the widths that have no room for them (other pages have Starlight's menu).
+import { badge, header as links, menu } from "../config.ts";
 import Logo from "./Logo.astro";
 
 const path = Astro.url.pathname;
@@ -16,4 +17,34 @@ const current = links
   <nav class="swp-nav" aria-label="Main">
     {links.map((l) => <a href={l.link} aria-current={l.link === current ? "page" : undefined}>{l.label}</a>)}
   </nav>
+  {path === "/" && (
+    <details class="swp-menu">
+      <summary aria-label="Menu">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </summary>
+      <nav aria-label="Menu">{menu.map((l) => <a href={l.link}>{l.label}</a>)}</nav>
+    </details>
+  )}
 </div>
+<script is:inline>
+  addEventListener("DOMContentLoaded", () => {
+    // The sidebar opens at the current page's entry, which can be far down its list.
+    const pane = document.querySelector(".sidebar-pane");
+    const current = pane?.querySelector("[aria-current=page]");
+    if (current)
+      pane.scrollTop =
+        current.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 2;
+    // A code block that scrolls takes the keyboard.
+    for (const pre of document.querySelectorAll(".sl-markdown-content pre"))
+      if (pre.scrollHeight > pre.clientHeight) pre.tabIndex = 0;
+    // A diagram opens full size when it is pressed.
+    for (const img of document.querySelectorAll(".sl-markdown-content p > img[src*='.svg']")) {
+      const link = document.createElement("a");
+      link.href = img.src;
+      link.className = "swp-zoom";
+      link.title = "Open the diagram full size";
+      img.replaceWith(link);
+      link.append(img);
+    }
+  });
+</script>

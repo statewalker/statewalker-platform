@@ -93,6 +93,7 @@ Components follow the nearest `dir` attribute.
 - `Label`
 - `NativeSelect`, `NativeSelectOptGroup`, `NativeSelectOption`
 - `PointMenu`, `PointMenuEntry`
+- `Progress`
 - `RadioGroup`, `RadioGroupItem`
 - `ResizableHandle`, `ResizablePanel`, `ResizablePanelGroup`
 - `ScrollArea`, `ScrollBar`

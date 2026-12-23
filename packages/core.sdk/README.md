@@ -96,7 +96,7 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 const app = await testApplication([withServer(counter, server, { version: "1.0.0" })]);
 await app.run(Add, { by: 2 }); // 2
 await app.run(Add, { by: 3 }); // 5
-await app.run(Add, { by: 0 }); // throws: "by" is at least 1
+await app.run(Add, { by: 0 }); // throws invalid-input: "Invalid arguments: by: How much to add"
 ```
 
 The [fragment guide](../../docs/guide/README.md) continues from here: views, settings, long work, tests.

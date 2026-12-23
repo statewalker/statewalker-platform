@@ -27,7 +27,7 @@ Edits a Markdown file as rich text: a WYSIWYG editor with a toolbar, built on Po
 - The editor (the view type `org.statewalker.portable-text/editor`) is an `Editor` of `.md` and `.markdown` files at priority -5: after the Markdown editor and before the text editor, so it opens when Open With names it or when system.files' setting `system.files/markdown-editor` is `org.statewalker.portable-text/editor`.
 - Its view object: the file's path as its title, the Markdown as a draft field every connection shares, Save (and a save after a pause in typing) and a status ("Saved …"). A write of the file from anywhere reloads it. Opening it is for a member who may write the file: a reader is refused.
 - The client half (`client/client.tsx`): `RichTextEditor` (`text`, `uri`, `placeholder`), a WYSIWYG editor on `@portabletext/editor` with its toolbar, rendered with the page's React; Markdown in and out through `@portabletext/markdown`.
-- No commands, settings or server half.
+- No commands, settings or server part.
 
 ## Requires
 
@@ -38,14 +38,21 @@ Edits a Markdown file as rich text: a WYSIWYG editor with a toolbar, built on Po
 
 ```ts
 import { Subscriber } from "@statewalker/core.host/testing";
+import { withServer } from "@statewalker/core.sdk";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import portableText from "@statewalker/fragment.portable-text";
 
-const app = await testApplication([l10n, workbench, files, portableText], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  portableText,
+], { owner: "alice" });
 await app.run(WriteFile, { uri: "resource://notes/letter.md", text: "# Dear Ada\n\nHello.\n" });
 const tab = new Subscriber("tab", await app.connect());
 const { surfaceId } = await app.run(OpenResource, { uri: "resource://notes/letter.md", editor: "org.statewalker.portable-text/editor" });

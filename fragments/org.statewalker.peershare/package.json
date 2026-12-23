@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.peershare`: local HTTP services shared with invited Guests over an HTTPeers mesh whose hub is the Sharer's page, each member's Sharer (a name and the Services) kept in its instance, a Sharer view and a Guest view, each Service in an isolated session origin of its own (sandclaw's PeerShare, statewalker-platform#326).",
+  "description": "The fragment `org.statewalker.peershare`: local HTTP services shared with invited Guests over an HTTPeers mesh whose hub is the Sharer's page, each member's Sharer (a name and the Services) kept in its instance, a Sharer view and a Guest view, each Service in an isolated session origin of its own (sandclaw's PeerShare).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

@@ -30,7 +30,7 @@ A counter with a view: the count lives in the fragment's own instance and surviv
 
 **Halves**
 
-- Server half (its fragment instance): `count`, `add`, `reset`.
+- Server part (its fragment instance): `count`, `add`, `reset`.
 
 **Requires**
 
@@ -39,7 +39,7 @@ A counter with a view: the count lives in the fragment's own instance and surviv
 
 - `increment`, `reset` and `count` each answer `{ count }`; `show` opens the Tally view. None is exposed to agents or MCP: the tally is a person's.
 - The view object `tally` (one per runtime) shows the count with +1 and Reset; its buttons run `increment` and `reset`, and the view reloads after either command, from whatever caller.
-- The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps the count in the fragment's instance, so it survives the runtime's sleep; its methods are checked against `TallyApi` (`ServerOf<TallyApi>`).
+- The server part (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps the count in the fragment's instance, so it survives the runtime's sleep; its methods are checked against `TallyApi` (`ServerOf<TallyApi>`).
 - No client half: the Tally view's tab is its view type's (its title, translated as `views.tally`, and the `check` icon). The server part keeps the count and announces each change (`TallyChanged`), which reloads the view; the commands and the view reach it only through the `Tally` adapter, a plain forward of its three methods (`forward(...)`), acting as the caller.
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`), its schemas core.sdk's builders (`s.*`); `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Texts: English inline.

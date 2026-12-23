@@ -5,7 +5,7 @@
 
 import type { Port } from "@statewalker/core.host";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { command, defineFragment, setting } from "@statewalker/core.sdk";
+import { command, defineFragment, setting, Views, viewType } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import l10n from "@statewalker/system.l10n";
 import { NOTICE_CHOICES, NOTICES_GROUP, Workbench } from "../src/api.js";
@@ -38,6 +38,13 @@ export const NotifySeen = token("seen", {
   output: Ok,
 });
 
+/** Shows a view of the caller's own. */
+export const ShowOwn = token("show-own", {
+  title: "Show",
+  input: s.object({}),
+  output: s.object({ surfaceId: s.string() }),
+});
+
 const notifier = defineFragment({
   id: NOTIFIER,
   title: "Notifier",
@@ -50,6 +57,12 @@ const notifier = defineFragment({
       title: "Something happens",
       type: "choice",
       choices: NOTICE_CHOICES,
+    }),
+    viewType({ type: "test.notifier/own", title: "Own", data: [], components: () => [] }),
+    command(ShowOwn, async (ctx) => {
+      const { user } = ctx.runtime.principal({ caller: ctx.caller });
+      const ref = { id: `own-${user}`, type: "test.notifier/own", params: { user } };
+      return { surfaceId: await ctx.get(Views).open(ref) };
     }),
     command(NotifyKind, async (ctx, { message }) => {
       ctx.get(Workbench).notify("info", message, { setting: `${NOTIFIER}/kind` });

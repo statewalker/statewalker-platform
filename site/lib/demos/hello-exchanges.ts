@@ -26,7 +26,7 @@ const api = (label: string, method: string, ...args: unknown[]): Exchange => ({
   body: { name: RT, args },
 });
 /** An MCP 2026-07-28 request: its protocol version and capabilities in `_meta`, its version,
- * method and tool name in headers (statewalker/statewalker-root#921). */
+ * method and tool name in headers. */
 const mcp = (label: string, id: number, method: string, params: object = {}): Exchange => ({
   label,
   method: "POST",

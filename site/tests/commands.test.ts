@@ -1,9 +1,9 @@
-// Commands: every command the running fragments contribute, run by the reader, and the same ones
+// Commands: the commands the Elements page offers, run by the reader, and the same ones
 // called by an agent over MCP (lib/demos/commands-model.ts, the Elements page's palette).
 import { expect, test } from "vitest";
 import { startCommands } from "../lib/demos/commands-model.ts";
 
-test("the palette lists every command, and marks those an agent can call", async () => {
+test("the palette marks the commands an agent can call", async () => {
   const app = await startCommands();
   const ids = app.palette.map((c) => c.id);
   expect(ids).toEqual(
@@ -35,5 +35,15 @@ test("a command run by the reader and the same command called by an agent", asyn
   expect(JSON.parse(called.text)).toEqual({ items: ["Write the docs", "Review it"] });
   // a refusal is an answer too
   expect(await app.run("org.statewalker.hello/greet", { name: " " })).toMatchObject({ ok: false });
+  await app.host.close();
+});
+
+test("every command the page offers answers its example, in a sentence", async () => {
+  const app = await startCommands();
+  for (const c of app.palette) {
+    const r = await app.run(c.id, c.example);
+    expect(r, c.id).toMatchObject({ ok: true });
+    if (r.ok) expect(c.say(r.value as never), c.id).not.toMatch(/undefined|NaN/);
+  }
   await app.host.close();
 });

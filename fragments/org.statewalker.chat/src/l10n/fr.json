@@ -32,5 +32,8 @@
   "session.queued": "Sera envoyé après cette réponse",
   "session.unsent": "Sans réponse",
   "session.retry": "Réessayer",
-  "session.remove": "Retirer"
+  "session.remove": "Retirer",
+  "session.files": "Fichiers et dossiers",
+  "session.noFiles": "Aucun fichier de ce nom",
+  "session.placeholderFiles": "Posez une question, @ désigne un fichier"
 }

@@ -427,19 +427,27 @@ async function cachedTree(ctx: Ctx, object: View): Promise<Row[]> {
 }
 
 /** Runs a command without waiting for it: a failure becomes an error notification. */
-function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A) {
+function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A, page?: unknown) {
   const workbench = ctx.get(Workbench);
+  const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
   void ctx.runtime
     .run(token, args)
+    .then((output) => workbench.focusOutput(output, { user, page }))
     .catch((e) => workbench.notify("error", String((e as Error)?.message ?? e)));
 }
 
-/** A menu item's command, on `uri` (a context menu's entry) when given. */
+/** A menu item's command, on `uri` (a context menu's entry) when given; the view it shows comes
+ * to the front on the page that ran it (`page`). */
 const runItem = (ctx: Ctx, input: Record<string, unknown>) =>
-  detach(ctx, { kind: "command", id: String(input.command) } as CommandToken<object, unknown>, {
-    ...((input.args as object) ?? {}),
-    ...(input.uri ? { uri: String(input.uri) } : {}),
-  });
+  detach(
+    ctx,
+    { kind: "command", id: String(input.command) } as CommandToken<object, unknown>,
+    {
+      ...((input.args as object) ?? {}),
+      ...(input.uri ? { uri: String(input.uri) } : {}),
+    },
+    input.page,
+  );
 
 /** The cursor and the selection on `uri` alone. */
 function select(object: View, uri: string) {

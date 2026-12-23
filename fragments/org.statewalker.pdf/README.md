@@ -26,7 +26,7 @@ Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, se
 
 - The viewer is the `Editor` of `application/pdf` (`.pdf`) files: system.files' `OpenResource` opens it, titled by the file's path, with a `PdfViewer` component given the document's `uri` and `name`. A user who may not read the file opens nothing.
 - The client half (`src/client.ts`) defines `PdfViewer`: it reads the document's bytes through the runtime's content route and draws them with EmbedPDF. EmbedPDF (about 7 MB) is imported on the first PDF opened, from `build/vendor/embedpdf`, with its PDFium wasm next to it.
-- No commands, settings or server half. A runtime without this fragment opens a PDF in the plain text editor, like any unknown type.
+- No commands, settings or server part. A runtime without this fragment opens a PDF in the plain text editor, like any unknown type.
 
 ## Requires
 
@@ -37,15 +37,22 @@ Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, se
 
 ```ts
 import { Subscriber } from "@statewalker/core.host/testing";
+import { withServer } from "@statewalker/core.sdk";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import pdf from "@statewalker/fragment.pdf";
 
-const app = await testApplication([l10n, workbench, files, pdf], { owner: "alice" });
-await app.run(WriteFile, { uri: "resource://notes/docs/report.pdf", text: PDF }); // a PDF's text
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  pdf,
+], { owner: "alice" });
+await app.run(WriteFile, { uri: "resource://notes/docs/report.pdf", base64 }); // a PDF's bytes
 const tab = new Subscriber("tab", await app.connect());
 const { surfaceId } = await app.run(OpenResource, { uri: "resource://notes/docs/report.pdf" });
 await tab.until(() => tab.model(surfaceId)?.title); // "docs/report.pdf"

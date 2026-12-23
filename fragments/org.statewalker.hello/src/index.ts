@@ -1,12 +1,11 @@
-// The hello fragment's runtime half (the template's, statewalker/statewalker-root#763), in the
-// fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004): one
-// adapter, the only gateway to the server part, forwarding to it as each call's caller; one
-// declaration per command (its handler, its title and its menu item); one view, its tab's title
-// and icon with it (so no client half: the hub sends them with its surface,
-// statewalker/statewalker-root#1007), reloaded by the typed change the server part announces; a setting. Its
-// contributions are data (an array), read without running anything. It never imports the server
-// part (src/server.ts, the `./server` entry): the host pairs the two halves. Its texts in English here, other
-// languages in sidecars (`org.statewalker.hello.l10n`, as the notes fragment has).
+// The hello fragment's runtime half, in the fragment declaration API: one adapter, the only gateway
+// to the server part, forwarding to it as each call's caller; one declaration per command (its
+// handler, its title and its menu item); one view, its tab's title and icon with it (so no client
+// half: the hub sends them with its surface), reloaded by the typed change the server part
+// announces; a setting. Its contributions are data (an array), read without running anything. It
+// never imports the server part (src/server.ts, the `./server` entry): the host pairs the two
+// halves. Its texts in English here, other languages in sidecars (`org.statewalker.hello.l10n`, as
+// the notes fragment has).
 
 import {
   adapter,

@@ -14,7 +14,7 @@ several languages and in dark mode.
 
 **Opens on:** `system.explorer/show-explorer`.
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser`.
 <!-- provides:end -->
 
 `system.peers` is in its catalog, offered to add while it runs. Its storage backends, beside each
@@ -32,14 +32,14 @@ Its page opens on the explorer, with a new runtime's first files in it.
 - [rich text](tests/screenshots/5-rich-text.png): a note in the Portable Text editor, its toolbar the kit's Toolbar;
 - [in Arabic](tests/screenshots/6-arabic-rtl.png): "in use" in the workbench's right-to-left fixture, the page with `dir="rtl"`: the explorer at the start (the right), the properties at the end;
 - [a conflict](tests/screenshots/7-conflict.png): a note typed in while another writer wrote it, the editor offering Keep mine and Take theirs;
-- right-to-left, in Arabic (statewalker/statewalker-root#914): [the explorer's context menu](tests/screenshots/8-rtl-menus.png), [the File menu](tests/screenshots/9-rtl-file-menu.png), [a dialog](tests/screenshots/10-rtl-dialog.png) and [the settings](tests/screenshots/11-rtl-settings.png).
+- right-to-left, in Arabic: [the explorer's context menu](tests/screenshots/8-rtl-menus.png), [the File menu](tests/screenshots/9-rtl-file-menu.png), [a dialog](tests/screenshots/10-rtl-dialog.png) and [the settings](tests/screenshots/11-rtl-settings.png).
 
 Every view is a view object of the runtime. The explorer is drawn from A2UI with the page's tree;
 the editors and viewers are drawn by their fragments' client halves (CodeMirror, the image, the
-PDF and rich-text viewers). Two gaps are filed:
+PDF and rich-text viewers). Two known limits:
 
-- statewalker/statewalker-platform#358: the Markdown rendition draws no lists;
-- statewalker/statewalker-platform#360: a small image is stretched to the panel's width.
+- the Markdown rendition draws no lists;
+- a small image is stretched to the panel's width.
 
 ## Requires
 

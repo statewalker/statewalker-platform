@@ -32,7 +32,7 @@ The user's todo list: a Todos view where they add items and clear the list, and 
 
 **Halves**
 
-- Server half (its fragment instance): `list`, `add`, `clear`.
+- Server part (its fragment instance): `list`, `add`, `clear`.
 
 **Requires**
 
@@ -43,7 +43,7 @@ The user's todo list: a Todos view where they add items and clear the list, and 
 - `clear` empties the list and is the user's only: it is not exposed, so no agent gets it. `show` opens the Todos view.
 - The view object `todos` (one per runtime): a text field, Add, the list and Clear. It follows an add from any caller.
 - An `AgentContext` (`@statewalker/fragment.assistant/api`): when an agent asks, the Todos view tells it the items ("The user's todo list").
-- The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps the list in the fragment's instance, so it survives the runtime's sleep, and trims each todo it adds; its methods are checked against `TodosApi` (`ServerOf<TodosApi>`).
+- The server part (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps the list in the fragment's instance, so it survives the runtime's sleep, and trims each todo it adds; its methods are checked against `TodosApi` (`ServerOf<TodosApi>`).
 - No client half: the Todos view's tab is its view type's (its title, translated as `views.todos`, and the `list` icon). The server part keeps the list and announces each change (`TodosChanged`), which reloads the view; the commands, the view and the agent context reach it only through the `Todos` adapter, a plain forward of its three methods (`forward(...)`), acting as the caller.
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`), its schemas core.sdk's builders (`s.*`); `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Texts: English inline.

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.planner`: an agent plugin only, its instructions, a `day-plan` skill and an `organizer` agent, which join every assistant session while it is installed (the assistant application, statewalker-root#847).",
+  "description": "The fragment `org.statewalker.planner`: an agent plugin only, its instructions, a `day-plan` skill and an `organizer` agent, which join every assistant session while it is installed (the assistant application).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

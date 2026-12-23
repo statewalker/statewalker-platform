@@ -113,8 +113,8 @@ Every failure has one form:
 | 403 | `forbidden` |
 | 404 | `not-found` |
 | 405 | `method-not-allowed` |
-| 422 | A code the command declares, with its data |
-| 500 | `internal`. The details are only in the host's log |
+| 422 | A code the command declares, with its data; `contribution-removed` for a command of a fragment that was removed |
+| 500 | `internal`. For an error inside a command, the details are only in the host's log |
 
 In code, `failureOf(body, status)` of core.sdk turns such a reply into a `CommandFailure` with `code`, `data` and `status`.
 
@@ -126,4 +126,4 @@ A host that runs the edge in its own process passes the peer as the third argume
 
 ## Older addresses
 
-These still answer for one release: `POST /api/runtime/<method>` with `{ name, args }`, `/api/runtime/content?name=…&uri=…`, `/ws/<kind>/<user>/<name>` and `POST /mcp/<user>/<name>`.
+These still answer for one release: `POST /api/runtime/<method>` with `{ name, args }`, `/api/runtime/content?name=…&uri=…`, `/ws/<kind>/<runtime>` (the runtime's id as one encoded segment, `alice%2Ftemplate`) and `POST /mcp/<user>/<name>`.

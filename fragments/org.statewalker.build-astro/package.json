@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.build-astro`: a builder of Astro sites (statewalker-root#859): an Astro project built from its sources into Astro's Cloudflare output (wrangler.json, one Worker module, the client files) in the manifest's output folder, by cellb.dev's astro-builder (vendored) with Astro's compiler as WebAssembly: in a Worker its host's Worker Loader loads (workerd, Cloudflare, CellB), else, on a host that trusts its projects' writers, in its own realm (Node, a cross-origin isolated page). Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.build-astro`: a builder of Astro sites: an Astro project built from its sources into Astro's Cloudflare output (wrangler.json, one Worker module, the client files) in the manifest's output folder, by cellb.dev's astro-builder (vendored) with Astro's compiler as WebAssembly: in a Worker its host's Worker Loader loads (workerd, Cloudflare, CellB), else, on a host that trusts its projects' writers, in its own realm (Node, a cross-origin isolated page). Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.assistant`: agent sessions on statewalker-ai's harness (system.agents), whose tools are only the commands fragments expose to agents, run under the user's Allow/Ask/Block policy with approvals as dialogs, and a Chat view (the assistant application, statewalker-root#847).",
+  "description": "The fragment `org.statewalker.assistant`: agent sessions on statewalker-ai's harness (system.agents), whose tools are only the commands fragments expose to agents, run under the user's Allow/Ask/Block policy with approvals as dialogs, and a Chat view (the assistant application).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

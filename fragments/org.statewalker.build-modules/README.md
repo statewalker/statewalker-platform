@@ -15,7 +15,7 @@ Builds a web page's sources into ES modules a browser loads, with no bundler: ea
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`.
+- Server part (its fragment instance): `rpc`.
 
 **Requires**
 
@@ -44,6 +44,7 @@ import { server as buildServer } from "@statewalker/fragment.build/server";
 import modulesRuntime from "@statewalker/fragment.build-modules";
 import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -51,7 +52,13 @@ import workbench from "@statewalker/system.workbench";
 // each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
 const build = withServer(buildRuntime, buildServer);
 const modules = withServer(modulesRuntime, modulesServer);
-const app = await testApplication([l10n, workbench, files, build, modules]);
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  build,
+  modules,
+]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/site/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "site" }));
 await write("index.html", '<script type="module" src="main.js"></script>');

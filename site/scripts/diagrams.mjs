@@ -243,7 +243,7 @@ svg(
       "(`workflow.ts`)",
       "",
       "declared in",
-      "`bindings.workflows`",
+      "`defineServer`",
     ]),
     arrow(
       [
@@ -343,28 +343,18 @@ svg(
     960,
     590,
     "One click, end to end: a view's action through a command, an adapter and the server part, and the change back to every client",
-    "1. A page sends a view action as A2UI. 2. The view object's action runs a command. 3. The command calls an adapter. 4. The adapter calls the fragment's server part over RPC with the caller's identity. 5. The server part writes its storage. 6. It answers. 7. The adapter publishes a typed change. 8. Every view type that declared that change reloads its open objects from adapters. 9. The view hub sends each subscribed page and agent the A2UI difference.",
+    "1. A page sends a view action as A2UI. 2. The view object's action runs a command. 3. The command calls an adapter. 4. The adapter calls the fragment's server part over RPC with the caller's identity. 5. The server part writes its storage. 6. It answers. 7. The server part announces a typed change. 8. Every view type that declared that change reloads its open objects from adapters. 9. The view hub sends each subscribed page and agent the A2UI difference.",
     [
       ...parts,
       step(1, 110, 0, 1, "action (A2UI)"),
       step(2, 160, 1, 2, "`runtime.run(Greet)`"),
-      step(3, 210, 2, 3, "`greetings.greet(name)`"),
+      step(3, 210, 2, 3, "`greeter.greet(name)`"),
       step(4, 260, 3, 4, "RPC + caller"),
       self(5, 290, 4, "writes SQLite"),
       step(6, 350, 4, 3, "count", { dashed: true }),
-      step(7, 400, 3, 1, "`publish(Greeted)`", { dashed: true }),
+      step(7, 400, 4, 1, "`emit(changed(GreetingsChanged))`", { dashed: true }),
       step(8, 450, 1, 3, "load again, from adapters"),
       step(9, 510, 1, 0, "A2UI difference to every subscriber", { dashed: true }),
-      line(
-        480,
-        580 - 6,
-        "Steps 7 and 8 are the typed change channel (prototype, statewalker-platform#497).",
-        {
-          size: 11.5,
-          fill: MUTED,
-          anchor: "middle",
-        },
-      ),
     ].join(""),
   );
 }

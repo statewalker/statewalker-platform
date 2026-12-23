@@ -32,5 +32,8 @@
   "session.queued": "Будет отправлено после этого ответа",
   "session.unsent": "Нет ответа",
   "session.retry": "Повторить",
-  "session.remove": "Убрать"
+  "session.remove": "Убрать",
+  "session.files": "Файлы и папки",
+  "session.noFiles": "Нет файла с таким именем",
+  "session.placeholderFiles": "Спросите что угодно, @ — назвать файл"
 }

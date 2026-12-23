@@ -19,13 +19,12 @@ function modules(repoRoot: string, base: string, prefix: string): Item[] {
 }
 
 export default function generate({ repoRoot }: GenerateContext): GenerateResult {
-  const packages = modules(repoRoot, "packages", "modules/core").sort((a, b) =>
-    a.label.localeCompare(b.label),
-  );
+  const packages = modules(repoRoot, "packages", "modules/core");
   const all = modules(repoRoot, "fragments", "modules/fragments");
-  // A translation sidecar (`<id>.l10n`) is listed apart from the fragments it translates.
-  const sidecars = all.filter((m) => m.label.endsWith(".l10n"));
-  const fragments = all.filter((m) => !m.label.endsWith(".l10n"));
+  const system = all.filter((m) => m.label.startsWith("system."));
+  const features = all
+    .filter((m) => !m.label.startsWith("system."))
+    .map((m) => ({ ...m, label: m.label.replace(/^org\.statewalker\./, "") }));
   const apps = modules(repoRoot, "apps", "modules/apps");
   return {
     nav: {
@@ -34,13 +33,16 @@ export default function generate({ repoRoot }: GenerateContext): GenerateResult 
         {
           label: "Fragments",
           collapsed: true,
-          items: [{ page: "modules/fragments", label: "Overview" }, ...fragments],
+          items: [
+            { page: "modules/fragments", label: "All fragments" },
+            { label: "System", collapsed: true, items: system },
+            { label: "Features", collapsed: true, items: features },
+          ],
         },
-        { label: "Translation sidecars", collapsed: true, items: sidecars },
         {
           label: "Applications",
           collapsed: true,
-          items: [{ page: "modules/apps", label: "Overview" }, ...apps],
+          items: [{ page: "modules/apps", label: "All applications" }, ...apps],
         },
       ],
     },

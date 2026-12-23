@@ -22,7 +22,7 @@ Lets other machines of an HTTPeers mesh reach a runtime: its owner lists which p
 
 **Halves**
 
-- Server half (its fragment instance): `list`, `expose`, `unexpose`.
+- Server part (its fragment instance): `list`, `expose`, `unexpose`.
 <!-- provides:end -->
 
 - The runtime's `Peers` adapter (`@statewalker/core.sdk`): `admits(peer)`, true for a peer the list holds, or for any with `ANY_PEER` (`*`). The list is kept in the fragment's server part (its `./server` entry, built apart from the runtime half and paired with it by the host: `withServer`) and changed only by its commands, which forward to it through the `PeerList` gateway (`forward`, checked by `ServerOf<PeerListApi>`; the commands are `via(PeerList, …)`): not a setting, which an editor could change, a profile could supply or an export could carry. A runtime without this fragment admits no peer: a peer's request is a 404 there.

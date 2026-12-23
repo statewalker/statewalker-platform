@@ -43,7 +43,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`.
+- Server part (its fragment instance): `rpc`.
 - Client half (`../client/client.tsx`): the components `DocVersionsPanel`.
 
 **Requires**
@@ -65,7 +65,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 - Versions from `ProjectChanges`: a document that has versions gets a new one ("Changed") once a burst of changes to its file is over (500 ms after the last), unless the setting `org.statewalker.doc-versions/auto` is off. The fragment's own writes (a restore, a reconstruct) take none, so nothing loops; nor does a change that leaves the parts as the newest version has them. The stream is followed from the first time the fragment is used in a workspace while its runtime is awake; a change made before that is what `versions` reports as `changed`.
 - Access, per caller: every command is decided at the document's URI (read for `versions`, `parts`, `compare`, `download`; write for `save`, `restore`; `reconstruct` reads the document and writes at `to`), so a hidden document answers 404 and names nothing. A part is decided at `<document URI>/<part path>`, so a path rule can hide one (`resource://p/report.docx/word/media`): hidden parts are left out of `parts`, `compare` and `changed`, their diff is a 404, and a version holding one is never rebuilt for that caller (`reconstruct`, `download`, `restore`: 403, naming no part). An agent gets its user's access narrowed by the rules for agents, never more. A member who may read a document sees all of its kept versions, including those from before they were given access: access is the document's now, not each version's then.
 - The versions view: `show` (`{ uri? }`, the explorer's selection by default; Versions… in the explorer's context menu) opens the caller's own view of a document, `versionsView(user, uri)`, served to that member alone. Its data (the versions, `changed`, a comparison, one part's diff) is read as the member through the commands, by `show` and by every action (refresh, save, compare, part, reconstruct, restore); a refusal shows as `error`. When the change stream touches its document, the view is marked `stale` and the panel reads it again as its member.
-- The client half draws the panel (`DocVersionsPanel`, with the shadcn kit; a restore is confirmed first); the views' tab (title "Versions: <name>", icon `history`) is the view type's. Each command declares its output and its errors (`no-format`, `no-file`, `not-a-document`, `unknown-version`, `bad-target`, `exists`, `unreadable`, `busy`, `no-selection`; statewalker/statewalker-root#1009). Its texts, menu item and settings are translated by the sidecar `org.statewalker.doc-versions.l10n` (de, fr, ru).
+- The client half draws the panel (`DocVersionsPanel`, with the shadcn kit; a restore is confirmed first); the views' tab (title "Versions: <name>", icon `history`) is the view type's. Each command declares its output and its errors (`no-format`, `no-file`, `not-a-document`, `unknown-version`, `bad-target`, `exists`, `unreadable`, `busy`, `no-selection`). Its texts, menu item and settings are translated by the sidecar `org.statewalker.doc-versions.l10n` (de, fr, ru).
 - No resource view of the parts: a view has no caller, so a rendition could not leave out a part hidden from the one who opens it. The decomposition is an adapter.
 
 ## Requires
@@ -78,9 +78,12 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import versions from "@statewalker/fragment.doc-versions";
+import { server as versionsServer } from "@statewalker/fragment.doc-versions/server";
 import { CompareVersions, SaveVersion } from "@statewalker/fragment.doc-versions/api";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -88,7 +91,12 @@ import { strToU8, zipSync } from "fflate";
 
 const docx = (text: string) =>
   Buffer.from(zipSync({ "[Content_Types].xml": strToU8("<Types/>"), "word/document.xml": strToU8(`<w:t>${text}</w:t>`) })).toString("base64");
-const app = await testApplication([l10n, workbench, files, versions]);
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  withServer(versions, versionsServer),
+]);
 const uri = "resource://notes/report.docx";
 await app.run(WriteFile, { uri, base64: docx("Hello") });
 const v1 = await app.run(SaveVersion, { uri, message: "First" }); // { id: "b1eb…", number: 1, taken: true }

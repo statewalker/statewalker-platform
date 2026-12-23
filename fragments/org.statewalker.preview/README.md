@@ -47,18 +47,29 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 ```ts
 import { Subscriber } from "@statewalker/core.host/testing";
+import { withServer } from "@statewalker/core.sdk";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import build from "@statewalker/fragment.build";
+import { server as buildServer } from "@statewalker/fragment.build/server";
 import { Build } from "@statewalker/fragment.build/api";
 import modules from "@statewalker/fragment.build-modules";
+import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
 import preview from "@statewalker/fragment.preview";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
-const app = await testApplication([l10n, workbench, files, build, modules, preview], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  withServer(build, buildServer),
+  withServer(modules, modulesServer),
+  preview,
+], { owner: "alice" });
 await app.run(WriteFile, { uri: "resource://notes/web/.project/manifest.json", text: '{ "name": "web" }' });
 await app.run(WriteFile, { uri: "resource://notes/web/index.html", text: "<h1>Hi</h1>\n" });
 await app.run(Build, { project: "web" }); // { builds: [{ state: "ok", output: "resource://notes/web/build", … }] }
