@@ -4,16 +4,12 @@
 // restart keeps an app runtime's files, and the WebSocket upgrade reaches the runtime's view hub.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { socketPort } from "@statewalker/core.host";
 import { Subscriber } from "@statewalker/core.host/testing";
-import {
-  cellbProject,
-  cellbServerScript,
-  devLogin,
-  viaFetch,
-} from "@statewalker/devkit.app.node/hosts";
+import { issueToken } from "@statewalker/core.sdk/access/tokens";
+import { cellbProject, cellbServerScript, viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { buildWorkerd, root } from "../scripts/build.ts";
@@ -67,9 +63,16 @@ async function stop() {
 
 const fetcher = (req: Request) => fetch(req.url.replace("http://local", BASE), req);
 
+/** A session token as the server signs them: its project folder holds the key. The Worker is the one
+ * a deployment gets, without the development sign-in. */
+const login = async (user: string) => {
+  const { vars } = JSON.parse(readFileSync(`${folder}/wrangler.json`, "utf8"));
+  return issueToken(vars.AUTH_SECRET_KEY, user);
+};
+
 test("an app runtime's files outlive a process restart", async () => {
   await start();
-  const api = viaFetch(fetcher, devLogin(fetcher));
+  const api = viaFetch(fetcher, login);
   await api("runtime", RT, "create", {
     id: RT,
     owner: "alice",
@@ -81,8 +84,7 @@ test("an app runtime's files outlive a process restart", async () => {
   await stop();
 
   await start();
-  // the session keys are the project folder's, so a token from before would do; a fresh login too
-  const again = viaFetch(fetcher, devLogin(fetcher));
+  const again = viaFetch(fetcher, login);
   expect(
     await again("runtime", RT, "call", "resource://notes/kept.md", "system.files/content", "text"),
   ).toBe("# Kept\n");
@@ -91,7 +93,6 @@ test("an app runtime's files outlive a process restart", async () => {
 
 test("a WebSocket reaches the runtime's view hub", async () => {
   if (!proc) await start();
-  const login = devLogin(fetcher);
   const token = await login("alice");
   const ws = new WebSocket(
     `${BASE.replace("http:", "ws:")}/ws/runtime/${encodeURIComponent(RT)}?token=${token}`,

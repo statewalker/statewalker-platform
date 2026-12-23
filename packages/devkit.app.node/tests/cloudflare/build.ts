@@ -41,13 +41,13 @@ export const app: HostApp = {
   name: "sw-one-worker",
   catalog,
   ...builder,
-  buildWorkerd: async () => {
+  buildWorkerd: async (options) => {
     await writeShared();
-    return builder.buildWorkerd();
+    return builder.buildWorkerd(options);
   },
-  buildCloudflare: async (prefix) => {
+  buildCloudflare: async (prefix, options) => {
     await writeShared();
-    return builder.buildCloudflare(prefix);
+    return builder.buildCloudflare(prefix, options);
   },
 };
 
@@ -103,6 +103,6 @@ export async function buildProbe(version: "v1" | "v2"): Promise<StoredArchive> {
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-  const { folders } = await app.buildCloudflare(process.argv[2] ?? app.name);
+  const { folders } = await app.buildCloudflare(process.argv[2] ?? app.name, { devLogin: true });
   console.log(folders[0]);
 }

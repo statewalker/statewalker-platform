@@ -30,7 +30,9 @@ The page does this with three requests. Another client can do the same with [`@s
 
 To try it on your machine, start an application with `INVITE=alice pnpm serve`: it prints the link.
 
-On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "user": "alice" }` returns `{ "token": "…" }`. A name has lowercase letters, digits and hyphens.
+On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "user": "alice" }` returns `{ "token": "…" }`. A name has lowercase letters, digits and hyphens. A build made for a deployment does not have this route, whatever `AUTH_DEV` says.
+
+A platform that runs in the browser tab (`?host=browser`) needs no login: the tab holds its key, and only its own page can call it.
 
 ## A runtime's addresses
 
@@ -72,7 +74,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | --- | --- |
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
-| `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV` |
+| `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV`, in a development build |
 | `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |
 
 ## MCP

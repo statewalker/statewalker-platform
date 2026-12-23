@@ -30,6 +30,13 @@ test("builds the Worker for each host and the page", { timeout: 240_000 }, async
   // the Worker exports the three Durable Object classes wrangler.jsonc binds
   const worker = readFileSync(join(root, "workerd/worker-node.js"), "utf8");
   for (const name of ["AppRuntimeDO", "FragmentDO", "ProfileDO"]) expect(worker).toContain(name);
+  // a build for a deployment has no development sign-in, whatever its settings say
+  // (statewalker/statewalker-platform#242); it has the sign-in by a person's key
+  for (const file of ["workerd/worker.js", "workerd/worker-node.js"]) {
+    const built = readFileSync(join(root, file), "utf8");
+    expect(built, file).not.toContain("dev-login");
+    expect(built, file).toContain("/auth/sign-in");
+  }
   // the page's styles carry the shadcn tokens the renderer draws with
   expect(readFileSync(join(root, "web/build/app.css"), "utf8")).toContain("--background");
 });
@@ -45,6 +52,7 @@ test("each fragment's Worker carries the checkers its own schemas need, and no o
   timeout: 240_000,
 }, async () => {
   const { config, folders } = await buildCloudflare("tpl");
+  expect(readFileSync(join(folders[0] as string, "index.js"), "utf8")).not.toContain("dev-login");
   const [runtime, ...fragments] = folders as [string, ...string[]];
   expect(fragments.length).toBe(config.fragments.length);
   expect(fragments.length).toBeGreaterThan(0);
