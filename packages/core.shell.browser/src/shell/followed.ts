@@ -31,6 +31,7 @@ export class FollowedViews<T> {
 
   /** The views still open: what the others told goes. */
   keep(surfaceIds: readonly string[]): void {
+    if (this.#front && !surfaceIds.includes(this.#front)) this.#front = undefined;
     let changed = false;
     for (const id of [...this.published.keys(), ...(this.#followed ? [this.#followed] : [])])
       if (!surfaceIds.includes(id)) {
@@ -56,6 +57,9 @@ export class FollowedViews<T> {
   /** The view followed and what it told, if it told anything. */
   current = (): Published<T> | undefined =>
     this.#followed === undefined ? undefined : this.published.get(this.#followed);
+
+  /** The view in front, followed or not. */
+  front = (): string | undefined => this.#front;
 
   /** Whether the view told anything. */
   has = (surfaceId: string): boolean => this.published.has(surfaceId);

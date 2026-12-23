@@ -63,15 +63,18 @@ export function ToolControls({ surfaceId, children }: { surfaceId: string; child
   return slot ? createPortal(children, slot) : null;
 }
 
-/** What a key pressed at `target` is for: `document`, when the focus is in a view with tools or in
- * the toolbox, so the keys of what is selected elsewhere (the explorer's Delete) are not for it;
- * and `tool`, the document's tool it runs. */
+/** What a key is for: `document`, when it is pressed in a file's editor or viewer, in another view
+ * with tools, or in the toolbox, so the keys of what is selected elsewhere (the explorer's Delete)
+ * are not for it; and `tool`, the document's tool it runs. A click on plain text (a page, a preview)
+ * leaves the focus outside every view: the key is then for the view in front. */
 export function keyOwner(e: KeyboardEvent, tools = pageTools) {
   const at = e.target instanceof Element ? e.target : undefined;
-  const panel = at?.closest<HTMLElement>("[data-panel]")?.dataset.panel;
-  const document = !!at?.closest("[data-toolbox]") || (!!panel && tools.has(panel));
   const current = tools.current();
-  const mine = document && (!panel || panel === current?.surfaceId) && !typing(e.target);
+  const panel = at?.closest("[data-toolbox]")
+    ? current?.surfaceId
+    : (at?.closest<HTMLElement>("[data-panel]")?.dataset.panel ?? tools.front());
+  const document = !!panel && (panel.startsWith("editor:") || tools.has(panel));
+  const mine = document && panel === current?.surfaceId && !typing(e.target);
   return {
     document,
     tool: mine

@@ -109,6 +109,8 @@ it("a key pressed in a document is the document's, but in a field it is the fiel
       </div>
       <div data-panel="other">other</div>
       <div data-panel="files">files</div>
+      <div data-panel="editor:resource://a.png">picture</div>
+      <p>around the views</p>
     </>,
   );
   const owner = (at: Element) => {
@@ -125,4 +127,15 @@ it("a key pressed in a document is the document's, but in a field it is the fiel
   expect(owner(screen.getByLabelText("field"))).toEqual({ document: true, tool: undefined });
   expect(owner(screen.getByText("other"))).toEqual({ document: true, tool: undefined });
   expect(owner(screen.getByText("files"))).toEqual({ document: false, tool: undefined });
+  // a viewer that gives no tools
+  expect(owner(screen.getByText("picture"))).toEqual({ document: true, tool: undefined });
+  // the focus a click on plain text leaves is outside the views: the one in front has the key
+  const around = screen.getByText("around the views");
+  expect(owner(around)).toEqual({ document: true, tool: clear });
+  tools.inFront("files", false);
+  expect(owner(around)).toEqual({ document: false, tool: undefined });
+  tools.inFront("editor:resource://a.png", true);
+  expect(owner(around)).toEqual({ document: true, tool: undefined });
+  tools.keep(["files"]);
+  expect(owner(around)).toEqual({ document: false, tool: undefined });
 });
