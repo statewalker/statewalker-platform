@@ -13,6 +13,7 @@ import type {
   ClientRenderer,
   ComponentRender,
   DocumentOutline,
+  EditorTool,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -30,6 +31,7 @@ import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
+import { pageTools } from "./tools.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
 
@@ -138,6 +140,8 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
         outline: (outline: DocumentOutline | undefined) =>
           pageOutlines.publish(latest.current.surfaceId, host, outline),
+        tools: (tools: readonly EditorTool[] | undefined) =>
+          pageTools.publish(latest.current.surfaceId, host, tools),
       }),
       [],
     );
@@ -154,6 +158,7 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
         live.current?.dispose?.();
         live.current = undefined;
         pageOutlines.retire(host);
+        pageTools.retire(host);
       },
       [],
     );

@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ComponentType } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, start } from "../client/client.js";
-import { Frame, PageControl, ZoomControl } from "../client/frame.js";
+import { PageControl, ZoomControl } from "../client/frame.js";
 import { SHEET_VIEWER } from "../src/api.js";
 import fragment from "../src/index.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -88,21 +88,4 @@ test("zooming goes to the next step from the level in force, a fitted one's too"
   expect(zoom).toHaveBeenLastCalledWith(100);
   fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
   expect(zoom).toHaveBeenLastCalledWith(75);
-});
-
-test("a key for the file's own selection does not reach the application's shortcuts", () => {
-  const app = vi.fn();
-  window.addEventListener("keydown", app);
-  render(
-    <Frame bar={null}>
-      <button type="button">cell</button>
-    </Frame>,
-  );
-  const cell = screen.getByRole("button", { name: "cell" });
-  fireEvent.keyDown(cell, { key: "Delete" });
-  fireEvent.keyDown(cell, { key: "c", ctrlKey: true });
-  expect(app).not.toHaveBeenCalled();
-  fireEvent.keyDown(cell, { key: "s", ctrlKey: true });
-  expect(app).toHaveBeenCalledTimes(1);
-  window.removeEventListener("keydown", app);
 });

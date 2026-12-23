@@ -11,10 +11,13 @@
 // token as the runtime's, over the runtime's read command `OutlineOf`; memoized per resource, so
 // it recomputes when the runtime reports the note changed.
 
+import { EditorSelection } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.sdk";
 import {
   type ClientRenderer,
   draftText,
+  type EditorTool,
   type InstanceContext,
   type OutlineEntry,
 } from "@statewalker/core.sdk/client";
@@ -149,6 +152,52 @@ export function contributes(link: RuntimeLink) {
   ];
 }
 
+/** The Format menu: marks around the selection, taken off when it has them already. */
+export function formatting(view: () => EditorView): EditorTool[] {
+  const around =
+    (before: string, after = before) =>
+    () => {
+      const editor = view();
+      const { state } = editor;
+      editor.dispatch(
+        state.changeByRange(({ from, to }) => {
+          const has =
+            state.sliceDoc(from - before.length, from) === before &&
+            state.sliceDoc(to, to + after.length) === after;
+          const shift = has ? -before.length : before.length;
+          return {
+            changes: has
+              ? [
+                  { from: from - before.length, to: from },
+                  { from: to, to: to + after.length },
+                ]
+              : [
+                  { from, insert: before },
+                  { from: to, insert: after },
+                ],
+            range: EditorSelection.range(from + shift, to + shift),
+          };
+        }),
+        { userEvent: "input", scrollIntoView: true },
+      );
+      editor.focus();
+    };
+  const tool = (id: string, english: string, icon: string, run: () => void): EditorTool => ({
+    id,
+    label: [`tools.${id}`, english],
+    icon,
+    group: "format",
+    menu: "format",
+    run,
+  });
+  return [
+    tool("bold", "Bold", "bold", around("**")),
+    tool("italic", "Italic", "italic", around("_")),
+    tool("code", "Code", "code", around("`")),
+    tool("link", "Link", "link", around("[", "](https://)")),
+  ];
+}
+
 export function activate(renderer: ClientRenderer): void {
   renderer.define(
     MARKDOWN_EDITOR,
@@ -196,6 +245,8 @@ export function activate(renderer: ClientRenderer): void {
           },
         },
         {
+          tools: (tools) => context.tools?.(tools),
+          more: formatting(() => editor.view),
           // going to a heading shows it in the preview too
           outline: (o) => {
             const ids = entryIds(o.entries);

@@ -3,7 +3,7 @@
 // thumbnails, a message instead of the file).
 
 import type { ClientContext } from "@statewalker/core.sdk/client";
-import { useModel } from "@statewalker/core.shell.browser";
+import { ToolControls, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -96,21 +96,17 @@ export function Failed({ children }: { children: ReactNode }) {
   );
 }
 
-/** The keys that act on what is selected in the file. The application has the same ones for the file
- * selected in the explorer: pressed on a cell, Delete must not offer to delete the workbook. */
-const ownKey = (e: KeyboardEvent) =>
-  e.ctrlKey || e.metaKey ? /^[acvxyz]$/i.test(e.key) : /^(Delete|Backspace|F2)$/.test(e.key);
-
-/** The viewer's box: all the height its panel leaves, the bar above, `children` side by side,
- * `foot` below. */
-export function Frame(p: { bar: ReactNode; foot?: ReactNode; children: ReactNode }) {
+/** The viewer's box: all the height its panel leaves, `children` side by side, `foot` below. Its
+ * controls, `bar`, are in the page's toolbox while its file is the one worked in. */
+export function Frame(p: {
+  surfaceId: string;
+  bar: ReactNode;
+  foot?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps keys from going further
-    <div
-      className="sw-fill flex min-w-0 flex-col overflow-hidden rounded-md border bg-background"
-      onKeyDown={(e) => ownKey(e.nativeEvent) && e.stopPropagation()}
-    >
-      <div className="flex flex-wrap items-center gap-2 border-b px-2 py-1">{p.bar}</div>
+    <div className="sw-fill flex min-w-0 flex-col overflow-hidden bg-background">
+      <ToolControls surfaceId={p.surfaceId}>{p.bar}</ToolControls>
       <div className="relative flex min-h-0 flex-1">{p.children}</div>
       {p.foot}
     </div>
@@ -192,7 +188,7 @@ export function ZoomControl(p: {
   const up = STEPS.find((s) => s > percent);
   const fitted = p.zoom === "fit-width" || p.zoom === "fit-page";
   return (
-    <div className="ms-auto flex items-center gap-1">
+    <div className="flex items-center gap-1">
       <Button
         variant="ghost"
         size="icon-sm"
