@@ -1,8 +1,8 @@
 // The files of every project, to open one by its name (File > Open File…, Ctrl+O): the page's
 // picker, the files last opened here first.
 
-import { run } from "@statewalker/core.shell.browser/connection";
 import { type Picker, type PickerItem, recentFiles } from "@statewalker/core.shell.browser";
+import { run } from "@statewalker/core.shell.browser/connection";
 import { fileIconName } from "@statewalker/core.ui.view-shadcn";
 import { FindFiles, OpenResource } from "@statewalker/system.files/api";
 
