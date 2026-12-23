@@ -44,5 +44,6 @@ export const TEXTS: Record<string, string> = {
   "outcome.declined": "Declined on {when}",
   "outcome.expired": "Ended unused on {when}",
   "outcome.cancelled": "Cancelled by {by} on {when}",
+  "outcome.ended": "Ended on {when}: they joined with another link, or their access was removed",
   "outcome.void": "Its link no longer works: {by} is not an owner any more",
 };

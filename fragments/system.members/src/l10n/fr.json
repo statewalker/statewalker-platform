@@ -34,6 +34,7 @@
   "outcome.accepted": "A rejoint le {when}",
   "outcome.cancelled": "Annulée par {by} le {when}",
   "outcome.declined": "Refusée le {when}",
+  "outcome.ended": "Terminée le {when} : la personne a rejoint avec un autre lien, ou son accès a été retiré",
   "outcome.expired": "Expirée sans réponse le {when}",
   "outcome.void": "Le lien ne fonctionne plus : {by} n’est plus propriétaire",
   "outcome.waiting": "Pas encore de réponse. Le lien fonctionne jusqu’au {when}",
