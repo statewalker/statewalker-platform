@@ -1,0 +1,201 @@
+// The page's picker: the commands (Ctrl+P) and what a client half lists, found by typing, chosen
+// by the keyboard alone; its keys work while typing, except one the editor typed in has taken.
+
+import type { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { found, openPicker } from "../../src/shell/picker.js";
+import { fileOf, opened } from "../../src/shell/recent.js";
+import { pageTools } from "../../src/shell/tools.js";
+import { PageItems, Workbench } from "../../src/shell/workbench.js";
+
+const model = {
+  menus: {
+    bar: [
+      {
+        id: "file",
+        title: "File",
+        items: [{ command: "f/new", title: "New File…", key: "Alt+N", args: { a: 1 } }],
+      },
+      { id: "view", title: "View", items: [{ command: "v/s", title: "Settings", key: "Ctrl+," }] },
+    ],
+  },
+};
+
+const run = vi.fn();
+const openFile = vi.fn();
+
+function workbench(over: Record<string, unknown> = {}) {
+  const client = {
+    model: () => ({ ...model, ...over }),
+    run,
+    subscribe: () => () => {},
+    onChange: () => () => {},
+    on: () => () => {},
+  } as unknown as ClientStub;
+  return render(
+    <PageItems.Provider
+      value={{ file: [{ label: "Open File…", hint: "Ctrl+O", onSelect: openFile }] }}
+    >
+      <input aria-label="field" />
+      <Workbench
+        {...({ client, surfaceId: "workbench", props: {} } as unknown as ComponentProps)}
+      />
+    </PageItems.Provider>,
+  );
+}
+
+const input = () => screen.findByPlaceholderText("Find a command");
+const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+
+// what cmdk asks of a browser and jsdom has not
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+  Element.prototype.scrollIntoView ??= () => {};
+});
+beforeEach(() => {
+  run.mockClear();
+  openFile.mockClear();
+  localStorage.clear();
+});
+afterEach(() => {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  cleanup();
+});
+
+it("Ctrl+P lists the menu bar's commands with their keys, the page's too, while typing in a field", async () => {
+  workbench();
+  const field = screen.getByLabelText("field");
+  field.focus();
+  // the browser would print
+  expect(fireEvent.keyDown(field, { key: "p", ctrlKey: true })).toBe(false);
+  await input();
+  await screen.findAllByRole("option");
+  expect(options()).toEqual(["New File…FileAlt+N", "Open File…FileCtrl+O", "SettingsViewCtrl+,"]);
+});
+
+it("typing filters, and Enter runs the command with its arguments and closes", async () => {
+  workbench();
+  fireEvent.keyDown(document.body, { key: "p", metaKey: true });
+  const box = await input();
+  await screen.findAllByRole("option");
+  fireEvent.change(box, { target: { value: "new" } });
+  expect(options()).toEqual(["New File…FileAlt+N"]);
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(run).toHaveBeenCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining({ command: "f/new", args: { a: 1 } }),
+  });
+  expect(screen.queryByPlaceholderText("Find a command")).toBeNull();
+});
+
+it("a key an editor has taken stays the editor's", () => {
+  workbench();
+  const field = screen.getByLabelText("field");
+  field.addEventListener("keydown", (e) => e.preventDefault());
+  fireEvent.keyDown(field, { key: "o", ctrlKey: true });
+  expect(openFile).not.toHaveBeenCalled();
+});
+
+it("lists what the document worked in can do, and its own key wins over the page's", async () => {
+  const bold = { id: "bold", label: "Bold", menu: "format", key: "Ctrl+O", run: vi.fn() };
+  const off = { ...bold, id: "off", label: "Off", key: undefined, enabled: false };
+  act(() => {
+    pageTools.publish("editor:a", {}, [bold, off]);
+    pageTools.inFront("editor:a", true);
+  });
+  workbench();
+  fireEvent.keyDown(document.body, { key: "o", ctrlKey: true });
+  expect(openFile).not.toHaveBeenCalled();
+  expect(bold.run).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
+  await screen.findAllByRole("option");
+  expect(options()).toContain("BoldFormatCtrl+O");
+  expect(options().some((o) => o?.startsWith("Off"))).toBe(false);
+  act(() => pageTools.keep([]));
+});
+
+it("a page item's key works in a field; not while a dialog waits, nor does the browser's", () => {
+  const { unmount } = workbench();
+  fireEvent.keyDown(screen.getByLabelText("field"), { key: "o", ctrlKey: true });
+  expect(openFile).toHaveBeenCalledTimes(1);
+  unmount();
+  workbench({ dialog: { id: "d", title: "Delete?" } });
+  expect(fireEvent.keyDown(document.body, { key: "o", ctrlKey: true })).toBe(false);
+  expect(openFile).toHaveBeenCalledTimes(1);
+});
+
+it("a key is the letter typed, not another layout's in its place; its place where no Latin letter is", () => {
+  workbench();
+  const field = screen.getByLabelText("field");
+  // Dvorak: Ctrl+R, the browser's reload
+  expect(fireEvent.keyDown(field, { key: "r", code: "KeyO", ctrlKey: true })).toBe(true);
+  expect(openFile).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, { key: "щ", code: "KeyO", ctrlKey: true });
+  expect(openFile).toHaveBeenCalledTimes(1);
+});
+
+it("says at the foot what a list leaves out", async () => {
+  workbench();
+  const title = ["x.files", "Files"] as const;
+  act(() =>
+    openPicker({
+      title,
+      placeholder: title,
+      items: () => ({ items: [], note: ["x.more", "More"] }),
+    }),
+  );
+  expect(await screen.findByText("More")).toBeTruthy();
+});
+
+it("shows what a client half lists, and why it could not", async () => {
+  workbench();
+  const title = ["x.files", "Files"] as const;
+  const placeholder = ["x.find", "Find a file"] as const;
+  act(() =>
+    openPicker({
+      title,
+      placeholder,
+      items: async () => [
+        { id: "a", label: "a.md", detail: "docs", choose: { command: "open", args: { uri: "a" } } },
+      ],
+    }),
+  );
+  fireEvent.click(await screen.findByRole("option", { name: /a\.md/ }));
+  expect(run).toHaveBeenCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining({ command: "open", args: { uri: "a" } }),
+  });
+  act(() => openPicker({ title, placeholder, items: () => Promise.reject(new Error("offline")) }));
+  expect(await screen.findByText("offline")).toBeTruthy();
+});
+
+it("finds by every word, accents and case aside, a name starting with it first", () => {
+  const item = (label: string, detail = "") => ({ id: label, label, detail, choose() {} });
+  const items = [
+    item("my-notes.md"),
+    item("Été.md", "notes"),
+    item("keynotes.md"),
+    item("Notes.md"),
+  ];
+  const names = (q: string) => found(items, q).map((i) => i.label);
+  expect(names("")).toEqual(items.map((i) => i.label));
+  expect(names("notes")).toEqual(["Notes.md", "my-notes.md", "keynotes.md", "Été.md"]);
+  expect(names("ete NOTES")).toEqual(["Été.md"]);
+  expect(names("zzz")).toEqual([]);
+});
+
+it("remembers the files last opened, the last one first, per runtime", () => {
+  expect(fileOf("editor:resource://notes/docs/a b.md#system.files/text-editor")).toBe(
+    "resource://notes/docs/a b.md",
+  );
+  expect(fileOf("explorer")).toBeUndefined();
+  for (const uri of ["a", "b", "a"]) opened.add("alice/x", uri);
+  expect(opened.load("alice/x")).toEqual(["a", "b"]);
+  expect(opened.load("alice/y")).toEqual([]);
+});

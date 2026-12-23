@@ -20,6 +20,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `write` | Write a file | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-content` |
 | `stat` | What is at a URI | read | agent, mcp | `bad-uri`, `storage-unavailable` |
 | `list` | List a folder | read | agent, mcp | `bad-uri`, `storage-unavailable` |
+| `find-files` | Files of the projects | read |  |  |
 | `mime-type` | MIME type | read | agent, mcp | `bad-uri` |
 | `open` | Open | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-found`, `not-a-view`, `no-editor`, `not-its-editor` |
 | `open-with` | Open With… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-found`, `not-a-view`, `no-editor`, `not-its-editor` |

@@ -43,6 +43,7 @@ import { RUNTIME, runPageItem } from "../connection/index.js";
 import { Dialog } from "./dialog.js";
 import { matches, typing } from "./keys.js";
 import { Notices, noticeKey } from "./notices.js";
+import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
 import { keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -64,7 +65,8 @@ export interface MenuItem {
   align?: "start" | "end";
 }
 
-/** Items only the page can run, by menu id ("file", "view"). */
+/** Items only the page can run, by menu id ("file", "view"). An entry's `hint` is its key, which
+ * works while typing too. */
 export const PageItems = createContext<Record<string, PointMenuEntry[]>>({});
 
 /** The page's texts in the interface language and the language: the workbench object's `texts`
@@ -594,6 +596,60 @@ export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuI
 }
 
 /** The workbench object as the page shows it: the menu bar, the dialog, the toasts; and its keys. */
+const COMMANDS_KEY = "Ctrl+P";
+
+/** Every item of the menu bar, to find by its name: what the document worked in can do now, the
+ * runtime's and the page's. */
+function commandPicker(
+  menus: Json[],
+  tools: readonly EditorTool[] | undefined,
+  t: ReturnType<typeof useT>,
+  page: Record<string, PointMenuEntry[]>,
+  run: (item: MenuItem) => void,
+) {
+  const items = withToolMenus(menus, tools, t).flatMap((m: Json) => [
+    ...toolEntries(m.id, tools, t)
+      .filter((entry) => !entry.disabled)
+      .map(
+        (entry, i): PickerItem => ({
+          id: `${m.id}:tool:${i}`,
+          label: entry.label,
+          detail: m.title,
+          icon: entry.icon,
+          hint: entry.hint,
+          choose: entry.onSelect,
+        }),
+      ),
+    ...((m.items ?? []) as MenuItem[]).map(
+      (item, i): PickerItem => ({
+        id: `${m.id}:${item.command}:${i}`,
+        label: item.title,
+        detail: m.title,
+        icon: item.icon,
+        hint: item.key,
+        choose: () => run(item),
+      }),
+    ),
+    ...(page[m.id] ?? [])
+      .filter((entry) => entry.hint !== COMMANDS_KEY)
+      .map(
+        (entry, i): PickerItem => ({
+          id: `${m.id}:page:${i}`,
+          label: entry.label,
+          detail: m.title,
+          icon: entry.icon,
+          hint: entry.hint,
+          choose: entry.onSelect,
+        }),
+      ),
+  ]);
+  return {
+    title: ["picker.commands", "Commands"] as const,
+    placeholder: ["picker.findCommand", "Find a command"] as const,
+    items: () => items,
+  };
+}
+
 export function Workbench({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const run = (item: MenuItem) =>
@@ -615,11 +671,40 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     return [all, all.filter((i) => !selection.has(i.key))];
   }, [model.menus]);
   const dialog = model.dialog;
+  const t = useT();
+  const given = useContext(PageItems);
+  const bar: Json[] = model.menus?.bar ?? [];
+  const page: Record<string, PointMenuEntry[]> = {
+    ...given,
+    view: [
+      ...(given.view ?? []),
+      {
+        label: t("menu.commands", "Find a Command…"),
+        icon: "search",
+        hint: COMMANDS_KEY,
+        onSelect: () => openPicker(commandPicker(bar, tools, t, page, run)),
+      },
+    ],
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const { document: inDocument, tool } = keyOwner(e);
+      // a key the document worked in uses is its own; an editor typed in has taken its by now
+      const own =
+        e.defaultPrevented || tool
+          ? undefined
+          : Object.values(page)
+              .flat()
+              .find((i) => i.hint && matches(i.hint, e));
+      if (own) {
+        // never the browser's (printing, opening a file), even while a dialog waits
+        e.preventDefault();
+        if (picking() || (!dialog && !document.querySelector("[role=menu], [role=dialog]")))
+          own.onSelect();
+        return;
+      }
       if (dialog || typing(e.target) || document.querySelector("[role=menu], [role=dialog]"))
         return;
-      const { document: inDocument, tool } = keyOwner(e);
       if (tool) {
         e.preventDefault();
         return tool.run();
@@ -634,7 +719,13 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   });
   return (
     <>
-      <MenuBar menus={model.menus?.bar ?? []} tools={tools} run={run} />
+      <PageItems.Provider value={page}>
+        <MenuBar menus={bar} tools={tools} run={run} />
+      </PageItems.Provider>
+      <PickerDialog
+        t={t}
+        run={(command, args) => runOn(client, surfaceId, "run", { command, args })}
+      />
       {dialog ? (
         <DialogView
           key={dialog.id}

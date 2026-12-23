@@ -925,6 +925,50 @@
       }
     }
   },
+  "FindFiles": {
+    "kind": "command",
+    "id": "system.files/find-files",
+    "title": "Files of the projects",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Each file's path in the project"
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "Whether the project has more files than these"
+              }
+            },
+            "required": ["uri", "name", "paths", "truncated"]
+          }
+        }
+      },
+      "required": ["projects"]
+    }
+  },
   "MimeType": {
     "kind": "command",
     "id": "system.files/mime-type",
