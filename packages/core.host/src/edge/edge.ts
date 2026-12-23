@@ -26,6 +26,8 @@
 //        the caller is; over a peer, only what crosses peers. Never a 401.
 //   POST /auth/dev-login  { user } -> { token }   only when AUTH_DEV is "1": the development
 //        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.sdk/access)
+//   POST /auth/challenge, /auth/sign-in, /auth/enroll   how a person signs in with their key
+//        (sign-in.ts)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
 // Over a peer (HTTPeers, @statewalker/system.peers/mesh), only the HTTP routes under a runtime's prefix
@@ -52,6 +54,7 @@ import { bearer, issueToken, verifyToken } from "@statewalker/core.sdk/access/to
 import type { AnyStub, EntryReply, Env } from "../index.js";
 import { connectionOf, isKind, isPublic, type Kind, runtimeRoute } from "../index.js";
 import { mcp } from "./mcp.js";
+import { signIn } from "./sign-in.js";
 
 const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE" | "STORE"> = {
   runtime: "RUNTIME",
@@ -447,6 +450,7 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
     auth: {
       scheme: "bearer",
       ...(env.AUTH_DEV === "1" && !peer ? { devLogin: "/auth/dev-login" } : {}),
+      ...(env.AUTH_SECRET_KEY && !peer ? { signIn: "/auth/sign-in" } : {}),
     },
     ...(caller ? { caller } : {}),
   };
@@ -480,6 +484,11 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
     return failed(`No route ${request.method} ${url.pathname} across peers`, 404);
   if (request.method === "POST" && url.pathname === "/auth/dev-login" && env.AUTH_DEV === "1")
     return devLogin(request, env);
+  if (request.method === "POST" && root === "auth") {
+    const reply = await signIn(request, url, env);
+    if (reply)
+      return "error" in reply ? failed(reply.error, reply.status) : Response.json(reply.value);
+  }
   if (request.method === "POST" && root === "debug" && env.DEBUG_API === "1" && isKind(kind))
     return debug(request, env, kind, method);
   const route = routeOf(request, url);

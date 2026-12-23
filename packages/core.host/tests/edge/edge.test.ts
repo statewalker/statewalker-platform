@@ -443,14 +443,18 @@ test("/.well-known/host.json: the host's routes, filtered to the caller", async 
   const { env, token } = setup({ AUTH_DEV: "1" });
   type Host = {
     runtimes: { prefix: string; openapi: string; routes: string[] };
-    auth: { scheme: string; devLogin?: string };
+    auth: { scheme: string; devLogin?: string; signIn?: string };
     caller?: { user: string; teams: string[] };
   };
   const anonymous = (await (await edge(get("/.well-known/host.json"), env)).json()) as Host;
   expect(anonymous.runtimes.prefix).toBe("/runtimes/{user}/{name}");
   expect(anonymous.runtimes.openapi).toBe("/runtimes/{user}/{name}/.well-known/openapi.json");
   expect(anonymous.runtimes.routes).toContain("ws/{kind}");
-  expect(anonymous.auth).toEqual({ scheme: "bearer", devLogin: "/auth/dev-login" });
+  expect(anonymous.auth).toEqual({
+    scheme: "bearer",
+    devLogin: "/auth/dev-login",
+    signIn: "/auth/sign-in",
+  });
   expect(anonymous.caller).toBeUndefined();
 
   const signedIn = (await (await edge(get("/.well-known/host.json", token), env)).json()) as Host;
@@ -461,10 +465,10 @@ test("/.well-known/host.json: the host's routes, filtered to the caller", async 
   // a peer sees what crosses peers: no WebSocket, no sign-in
   const peer = (await (await edge(get("/.well-known/host.json", token), env, "p1")).json()) as Host;
   expect(peer.runtimes.routes).not.toContain("ws/{kind}");
-  expect(peer.auth.devLogin).toBeUndefined();
-  // without the development issuer, no sign-in route
+  expect(peer.auth).toEqual({ scheme: "bearer" });
+  // without the development issuer, only a person's key signs in
   const prod = (await (await edge(get("/.well-known/host.json"), setup().env)).json()) as Host;
-  expect(prod.auth).toEqual({ scheme: "bearer" });
+  expect(prod.auth).toEqual({ scheme: "bearer", signIn: "/auth/sign-in" });
 });
 
 // ---- peers (statewalker/statewalker-root#834, step 5) --------------------------------------
@@ -481,6 +485,8 @@ test("over a peer only a runtime's HTTP routes cross: no old alias, no WebSocket
     get(`/ws/runtime/a%2Fb?token=${token}`),
     get(`/runtimes/a/b/ws/runtime?token=${token}`),
     post("/auth/dev-login", { user: "bob" }),
+    post("/auth/challenge", {}),
+    post("/auth/sign-in", { name: "bob" }),
   ])
     expect((await edge(request, env, "p1")).status, new URL(request.url).pathname).toBe(404);
   expect(calls).toHaveLength(1);

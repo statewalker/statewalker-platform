@@ -30,6 +30,7 @@ import {
   type LayoutView,
   type RuntimeLink,
 } from "@statewalker/core.sdk";
+import { inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import type { ClientModule } from "@statewalker/core.sdk/client";
 import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -77,14 +78,18 @@ import {
   connect,
   content,
   HOST,
+  isDevelopment,
   narrow,
   pageLink,
   pageStorages,
+  person,
   RUNTIME,
   rt,
   run,
   runPageItem,
+  type SignedIn,
   servePageStorages,
+  signedInAs,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
 import { Bell } from "./bell.js";
@@ -105,6 +110,7 @@ import {
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
+import { SignIn } from "./sign-in.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
 import {
@@ -724,6 +730,40 @@ function Shell({ client, registry }: AppProps) {
   );
 }
 
+/** Waits until somebody is signed in: at once on a development host, or with this browser's key;
+ * otherwise the sign-in screen is drawn until an invite is taken. */
+async function signedIn(): Promise<void> {
+  if (await isDevelopment()) return;
+  // an invite leaves the address at once: it is not kept in the history, nor copied with it
+  const invited = inviteIn(location.hash);
+  if (invited) history.replaceState(null, "", `${location.pathname}${location.search}`);
+  const name = await person.name();
+  if (name) {
+    try {
+      return signedInAs(await person.signIn());
+    } catch (e) {
+      // the host refuses this key; anything else (it is away) is not a sign-in's failure
+      if ((e as { status?: number }).status !== 401) throw e;
+    }
+  }
+  const box = document.createElement("div");
+  document.body.append(box);
+  const root = createRoot(box);
+  const signed = await new Promise<SignedIn>((onSignedIn) =>
+    root.render(
+      <SignIn
+        invited={invited}
+        refused={name}
+        enroll={(invite) => person.enroll(invite)}
+        onSignedIn={onSignedIn}
+      />,
+    ),
+  );
+  root.unmount();
+  box.remove();
+  signedInAs(signed);
+}
+
 async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["afterStart"]) {
   const start = (): PageStart => ({
     rt,
@@ -737,6 +777,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     fragments?: string[];
   };
   let described: Described;
+  await signedIn();
   try {
     described = (await rt("describe")) as Described;
   } catch {

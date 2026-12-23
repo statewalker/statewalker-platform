@@ -41,7 +41,8 @@ import {
   wranglerWorkflows,
 } from "@statewalker/core.host.workerd";
 import { type Catalog, hostingOf } from "@statewalker/core.sdk";
-import { hex } from "@statewalker/core.sdk/access/tokens";
+import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
+import { hex, issueInvite } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
 import { type ServePageOptions, servePage as serveAppPage } from "../serve-page.js";
@@ -699,6 +700,11 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
   await app.buildWeb();
   let handler: Fetcher | undefined;
   let connect: Connect | undefined;
+  // INVITE=<name>: people sign in as on a deployed host, and a link for <name> is printed
+  const invited = process.env.INVITE;
+  const auth: Record<string, string> | undefined = invited
+    ? { ...authVars(), AUTH_DEV: "0" }
+    : undefined;
   if (kind === "node") {
     await inProcessBackends(app);
     const { localHost } = await import("@statewalker/core.host.node");
@@ -706,7 +712,10 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     // no debug routes: a person's page; every object kept in data/serve-node, CellB's storage of
     // its Durable Objects (a restart keeps the profiles, so the user's mounts and settings come
     // back, and the alarms)
-    const h = localHost(app.catalog, { data: `${app.root}data/serve-node` });
+    const h = localHost(app.catalog, {
+      data: `${app.root}data/serve-node`,
+      ...(auth ? { env: auth } : {}),
+    });
     handler = h.fetch;
     connect = async (name, kind, token) => {
       const port = (await h.connectWith(token, name, kind)) as MessagePort;
@@ -717,7 +726,7 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     await app.buildWorkerd();
     mkdirSync(`${app.root}data/serve-cellb`, { recursive: true });
     const project = await loadProject(
-      cellbProject(app.root, `${app.root}data/serve-cellb-project`, {}, app.catalog),
+      cellbProject(app.root, `${app.root}data/serve-cellb-project`, auth, app.catalog),
       { data: `${app.root}data/serve-cellb` },
     );
     const fetcher: Fetcher = (req) => project.fetch(req);
@@ -730,6 +739,13 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     throw new Error(`Unknown page host "${kind}": node, cellb or browser`);
   const server = await servePage(app, port, handler, connect);
   console.log(`http://127.0.0.1:${port}/${kind === "browser" ? "?host=browser" : ""}`);
+  if (invited && auth && kind !== "browser") {
+    // a new link opens the name again: its person may have lost the browser that held their key
+    const invite = issueInvite(auth.AUTH_SECRET_KEY as string, invited, { recover: true });
+    console.log(
+      `Sign in as ${invited}: ${inviteLink(`http://127.0.0.1:${port}/`, invited, invite)}`,
+    );
+  }
   return server;
 }
 

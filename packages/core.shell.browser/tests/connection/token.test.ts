@@ -12,6 +12,8 @@ it("signs in again after a refused connection", async () => {
   let away = false;
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     if (away) throw new TypeError("Failed to fetch");
+    if (path === "/.well-known/host.json")
+      return Response.json({ auth: { scheme: "bearer", devLogin: "/auth/dev-login" } });
     if (!path.endsWith("/auth/dev-login")) {
       const { authorization } = init.headers as Record<string, string>;
       return Response.json({}, { status: authorization === `Bearer ${valid}` ? 200 : 401 });

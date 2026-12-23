@@ -32,6 +32,9 @@
       "default": "./dist/hosts/index.js"
     }
   },
+  "bin": {
+    "statewalker-invite": "./dist/hosts/invite.js"
+  },
   "files": [
     "dist",
     "src"

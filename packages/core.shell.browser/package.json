@@ -58,6 +58,7 @@
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/httpeers-person": "catalog:",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-browser": "catalog:",

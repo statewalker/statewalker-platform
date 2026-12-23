@@ -21,6 +21,7 @@
 import { Biscuit, Datalog, datalog, type VerifiedBiscuit } from "@statewalker/webrun-biscuit";
 import { AuthError } from "./errors.js";
 import { type Level, levelOf, type Role } from "./levels.js";
+import { isUserName } from "./sign-in.js";
 
 export const hex = (bytes: Uint8Array) =>
   [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -236,4 +237,88 @@ export function authorized(
     throw new AuthError(403, `${user} may not ${what} on ${facts.runtime}`, user);
   }
   return { user, teams, ...(agent !== undefined ? { agent } : {}) };
+}
+
+// What a person signs in with (./sign-in): a challenge and an invite are Biscuits of the gateway's
+// key too. None stands for another: a session token has a `user`, an invite an `invite`, a
+// challenge a `challenge`, each read from the first block only.
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+const signed = (secretKey: string, code: Datalog) =>
+  Biscuit.build(unhex(secretKey), code.source, { params: code.params }).toBase64();
+
+/** The terms of the one fact `name` in the first block of `text`, once the host's signature
+ * holds; undefined otherwise. */
+function factIn(text: string, publicKey: string, name: string, arity: number) {
+  try {
+    const vars = Array.from({ length: arity }, (_, i) => `$x${i}`).join(", ");
+    const facts = Biscuit.fromBase64(text)
+      .verify(unhex(publicKey))
+      .evaluate("allow if true;")
+      .query(`found(${vars}) <- ${name}(${vars})`);
+    return facts[0]?.terms.map((t) => ("v" in t ? t.v : undefined));
+  } catch {
+    return undefined;
+  }
+}
+
+/** A fresh challenge of the host. */
+export function issueChallenge(secretKey: string, now = Date.now()): string {
+  return signed(secretKey, datalog`challenge(${crypto.randomUUID()}, ${new Date(now + MINUTE)});`);
+}
+
+export interface Invite {
+  id: string;
+  /** The name it gives. */
+  name: string;
+  /** When it ends (ms since the epoch). */
+  expires: number;
+  /** Whether it gives a taken name to a new key: for a person who lost theirs. */
+  recover: boolean;
+}
+
+/** An invite: whoever opens it first takes `name` on the host whose key signs it. `ttl` in
+ * milliseconds, seven days by default. */
+export function issueInvite(
+  secretKey: string,
+  name: string,
+  {
+    ttl = 7 * DAY,
+    recover = false,
+    now = Date.now(),
+  }: { ttl?: number; recover?: boolean; now?: number } = {},
+): string {
+  if (!isUserName(name))
+    throw new Error(`"${name}" is not a name (1 to 64 lowercase letters, digits and hyphens)`);
+  return signed(
+    secretKey,
+    datalog`invite(${crypto.randomUUID()}, ${name}, ${new Date(now + ttl)}, ${recover});`,
+  );
+}
+
+/** What an invite gives; throws a 401 for one this host did not make, or that ended. */
+export function readInvite(text: string, publicKey: string, now = Date.now()): Invite {
+  const [id, name, ends, recover] = factIn(text, publicKey, "invite", 4) ?? [];
+  if (typeof id !== "string" || !isUserName(name) || typeof ends !== "bigint")
+    throw new AuthError(401, "Not an invite to this host");
+  const expires = Number(ends) * 1000; // a date term: seconds since the epoch
+  if (expires <= now) throw new AuthError(401, "The invite has expired");
+  return { id, name, expires, recover: recover === true };
+}
+
+/** The id and the end of a challenge; throws a 401 for one this host did not make, or that
+ * ended. */
+export function readChallenge(
+  text: string,
+  publicKey: string,
+  now = Date.now(),
+): { id: string; expires: number } {
+  const [id, ends] = factIn(text, publicKey, "challenge", 2) ?? [];
+  if (typeof id !== "string" || typeof ends !== "bigint")
+    throw new AuthError(401, "Not a challenge of this host");
+  const expires = Number(ends) * 1000;
+  if (expires <= now) throw new AuthError(401, "The challenge has expired");
+  return { id, expires };
 }

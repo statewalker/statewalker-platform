@@ -14,7 +14,7 @@ Each cell is one Durable Object with its own SQLite storage.
 | --- | --- | --- |
 | `RuntimeCell` | `<user>/<name>` | One application of one user: its fragments, mounts, settings, access list, open views, job index |
 | `FragmentCell` | `<user>/<name>/<fragment id>`, with `:<key>` for a keyed instance | A fragment's server part and its data |
-| `ProfileCell` | `<user>` | What follows a user to all their runtimes: settings, vault, own mounts, list of runtimes |
+| `ProfileCell` | `<user>` | What follows a user to all their runtimes: settings, vault, own mounts, list of runtimes, and the public key they sign in with |
 | `ArchiveStoreCell` | `host` | Fragments uploaded to the host. Optional |
 
 `Env` is how they reach each other: the namespaces `RUNTIME`, `FRAGMENT`, `PROFILE` and, optionally, `STORE`, and these variables:
@@ -24,6 +24,7 @@ Each cell is one Durable Object with its own SQLite storage.
 | `AUTH_PUBLIC_KEY` | Checks session tokens |
 | `AUTH_SECRET_KEY` | Signs them. Only the edge uses it |
 | `AUTH_DEV` | `"1"` allows signing in by name, for development |
+| `AUTH_HOST` | The host people see in their browser's address (`app.example.org`). Needed only behind a proxy that changes the `Host` header |
 | `DEBUG_API` | `"1"` opens the debug routes |
 | `RUNTIME_REMOVAL_DAYS` | How long a removed runtime can be restored: 0 to 30, 30 by default |
 
