@@ -15,17 +15,24 @@ import { AuthError, levelOf, roleOf } from "@statewalker/core.sdk/access";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  CancelInvitation,
   ID,
+  INVITATIONS_PANEL,
+  INVITATIONS_TYPE,
+  INVITE_BUTTON,
+  invitationsView,
+  ListInvitations,
   ListMembers,
   type MemberList,
   MembersChanged,
   RemoveMember,
   SetRole,
+  ShowInvitations,
   ShowTeam,
   TEAM_TYPE,
   teamView,
 } from "./api.js";
-import { teamType } from "./views.js";
+import { invitationsType, teamType } from "./views.js";
 
 const callerOf = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
 /** The caller's user ("" for the runtime's own work). */
@@ -45,6 +52,27 @@ function listOf(ctx: Ctx): MemberList {
       })),
   };
 }
+
+const invitationsOf = (ctx: Ctx) => ({
+  invitations: ctx
+    .get(Members)
+    .invites(callerOf(ctx))
+    .map(({ id, name, level, by, expires, state, events }) => {
+      const last = events.at(-1);
+      return {
+        id,
+        name,
+        role: roleOf(level),
+        by,
+        created: events[0]?.at ?? 0,
+        expires,
+        state,
+        ...(last && last.kind !== "created"
+          ? { ended: last.at, ...(last.by ? { endedBy: last.by } : {}) }
+          : {}),
+      };
+    }),
+});
 
 /** The grant of `name`, once it is one the caller may change: not the owner's, not their own. */
 function changeable(
@@ -66,6 +94,8 @@ function changeable(
 export default defineFragment({
   id: ID,
   title: "Team",
+  // its client half: the Invite button and the Invitations view (client/client.tsx)
+  client: { source: "../client/client.tsx", components: [INVITE_BUTTON, INVITATIONS_PANEL] },
   requires: [L10n, Views, Workbench, Members],
   // a change made anywhere (these commands, the runtime's `share`), or a page come or gone
   start: ({ workspace }) =>
@@ -123,6 +153,22 @@ export default defineFragment({
       },
       { menu: { menu: "view", group: "5", icon: "users" } },
     ),
+    command(ListInvitations, async (ctx) => invitationsOf(ctx)),
+    command(CancelInvitation, async (ctx, { id }) => {
+      await ctx.get(Members).cancelInvite(id, callerOf(ctx));
+      return invitationsOf(ctx);
+    }),
+    command(ShowInvitations, async (ctx) => {
+      const user = whose(ctx);
+      return {
+        surfaceId: await ctx.get(Views).open({
+          id: invitationsView(user),
+          type: INVITATIONS_TYPE,
+          params: user ? { user } : {},
+        }),
+      };
+    }),
     teamType,
+    invitationsType,
   ],
 });

@@ -201,6 +201,21 @@
               "title": "Team"
             },
             {
+              "id": "system.members/invitations",
+              "source": "system.members",
+              "title": "Invitations"
+            },
+            {
+              "id": "system.members/cancel-invitation",
+              "source": "system.members",
+              "title": "Cancel an invite"
+            },
+            {
+              "id": "system.members/show-invitations",
+              "source": "system.members",
+              "title": "Invitations"
+            },
+            {
               "id": "org.statewalker.hello/greet",
               "source": "org.statewalker.hello",
               "title": "Greet"

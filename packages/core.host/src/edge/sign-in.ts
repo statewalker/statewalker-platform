@@ -2,20 +2,31 @@
 //   POST /auth/challenge  {} -> { challenge }
 //   POST /auth/sign-in  { name, person, challenge, signature } -> { name, token }
 //   POST /auth/enroll   { invite, person, challenge, signature } -> { name, token }
-//        takes the invite's name for `person`, then signs them in
+//        takes the invite's name for `person`, then signs them in; `runtime` too, for an invite made
+//        in one
+// An owner's page brings people in to their app runtime, where the host's keeper allows it
+// (AUTH_INVITES). The link is made here and given to that page alone; the runtime keeps a record
+// without it (runtime-cell.ts `recordInvite`), since its code may be anybody's:
+//   POST /auth/invite   { runtime, name, role, days? } with the owner's token -> { id, name, expires, invite }
+//   POST /auth/invited  { invite } -> { name, runtime?, by?, level?, state }: what a link gives
+//   POST /auth/decline  { invite } -> { state }
 // The profile of a name holds its person's public key, and which challenges and invites were used
 // (profile-cell.ts). An unknown name, another key and a bad signature are refused alike, so an
 // answer never tells whether a name is taken.
 
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, levelOf, type Role } from "@statewalker/core.sdk/access";
 import { isUserName, provedBy } from "@statewalker/core.sdk/access/sign-in";
 import {
+  authorizeInvite,
+  bearer,
+  type Invite,
   issueChallenge,
+  issueInvite,
   issueToken,
   readChallenge,
   readInvite,
 } from "@statewalker/core.sdk/access/tokens";
-import type { Env } from "../index.js";
+import type { EntryReply, Env } from "../index.js";
 
 type Reply = { value: unknown } | { error: string; status: number };
 
@@ -29,12 +40,67 @@ function addressOf(url: URL, env: Env): string | undefined {
     : undefined;
 }
 
+/** The longest an owner's invite works, in days, and how long it does unless they say. */
+const [MAX_DAYS, DAYS] = [30, 7];
+const ENDED = "This invite no longer works. Ask for a new one.";
+
+/** Runs a method of an app runtime as the token's user (./edge `enter`). */
+type Enter = (
+  token: string,
+  runtime: string,
+  method: string,
+  args: unknown[],
+) => Promise<EntryReply>;
+
+/** Makes an invite for whom the request names, as its owner. */
+async function make(request: Request, env: Env, secret: string, enter: Enter): Promise<Reply> {
+  if (env.AUTH_INVITES !== "1")
+    return { error: "Only the keeper of this host invites people", status: 403 };
+  const token = bearer(request);
+  authorizeInvite(token, env.AUTH_PUBLIC_KEY);
+  const body = (await request.json().catch(() => undefined)) as Record<string, unknown> | undefined;
+  const { runtime, name, role, days = DAYS } = body ?? {};
+  if (typeof runtime !== "string" || !runtime) return { error: "invite: runtime", status: 400 };
+  if (!isUserName(name))
+    return { error: "A name has 1 to 64 lowercase letters, digits and hyphens", status: 400 };
+  if (!["owner", "editor", "viewer"].includes(String(role)))
+    return { error: "invite: role (owner, editor, viewer)", status: 400 };
+  if (typeof days !== "number" || !(days > 0 && days <= MAX_DAYS))
+    return { error: `invite: days (at most ${MAX_DAYS})`, status: 400 };
+  const invite = issueInvite(secret, name, { ttl: days * 86_400_000, runtime });
+  const { id, expires } = readInvite(invite, env.AUTH_PUBLIC_KEY);
+  // the runtime first: only its owner learns whether a name is taken
+  const allowed = await enter(token as string, runtime, "invites", []);
+  if ("status" in allowed) return { error: allowed.error, status: allowed.status };
+  if (await env.PROFILE.getByName(name).call("person", []))
+    return { error: `Somebody already uses the name "${name}" here`, status: 409 };
+  const level = levelOf(role as Role);
+  const kept = await enter(token as string, runtime, "recordInvite", [
+    { id, name, level, expires },
+  ]);
+  if ("status" in kept) return { error: kept.error, status: kept.status };
+  return { value: { id, name, expires, invite } };
+}
+
+/** What the runtime of an invite keeps of it; undefined when it has none, or is gone. */
+const recordOf = async (env: Env, { id, runtime }: Invite) =>
+  runtime === undefined ? undefined : env.RUNTIME.getByName(runtime).call("inviteOf", [id]);
+
 const REFUSED = "This key does not open that name here";
 
+const ROUTES = ["challenge", "sign-in", "enroll", "invite", "invited", "decline"].map(
+  (r) => `/auth/${r}`,
+);
+
 /** Answers a sign-in route; undefined for any other path under /auth. */
-export async function signIn(request: Request, url: URL, env: Env): Promise<Reply | undefined> {
+export async function signIn(
+  request: Request,
+  url: URL,
+  env: Env,
+  enter: Enter,
+): Promise<Reply | undefined> {
   const route = url.pathname;
-  if (!["/auth/challenge", "/auth/sign-in", "/auth/enroll"].includes(route)) return undefined;
+  if (!ROUTES.includes(route)) return undefined;
   const { AUTH_SECRET_KEY: secret, AUTH_PUBLIC_KEY: publicKey } = env;
   if (!secret) return { error: "This host signs nobody in: it has no signing key", status: 500 };
   const host = addressOf(url, env);
@@ -42,8 +108,33 @@ export async function signIn(request: Request, url: URL, env: Env): Promise<Repl
     return { error: "This host signs nobody in: AUTH_HOST does not name its address", status: 500 };
   if (route === "/auth/challenge") return { value: { challenge: issueChallenge(secret) } };
 
+  try {
+    if (route === "/auth/invite") return await make(request, env, secret, enter);
+  } catch (e) {
+    if (e instanceof AuthError) return { error: e.message, status: e.status };
+    throw e;
+  }
   const body = (await request.json().catch(() => undefined)) as Record<string, unknown> | undefined;
   const text = (key: string) => (typeof body?.[key] === "string" ? (body[key] as string) : "");
+  try {
+    if (route === "/auth/invited") {
+      const invite = readInvite(text("invite"), publicKey);
+      const kept = await recordOf(env, invite);
+      if (!invite.runtime) return { value: { name: invite.name, state: "waiting" } };
+      if (!kept) return { error: ENDED, status: 410 };
+      const { name, by, level, state } = kept;
+      return { value: { name, runtime: invite.runtime, by, level, state } };
+    }
+    if (route === "/auth/decline") {
+      const { id, runtime } = readInvite(text("invite"), publicKey);
+      if (!runtime) return { error: "This invite cannot be declined", status: 400 };
+      const state = await env.RUNTIME.getByName(runtime).call("answerInvite", [id, "declined"]);
+      return state ? { value: { state } } : { error: ENDED, status: 410 };
+    }
+  } catch (e) {
+    if (e instanceof AuthError) return { error: e.message, status: e.status };
+    throw e;
+  }
   const [person, challenge, signature] = [text("person"), text("challenge"), text("signature")];
   if (!person || !challenge || !signature)
     return { error: "sign-in: person, challenge and signature", status: 400 };
@@ -57,6 +148,10 @@ export async function signIn(request: Request, url: URL, env: Env): Promise<Repl
     if (route === "/auth/enroll") {
       const invite = readInvite(text("invite"), publicKey);
       const { id, expires } = await proven("enroll", text("invite"));
+      if (invite.runtime !== undefined) {
+        const state = (await recordOf(env, invite))?.state;
+        if (state !== "waiting" && state !== "accepted") return { error: ENDED, status: 410 };
+      }
       const profile = env.PROFILE.getByName(invite.name);
       if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
       const taken = await profile.call("enroll", [
@@ -66,7 +161,12 @@ export async function signIn(request: Request, url: URL, env: Env): Promise<Repl
       if (taken === "used") return { error: "This invite has been used", status: 409 };
       if (taken === "taken")
         return { error: `Somebody already uses the name "${invite.name}" here`, status: 409 };
-      return { value: { name: invite.name, token: issueToken(secret, invite.name, { person }) } };
+      const { runtime } = invite;
+      // after the name is theirs: asked again (an answer was lost), the same person gets here
+      if (runtime !== undefined)
+        await env.RUNTIME.getByName(runtime).call("answerInvite", [invite.id, "accepted"]);
+      const token = issueToken(secret, invite.name, { person });
+      return { value: { name: invite.name, token, ...(runtime !== undefined ? { runtime } : {}) } };
     }
     const name = body?.name;
     if (!isUserName(name)) return { error: "sign-in: name", status: 400 };

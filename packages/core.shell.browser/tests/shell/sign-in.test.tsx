@@ -67,3 +67,79 @@ it("tells a person whose key the host no longer accepts what to ask for", () => 
   render(<SignIn refused="alice" enroll={async () => signed} onSignedIn={() => {}} />);
   expect(screen.getByText(/no longer opens “alice”/)).toBeTruthy();
 });
+
+const invitation = {
+  name: "bob",
+  runtime: "alice/notes",
+  by: "alice",
+  level: "write",
+  state: "waiting",
+} as const;
+
+it("says who invites to which workspace, and joins it", async () => {
+  const enroll = vi.fn(async () => signed);
+  render(
+    <SignIn
+      invited={{ name: "bob", invite: "i1" }}
+      invitation={invitation}
+      enroll={enroll}
+      decline={async () => {}}
+      onSignedIn={() => {}}
+    />,
+  );
+  expect(screen.getByText(/alice invites you to the workspace “alice\/notes”/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  await waitFor(() => expect(enroll).toHaveBeenCalled());
+});
+
+it("declines, and still takes another link after", async () => {
+  const decline = vi.fn(async () => {});
+  const enroll = vi.fn(async () => signed);
+  render(
+    <SignIn
+      invited={{ name: "bob", invite: "i1" }}
+      invitation={invitation}
+      enroll={enroll}
+      decline={decline}
+      onSignedIn={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+  await screen.findByText("You declined the invite");
+  expect(decline).toHaveBeenCalledWith("i1");
+  fireEvent.change(screen.getByLabelText("Invite link"), {
+    target: { value: "https://app.example/?runtime=alice%2Fnotes#invite=bob.i2" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(enroll).toHaveBeenCalledWith({ name: "bob", invite: "i2" }));
+});
+
+it("a link that ended says so at once", () => {
+  render(
+    <SignIn
+      ended="This invite no longer works."
+      enroll={async () => signed}
+      onSignedIn={() => {}}
+    />,
+  );
+  expect(screen.getByText("This invite no longer works.")).toBeTruthy();
+  expect(screen.getByLabelText("Invite link")).toBeTruthy();
+});
+
+it.each([
+  ["accepted", "has been used"],
+  ["declined", "was declined"],
+  ["cancelled", "was cancelled"],
+] as const)("a link already %s offers nothing to join", (state, says) => {
+  render(
+    <SignIn
+      invited={{ name: "bob", invite: "i1" }}
+      invitation={{ ...invitation, state }}
+      enroll={async () => signed}
+      decline={async () => {}}
+      onSignedIn={() => {}}
+    />,
+  );
+  expect(screen.getByText(new RegExp(says))).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+});
