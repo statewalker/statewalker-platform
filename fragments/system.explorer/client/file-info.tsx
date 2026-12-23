@@ -182,12 +182,15 @@ export function RowInfo({
     <>
       {progress ? (
         <>
-          <span
-            className="max-w-32 min-w-0 shrink-[99999] truncate text-xs font-normal text-muted-foreground"
-            title={progress.label}
-          >
-            {progress.label}
-          </span>
+          {/* beside a badge there is no room for words: the line's tooltip says them */}
+          {status ? null : (
+            <span
+              className="max-w-32 min-w-0 shrink-[99999] truncate text-xs font-normal text-muted-foreground"
+              title={progress.label}
+            >
+              {progress.label}
+            </span>
+          )}
           {at === undefined ? null : (
             <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
               {Math.round(at)}%
