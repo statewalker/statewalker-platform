@@ -34,7 +34,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 
 **Halves**
 
-- Server half (its fragment instance): `list`, `opened`.
+- Server part (its fragment instance): `list`, `opened`.
 - Client half (`client.ts`): the components `MarkdownEditor`.
 
 **Requires**

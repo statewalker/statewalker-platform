@@ -58,7 +58,7 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`.
+- Server part (its fragment instance): `rpc`.
 - Client half (`../client/client.tsx`): the components `GitPanel`.
 
 **Requires**

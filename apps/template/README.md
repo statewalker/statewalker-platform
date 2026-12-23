@@ -18,7 +18,7 @@ hosts and its page fit together.
 
 It runs the platform's `system.l10n` and `system.workbench`, and one fragment of its own,
 [`org.statewalker.hello`](../../fragments/org.statewalker.hello): a view, commands for people,
-agents and MCP, a setting (the greeting) and a server half that counts greetings in the
+agents and MCP, a setting (the greeting) and a server part that counts greetings in the
 fragment's instance. Agents reach `greet` and `greetings` over MCP, not the view's `show`.
 
 With [`system.jobs`](../../fragments/system.jobs), its Greet later runs as the member's job:

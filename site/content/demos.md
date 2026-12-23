@@ -4,10 +4,10 @@ description: "The platform's applications running in your tab."
 agentSummary: "Where the platform's applications (`apps/`) will run in the reader's tab on CellB, as each demo is published. Live examples run today on Why, Architecture, Runs everywhere and Elements. Every application runs locally today with `node scripts/run.ts <host>`; the table lists what each one shows and which fragment guide page explains it."
 ---
 
-The applications in [`apps/`](/modules/apps/) run in a browser tab on CellB. Their demos come to
-this page as each one is published.
+Live examples run in your tab on [Why](/why/), [Architecture](/architecture/),
+[Runs everywhere](/runs-everywhere/) and [Elements](/elements/).
 
-Until then, every application runs on your machine. Build its packages once
+The [applications](/modules/apps/) below run on your machine. Build an application's packages once
 (`pnpm --filter "@statewalker/<app>.app^..." run build`), then run `node scripts/run.ts node`
 from its folder (or `workerd`, `cellb`, `bun`, `browser`; `serve` opens its page on
 `127.0.0.1:8080`). The [fragment guide](/guide/09-testing-and-demos/#the-demos) lists the

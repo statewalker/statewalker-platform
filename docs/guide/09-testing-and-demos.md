@@ -1,5 +1,4 @@
 ---
-title: Testing and demos
 description: "How a fragment is tested: contract tests of its api, app tests on a minimal application through the real edge with testApplication and fragmentPackage, views driven by a Subscriber, and an application's scenario on every host; then the demos and the command that runs each, checked."
 ---
 
@@ -24,7 +23,7 @@ a `Subscriber`, and the halves are imported from source, paired by `fragmentPack
 
 ## Contract tests
 
-**Status: today** for the tests and `contractProblems`; **Status: prototype** for
+**Status: today** for the tests and `contractProblems`; **Status: today** for
 `fragmentPackage` and `declaredContributions`.
 
 A contract test checks what other fragments, agents and the catalog rely on: the id, the commands'
@@ -224,7 +223,7 @@ reader's tab on CellB; the site's Demos page gets each application as it is publ
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
 | `testApplication(fragments, { owner, settings, offered, messages })` | a minimal application, in process | `packages/core.host.node/src/testing.ts` | today |
-| `fragmentPackage(dir)` | a package's halves, paired by its entries | `packages/core.host.node/src/testing.ts` | prototype |
+| `fragmentPackage(dir)` | a package's halves, paired by its entries | `packages/core.host.node/src/testing.ts` | today |
 | `Subscriber` | a member's tab: models, writes, actions | `@statewalker/core.host/testing` | today |
 | `contractProblems(api)` | commands missing a title, an output or descriptions | `packages/core.sdk/src/contract.ts` | today |
 | `scripts/run.ts <host>` | an app's scenario on a host | each app's `scripts/run.ts` | today |

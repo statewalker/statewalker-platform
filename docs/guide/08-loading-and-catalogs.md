@@ -1,5 +1,4 @@
 ---
-title: Loading and catalogs
 description: "Where a fragment's code comes from: an archive with a module per half, each built alone; the app runtime loading the runtime halves, the fragment's own Durable Object loading its server part in a facet, the page loading the client halves; the catalog and what it knows without loading code; install, upgrade and remove while the app runs; migrations; the small shared modules."
 ---
 
@@ -7,14 +6,16 @@ description: "Where a fragment's code comes from: an archive with a module per h
 
 A fragment is written once and runs in three places: its runtime half in the app runtime, its
 server part in its own Durable Object, its client half in the page. This page is about how each
-half's code gets to its place. Today the code is compiled in: every host is built from a catalog
-that imports each fragment's package, and adding a fragment to an app means building the host
-again. The decision of 2026-12-20 (ADR generic-fragment-do-and-run-time-loaded-code) moves that
-to run time: a fragment becomes an archive in a store, and the host loads its halves when an app
-runtime installs it, with nothing rebuilt or redeployed. The fragment's source is the same either
-way, which is why its halves are already built apart. After this page you know what each entry
-of a fragment's package is for, what the catalog knows of a fragment without running it, and what
-install, upgrade and remove do.
+half's code gets there.
+
+There are two ways. The code can be compiled in: the host is built from a catalog that imports
+each fragment's package. Or a host with a Worker Loader can load it at run time: the fragment is built into an
+archive, and the host loads its halves when an app runtime installs it, with nothing rebuilt
+([Loading fragments at run time](../reference/run-time-loading.md)). The source is the same
+either way.
+
+After this page you know what each entry of a fragment's package is for, what the catalog knows
+of a fragment without running it, and what install, upgrade and remove do.
 
 ![The lanes of the overview zoomed into loading: an archive store holds a fragment's three modules, its runtime half, its server part and its client half; the app runtime's supervisor loads the runtime halves into one dynamic worker, each fragment instance's supervisor loads the server part into a facet, the page loads the client halves](../diagrams/guide/08-loading.svg)
 
@@ -27,7 +28,7 @@ one per half. Today the same three modules are imported when the host is built.
 
 ## A module per half, each built alone
 
-**Status: today** for the entries; **Status: prototype** for building and pairing them apart
+**Status: today** for the entries; **Status: today** for building and pairing them apart
 (`withServer`, `fragmentPackage`).
 
 A fragment package exports each half as an entry of its own. From
@@ -43,7 +44,7 @@ A fragment package exports each half as an entry of its own. From
   with `withServer`. From `apps/template/catalog.ts`:
 
   ```ts
-  // hello's halves are built apart (prototype P1): its runtime half, its server part, its version
+  // hello's halves are built apart: its runtime half, its server part, its version
   const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
 
   export const catalog = newCatalog(
@@ -118,7 +119,7 @@ the host starts, and the one generic Workflow class that forwards each run to it
 
 ## The catalog: what is known without loading code
 
-**Status: today** for `newCatalog`; **Status: prototype** for `declaredContributions`;
+**Status: today** for `newCatalog`; **Status: today** for `declaredContributions`;
 **Status: in design** for the manifest (root #963).
 
 ![Installing tally while the app runtime runs, in six steps: the owner asks through the edge, which checks the admin level (1); the install method reads the catalog as data, no code run, and resolves what tally requires (2); it assembles the new registry (3) and saves the configuration only if that holds (4); the runtime half loads from the archive store and its commands, view types and gateway join (5); the server part loads and its instance wakes on its first call (6)](../diagrams/guide/08-catalog.svg)
@@ -265,10 +266,10 @@ Installing there needs a catalog that offers more than the application, as the *
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
 | package entries `.`, `./api`, `./server`, `./client` | a module per half | each fragment's `package.json` | today |
-| `withServer(runtime, server, { version })` | pairs the halves | `packages/core.sdk/src/fragment.ts` | prototype |
-| `fragmentPackage(dir)` | pairs a package's entries (tests) | `packages/core.host.node/src/testing.ts` | prototype |
+| `withServer(runtime, server, { version })` | pairs the halves | `packages/core.sdk/src/fragment.ts` | today |
+| `fragmentPackage(dir)` | pairs a package's entries (tests) | `packages/core.host.node/src/testing.ts` | today |
 | `newCatalog(applications, fragments)` | what a host can run | `packages/core.sdk/src/catalog.ts` | today |
-| `declaredContributions(fragment)` | contributions read without running | `packages/core.sdk/src/fragment.ts` | prototype |
+| `declaredContributions(fragment)` | contributions read without running | `packages/core.sdk/src/fragment.ts` | today |
 | `install`, `remove`, `upgrade`, `proposeInstall` | change the overlay | `packages/core.host/src/runtime-cell.ts` | today |
 | `clientModules()` | the page's client halves | `packages/core.host/src/runtime-cell.ts` | today |
 | archive, archive store | id, version, a module and hash per half | ADR generic-fragment-do, point 5 | planned |

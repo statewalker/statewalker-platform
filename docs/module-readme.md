@@ -117,7 +117,7 @@ fragment only through that fragment's `api.ts` (`tests/apps.test.ts`).
 
 - `provides` for a fragment is read from its definition without running it: commands (title,
   access, exposures, HTTP route), view types, menu items and their keys, adapters and resource
-  views, settings with their defaults and dialog entries, default path rules, its server half's
+  views, settings with their defaults and dialog entries, default path rules, its server part's
   methods and host bindings, its client half's components, its assets and the tokens it requires.
 - `provides` for an application comes from its `application.ts` (fragments, features, initial
   layout, setting defaults) and from its `src/hosts/entry-<host>.ts` files.

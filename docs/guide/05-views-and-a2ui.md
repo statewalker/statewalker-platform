@@ -1,5 +1,4 @@
 ---
-title: Views and A2UI
 description: "How a fragment's views work: view types and view objects in the app runtime, the view hub serving each open object as an A2UI surface to every connection, fields written back, actions running commands as the connection's caller, and typed changes reloading open views."
 ---
 
@@ -447,7 +446,7 @@ The second tab, after the first typed "Grace" and pressed Greet; it typed and pr
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
 | `viewType` | `viewType({ type, title?, icon?, place?, on?, fields?, data?, load?, components, actions?, watches?, autosave? })` | `packages/core.sdk/src/fragment.ts` | today |
-| `viewObject` | `declare(ID).viewObject(local)`: `{ id, type }` | `packages/core.sdk/src/tokens.ts` | prototype |
+| `viewObject` | `declare(ID).viewObject(local)`: `{ id, type }` | `packages/core.sdk/src/tokens.ts` | today |
 | `change` / `changeToken` | `change<T>(local)`: a typed change id | `packages/core.sdk/src/tokens.ts` | today |
 | `changed` | `emit(changed(Token, payload))` in the server part | `packages/core.sdk/src/errors.ts` | today |
 | `Views` | adapter `runtime/views`: `open(ref)`, `reload(id)`, `close(id)`, `list()`, `get(id)`, `update(id, fields)` | `packages/core.sdk/src/runtime-api.ts` | today |

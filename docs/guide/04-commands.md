@@ -1,5 +1,4 @@
 ---
-title: Commands
 description: "One declaration per command and one API for every caller: the token in api.ts with its schemas, title, access and exposures; the handler with its menu; declared errors; nested calls and the caller; and how people, agents, MCP clients and programs reach the same command."
 ---
 
@@ -10,8 +9,9 @@ fragment offers to every caller: a person's menu item or view action, an AI agen
 client's tool, a program's JSON API call or HTTP request. Its contract (a token) lives in the
 fragment's `api.ts`; its handler runs in the runtime half, inside the app runtime, and reaches
 state only through adapters, as its caller. The app runtime checks the input before the handler
-runs and the result and failures after it, so every caller gets the same answers. After this page
-you can declare a command, write its handler and menu item, fail with a declared error, call
+runs and the result and failures after it, so every caller gets the same answers.
+
+After this page you can declare a command, write its handler and menu item, fail with a declared error, call
 another command, choose who may run it, and call it yourself from the page, an MCP client or
 `curl`.
 
@@ -28,7 +28,7 @@ as the caller, and other fragments' adapters, which act as the same caller.
 ## The token: the command's contract
 
 **Status: today** for the token's fields (`title`, `access`, `expose`, `input`, `output`,
-`errors`, `http`); **Status: prototype** for `declare(ID)` and core.sdk's schema API `s.*`.
+`errors`, `http`); **Status: today** for `declare(ID)` and core.sdk's schema API `s.*`.
 
 A command starts as a token in `api.ts`. From `fragments/org.statewalker.hello/src/api.ts`:
 
@@ -92,7 +92,7 @@ export const GreetingJob = command("greeting-job", {
 
 ### Schemas
 
-**Status: prototype.** The builders of `@statewalker/core.sdk/schema` (`s.string`,
+**Status: today.** The builders of `@statewalker/core.sdk/schema` (`s.string`,
 `s.integer`, `s.object`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`,
 `s.json<T>` for anything else) return objects that *are* plain JSON Schema 2020-12, typed through
 `Infer<typeof X>`. So the JSON an agent reads is exactly the JSON the runtime checks: a
@@ -102,14 +102,14 @@ schema library. Research 08 (statewalker-root,
 `subjects/platform/research/fragment-declaration-alternatives/08-kernel-validation-api.md`)
 measured the choice.
 
-**Status: today** (the ADR's amendment of 2026-12-21, "Standard Schema is the validation API").
-Every check is the schema's own `~standard.validate`: a command's input, output and declared
-errors' data, and each `state.put`. The token keeps the schema object beside its JSON, and the
-runtime asks that object: an SDK schema checks with `@cfworker/json-schema`, a Valibot schema
-with Valibot (in its own words), a zod schema with zod. Plain JSON Schema with no `~standard` is
-checked as `s.json(schema)`. No host and no cell installs a validator, so a fragment's Worker
-carries the checkers its own schemas need and no other (`apps/template/tests/build.test.ts`). A
-command's checks may await an async schema; stored state can't (below, and page 02).
+**Status: today.** Each schema checks its own values, through its `~standard.validate`: a command's
+input, output and declared errors' data, and each `state.put`. An `s.*` schema checks with
+`@cfworker/json-schema`, a Valibot schema with Valibot, a zod schema with zod. Plain JSON Schema with
+no `~standard` is checked as `s.json(schema)`.
+
+No host installs a validator, so a fragment's Worker carries only the checkers its own schemas need.
+A command's checks may await an async schema; stored state can't
+([the server part](02-server-part.md)).
 
 Plain JSON Schema stays accepted, typed by its author with `s.json<T>(...)`. The old
 `commandToken<A, R>(id, { input })` form, its types written apart from its schemas, is removed
@@ -125,7 +125,7 @@ export const AddNote = command("add", {
 });
 ```
 
-**Status: prototype** (decided in the ADR's amendment of 2026-12-21, points 7 and 8). A fragment
+**Status: today** (decided in the ADR's amendment of 2026-12-21, points 7 and 8). A fragment
 that wants a validation library's strict types and completion uses it through the same `./schema`
 entry: wherever `declare(ID)` takes an SDK schema it also takes any library's Standard Schema
 object (Valibot, zod 4, ArkType). Its JSON comes from the schema's `~standard.jsonSchema`, or from
@@ -156,7 +156,7 @@ each host.
 ## The handler: `command(Token, run, { menu })`
 
 **Status: today** for `command(Token, run, { title, menu })`, `ctx.get` and `ctx.t`;
-**Status: prototype** for `ctx.setting(key)`.
+**Status: today** for `ctx.setting(key)`.
 
 The runtime half contributes one `command(...)` per token: the handler, the page's title when it
 differs from the token's, and its menu items, in one declaration. From
@@ -181,9 +181,9 @@ The context (`Ctx`, `packages/core.sdk/src/fragment.ts`):
 | --- | --- | --- |
 | `ctx.get(Token)` | an adapter acting as this call's caller: the fragment's own gateway or another fragment's adapter | today |
 | `ctx.t(key, english, params)` | the fragment's text in the interface language, `{name}` filled from `params` | today |
-| `ctx.setting(key)` | a setting of this fragment (`<id>/<key>`), through the workspace's scope chain | prototype |
+| `ctx.setting(key)` | a setting of this fragment (`<id>/<key>`), through the workspace's scope chain | today |
 | `ctx.runtime.run(Token, args)` | runs another command, as the same caller | today |
-| `ctx.command(Token)`, `ctx.commands(api)` | the same, as typed functions (below) | prototype |
+| `ctx.command(Token)`, `ctx.commands(api)` | the same, as typed functions (below) | today |
 | `ctx.workspace`, `ctx.caller`, `ctx.ask` | the workspace; the caller's token (never put it in a reply or a log); asking the caller's person | today |
 
 A handler never calls the server part: it reaches state through an adapter, here the gateway
@@ -239,7 +239,7 @@ Refusals are not failures: a caller who may not run the command gets `401` or `4
 
 ### A declared error from the server part: `failed(code, data)`
 
-**Status: prototype.** An error thrown in the server part crosses RPC without its fields, so it
+**Status: today.** An error thrown in the server part crosses RPC without its fields, so it
 cannot carry a code. A server method answers the declared error as data instead. From
 `fragments/org.statewalker.hello/src/server.ts`:
 
@@ -268,7 +268,7 @@ does it for a pure forward (below). Fragments not yet migrated throw a plain err
 
 ## Where the checks run
 
-**Status: today** for the checks and the HTTP statuses; **Status: prototype** for `failed` (step
+**Status: today** for the checks and the HTTP statuses; **Status: today** for `failed` (step
 7); **Status: planned** where the table says so.
 
 ![One call as nine numbered steps: an MCP client calls greet, the edge checks the token, the runtime's entry checks access and exposure, the input is checked, the handler runs, gets the gateway, which calls the server part over RPC as the caller; the server part answers a value or failed; the runtime checks output and maps errors; the answer goes back; below, what a value, invalid-input, a declared code and internal give each caller](../diagrams/guide/04-validation.svg)
@@ -335,12 +335,9 @@ The caller of each kind of call:
 
 ## Transparent command calls
 
-**Status: prototype.** Two additions make commands simpler to declare and to call, with the
+**Status: today.** Two additions make commands simpler to declare and to call, with the
 runtime half and the server part kept apart: a command still runs in the runtime and reaches the
-server part only through an adapter. They come from research 09 (statewalker-root,
-`subjects/platform/research/fragment-declaration-alternatives/09-transparent-commands.md`), are
-decided by the ADR's amendment of 2026-12-21 (points 1 and 10), and are built on this branch as
-prototype P5.
+server part only through an adapter.
 
 ### Declaring a forward without a handler: `via`
 
@@ -354,13 +351,13 @@ A command that only forwards to an adapter method needs no handler. From
     command(GreetingJob, via(Greeter, "greetingJob"), { args: ({ job }) => [job] }),
 ```
 
-`via(Adapter, "method")` gets the adapter as the call's caller, calls the method (with the input
-as its one argument, none when the input has no property, or what `args` maps it to), turns a
-`failed(code, data)` answer into `fail(Token, code, data)`, and answers the rest. The runtime
-checks it like any handler, and `menu` works as before. The compiler checks the forward against
-the token: the arguments, the result against `output`, each `Failed` code and its data against
-`errors`; a mismatch is a type error on the `contributes` element. The contribution records
-`via: { adapter, method }` as data.
+`via(Adapter, "method")` gets the adapter as the call's caller, calls the method and answers its
+result. The method gets the input as its one argument, or none when the input has no property;
+`args` maps it otherwise. A `failed(code, data)` answer becomes `fail(Token, code, data)`.
+
+The runtime checks it like any handler, and `menu` works too. The compiler checks the arguments, the
+result and each `Failed` code against the token; a mismatch is a type error on the `contributes`
+element. The contribution records `via: { adapter, method }` as data.
 
 ### Calling a command as a typed function
 
@@ -531,22 +528,22 @@ testing page of this guide lists the hosts).
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `declare(ID).command` | `command(local, { title, access?, expose?, http?, input?, output?, errors? })` → `CommandToken<A, R, E>` | `packages/core.sdk/src/tokens.ts`, `schema.ts` | prototype |
+| `declare(ID).command` | `command(local, { title, access?, expose?, http?, input?, output?, errors? })` → `CommandToken<A, R, E>` | `packages/core.sdk/src/tokens.ts`, `schema.ts` | today |
 | `commandToken` | `commandToken(id, { title, … })` | `packages/core.sdk/src/tokens.ts` | today |
-| `s.*`, `Infer` | builders returning plain JSON Schema 2020-12, typed | `packages/core.sdk/src/schema.ts` (`./schema` entry) | prototype |
+| `s.*`, `Infer` | builders returning plain JSON Schema 2020-12, typed | `packages/core.sdk/src/schema.ts` (`./schema` entry) | today |
 | `CommandAccess` | `"read" \| "write" \| "admin"` | `packages/core.sdk/src/tokens.ts` | today |
 | `expose` | `"agent"`, `"mcp"`, `"http"` | `packages/core.sdk/src/tokens.ts` | today |
 | `HttpRoute` | `{ method, path }`, `path` with `:name` parameters | `packages/core.sdk/src/tokens.ts` | today |
 | `command` | `command(Token, run, { title?, menu? })` | `packages/core.sdk/src/fragment.ts` | today |
 | `MenuOptions` | `{ menu, group?, key?, icon?, args?, when?, align?, page?, destructive?, title? }` | `packages/core.sdk/src/fragment.ts` | today |
-| `Ctx` | `get`, `t`, `setting`, `runtime`, `workspace`, `caller`, `ask` | `packages/core.sdk/src/fragment.ts` | today (`setting`: prototype) |
+| `Ctx` | `get`, `t`, `setting`, `runtime`, `workspace`, `caller`, `ask` | `packages/core.sdk/src/fragment.ts` | today |
 | `fail` | `fail(Token, code, data): never` | `packages/core.sdk/src/errors.ts` | today |
 | `CommandFailure` | `{ command, code, message, data }` | `packages/core.sdk/src/errors.ts` | today |
-| `failed`, `Failed`, `isFailed` | `failed(code, data)`: a declared error as data | `packages/core.sdk/src/errors.ts` | prototype |
-| `via` | `command(Token, via(Adapter, "method"), { args?, menu? })` | `packages/core.sdk/src/fragment.ts` | prototype |
-| `ctx.command`, `ctx.commands` | `Call<K>`: `(input) => Promise<result>`, `.settle(input)` | `packages/core.sdk/src/fragment.ts`, `calls.ts` | prototype |
-| `callOf`, `commandsOf` | the same outside a command, over a `CommandRunner` | `packages/core.sdk/src/calls.ts` | prototype |
-| `isFail` | `isFail(e, Token, code?)`: narrows `code` and `data` | `packages/core.sdk/src/errors.ts` | prototype |
+| `failed`, `Failed`, `isFailed` | `failed(code, data)`: a declared error as data | `packages/core.sdk/src/errors.ts` | today |
+| `via` | `command(Token, via(Adapter, "method"), { args?, menu? })` | `packages/core.sdk/src/fragment.ts` | today |
+| `ctx.command`, `ctx.commands` | `Call<K>`: `(input) => Promise<result>`, `.settle(input)` | `packages/core.sdk/src/fragment.ts`, `calls.ts` | today |
+| `callOf`, `commandsOf` | the same outside a command, over a `CommandRunner` | `packages/core.sdk/src/calls.ts` | today |
+| `isFail` | `isFail(e, Token, code?)`: narrows `code` and `data` | `packages/core.sdk/src/errors.ts` | today |
 | `checked` | input, output, failures, nested-failure rule | `packages/core.host/src/command-checks.ts` | today |
 | `failureStatus` | `invalid-input` 400, `internal` 500, a declared code 422 | `packages/core.host/src/runtime-cell.ts` | today |
 | MCP server | `POST <prefix>/mcp`: `tools/list`, `tools/call` | `packages/core.host/src/edge/mcp.ts` | today |

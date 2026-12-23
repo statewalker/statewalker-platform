@@ -1,5 +1,4 @@
 ---
-title: Legend
 description: "The colours, glyphs, arrows, lanes and names every diagram of the fragment guide uses, so a part looks and is called the same on every page."
 ---
 

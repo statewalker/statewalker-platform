@@ -1,5 +1,4 @@
 ---
-title: The server part
 description: "A fragment's server part: its Durable Object, one per app runtime, its methods and what they get (ctx), its storage, alarm and reserved methods, keyed instances, the Workflows it starts, the fragments in the host release, and where it is placed."
 ---
 
@@ -17,13 +16,13 @@ and know what may change where the server part runs.
 
 *Level 2: zooms into the server parts lane of the [overview](01-architecture.md) (level 0).*
 
-The human decided to keep the two halves apart: commands, views and adapters run in the app
-runtime and reach the server part only through the fragment's gateway; the server part holds
-data, caches, alarms and Workflows, and knows no view.
+The two halves stay apart. Commands, views and adapters run in the app runtime and reach the server
+part only through the fragment's gateway. The server part holds data, caches, alarms and Workflows,
+and knows no view.
 
 ## Methods and their context
 
-**Status: today** (`defineServer`, the context); `ServerOf` is a **prototype**.
+**Status: today.**
 
 A server part is an object of methods. Each method takes the context first, then the arguments
 its gateway sends. From `fragments/org.statewalker.hello/src/server.ts`:
@@ -59,7 +58,7 @@ in `api.ts`: a renamed or retyped `greet` fails `tsc`, though `api.ts` imports n
 (below, "Stored state"). Other methods (`alarm`, `fetch`, methods keyed instances call) are
 allowed beside them. A method may
 answer one of its command's declared errors as data, `return failed("not-found", { job })`, as
-hello's `greetingJob` does (a prototype, P5: the error crosses RPC as a value, not a throw).
+hello's `greetingJob` does: the error crosses RPC as a value, not a throw.
 
 The runtime half reaches these methods through its gateway, `adapter(Greeter, forward("greetings",
 "greet", "greetLater", "greetingJob"))`. Arguments and results cross RPC and are cloned: plain
@@ -74,7 +73,7 @@ What a method gets, `ServerContext` (`packages/core.sdk/src/fragment.ts`):
 | `envelope` | who the call is for: the principal the runtime verified, its teams and role |
 | `access.check(uris)` | what that principal may do at each URI; drop what is `hidden` before answering |
 | `emit(event)` | sends an event to the app runtime that called; `changed(Token, payload)` reloads views |
-| `ask(op, args)` | asks the runtime half something only it knows (`f.answer`) |
+| `ask(op, args)` | asks the runtime half something only it knows (its `answer` handler) |
 | `alarm.set(at)` · `alarm.delete()` | the instance's one alarm; when it comes, the method `alarm` runs |
 | `key` | undefined in the main instance; the key in a keyed instance |
 | `instances` | the fragment's own instances: `main`, `get(key)`, `keys()`, `delete(key)` |
@@ -119,12 +118,12 @@ cannot do there (`if (!jobs) throw new Error("This host runs no Workflows")`).
 - A helper that takes the context types it with the same declaration:
   `type Ctx = ServerContext<typeof state>`.
 - A key may be declared with any synchronous Standard Schema instead of `s.*`, a Valibot schema
-  among them (the ADR's amendment of 2026-12-21, "Standard Schema is the validation API"). Its own
+  among them. Its own
   `validate` checks each `put`, and a `default` it carries (`v.optional(schema, 0)`) is what a key
   never written reads. `put` is synchronous, so an async schema is refused when the server part is
   defined (`defineServer` probes it with its default, and reads Valibot's `async` flag), and a
   `put` whose `validate` answers a Promise throws at once and stores nothing. From
-  `apps/template/tests/standard-schema/fragment/server.ts`:
+  `packages/devkit.app.node/tests/standard-schema/fragment/server.ts`:
 
   ```ts
   const state = {
@@ -183,8 +182,7 @@ A server part knows no view. When its data changes it announces a typed change w
 `emit(changed(GreetingsChanged, payload))`; its runtime half republishes it, and every open view
 whose type lists the token in `on` reloads ([architecture overview](01-architecture.md), steps 6
 and 7). An instance that learns something by itself, between calls (an alarm, a watched folder),
-uses the same `emit`; fsm-process's alarm emits `RUNS_MOVED`, a plain event its runtime half hears
-through `f.on`.
+uses the same `emit`; fsm-process's alarm emits the typed change `RunsChanged`.
 
 ## Reserved methods: alarm, fetch, export, import
 
@@ -196,8 +194,7 @@ through `f.on`.
 
   ```ts
   alarm: async (ctx) => {
-    await (await engineOf(ctx)).wake();
-    ctx.emit(RUNS_MOVED);
+    for (const run of await (await engineOf(ctx)).wake()) ctx.emit(changed(RunsChanged, { run }));
   },
   ```
 
@@ -217,14 +214,13 @@ through `f.on`.
       if (!spec) continue;
   ```
 
-**Migrations: planned.** The lifecycle ADR (statewalker-root, *fragment-lifecycle*, point 3) runs
-a fragment's data migrations after its new code is installed and before it serves; the generic
-supervisor of the ADR *generic-fragment-do-and-run-time-loaded-code* runs them on a new hash.
-There is no migration hook yet: a fragment that changes the shape of its data reads both shapes.
+**Migrations: planned.** There is no migration hook yet: a fragment that changes the shape of its
+data reads both shapes. The plan is to run a fragment's data migrations after its new code is
+installed and before it serves.
 
 ## Keyed instances
 
-**Status: today** (`ctx.instances`, `ctx.key`); `instancesOf` is a **prototype**.
+**Status: today.**
 
 ![Keyed instances: fsm-process's runtime half calls its main instance, which keeps the run directory, the library and the key registry; each run lives in a keyed instance of its own, named <…>/fsm-process:<run>, with its own engine, storage and alarm](../diagrams/guide/02-keyed-instances.svg)
 
@@ -269,8 +265,7 @@ no cast. The rules:
 
 ## Workflows
 
-**Status: today** (`defineServer(…, { workflows })`, `workflow(...)`, `ctx.jobs`, `workflowOf`), for a fragment
-installed at run time too (statewalker/statewalker-root#983).
+**Status: today**, for a fragment installed at run time too.
 
 ![A Workflow of the server part: the Hello view runs Greet later, its handler calls the Greeter gateway, the server part starts the Workflow greet-later as a job, which sleeps, then calls server.greet in a step; greet announces GreetingsChanged, and the step's log and progress reach the Jobs view](../diagrams/guide/02-workflow.svg)
 
@@ -396,14 +391,13 @@ per key. Only `system.agents` does, for the agent harness's objects. From
   },
 ```
 
-A class must be in the Worker when the host starts, so under the ADR
-*generic-fragment-do-and-run-time-loaded-code* (point 7, **planned**) such a fragment ships in the
-host release, compiled into the one Worker. A fragment loaded from the archive store may not
-declare `bindings.objects`; it uses keyed instances instead.
+A class must be in the Worker when the host starts, so such a fragment is compiled into the host. A
+fragment loaded from the archive store cannot declare `bindings.objects`; it uses keyed instances
+instead.
 
 ## Placement
 
-**Status: today** for the rule; the generic supervisor is **planned**.
+**Status: today.**
 
 ![Placement: the same gateway call reaches the server part placed three ways: A, its own object, a FragmentDO supervisor running the code in a facet, the default; B, a facet of the app runtime's object, allowed; C, today, FragmentDO over FragmentCell with the code compiled into the host. Keyed instances are always objects of their own](../diagrams/guide/02-placement.svg)
 
@@ -412,17 +406,18 @@ declare `bindings.objects`; it uses keyed instances instead.
 Where a server part runs is placement, not API. **No fragment code may depend on where it
 runs**: the gateway, the methods and their `ctx` are the same in every placement.
 
-- **C, today.** Every host runs one `FragmentDO` class, a thin shell over the host-free
-  `FragmentCell` (`packages/core.host/src/fragment-cell.ts`), with every fragment's code
+- **Built into the host (C).** This is how the applications of `apps/` run. Every host runs one
+  `FragmentDO` class, a thin shell over the host-free `FragmentCell` (`packages/core.host/src/fragment-cell.ts`), with every fragment's code
   compiled into the Worker. On Cloudflare each fragment with a server part is a Worker of its own,
   reached through service bindings.
-- **A, its own object, the default (planned).** One generic `FragmentDO` per host, the
-  **fragment supervisor**, loads exactly one dynamic worker per object, code id
+- **Loaded at run time, in its own object (A).** On a host set up for
+  [run-time loading](../reference/run-time-loading.md), `FragmentDO` is a **fragment supervisor**. It
+  loads one dynamic worker per object, code id
   `<fragment id>@<server hash>`, from the archive store, and runs it in a facet. The supervisor
   keeps what the platform owns: the alarm (a facet cannot set one), the envelope and access
   checks, the key registry and the purge. On a new hash it restarts the facet on the new code;
   the storage stays.
-- **B, a facet of the app runtime's object (allowed).** Its own isolate and SQLite on the
+- **A facet of the app runtime's object (B).** Allowed, and not used by a host today: its own isolate and SQLite on the
   runtime's machine, about 0.3 ms a call on workerd, at the price of sharing the runtime's
   machine.
 
@@ -448,8 +443,7 @@ machines.
 - **A long job as a Workflow: build.** `fragments/org.statewalker.build/src/workflow.ts` runs one
   builder over one project, one step per build task; a host that restarts mid-build runs it again
   from its last completed step, and the server part keeps the active job per build in its `state` (`active: s.map(s.string())`)
-  (`fragments/org.statewalker.build/src/server.ts`). It still declares its Workflow class in the
-  runtime half (`bindings.workflows`), the older form hello no longer needs.
+  (`fragments/org.statewalker.build/src/server.ts`).
 - **One keyed instance per run: fsm-process**, above: the main instance keeps the directory, each
   run lives in its own Durable Object with its own alarm.
 
@@ -477,17 +471,17 @@ resumes and greets once. Both pages served here (HTTP 200) on Node 22; the resta
 | `ctx.jobs.start(Flow, …)`, `workflowOf(ctx, Flow)` | a Workflow by its value: a job, its instances; typed params and result | `packages/core.sdk/src/{jobs,workflows}.ts` | today |
 | `ServerContext` | `state`, `storage`, `envelope`, `access`, `emit`, `ask`, `alarm`, `key`, `instances`, `jobs`, `workflows`, `files`, `watch`, `appRuntime`, `loader`, `objects` | `packages/core.sdk/src/fragment.ts` | today |
 | `state`, `s.map`, `stateDeclarationOf` | typed stored state, declared with `defineServer(methods, { state })` | `packages/core.sdk/src/state.ts` | today |
-| `ServerOf<Api>` | the server methods that answer a gateway's interface | `packages/core.sdk/src/fragment.ts` | prototype |
+| `ServerOf<Api>` | the server methods that answer a gateway's interface | `packages/core.sdk/src/fragment.ts` | today |
 | `ALARM` (`alarm`) | the method an instance's alarm calls | `packages/core.sdk/src/fragment.ts` | today |
 | `fetch(ctx, request)` | `ForwardedRequest` → `ForwardedResponse` | `packages/core.sdk/src/fragment.ts` | today |
 | `export` · `import` | the instance's data in a runtime export | `packages/core.host/src/runtime-cell.ts` | today |
 | `ServerInstances` | `main`, `get(key)`, `keys()`, `delete(key)` | `packages/core.sdk/src/fragment.ts` | today |
-| `instancesOf<S>(ctx)` | `ctx.instances` typed with the fragment's methods | `packages/core.sdk/src/fragment.ts` | prototype |
+| `instancesOf<S>(ctx)` | `ctx.instances` typed with the fragment's methods | `packages/core.sdk/src/fragment.ts` | today |
 | `instanceName(appRuntime, id, key?)` | `<app runtime>/<id>[:<key>]` | `packages/core.sdk/src/instances.ts` | today |
 | `workflow(fn)` | `({ payload, step, server, job, event }) => result` | `packages/core.sdk/src/fragment.ts` | today |
 | `WorkflowEntrypoint` | `run(event, step)`; `this.env.server`, `this.env.job` | `packages/core.sdk/src/workflows.ts` | today |
 | `ServerJobs.start` | `(workflow, { title, params })` → the job's id | `packages/core.sdk/src/jobs.ts` | today |
 | `JobHandle` | `progress`, `log`, `signal`, `waitOn` | `packages/core.sdk/src/jobs.ts` | today |
-| `bindings.objects` | `[{ name, module, export }]` → `ctx.objects.<name>` | `packages/core.sdk/src/fragment.ts` | today; host release only (planned) |
-| `FragmentDO` supervisor | one dynamic worker per object, run in a facet | ADR *generic-fragment-do-and-run-time-loaded-code* | planned |
-| data migrations | run before new code serves | ADR *fragment-lifecycle* | planned |
+| `bindings.objects` | `[{ name, module, export }]` → `ctx.objects.<name>` | `packages/core.sdk/src/fragment.ts` | today; only in a fragment built into the host |
+| `fragmentSupervisor` | one dynamic worker per object, run in a facet | `packages/core.host.workerd/src/fragment-supervisor.ts` | today |
+| data migrations | run before new code serves | | planned |

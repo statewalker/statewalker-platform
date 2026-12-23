@@ -43,7 +43,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`.
+- Server part (its fragment instance): `rpc`.
 - Client half (`../client/client.tsx`): the components `DocVersionsPanel`.
 
 **Requires**

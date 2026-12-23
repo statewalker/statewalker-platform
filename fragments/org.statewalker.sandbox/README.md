@@ -30,7 +30,7 @@ Runs code nobody has reviewed, such as a user's or an agent's script, in an isol
 
 **Halves**
 
-- Server half (its fragment instance): `grant`, `setGrant`.
+- Server part (its fragment instance): `grant`, `setGrant`.
 - Client half (`../client/client.tsx`): the components `SandboxGrant`, `SandboxScript`; pages `runtime`.
 - Assets: `frame.html`.
 

@@ -42,7 +42,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 
 **Halves**
 
-- Server half (its fragment instance): `sharer`, `setName`, `add`, `edit`, `remove`, `toggle`, `setDefault`.
+- Server part (its fragment instance): `sharer`, `setName`, `add`, `edit`, `remove`, `toggle`, `setDefault`.
 - Client half (`../client/client.tsx`): the components `PeerShareSharer`, `PeerShareGuest`.
 - Assets: `shell/relay.html`, `shell/relay-sw.js`, `shell/index.html`, `shell/_shell/relay.js`, `shell/_shell/ws-shim.js`.
 
@@ -62,7 +62,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 - Settings (group PeerShare):
   - `relay`: the relay's multiaddrs, comma separated;
   - `invite-page`: the page invite links open; empty means this page as anyone opens it, without the `runtime` it names, so a Guest opens the application in a runtime of their own.
-- A server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports): each member's Sharer, which survives the runtime's sleep; its methods are checked against `SharersApi` (`ServerOf<SharersApi>`).
+- A server part (`src/server.ts`, the package's `./server` entry, which the runtime half never imports): each member's Sharer, which survives the runtime's sleep; its methods are checked against `SharersApi` (`ServerOf<SharersApi>`).
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array read without running anything; its version is its `package.json`'s.
 - The mesh in the page (`client/mesh/`), for the client half. It runs in the member's page, not in the runtime: the Services are on the member's machine, which only the member's browser reaches, and sharing stops when the page does.
   - `SharedServices`: the runtime's Services served to Guests at `/s` (httpeers-share's service table), each tested through the upstream Guests use (`probe`). Health is `ok`, `slow` or `down`, with a cause: `service-down`, `bridge-down` or `cors-missing`.

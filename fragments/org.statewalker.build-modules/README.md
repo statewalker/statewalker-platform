@@ -15,7 +15,7 @@ Builds a web page's sources into ES modules a browser loads, with no bundler: ea
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`.
+- Server part (its fragment instance): `rpc`.
 
 **Requires**
 

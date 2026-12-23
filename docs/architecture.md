@@ -1,27 +1,27 @@
 ---
-title: The parts and how they talk
 description: "How a StateWalker application is put together: each fragment's server part (a Durable Object or a facet), its adapters, its commands and its views, the Workflows its server part starts, and the rules for who may call whom, with diagrams."
 ---
 
 # The parts and how they talk
 
-A StateWalker application is a list of fragments, and every fragment is built from the same few
-parts. Its **server part** is a Durable Object (or a facet of one) that keeps the fragment's data
-and its in-memory caches. Its **adapters** are thin, typed objects in the app runtime that give
-everyone else access to that data. Its **views** are objects in the app runtime that hold the
-state of the user interface and send it to every connected page and agent as A2UI, and its
-**commands** are the actions people, agents, MCP clients and programs run. Views and commands
-use only adapters: they never reach a server part. Long work runs as **Workflows**, which the
-server part starts and the host's engine runs. This page describes each part, the rules between
-them, and where the code stands today.
+A StateWalker application is a list of fragments. They run together in one **app runtime** per
+user and application, and every fragment is built from the same few parts:
+
+- its **server part** keeps its data, in a Durable Object (a named object with its own storage);
+- its **adapters** are typed objects in the app runtime that give everyone else access to that data;
+- its **commands** are the actions people, AI agents and programs run;
+- its **views** hold the state of the user interface and send it to every connected page and
+  agent, as A2UI (a description of components, as data);
+- its **Workflows** do long work: the server part starts them and the host runs them.
+
+Views and commands use only adapters. They never reach a server part.
 
 ## What this gives
 
-The platform is an isomorphic execution environment for rich applications: features come to the
-context, so people and AI agents never move their work from one application to another. The
-parts below are what makes that hold: one workspace per user and application, fragments added to
-it at run time, each fragment's data in a Durable Object of its own, and the same code on every
-host.
+Features come to the context: people and AI agents never move their work from one application to
+another. The parts make that hold. There is one workspace per user and application, and fragments
+join it at run time. Each keeps its data in a Durable Object of its own, and the same code runs on
+every host.
 
 ![What the platform gives: people reach the app runtime over A2UI and AI agents over MCP, through the same commands and views; the app runtime, one Durable Object per user and app, holds your context (files, data, settings, members); each fragment provides run-time adapters that call its own Durable Object, with its own storage, over RPC; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](diagrams/benefits.svg)
 
@@ -63,11 +63,10 @@ only file anyone else imports.
 | `workflow.ts` | its Workflows (`WorkflowEntrypoint`), declared in `bindings.workflows` | the host's Workflow engine |
 | `client.ts` | React components for its custom view parts, when the basic A2UI components are not enough | the page |
 
-The [hello fragment](../fragments/org.statewalker.hello/README.md) has all of these but
-`adapters.ts` (its commands and view still reach its server part directly, see
-[Where the code stands today](#where-the-code-stands-today)); the
-[markdown fragment](../fragments/org.statewalker.markdown/README.md) shows adapters. [Build a fragment](../site/content/build-a-fragment.md) walks
-through writing one.
+A small fragment needs fewer files. The [hello fragment](../fragments/org.statewalker.hello/README.md)
+has three: `api.ts`, `index.ts` (its adapter, commands and view) and `server.ts` (its server part and
+its Workflow). The [markdown fragment](../fragments/org.statewalker.markdown/README.md) shows adapters
+on files. [Build a fragment](../site/content/build-a-fragment.md) walks through writing one.
 
 ## The server part: persistence and caches
 
@@ -86,7 +85,7 @@ its storage where it left it. Its methods get a context, `ctx`, with:
   fragment per key, `<user>/<app>/<fragment>:<key>`, for data that should spread over machines
   (one per FSM run, for example). The main instance keeps their registry, so purge, export and
   import walk them all;
-- **jobs and Workflows**: `ctx.jobs.start(Flow, { title, params })` (the Workflow by its value) starts a Workflow as a job of
+- **jobs and Workflows**: `ctx.jobs.start(Flow, { title, params })` starts a Workflow as a job of
   the caller's (below);
 - **an alarm**: `ctx.alarm.set(at)` wakes the instance and calls its `alarm` method;
 - **files and watchers**: `ctx.files(spec)` and `ctx.watch(spec, onChange)` open a storage the
@@ -166,8 +165,7 @@ works the same wherever the server part runs.
 ## Changes: how views hear about new data
 
 "Views use only adapters" needs a way for views to learn that data changed without knowing who
-changed it. This is the typed change channel (a prototype in
-[statewalker-platform#497](https://github.com/statewalker/statewalker-platform/pull/497)):
+changed it. This is the typed change channel:
 
 1. a fragment's `api.ts` declares a change token (`changeToken<{ id: string }>(…)`);
 2. an adapter that changed data calls `workspace.publish(Change, detail)`; an adapter relays the
@@ -175,9 +173,9 @@ changed it. This is the typed change channel (a prototype in
 3. a view type lists the changes it shows (`on: [Change]`), and the hub reloads its open objects
    when one is published, then sends every subscriber the difference.
 
-The diagram below follows one click on the Hello view's Greet button through every part, as it
-runs once hello reaches its server part through an adapter (`greetings` here) and announces a
-`Greeted` change.
+The diagram below follows one click on the Hello view's Greet button through every part. It
+calls hello's adapter `greetings` and its change `Greeted`; in the code they are `Greeter` and
+`GreetingsChanged`.
 
 ![One click, end to end: an action from a page runs a command, which calls an adapter, which calls the server part with the caller; the adapter publishes a change; the view reloads from adapters; every subscriber gets the A2UI difference](diagrams/one-click.svg)
 
@@ -189,7 +187,7 @@ CellB and in the Node test host; Cloudflare's own in the cloud). A Workflow is i
 class, declared in the fragment's `bindings.workflows`, not a part of the server part's Durable
 Object.
 
-- The server part **starts** it: `ctx.jobs.start(Flow, { title, params })` (the Workflow by its value) makes it a job of the
+- The server part **starts** it: `ctx.jobs.start(Flow, { title, params })` makes it a job of the
   caller's, which the [jobs fragment](../fragments/system.jobs/README.md) lists, follows and
   cancels per member; `workflowOf(ctx, Flow)` reaches the Workflow directly.
 - Its steps **call back** into the server part (`this.env.server(method, ...args)`) or the
@@ -198,7 +196,7 @@ Object.
 - Each completed step's result is stored, so after a restart the Workflow goes on from its last
   step.
 - Of a fragment installed at run time, each run **finishes on the version it started with**: an
-  upgrade reaches the runs started after it (statewalker/statewalker-root#983).
+  upgrade reaches the runs started after it.
 
 Adapters never talk to a Workflow: they call a server method that starts one, and they read its
 status through the server part.
@@ -235,13 +233,10 @@ runtime knows, and every reply is filtered by what that principal may read.
 
 ## Where the code stands today
 
-The parts above are in the code on `main`, in one declaration API: every fragment's views and
-commands reach its server part only through its adapters, and views reload on the typed changes
-they declare; the old forms are removed (statewalker/statewalker-root#1014). What is still
-moving:
-
-- **Facets are an experiment**: fragments loaded at run time and one facet per fragment are
-  measured in statewalker-root's research notes (statewalker-root#957).
+Every fragment's views and commands reach its server part only through its adapters, and views reload
+on the typed changes they declare. Fragments built into an application each get a Durable Object
+of their own. Facets run the fragments installed at run time
+([Loading fragments at run time](reference/run-time-loading.md)).
 
 ## Read next
 

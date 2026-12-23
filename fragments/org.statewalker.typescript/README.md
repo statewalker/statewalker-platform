@@ -96,7 +96,7 @@ await app.run(Diagnostics, { uri }); // { diagnostics: [{ line: 4, code: 2322, m
 
 An application includes it by listing `org.statewalker.typescript` in its `Application.fragments`, and its host's entry gives the libraries: `useTypeScriptLibs(nodeLibs)` on Node, or `useTypeScriptLibs(fetchLibs(new URL("typescript/", location.href)))` in a tab whose build copies `typescript-js/lib/lib.*.d.ts` to `typescript/`. A TypeScript or JavaScript file then opens in its editor, and agents get the four reads as tools.
 
-**Hosts.** TypeScript runs in the runtime, in the fragment's commands (it has no server half). It never runs on the page, which only draws the editor. Per host:
+**Hosts.** TypeScript runs in the runtime, in the fragment's commands (it has no server part). It never runs on the page, which only draws the editor. Per host:
 
 - **Node:** the libraries come from the package (`./node`).
 - **Browser host:** the runtime runs in the tab's worker, which fetches the libraries the build copied beside the page.

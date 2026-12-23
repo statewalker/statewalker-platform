@@ -1,11 +1,11 @@
 ---
 title: Elements
-description: "The parts of the StateWalker Platform and how they meet: core, fragments and commands; workspaces, mounts, projects and resources with their adapters; client and server halves; HTTP and RPC; tokens between fragments; view objects and A2UI; the shadcn/ui page."
-agentSummary: "The parts and how they interact. The core is a fixed list of packages (the SDK, the shared host, one host per runtime, the shell, the UI kit); everything else is a fragment, one `defineFragment` object that contributes commands, adapters, view types, settings and menus under its own id. A command token (a typed id, not an access token) types a command (access level, `expose` to agents and MCP, JSON Schema `input`, optional HTTP route); commands run in the app runtime. A workspace holds mounts (where storage attaches), projects and their resources; fragments attach adapters to these handles by level and MIME type, and lookup falls back to the parent. Each fragment has a server half (methods in its own Durable Object, its fragment instance) and a client half (a page module: tabs, icons, React components). From outside everything is HTTP through the edge (JSON API, MCP, OpenAPI, WebSockets); inside, the Durable Objects call each other by RPC along fixed lines. Fragments never import each other: one publishes a contract (`api.ts`, tokens and types), another requires its token, and the app runtime resolves the provider. A view is a view object in the app runtime, described as A2UI components and sent as the same surface to every connection (tabs, phones, tests, agents); the page draws it with React, Tailwind and shadcn/ui."
+description: "The parts of the StateWalker Platform and how they meet: core, fragments and commands; workspaces, mounts, projects and resources with their adapters; client and server parts; HTTP and RPC; tokens between fragments; view objects and A2UI; the shadcn/ui page."
+agentSummary: "The parts and how they interact. The core is a fixed list of packages (the SDK, the shared host, one host per runtime, the shell, the UI kit); everything else is a fragment, one `defineFragment` object that contributes commands, adapters, view types, settings and menus under its own id. A command token (a typed id, not an access token) types a command (access level, `expose` to agents and MCP, JSON Schema `input`, optional HTTP route); commands run in the app runtime. A workspace holds mounts (where storage attaches), projects and their resources; fragments attach adapters to these handles by level and MIME type, and lookup falls back to the parent. Each fragment has a server part (methods in its own Durable Object, its fragment instance) and a client half (a page module: tabs, icons, React components). From outside everything is HTTP through the edge (JSON API, MCP, OpenAPI, WebSockets); inside, the Durable Objects call each other by RPC along fixed lines. Fragments never import each other: one publishes a contract (`api.ts`, tokens and types), another requires its token, and the app runtime resolves the provider. A view is a view object in the app runtime, described as A2UI components and sent as the same surface to every connection (tabs, phones, tests, agents); the page draws it with React, Tailwind and shadcn/ui."
 ---
 
-This page maps the parts of the platform, each with the code on `main` that shows it. At the end,
-a table says which part to write for a new feature.
+This page maps the parts of the platform, each with real code that shows it. At the end, a table
+says which part to write for a new feature.
 
 | Part | What it is |
 | --- | --- |
@@ -16,14 +16,14 @@ a table says which part to write for a new feature.
 | **Command** | a function behind a command token, run in the app runtime |
 | **Adapter** | an object a fragment provides for a token, at a level |
 | **Workspace, mount, project, resource** | the handles adapters attach to |
-| **Server half** | a fragment's methods in its own Durable Object, with its storage |
+| **Server part** | a fragment's methods in its own Durable Object, with its storage |
 | **Client half** | a fragment's module in the page: tab titles, icons, React components |
 | **View object** | a view's state in the runtime, drawn as an A2UI surface on every connection |
 
 ## A fragment
 
 A fragment is one object. This is the hello fragment's: its id and version, its settings and
-their defaults, the tokens it requires, its server half, its client half, and what it
+their defaults, the tokens it requires, its server part, its client half, and what it
 contributes.
 
 ```ts src="fragments/org.statewalker.hello/src/index.ts"
@@ -47,10 +47,12 @@ A command token names a command and types it: its arguments, its result, and who
 - `http`: a route of its own, `{ method, path }`, served under the runtime's prefix at
   `http/<fragment id>/<path>`.
 
-A runtime belongs to its owner, who can share it with members, each with a role. A command's
-`scope` says who called (`scope.caller`), and a command it runs acts for the same caller. Any
-member may run any command their role allows through the JSON API (`api/run`); an exposure adds a door, never more access. The runtime describes every door a
-caller may use in its OpenAPI document, filtered by that caller's token.
+A runtime belongs to its owner, who can share it with members, each with a role. A command knows who
+called it (`scope.caller`), and a command it runs acts for the same caller.
+
+Any member may run any command their role allows through the JSON API (`api/run`). `expose` adds
+another way to call a command; it never gives more access. The runtime's OpenAPI document lists what
+a caller may use, filtered by their token.
 
 Below, the template application runs with tally and todos, on CellB in this tab. The palette lists
 every command its fragments contribute, grouped by fragment, as the runtime lists them. Pick one
@@ -90,7 +92,7 @@ priority, then its parent's: a resource's parent is its mount, and a mount's is 
 
 A fragment has up to two halves besides its contributions:
 
-- its **server half**, `defineServer({ method(ctx, ...args) })`, runs in the fragment's own
+- its **server part**, `defineServer({ method(ctx, ...args) })`, runs in the fragment's own
   Durable Object, one per app runtime. `ctx` gives its storage (`state`, SQL tables, `files(spec)`),
   an access check for URIs, an alarm, and events to its runtime. Arguments and results are
   cloned, as RPC requires. ([Architecture](/architecture/#three-kinds-of-object) shows hello's.)
@@ -122,8 +124,8 @@ imports the contract, names the tokens it needs in `requires`, and asks the work
 runtime answers with whichever fragment provides the token, and refuses to assemble when none
 does.
 
-Below is a complete pair, compiled against `main`. The greeter provides `Greeter`; the welcome
-fragment requires it, keeps a count in its server half, and offers a command. `assemble` does what
+Below is a complete pair. The greeter provides `Greeter`; the welcome
+fragment requires it, keeps a count in its server part, and offers a command. `assemble` does what
 the app runtime does on each wake, minus the Durable Objects: one registry, one workspace, every
 fragment's contributions, and the check of what each requires.
 
@@ -162,13 +164,14 @@ Several fragments may provide one token, and a fragment can list every provider 
 ## Views and A2UI
 
 A view's state lives in the app runtime, as a **view object**: its fields (what the user types),
-its data, and actions. Its fragment describes it once, as A2UI components (text, rows, columns, fields, buttons, lists
-bound to its data), the declarative UI format agents and pages both read. Every connection to the runtime gets the same surface: two
-tabs, a phone, a test, an agent. A field typed in one shows in the others.
+its data, and actions. Its fragment describes it once in A2UI, a format that describes a user
+interface as data: text, rows, columns, fields, buttons and lists. Pages and agents both read it.
+Every connection to the runtime gets the same **surface**, the view as it is drawn: two tabs, a
+phone, a test, an agent. A field typed in one shows in the others.
 
 The hello fragment's view is the `viewType` of its fragment above: its fields and data, its
 `load`, its A2UI components and its actions, its tab's title and icon, and the typed change that
-reloads it (`on: [GreetingsChanged]`), which its server half announces with each greeting.
+reloads it (`on: [GreetingsChanged]`), which its server part announces with each greeting.
 
 Below, that view runs in this tab, on CellB, drawn twice by the platform's own renderer: two panes,
 each a connection of its own to the runtime's view hub, as two tabs or two devices would hold one.
@@ -204,7 +207,7 @@ half, and places it in a view by name. In a fragment's `src/` and in a package w
 | an action for people, agents or HTTP | a command token (`expose`, `input`, `http`) and its `command(...)` |
 | a capability other fragments use | an adapter token and a `provide(...)` at its level |
 | a use of another fragment's feature | its token in `requires`, and `workspace.require(Token)` |
-| data kept per runtime | server half methods over their declared `ctx.state` or SQL tables |
+| data kept per runtime | server part methods over their declared `ctx.state` or SQL tables |
 | something on screen | a view type (A2UI) and a command that opens it; a client half for its tab |
 | a component A2UI cannot draw | a React component in `client/`, on `core.ui.view-shadcn` |
 | texts in other languages | a `<id>.l10n` sidecar |

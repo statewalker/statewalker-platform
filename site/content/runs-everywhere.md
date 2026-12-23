@@ -1,25 +1,26 @@
 ---
 title: Runs everywhere
 description: "The same application code in a browser tab (CellB), on a server (Node, CellB or workerd), between peers of a mesh, and in the cloud (Cloudflare or self-hosted workerd): what differs per host, and what never does."
-agentSummary: "Isomorphism: an application is one Worker (the three Durable Object classes and the edge over the application's catalog) that runs unchanged on every host: in a browser tab (CellB, a Durable Objects runtime for Workers code in Node, Bun and browsers, here in the page's Dedicated Worker with SQLite on OPFS), on a server (in-process Node for tests, CellB on Node or Bun, or workerd), in the cloud (Cloudflare, where each fragment with a server half becomes a Worker of its own, or self-hosted workerd), and in a mesh of peers (any host serves its edge to the members of an HTTPeers mesh; `system.peers` lists who may reach a runtime). The fragments' code, the objects' methods, the URLs, MCP, tokens and access are the same everywhere; only where storage lives, which files backends exist, how objects sleep and host bindings differ. Each application has one scenario that CI runs on every host it targets (six for the template: Node, workerd, Cloudflare under wrangler, CellB on Node, CellB on Bun, a browser), and the page runs it in the reader's tab."
+agentSummary: "Isomorphism: an application is one Worker (the three Durable Object classes and the edge over the application's catalog) that runs unchanged on every host: in a browser tab (CellB, a Durable Objects runtime for Workers code in Node, Bun and browsers, here in the page's Dedicated Worker with SQLite on OPFS), on a server (in-process Node for tests, CellB on Node or Bun, or workerd), in the cloud (Cloudflare, where each fragment with a server part becomes a Worker of its own, or self-hosted workerd), and in a mesh of peers (any host serves its edge to the members of an HTTPeers mesh; `system.peers` lists who may reach a runtime). The fragments' code, the objects' methods, the URLs, MCP, tokens and access are the same everywhere; only where storage lives, which files backends exist, how objects sleep and host bindings differ. Each application has one scenario that CI runs on every host it targets (six for the template: Node, workerd, Cloudflare under wrangler, CellB on Node, CellB on Bun, a browser), and the page runs it in the reader's tab."
 ---
 
 An application on the platform is one Worker: the platform's three Durable Object classes and its
 edge, over the application's catalog of fragments. That Worker runs, unchanged, on every host
-the platform has. (On Cloudflare the deployment splits it: each fragment with a server half gets a
+the platform has. (On Cloudflare the deployment splits it: each fragment with a server part gets a
 Worker of its own, generated from the same code.)
 
 | Host | What runs it | Durable Object storage | Files a mount can use |
 | --- | --- | --- | --- |
 | **Node, in process** | `core.host.node`'s `localHost`: the three objects on CellB in one process, for tests and development | `node:sqlite` | SQLite, a directory |
 | **workerd** | `workerd serve`, the open-source Workers runtime, self-hosted | workerd's SQLite | SQLite |
-| **Cloudflare** | Cloudflare Workers; each fragment with a server half is a Worker of its own | Cloudflare's | SQLite |
+| **Cloudflare** | Cloudflare Workers; each fragment with a server part is a Worker of its own | Cloudflare's | SQLite |
 | **CellB on Node** and **on Bun** | [CellB](https://cellb.dev/), a Durable Objects runtime that runs Workers code in Node, Bun and browsers; here in a server process | CellB's SQLite | SQLite, a directory |
 | **A browser tab** | CellB in the page's Dedicated Worker (`core.host.browser`) | SQLite in WebAssembly, in the origin's private file system (OPFS) | SQLite, OPFS, a folder the user picks |
 
-Between peers there is no separate host: any of these hosts can serve its edge to the members of
-an [HTTPeers](https://github.com/statewalker/httpeers) mesh, a network of peers that reach each other's HTTP servers (`system.peers/mesh`, a library outside the core), and a runtime
-admits the peers its `system.peers` fragment lists.
+A mesh of peers needs no host of its own. [HTTPeers](https://github.com/statewalker/httpeers) is a
+network of peers that reach each other's HTTP servers, and any host above can serve its applications
+to the members of such a mesh (with `system.peers/mesh`, a library outside the core). A runtime
+admits only the peers its `system.peers` fragment lists.
 
 ## One Worker, three entry files
 
@@ -73,12 +74,11 @@ Node, Bun, and a browser). This is the template's:
 ```ts src="apps/template/scripts/scenario.ts"
 ```
 
-Press **Run** to run that file, unchanged, on a seventh host: this tab. The host below is
-the platform's three Durable Object classes and its edge on CellB, in this page, each object with
-its own SQLite database (SQLite compiled to WebAssembly, in memory): the in-process Node host,
-with sqlite-wasm in place of `node:sqlite`, and workerd's Workflows engine for the job the
-scenario's last step runs. The `assert` the scenario imports is the site's own small one in place
-of Node's.
+Press **Run** to run that file, unchanged, on a seventh host: this tab. The platform's three Durable
+Object classes and its edge run on CellB in this page. Each object has its own SQLite database, in
+memory. Two pieces stand in for Node's: SQLite compiled to WebAssembly instead of `node:sqlite`, and
+a small `assert` of the site's own. The job in the scenario's last step runs on workerd's Workflows
+engine.
 
 ```js cell run
 import { startTabHost } from "@site/lib/tab-host.ts";

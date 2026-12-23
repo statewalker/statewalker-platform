@@ -198,7 +198,7 @@ never written by hand ([core.host.workerd cloudflare.ts](../../packages/core.hos
 - the app runtime's Worker, `notes` ([core.host.workerd worker.ts](../../packages/core.host.workerd/src/worker.ts)): the edge,
   `AppRuntimeDO` and `ProfileDO`, and a service binding (`FRAGMENT__<ID>`, entrypoint
   `FragmentEntrypoint`) to each fragment Worker;
-- one Worker per fragment with a server half, `notes-<id, dots to hyphens>`
+- one Worker per fragment with a server part, `notes-<id, dots to hyphens>`
   ([core.host.workerd fragment-worker.ts](../../packages/core.host.workerd/src/fragment-worker.ts)): its `FragmentDO` instances, one per
   (app runtime, fragment), with no public URL (`workers_dev: false`). Its entrypoint reaches only
   instances of its own fragment.

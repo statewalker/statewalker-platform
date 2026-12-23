@@ -79,7 +79,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`, `poll`, `unwatch`, `export`, `import`.
+- Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `export`, `import`.
 - Client half (`client.ts`): the components `CodeEditor`.
 
 **Requires**

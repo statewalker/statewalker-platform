@@ -36,7 +36,7 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 
 **Halves**
 
-- Server half (its fragment instance): `shares`, `putShare`, `removeShare`, `joins`, `putJoin`, `removeJoin`.
+- Server part (its fragment instance): `shares`, `putShare`, `removeShare`, `joins`, `putJoin`, `removeJoin`.
 
 **Requires**
 

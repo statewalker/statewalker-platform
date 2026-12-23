@@ -293,7 +293,7 @@ export function fragmentPart(fragment: AnyFragment): string {
   const halves: string[] = [];
   const methods = Object.keys(fragment.server ?? {});
   if (methods.length)
-    halves.push(`- Server half (its fragment instance): ${methods.map(code).join(", ")}.`);
+    halves.push(`- Server part (its fragment instance): ${methods.map(code).join(", ")}.`);
   if (fragment.client) {
     const comps = fragment.client.components;
     const entries = Object.keys(fragment.client.entries ?? {});
@@ -304,7 +304,7 @@ export function fragmentPart(fragment: AnyFragment): string {
   const bindings = Object.entries(fragment.bindings ?? {}).filter(([, v]) => v);
   if (bindings.length)
     halves.push(
-      `- Host bindings (its server half's context): ${bindings.map(([k]) => code(`ctx.${k}`)).join(", ")}.`,
+      `- Host bindings (its server part's context): ${bindings.map(([k]) => code(`ctx.${k}`)).join(", ")}.`,
     );
   if (fragment.assets?.length) halves.push(`- Assets: ${fragment.assets.map(code).join(", ")}.`);
   section("Halves", halves);

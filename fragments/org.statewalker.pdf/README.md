@@ -26,7 +26,7 @@ Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, se
 
 - The viewer is the `Editor` of `application/pdf` (`.pdf`) files: system.files' `OpenResource` opens it, titled by the file's path, with a `PdfViewer` component given the document's `uri` and `name`. A user who may not read the file opens nothing.
 - The client half (`src/client.ts`) defines `PdfViewer`: it reads the document's bytes through the runtime's content route and draws them with EmbedPDF. EmbedPDF (about 7 MB) is imported on the first PDF opened, from `build/vendor/embedpdf`, with its PDFium wasm next to it.
-- No commands, settings or server half. A runtime without this fragment opens a PDF in the plain text editor, like any unknown type.
+- No commands, settings or server part. A runtime without this fragment opens a PDF in the plain text editor, like any unknown type.
 
 ## Requires
 

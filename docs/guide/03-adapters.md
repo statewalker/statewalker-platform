@@ -1,5 +1,4 @@
 ---
-title: Adapters
 description: "Adapters are the only way a fragment's views and commands reach state: a fragment's gateway to its server part, providers on the workspace tree (workspace, mounts, projects, resources), resource views, extension points with many providers, and lookup by token as the caller."
 ---
 
@@ -26,7 +25,7 @@ belongs to the server part, since the runtime keeps no storage for a fragment's 
 
 ## Adapter tokens
 
-**Status: prototype** (`declare(ID)`); `adapterToken` is **today**.
+**Status: today** (`declare(ID)`); `adapterToken` is **today**.
 
 An adapter token is a typed string id, `<fragment id>/<local key>`, declared in the fragment's
 `api.ts` next to the interface it stands for. Others import only that contract, never the code
@@ -64,7 +63,7 @@ commands page, 04).
 
 ## The gateway: `adapter(Token, forward(...))`
 
-**Status: prototype** (`forward`, `ServerOf`); `adapter(Token, factory)` is **today**.
+**Status: today** (`forward`, `ServerOf`); `adapter(Token, factory)` is **today**.
 
 A fragment whose adapter only forwards to its server part declares it in one line. From
 `fragments/org.statewalker.hello/src/index.ts`:
@@ -568,11 +567,11 @@ Open `readme.md` in the explorer: the Markdown editor is a view (`editor`) markd
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `declare(ID).adapter<T>(local)` | an `AdapterToken<T>` with id `<ID>/<local>` | `packages/core.sdk/src/tokens.ts` | prototype |
+| `declare(ID).adapter<T>(local)` | an `AdapterToken<T>` with id `<ID>/<local>` | `packages/core.sdk/src/tokens.ts` | today |
 | `adapterToken<T>(id)` | the same, id spelled out | `packages/core.sdk/src/tokens.ts` | today |
-| `adapter(Token, forward(...names))` | the gateway: as the caller, frozen, no `then` | `packages/core.sdk/src/fragment.ts` | prototype |
+| `adapter(Token, forward(...names))` | the gateway: as the caller, frozen, no `then` | `packages/core.sdk/src/fragment.ts` | today |
 | `adapter(Token, (f: AdapterLink) => impl)` | a composing adapter, created per caller | `packages/core.sdk/src/fragment.ts` | today |
-| `ServerOf<Api>` | the server methods that answer `Api`, `ctx` first | `packages/core.sdk/src/fragment.ts` | prototype |
+| `ServerOf<Api>` | the server methods that answer `Api`, `ctx` first | `packages/core.sdk/src/fragment.ts` | today |
 | `AdapterLink` | `server`, `instance(key)`, `asRuntime()`, `setting`, `publish`, `caller` | `packages/core.sdk/src/fragment.ts` | today |
 | `ctx.get(Token)` | the adapter, acting as the call's caller | `packages/core.sdk/src/fragment.ts` (`Ctx`) | today |
 | `handle.get(Token)` / `require(Token)` | the best provider at the handle's level, else the parent's | `packages/core.sdk/src/adaptable.ts` | today |

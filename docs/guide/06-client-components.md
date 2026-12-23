@@ -1,5 +1,4 @@
 ---
-title: Client components
 description: "A fragment's optional client half: React components on shadcn/ui that draw parts of its views, DOM components, client adapters and page-only menu items, how the page loads them, and what they must respect (one React, shared styles, right-to-left, branding)."
 ---
 

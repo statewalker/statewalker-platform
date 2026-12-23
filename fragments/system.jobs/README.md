@@ -38,7 +38,7 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 `system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter), `runtime/jobs` (adapter)
 <!-- provides:end -->
 
-- A job is a fragment's Workflow (Cloudflare's `WorkflowEntrypoint`, declared in its `bindings.workflows`) that its server half starts with `ctx.jobs.start(name, { title, params })`: the app runtime records it in its job index (its fragment, starter, agent mark, title and status) and answers its id at once. Inside the run, `this.env.job` reports progress (`job.progress({ done, total })`) and log lines (`job.log(text)`), kept in the fragment's own instance, and holds the abort signal of a cancel (`job.signal`). The contract is `@statewalker/core.sdk`'s (`Jobs`, `JobInfo`, `JobDetail`); the index is the runtime's `Jobs` adapter (`@statewalker/core.host`).
+- A job is a fragment's Workflow (Cloudflare's `WorkflowEntrypoint`, declared in its `bindings.workflows`) that its server part starts with `ctx.jobs.start(name, { title, params })`: the app runtime records it in its job index (its fragment, starter, agent mark, title and status) and answers its id at once. Inside the run, `this.env.job` reports progress (`job.progress({ done, total })`) and log lines (`job.log(text)`), kept in the fragment's own instance, and holds the abort signal of a cancel (`job.signal`). The contract is `@statewalker/core.sdk`'s (`Jobs`, `JobInfo`, `JobDetail`); the index is the runtime's `Jobs` adapter (`@statewalker/core.host`).
 - `ListJobs` answers the jobs the caller sees, newest first; `GetJob` (`job`, `since?`) a job's status, progress, its log lines after stamp `since` (all of them without), and its result once complete: a page that reloads, or an agent that polls, catches up from the last stamp it read. `CancelJob` (`job`) cancels it: a job that waits (queued, sleeping, waiting for an event) ends cancelled at once; a running step gets its abort signal, no new step starts, and the job ends cancelled when that step returns (`cancelling` until then). An ended job stays as it ended.
 - A fragment whose jobs are its own, not its Workflows (an FSM process run), provides them to the runtime's `Jobs` from its runtime half's `start` (`jobs.provide(source)`, core.sdk's `JobSource`): they are listed, read and cancelled here as any job, each named `<fragment>:<id>`, under the same rules; a cancel goes to the fragment's source.
 - A job that waits on a person's answer says so (`JobInfo.waitsOn`): `ask-user` (an agent's question), `approval` (a write the Ask policy holds) or `request` (an FSM run's open request). A Workflow's run marks the wait with `this.env.job.waitOn(kind, wait)`; a `JobSource` sets it on its jobs. The Jobs list and a job's view show it as a badge beside the status ("Needs an answer", "Needs approval"); it is gone once the wait ends or the job ends.
@@ -56,7 +56,7 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 
 ## Use
 
-A fragment starts a job from its server half and reports from its Workflow; people and agents follow it through this fragment's commands.
+A fragment starts a job from its server part and reports from its Workflow; people and agents follow it through this fragment's commands.
 
 ```ts
 // the fragment's Workflow, declared by its server part under its name "export"
@@ -71,7 +71,7 @@ export class ExportNotes extends WorkflowEntrypoint<{ notes: string[] }> {
     return { exported: notes.length };
   }
 }
-// its server half, called as the caller through its adapter (`ctx.get(Exports).export(notes)`)
+// its server part, called as the caller through its adapter (`ctx.get(Exports).export(notes)`)
 export const server = defineServer({
   export: ({ jobs }, notes: string[]) => jobs?.start(ExportNotes, { title: "Export notes", params: { notes } }),
 }, { workflows: { export: ExportNotes } }); // started by its value, typed by its params

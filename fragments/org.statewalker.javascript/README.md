@@ -1,6 +1,6 @@
 # @statewalker/fragment.javascript
 
-Gives every JavaScript and TypeScript file four more views: its syntax tree, its JavaScript with the types removed, a minified version, and a Markdown summary of what it declares. They open like any resource and follow the file's writes; the fragment has no commands and no server half.
+Gives every JavaScript and TypeScript file four more views: its syntax tree, its JavaScript with the types removed, a minified version, and a Markdown summary of what it declares. They open like any resource and follow the file's writes; the fragment has no commands and no server part.
 
 ## Provides
 

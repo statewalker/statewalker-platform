@@ -15,7 +15,7 @@ Turns a Project's notebooks into web pages that run their cells in the browser: 
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`.
+- Server part (its fragment instance): `rpc`.
 
 **Requires**
 

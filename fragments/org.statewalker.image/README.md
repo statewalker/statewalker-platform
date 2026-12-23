@@ -1,6 +1,6 @@
 # @statewalker/fragment.image
 
-Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. It has no commands and no server half: only views of a file, and a client half that draws the viewer's image.
+Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. It has no commands and no server part: only views of a file, and a client half that draws the viewer's image.
 
 ## Provides
 

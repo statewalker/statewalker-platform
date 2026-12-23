@@ -1,5 +1,4 @@
 ---
-title: For AI agents
 description: "Rules, a decision table, complete file templates and a checklist for an AI agent that develops a new StateWalker fragment: the parts and lanes, what may call what, the declaration API, the commands that verify a fragment, and the mistakes the prototypes found."
 ---
 
@@ -693,7 +692,7 @@ Run every command from the repository's root. Each step ends on its check.
    From `apps/template/catalog.ts`:
 
    ```ts
-   // hello's halves are built apart (prototype P1): its runtime half, its server part, its version
+   // hello's halves are built apart: its runtime half, its server part, its version
    const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
    ```
 
@@ -751,15 +750,15 @@ Found by the prototypes of the declaration API (research 07–10, statewalker-ro
 
 | Name | Where | Status |
 | --- | --- | --- |
-| `declare(ID, { toJsonSchema? })` → `{ command, adapter, change, viewObject }` | `packages/core.sdk/src/schema.ts` | prototype |
-| `s.string`, `s.integer`, `s.object`, `s.strict`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`, `s.json<T>`, `s.from` | `packages/core.sdk/src/schema.ts` | prototype |
+| `declare(ID, { toJsonSchema? })` → `{ command, adapter, change, viewObject }` | `packages/core.sdk/src/schema.ts` | today |
+| `s.string`, `s.integer`, `s.object`, `s.strict`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`, `s.json<T>`, `s.from` | `packages/core.sdk/src/schema.ts` | today |
 | `defineFragment({ id, title, requires, settings, contributes: [...] })` | `packages/core.sdk/src/fragment.ts` | today; array form prototype |
 | `adapter(Token, forward(...))`, `adapter(Token, (f) => impl)`, `provide(Token, {...})` | `packages/core.sdk/src/fragment.ts` | prototype, today, today |
 | `command(Token, run, { menu })`, `command(Token, via(A, "m"), { args })` | `packages/core.sdk/src/fragment.ts` | today, prototype |
 | `defineServer(methods, { state, workflows })`, `ServerOf<Api, typeof state>`, `workflow(fn)`, `instancesOf` | `packages/core.sdk/src/fragment.ts` | today, prototype, today, prototype |
 | `fail`, `failed`, `isFailed`, `isFail`, `changed` | `packages/core.sdk/src/errors.ts` | today, prototype, prototype, prototype, today |
 | `ctx.get`, `ctx.t`, `ctx.setting`, `ctx.command`, `ctx.commands` (`Ctx`) | `packages/core.sdk/src/fragment.ts` | today, today, prototype, prototype, prototype |
-| `callOf`, `commandsOf`, `settle` | `packages/core.sdk/src/calls.ts` | prototype |
+| `callOf`, `commandsOf`, `settle` | `packages/core.sdk/src/calls.ts` | today |
 | `ArgsOf`, `ResultOf`, `ErrorsOf` | `packages/core.sdk/src/tokens.ts` | today |
 | `testApplication`, `fragmentPackage` | `packages/core.host.node/src/testing.ts` | today, prototype |
-| `withServer`, `declaredContributions` | `packages/core.sdk/src/fragment.ts` | prototype |
+| `withServer`, `declaredContributions` | `packages/core.sdk/src/fragment.ts` | today |

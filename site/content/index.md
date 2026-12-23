@@ -23,16 +23,16 @@ commands for agents, and keeps its data apart from the others.
 ![What the platform gives: people reach the app runtime over A2UI and AI agents over MCP, through the same commands and views; the app runtime, one Durable Object per user and app, holds your context (files, data, settings, members); each fragment provides run-time adapters that call its own Durable Object, with its own storage, over RPC; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](../../docs/diagrams/benefits.svg)
 
 <div class="swp-cards">
-<div class="swp-card"><p class="swp-card-title">Your context stays</p><p>Projects, files, data and members live in one workspace. Notes, a wiki, a build, a chat or your own fragment come to them, at run time, without an export or an import.</p></div>
-<div class="swp-card"><p class="swp-card-title">People and AI, one surface</p><p>A command written once is a button for people, a tool for an AI agent and an MCP call, under the same access. An agent never gets more than the person it acts for.</p></div>
-<div class="swp-card"><p class="swp-card-title">Isolated by design</p><p>Each fragment keeps its data in a Durable Object of its own, per user and application, reached only through its typed adapters. One fragment can't read another's storage.</p></div>
+<div class="swp-card"><p class="swp-card-title">Your context stays</p><p>Projects, files, data and members live in one workspace. An application is a list of fragments: notes, a wiki, a build, a chat or your own come to them at run time, without an export or an import.</p></div>
+<div class="swp-card"><p class="swp-card-title">People and AI, one surface</p><p>A command written once is a button for people and a tool for AI agents, also over MCP (the protocol agents use for tools), under the same access. An agent never gets more than the person it acts for.</p></div>
+<div class="swp-card"><p class="swp-card-title">Isolated by design</p><p>Each fragment keeps its data in a Durable Object of its own (a small named object with its own storage), one per user and application. Only the fragment's own code reaches it, so one fragment can't read another's storage.</p></div>
 <div class="swp-card"><p class="swp-card-title">Scales object by object</p><p>Every runtime, fragment and run is an object that sleeps when idle and wakes on the next call, so the work spreads over machines instead of piling on one server.</p></div>
 <div class="swp-card"><p class="swp-card-title">Isomorphic</p><p>The same code runs in a browser tab, on a server (Node, Bun, workerd), in a mesh of peers and on Cloudflare. Each application's scenario runs on the hosts it targets.</p></div>
 </div>
 
 <p><a href="/parts/">How the parts work: server parts, adapters, views, commands and Workflows, with the detailed diagrams →</a></p>
 
-<p class="swp-eyebrow">A fragment, as it is on main</p>
+<p class="swp-eyebrow">A real fragment</p>
 
 ## One command, for a button, a menu, an agent and MCP
 
@@ -42,17 +42,6 @@ AI agent or an MCP client calls the same command, under the same access check.
 
 ```ts src="fragments/org.statewalker.hello/src/api.ts"
 ```
-
-<p class="swp-eyebrow">What the platform does</p>
-
-## The fragments write the feature, the platform does the rest
-
-<div class="swp-cards">
-<div class="swp-card"><p class="swp-card-title">Composed at run time</p><p>An application is a list of fragments. Each one contributes commands, views, settings and menus to a registry, and finds the others through typed tokens, not imports.</p></div>
-<div class="swp-card"><p class="swp-card-title">People and agents, one surface</p><p>A command exposed to agents is a tool in the assistant and on the runtime's MCP server. Agents get no more access than the user they act for.</p></div>
-<div class="swp-card"><p class="swp-card-title">Durable Objects underneath</p><p>The runtime, each fragment's instance and each profile are Durable Objects: storage, RPC and alarms come with them, on every host.</p></div>
-<div class="swp-card"><p class="swp-card-title">Runs everywhere</p><p>The same Worker runs in Node, in workerd, on Cloudflare, and on CellB on Node, on Bun or in a browser tab. Each application's scenario runs on the hosts it targets.</p></div>
-</div>
 
 <p class="swp-eyebrow">Read on</p>
 

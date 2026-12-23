@@ -1,15 +1,10 @@
 # The platform's modules
 
-What each package, fragment and application of this repository means, what it provides and
-requires, how it is used (its entry points), and who uses it. The users are read from the code:
-the `package.json` dependencies and the `import`s of every module's sources, tests, scripts and
-pages, not guessed. `tests/modules-doc.test.ts` checks that it names every module, and no module that does not exist. "(tests)" marks a user that imports it only in tests. Translation sidecars
-are counted apart (§5): each ships inside its host fragment's package.
+This page is the map of the platform's packages, fragments and applications: what each one is for,
+what it provides and requires, and who uses it. Each module's README holds the detail.
 
-The README of each module holds the detail, in one template ([module-readme.md](module-readme.md):
-what it is for, Provides, Requires, Use, Test and Layer); this page is the map between them. The design
-analysis of these modules, and the changes it led to, is statewalker-root's
-`subjects/platform/research/platform-module-design.md` (statewalker/statewalker-root#851).
+"(tests)" marks a user that imports a module only in its tests. Translations are listed apart (§5):
+each ships inside its fragment's package.
 
 ## 1. How the modules fit
 
@@ -39,14 +34,14 @@ page's worker) runs the app runtime's cells
 (`core.host`) behind the edge (`core.host/edge`), which checks tokens
 (`core.sdk/access/tokens`). Each
 fragment declares its contributions with `core.sdk` and its views with its A2UI
-entry (`core.sdk/a2ui`); its server half runs in its fragment instance, its client half in the page. The
+entry (`core.sdk/a2ui`); its server part runs in its fragment instance, its client half in the page. The
 page (`core.shell.browser`) draws what the runtime's view hub
 sends. `devkit.app.node` bundles all of this.
 
 Everything of an app runtime is under its one prefix, `/runtimes/<user>/<name>/`, on every host
 (statewalker/statewalker-root#834): its JSON API (`api/<method>`), `content`, `attach`, the
 WebSockets (`ws/runtime|events|storage`), `mcp`, the commands exposed to HTTP (`commands/<id>`)
-and their declared routes (`http/<fragment>/<path>`), the forwarded fetch to a server half
+and their declared routes (`http/<fragment>/<path>`), the forwarded fetch to a server part
 (`fragments/<id>/<path>`) and its OpenAPI document (`.well-known/openapi.json`); the host
 describes itself at `/.well-known/host.json`. The edge checks the token once at the prefix, and
 the runtime's authorizer and path rules decide each call. The old routes (`/api/runtime/…`,
@@ -65,28 +60,8 @@ Every other module is written against it. It imports no runtime, host or React. 
 may do what (`./access`) and the storages a host can open (`./files`), which came from the runtime
 in statewalker/statewalker-root#952; `tests/boundaries.test.ts` keeps its folders apart.
 
-**Provides.** `.`: the fragment format (`defineFragment`, `defineSidecar`, `defineServer`,
-`command`, `provide`, `menu`, `setting`, `settingsGroup`, `messages`, `viewType`) and its checks;
-tokens and keys (`commandToken`, `adapterToken`, `viewToken`, `toolName`); `Registry`,
-`Workspace`, URIs, JSON Schema `validate`, base64; the catalog (`newCatalog`, `applicationOf`);
-the app runtime's API tokens (`Settings`, `Vault`, `Content`, `Views`, `Access`, `PageFiles`,
-`Peers`); a command's declared route (`HttpRoute`, `isHttpPath`, `matchHttpPath`) and a server
-half's `fetch` (`ServerFetch`, `ForwardedRequest`, `ForwardedResponse`);
-a client's attach (`attachWorkspace`, `snapshotOf`, `proxyCommand`). `./views`: the view-object
-types (`View`, `ViewType`, `ActionContext`, `ViewRef`). `./a2ui`: the A2UI message builders
-(`text`, `row`, `column`, `divider`, `list`, `field`, `button`, `image`, `act`, `bind`), their
-types, and the shared `Editor` view (`editorRef`, `editorHead`, `watchesOwn`). `./client`: the
-client half's contract (`ClientModule`, `ClientRenderer`, `ClientContext`, `InstanceContext`,
-`NarrowedLink`, `SurfaceInfo`, `PageItem`) and `draftText`. `./a2ui` and `./client` were a
-package of their own until statewalker/statewalker-root#851.
-`./access`: `AuthError`, roles, teams and path rules, without a dependency (`levelOf`, `roleOf`,
-`memberLevel`, `pathAccess`, `covers`, `redact`). `./access/tokens`: Biscuit session tokens minted
-at the edge, narrowed by their holders, and the authorizer that decides one request in the app
-runtime (`issueToken`, `attenuate`, `asAgent`, `bearer`, `verifyToken`, `revocationId`,
-`authorize`, `authorizeProfileWrite`, `hex`). `./access/peer`: a proven peer on a Worker host
-(`attestPeer`, `attestedPeer`). `./files`: the registry of files backends and watchers
-(`registerFilesBackend`, `filesBackends`, `openFiles`, `registerFilesWatcher`, `filesWatchers`,
-`watchFiles`).
+**Provides.** `.`, `./schema`, `./a2ui`, `./views`, `./client`, `./access`, `./access/tokens`,
+`./access/peer` and `./files`: see [its README](../packages/core.sdk/README.md).
 **Requires.** `webrun-files` (the `FilesApi` type), `webrun-views`, `@cfworker/json-schema`;
 `webrun-biscuit` (`./access/tokens`).
 
@@ -116,12 +91,12 @@ only, and nothing else imports it.
 `isKind`, `isPublic`, `runtimePrefix`, `runtimeRoute`, `apiPath`, `contentPath`,
 `connectionPath`, `connectionOf`; `RuntimeViews`, `PageFilesHub`, `sqlKv`, `dropTables`.
 `./page`: the page's end of its storage connection (`servePageFiles`, `socketPort`,
-`VaultResponder`). `./facet`: a server half loaded at run time (`ServerFacetCell`). `./testing`:
+`VaultResponder`). `./facet`: a server part loaded at run time (`ServerFacetCell`). `./testing`:
 `Subscriber`, a test client of the view hub.
 `./edge`: `edge(request, env, peer?)`, its one function: sign-in (the development issuer), the
 token check, and everything of a runtime under its prefix `/runtimes/<user>/<name>/` (the public
 methods, the content route, the WebSocket upgrades, the MCP server, the HTTP-exposed commands and
-declared routes, the forwarded fetch to server halves, the runtime's OpenAPI document), and the
+declared routes, the forwarded fetch to server parts, the runtime's OpenAPI document), and the
 host's `/.well-known/host.json`; over a peer, only the HTTP routes under a prefix cross. Its MCP
 server is internal and speaks MCP 2026-07-28 (stateless: `server/discover`, `tools/list`,
 `tools/call`); a tool's questions (`ask-user`, an approval under Ask) reach a client that takes
@@ -270,7 +245,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 
 | Fragment | Meaning | Provides (to other modules) | Requires | Used by |
 |---|---|---|---|---|
-| `org.statewalker.hello` | The template's fragment, to copy: a view, a command for people, agents and MCP, a setting, a server half that counts. | — | `system.l10n`; `Views` | `apps/template` |
+| `org.statewalker.hello` | The template's fragment, to copy: a view, a command for people, agents and MCP, a setting, a server part that counts. | — | `system.l10n`; `Views` | `apps/template` |
 | `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.shell.browser`, `core.ui.view-shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/notes`, `apps/sandbox` |
 | `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view; `export-slowly` exports as a job of the caller's, a batch per step of its Workflow "export", followed and cancelled through `system.jobs` (statewalker-root#881). | — | `org.statewalker.notes`, `system.l10n`, `system.jobs` (`./api`: `OpenJob`); `Jobs`, `Views` | `apps/notes` (offered to add, no application lists it) |
 | `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/files`, `apps/notes`, `apps/chat` |
@@ -281,7 +256,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.assistant` | Agent sessions on statewalker-ai's harness through `system.agents` (on plain Node, or before the owner chose a model, a turn says why), whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentRunHooks` (before an agent run's first tool call), the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `system.agents` (`./api`) | `./api`: `org.statewalker.todos`, `.planner`, `.chat`; `.`: `apps/assistant`, `apps/chat` |
 | `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/assistant` |
 | `org.statewalker.todos` | The user's todo list in its instance; agents list and add; an `AgentContext`. | — | `org.statewalker.assistant/api`, `system.l10n` | `apps/assistant` |
-| `org.statewalker.tally` | A count its server half keeps, with +1 and Reset. | — | `system.l10n` | `apps/assistant` |
+| `org.statewalker.tally` | A count its server part keeps, with +1 and Reset. | — | `system.l10n` | `apps/assistant` |
 | `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.shell.browser`, `core.ui.view-shadcn` | `apps/sandbox` |
 | `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.shell.browser`, `core.ui.view-shadcn` | `apps/chat` |
 | `org.statewalker.wiki` | Every top-level folder of a project is a wiki: the sections of its Markdown and text files, in the search fragment's index (`org.statewalker.search`). Search ranks them (BM25, FTS5) and cites `[[/<path>#<section>]]`. `ask` answers from them through `system.agents`' `Model`, the owner's model (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. A change to a wiki's pages re-indexes it in the background as a job of the runtime's own (its Workflow `reindex`, seen by admins), which its runtime half starts from the change stream. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `org.statewalker.search/api` (`Search`, `Status`, `Reindex`, `GetBlock`), `system.files` (`ProjectFiles`, `ProjectChanges`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `system.agents/api` (`Model`); `Views`, `Jobs`; client half: `core.shell.browser`, `core.ui.view-shadcn` | `apps/chat` |
@@ -304,7 +279,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 
 ### apps/notes
 
-**Meaning.** The notes application (the old `apps/notes` on the platform, statewalker-root#831):
+**Meaning.** The notes application:
 the files, the explorer, Markdown and PDF, and quick notes, as a configuration of fragments with
 its hosts, its page and its tests. Its part of the cross-host scenario is the platform's model on
 notes runtimes: runtimes from one application (an overlay adding a fragment), views from other

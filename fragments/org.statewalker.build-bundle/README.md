@@ -15,7 +15,7 @@ Bundles a server or Worker project: its entry module and everything it imports b
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`.
+- Server part (its fragment instance): `rpc`.
 
 **Requires**
 

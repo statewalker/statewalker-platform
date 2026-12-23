@@ -16,9 +16,9 @@ projects, the same files and the same access rules.
 
 ## An application is a list
 
-This is the template application, as it is on `main`. It runs three fragments: the platform's
-languages (`system.l10n`), its workbench (`system.workbench`) and a small one of its own,
-`org.statewalker.hello`, which greets people and counts them.
+This is the template application. It runs five fragments. Four come with the platform: its
+languages (`system.l10n`), its workbench (`system.workbench`), background jobs (`system.jobs`) and
+members (`system.members`). The fifth, `org.statewalker.hello`, greets people and counts them.
 
 ```ts src="apps/template/application.ts"
 ```
@@ -35,7 +35,7 @@ access check is the same for all three, and an agent acting for a user gets no m
 that user.
 
 The template application runs below, in this tab: its app runtime, the hello fragment's instance
-and alice's profile, all on the platform's own code. Each line greets through a different door.
+and alice's profile, all on the platform's own code. Each line of the table greets in a different way.
 
 ```js cell
 import { startTabHost } from "@site/lib/tab-host.ts";
@@ -86,7 +86,7 @@ display(html`<table>
 </table>`);
 ```
 
-The count goes up by one on each line: one command, one server half, three callers. The command
+The count goes up by one on each line: one command, one server part, three callers. The command
 is declared once, in the fragment's contract. Its `expose` list makes it a tool for agents and MCP;
 its `input` is the JSON Schema the tool shows them:
 
@@ -109,14 +109,12 @@ display(await composition());
 
 ## Why this shape
 
-- **Composed at run time.** An application is data. A runtime can install a fragment it did not
-  start with, and an agent can propose one (the owner decides).
-- **Small fragments.** A fragment holds its feature's logic and nothing else. Hosting, routing,
-  storage, access, settings, languages and the view transport are the platform's
+- An agent can propose a fragment to install; the owner decides.
+- A fragment holds its feature's logic and nothing else. Hosting, routing, storage, access,
+  settings, languages and sending views to the page are the platform's
   ([Architecture](/architecture/)).
-- **One context.** Every fragment works on the same workspace, the same projects and the same
-  files, so a feature never needs its own copy of the user's data.
-- **Everywhere.** The same code runs in a browser tab, on a server, between peers and in the
-  cloud ([Runs everywhere](/runs-everywhere/)).
+- A feature never needs its own copy of the user's data.
+- The same code runs in a browser tab, on a server, between peers and in the cloud
+  ([Runs everywhere](/runs-everywhere/)).
 
 Next: [how it is built](/architecture/).
