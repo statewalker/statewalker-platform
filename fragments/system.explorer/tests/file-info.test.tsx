@@ -14,7 +14,7 @@ vi.mock("@statewalker/core.shell.browser/connection", async (original) => ({
   run,
 }));
 
-import { FileDetails } from "../client/file-info.js";
+import { FileDetails, readsContent } from "../client/file-info.js";
 import { FilePanel, FilesTree } from "../client/files-components.js";
 
 const A = "resource://notes/a.md";
@@ -209,4 +209,37 @@ it("tells everything in File Properties", async () => {
   expect(screen.getByText("Owner").nextElementSibling?.textContent).toBe("Ann");
   fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
   expect(ran()).toEqual([{ command: "t/resolve", args: { uri: A } }]);
+});
+
+it("keeps a preview on screen while other files change, and reads it at most once a second", async () => {
+  let images = 0;
+  URL.createObjectURL = () => `blob:${++images}`;
+  URL.revokeObjectURL = () => {};
+  let reads = 0;
+  readsContent(async () => {
+    reads++;
+    await new Promise((done) => setTimeout(done, 50));
+    return new Uint8Array(9);
+  });
+  known = [{ uri: A, statuses: [], fields: [], preview: { uri: A, mime: "image/png" } }];
+  const { update } = shown(FileDetails, { uri: A, title: "a.png", info: "1.0" });
+  await settle(); // what is known, then the bytes
+  await settle(200);
+  const image = () => screen.queryByRole("img")?.getAttribute("src");
+  expect(image()).toBe("blob:1");
+  // a job on another file: the bytes are not read again
+  for (let i = 1; i <= 8; i++) {
+    update({ info: `1.${i}` });
+    await settle(250);
+    expect(image()).toBe("blob:1");
+  }
+  expect(reads).toBe(1);
+  // files being written: the image stays until its next version is there
+  for (let i = 2; i <= 9; i++) {
+    update({ info: `${i}.8` });
+    await settle(250);
+    expect(image()).toBeTruthy();
+  }
+  expect(reads).toBeGreaterThan(1);
+  expect(reads).toBeLessThanOrEqual(4);
 });

@@ -49,7 +49,8 @@ export class FilesState implements FileSelectionApi {
 
   /** Each explorer's rows, by the inputs they were computed from (`key`). */
   readonly trees = new Map<string, { key: string; rows: unknown[] }>();
-  /** Bumped by every change of a resource: a cached tree with an older one is stale. */
+  /** Bumped by every change of a resource, and by `FilesRefreshed` (a storage replaced under the
+   * same name changes no resource): a cached tree with an older one is stale. */
   generation = 0;
   /** Each panel's folder as listed (`key`: the folder and the generation), so that what other
    * fragments say about files changes without listing it again. */
@@ -64,6 +65,7 @@ export class FilesState implements FileSelectionApi {
     });
     workspace.onPublish((change) => {
       if (change === FileInfoChanged.id) this.#said++;
+      if (change === FilesRefreshed.id) this.generation++;
     });
     // the page reports the view it shows in front; File Properties follows one with a file
     workspace.require(Workbench).onActive(async (id) => {
@@ -197,7 +199,6 @@ export class FilesState implements FileSelectionApi {
   /** Lists the files again: the cached trees are stale, and the explorers, the panels, File
    * Properties and the mounts reload (their types declare `FilesRefreshed`). */
   async refresh(): Promise<void> {
-    this.generation++;
     this.#workspace.publish(FilesRefreshed, {});
   }
 }

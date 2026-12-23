@@ -32,6 +32,8 @@ import { useEffect, useRef, useState } from "react";
 const PACE = { between: 250, first: 40 };
 /** How long work goes on before its bar shows: a short one never flashes (ms). */
 const SHOWN_AFTER = 500;
+/** The least time between two reads of a preview's bytes (ms). */
+const REREAD_AFTER = 1000;
 /** The most columns other fragments add to a panel. */
 const MAX_COLUMNS = 3;
 
@@ -280,39 +282,62 @@ export const readsContent = (reader: NonNullable<typeof read>) => {
   read = reader;
 };
 
-/** The preview's image, from a blob URL; nothing until it is read, or if it cannot be. */
+/** The preview's image, from a blob URL; nothing until it is read, or if it cannot be. The image
+ * stays while its next version is read. */
 function PreviewImage({
   uri,
   mime,
-  stamp,
+  version,
   name,
 }: {
   uri: string;
   mime: string;
   /** Another one: the bytes may have changed. */
-  stamp: string;
+  version: string;
   name: string;
 }) {
   const t = useT();
   const [url, setUrl] = useState<string>();
-  // (`stamp` says when to read again)
+  /** Asks for the bytes again: the reader of the effect in force. */
+  const again = useRef<() => unknown>(() => {});
+  // (`version` says when; before the next effect, whose first read is its own)
+  useEffect(() => void again.current(), [version]);
   useEffect(() => {
     let live = true;
     let made: string | undefined;
-    read?.(uri).then(
-      (bytes) => {
-        if (!live || !bytes?.length) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let busy = false;
+    let stale = false;
+    const load = async () => {
+      if (busy) {
+        stale = true;
+        return;
+      }
+      busy = true;
+      stale = false;
+      const bytes = await read?.(uri).catch(() => undefined);
+      if (!live) return;
+      if (bytes?.length) {
+        const before = made;
         made = URL.createObjectURL(new Blob([bytes.slice()], { type: mime }));
         setUrl(made);
-      },
-      () => {},
-    );
+        if (before) URL.revokeObjectURL(before);
+      }
+      timer = setTimeout(() => {
+        busy = false;
+        if (stale) load();
+      }, REREAD_AFTER);
+    };
+    again.current = load;
+    load();
     return () => {
       live = false;
+      again.current = () => {};
+      clearTimeout(timer);
       if (made) URL.revokeObjectURL(made);
       setUrl(undefined);
     };
-  }, [uri, mime, stamp]);
+  }, [uri, mime]);
   return url ? (
     <img
       src={url}
@@ -335,7 +360,12 @@ export function FileDetails(p: ComponentProps) {
   return (
     <div className="flex flex-col gap-2 text-xs" data-file-details={uri}>
       {preview ? (
-        <PreviewImage {...preview} stamp={stamp} name={String(model.title ?? "")} />
+        // (`info` is `<files changed>.<what is said about them>`: only the first can change bytes)
+        <PreviewImage
+          {...preview}
+          version={stamp.split(".")[0] ?? ""}
+          name={String(model.title ?? "")}
+        />
       ) : null}
       {progress && working ? (
         <div className="flex flex-col gap-1">
