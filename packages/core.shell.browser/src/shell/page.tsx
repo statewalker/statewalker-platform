@@ -30,7 +30,7 @@ import {
   type LayoutView,
   type RuntimeLink,
 } from "@statewalker/core.sdk";
-import { inviteIn } from "@statewalker/core.sdk/access/sign-in";
+import { deviceLinkIn, inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import type { ClientModule } from "@statewalker/core.sdk/client";
 import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -77,6 +77,7 @@ import {
   configurePage,
   connect,
   content,
+  entryOf,
   HOST,
   type Invitation,
   NoAccess,
@@ -116,6 +117,7 @@ import {
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
+import { NewDevice } from "./link-device.js";
 import { pageOutlines } from "./outlines.js";
 import { SignIn } from "./sign-in.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
@@ -764,24 +766,16 @@ async function signedIn(): Promise<void> {
   if (await needsNoLogin()) return;
   // an invite leaves the address at once: it is not kept in the history, nor copied with it
   const invited = inviteIn(location.hash);
-  if (invited) history.replaceState(null, "", `${location.pathname}${location.search}`);
-  const name = await person.name();
-  let current: SignedIn | undefined;
-  if (name) {
-    try {
-      current = await person.signIn();
-      if (!invited) return signedInAs(current);
-      if (invited.name === name) {
-        // their own link: used up here, so that nobody who finds it can take the name. One that
-        // has ended or was used already changes nothing for them.
-        await person.enroll(invited).catch(() => {});
-        return signedInAs(current);
-      }
-    } catch (e) {
-      // the host refuses this key; anything else (it is away) is not a sign-in's failure
-      if ((e as { status?: number }).status !== 401) throw e;
-    }
-  }
+  const opened = deviceLinkIn(location.hash);
+  if (invited || opened) history.replaceState(null, "", `${location.pathname}${location.search}`);
+  const {
+    signed: already,
+    linking,
+    pending,
+    current,
+    refused,
+  } = await entryOf(person, invited, opened);
+  if (already) return signedInAs(already);
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
@@ -799,16 +793,26 @@ async function signedIn(): Promise<void> {
     );
   const signed = await new Promise<SignedIn>((onSignedIn) =>
     root.render(
-      <SignIn
-        invited={ended ? undefined : invited}
-        invitation={invitation}
-        ended={ended}
-        current={current}
-        refused={current ? undefined : name}
-        enroll={(invite) => person.enroll(invite)}
-        decline={(invite) => person.decline(invite)}
-        onSignedIn={onSignedIn}
-      />,
+      linking ? (
+        <NewDevice
+          given={linking}
+          resumed={pending}
+          current={current}
+          who={person}
+          onSignedIn={onSignedIn}
+        />
+      ) : (
+        <SignIn
+          invited={ended ? undefined : invited}
+          invitation={invitation}
+          ended={ended}
+          current={current}
+          refused={refused}
+          enroll={(invite) => person.enroll(invite)}
+          decline={(invite) => person.decline(invite)}
+          onSignedIn={onSignedIn}
+        />
+      ),
     ),
   );
   root.unmount();
@@ -850,6 +854,9 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   const starts: NonNullable<ClientModule["start"]>[] = [];
   for (const { id, module } of snapshot.clients) {
     const url = new URL(module, BASE).href; // the build holds the client halves
+    // only the build's: a runtime whose code somebody else wrote names no script of its own
+    if (!url.startsWith(BASE.href))
+      throw new Error(`No client half of this application: ${module}`);
     const half = (await import(/* @vite-ignore */ url)) as ClientModule;
     half.activate?.(page);
     halves.push({ id, contributes: half.contributes });

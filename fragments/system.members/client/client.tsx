@@ -10,6 +10,7 @@ import {
   makeInvite,
   mayInvite,
   PAGE,
+  QrCode,
   runOn,
   useModel,
 } from "@statewalker/core.shell.browser";
@@ -30,9 +31,8 @@ import {
   NativeSelect,
   ScrollArea,
 } from "@statewalker/core.ui.view-shadcn";
-import { qrSvg } from "@statewalker/httpeers-qr";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   INVITATIONS_PANEL,
   INVITE_BUTTON,
@@ -92,13 +92,6 @@ export function InviteDialog({ say, make = makeInvite, onClose }: InviteDialogPr
     }
     setBusy(false);
   };
-  const svg = useMemo(() => {
-    try {
-      return made && qrSvg(made.link);
-    } catch {
-      return undefined; // too long for a code: the link is there
-    }
-  }, [made]);
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent>
@@ -117,15 +110,7 @@ export function InviteDialog({ say, make = makeInvite, onClose }: InviteDialogPr
         ) : null}
         {made ? (
           <>
-            {svg ? (
-              // drawn here from the link, never taken from outside, so it is safe to insert
-              <div
-                role="img"
-                aria-label={say("invite.qr")}
-                className="mx-auto size-64 rounded-md bg-white p-2 [&>svg]:size-full"
-                dangerouslySetInnerHTML={{ __html: svg }}
-              />
-            ) : null}
+            <QrCode text={made.link} label={say("invite.qr")} />
             <CopyValue
               text={made.link}
               label={say("invite.link")}

@@ -56,6 +56,7 @@ import {
   forRuntime,
   issueToken,
   revocationOf,
+  socketBearer,
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import type { AnyStub, EntryReply, Env } from "../index.js";
@@ -253,7 +254,7 @@ const PRIVATE_HEADERS = new Set([
   "x-httpeers-token",
 ]);
 
-/** A request's query without `token`: a credential (`bearer` reads it) never travels on. */
+/** A request's query without `token`: a credential never travels on, also one nobody reads here. */
 const queryOf = (url: URL) => {
   const query = Object.fromEntries(url.searchParams);
   delete query.token;
@@ -558,7 +559,7 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
   if (!route) return failed(`No route ${request.method} ${url.pathname}`, 404);
 
   // the gateway's check, once for every route: a token of this platform, not expired
-  const token = bearer(request);
+  const token = route.to === "ws" ? socketBearer(request) : bearer(request);
   try {
     verifyToken(token, env.AUTH_PUBLIC_KEY);
   } catch (e) {

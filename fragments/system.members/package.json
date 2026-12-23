@@ -58,7 +58,6 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
-    "@statewalker/httpeers-qr": "catalog:",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-views-react": "catalog:"
