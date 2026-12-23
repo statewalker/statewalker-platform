@@ -37,8 +37,9 @@
 // way for every route and on every host: a token (`Authorization: Bearer`, or `?token=` on a
 // WebSocket's URL), none, a forged or an expired one is a 401 here. The app runtime then
 // authorizes the request (`entry`, `admit`) with its path rules: a 403 when the token's user may
-// not. Nothing else answers: the profile and the fragment instances have no route of their own,
-// only their app runtime calls them.
+// not. The token a runtime gets is the caller's narrowed to that runtime (`tokenFor`): a fragment
+// installed there shares its Worker, and can use it nowhere else. Nothing else answers: the
+// profile and the fragment instances have no route of their own, only their app runtime calls them.
 //
 // Every failure is answered `{ error: { code, message, data? } }` (ADR fragment-declaration-api,
 // point 10; statewalker/statewalker-root#1006): a command's failure with its code and status
@@ -48,7 +49,13 @@
 
 import { AuthError } from "@statewalker/core.sdk/access";
 import { attestedPeer } from "@statewalker/core.sdk/access/peer";
-import { bearer, issueToken, verifyToken } from "@statewalker/core.sdk/access/tokens";
+import {
+  bearer,
+  forRuntime,
+  issueToken,
+  revocationOf,
+  verifyToken,
+} from "@statewalker/core.sdk/access/tokens";
 import type { AnyStub, EntryReply, Env } from "../index.js";
 import { connectionOf, isKind, isPublic, type Kind, runtimeRoute } from "../index.js";
 import { mcp } from "./mcp.js";
@@ -71,8 +78,13 @@ const CODES: Record<number, string> = {
 };
 
 /** A failure's response: `{ error: { code, message, data? } }`, the code its status's unless
- * given. */
-const failed = (e: unknown, status = 500, code?: string, data?: unknown) =>
+ * given; a refusal (`AuthError`) has its own status. */
+const failed = (
+  e: unknown,
+  status: number = e instanceof AuthError ? e.status : 500,
+  code?: string,
+  data?: unknown,
+) =>
   Response.json(
     {
       error: {
@@ -105,10 +117,40 @@ interface Caller {
   peer?: string;
 }
 
+/** The narrowed tokens, by the caller's token and the runtime: kept so that a call signs nothing. */
+const narrowed = new Map<string, string>();
+
+/** The caller's token as `runtime` gets it: valid at that runtime only. */
+async function tokenFor(token: string, runtime: string): Promise<string> {
+  const key = `${runtime} ${token}`;
+  let own = narrowed.get(key);
+  if (!own) {
+    own = await forRuntime(token, runtime);
+    if (narrowed.size >= 1000) narrowed.clear();
+    narrowed.set(key, own);
+  }
+  return own;
+}
+
+/** A WebSocket upgrade as the runtime gets it: the caller's token narrowed (`tokenFor`), in the
+ * `authorization` header, and none of their other credentials. */
+async function upgradeFor(request: Request, caller: Caller, runtime: string): Promise<Request> {
+  const url = new URL(request.url);
+  url.searchParams.delete("token");
+  const headers = new Headers(request.headers);
+  for (const name of PRIVATE_HEADERS) headers.delete(name);
+  headers.set("authorization", `Bearer ${await tokenFor(caller.token, runtime)}`);
+  const own = new Request(url, { method: request.method, headers });
+  // a browser drops `Upgrade` from a Request's headers; CellB there reads an own `headers`
+  if (!own.headers.has("upgrade") || !own.headers.has("authorization"))
+    Object.defineProperty(own, "headers", { value: headers, configurable: true });
+  return own;
+}
+
 /** Runs a public method through the runtime's `entry`: its value, or the refusal's status. */
 async function enter(env: Env, caller: Caller, name: string, method: string, args: unknown[]) {
   return (await stub(env, "runtime", name).call("entry", [
-    caller.token,
+    await tokenFor(caller.token, name),
     name,
     method,
     args,
@@ -133,6 +175,9 @@ async function api(
   const args = body.args ?? [];
   if (!name) return failed(`${method}: name`, 400);
   try {
+    // the token to revoke stays here: the runtime gets the id that revokes it
+    if (method === "revoke" && typeof args[0] === "string")
+      args[0] = revocationOf(args[0], env.AUTH_PUBLIC_KEY);
     const reply = await enter(env, caller, name, method, args);
     if ("status" in reply) return refused(reply);
     return Response.json({ value: reply.value ?? null });
@@ -498,7 +543,14 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
     case "ws":
       // only HTTP data crosses peers (Q5): no view connection over HTTPeers
       if (peer) return failed("No WebSocket across peers", 404);
-      return stub(env, "runtime", route.name).fetch(request);
+      try {
+        return await stub(env, "runtime", route.name).fetch(
+          await upgradeFor(request, caller, route.name),
+        );
+      } catch (e) {
+        if (e instanceof AuthError) return failed(e);
+        throw e;
+      }
     case "mcp":
       return mcp(request, (m, args) => enter(env, caller, route.name, m, args));
     case "content":
