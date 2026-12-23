@@ -33,9 +33,14 @@ export interface Picker {
   /** What it is, for a screen reader. */
   title: Label;
   placeholder: Label;
-  /** In their order while nothing is typed. */
-  items(): readonly PickerItem[] | Promise<readonly PickerItem[]>;
+  /** In their order while nothing is typed; with a `note` for the foot of the list (what it leaves
+   * out). */
+  items(): PickerList | Promise<PickerList>;
 }
+
+export type PickerList =
+  | readonly PickerItem[]
+  | { items: readonly PickerItem[]; note?: Label | undefined };
 
 const open = {
   picker: undefined as Picker | undefined,
@@ -113,13 +118,19 @@ function Shown({
 }) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<readonly PickerItem[]>();
+  const [note, setNote] = useState<Label>();
   const [failed, setFailed] = useState<string>();
   useEffect(() => {
     let live = true;
     Promise.resolve()
       .then(() => picker.items())
       .then(
-        (all) => live && setItems(all),
+        (list) => {
+          if (!live) return;
+          const { items, note = undefined } = "items" in list ? list : { items: list };
+          setItems(items);
+          setNote(note);
+        },
         (e) => live && setFailed(String((e as Error)?.message ?? e)),
       );
     return () => {
@@ -163,6 +174,7 @@ function Shown({
           </CommandItem>
         ))}
       </CommandList>
+      {note ? <p className="px-3 py-2 text-xs text-muted-foreground">{t(...note)}</p> : null}
     </CommandDialog>
   );
 }

@@ -30,6 +30,7 @@
   "page.picker.findFile": "البحث عن ملف",
   "page.picker.none": "لم يُعثر على شيء",
   "page.picker.loading": "جارٍ التحميل…",
+  "page.picker.moreFiles": "يحتوي أحد المشاريع على ملفات كثيرة جدًا: لم تُدرج الأعمق منها",
   "page.menu.mountLocal": "تركيب مجلد محلي…",
   "page.menu.grantAgain": "منح الوصول إلى المجلدات مجددًا",
   "page.views": "العروض",

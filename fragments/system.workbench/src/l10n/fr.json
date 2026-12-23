@@ -30,6 +30,7 @@
   "page.picker.findFile": "Rechercher un fichier",
   "page.picker.none": "Aucun résultat",
   "page.picker.loading": "Chargement…",
+  "page.picker.moreFiles": "Un projet a trop de fichiers : les plus profonds ne sont pas listés",
   "page.menu.mountLocal": "Monter un dossier local…",
   "page.menu.grantAgain": "Accorder à nouveau l'accès aux dossiers",
   "page.views": "Vues",

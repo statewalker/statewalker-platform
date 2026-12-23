@@ -956,9 +956,13 @@
                   "type": "string"
                 },
                 "description": "Each file's path in the project"
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "Whether the project has more files than these"
               }
             },
-            "required": ["uri", "name", "paths"]
+            "required": ["uri", "name", "paths", "truncated"]
           }
         }
       },

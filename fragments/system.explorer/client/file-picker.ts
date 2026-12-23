@@ -6,15 +6,28 @@ import { run } from "@statewalker/core.shell.browser/connection";
 import { fileIconName } from "@statewalker/core.ui.view-shadcn";
 import { FindFiles, OpenResource } from "@statewalker/system.files/api";
 
-type Projects = readonly { uri: string; name: string; paths: readonly string[] }[];
+type Projects = readonly {
+  uri: string;
+  name: string;
+  paths: readonly string[];
+  truncated: boolean;
+}[];
 
 /** The files as the picker's items: those of `recent` first, in its order, then by their path. A
- * file says its folder, and its project when there is more than one. */
+ * file says its folder, and its project when there is more than one. One of `recent` that a
+ * project has no room to list is there all the same. */
 export function fileItems(projects: Projects, recent: readonly string[]): PickerItem[] {
   const at = new Map(recent.map((uri, i) => [uri, i]));
   return projects
-    .flatMap(({ uri: root, name, paths }) =>
-      [...paths]
+    .flatMap(({ uri: root, name, paths, truncated }) =>
+      [
+        ...new Set([
+          ...paths,
+          ...(truncated ? recent : [])
+            .filter((uri) => uri.startsWith(`${root}/`))
+            .map((uri) => uri.slice(root.length + 1)),
+        ]),
+      ]
         .sort((a, b) => a.localeCompare(b))
         .map((path): PickerItem => {
           const uri = `${root}/${path}`;
@@ -35,5 +48,13 @@ export function fileItems(projects: Projects, recent: readonly string[]): Picker
 export const filePicker: Picker = {
   title: ["picker.files", "Files"],
   placeholder: ["picker.findFile", "Find a file"],
-  items: async () => fileItems((await run(FindFiles, {})).projects, recentFiles()),
+  items: async () => {
+    const { projects } = await run(FindFiles, {});
+    return {
+      items: fileItems(projects, recentFiles()),
+      note: projects.some((p) => p.truncated)
+        ? ["picker.moreFiles", "A project has too many files: the deepest are not listed"]
+        : undefined,
+    };
+  },
 };

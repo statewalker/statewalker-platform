@@ -30,6 +30,7 @@
   "page.picker.findFile": "Datei suchen",
   "page.picker.none": "Nichts gefunden",
   "page.picker.loading": "Wird geladen…",
+  "page.picker.moreFiles": "Ein Projekt hat zu viele Dateien: die tiefsten sind nicht aufgeführt",
   "page.menu.mountLocal": "Lokalen Ordner einhängen…",
   "page.menu.grantAgain": "Ordnerzugriff erneut erteilen",
   "page.views": "Ansichten",

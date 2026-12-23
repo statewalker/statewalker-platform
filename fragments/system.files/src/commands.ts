@@ -4,6 +4,7 @@
 
 import type { Workspace } from "@statewalker/core.sdk";
 import { Access, command, fail, fromBase64, toBase64 } from "@statewalker/core.sdk";
+import type { FilesApi } from "@statewalker/webrun-files";
 import {
   type Entry,
   FileContent,
@@ -21,6 +22,37 @@ import { locate as located } from "./ops.js";
 
 /** How many files of a project are found at most. */
 const FIND_LIMIT = 10_000;
+/** How many folders are listed at once. */
+const FIND_AT_ONCE = 16;
+
+/** The files under `/`, folder by folder from the outside in, so that a large folder deep down
+ * hides no file above it. Dot files and folders are left out, and installed packages. */
+async function filePaths(
+  files: Pick<FilesApi, "list">,
+): Promise<{ paths: string[]; truncated: boolean }> {
+  const paths: string[] = [];
+  let folders = ["/"];
+  while (folders.length) {
+    const inner: string[] = [];
+    for (let i = 0; i < folders.length; i += FIND_AT_ONCE) {
+      const lists = await Promise.all(
+        folders.slice(i, i + FIND_AT_ONCE).map(async (folder) => {
+          const entries: { path: string; kind: string }[] = [];
+          for await (const e of files.list(folder))
+            if (!e.name.startsWith(".") && e.name !== "node_modules") entries.push(e);
+          return entries;
+        }),
+      );
+      for (const { path, kind } of lists.flat()) {
+        if (kind === "directory") inner.push(path);
+        else if (paths.length < FIND_LIMIT) paths.push(path.slice(1));
+        else return { paths, truncated: true };
+      }
+    }
+    folders = inner;
+  }
+  return { paths, truncated: false };
+}
 
 /** The project and path a resource URI names ("" for a project's root). */
 const locate = (workspace: Workspace, uri: string) => {
@@ -122,18 +154,15 @@ export const commands = () => [
   command(FindFiles, async (ctx) => ({
     projects: await Promise.all(
       ctx.workspace.mounts().map(async ({ root, title }) => {
-        const paths: string[] = [];
         try {
           // as the caller: what is hidden from them is not listed
-          for await (const e of located(ctx, root).files.list("/", { recursive: true })) {
-            if (e.kind !== "file" || e.path.split("/").some((p) => p.startsWith("."))) continue;
-            if (paths.push(e.path.slice(1)) >= FIND_LIMIT) break;
-          }
+          const found = await filePaths(located(ctx, root).files);
+          return { uri: root, name: title, ...found };
         } catch (e) {
           // a storage out of reach (another browser's folder) hides no other project's files
           console.warn(`${root}: its files are not listed`, e);
         }
-        return { uri: root, name: title, paths };
+        return { uri: root, name: title, paths: [], truncated: false };
       }),
     ),
   })),

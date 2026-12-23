@@ -30,6 +30,7 @@
   "page.picker.findFile": "Найти файл",
   "page.picker.none": "Ничего не найдено",
   "page.picker.loading": "Загрузка…",
+  "page.picker.moreFiles": "В проекте слишком много файлов: самые глубокие не показаны",
   "page.menu.mountLocal": "Подключить локальную папку…",
   "page.menu.grantAgain": "Снова разрешить доступ к папкам",
   "page.views": "Виды",

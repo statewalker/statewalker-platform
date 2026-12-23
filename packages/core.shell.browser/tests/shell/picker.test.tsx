@@ -111,6 +111,29 @@ it("a page item's key works in a field; not while a dialog waits, nor does the b
   expect(openFile).toHaveBeenCalledTimes(1);
 });
 
+it("a key is the letter typed, not another layout's in its place; its place where no Latin letter is", () => {
+  workbench();
+  const field = screen.getByLabelText("field");
+  // Dvorak: Ctrl+R, the browser's reload
+  expect(fireEvent.keyDown(field, { key: "r", code: "KeyO", ctrlKey: true })).toBe(true);
+  expect(openFile).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, { key: "щ", code: "KeyO", ctrlKey: true });
+  expect(openFile).toHaveBeenCalledTimes(1);
+});
+
+it("says at the foot what a list leaves out", async () => {
+  workbench();
+  const title = ["x.files", "Files"] as const;
+  act(() =>
+    openPicker({
+      title,
+      placeholder: title,
+      items: () => ({ items: [], note: ["x.more", "More"] }),
+    }),
+  );
+  expect(await screen.findByText("More")).toBeTruthy();
+});
+
 it("shows what a client half lists, and why it could not", async () => {
   workbench();
   const title = ["x.files", "Files"] as const;
