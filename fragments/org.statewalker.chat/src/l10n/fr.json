@@ -21,6 +21,7 @@
   "menus.file.org.statewalker.chat/new": "Nouvelle discussion",
   "error.not-found": "Pas de session « {id} »",
   "views.session": "Discussion",
+  "session.suggest": "Pour commencer, par exemple :",
   "sessions.find": "Chercher dans les discussions",
   "sessions.none": "Aucune discussion n’en parle",
   "sessions.today": "Aujourd’hui",

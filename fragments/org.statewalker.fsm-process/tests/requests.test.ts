@@ -9,7 +9,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   ListRuns,
@@ -165,6 +165,22 @@ test("a request opened by a run notifies its addressee, opens as their view, is 
   await bob.until(() => !bob.surfaces().includes(view));
   // told once
   expect(notes(bob, "bob")).toHaveLength(1);
+}, 60_000);
+
+test("a request's notification follows its setting: not told, or in the bell's list alone", async () => {
+  const { runAs, tab, review, viewOf, notes } = await requestsRuntime();
+  const bob = await tab("bob");
+  const opened = async (value: string, title: string) => {
+    await runAs("alice", SetSetting, { key: "org.statewalker.fsm-process/notify", value });
+    await viewOf(bob, await review("bob", title));
+    await new Promise((r) => setTimeout(r, 300)); // the notification follows the request
+  };
+  await opened("off", "Dropped");
+  expect(notes(bob, "bob")).toEqual([]);
+  await opened("bell", "Listed");
+  await bob.until(() => notes(bob, "bob").length > 0);
+  expect(notes(bob, "bob")).toHaveLength(1);
+  expect(notes(bob, "bob")[0]).toMatchObject({ quiet: true });
 }, 60_000);
 
 test("a request a timer opens, while nobody acts on the runtime, notifies and opens too", async () => {

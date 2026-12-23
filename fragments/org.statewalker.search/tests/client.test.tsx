@@ -6,10 +6,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, SearchPanel } from "../client/client.js";
-import { SEARCH_PANEL, SEARCH_TYPE, searchView } from "../src/api.js";
+import { activate, SearchPanel, start } from "../client/client.js";
+import { SEARCH_PANEL, SEARCH_TYPE, Status, searchView, Unread } from "../src/api.js";
 import fragment from "../src/index.js";
 
 const VIEW = searchView("alice");
@@ -36,6 +36,16 @@ const labels = {
   none: "Nothing matches.",
   lines: "lines {start}–{end}",
   open: "Open",
+  reading: "What search reads",
+  read: "Files read: {count}",
+  notYet: "Not read yet",
+  checked: "checked {when}",
+  unread: "Files not read: {count}",
+  more: "and {count} more",
+  partial: "Too many files",
+  kind: "not a text file",
+  size: "larger than 2 MB",
+  again: "Read again",
 };
 const hit = {
   uri: "resource://notes/guide/setup.md",
@@ -93,9 +103,80 @@ it("draws the blocks found; one opens its document", () => {
 });
 
 it("says when nothing matches, when it is searching, and why it failed", () => {
-  const { props } = clientWith({ labels, results: [], busy: true, status: "Nothing to look for" });
+  const { props } = clientWith({
+    labels,
+    query: "zebra",
+    results: [],
+    busy: true,
+    status: "Nothing to look for",
+  });
   render(<SearchPanel {...props} />);
   expect(screen.getByText("Nothing matches.")).toBeTruthy();
   expect(screen.getByText("Searching…")).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toBe("Nothing to look for");
+});
+
+/** What the runtime answers the page's member. */
+const answers: Record<string, unknown> = {
+  [Status.id]: {
+    indexes: [
+      { project: "resource://notes", documents: 3, blocks: 9, indexed: 1 },
+      { project: "resource://site", documents: 0, blocks: 0 },
+    ],
+  },
+  [Unread.id]: {
+    indexes: [
+      {
+        project: "resource://notes",
+        files: [
+          { path: "photo.png", reason: "kind" },
+          { path: "big.csv", reason: "size" },
+        ],
+        total: 5,
+        partial: false,
+      },
+      { project: "resource://site", files: [], total: 0, partial: true },
+    ],
+  },
+};
+
+it("with no words typed, asks for and draws what a search reads; a project is read again", async () => {
+  const ask = vi.fn(async (id: string) => answers[id]);
+  start({ run: ask } as never);
+  const model = { labels, results: null, rereading: "resource://site", reread: 0 };
+  const { props, run } = clientWith(model);
+  const { rerender } = render(<SearchPanel {...props} />);
+  const part = within(await screen.findByRole("region", { name: "What search reads" }));
+  expect(part.getByText(/^Files read: 3 · checked /)).toBeTruthy();
+  expect(part.getByText("Not read yet")).toBeTruthy();
+  expect(part.getByText("Too many files")).toBeTruthy();
+  expect(part.queryByText("photo.png")).toBeNull();
+  fireEvent.click(part.getByRole("button", { name: "Files not read: 5" }));
+  expect(part.getByText("photo.png").parentElement?.textContent).toContain("not a text file");
+  expect(part.getByText("big.csv").parentElement?.textContent).toContain("larger than 2 MB");
+  expect(part.getByText("and 3 more")).toBeTruthy();
+  const again = part.getByRole("button", { name: "Read again notes" }) as HTMLButtonElement;
+  fireEvent.click(again);
+  expect(run).toHaveBeenLastCalledWith(VIEW, {
+    name: "read",
+    context: { project: "resource://notes" },
+  });
+  expect(again.disabled).toBe(false);
+  const site = part.getByRole("button", { name: "Read again site" }) as HTMLButtonElement;
+  expect(site.disabled).toBe(true);
+  // read again: asked for anew
+  expect(ask).toHaveBeenCalledTimes(2);
+  model.reread = 1;
+  rerender(<SearchPanel {...props} />);
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(4));
+  // words typed: the results' place
+  fireEvent.change(screen.getByPlaceholderText("Search the projects"), { target: { value: "x" } });
+  expect(screen.queryByRole("region", { name: "What search reads" })).toBeNull();
+});
+
+it("says why what a search reads cannot be listed", async () => {
+  start({ run: vi.fn().mockRejectedValue(new Error("No connection")) } as never);
+  const { props } = clientWith({ labels, results: null });
+  render(<SearchPanel {...props} />);
+  expect((await screen.findByRole("alert")).textContent).toBe("No connection");
 });

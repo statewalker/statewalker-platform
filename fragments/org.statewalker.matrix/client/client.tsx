@@ -9,7 +9,7 @@ import { runOn, useModel } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
-import { MATRIX_PANEL } from "../src/api.js";
+import { MATRIX_PANEL, MATRIX_VIEW } from "../src/api.js";
 
 interface Model {
   labels?: Record<string, string>;
@@ -145,4 +145,5 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
 /** Registers the Matrix view's panel. Its tab (title and icon) is the view type's. */
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(MATRIX_PANEL, MatrixPanel);
+  renderer.surface?.({ match: MATRIX_VIEW, embeds: true });
 }

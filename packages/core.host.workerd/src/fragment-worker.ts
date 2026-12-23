@@ -23,12 +23,12 @@ import {
 } from "@statewalker/core.host";
 import {
   type AnyFragment,
-  instanceOf,
   newCatalog,
   objectBindings,
   type WorkerLoader,
 } from "@statewalker/core.sdk";
 import { type FragmentService, type RuntimeService, runtimeOf } from "./cloudflare.js";
+import { pinnedArgs } from "./instance-call.js";
 import { alarmPortOf, type DurableObjectClass, type WorkerOptions } from "./worker.js";
 
 interface FragmentEnv {
@@ -93,30 +93,11 @@ export function fragmentWorker(fragment: AnyFragment, options: WorkerOptions = {
     }
   }
 
-  const PINNED = [
-    "invoke",
-    "jobReport",
-    "jobRead",
-    "jobCancel",
-    "jobStep",
-    "instanceAdd",
-    "instanceDelete",
-  ];
   class FragmentEntrypoint extends WorkerEntrypoint<FragmentEnv> implements FragmentService {
     async call(name: string, method: string, args: unknown[] = []) {
       const runtime = runtimeOf(name, fragment.id);
       if (!runtime) throw new Error(`"${name}" is not an instance of "${fragment.id}"`);
-      // the methods whose first arguments name the instance's runtime and fragment: those the
-      // binding's name says, never the caller's (a job's: statewalker/statewalker-root#880); an
-      // invoke's key too (its sixth argument), the one the name says or none
-      const key = instanceOf(name)?.key;
-      const sent = PINNED.includes(method)
-        ? [runtime, fragment.id, ...(args as unknown[]).slice(2)]
-        : args;
-      if (method === "invoke") {
-        sent.length = Math.min(sent.length, 5);
-        if (key !== undefined) sent.push(...Array(5 - sent.length).fill(undefined), key);
-      }
+      const sent = pinnedArgs(name, method, args);
       // biome-ignore lint/suspicious/noExplicitAny: the method arrives as a string; the instance checks it
       return this.env.INSTANCE.getByName(name).call(method as any, sent as any);
     }

@@ -7,7 +7,8 @@
 // it again as its member, so nobody is sent what they may not see. A job's view is marked only
 // when its own job moved on, and reads only the log lines after the last stamp it has.
 
-import { type Ctx, type JobDetail, Jobs, viewType } from "@statewalker/core.sdk";
+import { type Ctx, type JobDetail, type JobInfo, Jobs, viewType } from "@statewalker/core.sdk";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   CancelJob,
   GetJob,
@@ -19,7 +20,7 @@ import {
   ListJobs,
   OpenJob,
 } from "./api.js";
-import { TEXTS } from "./texts.js";
+import { ASKED, TEXTS } from "./texts.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 type ViewObject = ActionContext["object"];
@@ -84,23 +85,47 @@ export const views = () => {
   const readList = (_o: ViewObject, ctx: Ctx) => listOf(ctx);
   const readJob = (o: ViewObject, ctx: Ctx) =>
     jobOf(ctx, String(o.params?.job ?? ""), o.data.job as JobDetail | undefined);
-  const cancel = (ctx: Ctx, job: unknown) => ctx.runtime.run(CancelJob, { job: String(job) });
+  /** Cancels a job once the member said yes, in the workbench's dialog, on their own page. */
+  const askCancel = async (ctx: Ctx, user: string | undefined, job: string, title: string) => {
+    const t = (key: string) => ctx.t(key, ASKED[key] ?? "", { title });
+    const answer = await ctx.get(Workbench).ask({
+      ...(user ? { answeredBy: user } : {}),
+      title: await t("cancel.title"),
+      message: await t("cancel.message"),
+      choices: [
+        { id: "yes", label: await t("cancel.yes"), variant: "destructive" },
+        { id: "cancel", label: await t("cancel.no") },
+      ],
+    });
+    if (answer.choice === "yes") await ctx.runtime.run(CancelJob, { job });
+  };
+  /** The same WITHOUT waiting for the answer: a view does nothing else while an action of it runs,
+   * and would show the job as it was until then. Its end reaches the view as any job change. */
+  const cancel = (ctx: Ctx, job: unknown, shown: readonly (JobInfo | undefined)[]) => {
+    const title = shown.find((j) => j?.id === job)?.title ?? String(job);
+    const user = ctx.runtime.principal().user;
+    void askCancel(ctx, user, String(job), title).catch((e) =>
+      ctx.get(Workbench).notify("error", failure(e), user ? { user } : {}),
+    );
+  };
   return [
     viewType({
       type: JOBS_TYPE,
       title: "Jobs",
       icon: "list",
       on: [JobsChanged],
-      data: ["labels", "jobs", "error", "stale"],
+      data: ["labels", "jobs", "member", "error", "stale"],
       async load(object, ctx) {
         object.data.labels = await labelsOf(ctx);
+        object.data.member = String(object.params?.user ?? "");
         // any job's change may be one of the member's
         mark(object);
       },
       components: () => [{ id: "root", component: JOBS_PANEL }],
       actions: {
         refresh: acting(async () => {}, readList),
-        cancel: acting((ctx, { job }) => cancel(ctx, job), readList),
+        cancel: async ({ object, input, ctx }) =>
+          cancel(ctx, input?.job, (object.data.jobs ?? []) as JobInfo[]),
         open: acting((ctx, { job }) => ctx.runtime.run(OpenJob, { job: String(job) }), readList),
       },
     }),
@@ -143,7 +168,8 @@ export const views = () => {
       components: () => [{ id: "root", component: JOB_PANEL }],
       actions: {
         refresh: acting(async () => {}, readJob),
-        cancel: acting((ctx, _input, object) => cancel(ctx, object.params?.job), readJob),
+        cancel: async ({ object, ctx }) =>
+          cancel(ctx, object.params?.job, [object.data.job as JobInfo | undefined]),
       },
     }),
   ];

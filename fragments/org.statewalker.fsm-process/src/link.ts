@@ -13,7 +13,7 @@ import { type AdapterLink, adapter, type Workspace } from "@statewalker/core.sdk
 import { type DebuggerTarget, Engine, type EngineApi, RunsChanged } from "./api.js";
 import type { server } from "./server.js";
 
-export type Settings = { library: string; agents: string };
+export type Settings = { library: string; agents: string; notify: string };
 
 /** The methods that move the runs: each announces `RunsChanged` once it answers. */
 const MOVES = new Set<string>([

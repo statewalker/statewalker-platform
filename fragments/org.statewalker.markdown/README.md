@@ -48,7 +48,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 - The editor (the view type `org.statewalker.markdown/editor`, the `Editor` of `.md` and `.markdown` files): the text as a shared field, Save (and a save after a pause in typing), the status and the outline. Any write of the note, from this editor, another connection or a command, reloads it. Opening a note adds it to the recent list.
 - `resource+html://<project>/<path>.md` (`Html`): the note rendered with `marked` as `<article class="theme-<theme>">`, themed by the setting `org.statewalker.markdown/theme` (`plain` or `notes-light`).
 - Adapters in `/api`: `Outline` on a `text/markdown` resource, and `RecentNotes` on the workspace.
-- The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. Links to files open them with `OpenResource`, `#heading` links scroll, and images are read through the runtime. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
+- The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. Links to files open them with `OpenResource`, `#heading` links scroll, images are read through the runtime, and a todo (`- [ ]`) is ticked in the preview: its line changes as if typed there, so it is saved after the pause and Undo takes it back. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
 - system.files' setting `system.files/markdown-editor` chooses this editor or another for Markdown files.
 
 ## Requires
@@ -87,6 +87,7 @@ Its tests pair the halves by its package's entries and take its version from `pa
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and its client half and assets are in the package.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a note's outline and its HTML rendition follow its writes; a note opened in its editor shows its text and outline, saves, the open editor follows the write, and it is listed among the notes opened last across a sleep; a stranger neither reads a note's outline nor saves it.
+- `tests/tasks.test.ts` (jsdom for the editor): each todo's source line as the preview draws them (nested, numbered, quoted; none in a code block, none where two lines could be it), the one character a tick changes, and a box of the preview ticking its line, in notes with Windows line ends too, and after the note changed elsewhere.
 - Opening, saving and the HTML view also run in the files and notes applications' tests.
 
 ## Layer

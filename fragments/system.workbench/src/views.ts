@@ -1,4 +1,4 @@
-// The workbench's two view objects:
+// The workbench's view objects:
 //
 //   workbench (one per workspace)  data: menus (the menu bar's menus, the status bar's and the
 //            activity bar's items, and every other menu, for the views whose context menus name
@@ -23,6 +23,8 @@
 //            of the menu "settings": a fragment's own page, the S3 storages say).
 //            actions: set {key, value, scope} (null resets), run {command}; close (every view's)
 //            closes the dialog. The page draws it as a modal, not a panel (SettingsDialog).
+//   browser-data (a group of the settings dialog)  no data: what the page's browser keeps, which
+//            the page alone can read and draws (BrowserData).
 //
 // Source: statewalker-platform system.workbench (menus, the menu bar, dialogs, notifications) and
 // system.settings (categories, the settings page), as apps/files uses them; the settings dialog
@@ -53,6 +55,7 @@ import {
 import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
+export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow. */
 const BAR: Record<string, string> = { file: "File", edit: "Edit", view: "View", help: "Help" };
@@ -284,5 +287,11 @@ export const views = () => [
           .catch((e) => state.notify("error", message(e)));
       },
     },
+  }),
+  viewType({
+    type: BROWSER_DATA_TYPE,
+    title: "Data kept in this browser",
+    data: [],
+    components: () => [{ id: "root", component: "BrowserData" }],
   }),
 ];

@@ -28,5 +28,11 @@
   "viewer.saved": "Gespeichert",
   "viewer.show": "Zeigen",
   "viewer.sources": "Quellen",
-  "views.viewer": "Wiki"
+  "views.viewer": "Wiki",
+  "question.status": "Wie steht es um {topic}?",
+  "question.figures": "Fasse die Zahlen für {quarter} zusammen",
+  "question.meeting": "Was wurde beim Treffen am {date} vereinbart?",
+  "question.about": "Was haben wir zu {topic}?",
+  "question.todo": "Was ist auf meiner Aufgabenliste noch offen?",
+  "question.folder": "Worum geht es in {title}?"
 }

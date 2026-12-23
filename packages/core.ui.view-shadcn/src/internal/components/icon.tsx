@@ -8,6 +8,7 @@ import {
   AlertCircle,
   AppWindow,
   ArrowUp,
+  Bell,
   BookOpen,
   Check,
   ChevronDown,
@@ -95,6 +96,7 @@ const ICONS: Record<string, LucideIcon> = {
   // chrome
   alert: AlertCircle,
   "arrow-up": ArrowUp,
+  bell: Bell,
   "book-open": BookOpen,
   check: Check,
   "chevron-down": ChevronDown,

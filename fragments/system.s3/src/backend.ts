@@ -20,8 +20,21 @@ export { installDomParser };
 import type { S3Connection } from "./api.js";
 
 /** S3FilesApi, except that a write of no chunks creates an empty file, as every other FilesApi
- * does (S3FilesApi sends no request then): New File writes no bytes. */
+ * does (S3FilesApi sends no request then): New File writes no bytes. And a listing that fails says
+ * S3's error code, not its message alone: a storage that worked when it was opened can fail later
+ * (its key revoked, its network gone), and ./reasons.ts tells why by the code. */
 class S3Files extends S3FilesApi {
+  override async *list(
+    path: string,
+    options?: Parameters<S3FilesApi["list"]>[1],
+  ): ReturnType<S3FilesApi["list"]> {
+    try {
+      yield* super.list(path, options);
+    } catch (error) {
+      throw new Error(describeS3Error(error), { cause: error });
+    }
+  }
+
   override write(
     path: string,
     content: Parameters<S3FilesApi["write"]>[1],
@@ -38,11 +51,21 @@ class S3Files extends S3FilesApi {
   }
 }
 
-/** An S3 error as one line: its name, HTTP status and message. */
+/** An S3 error as one line: its name, HTTP status and message, or its code when it has no message
+ * (Node's AggregateError, for a host with several addresses of which none answers). */
 export function describeS3Error(error: unknown): string {
   if (error instanceof Error) {
-    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
-    const message = error.message && error.message !== "UnknownError" ? error.message : "";
+    const { $metadata, code } = error as {
+      $metadata?: { httpStatusCode?: number };
+      code?: unknown;
+    };
+    const status = $metadata?.httpStatusCode;
+    const message =
+      error.message && error.message !== "UnknownError"
+        ? error.message
+        : typeof code === "string"
+          ? code
+          : "";
     return [error.name, status ? `(HTTP ${status})` : "", message].filter(Boolean).join(" ");
   }
   return String(error);
@@ -72,7 +95,10 @@ export const openS3: FilesBackend = async (spec) => {
   try {
     for await (const _ of files.list("/")) break;
   } catch (error) {
-    throw new Error(`S3 ${s3.bucket} at ${s3.endpoint}: ${describeS3Error(error)}`);
+    // already in describeS3Error's words, by S3Files' `list`
+    throw new Error(`S3 ${s3.bucket} at ${s3.endpoint}: ${(error as Error).message}`, {
+      cause: error,
+    });
   }
   return files;
 };
