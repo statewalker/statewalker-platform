@@ -78,8 +78,8 @@ import {
   connect,
   content,
   HOST,
-  isDevelopment,
   narrow,
+  needsNoLogin,
   pageLink,
   pageStorages,
   person,
@@ -730,7 +730,7 @@ function Shell({ client, registry }: AppProps) {
 /** Waits until somebody is signed in: at once on a development host, or with this browser's key;
  * otherwise the sign-in screen is drawn until an invite is taken. */
 async function signedIn(): Promise<void> {
-  if (await isDevelopment()) return;
+  if (await needsNoLogin()) return;
   // an invite leaves the address at once: it is not kept in the history, nor copied with it
   const invited = inviteIn(location.hash);
   if (invited) history.replaceState(null, "", `${location.pathname}${location.search}`);

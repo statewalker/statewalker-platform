@@ -362,8 +362,8 @@ if (target === "local") {
   await runOnHost(
     {
       ...app,
-      buildCloudflare: async (prefix) => {
-        const built = await buildCloudflare(prefix);
+      buildCloudflare: async (prefix, options) => {
+        const built = await buildCloudflare(prefix, options);
         writeFileSync(join(built.folders[0] as string, ".dev.vars"), `MEASURE_KEY=${key}\n`);
         return built;
       },

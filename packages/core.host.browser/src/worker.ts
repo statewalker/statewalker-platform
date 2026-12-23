@@ -10,6 +10,10 @@
 //   { id, path, method, body, headers }  a request to the edge (@statewalker/core.host/edge); the reply
 //                                         is { id, status, type, headers, body } (the response's
 //                                         bytes); a request that throws is a 500
+//   { id, path: "/auth/local", method: "POST", body: { user } }  answered here, { token }: the page
+//                                         signs in as the owner of a runtime, without a login. The
+//                                         platform is the page's own, and nothing but this page can
+//                                         ask: the application's Worker has no such route
 //   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
 //                                         (/runtimes/<user>/<name>/ws/<runtime|events|storage>)
 //                                         relayed to the port
@@ -22,7 +26,8 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime } from "@statewalker/cellb/browser";
 import { connectionPath } from "@statewalker/core.host/page";
-import { hex } from "@statewalker/core.sdk/access/tokens";
+import { isUserName } from "@statewalker/core.sdk/access/sign-in";
+import { hex, issueToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 
 /** What the host needs of the worker's global scope (a Dedicated Worker's `self`). */
@@ -93,14 +98,14 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       fetch(new URL("./worker.js", base)).then((r) => r.text()),
     ]);
     if (base.searchParams.get("debug") === "1") config.vars = { ...config.vars, DEBUG_API: "1" };
-    // The gateway's key pair, made in this tab for its platform (the Worker holds it); the
-    // development issuer signs the page in.
+    // The gateway's key pair, made in this tab for its platform (the Worker holds it). No
+    // development sign-in: `signIn` below is the page's.
     const keys = generateKeypair();
     config.vars = {
       ...config.vars,
       AUTH_PUBLIC_KEY: hex(keys.publicKey),
       AUTH_SECRET_KEY: hex(keys.secretKey),
-      AUTH_DEV: "1",
+      AUTH_DEV: "0",
     };
     // One worker of this application per origin holds its pool: a reload waits for the previous
     // worker to let it go, another tab of the application is told so. Only a real worker (no
@@ -152,6 +157,14 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       port.onmessage = (e) => ws.send(e.data);
     };
 
+    /** The page's token for `user`, whose runtimes this tab holds. */
+    const signIn = async (body: BodyInit | undefined) => {
+      const { user } = await new Response(body).json();
+      return isUserName(user)
+        ? Response.json({ token: issueToken(hex(keys.secretKey), user) })
+        : Response.json({ error: { code: "invalid", message: "local: user" } }, { status: 400 });
+    };
+
     scope.onmessage = async ({ data, ports }) => {
       const { id, path, method, body, headers, connect, kind, token } = data as {
         id?: number;
@@ -175,7 +188,10 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       }
       let res: Response;
       try {
-        res = await runtime.fetch(new Request(`http://browser${path}`, { method, body, headers }));
+        res =
+          method === "POST" && path === "/auth/local"
+            ? await signIn(body)
+            : await runtime.fetch(new Request(`http://browser${path}`, { method, body, headers }));
       } catch (e) {
         // every request is answered: a failure is a 500, never a page left waiting, in the
         // platform's envelope `{ error: { code, message } }` (statewalker/statewalker-root#1006)

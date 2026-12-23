@@ -9,8 +9,10 @@
 // { error: { code, message, data? } } (thrown as a `CommandFailure`); a resource's bytes by GET and PUT /api/runtime/content; with `?debug=1` (the
 // scenario's run in a tab), the debug routes too. Every call carries a session token: a header on
 // requests, `?token=` on the WebSocket's URL. It is the token of the person signed in to the host
-// with this browser's key (person.ts); on a development host, of the runtime's user
-// ("<user>/<name>"), from its development issuer (POST /auth/dev-login, Q1).
+// with this browser's key (person.ts). Nobody signs in to a platform in this tab, which is this
+// page's alone, nor to a development host: a call carries a token of the runtime's user
+// ("<user>/<name>"), from the tab's worker (POST /auth/local) or the host's development issuer
+// (POST /auth/dev-login, Q1).
 
 import {
   apiPath,
@@ -105,9 +107,11 @@ export const person = personAt((path, body) =>
   send(path, { method: "POST", body: JSON.stringify(body) }),
 );
 
-/** Whether this host signs people in by name, for development: asked once. */
+/** Whether this page needs nobody to sign in: its platform is in this tab, or the host signs
+ * people in by name, for development (asked once). */
 let development: Promise<boolean> | undefined;
-export function isDevelopment(): Promise<boolean> {
+export function needsNoLogin(): Promise<boolean> {
+  if (HOST === "browser") return Promise.resolve(true);
   development ??= send("/.well-known/host.json", { method: "GET" }).then(async (res) => {
     const { auth } = (await res.json()) as { auth?: { devLogin?: string; signIn?: string } };
     return !!auth?.devLogin || !auth?.signIn;
@@ -120,10 +124,10 @@ export function isDevelopment(): Promise<boolean> {
 
 const tokens = new Map<string, Promise<string>>();
 /** Whose token a call to runtime `name` carries: the person's own, whoever owns the runtime; on
- * a development host, its owner's. */
+ * a host that needs no login, its owner's. */
 const PERSON = "";
 const holder = async (name: string) =>
-  (await isDevelopment()) ? (name.split("/")[0] ?? "") : PERSON;
+  (await needsNoLogin()) ? (name.split("/")[0] ?? "") : PERSON;
 
 /** The session token for a call to runtime `name`, signed in once. */
 async function tokenFor(name: string): Promise<string> {
@@ -133,13 +137,14 @@ async function tokenFor(name: string): Promise<string> {
     token =
       user === PERSON
         ? person.signIn().then((signed) => signed.token)
-        : send("/auth/dev-login", { method: "POST", body: JSON.stringify({ user }) }).then(
-            async (res) => {
-              const reply = await res.json();
-              if (!reply.token) throw failureOf(reply, res.status);
-              return reply.token as string;
-            },
-          );
+        : send(HOST === "browser" ? "/auth/local" : "/auth/dev-login", {
+            method: "POST",
+            body: JSON.stringify({ user }),
+          }).then(async (res) => {
+            const reply = await res.json();
+            if (!reply.token) throw failureOf(reply, res.status);
+            return reply.token as string;
+          });
     tokens.set(user, token);
     token.catch(() => tokens.delete(user));
   }
