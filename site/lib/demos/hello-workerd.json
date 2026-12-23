@@ -146,6 +146,11 @@
               "title": "Set the display language"
             },
             {
+              "id": "system.workbench/outline",
+              "source": "system.workbench",
+              "title": "Outline"
+            },
+            {
               "id": "system.workbench/settings",
               "source": "system.workbench",
               "title": "Settings"
