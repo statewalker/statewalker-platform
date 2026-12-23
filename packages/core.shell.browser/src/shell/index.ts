@@ -2,11 +2,14 @@
 // explorer's FilesTree, FilePanel, MountsTable): the workbench's texts, view models, actions, menus,
 // drag and drop, the page's breakpoints, a value to copy.
 
+export { makeInvite, mayInvite } from "../connection/index.js";
 export { pageRegistry } from "./components.js";
 export { CopyValue, type CopyValueProps } from "./copy-value.js";
 export { type PageOptions, type PageStart, startPage } from "./page.js";
 export { openPicker, type Picker, type PickerItem, type PickerList } from "./picker.js";
+export { QrCode } from "./qr-code.js";
 export { recentFiles } from "./recent.js";
+export { ToolControls, useDocument } from "./tools.js";
 export {
   DRAG_TYPE,
   dragProps,

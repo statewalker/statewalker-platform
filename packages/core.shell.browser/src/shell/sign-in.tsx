@@ -12,7 +12,7 @@ import {
   Label,
 } from "@statewalker/core.ui.view-shadcn";
 import { useState } from "react";
-import type { SignedIn } from "../connection/index.js";
+import type { Invitation, SignedIn } from "../connection/index.js";
 import { useT } from "./workbench.js";
 
 export interface SignInProps {
@@ -22,16 +22,56 @@ export interface SignInProps {
   current?: SignedIn;
   /** The name whose key this browser holds and the host no longer accepts. */
   refused?: string;
+  /** What the invite gives, when the host says it. */
+  invitation?: Invitation;
+  /** Why the link the page was opened with works no more. */
+  ended?: string;
+  /** Says no to an invite to a workspace. */
+  decline?(invite: string): Promise<void>;
   enroll(invite: { name: string; invite: string }): Promise<SignedIn>;
   onSignedIn(signed: SignedIn): void;
 }
 
-export function SignIn({ invited, current, refused, enroll, onSignedIn }: SignInProps) {
+export function SignIn({
+  invited,
+  invitation,
+  ended,
+  current,
+  refused,
+  enroll,
+  decline,
+  onSignedIn,
+}: SignInProps) {
   const t = useT();
-  const [invite, setInvite] = useState(invited);
+  const over =
+    invitation && invitation.state !== "waiting"
+      ? {
+          accepted: t("signIn.used", "This invite has been used. Ask for a new one."),
+          declined: t("signIn.wasDeclined", "This invite was declined. Ask for a new one."),
+          expired: t("signIn.expired", "This invite has expired. Ask for a new one."),
+          cancelled: t("signIn.cancelled", "This invite was cancelled. Ask for a new one."),
+        }[invitation.state]
+      : ended;
+  const [invite, setInvite] = useState(over ? undefined : invited);
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState(over);
+  const [declined, setDeclined] = useState(false);
+  /** The workspace it opens; not the one of another link pasted since. */
+  const to = invite && invite === invited && invitation?.runtime ? invitation : undefined;
+  const refuse = async () => {
+    if (!invite || !decline) return;
+    setBusy(true);
+    try {
+      await decline(invite.invite);
+      setDeclined(true);
+      setInvite(undefined);
+      setError(undefined);
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    }
+    setBusy(false);
+  };
   const join = async (given: { name: string; invite: string }) => {
     setBusy(true);
     setError(undefined);
@@ -62,8 +102,25 @@ export function SignIn({ invited, current, refused, enroll, onSignedIn }: SignIn
         <h1 className="text-xl font-semibold">
           {invite
             ? t("signIn.welcome", "Welcome, {name}", { name: invite.name })
-            : t("signIn.title", "Sign in")}
+            : declined
+              ? t("signIn.declined", "You declined the invite")
+              : t("signIn.title", "Sign in")}
         </h1>
+        {to ? (
+          <p className="text-sm">
+            {t(
+              `signIn.to.${to.level}`,
+              {
+                read: "{by} invites you to the workspace “{workspace}”. You will be able to read it.",
+                write:
+                  "{by} invites you to the workspace “{workspace}”. You will be able to read and change it.",
+                admin:
+                  "{by} invites you to the workspace “{workspace}”, as one of its owners. You will be able to change it and to choose who else can open it.",
+              }[to.level ?? "read"],
+              { by: to.by, workspace: to.runtime },
+            )}
+          </p>
+        ) : null}
         <p className="text-sm text-muted-foreground">
           {invite
             ? t(
@@ -73,7 +130,7 @@ export function SignIn({ invited, current, refused, enroll, onSignedIn }: SignIn
             : refused
               ? t(
                   "signIn.refused",
-                  "This browser's key no longer opens “{name}”. Ask the person who runs this application for a new invite link.",
+                  "This browser's key no longer opens “{name}”. Ask the person who runs this application for a new invite link. Or link this browser from another of your devices, in Settings > You.",
                   { name: refused },
                 )
               : t(
@@ -108,8 +165,13 @@ export function SignIn({ invited, current, refused, enroll, onSignedIn }: SignIn
           </div>
         )}
         <Button type="submit" disabled={busy || (!invite && !link.trim())}>
-          {t("signIn.continue", "Continue")}
+          {to ? t("signIn.join", "Join") : t("signIn.continue", "Continue")}
         </Button>
+        {to && decline ? (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void refuse()}>
+            {t("signIn.decline", "Decline")}
+          </Button>
+        ) : null}
         {current ? (
           <Button
             type="button"

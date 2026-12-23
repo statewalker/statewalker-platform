@@ -7,7 +7,7 @@
 // The other app components of the page that read their view object's data model directly (lists
 // of rows, menus, settings), as the data model is the object's and the components only draw it:
 // `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
-
+import type { EditorTool } from "@statewalker/core.sdk/client";
 import {
   Button,
   Icon,
@@ -41,8 +41,10 @@ import {
 } from "react";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { Dialog } from "./dialog.js";
+import { matches, typing } from "./keys.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
+import { keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -248,47 +250,91 @@ export function Toolbar({ client, surfaceId, props }: ComponentProps) {
   );
 }
 
-/** Does a keydown match "Ctrl+Shift+N", "F2", "Delete", "Ctrl+,"? (Ctrl is Cmd on a Mac.) A letter
- * is the one typed; its place on the keyboard counts only where none of a to z is typed there
- * (a Cyrillic keyboard, Alt on a Mac). */
-function matches(spec: string, e: KeyboardEvent): boolean {
-  const parts = spec.split("+");
-  const key = parts.pop() ?? "";
-  const mods = new Set(parts.map((m) => m.toLowerCase()));
-  if (mods.has("ctrl") !== (e.ctrlKey || e.metaKey)) return false;
-  if (mods.has("alt") !== e.altKey) return false;
-  if (mods.has("shift") !== e.shiftKey) return false;
-  if (key.length === 1)
-    return (
-      e.key.toLowerCase() === key.toLowerCase() ||
-      (!/^[a-z]$/i.test(e.key) && e.code === `Key${key.toUpperCase()}`) ||
-      (key === "," && e.code === "Comma")
-    );
-  return e.key === key;
+// ---- the workbench ---------------------------------------------------------------------------
+
+type BarEntry = PointMenuEntry & { disabled?: boolean; checked?: boolean };
+
+/** The titles of the menus an editor may bring with it. */
+const TOOL_MENUS: Record<string, string> = {
+  edit: "Edit",
+  insert: "Insert",
+  format: "Format",
+  data: "Data",
+};
+
+/** The menu bar's menus with those only the document worked in has (Format), after Edit. */
+function withToolMenus(
+  menus: Json[],
+  tools: readonly EditorTool[] | undefined,
+  t: ReturnType<typeof useT>,
+): Json[] {
+  const known = new Set(menus.map((m) => m.id));
+  const own = [...new Set((tools ?? []).flatMap((i) => (i.menu ? [i.menu] : [])))]
+    .filter((id) => !known.has(id))
+    .map((id) => ({ id, title: t(`menu.${id}`, TOOL_MENUS[id] ?? id), items: [] }));
+  const at = menus.findIndex((m) => m.id === "edit") + 1 || menus.findIndex((m) => m.id !== "file");
+  return at < 0 ? [...menus, ...own] : [...menus.slice(0, at), ...own, ...menus.slice(at)];
 }
 
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-
-// ---- the workbench ---------------------------------------------------------------------------
+/** The entries of a menu that act on the document worked in. The Edit menu always has Undo and
+ * Redo, greyed when there is nothing to undo or no document. */
+function toolEntries(
+  menu: string,
+  tools: readonly EditorTool[] = [],
+  t: ReturnType<typeof useT>,
+): BarEntry[] {
+  const own = tools.filter((i) => i.menu === menu);
+  const none = (id: string, label: readonly [string, string], icon: string, key: string) =>
+    own.some((i) => i.id === id)
+      ? []
+      : [{ id, label, icon, key, group: "undo", enabled: false, run() {} }];
+  const all: EditorTool[] =
+    menu === "edit"
+      ? [
+          ...none("undo", ["tools.undo", "Undo"], "undo-2", "Ctrl+Z"),
+          ...none("redo", ["tools.redo", "Redo"], "redo-2", "Ctrl+Shift+Z"),
+          ...own,
+        ]
+      : own;
+  return all.map((tool, i) => ({
+    label: typeof tool.label === "string" ? tool.label : t(tool.label[0], tool.label[1]),
+    icon: tool.icon,
+    hint: tool.key,
+    separator: i > 0 && all[i - 1]?.group !== tool.group,
+    disabled: tool.enabled === false,
+    checked: tool.pressed,
+    onSelect: () => tool.run(),
+  }));
+}
 
 /** The menu bar: shadcn's Menubar (statewalker-platform#289), one menu per bar menu, its triggers
  * sharing keyboard navigation (arrows between menus), each menu's entries with their icons, key
  * hints and group separators, then the page's own items for that menu. */
-export function MenuBar({ menus, run }: { menus: Json[]; run(item: MenuItem): void }) {
+export function MenuBar({
+  menus: given,
+  tools,
+  run,
+}: {
+  menus: Json[];
+  /** Those of the document worked in: their entries come first in their menus. */
+  tools?: readonly EditorTool[];
+  run(item: MenuItem): void;
+}) {
   const page = useContext(PageItems);
   const t = useT();
+  const menus = withToolMenus(given, tools, t);
   return (
     <Menubar
       aria-label={t("menu.bar", "Menu bar")}
       className="h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none"
     >
       {menus.map((m) => {
-        const items: PointMenuEntry[] = [
-          ...entries(m.items ?? [], run),
+        const items: BarEntry[] = [
+          ...toolEntries(m.id, tools, t),
+          ...entries(m.items ?? [], run).map((e, i) => (i === 0 ? { ...e, separator: true } : e)),
           ...(page[m.id] ?? []).map((e, i) => ({ ...e, separator: i === 0 })),
         ];
-        const icons = items.some((x) => x.icon);
+        const icons = items.some((x) => x.icon || x.checked);
         return (
           <MenubarMenu key={m.id}>
             <MenubarTrigger className="px-2.5 hover:bg-accent">{m.title}</MenubarTrigger>
@@ -298,10 +344,13 @@ export function MenuBar({ menus, run }: { menus: Json[]; run(item: MenuItem): vo
                   {item.separator && i > 0 ? <MenubarSeparator /> : null}
                   <MenubarItem
                     variant={item.destructive ? "destructive" : "default"}
+                    disabled={item.disabled}
                     onSelect={() => item.onSelect()}
                   >
                     {icons ? (
-                      item.icon ? (
+                      item.checked ? (
+                        <Icon name="check" className="size-4" />
+                      ) : item.icon ? (
                         <Icon name={item.icon} className="size-4 text-muted-foreground" />
                       ) : (
                         <span className="size-4" />
@@ -549,13 +598,28 @@ export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuI
 /** The workbench object as the page shows it: the menu bar, the dialog, the toasts; and its keys. */
 const COMMANDS_KEY = "Ctrl+P";
 
-/** Every item of the menu bar, the runtime's and the page's, to find by its name. */
+/** Every item of the menu bar, to find by its name: what the document worked in can do now, the
+ * runtime's and the page's. */
 function commandPicker(
   menus: Json[],
+  tools: readonly EditorTool[] | undefined,
+  t: ReturnType<typeof useT>,
   page: Record<string, PointMenuEntry[]>,
   run: (item: MenuItem) => void,
 ) {
-  const items = menus.flatMap((m: Json) => [
+  const items = withToolMenus(menus, tools, t).flatMap((m: Json) => [
+    ...toolEntries(m.id, tools, t)
+      .filter((entry) => !entry.disabled)
+      .map(
+        (entry, i): PickerItem => ({
+          id: `${m.id}:tool:${i}`,
+          label: entry.label,
+          detail: m.title,
+          icon: entry.icon,
+          hint: entry.hint,
+          choose: entry.onSelect,
+        }),
+      ),
     ...((m.items ?? []) as MenuItem[]).map(
       (item, i): PickerItem => ({
         id: `${m.id}:${item.command}:${i}`,
@@ -591,12 +655,20 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   const run = (item: MenuItem) =>
     runPageItem(item) ||
     runOn(client, surfaceId, "run", { command: item.command, args: item.args ?? {} });
-  const keyed = useMemo(() => {
-    const all: MenuItem[] = [
-      ...(model.menus?.bar ?? []).flatMap((m: Json) => m.items),
-      ...(model.menus?.context ?? []),
+  const tools = useTools();
+  // The keys of the Edit menu and of the context menus act on what is selected in another view (a
+  // file in the explorer): they are not for a key pressed in a document.
+  const [keyed, everywhere] = useMemo(() => {
+    const byKey = (items: MenuItem[]) => [
+      ...new Map(items.filter((i) => i.key).map((i) => [i.key, i])).values(),
     ];
-    return [...new Map(all.filter((i) => i.key).map((i) => [i.key, i])).values()];
+    const bar: Json[] = model.menus?.bar ?? [];
+    const context: MenuItem[] = model.menus?.context ?? [];
+    const selection = new Set(
+      [...context, ...bar.filter((m) => m.id === "edit").flatMap((m) => m.items)].map((i) => i.key),
+    );
+    const all = byKey([...bar.flatMap((m) => m.items), ...context]);
+    return [all, all.filter((i) => !selection.has(i.key))];
   }, [model.menus]);
   const dialog = model.dialog;
   const t = useT();
@@ -610,18 +682,20 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         label: t("menu.commands", "Find a Command…"),
         icon: "search",
         hint: COMMANDS_KEY,
-        onSelect: () => openPicker(commandPicker(bar, page, run)),
+        onSelect: () => openPicker(commandPicker(bar, tools, t, page, run)),
       },
     ],
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // a key the editor typed in uses is its own: it has taken it by now
-      const own = e.defaultPrevented
-        ? undefined
-        : Object.values(page)
-            .flat()
-            .find((i) => i.hint && matches(i.hint, e));
+      const { document: inDocument, tool } = keyOwner(e);
+      // a key the document worked in uses is its own; an editor typed in has taken its by now
+      const own =
+        e.defaultPrevented || tool
+          ? undefined
+          : Object.values(page)
+              .flat()
+              .find((i) => i.hint && matches(i.hint, e));
       if (own) {
         // never the browser's (printing, opening a file), even while a dialog waits
         e.preventDefault();
@@ -631,7 +705,11 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       }
       if (dialog || typing(e.target) || document.querySelector("[role=menu], [role=dialog]"))
         return;
-      const item = keyed.find((i) => i.key && matches(i.key, e));
+      if (tool) {
+        e.preventDefault();
+        return tool.run();
+      }
+      const item = (inDocument ? everywhere : keyed).find((i) => i.key && matches(i.key, e));
       if (!item) return;
       e.preventDefault();
       run(item);
@@ -642,7 +720,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   return (
     <>
       <PageItems.Provider value={page}>
-        <MenuBar menus={bar} run={run} />
+        <MenuBar menus={bar} tools={tools} run={run} />
       </PageItems.Provider>
       <PickerDialog
         t={t}

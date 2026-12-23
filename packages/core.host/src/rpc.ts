@@ -3,7 +3,8 @@
 //
 //   edge      what the edge calls (./edge), with the request's token: `entry` runs one
 //             of `public` once the authorizer allows it, `admit` lets a connection in; of a
-//             profile, how its person signs in, which no runtime may ask or change
+//             profile, how its person signs in, which no runtime may ask or change; of a
+//             runtime, the invites made in it (./edge/sign-in)
 //   public    the public API (/api/runtime/<method>, the content route): reached through `entry`
 //             only from outside; the in-process host's `api` calls them directly (tests)
 //   internal  Durable Object to Durable Object: the app runtime calls its profile and its
@@ -18,7 +19,7 @@
 
 export const METHODS = {
   runtime: {
-    edge: ["entry", "admit"],
+    edge: ["entry", "admit", "recordInvite", "inviteOf", "answerInvite"],
     public: [
       "run",
       "attach",
@@ -47,6 +48,8 @@ export const METHODS = {
       "share",
       "revoke",
       "setRules",
+      "invites",
+      "cancelInvite",
       "consent",
       "readContent",
       "writeContent",
@@ -98,7 +101,17 @@ export const METHODS = {
     debug: [],
   },
   profile: {
-    edge: ["person", "enroll", "spend"],
+    edge: [
+      "personOf",
+      "enroll",
+      "spend",
+      "devices",
+      "removeDevice",
+      "startLink",
+      "openLink",
+      "linkState",
+      "answerLink",
+    ],
     public: [],
     internal: [
       "principal",

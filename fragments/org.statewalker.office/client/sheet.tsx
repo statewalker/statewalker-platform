@@ -7,9 +7,10 @@ import {
   XlsxViewer,
   XlsxViewerProvider,
 } from "@extend-ai/react-xlsx";
+import { useDocument } from "@statewalker/core.shell.browser";
 import { Tabs, TabsList, TabsTrigger } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { decodeText, parseCsv, workbookOf } from "./csv.js";
 import {
   Failed,
@@ -28,7 +29,7 @@ export default function SheetViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
   if (reading.status === "failed") return <Failed>{t("viewer.failed")}</Failed>;
   if (reading.status === "loading") return <Loading t={t} />;
-  return <Sheet file={reading.file} t={t} />;
+  return <Sheet surfaceId={props.surfaceId} file={reading.file} t={t} />;
 }
 
 /** The workbook to show: the file itself, or the one made of a CSV's rows. */
@@ -39,7 +40,7 @@ function workbook({ name, bytes }: OfficeFile): ArrayBuffer | undefined {
   return made?.slice().buffer as ArrayBuffer | undefined;
 }
 
-function Sheet({ file, t }: { file: OfficeFile; t: Translate }) {
+function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
   const book = useMemo(() => workbook(file), [file]);
   if (!book) return <Failed>{t("viewer.tooLarge")}</Failed>;
@@ -52,7 +53,8 @@ function Sheet({ file, t }: { file: OfficeFile; t: Translate }) {
       readOnly
       allowResizeInReadOnly
     >
-      <Frame bar={<SheetZoom t={t} />} foot={<SheetTabs />}>
+      <Frame surfaceId={surfaceId} bar={<SheetZoom t={t} />} foot={<SheetTabs />}>
+        <SheetOutline surfaceId={surfaceId} />
         <XlsxViewer
           className="min-h-0 min-w-0 flex-1"
           height="100%"
@@ -81,6 +83,25 @@ function SheetZoom({ t }: { t: Translate }) {
       onZoom={(zoom) => typeof zoom === "number" && setZoomScale(zoom)}
     />
   );
+}
+
+/** The page's Outline of a workbook: its sheets. */
+function SheetOutline({ surfaceId }: { surfaceId: string }) {
+  const { tabs, activeTabIndex, setActiveTabIndex } = useXlsxViewer();
+  const names = tabs.map((tab) => tab.name).join("\n");
+  // the engine gives new functions as it draws: the last one is called
+  const show = useRef(setActiveTabIndex);
+  show.current = setActiveTabIndex;
+  const outline = useMemo(
+    () => ({
+      entries: names ? names.split("\n").map((label, i) => ({ id: String(i), label })) : [],
+      active: String(activeTabIndex),
+      go: (id: string) => show.current(Number(id)),
+    }),
+    [names, activeTabIndex],
+  );
+  useDocument(surfaceId, { outline });
+  return null;
 }
 
 /** The workbook's sheets, in its order; a workbook of one sheet needs no tabs. */

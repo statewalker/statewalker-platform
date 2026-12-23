@@ -30,6 +30,8 @@ export const dialogsView = (user: string) => `${DIALOGS_VIEW_PREFIX}${encodeURIC
 export const SETTINGS_VIEW = "settings";
 /** What the browser a page runs in keeps: a group of the settings dialog, filled by the page. */
 export const BROWSER_DATA_VIEW = "browser-data";
+/** Who the page's browser signs in as: a group of the settings dialog, filled by the page. */
+export const YOU_VIEW = "you";
 /** A member's Outline panel (`params.user`: served to that member alone), filled by the page: the
  * parts of the document they work in. */
 export const OUTLINE_VIEW_PREFIX = "outline-";
@@ -179,6 +181,7 @@ const Scope = ["user", "workspace"] as const;
 /** Publishes the workbench (menus, dialogs, notifications) or finds it open. */
 export const ShowWorkbench = command("show", {
   title: "Show the workbench",
+  access: "read", // every member's page asks for it as it starts
   input: {},
   output: Shown,
 });

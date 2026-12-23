@@ -49,12 +49,35 @@ export function inviteIn(text: string): { name: string; invite: string } | undef
   }
 }
 
+/** The link that signs another of a person's devices in (`POST /auth/link`). As in an invite's, what
+ * opens it is after `#`, which a browser never sends to a server. */
+export function deviceLink(address: string | URL, name: string, link: string): string {
+  const url = new URL(address);
+  url.hash = `device=${name}.${link}`;
+  return url.href;
+}
+
+/** What a device's link holds (`deviceLink`); undefined when `text` has none. */
+export function deviceLinkIn(text: string): { name: string; link: string } | undefined {
+  const found = /#device=([a-z0-9-]{1,64})\.([a-z0-9]{64})$/.exec(text.trim());
+  return found ? { name: found[1] as string, link: found[2] as string } : undefined;
+}
+
+/** What a device proves its key for: to list the devices of `name`, start a link, remove a device,
+ * or approve the one that opened the link. A name and a key have no colon. */
+export const deviceSubject = (
+  ask: "list" | "link" | "remove" | "approve",
+  name: string,
+  device = "",
+): string => `${ask}:${name}:${device}`;
+
 /** What a person signs: the challenge, for one purpose, one host and one name (or invite). */
 export interface ProofSubject {
-  purpose: "sign-in" | "enroll";
+  purpose: "sign-in" | "enroll" | "device";
   /** The host as the person's browser names it (`location.host`). */
   host: string;
-  /** The name they sign in under, or the invite they take. */
+  /** The name they sign in under, the invite they take, or what they ask of their devices
+   * (`deviceSubject`). */
   subject: string;
   challenge: string;
 }

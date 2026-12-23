@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { found, openPicker } from "../../src/shell/picker.js";
 import { fileOf, opened } from "../../src/shell/recent.js";
+import { pageTools } from "../../src/shell/tools.js";
 import { PageItems, Workbench } from "../../src/shell/workbench.js";
 
 const model = {
@@ -99,6 +100,24 @@ it("a key an editor has taken stays the editor's", () => {
   field.addEventListener("keydown", (e) => e.preventDefault());
   fireEvent.keyDown(field, { key: "o", ctrlKey: true });
   expect(openFile).not.toHaveBeenCalled();
+});
+
+it("lists what the document worked in can do, and its own key wins over the page's", async () => {
+  const bold = { id: "bold", label: "Bold", menu: "format", key: "Ctrl+O", run: vi.fn() };
+  const off = { ...bold, id: "off", label: "Off", key: undefined, enabled: false };
+  act(() => {
+    pageTools.publish("editor:a", {}, [bold, off]);
+    pageTools.inFront("editor:a", true);
+  });
+  workbench();
+  fireEvent.keyDown(document.body, { key: "o", ctrlKey: true });
+  expect(openFile).not.toHaveBeenCalled();
+  expect(bold.run).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
+  await screen.findAllByRole("option");
+  expect(options()).toContain("BoldFormatCtrl+O");
+  expect(options().some((o) => o?.startsWith("Off"))).toBe(false);
+  act(() => pageTools.keep([]));
 });
 
 it("a page item's key works in a field; not while a dialog waits, nor does the browser's", () => {
