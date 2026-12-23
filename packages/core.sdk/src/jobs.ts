@@ -81,6 +81,8 @@ export interface JobInfo {
   /** A cancel is recorded, and the job has not ended yet. */
   cancelling?: boolean;
   progress?: JobProgress;
+  /** The files and folders it works on, by URI: what shows files shows its progress there. */
+  resources?: string[];
   /** It waits on a person's answer, and on which kind (none once it ended). */
   waitsOn?: JobWaitsOn;
   /** Its error, once errored. */
@@ -168,10 +170,16 @@ export interface JobSource {
 /** A source's job as the index names it: `<fragment>:<id>` (a Workflow job's id is a UUID). */
 export const sourceJobId = (fragment: string, id: string) => `${fragment}:${id}`;
 
-/** What a fragment's server half starts a job with: its title and its Workflow's params. */
+/** The most files and folders a job names: one working on more names their folder. */
+export const MAX_JOB_RESOURCES = 100;
+
+/** What a fragment's server half starts a job with: its title, its Workflow's params and the
+ * files and folders it works on, by URI (the first MAX_JOB_RESOURCES are kept). Whoever may read
+ * one of them sees that something works on it, never the job's title. */
 export interface JobStart<P = unknown> {
   title: string;
   params?: P;
+  resources?: readonly string[];
 }
 
 /** A fragment's jobs, as its server methods reach them (`ServerContext.jobs`): its Workflows,

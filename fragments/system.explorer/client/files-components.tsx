@@ -47,6 +47,7 @@ import {
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Refresh } from "../src/api.js";
+import { columnsOf, offeredFor, RowInfo, useFileInfo, useStatusMenu } from "./file-info.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
 import { type LongPress, longPress } from "./touch.js";
 
@@ -104,7 +105,8 @@ export function FilesTree(p: ComponentProps) {
   const [shown, setShown] = useState({ first: 0, last: 40 });
   const [editing, setEditing] = useState<string>();
   const asked = useRef("");
-  const menu = useContextMenu(p);
+  const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined);
+  const statuses = useStatusMenu(p);
   const [touch] = useState(longPress);
   const t = useT();
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
@@ -186,6 +188,10 @@ export function FilesTree(p: ComponentProps) {
   const drawn = rows.filter(
     (r) => r.index >= shown.first - OVERSCAN.draw && r.index < shown.last + OVERSCAN.draw,
   );
+  const info = useFileInfo(
+    drawn.filter((r) => r.kind !== "up" && r.kind !== "error").map((r) => str(r.uri)),
+    model.info,
+  );
   return (
     <div className="@container flex w-full flex-col gap-1">
       <div className="flex items-center gap-1">
@@ -237,6 +243,9 @@ export function FilesTree(p: ComponentProps) {
               more={str(labels.more)}
               grant={str(labels.grant)}
               onMenu={menu.show}
+              info={
+                <RowInfo info={info.get(str(row.uri))} name={str(row.name)} show={statuses.show} />
+              }
               touch={touch}
               editing={editing === row.uri}
               onEdited={(name) => {
@@ -252,6 +261,7 @@ export function FilesTree(p: ComponentProps) {
           <p className="py-1 text-xs text-muted-foreground">{str(model.labels?.empty)}</p>
         ) : null}
         {menu.element}
+        {statuses.element}
       </Tree>
     </div>
   );
@@ -361,6 +371,7 @@ function TreeItem({
   more,
   grant,
   onMenu,
+  info,
   touch,
   editing,
   onEdited,
@@ -371,6 +382,8 @@ function TreeItem({
   more: string;
   grant: string;
   onMenu: ReturnType<typeof useContextMenu>["show"];
+  /** What other fragments know about it, drawn. */
+  info: React.ReactNode;
   touch: LongPress;
   editing: boolean;
   onEdited(name?: string): void;
@@ -429,14 +442,20 @@ function TreeItem({
       aria-current={cursor || undefined}
       title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
       className={cn(
-        "group flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pe-1 text-start text-sm",
+        "group relative flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pe-1 text-start text-sm",
         "hover:bg-sidebar-accent max-md:text-base",
         selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
         cursor && "ring-1 ring-inset ring-ring/60",
         row.root && "font-semibold",
         drop.over && "bg-primary/10 ring-1 ring-primary",
       )}
-      style={{ paddingInlineStart: `${0.25 + depth * 0.875}rem` }}
+      style={
+        {
+          paddingInlineStart: `${0.25 + depth * 0.875}rem`,
+          // after the chevron and its gap, where there is one
+          "--file-icon": `${0.25 + depth * 0.875 + (list ? 0 : 1.125)}rem`,
+        } as React.CSSProperties
+      }
     >
       {list ? null : (
         <Icon
@@ -461,7 +480,9 @@ function TreeItem({
           {str(row.detail)}
         </span>
       ) : null}
-      <span className="ms-auto flex shrink-0 items-center gap-2 ps-2 text-xs font-normal tabular-nums text-muted-foreground">
+      <span className="flex-[1_0_0]" />
+      {info}
+      <span className="flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-muted-foreground">
         <span className="w-14 text-end @max-[18rem]:hidden">{str(row.size)}</span>
         <span className="w-16 text-end @max-[24rem]:hidden">{str(row.modified)}</span>
         {kind === "up" ? (
@@ -551,7 +572,8 @@ export function FilePanel(p: ComponentProps) {
   const selection: string[] = model.selection ?? [];
   const [anchor, setAnchor] = useState<string>();
   const [cursor, setCursor] = useState<string>();
-  const menu = useContextMenu(p);
+  const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined);
+  const statuses = useStatusMenu(p);
   const [touch] = useState(longPress);
   const t = useT();
   const panelDrop = useDrop(p, model.folder);
@@ -559,6 +581,12 @@ export function FilePanel(p: ComponentProps) {
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
   const select = (uris: string[]) => act("select", { uris });
   const entries = rows.filter((r) => r.kind !== "up");
+  const visible = useVisibleRows(list);
+  const info = useFileInfo(
+    entries.slice(visible.first, visible.last).map((r) => str(r.uri)),
+    model.info,
+  );
+  const columns = columnsOf(info);
   // the keyboard cursor follows the selection that arrives from elsewhere
   useEffect(() => {
     if (selection.length && !selection.includes(cursor ?? ""))
@@ -591,7 +619,7 @@ export function FilePanel(p: ComponentProps) {
       : act("open", { uri: row.uri, kind: row.kind });
 
   return (
-    <div className="flex h-full min-h-80 flex-col gap-2" data-folder={model.folder}>
+    <div className="flex flex-col gap-2" data-folder={model.folder}>
       <nav
         className="flex flex-wrap items-center gap-0.5 text-sm"
         aria-label={t("panel.breadcrumb", "Breadcrumb")}
@@ -611,7 +639,8 @@ export function FilePanel(p: ComponentProps) {
         aria-multiselectable
         tabIndex={0}
         className={cn(
-          "flex min-h-0 flex-1 flex-col overflow-auto rounded-md border text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          // the rest of the panel's height (`sw-fill`, the shell's styles)
+          "sw-fill flex flex-col overflow-auto rounded-md border text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
           panelDrop.over && "ring-1 ring-primary",
         )}
         {...panelDrop.props}
@@ -666,12 +695,27 @@ export function FilePanel(p: ComponentProps) {
               ) : null}
             </button>
           ))}
+          {columns.map((c) => (
+            // biome-ignore lint/a11y/useSemanticElements: a column header of the grid
+            // biome-ignore lint/a11y/useFocusableInteractive: it does not sort, so it takes no focus
+            <span key={c.id} role="columnheader" className="w-32 truncate max-lg:hidden">
+              {c.title}
+            </span>
+          ))}
         </div>
         {rows.map((row) => (
           <PanelRow
             key={row.uri + row.name}
             p={p}
             row={row}
+            info={
+              row.kind === "up" ? null : (
+                <RowInfo info={info.get(str(row.uri))} name={str(row.name)} show={statuses.show} />
+              )
+            }
+            extra={columns.map(
+              (c) => info.get(str(row.uri))?.fields.find((f) => f.id === c.id)?.value ?? "",
+            )}
             cursor={cursor === row.uri}
             selected={selection.includes(row.uri)}
             onClick={(e) => {
@@ -701,8 +745,33 @@ export function FilePanel(p: ComponentProps) {
         {model.status}
       </p>
       {menu.element}
+      {statuses.element}
     </div>
   );
+}
+
+/** The entries of a panel in view (and some around them), by the height of its rows. */
+function useVisibleRows(list: React.RefObject<HTMLDivElement | null>) {
+  const [shown, setShown] = useState({ first: 0, last: 60 });
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const update = () => {
+      const height = el.querySelector("[data-uri]")?.getBoundingClientRect().height || 28;
+      const first = Math.max(0, Math.floor(el.scrollTop / height) - OVERSCAN.draw);
+      const last = Math.ceil((el.scrollTop + el.clientHeight) / height) + OVERSCAN.draw;
+      setShown((s) => (s.first === first && s.last === last ? s : { first, last }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const resize = new ResizeObserver(update);
+    resize.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      resize.disconnect();
+    };
+  }, [list]);
+  return shown;
 }
 
 function Crumb({
@@ -736,6 +805,8 @@ function Crumb({
 function PanelRow({
   p,
   row,
+  info,
+  extra,
   cursor,
   selected,
   onClick,
@@ -746,6 +817,10 @@ function PanelRow({
 }: {
   p: ComponentProps;
   row: Json;
+  /** What other fragments know about it, drawn. */
+  info: React.ReactNode;
+  /** The values of the columns they add. */
+  extra: string[];
   cursor: boolean;
   selected: boolean;
   onClick(e: React.MouseEvent): void;
@@ -772,7 +847,7 @@ function PanelRow({
       {...(row.kind === "up" ? {} : dragProps(drag))}
       {...drop.props}
       className={cn(
-        "flex cursor-default items-center gap-2 px-2 py-1 select-none hover:bg-accent/60",
+        "relative flex cursor-default items-center gap-2 px-2 py-1 [--file-icon:0.5rem] select-none hover:bg-accent/60",
         selected && "bg-primary/10 font-medium hover:bg-primary/15",
         cursor && "outline outline-1 -outline-offset-1 outline-ring",
         drop.over && "bg-primary/10",
@@ -780,13 +855,19 @@ function PanelRow({
     >
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <Icon name={row.kind === "up" ? "arrow-up" : folder ? "folder" : fileIconName(row.name)} />
-        <span className="truncate">{row.name}</span>
+        <span className="min-w-0 flex-auto truncate">{row.name}</span>
+        {info}
       </span>
       <span className="w-20 text-end text-xs text-muted-foreground tabular-nums">{row.size}</span>
       <span className="w-36 text-xs text-muted-foreground tabular-nums max-md:hidden">
         {row.modified}
       </span>
       <span className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">{row.type}</span>
+      {extra.map((value, i) => (
+        <span key={i} className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">
+          {value}
+        </span>
+      ))}
     </div>
   );
 }

@@ -37,6 +37,8 @@
   "jobs.count.running": "En cours : {count}",
   "jobs.count.waits": "En attente de votre réponse : {count}",
   "jobs.count.none": "Aucune tâche en cours",
+  "files.working": "En cours",
+  "files.open": "Voir la tâche",
   "cancel.title": "Annuler « {title} » ?",
   "cancel.message": "Le travail s’arrête. Ce qui est déjà fait est conservé.",
   "cancel.yes": "Annuler la tâche",

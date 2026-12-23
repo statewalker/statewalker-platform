@@ -39,7 +39,13 @@ async function run() {
   await write(files, "/docs/readme.md", "# Readme\n");
   const project = { name: "p" } as never;
   let git = await openRepository(files);
-  const before = await statusOf({ git, files, project, visible: () => true });
+  const before = await statusOf({
+    git,
+    files,
+    project,
+    visible: () => true,
+    tells: async () => true,
+  });
   await git.add().addFilepattern(".").call();
   const first = await git.commit().setMessage("first").setAuthor("page", "page@example.com").call();
   await write(files, "/a.txt", "one\ntwo\n");
@@ -51,8 +57,14 @@ async function run() {
     .call();
   git.close();
   git = await openRepository(files);
-  const after = await statusOf({ git, files, project, visible: () => true });
-  const log = await logOf({ git, files, project, visible: () => true });
+  const after = await statusOf({
+    git,
+    files,
+    project,
+    visible: () => true,
+    tells: async () => true,
+  });
+  const log = await logOf({ git, files, project, visible: () => true, tells: async () => true });
   git.close();
 
   // a checkpoints repository: its git directory in another storage, mounted beside the files

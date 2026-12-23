@@ -6,8 +6,10 @@
 // or an agent calls it. alice owns the runtime (an admin); bob and carol are editors.
 
 import { localHost } from "@statewalker/core.host.node";
-import { type Application, newCatalog } from "@statewalker/core.sdk";
+import { type Application, newCatalog, withServer } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import jobs from "../src/index.js";
@@ -32,6 +34,15 @@ export const squatterTestApp: Application = {
   fragments: [...jobsTestApp.fragments, squatter.id],
 };
 
+const files = withServer(filesRuntime, filesServer);
+
+/** The same with the files fragment, over a mount "notes": the files a job works on (files.ts). */
+export const filesTestApp: Application = {
+  ...jobsTestApp,
+  id: "system.jobs.tests-files",
+  fragments: [...jobsTestApp.fragments, files.id],
+};
+
 export const RT = "alice/jobs";
 
 export interface Reply<T> {
@@ -41,13 +52,21 @@ export interface Reply<T> {
 }
 
 export async function start(application: Application = jobsTestApp) {
-  const h = localHost(newCatalog([jobsTestApp, squatterTestApp], [...FRAGMENTS, squatter]), {
-    debug: true,
-  });
+  const h = localHost(
+    newCatalog([jobsTestApp, squatterTestApp, filesTestApp], [...FRAGMENTS, squatter, files]),
+    {
+      debug: true,
+    },
+  );
   const alice = await h.login("alice");
   const bob = await h.login("bob");
   const carol = await h.login("carol");
-  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: application.id });
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: application.id,
+    mounts: ["notes"],
+  });
   await h.api("runtime", RT, "share", "bob", "editor");
   await h.api("runtime", RT, "share", "carol", "editor");
   /** Runs a command as `token`'s holder: its reply (status, value or error). */

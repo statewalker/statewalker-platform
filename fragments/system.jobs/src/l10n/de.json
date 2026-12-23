@@ -37,6 +37,8 @@
   "jobs.count.running": "In Arbeit: {count}",
   "jobs.count.waits": "Warten auf Sie: {count}",
   "jobs.count.none": "Nichts in Arbeit",
+  "files.working": "In Arbeit",
+  "files.open": "Aufgabe anzeigen",
   "cancel.title": "„{title}“ abbrechen?",
   "cancel.message": "Die Arbeit hält an. Was schon erledigt ist, bleibt erhalten.",
   "cancel.yes": "Aufgabe abbrechen",

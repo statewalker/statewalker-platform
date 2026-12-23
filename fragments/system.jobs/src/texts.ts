@@ -50,3 +50,9 @@ export const ENDED: Record<string, string> = {
   "notify.cancelled": "Job “{title}” was cancelled",
   "notify.open": "Open",
 };
+
+/** What the files a job works on say of it (files.ts). */
+export const FILES: Record<string, string> = {
+  "files.working": "In progress",
+  "files.open": "Show the job",
+};
