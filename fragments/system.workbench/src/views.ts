@@ -46,7 +46,6 @@ import {
   ACTIVITYBAR,
   type ComputedSetting,
   DialogsChanged,
-  focusOutput,
   MoreSettings,
   type MoreSettingsApi,
   SetSetting,
@@ -106,16 +105,19 @@ const message = (e: unknown) => String((e as Error)?.message ?? e);
 const memberOf = (object: { params: Record<string, unknown> }) =>
   typeof object.params.user === "string" && object.params.user ? object.params.user : undefined;
 
+/** The user an action runs as (none: the runtime's own). */
+const callerOf = (ctx: Ctx) =>
+  ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+
 /** Answers a dialog as the action's caller (none: the runtime's own). */
 async function answer({ input, ctx }: { input: Record<string, unknown>; ctx: Ctx }) {
-  const by = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
   stateOf(ctx).answer(
     String(input.id),
     {
       choice: String(input.choice ?? "cancel"),
       values: (input.values ?? {}) as Record<string, string | boolean>,
     },
-    by,
+    callerOf(ctx),
   );
 }
 
@@ -171,7 +173,7 @@ export const views = () => [
         const state = stateOf(ctx);
         void ctx.runtime
           .run(byId(String(input.command)), (input.args ?? {}) as object)
-          .then((output) => focusOutput(ctx, output, input.page))
+          .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
           .catch((e) => state.notify("error", message(e)));
       },
       answer,
@@ -206,7 +208,7 @@ export const views = () => [
         const state = stateOf(ctx);
         void ctx.runtime
           .run(byId(String(input.command)), (input.args ?? {}) as object)
-          .then((output) => focusOutput(ctx, output, input.page))
+          .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
           .catch((e) => state.notify("error", message(e), { user: memberOf(object) }));
       },
       async dismiss({ input, ctx, object }) {
@@ -291,7 +293,7 @@ export const views = () => [
         const state = stateOf(ctx);
         void ctx.runtime
           .run(byId(String(input.command)), {})
-          .then((output) => focusOutput(ctx, output, input.page))
+          .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
           .catch((e) => state.notify("error", message(e)));
       },
     },

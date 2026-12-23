@@ -173,6 +173,12 @@ export class WorkbenchState implements WorkbenchApi {
     this.#show(on?.user);
   }
 
+  focusOutput(output: unknown, { user, page }: { user: string | undefined; page: unknown }): void {
+    const surfaceId = (output as { surfaceId?: unknown } | null | undefined)?.surfaceId;
+    if (typeof surfaceId === "string" && user && typeof page === "string" && page)
+      this.focus(surfaceId, { user, page });
+  }
+
   onActive(listener: (surfaceId: string) => void): () => void {
     this.#onActive.add(listener);
     return () => this.#onActive.delete(listener);
