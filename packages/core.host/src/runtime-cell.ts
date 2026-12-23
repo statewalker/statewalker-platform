@@ -2657,7 +2657,17 @@ export class RuntimeCell {
   /** The subject's path rules, compiled once; undefined while no rule (the owner's or a
    * fragment's default) exists anywhere here. */
   #accessOf(subject: Subject): ((uri: string) => ResourceAccess) | undefined {
-    const rules = this.#rules();
+    // a rule kept for a key the subject's name had before a recovery names them by that name again:
+    // `pathAccess` then only narrows with it, so what it hides stays hidden from them
+    const { people = {} } = this.config;
+    const rules = this.#rules().map((r) =>
+      r.user !== undefined &&
+      Object.hasOwn(people, r.user) &&
+      people[r.user] === subject.user &&
+      !subject.teams?.includes(r.user)
+        ? { ...r, user: subject.user }
+        : r,
+    );
     const defaults = this.#defaults();
     if (!rules.length && !defaults.length) return undefined;
     const key = JSON.stringify([rules, defaults, subject]);
@@ -2834,20 +2844,24 @@ export class RuntimeCell {
     return this.config.consent;
   }
 
+  /** The key of the person who signs in under `name`, as a principal; undefined when nobody does. */
+  async #keyOf(name: string): Promise<string | undefined> {
+    const key = await this.#env.PROFILE.getByName(name).call("principal", []);
+    return (key as string | null | undefined) ?? undefined;
+  }
+
   /** The principal a name stands for in the access list and the path rules: the key of the person
    * who signs in under it, else the name itself (a team, or a user of a host without keys). Where
    * the owner signs in with a key, a name that is neither a person's nor a team's a caller here is
    * in is refused (404): it would give access to nobody, and show as if it did. */
   async #principalFor(name: string): Promise<string> {
     if (name.startsWith(KEY_PREFIX)) return name;
-    const keyOf = async (who: string) =>
-      (await this.#env.PROFILE.getByName(who).call("principal", [])) as string | undefined;
-    const key = await keyOf(name);
+    const key = await this.#keyOf(name);
     if (key) return key;
     const { owner } = this.config;
     const team = () =>
       this.kv.list("teams/").some(([, teams]) => (teams as string[]).includes(name));
-    if (name !== owner && !team() && (await keyOf(owner)))
+    if (name !== owner && !team() && (await this.#keyOf(owner)))
       throw new AuthError(404, `Nobody called "${name}" has joined this host yet`);
     return name;
   }
@@ -2872,11 +2886,18 @@ export class RuntimeCell {
     // the owner holds the runtime by name: their entry is never a key
     const principal =
       level && who !== this.config.owner ? await this.#principalFor(who) : undefined;
+    // taken back by name: also what was given to the person's key itself
+    const theirs =
+      level || who === this.config.owner || who.startsWith(KEY_PREFIX)
+        ? undefined
+        : await this.#keyOf(who);
     const config = this.config;
     const { people = {} } = config;
     const access = { ...config.access };
     const named = Object.keys(people).filter((p) => people[p] === who && p !== principal);
-    const dropped = [who, ...named].filter((p) => p !== principal && p in access);
+    const dropped = [...new Set([who, ...named, ...(theirs ? [theirs] : [])])].filter(
+      (p) => p !== principal && Object.hasOwn(access, p),
+    );
     for (const p of dropped) delete access[p];
     if (level) access[principal ?? who] = level;
     config.access = access;

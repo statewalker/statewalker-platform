@@ -186,6 +186,39 @@ it("sharing with a name gives access to that person's key", async () => {
   expect(await opens(lee.token)).toBe(403);
 });
 
+it("a name takes back what was given to its key", async () => {
+  const { at, opens } = await runtimeOf("roy");
+  const sue = await join("sue");
+  await at("share", [sue.key, "editor"]);
+  expect(await opens(sue.token)).toBe(200);
+  expect((await at("share", ["sue", null])).body).toEqual({ value: {} });
+  expect(await opens(sue.token)).toBe(403);
+});
+
+it("what a rule hides from a name stays hidden after a recovery", async () => {
+  const { at, token, write } = await runtimeOf("tom");
+  const secret = host.env.AUTH_SECRET_KEY as string;
+  // an owner's agent, and a member through a team: neither is shared with again
+  const uma = await join("uma");
+  const inTeam = (person: string) => issueToken(secret, "uma", { teams: ["crew"], person });
+  const person = uma.key.slice("key:".length);
+  await at("describe", [], inTeam(person));
+  expect((await at("share", ["crew", "editor"])).status).toBe(200);
+  const hidden = { path: "resource://notes/kept", mode: "hidden" };
+  const rules = [
+    { ...hidden, user: "tom", agent: true },
+    { ...hidden, user: "uma" },
+  ];
+  expect((await at("setRules", [rules])).status).toBe(200);
+  expect(await write(asAgent(token, "helper"))).toBe(404);
+  expect(await write(inTeam(person))).toBe(404);
+  const owner = await join("tom", { recover: true });
+  await join("uma", { recover: true });
+  expect(await write(asAgent(owner.token, "helper"))).toBe(404);
+  expect(await write(inTeam("another"))).toBe(404);
+  expect(await write(owner.token)).not.toBe(404);
+});
+
 it("a name nobody has is refused, and a team of a caller's is not", async () => {
   const { at, opens } = await runtimeOf("ned");
   const refused = await at("share", ["nobody", "viewer"]);
