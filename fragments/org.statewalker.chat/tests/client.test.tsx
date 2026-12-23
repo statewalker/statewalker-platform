@@ -52,6 +52,8 @@ const labels = {
   unsent: "Not answered",
   retry: "Retry",
   remove: "Remove",
+  files: "Files and folders",
+  noFiles: "No file of that name",
 };
 
 it("is the client half the fragment declares, and in the package", () => {
@@ -435,4 +437,65 @@ it("a message whose connection was lost is kept until the conversation shows it"
   expect(screen.queryByText("Not answered")).toBeNull();
   expect(screen.getAllByText("hello")).toHaveLength(2);
   expect(run).toHaveBeenCalledTimes(1);
+});
+
+it("@ lists files by name: arrows and Enter pick one, its path goes into the text; Escape puts it away", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  Element.prototype.scrollIntoView ??= () => {};
+  const found = [{ path: "/notes/plan.md" }, { path: "/notes/Clients/old plan.md" }];
+  const command = vi.fn(async (_id: string, args: { query: string }) => ({
+    files: args.query === "zz" ? [] : found,
+  }));
+  start({ run: command } as never);
+  const { props, run } = clientWith("v", { labels, events: [] });
+  render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "check @pla" } });
+  expect(await screen.findByText("old plan.md")).toBeTruthy();
+  expect(command).toHaveBeenLastCalledWith("org.statewalker.chat/find-files", { query: "pla" });
+  fireEvent.keyDown(box, { key: "ArrowDown" });
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(box.value).toBe('check "/notes/Clients/old plan.md" ');
+  expect(screen.queryByText("old plan.md")).toBeNull();
+  expect(run).not.toHaveBeenCalled();
+
+  // a click picks too; Escape leaves the text, and Enter then sends it
+  fireEvent.change(box, { target: { value: "@pl" } });
+  fireEvent.click(await screen.findByText("plan.md"));
+  expect(box.value).toBe("/notes/plan.md ");
+  fireEvent.change(box, { target: { value: "@pl" } });
+  await screen.findByText("plan.md");
+  fireEvent.keyDown(box, { key: "Escape" });
+  expect(screen.queryByText("plan.md")).toBeNull();
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
+
+  // a quick Enter takes nothing from the list of what was typed before, and does not send
+  fireEvent.change(box, { target: { value: "@pl" } });
+  await screen.findByText("plan.md");
+  run.mockClear();
+  fireEvent.change(box, { target: { value: "@zz" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  fireEvent.click(screen.getByText("plan.md"));
+  expect(box.value).toBe("@zz");
+  expect(run).not.toHaveBeenCalled();
+  // nothing of that name: said so, and Enter sends
+  expect(await screen.findByText("No file of that name")).toBeTruthy();
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@zz" } });
+  // the files cannot be asked: no list, and Enter sends
+  run.mockClear();
+  command.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.change(box, { target: { value: "@pl" } });
+  await waitFor(() => {
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
+  });
 });
