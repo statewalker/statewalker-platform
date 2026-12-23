@@ -704,7 +704,7 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
   // INVITE=<name>: people sign in as on a deployed host, and a link for <name> is printed
   const invited = process.env.INVITE;
   const auth: Record<string, string> | undefined = invited
-    ? { ...authVars(), AUTH_DEV: "0" }
+    ? { ...authVars(), AUTH_DEV: "0", AUTH_INVITES: "1" }
     : undefined;
   if (kind === "node") {
     await inProcessBackends(app);

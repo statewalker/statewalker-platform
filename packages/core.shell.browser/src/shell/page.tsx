@@ -78,6 +78,7 @@ import {
   connect,
   content,
   HOST,
+  type Invitation,
   narrow,
   needsNoLogin,
   pageLink,
@@ -775,13 +776,28 @@ async function signedIn(): Promise<void> {
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
+  // what the link gives, and whether it still does: an invite that ended says so at once
+  let invitation: Invitation | undefined;
+  let ended: string | undefined;
+  if (invited)
+    await person.invited(invited.invite).then(
+      (found) => {
+        invitation = found;
+      },
+      (e) => {
+        ended = String((e as Error)?.message ?? e);
+      },
+    );
   const signed = await new Promise<SignedIn>((onSignedIn) =>
     root.render(
       <SignIn
-        invited={invited}
+        invited={ended ? undefined : invited}
+        invitation={invitation}
+        ended={ended}
         current={current}
         refused={current ? undefined : name}
         enroll={(invite) => person.enroll(invite)}
+        decline={(invite) => person.decline(invite)}
         onSignedIn={onSignedIn}
       />,
     ),

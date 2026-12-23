@@ -5,7 +5,13 @@
 
 import { type Ctx, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  CancelInvitation,
+  INVITATIONS_PANEL,
+  INVITATIONS_TYPE,
+  INVITE_BUTTON,
+  ListInvitations,
   ListMembers,
   type Member,
   MembersChanged,
@@ -13,8 +19,10 @@ import {
   ROLES,
   type Role,
   SetRole,
+  ShowInvitations,
   TEAM_TYPE,
 } from "./api.js";
+import { TEXTS } from "./texts.js";
 
 /** The three roles' names. */
 const rolesOf = async (ctx: Ctx): Promise<Record<Role, string>> => ({
@@ -45,7 +53,7 @@ export const teamType = viewType({
   icon: "users",
   on: [MembersChanged],
   fields: ["name", "role"],
-  data: ["labels", "intro", "fixed", "others", "alone", "form", "status"],
+  data: ["labels", "intro", "fixed", "others", "alone", "form", "status", "invites", "waiting"],
   async load({ data, fields, params }, ctx) {
     const user = String(params?.user ?? "");
     const level = levelNow(ctx, user);
@@ -80,11 +88,18 @@ export const teamType = viewType({
       members.length === 1 ? await ctx.t("view.alone", "Nobody else has access yet.") : "";
     data.form = admin ? [{}] : [];
     data.status ??= "";
+    // an owner's: the Invite button's texts, and how many invites wait
+    data.invites = admin ? await textsOf(ctx) : null;
+    data.waiting = admin
+      ? (await ctx.command(ListInvitations)({})).invitations.filter((i) => i.state === "waiting")
+          .length
+      : 0;
     fields.name ??= "";
     fields.role ??= ["viewer"];
   },
   components: () => [
-    column("root", ["title", "intro", "fixed", "others", "alone", "form", "status"]),
+    column("root", ["title", "intro", "invite", "fixed", "others", "alone", "form", "status"]),
+    { id: "invite", component: INVITE_BUTTON },
     text("title", bind("/title"), "h4"),
     text("intro", bind("/intro"), "caption"),
     list("fixed", "fixedRow", "/fixed"),
@@ -114,6 +129,12 @@ export const teamType = viewType({
     text("status", bind("/status"), "caption"),
   ],
   actions: {
+    /** Opens the Invitations view, on the page that asks. */
+    async invitations({ input, ctx }) {
+      const { surfaceId } = await ctx.runtime.run(ShowInvitations, {});
+      const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
+      ctx.get(Workbench).focusOutput({ surfaceId }, { user, page: input.page as string });
+    },
     /** Lets in the name typed, with the role picked; a refusal shows why. */
     async add({ object, ctx }) {
       const role = pickedRole(object.fields.role);
@@ -145,3 +166,34 @@ async function give(ctx: Ctx, name: string, role: Role, done?: () => void): Prom
   done?.();
   return ctx.t("status.role", "{name}: {role}", { name, role: (await rolesOf(ctx))[role] });
 }
+
+/** The client half's texts, in the interface language. */
+const textsOf = async (ctx: Ctx): Promise<Record<string, string>> =>
+  Object.fromEntries(
+    await Promise.all(
+      Object.entries(TEXTS).map(async ([k, english]) => [k, await ctx.t(k, english)]),
+    ),
+  );
+
+/** The Invitations view, one per owner (`params.user`): what became of each invite made here. */
+export const invitationsType = viewType({
+  type: INVITATIONS_TYPE,
+  title: "Invitations",
+  icon: "users",
+  place: [{ beside: TEAM_TYPE, side: "tab" }, { zone: "main" }],
+  on: [MembersChanged],
+  data: ["labels", "invitations", "error"],
+  async load({ data, params }, ctx) {
+    const admin = levelNow(ctx, String(params?.user ?? "")) === "admin";
+    data.labels = await textsOf(ctx);
+    data.invitations = admin ? (await ctx.command(ListInvitations)({})).invitations : [];
+    data.error ??= "";
+  },
+  components: () => [{ id: "root", component: INVITATIONS_PANEL }],
+  actions: {
+    async cancel({ object, input, ctx }) {
+      const r = await ctx.command(CancelInvitation).settle({ id: String(input.id) });
+      object.data.error = "value" in r ? "" : r.error.message;
+    },
+  },
+});
