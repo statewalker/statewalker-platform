@@ -64,5 +64,7 @@
   "page.vault.usePasskey": "Utiliser la clé d'accès",
   "page.vault.remember": "Mémoriser sur cet appareil avec une clé d'accès",
   "error.not-a-language": "Pas une étiquette de langue : « {locale} »",
-  "error.no-page": "Aucune page ouverte pour demander la langue : indiquez-la"
+  "error.no-page": "Aucune page ouverte pour demander la langue : indiquez-la",
+  "settingsGroups.notifications.title": "Notifications",
+  "settingsGroups.notifications.description": "Ce qui s’affiche aussitôt, et ce que la cloche liste seulement"
 }

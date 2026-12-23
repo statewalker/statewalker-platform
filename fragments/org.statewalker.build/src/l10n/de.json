@@ -32,5 +32,9 @@
   "view.noprojects": "Kein Projekt hier hat einen Builder.",
   "view.refresh": "Aktualisieren",
   "view.title": "Probleme",
-  "views.problems": "Probleme"
+  "views.problems": "Probleme",
+  "settings.notify.title": "Ein Build schlägt fehl oder ist wieder erfolgreich",
+  "settings.notify.choices.toast": "Anzeigen und auflisten",
+  "settings.notify.choices.bell": "Nur auflisten",
+  "settings.notify.choices.off": "Aus"
 }
