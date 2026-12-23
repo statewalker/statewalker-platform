@@ -34,6 +34,22 @@ On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "use
 
 A platform that runs in the browser tab (`?host=browser`) needs no login: the tab holds its key, and only its own page can call it.
 
+### Inviting people to a runtime
+
+With `AUTH_INVITES` set to `"1"`, whoever owns a runtime can bring new people in to the host, from View > Team. Without it, only the host's keeper can.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/invite`, with an owner's token | `{ runtime, name, role, days? }`: `owner`, `editor` or `viewer`; 1 to 30 days, 7 by default | `{ id, name, expires, invite }` |
+| `POST /auth/invited` | `{ invite }` | `{ name, runtime?, by?, level?, state }` |
+| `POST /auth/decline` | `{ invite }` | `{ state }` |
+
+`inviteLink` of `@statewalker/core.sdk/access/sign-in` turns `invite` into a link. Whoever opens it first takes the name and gets the role on that runtime.
+
+- **Who can make one.** Only an owner with their own session token. A token narrowed in any way, such as an agent's or the one a runtime receives, is refused with a 403.
+- **What the runtime keeps.** Who was invited, by whom, and what became of it, but never the invite itself. An owner reads this with `api/invites` and ends an invite with `api/cancelInvite`.
+- **When it stops working.** After its days, once it is used, declined or cancelled (410), or when its maker is no longer an owner. A name already taken is a 409: share with that person instead.
+
 ### Sharing with a person
 
 An access list and a path rule hold a person's public key, written `key:<public key>`, not their name. `share` and `setRules` accept a name and look the key up, so a page shows names and nobody types a key. They accept a key too: a signed-in person finds theirs in `/.well-known/host.json`, in `caller.teams`.
@@ -84,6 +100,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | --- | --- |
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
+| `POST /auth/invite`, `/auth/invited`, `/auth/decline` | Invites a person to a runtime. Making an invite needs `AUTH_INVITES` |
 | `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV`, in a development build |
 | `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |
 

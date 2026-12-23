@@ -42,6 +42,9 @@ export interface Env {
   /** The host people see in their browser's address (`app.example.org`): what they sign when they
    * sign in names it. Without it, they sign in on this machine only (`localhost`, `127.0.0.1`). */
   AUTH_HOST?: string;
+  /** "1": whoever owns an app runtime may bring people in to this host, with an invite made on its
+   * page. Without it, only the host's keeper makes invites (`statewalker-invite`). */
+  AUTH_INVITES?: string;
   /** The host's policy: days a removed app runtime stays restorable, at most (and by default) 30. */
   RUNTIME_REMOVAL_DAYS?: string;
 }

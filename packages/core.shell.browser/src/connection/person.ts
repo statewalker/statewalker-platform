@@ -56,6 +56,19 @@ export const browserPerson: PersonStore = {
 export interface SignedIn {
   name: string;
   token: string;
+  /** The app runtime they were invited to. */
+  runtime?: string;
+}
+
+/** What an invite gives, as the host says before anybody takes it. */
+export interface Invitation {
+  name: string;
+  /** The app runtime it was made in, who made it, and the level it gives there; none for an invite
+   * of the host's keeper. */
+  runtime?: string;
+  by?: string;
+  level?: "read" | "write" | "admin";
+  state: "waiting" | "accepted" | "declined" | "expired" | "cancelled";
 }
 
 /** The person of this browser, signing in through `post` (a request to the host). */
@@ -90,6 +103,12 @@ export function personAt(
       const me = await store.get();
       if (!me) throw new Error("Nobody is signed in in this browser");
       return prove("/auth/sign-in", me.key, "sign-in", me.name, { name: me.name });
+    },
+    /** What `invite` gives; throws for one the host does not know, or that ended. */
+    invited: async (invite: string) => (await ask("/auth/invited", { invite })) as Invitation,
+    /** Says no to `invite`: it opens nothing any more. */
+    async decline(invite: string): Promise<void> {
+      await ask("/auth/decline", { invite });
     },
     /** Takes the name of `invite` for this browser's key, made now unless it has one. The key is
      * kept before the host hears of it: an answer lost on the way loses nothing. */

@@ -249,6 +249,25 @@ export interface MemberGrant {
   owner?: true;
 }
 
+/** What became of an invite: `waiting` until its person answers, it is cancelled, or it ends. */
+export type InviteState = "waiting" | "accepted" | "declined" | "expired" | "cancelled";
+
+/** An invite made in this runtime, as it keeps it: never the link, which opens the name. */
+export interface InviteRecord {
+  id: string;
+  /** The name it gives on the host. */
+  name: string;
+  /** The level its person gets here. */
+  level: CommandAccess;
+  /** Who made it. */
+  by: string;
+  /** When it ends (ms since the epoch). */
+  expires: number;
+  state: InviteState;
+  /** What happened to it, oldest first (`at`: ms since the epoch). */
+  events: { kind: "created" | Exclude<InviteState, "waiting">; at: number; by?: string }[];
+}
+
 /** Who may use this runtime, for the commands and views that show and change it (system.members).
  * A change is checked as the runtime's own `share`: an admin's token, never an agent's. */
 export interface MembersApi {
@@ -260,7 +279,12 @@ export interface MembersApi {
   set(name: string, level: CommandAccess, options: CallerOptions): Promise<void>;
   /** Takes access back, and closes the connections it held. Refused as `set`. */
   remove(name: string, options: CallerOptions): Promise<void>;
-  /** Hears the access list change, however it was changed, and members' pages connect or leave
+  /** The invites made here, the latest first. With a caller: a 401 or 403 unless an owner. They are made on the
+   * host, for a person's own page (`POST /auth/invite`), never for a runtime's code. */
+  invites(options?: CallerOptions): InviteRecord[];
+  /** Ends an invite nobody answered yet: its link opens nothing any more. Refused as `set`. */
+  cancelInvite(id: string, options: CallerOptions): Promise<void>;
+  /** Hears the access list or an invite change, however it was changed, and members' pages connect or leave
    * (`ViewsApi.members`), while the runtime is awake; returns what stops it. */
   onChange(listener: () => void): () => void;
 }
