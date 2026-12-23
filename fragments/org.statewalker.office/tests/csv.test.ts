@@ -22,6 +22,13 @@ test("the separator is the one the first line uses, outside quotes", () => {
     ["1", "2"],
   ]);
   expect(parseCsv("a\tb\n1\t2,5")[1]).toEqual(["1", "2,5"]);
+  // decimal commas, on a first line with no header
+  expect(parseCsv("1,5;2,5;3,5\r\n4,0;5,25;6,1")).toEqual([
+    ["1,5", "2,5", "3,5"],
+    ["4,0", "5,25", "6,1"],
+  ]);
+  expect(parseCsv("12;1,5;2,5")).toEqual([["12", "1,5", "2,5"]]);
+  expect(parseCsv("Smith; John,42")).toEqual([["Smith; John", "42"]]);
 });
 
 test("UTF-8 and UTF-16 with their marks, plain UTF-8, and Excel's Windows-1252", () => {
@@ -41,6 +48,9 @@ test("a workbook keeps every value as its text", () => {
   expect(sheet).toContain('<c r="AB2"');
 });
 
-test("more columns than a sheet holds: no workbook", () => {
+test("more than a sheet, or the browser, holds: no workbook", () => {
+  // 7 million cells: 460 million characters of XML
+  const row = Array.from({ length: 20 }, () => "123");
+  expect(workbookOf(Array.from({ length: 350_000 }, () => row))).toBeUndefined();
   expect(workbookOf([Array.from({ length: 16_385 }, () => "x")])).toBeUndefined();
 });
