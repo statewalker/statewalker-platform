@@ -71,8 +71,9 @@ export function YouSettings({
     setAsking("");
   };
   const refresh = () => void who.devices().then(setDevices, (e: unknown) => setError(messageOf(e)));
-  // only known to be another way in once the host listed one
-  const last = !devices?.some((d) => !d.here);
+  // another way in: a device that signed in since it was added (or was there before the host kept
+  // when), not one whose link never came to its end
+  const last = !devices?.some((d) => !d.here && (d.seen || !d.added));
   const nameOf = (d: PersonDevice) => d.label || t("device.unnamed", "A device");
 
   return (
@@ -192,7 +193,14 @@ export function YouSettings({
               </AlertDescription>
             </Alert>
           ) : (
-            <Button size="sm" variant="outline" onClick={() => setAsking("out")}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                refresh();
+                setAsking("out");
+              }}
+            >
               {t("you.out", "Sign Out of This Browser…")}
             </Button>
           )}

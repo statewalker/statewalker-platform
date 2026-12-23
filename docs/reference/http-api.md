@@ -8,7 +8,7 @@ Every host answers the same addresses, through `edge` of [`@statewalker/core.hos
 
 ## Signing in
 
-A request carries a session token: `Authorization: Bearer <token>`, or `?token=` in a WebSocket's address. A request for a runtime without a valid token gets a 401. The runtime then decides what the user may do: 403 when it is not allowed, 404 for something hidden from them. The runtime gets the token narrowed to itself, so it cannot use a caller's token at another runtime. A sealed token cannot be narrowed: a 401.
+A request carries a session token: `Authorization: Bearer <token>`, or `?token=` in a WebSocket's address. In any other address the token is ignored: a link must not open anything as its reader. A request for a runtime without a valid token gets a 401. The runtime then decides what the user may do: 403 when it is not allowed, 404 for something hidden from them. The runtime gets the token narrowed to itself, so it cannot use a caller's token at another runtime. A sealed token cannot be narrowed: a 401.
 
 A person signs in with a key, not a password. Their browser makes the key pair and keeps it; the host knows the public key only, under the person's name.
 
@@ -42,7 +42,7 @@ A person can open their name on up to 20 devices. Each has a key of its own, whi
 2. The new device opens the link. Both devices then show the same six digits.
 3. The person says yes on both. Only then does the new key open the name.
 
-If a second device opens the same link, the link ends and nobody is added.
+If a second device opens the same link, the link ends and nobody is added. A browser that opens the name already, but used another one since, takes it back with a link and compares nothing. A new device whose page closes before the end goes on where it was when it is opened again.
 
 | Request | Body | Reply |
 | --- | --- | --- |

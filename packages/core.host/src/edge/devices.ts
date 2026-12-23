@@ -84,8 +84,6 @@ export async function devices(
       await proven("device", deviceSubject("link", name, text("link")));
       if (device !== key) return { error: "link: device", status: 400 };
       const opened = await profile.call("openLink", [text("link"), { key, label: text("label") }]);
-      if (opened === "known")
-        return { error: "This browser signs in under that name already", status: 409 };
       if (opened === "full")
         return { error: "Too many devices open this name: remove one first", status: 409 };
       if (opened === "taken")

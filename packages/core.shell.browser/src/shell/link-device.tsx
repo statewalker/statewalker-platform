@@ -5,7 +5,13 @@
 import { deviceLink } from "@statewalker/core.sdk/access/sign-in";
 import { Alert, AlertDescription, Button, Icon } from "@statewalker/core.ui.view-shadcn";
 import { useEffect, useRef, useState } from "react";
-import type { DeviceLinkState, LinkSide, person, SignedIn } from "../connection/index.js";
+import type {
+  DeviceLinkState,
+  LinkSide,
+  PendingLink,
+  person,
+  SignedIn,
+} from "../connection/index.js";
 import { CopyValue } from "./copy-value.js";
 import { QrCode } from "./qr-code.js";
 import { useT } from "./workbench.js";
@@ -208,20 +214,29 @@ export function LinkDevice({ who, onLinked, onClose, every = POLL_MS }: LinkDevi
 }
 
 export interface NewDeviceProps {
-  /** What the page was opened with. */
-  given: { name: string; link: string };
+  /** What the page was opened with; none when it goes on with `resumed`. */
+  given: { name: string; link?: string };
+  /** The link this browser opened before its page was loaded again. */
+  resumed?: PendingLink;
   /** Who is signed in in this browser already. */
   current?: SignedIn;
-  who: Pick<Person, "openLink" | "linkState" | "answerLink" | "finishLink">;
+  who: Pick<Person, "openLink" | "linkState" | "answerLink" | "finishLink" | "leaveLink">;
   onSignedIn(signed: SignedIn): void;
   every?: number;
 }
 
 /** On the new device, in place of the sign-in: what the link does, the digits, then the page. */
-export function NewDevice({ given, current, who, onSignedIn, every = POLL_MS }: NewDeviceProps) {
+export function NewDevice({
+  given,
+  resumed,
+  current,
+  who,
+  onSignedIn,
+  every = POLL_MS,
+}: NewDeviceProps) {
   const t = useT();
   const ending = useEnding();
-  const [side, setSide] = useState<Awaited<ReturnType<Person["openLink"]>>>();
+  const [side, setSide] = useState(resumed);
   const [state, setState] = useLinkState(side, who.linkState, every);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -238,7 +253,8 @@ export function NewDevice({ given, current, who, onSignedIn, every = POLL_MS }: 
   };
   const open = () =>
     run(async () => {
-      const opened = await who.openLink(given);
+      const { name, link = "" } = given;
+      const opened = await who.openLink({ name, link });
       setSide(opened);
       setState(await who.linkState(opened));
     });
@@ -305,7 +321,14 @@ export function NewDevice({ given, current, who, onSignedIn, every = POLL_MS }: 
           </Button>
         ) : null}
         {current ? (
-          <Button variant="outline" disabled={busy} onClick={() => onSignedIn(current)}>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              if (side) void who.leaveLink(side);
+              onSignedIn(current);
+            }}
+          >
             {t("signIn.stay", "Stay signed in as {name}", { name: current.name })}
           </Button>
         ) : null}

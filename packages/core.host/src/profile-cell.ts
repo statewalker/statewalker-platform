@@ -168,7 +168,7 @@ export class ProfileCell {
     link: string,
     device: { key: string; label?: unknown },
     now = Date.now(),
-  ): { ticket: string } | "unknown" | "taken" | "known" | "full" {
+  ): { ticket: string } | "unknown" | "taken" | "full" {
     const kept = this.kv.get<StoredLink>("identity/link");
     if (!kept || kept.link !== link || kept.ended || kept.expires <= now) return "unknown";
     // asked again by the same device: its first answer was lost
@@ -178,9 +178,13 @@ export class ProfileCell {
       return "taken";
     }
     const devices = this.devices();
-    if (devices.some((d) => d.key === device.key)) return "known";
-    if (devices.length >= MAX_DEVICES) return "full";
     const mover = secret();
+    // it opens the name already (its browser used another one since): nothing is left to confirm
+    if (devices.some((d) => d.key === device.key)) {
+      this.kv.put("identity/link", { ...kept, mover, ended: "linked" });
+      return { ticket: mover };
+    }
+    if (devices.length >= MAX_DEVICES) return "full";
     this.kv.put("identity/link", {
       ...kept,
       mover,
@@ -262,7 +266,12 @@ export class ProfileCell {
     for (const [k] of this.kv.list("identity/device/")) this.kv.delete(k);
     this.kv.delete("identity/link");
     this.kv.put("identity/person", person);
-    this.kv.put(`identity/device/${person}`, { key: person, label: labelOf(label), added: now });
+    this.kv.put(`identity/device/${person}`, {
+      key: person,
+      label: labelOf(label),
+      added: now,
+      seen: now,
+    });
     return "enrolled";
   }
 

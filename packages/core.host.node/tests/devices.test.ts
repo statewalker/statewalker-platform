@@ -3,6 +3,8 @@
 
 import { newCatalog } from "@statewalker/core.sdk";
 import {
+  deviceLink,
+  deviceLinkIn,
   deviceSubject,
   type ProofSubject,
   principalOf,
@@ -82,6 +84,9 @@ afterEach(async () => {
 it("adds a device once both sides said yes to the same code; it is the same person", async () => {
   const started = await start();
   const { link, ticket } = started.body;
+  // the address the first device shows holds all of it
+  const shown = new URL(deviceLink("http://app.example/", "ann", link));
+  expect(deviceLinkIn(shown.hash)).toEqual({ name: "ann", link });
   expect((await state(ticket)).body).toEqual({ state: "waiting" });
   const mover = (await open(phone, link)).body.ticket;
   const [here, there] = [(await state(ticket)).body, (await state(mover)).body];
@@ -177,4 +182,32 @@ it("no runtime's code reaches the devices of a person", async () => {
   const { isEdgeOnly } = await import("@statewalker/core.host");
   for (const m of ["devices", "removeDevice", "startLink", "openLink", "linkState", "answerLink"])
     expect(isEdgeOnly("profile", m), m).toBe(true);
+});
+
+it("takes back a browser that opens the name already: nothing is left to compare", async () => {
+  await link(phone);
+  const { link: again, ticket } = (await start()).body;
+  const opened = await open(phone, again);
+  expect(opened.status).toBe(200);
+  expect((await state(opened.body.ticket)).body).toEqual({ state: "linked" });
+  expect((await state(ticket)).body).toEqual({ state: "linked" });
+  expect(await labels()).toEqual(["Laptop", "Phone"]);
+  expect((await signIn(phone)).status).toBe(200);
+});
+
+it("refuses one device too many", async () => {
+  let added = 1;
+  for (; added < 100; added++) {
+    const key = await generatePersonKey();
+    const { link, ticket } = (await start()).body;
+    const opened = await open(key, link);
+    if (opened.status !== 200) {
+      expect(opened.status).toBe(409);
+      break;
+    }
+    await says(opened.body.ticket, true);
+    await approve(laptop, ticket, key.id);
+  }
+  expect(added).toBeLessThan(100);
+  expect(await labels()).toHaveLength(added);
 });

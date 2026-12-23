@@ -12,11 +12,20 @@ export interface KeptPerson {
   key: PersonKey;
 }
 
+/** The new device's side of a link not finished yet: its key must outlive the page, since the other
+ * device may say yes while this one is reloading. */
+export interface PendingLink extends KeptPerson {
+  ticket: string;
+}
+
 /** Where the person is kept: this browser's IndexedDB; a test gives another. */
 export interface PersonStore {
   get(): Promise<KeptPerson | undefined>;
   put(person: KeptPerson): Promise<void>;
   delete(): Promise<void>;
+  pending(): Promise<PendingLink | undefined>;
+  /** Keeps a link to finish later; undefined: there is none any more. */
+  setPending(link: PendingLink | undefined): Promise<void>;
 }
 
 /** A key pair made here whose private key signs but cannot be read back: a script on the page may
@@ -56,6 +65,9 @@ export const browserPerson: PersonStore = {
   get: async () => request((await objects("readonly")).get("me")),
   put: (person) => write((store) => store.put(person, "me")),
   delete: () => write((store) => store.delete("me")),
+  pending: async () => request((await objects("readonly")).get("pending")),
+  setPending: (link) =>
+    write((store) => (link ? store.put(link, "pending") : store.delete("pending"))),
 };
 
 export interface SignedIn {
@@ -192,6 +204,7 @@ export function personAt(
           kept.key.id,
         ).catch(() => {}); // away, or refused: without its key the device opens nothing anyway
       await store.delete();
+      await store.setPending(undefined);
       const channel = new BroadcastChannel(SIGNED_OUT);
       channel.postMessage(true);
       channel.close();
@@ -217,16 +230,18 @@ export function personAt(
       };
       return { name, ...started };
     },
-    /** Opens a link on the new device, with the key it has or makes now. Nothing changes here until
-     * `finishLink`. */
-    async openLink({ name, link }: { name: string; link: string }) {
+    /** Opens a link on the new device, with the key it has or makes now. Who is signed in here stays
+     * so until `finishLink`. */
+    async openLink({ name, link }: { name: string; link: string }): Promise<PendingLink> {
       const key = (await store.get())?.key ?? (await newKey());
       const body = { name, link, device: key.id, label: label() };
       const subject = deviceSubject("link", name, link);
       const { ticket } = (await prove("/auth/link/open", key, "device", subject, body)) as {
         ticket: string;
       };
-      return { name, ticket, key };
+      const pending = { name, ticket, key };
+      await store.setPending(pending);
+      return pending;
     },
     /** Where the link stands. */
     linkState: async ({ name, ticket }: LinkSide) =>
@@ -244,7 +259,31 @@ export function personAt(
       const body = { name, label: label() };
       const signed = (await prove("/auth/sign-in", key, "sign-in", name, body)) as SignedIn;
       await store.put({ name, key });
+      await store.setPending(undefined);
       return signed;
+    },
+    /** Gives up a link opened here: the other device hears a no, if the host can be reached. */
+    async leaveLink(side: LinkSide): Promise<void> {
+      await store.setPending(undefined);
+      await this.answerLink(side, false).catch(() => {});
+    },
+    /** A link this browser opened before its page went away: `signed` when both sides had agreed
+     * since, `pending` while they still compare; undefined when there is none, or it came to
+     * nothing. */
+    async resumeLink(): Promise<{ signed?: SignedIn; pending?: PendingLink } | undefined> {
+      const pending = await store.pending();
+      if (!pending) return undefined;
+      try {
+        return { signed: await this.finishLink(pending) };
+      } catch (e) {
+        if ((e as { status?: number }).status !== 401) throw e;
+      }
+      const state = await this.linkState(pending).catch((e) => {
+        if (e.status === undefined) throw e; // away
+      });
+      if (state?.state === "comparing") return { pending };
+      await store.setPending(undefined);
+      return undefined;
     },
     /** What `invite` gives; throws for one the host does not know, or that ended. */
     invited: async (invite: string) => (await ask("/auth/invited", { invite })) as Invitation,
@@ -266,6 +305,8 @@ export function personAt(
       })) as SignedIn;
       // the host's word on the name, over the link's
       if (signed.name !== name) await store.put({ name: signed.name, key });
+      // whoever they were becoming, they are this name now
+      await store.setPending(undefined);
       return signed;
     },
   };

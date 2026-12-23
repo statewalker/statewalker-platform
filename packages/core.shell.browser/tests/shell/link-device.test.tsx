@@ -68,6 +68,7 @@ const mover = (states: DeviceLinkState[]) => ({
   linkState: keeper(states).linkState,
   answerLink: vi.fn(async () => ({ ...comparing, confirmed: true }) as DeviceLinkState),
   finishLink: vi.fn(async () => ({ name: "bob", token: "t" }) as never),
+  leaveLink: vi.fn(async () => {}),
 });
 const given = { name: "bob", link: LINK };
 
@@ -106,4 +107,23 @@ it("warns someone signed in under another name, who can stay", async () => {
   expect(screen.getByText(/You are signed in as carol here/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Stay signed in as carol/ }));
   expect(onSignedIn).toHaveBeenCalledWith(current);
+});
+
+it("goes on comparing after the page was loaded again; staying says no", async () => {
+  const who = mover([comparing]);
+  const current = { name: "carol", token: "t" } as never;
+  render(
+    <NewDevice
+      given={{ name: "bob" }}
+      resumed={side}
+      current={current}
+      who={who}
+      onSignedIn={() => {}}
+      every={5}
+    />,
+  );
+  expect(await screen.findByRole("button", { name: /Same Code/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Stay signed in as carol/ }));
+  expect(who.leaveLink).toHaveBeenCalledWith(side);
 });

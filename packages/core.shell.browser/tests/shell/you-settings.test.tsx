@@ -71,3 +71,11 @@ it("does not call a key the only one while another device is linked", async () =
   expect(screen.getByText(/link it from another of your devices/)).toBeTruthy();
   expect(screen.queryByText(/only key/)).toBeNull();
 });
+
+it("does not count a linked device that never signed in as another way in", async () => {
+  const never = { key: "k3", label: "Firefox on Android", added: Date.now(), here: false };
+  render(<YouSettings open={login} who={someone({ devices: async () => [here, never] })} />);
+  await screen.findByText("Firefox on Android");
+  fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
+  expect(screen.getByText(/the only key to “bob”/)).toBeTruthy();
+});
