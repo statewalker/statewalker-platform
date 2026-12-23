@@ -1,6 +1,6 @@
 // Whose facet a runtime's supervisor runs, over stand-ins for the loader and the facets: recorded
-// at the first archive, and the same for good, also once the runtime is deleted. What a facet reaches on
-// a real host is devkit.app.node's tests/runtime-supervisor.test.ts.
+// at the first archive, and the same for good, also once the runtime is deleted. What a facet
+// reaches on a real host is devkit.app.node's tests/runtime-supervisor.test.ts.
 
 import { expect, test } from "vitest";
 import { runtimeSupervisor } from "../src/runtime-supervisor.js";
@@ -147,15 +147,18 @@ test("a runtime that is gone leaves no code and no data, and its name stays its 
 
 test("a new runtime under the name waits until the old one is gone", async () => {
   const order: string[] = [];
-  let dumped = () => {};
+  let asked = () => {};
+  let answer = (_: unknown) => {};
+  const dumping = new Promise<void>((done) => {
+    asked = done;
+  });
   const answers: Record<string, unknown> = {
-    dump: () =>
-      new Promise((done) => {
-        dumped = () => {
-          order.push("gone");
-          done({});
-        };
-      }),
+    dump: () => {
+      asked();
+      return new Promise((done) => {
+        answer = done;
+      });
+    },
     entry: () => order.push("created"),
   };
   const { object, settled } = supervisor(answers);
@@ -163,8 +166,12 @@ test("a new runtime under the name waits until the old one is gone", async () =>
   await object.call("describe");
   const closing = object.alarm();
   const creating = object.call("entry", ["token", "alice/a", "create", [{ owner: "alice" }]]);
+  // the old runtime is being taken away, and has not said yet that it is gone
+  await dumping;
   await settled();
-  dumped();
+  expect(order).toEqual([]);
+  order.push("gone");
+  answer({});
   await Promise.all([closing, creating]);
   expect(order).toEqual(["gone", "created"]);
 });
