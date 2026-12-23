@@ -120,25 +120,26 @@ function Waiting({
   );
 }
 
-/** The files a mention being typed may mean, asked from the runtime a moment after the last key;
- * undefined while none is typed. */
-function useFiles(query: string | undefined): NamedFile[] | undefined {
-  const [found, setFound] = useState<{ query: string; files: NamedFile[] }>();
+/** The files a mention being typed may mean, asked from the runtime a moment after the last key:
+ * undefined while none is typed or they cannot be asked. `pending`: they are still those of what was
+ * typed before, shown so that the list does not blink, and not to be picked. */
+function useFiles(query: string | undefined): { files?: NamedFile[]; pending: boolean } {
+  const [found, setFound] = useState<{ query: string; files?: NamedFile[] }>();
   useEffect(() => {
     if (query === undefined) return setFound(undefined);
     let live = true;
     const timer = setTimeout(() => {
-      page
-        ?.run(FindFiles.id, { query })
+      Promise.resolve(page?.run(FindFiles.id, { query }))
         .then((r) => live && setFound({ query, ...(r as { files: NamedFile[] }) }))
-        .catch(() => live && setFound(undefined));
+        .catch(() => live && setFound({ query }));
     }, 150);
     return () => {
       live = false;
       clearTimeout(timer);
     };
   }, [query]);
-  return query === undefined ? undefined : found?.files;
+  if (query === undefined) return { pending: false };
+  return { files: found?.files, pending: found?.query !== query };
 }
 
 /** The list over the composer while `@` is typed. */
@@ -203,7 +204,7 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
   const [closed, setClosed] = useState<number>();
   const typed = mentionAt(text, caret);
   const mention = typed && typed.start !== closed ? typed : undefined;
-  const files = useFiles(mention?.query);
+  const { files, pending } = useFiles(mention?.query);
   const [chosen, setChosen] = useState("");
   const active = files?.find((f) => f.path === chosen) ?? files?.[0];
   const pick = (file: NamedFile) => {
@@ -285,6 +286,9 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
       e.preventDefault();
       return setClosed(mention.start);
     }
+    // the list of what is typed now is about to come: a quick Enter must not take from the last one
+    if (pending && ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab"))
+      return e.preventDefault();
     if (files && active) {
       const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
       if (step) {
@@ -407,7 +411,14 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
         </p>
       ) : null}
       <div className="relative flex items-end gap-2">
-        {files && <Files files={files} active={active?.path ?? ""} labels={labels} pick={pick} />}
+        {files && (
+          <Files
+            files={files}
+            active={active?.path ?? ""}
+            labels={labels}
+            pick={(file) => !pending && pick(file)}
+          />
+        )}
         <Textarea
           ref={box}
           value={text}
@@ -418,6 +429,7 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           onChange={(e) => {
             setText(e.target.value);
             setCaret(e.target.selectionStart);
+            setChosen("");
             if (!mentionAt(e.target.value, e.target.selectionStart)) setClosed(undefined);
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}

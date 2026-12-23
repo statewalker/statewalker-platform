@@ -477,7 +477,25 @@ it("@ lists files by name: arrows and Enter pick one, its path goes into the tex
   fireEvent.keyDown(box, { key: "Enter" });
   expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
 
-  // nothing of that name: said so, and Enter sends
+  // a quick Enter takes nothing from the list of what was typed before, and does not send
+  fireEvent.change(box, { target: { value: "@pl" } });
+  await screen.findByText("plan.md");
+  run.mockClear();
   fireEvent.change(box, { target: { value: "@zz" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  fireEvent.click(screen.getByText("plan.md"));
+  expect(box.value).toBe("@zz");
+  expect(run).not.toHaveBeenCalled();
+  // nothing of that name: said so, and Enter sends
   expect(await screen.findByText("No file of that name")).toBeTruthy();
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@zz" } });
+  // the files cannot be asked: no list, and Enter sends
+  run.mockClear();
+  command.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.change(box, { target: { value: "@pl" } });
+  await waitFor(() => {
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
+  });
 });
