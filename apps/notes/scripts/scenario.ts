@@ -273,6 +273,8 @@ export async function scenario({
   show("the tab typed: the agent sees the draft", agent.model(ED).text);
   await ok(agent.act(ED, "save"));
   await tab.until(() => tab.model(ED).status === `Saved ${README}`);
+  // the outline may reach the tab in the message after the status
+  await tab.until(() => tab.model(ED).outline[0]?.text === "Edited");
   show(
     "the agent saved: the tab sees the outline",
     tab.model(ED).outline.map((h: Json) => h.text),
