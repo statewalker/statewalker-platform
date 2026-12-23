@@ -76,6 +76,15 @@ test("x", () => { function helper() {} });`;
   ]);
 });
 
+test("the cursor in a function held by a constant is in its entry", () => {
+  const text = "const add = (a) => {\n  const sum = () => a;\n  return HERE;\n};\nconst last = 1;";
+  const outline = read("typescript", text);
+  const at = (words: string) => entryAt(outline, text.indexOf(words));
+  expect(at("HERE")).toBe(outline.entries[0]?.id);
+  expect(at("a;")).toBe(outline.entries[0]?.children?.[0]?.id);
+  expect(at("last = 1")).toBe(outline.entries[1]?.id);
+});
+
 test("JSON's keys, a stylesheet's rules and a page's elements", () => {
   expect(lines(read("json", '{"a": {"b": 1}, "l": [1, {"c": 2}, []]}').entries)).toEqual([
     "a",

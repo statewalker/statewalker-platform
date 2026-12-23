@@ -44,6 +44,17 @@ it("follows the view worked in: not a side panel, and one in the centre without 
   expect(names()).toEqual([]);
 });
 
+it("shows the document's outline once read, though a side panel came to the front since", () => {
+  const outlines = new Outlines();
+  render(<OutlineView outlines={outlines} />);
+  act(() => {
+    outlines.inFront("note", true);
+    outlines.inFront("files", false);
+    outlines.publish("note", {}, outline());
+  });
+  expect(names()).toEqual(["/a", "/a/b", "/f"]);
+});
+
 it("says that a document has nothing to list yet, and that a long one is cut", () => {
   const outlines = new Outlines();
   render(<OutlineView outlines={outlines} />);

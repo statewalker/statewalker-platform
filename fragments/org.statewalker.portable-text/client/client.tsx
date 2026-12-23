@@ -46,7 +46,10 @@ export function headingsOf(blocks: readonly PortableTextBlock[]) {
 
 /** Tells the page the outline of what `editor` holds: its headings, and the one the cursor is
  * under. */
-function publishOutline(editor: Editor, context: InstanceContext) {
+export function publishOutline(
+  editor: Pick<Editor, "getSnapshot" | "send" | "dom">,
+  context: InstanceContext,
+) {
   const { value, selection } = editor.getSnapshot().context;
   const headings = headingsOf(value);
   const { entries, ids } = headingEntries(headings);

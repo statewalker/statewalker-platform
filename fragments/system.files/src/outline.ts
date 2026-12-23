@@ -44,6 +44,8 @@ interface Part {
   label?: string;
   kind?: string;
   at?: number;
+  /** Where it ends, when that is after the node itself (a constant's function). */
+  to?: number;
   inside?: readonly SyntaxNode[];
 }
 type Read = (node: SyntaxNode, text: (range: Range) => string) => Part;
@@ -106,6 +108,7 @@ const script: Read = (node, text) => {
     return {
       label: text(node),
       kind: callable ? "function" : word ? text(word) : undefined,
+      to: given?.to,
       inside: callable && given ? [given] : [],
     };
   }
@@ -249,7 +252,7 @@ export function outlineOf(language: string, tree: Tree, doc: string): TextOutlin
     names: Map<string, number>,
   ) => {
     if (more) return;
-    const { label, kind, at, inside } = read(node, text);
+    const { label, kind, at, to, inside } = read(node, text);
     if (label === undefined) {
       for (const n of inside ?? []) visit(n, into, parent, names);
       return;
@@ -259,7 +262,7 @@ export function outlineOf(language: string, tree: Tree, doc: string): TextOutlin
       return;
     }
     const id = entryId(parent, label, names);
-    extents.push({ id, from: node.from, to: node.to, at: at ?? node.from });
+    extents.push({ id, from: node.from, to: to ?? node.to, at: at ?? node.from });
     const children: OutlineEntry[] = [];
     into.push({ id, label, ...(kind ? { kind } : {}), children });
     const own = new Map<string, number>();

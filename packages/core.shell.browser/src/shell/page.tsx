@@ -106,6 +106,7 @@ import {
   rememberChoice,
   sizeTo,
   spotFor,
+  workedIn,
   zoneOf,
 } from "./dock.js";
 import { openLayout } from "./layout.js";
@@ -442,6 +443,11 @@ function Dock({
       );
       if (saved) {
         api.fromJSON(saved);
+        // the active panel alone was told: the Outline follows the document beside it
+        const document = workedIn(api, recent);
+        if (document) pageOutlines.inFront(document, true);
+        const active = api.activePanel;
+        if (active) pageOutlines.inFront(active.id, zoneOf(active) === "main");
         // titled in today's language, not the saved one
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
