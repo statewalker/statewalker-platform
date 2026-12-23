@@ -260,6 +260,8 @@ export async function filesPageChecks(
   // The settings dialog: groups, a search, the User scope; a setting set there and reset.
   await menu("View", "Settings");
   const settings = page.getByRole("dialog", { name: "Settings" });
+  const group = (name: string) => settings.getByRole("button", { name, exact: true });
+  await group("Files").click();
   await settings.getByText("Confirm delete").waitFor();
   await shot("6-settings");
   await settings.getByLabel("Search settings").fill("theme");
@@ -271,9 +273,10 @@ export async function filesPageChecks(
     throw new Error("the search kept a group without matches");
   await shot("6-settings-search");
   await settings.getByLabel("Search settings").fill("");
+  await group("Explorer").click();
   await settings.getByRole("tab", { name: "User" }).click();
   const hidden = settings.locator('[data-setting="system.explorer/show-hidden"]');
-  await hidden.getByRole("checkbox").click();
+  await hidden.getByRole("switch").click();
   await hidden.and(page.locator("[data-modified]")).waitFor();
   await shot("6-settings-user");
   await hidden.getByRole("button", { name: "Reset Show hidden files" }).click();
@@ -302,7 +305,7 @@ export async function filesPageChecks(
   await shot("6-french-view-menu"); // the language item's badge: the French sidecar's asset
   await page.getByRole("menuitem", { name: "Paramètres" }).click();
   const parametres = page.getByRole("dialog", { name: "Paramètres" });
-  await parametres.getByText("Confirmer la suppression").waitFor();
+  await parametres.getByRole("button", { name: "Apparence" }).click();
   await parametres.getByRole("tab", { name: "Utilisateur" }).click();
   await parametres.locator('[data-setting="system.l10n/locale"][data-modified]').waitFor();
   await shot("6-french-settings");
@@ -467,7 +470,7 @@ export async function filesPageChecks(
   await tree.locator('[data-uri="resource://browser/hello.md"]').waitFor();
   console.log("   Browser Storage mounted at /browser; a file written there through the page");
   await menu("View", "Settings");
-  await settings.getByRole("button", { name: "Mounts" }).click();
+  await group("Mounts").click();
   await settings.getByLabel("Mount point: browser").waitFor();
   await shot("15-mounts");
   await page.keyboard.press("Escape");
@@ -485,7 +488,7 @@ export async function filesPageChecks(
     (urls) => Promise.all(urls.map(async (u) => (await fetch(u)).headers.get("content-type"))),
     masks,
   );
-  if (masks.length !== 4 || loaded.some((type) => type !== "image/svg+xml"))
+  if (masks.length !== 3 || loaded.some((type) => type !== "image/svg+xml"))
     throw new Error(`toolbar icons: ${JSON.stringify({ masks, loaded })}`);
   console.log(`   the toolbar's ${masks.length} asset icons load`);
   // a file whose editor is open, clicked again: its tab comes to the front
@@ -507,7 +510,11 @@ export async function filesPageChecks(
     .first()
     .waitFor();
   console.log("   Open With… lists the editors by name; welcome.md opened in Rich Text");
-  // upload from the toolbar (into the selection's folder) and from a folder's context menu
+  // upload from the toolbar's "…" menu (into the selection's folder) and from a folder's context menu
+  const more = async (name: string) => {
+    await tools.getByRole("button", { name: "More options" }).click({ timeout: 10_000 });
+    await page.getByRole("menuitem", { name }).click({ timeout: 10_000 });
+  };
   const upload = async (click: () => Promise<void>, name: string) => {
     const chooser = page.waitForEvent("filechooser", { timeout: 20_000 });
     chooser.catch(() => {}); // a failed click reports first
@@ -518,10 +525,7 @@ export async function filesPageChecks(
       buffer: Buffer.from(`uploaded ${name}`),
     });
   };
-  await upload(
-    () => tools.getByRole("button", { name: "Upload Files…" }).click({ timeout: 10_000 }),
-    "up.txt",
-  );
+  await upload(() => more("Upload Files…"), "up.txt");
   await row("up.txt").waitFor();
   await upload(async () => {
     await row("docs").click({ button: "right" });
@@ -533,10 +537,10 @@ export async function filesPageChecks(
     "uploaded into-docs.txt"
   )
     throw new Error("the uploaded file's text");
-  console.log("   uploaded from the toolbar (up.txt) and a folder's context menu (docs/)");
+  console.log("   uploaded from the toolbar's … menu (up.txt) and a folder's context menu (docs/)");
   await row("up.txt").click();
   const download = page.waitForEvent("download");
-  await tools.getByRole("button", { name: "Download" }).click();
+  await more("Download");
   const saved = await download;
   if (saved.suggestedFilename() !== "up.txt") throw new Error(saved.suggestedFilename());
   const { readFileSync } = await import("node:fs");
@@ -612,7 +616,7 @@ export async function filesPageChecks(
   console.log("   the row's … button opens its context menu");
   // the list: one folder at a time, `..` first; the breadcrumb's dropdown goes to a sibling
   await row("docs").click();
-  await tree.getByRole("button", { name: "List" }).click();
+  await more("List");
   await tree.locator('[role="tree"][data-mode="list"]').waitFor();
   await row("..").waitFor();
   await row("plan.md").waitFor();
@@ -626,8 +630,33 @@ export async function filesPageChecks(
   await page.keyboard.press("Backspace"); // up: notes
   await row("welcome.md").waitFor();
   console.log("   list mode: docs, then images from the breadcrumb, Backspace back up");
-  await tree.getByRole("button", { name: "Tree" }).click();
+  await more("Tree");
   await tree.locator('[role="tree"][data-mode="tree"]').waitFor();
+  // sorted by the last change, then by name again
+  const names = () => tree.locator('[data-kind="file"]').allInnerTexts();
+  const byName = (await names()).join();
+  const sortBy = async (name: string) => {
+    await tools.getByRole("button", { name: "Sort" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  };
+  await sortBy("File name (Z to A)");
+  await row("welcome.md").waitFor();
+  for (let i = 0; i < 50 && (await names()).join() === byName; i++) await page.waitForTimeout(100);
+  if ((await names()).join() === byName) throw new Error("sorting changed nothing");
+  await sortBy("File name (A to Z)");
+  for (let i = 0; i < 50 && (await names()).join() !== byName; i++) await page.waitForTimeout(100);
+  if ((await names()).join() !== byName) throw new Error("sorting by name again");
+  console.log("   sorted by name, backwards and forwards again");
+  // following: the editor in front is the row selected
+  const follow = tools.getByRole("button", { name: "Follow the open file" });
+  await follow.click();
+  await tab("docs/plan.md").click();
+  await cursorRow().and(page.locator('[data-uri="resource://notes/docs/plan.md"]')).waitFor();
+  await tab("welcome.md").first().click();
+  await cursorRow().and(page.locator('[data-uri="resource://notes/welcome.md"]')).waitFor();
+  await follow.click();
+  await tools.locator('[aria-pressed="false"]').waitFor();
+  console.log("   follows the open file");
   // File Properties follows the tab in front
   await tab("docs/plan.md").click();
   await panel("properties").getByText("URI: resource://notes/docs/plan.md").waitFor();

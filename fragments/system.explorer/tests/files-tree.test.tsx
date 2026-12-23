@@ -4,7 +4,7 @@
 // kit TreeItem with its level, expansion, selection and the cursor (aria-current).
 
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { FilesTree } from "../client/files-components.js";
 
@@ -26,13 +26,25 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-function tree(mode: "tree" | "list" = "tree") {
+const TOOLS = {
+  title: "Explorer",
+  options: "More options",
+  sort: "Sort",
+  nameAsc: "A to Z",
+  nameDesc: "Z to A",
+  modifiedDesc: "New to old",
+  modifiedAsc: "Old to new",
+  follow: "Follow the open file",
+};
+
+function tree(mode: "tree" | "list" = "tree", more: object = {}) {
   const model = {
     mode,
+    ...more,
     total: 2,
     offset: 0,
     selectedIndex: 0,
-    labels: { tree: "Tree", list: "List", more: "More" },
+    labels: { tree: "Tree", list: "List", more: "More", ...TOOLS },
     rows: [
       {
         index: 0,
@@ -87,6 +99,57 @@ it("is the kit's Tree, focused itself, its rows kit TreeItems with their states"
   expect(file.getAttribute("aria-level")).toBe("2");
   expect(file.hasAttribute("aria-expanded")).toBe(false);
   expect(file.getAttribute("aria-selected")).toBe("true");
+});
+
+// The tools (statewalker/statewalker-root#1086): icons in a row, the rest in the "…" menu.
+it("draws its tools as one row of icons and the others in the … menu", async () => {
+  const run = tree("tree", {
+    follow: true,
+    sort: { by: "name", desc: false },
+    toolbar: [
+      { command: "f/new", title: "New File…", icon: "file-plus" },
+      { command: "f/folder", title: "New Folder…", icon: "folder-plus" },
+      { command: "s3/add", title: "Add S3", icon: "cloud", group: "3" },
+      { command: "x/plain", title: "No icon" },
+      { command: "f/refresh", title: "Refresh", icon: "refresh-cw", group: "2" },
+      { command: "e/collapse", title: "Collapse All", icon: "chevrons-down-up" },
+    ],
+  });
+  const row = screen.getByRole("toolbar", { name: "Explorer" });
+  const buttons = within(row).getAllByRole("button");
+  expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+    "New File…",
+    "New Folder…",
+    "Sort",
+    "Follow the open file",
+    "Collapse All",
+    "More options",
+  ]);
+  expect(buttons.every((b) => b.textContent === "")).toBe(true);
+  expect(screen.queryByRole("navigation")).toBeNull(); // the breadcrumb is the list's
+  const sent = () =>
+    run.mock.calls
+      .map(([, a]) => a as unknown as { name: string; context: object })
+      .filter((a) => a.name !== "scroll");
+  fireEvent.click(buttons[3] as HTMLElement);
+  expect(buttons[3]?.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(buttons[5] as HTMLElement);
+  const entries = await screen.findAllByRole("menuitem");
+  expect(entries.map((e) => e.textContent)).toEqual([
+    "Tree✓",
+    "List",
+    "No icon",
+    "Refresh",
+    "Add S3",
+  ]);
+  fireEvent.click(entries[4] as HTMLElement);
+  fireEvent.click(buttons[2] as HTMLElement);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "New to old" }));
+  expect(sent()).toMatchObject([
+    { name: "follow", context: { on: false } },
+    { name: "run", context: { command: "s3/add" } },
+    { name: "sort", context: { by: "modified", desc: true } },
+  ]);
 });
 
 it("sends the keys to the runtime and keeps the focus on the tree", () => {

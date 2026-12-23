@@ -128,7 +128,7 @@ export const commands = () => [
     {
       menu: [
         { menu: "file", group: "8", icon: "refresh-cw" },
-        { menu: TITLE_MENU, icon: "asset:refresh.svg" },
+        { menu: TITLE_MENU, group: "2", icon: "asset:refresh.svg" },
       ],
     },
   ),

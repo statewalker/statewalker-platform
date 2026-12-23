@@ -1,7 +1,7 @@
 {
   "menus.file.system.s3/add-connection": "S3-Speicher hinzufügen…",
   "menus.view.system.s3/show-storages": "S3-Speicher",
-  "menus.system.explorer/title.system.s3/add-connection": "+ S3",
+  "menus.system.explorer/title.system.s3/add-connection": "S3-Speicher hinzufügen…",
   "menus.settings.system.s3/show-storages": "S3-Speicher…",
   "form.name": "Name",
   "form.endpoint": "Endpunkt",

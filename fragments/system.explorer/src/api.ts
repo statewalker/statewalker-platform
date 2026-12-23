@@ -10,7 +10,8 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 export const ID = "system.explorer";
 const { command, change, key } = declare(ID);
 
-/** The explorer's menus other fragments add items to: its toolbar and its rows' context menu. */
+/** The explorer's menus other fragments add items to: its toolbar (an item with an icon and no
+ * group is a button, any other is in the toolbar's "…" menu) and its rows' context menu. */
 export const TITLE_MENU = key("title");
 export const CONTEXT_MENU = key("context");
 

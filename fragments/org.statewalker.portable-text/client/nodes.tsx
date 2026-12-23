@@ -1,7 +1,8 @@
 // COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/nodes.tsx, images read through the runtime.
 // How the editor draws each type of the schema: text blocks by style and list item, the marks,
 // links, and the block objects Markdown gives (code blocks, tables, images, rules, HTML,
-// callouts), the objects as non-editable blocks. Registered once through NodePlugin (module
+// callouts), the objects as non-editable blocks; the Markdown none of them holds as its text, to
+// edit in place. Registered once through NodePlugin (module
 // scope: a new array would re-register on every keystroke).
 import {
   defineAnnotation,
@@ -14,7 +15,7 @@ import {
   useEditor,
 } from "@portabletext/editor";
 import type { ResourceContent } from "@statewalker/core.sdk/client";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { t } from "./i18n.js";
 
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
@@ -329,6 +330,111 @@ const callout = defineBlockObject({
   ),
 });
 
+/** Markdown edited as text inside the document, which has what is typed at once; Escape and
+ * Mod-Enter leave the field. */
+function SourceField({
+  markdown,
+  label,
+  path,
+}: {
+  markdown: string;
+  label: string;
+  path: unknown;
+}) {
+  const editor = useEditor();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const editing = useRef({ editor, markdown, path });
+  editing.current = { editor, markdown, path };
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    if (el.value !== markdown && document.activeElement !== el) el.value = markdown;
+    el.rows = el.value.split("\n").length;
+  }, [markdown]);
+  // The document's editor listens above this field, and would take its keys, its clipboard and
+  // its input for the document's: they stop here, so they are heard here and not through React.
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    const commit = () => {
+      const now = editing.current;
+      if (el.value === now.markdown) return;
+      now.editor.send({
+        type: "block.set",
+        at: now.path as never,
+        props: { markdown: el.value },
+      });
+    };
+    const heard = (event: Event) => {
+      if (event.type === "input") {
+        el.rows = el.value.split("\n").length;
+        commit();
+      }
+      if (event instanceof KeyboardEvent && event.type === "keydown") {
+        const mod = event.ctrlKey || event.metaKey;
+        // Mod-S saves the document with what is typed here
+        if (mod && event.key.toLowerCase() === "s") return commit();
+        if (event.key === "Escape" || (mod && event.key === "Enter")) {
+          event.preventDefault();
+          el.blur();
+        }
+      }
+      event.stopPropagation();
+    };
+    for (const type of OWN_EVENTS) el.addEventListener(type, heard);
+    el.addEventListener("blur", commit);
+    return () => {
+      for (const type of OWN_EVENTS) el.removeEventListener(type, heard);
+      el.removeEventListener("blur", commit);
+    };
+  }, []);
+  return (
+    <textarea
+      ref={field}
+      className="sw-pt-pre sw-pt-source"
+      aria-label={label}
+      spellCheck={false}
+      defaultValue={markdown}
+      rows={markdown.split("\n").length}
+    />
+  );
+}
+
+const OWN_EVENTS = [
+  "beforeinput",
+  "input",
+  "keydown",
+  "keyup",
+  "copy",
+  "cut",
+  "paste",
+  "mousedown",
+  "pointerdown",
+  "dragstart",
+  "drop",
+  "compositionstart",
+  "compositionend",
+];
+
+const source = defineBlockObject({
+  type: "source",
+  render: ({ attributes, children, node, selected, path }) => {
+    const label = node.properties
+      ? t("schema.block.properties", {}, "Properties")
+      : t("schema.block.source", {}, "Markdown");
+    return (
+      <ObjectBlock
+        attributes={attributes}
+        selected={selected}
+        label={label}
+        body={<SourceField markdown={str(node.markdown)} label={label} path={path} />}
+      >
+        {children}
+      </ObjectBlock>
+    );
+  },
+});
+
 export const nodes = [
   textBlock,
   ...decorators,
@@ -340,4 +446,5 @@ export const nodes = [
   rule,
   html,
   callout,
+  source,
 ];

@@ -45,7 +45,7 @@ export default defineFragment({
         create: () => format,
       }),
     ),
-    settingsGroup({ id: "doc-versions", title: "Versioned documents", order: 55 }),
+    settingsGroup({ id: "doc-versions", title: "Versioned documents", icon: "history", order: 55 }),
     setting<Settings>({
       key: "auto",
       group: "doc-versions",

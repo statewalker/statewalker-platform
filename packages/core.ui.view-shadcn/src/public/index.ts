@@ -139,6 +139,7 @@ export {
 } from "../internal/components/select.js";
 export { Separator } from "../internal/components/separator.js";
 export { Toaster, type ToasterProps, toast } from "../internal/components/sonner.js";
+export { Switch } from "../internal/components/switch.js";
 export {
   Table,
   TableBody,

@@ -661,7 +661,7 @@ export async function scenario({
       "download",
       "fragments/system.explorer/assets/refresh.svg",
       "fragments/system.explorer/assets/collapse.svg",
-      undefined, // "+ S3": a title, no icon
+      "cloud", // "Add S3 Storage…"
     ].slice(0, tab.model(EXP).toolbar.length),
   );
   show("icons in French", { language: languageItem.icon, toolbar: tab.model(EXP).toolbar.length });

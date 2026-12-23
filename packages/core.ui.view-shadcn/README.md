@@ -7,7 +7,7 @@ The buttons, menus, dialogs, tables and other components that the platform's pag
 | Group | Components |
 | --- | --- |
 | Actions | `Button`, `Toggle`, `ToggleGroup`, `Toolbar` |
-| Input | `Input`, `Textarea`, `Select`, `NativeSelect`, `Checkbox`, `RadioGroup`, `Label` |
+| Input | `Input`, `Textarea`, `Select`, `NativeSelect`, `Checkbox`, `Switch`, `RadioGroup`, `Label` |
 | Menus | `Menubar`, `DropdownMenu`, `ContextMenu`, `PointMenu`, `Command` |
 | Windows | `Dialog`, `AlertDialog`, `Tooltip`, `Toaster` with `toast` |
 | Content | `Card`, `Table`, `Tabs`, `Tree`, `Alert`, `Badge`, `Avatar`, `Icon` |

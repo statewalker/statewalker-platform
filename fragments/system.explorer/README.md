@@ -58,7 +58,8 @@ The file explorer every files application shows: the projects' files as a tree, 
 - View objects, shared by every connection: the main explorer `explorer` (every project a root), more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders and selection), file panels `panel-<n>`, File Properties `properties` (follows the selection) and the mounts table `mounts` (shown by the settings dialog in Files › Mounts).
 - What a tab scrolls is its own: an explorer sends every connection its first rows, and a tab's first `scroll` opens that tab's window of the tree, `<explorer>@<client>` (a connection view, `system.explorer/explorer-window`), which only that tab sees and which goes with it. Two tabs scroll the same explorer apart; a window holds at most 1000 rows (webrun-views' convention for long lists).
 - `Reveal` selects a file in the explorer last used that holds it (else the main one) and opens its folders; `Drop` asks Copy or Move (or takes `op`) and then copies or moves.
-- Its menus other fragments add items to: the toolbar `TITLE_MENU` and the rows' context menu `CONTEXT_MENU` (from `@statewalker/system.explorer/api`). The file commands in its menus are `system.files`' own.
+- An explorer's tools are one row of icons: a new file, a new folder, the sort order (by name or last change), follow the open file, close all folders, and "…". The "…" menu holds the choice between tree and list, upload, download, refresh, and what other fragments add. The list also has a breadcrumb, sizes and dates.
+- Its menus other fragments add items to: the toolbar `TITLE_MENU` (an item with an icon and no group is a button, any other is in the "…" menu) and the rows' context menu `CONTEXT_MENU` (from `@statewalker/system.explorer/api`). The file commands in its menus are `system.files`' own.
 - What other fragments know about files (`system.files`' `FileProgress`, `FileStatus`, `FileFields`, `FilePreview`, `FileActions`) shows in the tree, the panels and File Properties: a badge for a file's heaviest status (a click lists them all, each running its command), a bar for work that lasts more than half a second, a panel column for a field that asks for one, the fields and the preview in File Properties, and the actions at the end of the context menu, for the whole selection. The views are shared between members, so their data hold none of it: the page asks `system.files/info` as its member, for the rows in view, at most four times a second.
 - The adapter `FileSelection` of `system.files`: what the files commands act on without a `uri`.
 - Settings in the dialog's groups Files › Explorer (show hidden files, folders first) and Files › Mounts (each storage's name and mount point).
@@ -90,7 +91,7 @@ await app.run(ShowExplorer); // { surfaceId: "explorer" }
 await app.run(Reveal, { uri: "resource://notes/docs/todo.txt" }); // { ok: true }
 ```
 
-An application includes it by listing `system.explorer` in `Application.fragments`, beside `system.files` (as `apps/files/application.ts` does). Another fragment adds a toolbar item with `menu(MyCommand, { menu: TITLE_MENU, title: "…" })`.
+An application includes it by listing `system.explorer` in `Application.fragments`, beside `system.files` (as `apps/files/application.ts` does). Another fragment adds an item to the toolbar's "…" menu with `menu(MyCommand, { menu: TITLE_MENU, title: "…", group: "3" })`.
 
 ## Test
 

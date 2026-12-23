@@ -1,6 +1,6 @@
 // The explorer's menu items for the files fragment's commands (its own commands' items are in
 // their declarations, commands.ts): the menu bar's File and Edit, the explorer's toolbar
-// (`system.explorer/title`) and the context menu of its rows and of the file panels' rows
+// (`system.explorer/title`: an item with a group is in its "…" menu) and the context menu of its rows and of the file panels' rows
 // (`system.explorer/context`, `when` the entry is a file, a folder or a project's root). The keys
 // run on the selection of the view last used. A command of another fragment has no declaration
 // here to put them in, so they stay `menu(...)` items: `menus()` before the explorer's commands,
@@ -100,8 +100,20 @@ export const menus = () => [
 
   menu(NewFile, { menu: TITLE_MENU, title: "New File…", icon: "asset:new-file.svg" }),
   menu(NewFolder, { menu: TITLE_MENU, title: "New Folder…", icon: "asset:new-folder.svg" }),
-  menu(Upload, { menu: TITLE_MENU, title: "Upload Files…", icon: "upload", page: "upload" }),
-  menu(Download, { menu: TITLE_MENU, title: "Download", icon: "download", page: "download" }),
+  menu(Upload, {
+    menu: TITLE_MENU,
+    title: "Upload Files…",
+    group: "1",
+    icon: "upload",
+    page: "upload",
+  }),
+  menu(Download, {
+    menu: TITLE_MENU,
+    title: "Download",
+    group: "1",
+    icon: "download",
+    page: "download",
+  }),
 
   menu(OpenResource, {
     menu: CONTEXT_MENU,

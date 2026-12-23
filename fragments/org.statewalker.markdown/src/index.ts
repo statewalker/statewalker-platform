@@ -20,8 +20,13 @@ export default defineFragment({
     ...adapters(),
     ...views(),
     ...commands(),
-    settingsGroup({ id: "editor", title: "Editor", order: 20 }),
-    settingsGroup({ id: "editor.markdown", title: "Markdown" }),
+    settingsGroup({ id: "editor", title: "Editor", icon: "pencil", section: "options", order: 20 }),
+    settingsGroup({
+      id: "editor.markdown",
+      title: "Markdown",
+      icon: "book-open",
+      section: "options",
+    }),
     setting({
       key: "theme",
       group: "editor.markdown",

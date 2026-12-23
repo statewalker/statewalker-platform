@@ -116,7 +116,7 @@ export default defineFragment({
       },
     }),
 
-    settingsGroup({ id: `${ID}/hello`, title: "Hello", order: 30 }),
+    settingsGroup({ id: `${ID}/hello`, title: "Hello", icon: "info", order: 30 }),
     setting({
       key: "greeting",
       group: `${ID}/hello`,
