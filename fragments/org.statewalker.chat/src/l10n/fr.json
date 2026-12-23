@@ -27,5 +27,10 @@
   "sessions.today": "Aujourd’hui",
   "sessions.yesterday": "Hier",
   "sessions.week": "7 derniers jours",
-  "sessions.earlier": "Plus ancien"
+  "sessions.earlier": "Plus ancien",
+  "session.stopped": "Arrêté",
+  "session.queued": "Sera envoyé après cette réponse",
+  "session.unsent": "Sans réponse",
+  "session.retry": "Réessayer",
+  "session.remove": "Retirer"
 }
