@@ -4204,6 +4204,9 @@ importers:
       '@statewalker/fragment.wiki':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.wiki
+      '@statewalker/httpeers-person':
+        specifier: 'catalog:'
+        version: 0.2.0
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1

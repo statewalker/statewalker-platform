@@ -2,7 +2,8 @@
 // spec's T1: one edge, explicit RPC interfaces instead of calling any method of a cell by name).
 //
 //   edge      what the edge calls (./edge), with the request's token: `entry` runs one
-//             of `public` once the authorizer allows it, `admit` lets a connection in
+//             of `public` once the authorizer allows it, `admit` lets a connection in; of a
+//             profile, how its person signs in, which no runtime may ask or change
 //   public    the public API (/api/runtime/<method>, the content route): reached through `entry`
 //             only from outside; the in-process host's `api` calls them directly (tests)
 //   internal  Durable Object to Durable Object: the app runtime calls its profile and its
@@ -97,7 +98,7 @@ export const METHODS = {
     debug: [],
   },
   profile: {
-    edge: [],
+    edge: ["person", "enroll", "spend"],
     public: [],
     internal: [
       "runtimes",
@@ -111,9 +112,6 @@ export const METHODS = {
       "vaultGet",
       "vaultDelete",
       "vaultKeys",
-      "person",
-      "enroll",
-      "spend",
     ],
     debug: ["settings", "dump"],
   },
@@ -130,6 +128,9 @@ export const isKind = (kind: string): kind is Kind => Object.hasOwn(METHODS, kin
 
 const listed = (kind: Kind, list: keyof (typeof METHODS)[Kind], method: string) =>
   (METHODS[kind][list] as readonly string[]).includes(method);
+
+/** A method only the edge calls: no other cell may, whatever code it runs. */
+export const isEdgeOnly = (kind: Kind, method: string) => listed(kind, "edge", method);
 
 /** A method of the public JSON API. */
 export const isPublic = (method: string) => listed("runtime", "public", method);
