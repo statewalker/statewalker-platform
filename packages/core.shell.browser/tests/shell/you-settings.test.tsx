@@ -26,7 +26,7 @@ it("names the person, and signs out only once they confirm", async () => {
   render(<YouSettings open={login} who={who} restart={restart} />);
   expect(await screen.findByText("bob")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
-  expect(screen.getByText(/the only key to “bob”/)).toBeTruthy();
+  expect(screen.getByText(/the only key to “bob”/).textContent).toMatch(/shared with you again/);
   fireEvent.click(screen.getByRole("button", { name: "Stay Signed In" }));
   expect(who.forget).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));

@@ -1,5 +1,5 @@
 // The chat application (statewalker/statewalker-platform#313, #762 step 6): sandclaw's chat-mini
-// on the platform. The files, the explorer and the viewers (Markdown, images, PDF), plus agent
+// on the platform. The files, the explorer and the viewers (Markdown, images, office files, PDF), plus agent
 // sessions (the chat fragment, its turns run by the assistant: each session a harness session of
 // its member on statewalker-ai's agents, system.agents, statewalker/statewalker-root#943) and the
 // wikis (every top-level folder of a project, searched by the agent).
@@ -9,6 +9,7 @@ import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
@@ -29,6 +30,7 @@ export const chatApp: Application = {
     EXPLORER,
     MARKDOWN,
     IMAGE,
+    OFFICE,
     PDF,
     AGENTS,
     ASSISTANT,

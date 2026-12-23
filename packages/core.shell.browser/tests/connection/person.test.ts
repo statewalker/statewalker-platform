@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   deviceLabel,
   type KeptPerson,
+  onSignedOut,
   type PersonStore,
   personAt,
 } from "../../src/connection/person.js";
@@ -136,4 +137,19 @@ it("calls a device by its browser and system", () => {
     ),
   ).toBe("Safari on Mac");
   expect(deviceLabel("curl")).toBe("");
+});
+
+it("tells the other tabs that this browser signed out, once its key is gone", async () => {
+  const store = memory();
+  const { post } = hostOf(() => Response.json({ name: "alice", token: "t" }));
+  const me = personAt(post, store, () => "app.example");
+  await me.enroll({ name: "alice", invite: "i1" });
+  const kept = await new Promise<unknown>((resolve) => {
+    const stop = onSignedOut(() => {
+      stop();
+      resolve(store.kept);
+    });
+    void me.forget();
+  });
+  expect(kept).toBeUndefined();
 });

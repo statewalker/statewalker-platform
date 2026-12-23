@@ -189,7 +189,7 @@ halves.
 **Requires.** Radix, `class-variance-authority`, `tailwind-merge`, `lucide-react`; React as a peer.
 
 **Used by.** `core.shell.browser`; the client halves of `system.explorer`,
-`org.statewalker.notes`, `.portable-text`, `.sandbox`, `.fsm-process` (its `Table` and `Alert`), `.git` (its history panel);
+`org.statewalker.notes`, `.portable-text`, `.sandbox`, `.fsm-process` (its `Table` and `Alert`), `.git` (its history panel), `.office` (its viewers);
 every application (styles).
 
 ### devkit.app.node
@@ -241,6 +241,7 @@ server part exports `./server` too, and a catalog pairs the two with `withServer
 | `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/chat`, `apps/code-studio`, `apps/files`, `apps/notes` |
 | `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `core.ui.view-shadcn` | `apps/files` |
 | `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/chat`, `apps/files`, `apps/notes` |
+| `org.statewalker.office` | Viewers for Word, Excel, CSV and PowerPoint files, drawn by its client half on Extend's engines. | — | `system.files`, `system.l10n`, `core.shell.browser`, `core.ui.view-shadcn` | `apps/chat`, `apps/files` |
 | `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/files` |
 | `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/chat`, `apps/files`, `apps/notes` |
 | `org.statewalker.assistant` | Agent sessions on statewalker-ai's harness through `system.agents` (on plain Node, or before the owner chose a model, a turn says why), whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentRunHooks` (before an agent run's first tool call), the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `system.agents` (`./api`) | `.chat`, `.git`, `.planner`, `.todos`, `.wiki`; `apps/assistant`, `apps/chat`, `apps/code-studio` |
@@ -441,6 +442,7 @@ A sidecar for one more language (`<host id>.l10n-<locale>`) stays a package of i
 | `system.s3` | `system.s3.l10n` | `@statewalker/system.s3/l10n` | de, fr, ru | `apps/files` |
 | `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | `@statewalker/fragment.markdown/l10n` | de, fr, ru | `apps/chat`, `apps/code-studio`, `apps/files`, `apps/notes` |
 | `org.statewalker.image` | `org.statewalker.image.l10n` | `@statewalker/fragment.image/l10n` | de, fr, ru | `apps/chat`, `apps/files`, `apps/notes` |
+| `org.statewalker.office` | `org.statewalker.office.l10n` | `@statewalker/fragment.office/l10n` | de, fr, ru | `apps/chat`, `apps/files` |
 | `org.statewalker.notes` | `org.statewalker.notes.l10n` | `@statewalker/fragment.notes/l10n` | fr | `apps/notes`, `apps/sandbox` |
 | `org.statewalker.notes-export` | `org.statewalker.notes-export.l10n` | `@statewalker/fragment.notes-export/l10n` | de, fr, ru | `apps/notes` |
 | `org.statewalker.chat` | `org.statewalker.chat.l10n` | `@statewalker/fragment.chat/l10n` | de, fr, ru | `apps/chat`, `apps/code-studio` |

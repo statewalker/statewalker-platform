@@ -122,6 +122,16 @@ export function deviceLabel(agent: string): string {
   return [browser, system].filter(Boolean).join(" on ");
 }
 
+/** Tells the other tabs of this browser that it signed out: each still holds a session. */
+const SIGNED_OUT = "statewalker:signed-out";
+
+/** Hears a sign-out in another tab. */
+export function onSignedOut(listener: () => void): () => void {
+  const channel = new BroadcastChannel(SIGNED_OUT);
+  channel.onmessage = listener;
+  return () => channel.close();
+}
+
 /** The person of this browser, signing in through `post` (a request to the host). */
 export function personAt(
   post: (path: string, body: object) => Promise<Response>,
@@ -182,6 +192,9 @@ export function personAt(
           kept.key.id,
         ).catch(() => {}); // away, or refused: without its key the device opens nothing anyway
       await store.delete();
+      const channel = new BroadcastChannel(SIGNED_OUT);
+      channel.postMessage(true);
+      channel.close();
     },
     /** Signs in with this browser's key; throws when it has none, or the host refuses it. */
     async signIn(): Promise<SignedIn> {

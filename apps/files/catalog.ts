@@ -10,6 +10,8 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import office from "@statewalker/fragment.office";
+import officeTexts from "@statewalker/fragment.office/l10n";
 import pdf from "@statewalker/fragment.pdf";
 import portableText from "@statewalker/fragment.portable-text";
 import explorer from "@statewalker/system.explorer";
@@ -42,6 +44,7 @@ export const catalog = newCatalog(
     image,
     javascript,
     markdown,
+    office,
     pdf,
     portableText,
     explorer,
@@ -51,6 +54,7 @@ export const catalog = newCatalog(
     workbench,
     peers,
     imageTexts,
+    officeTexts,
     markdownTexts,
     explorerTexts,
     filesTexts,

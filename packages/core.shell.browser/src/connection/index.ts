@@ -2,6 +2,7 @@
 // the storages it holds and serves to it, without React (statewalker-root#836).
 export * from "./link.js";
 export * from "./narrow.js";
+export * from "./open.js";
 export * from "./page-actions.js";
 export * from "./person.js";
 export * from "./platform.js";

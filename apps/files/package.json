@@ -32,6 +32,7 @@
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.javascript": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
+    "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/fragment.portable-text": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",

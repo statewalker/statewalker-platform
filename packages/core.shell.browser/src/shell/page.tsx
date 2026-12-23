@@ -79,8 +79,11 @@ import {
   content,
   HOST,
   type Invitation,
+  NoAccess,
   narrow,
   needsNoLogin,
+  onSignedOut,
+  openRuntime,
   pageLink,
   pageStorages,
   person,
@@ -832,19 +835,16 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     layout?: LayoutView[];
     fragments?: string[];
   };
-  let described: Described;
   await signedIn();
-  try {
-    described = (await rt("describe")) as Described;
-  } catch {
-    const [owner] = RUNTIME.split("/");
-    // somebody else's that this person may not open (they left, were removed, or never were in it)
-    await rt("create", { id: RUNTIME, owner, application: APPLICATION }).catch((e) => {
-      throw e?.status === 403 ? new NoAccess() : e;
-    });
-    await onCreate?.(start());
-    described = (await rt("describe")) as Described;
-  }
+  if (!(await needsNoLogin())) onSignedOut(() => location.reload());
+  const described = await openRuntime(
+    () => rt("describe") as Promise<Described>,
+    async () => {
+      const [owner] = RUNTIME.split("/");
+      await rt("create", { id: RUNTIME, owner, application: APPLICATION });
+      await onCreate?.(start());
+    },
+  );
   // the application's brand: the header, the tab's title and favicon, its tokens and fonts
   BRAND = applyBrand(described.branding, BASE);
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
@@ -960,9 +960,6 @@ function Failure({ error }: { error: unknown }) {
     </div>
   );
 }
-
-/** The person may not open this page's workspace. */
-class NoAccess extends Error {}
 
 /** In place of the workspace, for somebody who has no access to it (any more): why, and the way
  * on. */
