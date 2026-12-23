@@ -10,6 +10,26 @@ Every host answers the same addresses, through `edge` of [`@statewalker/core.hos
 
 A request carries a session token: `Authorization: Bearer <token>`, or `?token=` in a WebSocket's address. A request for a runtime without a valid token gets a 401. The runtime then decides what the user may do: 403 when it is not allowed, 404 for something hidden from them. The runtime gets the token narrowed to itself, so it cannot use a caller's token at another runtime. A sealed token cannot be narrowed: a 401.
 
+A person signs in with a key, not a password. Their browser makes the key pair and keeps it; the host knows the public key only, under the person's name.
+
+1. The host's keeper makes an invite link for a name: `AUTH_SECRET_KEY=… statewalker-invite alice https://app.example.org`. The host's `AUTH_HOST` names the same address, `app.example.org`. The link works once, for seven days (`--days`).
+2. The person opens the link. Their browser makes a key and takes the name with it.
+3. From then on, the page signs in by itself with that key.
+
+A person who lost their browser needs a new link, made with `--recover`: the new key then replaces the old one. A person creates runtimes only under their own name.
+
+The page does this with three requests. Another client can do the same with [`@statewalker/httpeers-person`](https://github.com/statewalker/httpeers/tree/main/packages/httpeers-person) for the key and `proofOf` of `@statewalker/core.sdk/access/sign-in` for the signature:
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/challenge` | none | `{ challenge }`, good for one minute and one use |
+| `POST /auth/enroll` | `{ invite, person, challenge, signature }` | `{ name, token }` |
+| `POST /auth/sign-in` | `{ name, person, challenge, signature }` | `{ name, token }` |
+
+`person` is the public key, in base64url. A refusal is a 401 that does not tell whether the name exists; an invite already used, or a name already taken, is a 409. The browser needs `https:`, or an address on the same machine. A session token lasts one hour.
+
+To try it on your machine, start an application with `INVITE=alice pnpm serve`: it prints the link.
+
 On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "user": "alice" }` returns `{ "token": "…" }`. A name has lowercase letters, digits and hyphens.
 
 ## A runtime's addresses
@@ -51,6 +71,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | Request | Does |
 | --- | --- |
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
+| `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
 | `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV` |
 | `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |
 

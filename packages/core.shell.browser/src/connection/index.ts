@@ -3,5 +3,6 @@
 export * from "./link.js";
 export * from "./narrow.js";
 export * from "./page-actions.js";
+export * from "./person.js";
 export * from "./platform.js";
 export * from "./storages.js";
