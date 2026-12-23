@@ -10,6 +10,12 @@ import { activate, FileComparison, start } from "../client/client.js";
 import { ReadSide, type Side, type SideText } from "../src/api.js";
 import fragment from "../src/index.js";
 
+// the page's toolbox, which has the controls
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<object>()),
+  ToolControls: (p: { children: unknown }) => p.children,
+}));
+
 afterEach(cleanup);
 
 const uri = "resource://p/notes.txt";

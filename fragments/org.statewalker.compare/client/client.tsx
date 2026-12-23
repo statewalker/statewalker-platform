@@ -6,7 +6,7 @@ import { goToNextChunk, goToPreviousChunk, MergeView } from "@codemirror/merge";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { useModel } from "@statewalker/core.shell.browser";
+import { ToolControls, useDocument, useModel } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import { codeAppearance, languageOf } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -34,6 +34,8 @@ type Reading =
 export function FileComparison({ client, surfaceId }: ComponentProps) {
   const { before, after, rev, labels } = useModel(client, surfaceId) as Model;
   const t = (key: LabelKey) => labels?.[key] ?? LABELS[key];
+  // a key pressed here is not for the file selected in the explorer
+  useDocument(surfaceId, {});
   const [reading, setReading] = useState<Reading>({ status: "loading" });
   const sides = JSON.stringify([before, after]);
   useEffect(() => {
@@ -70,6 +72,7 @@ export function FileComparison({ client, surfaceId }: ComponentProps) {
   if (why) return <p className="p-3 text-sm text-muted-foreground">{why}</p>;
   return (
     <Sides
+      surfaceId={surfaceId}
       name={after.uri}
       before={reading.before}
       after={reading.after}
@@ -101,6 +104,7 @@ const MARKS = EditorView.theme({
 });
 
 function Sides(p: {
+  surfaceId: string;
   name: string;
   before: SideText;
   after: SideText;
@@ -150,8 +154,8 @@ function Sides(p: {
   };
   return (
     <div className="sw-fill flex min-w-0 flex-col overflow-hidden">
-      <div className="flex items-center gap-1 border-b px-2 py-1 text-sm">
-        <span role="status" className="me-auto text-muted-foreground">
+      <ToolControls surfaceId={p.surfaceId}>
+        <span role="status" className="text-sm text-muted-foreground">
           {count === undefined || (count === 0 && p.before.kind !== p.after.kind)
             ? ""
             : count > 0
@@ -186,7 +190,7 @@ function Sides(p: {
         >
           <ArrowDownIcon />
         </Button>
-      </div>
+      </ToolControls>
       <div className="grid grid-cols-2 border-b bg-muted/40 text-sm font-medium">
         {p.labels.map((label, i) => (
           <div key={i === 0 ? "before" : "after"} className="truncate px-3 py-1">
