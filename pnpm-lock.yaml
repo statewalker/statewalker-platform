@@ -3004,6 +3004,9 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
+      marked:
+        specifier: 'catalog:'
+        version: 16.4.2
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^

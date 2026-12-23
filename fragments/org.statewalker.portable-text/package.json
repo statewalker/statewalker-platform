@@ -55,7 +55,8 @@
     "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "lucide-react": "catalog:"
+    "lucide-react": "catalog:",
+    "marked": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",
