@@ -265,6 +265,8 @@ const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toL
 function outcome(i: Invitation, say: Say): string {
   if (i.state === "waiting") return say("outcome.waiting", { when: when(i.expires) });
   if (i.state === "cancelled" && i.ended === undefined) return say("outcome.void", { by: i.by });
+  if (i.state === "cancelled" && !i.endedBy)
+    return say("outcome.ended", { when: when(i.ended ?? 0) });
   return say(`outcome.${i.state}`, { when: when(i.ended ?? i.expires), by: i.endedBy ?? i.by });
 }
 

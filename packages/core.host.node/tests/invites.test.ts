@@ -104,6 +104,27 @@ it("gives the role it was made for to whoever takes it, and records it", async (
   expect(await describes(joined.body.token)).toBe(403);
 });
 
+it("leaves no second link to come back with, once one is taken or the person is removed", async () => {
+  const { ann, invite, list } = await setUp();
+  const [owner, viewer] = [await invite("bob", { role: "owner" }), await invite("bob")];
+  const other = await invite("cleo");
+  const bob = await generatePersonKey();
+  const { token } = (await enroll(bob, viewer.body.invite)).body;
+  const states = async () =>
+    Object.fromEntries((await list()).map((i: { id: string; state: string }) => [i.id, i.state]));
+  expect(await states()).toEqual({
+    [owner.body.id]: "cancelled",
+    [viewer.body.id]: "accepted",
+    [other.body.id]: "waiting",
+  });
+  await share(ann, "bob", null);
+  expect((await enroll(bob, owner.body.invite)).status).toBe(410);
+  expect(await describes(token)).toBe(403);
+  // removed before they answered: the link ends with the access
+  await share(ann, "cleo", null);
+  expect((await enroll(await generatePersonKey(), other.body.invite)).status).toBe(410);
+});
+
 it("only an owner's own page makes one", async () => {
   const { ann, secret, invite } = await setUp();
   const first = await invite("bob");

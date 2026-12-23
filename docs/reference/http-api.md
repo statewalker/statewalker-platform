@@ -48,7 +48,7 @@ With `AUTH_INVITES` set to `"1"`, whoever owns a runtime can bring new people in
 
 - **Who can make one.** Only an owner with their own session token. A token narrowed in any way, such as an agent's or the one a runtime receives, is refused with a 403.
 - **What the runtime keeps.** Who was invited, by whom, and what became of it, but never the invite itself. An owner reads this with `api/invites` and ends an invite with `api/cancelInvite`.
-- **When it stops working.** After its days, once it is used, declined or cancelled (410), or when its maker is no longer an owner. A name already taken is a 409: share with that person instead.
+- **When it stops working.** After its days, once it is used, declined or cancelled (410), once the same person joins with another link or loses their access here (410), or when its maker is no longer an owner. A name already taken is a 409: share with that person instead.
 
 ### Sharing with a person
 
