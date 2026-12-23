@@ -11,6 +11,7 @@
 // (core.shell.browser). So nothing here can read a secret, before or after eviction.
 
 import type { Kv } from "@statewalker/core.sdk";
+import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { sqlKv } from "./kv.js";
 
@@ -52,6 +53,13 @@ export class ProfileCell {
    * undefined while nobody took the name. */
   person(): string | undefined {
     return this.kv.get<string>("identity/person");
+  }
+
+  /** The same key as an access list and a path rule name it, for a runtime that shares with this
+   * name; undefined while nobody took it. */
+  principal(): string | undefined {
+    const person = this.person();
+    return person && principalOf(person);
   }
 
   /** Gives this name to `person`, once per `invite`. A name already taken stays with its person,

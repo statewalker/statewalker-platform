@@ -55,5 +55,16 @@
   "error.push-refused": "Le push a été refusé : {updates}",
   "error.not-merged": "Le pull n’a pas fusionné : {status}",
   "error.unknown-checkpoint": "Aucun point de contrôle « {id} » de {project}",
-  "error.no-project": "Aucun projet à afficher"
+  "error.no-project": "Aucun projet à afficher",
+  "files.changed": "Modifié",
+  "files.changed.text": "Modifié depuis le dernier commit.",
+  "files.new": "Nouveau",
+  "files.new.text": "Dans aucun commit pour l’instant.",
+  "files.conflict": "Conflit",
+  "files.conflict.text": "Deux versions de ce fichier n’ont pas pu être fusionnées.",
+  "files.changes": "{count} modifiés",
+  "files.changes.text": "Fichiers non commités : {count}.",
+  "files.conflicts": "{count} en conflit",
+  "files.conflicts.text": "Fichiers qui n’ont pas pu être fusionnés : {count}. Non commités en tout : {all}.",
+  "files.open": "Afficher dans Git"
 }

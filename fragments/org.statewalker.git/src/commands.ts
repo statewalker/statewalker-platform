@@ -53,13 +53,13 @@ async function headOf(git: Git): Promise<{ branch?: string; head?: string }> {
 }
 
 /** The status, without what the caller may not see. */
-export async function statusOf({ git, visible }: Repo): Promise<Status> {
+export async function statusOf({ git, tells }: Repo): Promise<Status> {
   const s = await git.status().call();
   const seen = new Set<string>();
   const entries: StatusEntry[] = [];
   for (const state of STATES)
     for (const path of (s as unknown as Record<FileState, Set<string>>)[state] ?? []) {
-      if (seen.has(path) || !visible(path)) continue;
+      if (seen.has(path) || !(await tells(path))) continue;
       seen.add(path);
       entries.push({ path, state });
     }

@@ -35,6 +35,8 @@ export interface WorkParams {
    * its URI (the path, not the URI: a command naming a URI hidden from its caller is refused at
    * the runtime's entry). */
   who?: string;
+  /** The files it works on (`JobInfo.resources`). */
+  resources?: string[];
 }
 
 export class Work extends WorkflowEntrypoint<WorkParams> {
@@ -83,10 +85,15 @@ const server = defineServer(
     }),
     start: async ({ jobs }, title: string, params: WorkParams) => {
       if (!jobs) throw new Error("This host runs no jobs");
-      return jobs.start(Work, { title, params });
+      const { resources } = params;
+      return jobs.start(Work, { title, params, ...(resources ? { resources } : {}) });
     },
     go: async (ctx, job: string) => {
       await (await workflowOf(ctx, Work).get(job)).sendEvent({ type: "go" });
+    },
+    /** Ends the run through its instance: the job is not told. */
+    terminate: async (ctx, job: string) => {
+      await (await workflowOf(ctx, Work).get(job)).terminate();
     },
   },
   { workflows: { work: Work } },
@@ -105,11 +112,18 @@ export const Go = commandToken(`${STAND_IN}/go`, {
   input: s.json<{ job: string }>({ type: "object" }),
   output: s.json<{ ok: true }>({ type: "object" }),
 });
+export const Terminate = commandToken(`${STAND_IN}/terminate`, {
+  title: "Terminate",
+  access: "read",
+  input: s.json<{ job: string }>({ type: "object" }),
+  output: s.json<{ ok: true }>({ type: "object" }),
+});
 
 /** The stand-in's gateway to its server part, as the caller: a job of theirs. */
 const Worker = adapterToken<{
   start(title: string, params: WorkParams): Promise<string>;
   go(job: string): Promise<void>;
+  terminate(job: string): Promise<void>;
 }>(`${STAND_IN}/worker`);
 
 export const standIn = defineFragment({
@@ -117,7 +131,7 @@ export const standIn = defineFragment({
   title: "Work (tests)",
   server,
   contributes: [
-    adapter(Worker, forward("start", "go")),
+    adapter(Worker, forward("start", "go", "terminate")),
     command(
       StartWork,
       async (ctx, { title, ...params }) => ({
@@ -132,6 +146,14 @@ export const standIn = defineFragment({
         return { ok: true as const };
       },
       { title: "Go" },
+    ),
+    command(
+      Terminate,
+      async (ctx, { job }) => {
+        await ctx.get(Worker).terminate(String(job));
+        return { ok: true as const };
+      },
+      { title: "Terminate" },
     ),
   ],
 });

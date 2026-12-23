@@ -44,6 +44,8 @@ The files of every application: reading and writing the storage behind each Moun
 | `mount` | Mount a project | write |  | `mounted`, `not-a-mount-point`, `mount-point-taken` |
 | `edit-mount` | Edit Mount | write |  | `no-mount`, `not-a-mount-point`, `mount-point-taken` |
 | `unmount` | Unmount | write |  | `unavailable`, `bad-uri`, `no-mount` |
+| `info` | What is known about files | read | agent, mcp |  |
+| `actions-for` | Actions on files | read |  |  |
 
 **View types**
 
@@ -92,6 +94,7 @@ The files of every application: reading and writing the storage behind each Moun
 - The change stream `ProjectChanges`: batches of resource URIs (`ChangeBatch`, origin `runtime` or `outside`); the command `changes` reads them since a `seq`. Writes inside the runtime feed it at once (one batch per microtask). Changes from outside arrive while a storage is open (`open(uri)`, or the command `watch`), from the host's watcher of its backend (`fs.watch` on Node, `FileSystemObserver` in a browser), else from a scan by size and modification time every `system.files/scan-interval` ms (storages a page holds are scanned through the page). An echo of the runtime's own write is dropped. Each reader gets only the URIs its caller sees; `version(uri)` is the seq of the last batch under a folder.
 - Projects (core.sdk's `Projects` adapter and `Project` handles): a folder holding `.project/manifest.json` (`MANIFEST`: name, natures, fragments, builders, output, settings) anywhere in the composite file system. Each Mount is scanned when first asked, down to `system.files/project-depth` levels, never inside a project, never into dot folders or `node_modules`; the result is cached, published to the workspace (`project://<name>`), and scanned again when a change touches a `.project` folder or anything outside the projects found. The runtime configuration may declare projects (`projects: [{ path, … }]`): they exist without a manifest, and their fields win over it. A caller gets only the projects whose folders they see, and no manifest they may not read; nothing in a manifest is read as access. `open-as-project` ("Open as Project…" on the explorer's folders) writes the manifest, asking the name; it is refused inside a project or over one.
 - Natures (`Nature`, `NatureSpec`, `ProjectListing`): fragments contribute them with `provide(Nature, { level: "workspace", create: () => ({ id, title, fragments, detect }) })`. `detect` is synchronous over the project's files (three levels, 2000 paths), its result kept for the project's change version. The declaration and the manifest turn natures on or off. The fragments a project's natures and manifest ask for, when the runtime lacks them, are its `missing`: `projects` and `project-of` propose them to the owner, never install them. `natures` lists the natures and, for a folder, those detected.
+- What other fragments know about files. Any number of fragments provide `FileProgress`, `FileStatus`, `FileFields` and `FilePreview` (each a `FileInfoSource`: `read(uris, { caller })` answers for many files at once, for the member who asks) and `FileActions` (`offer(uris, { caller })`: the actions on those files together), all at the workspace level. The command `info` asks every source about up to 500 files and merges the answers, previews only when asked for `detailed`, the heaviest status first (`SEVERITIES`: error, conflict, warning, changed, ok); `actions-for` gathers the actions. Both answer only for the files their caller sees. A source is told `detailed` too, and leaves out of a list what takes reading a whole file. One that fails, or takes more than 5 seconds, is logged and left out. A source is created for each question, so what it keeps lives outside it. It publishes `FileInfoChanged` when its answers change for another reason than a change of the files.
 - Project settings: every resource in a Project gets its manifest's `settings` (a declaration's win over them) as the `project` scope, narrowest of all. Delete reads `confirm-delete` for its first target.
 - View types: the fallback text editor (drawn by `CodeEditor`, Mod-S runs `save`) and the read-only rendition viewer.
 - `./code-editor`: `createCodeEditor`, `languageOf`, `EditorLanguage`, `CodeEditor` (CodeMirror 6 with a syntax mode per language, each loaded on first use, and a theme from the shadcn tokens), for the editing fragments' client halves. Its `outline` option hears the text's outline, read from its syntax as it is typed: Markdown's headings, the declarations of JavaScript and TypeScript, JSON's keys, a stylesheet's rules, the elements of HTML and XML (the first 2000).
@@ -123,6 +126,22 @@ await app.run(Changes, { since: seq }); // { batches: [{ origin: "runtime", uris
 
 Every application includes it by listing `system.files` in `Application.fragments`. Inside a fragment, read a resource with `workspace.resource(uri).require(FileContent).text()`; an editing fragment's client half imports `@statewalker/system.files/code-editor`.
 
+A fragment tells what it knows about files by providing a source:
+
+```ts
+provide(FileStatus, {
+  level: "workspace",
+  create: () => ({
+    read: async (uris) =>
+      Object.fromEntries(
+        uris
+          .filter((uri) => uri.endsWith(".tmp"))
+          .map((uri) => [uri, [{ severity: "warning", word: "Temporary", text: "It is removed on exit." }]]),
+      ),
+  }),
+});
+```
+
 ## Test
 
 `tests/app.ts` is the fragment's test application: `system.files` and what it requires on the in-process Node host, driven through the runtime's commands, as the owner or through the edge as a member.
@@ -132,6 +151,7 @@ Every application includes it by listing `system.files` in `Application.fragment
 - `tests/natures.test.ts`: natures detected by two test fragments' detectors and their fragment proposed, not installed; a detection kept for the change version; the manifest turning natures on and off; the natures offered for a folder, from what the caller sees.
 - `tests/settings.test.ts`: the manifest's and a declaration's settings as the project scope; Delete without a dialog in a project that turns confirmation off.
 - `tests/move-refused.test.ts`: a folder holding an entry the caller may not write (hidden or read-only) is neither moved nor copied to another project.
+- `tests/file-info.test.ts`: every source's answers merged, the heaviest status first; a file hidden from the caller neither asked about nor told of; a source that fails or never answers left out; the actions on several files together.
 - `tests/files.test.ts`: the fragment and its api, commands under its id, its client half in the package.
 - `tests/outline.test.ts` (jsdom): what an outline lists in each language, and that it follows typing and the cursor.
 - `tests/code-editor.test.ts` (jsdom): a file's language; remote text applied, typing reported; an editing fragment's own extensions.
@@ -144,5 +164,5 @@ The operations in a whole application run in `apps/files/tests` (`editors.test.t
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.image`](../org.statewalker.image), [`org.statewalker.javascript`](../org.statewalker.javascript), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.portable-text`](../org.statewalker.portable-text), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.agents`](../system.agents), [`system.explorer`](../system.explorer), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/sandbox`](../../apps/sandbox).
+- Used by: [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.image`](../org.statewalker.image), [`org.statewalker.javascript`](../org.statewalker.javascript), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.portable-text`](../org.statewalker.portable-text), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.agents`](../system.agents), [`system.explorer`](../system.explorer), [`system.jobs`](../system.jobs), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/sandbox`](../../apps/sandbox).
 <!-- layer:end -->

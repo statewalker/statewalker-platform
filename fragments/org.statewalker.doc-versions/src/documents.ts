@@ -22,7 +22,7 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { FileContent } from "@statewalker/system.files/api";
+import { FileContent, FileInfoChanged } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import {
@@ -93,7 +93,11 @@ export const nameOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** The document `uri` for the scope's caller, who must `need` it there; the declared error
  * `no-format` when no format takes it. */
-export function documentOf(scope: CommandScope, uri: unknown, need: "read" | "write"): Doc {
+export function documentOf(
+  scope: Pick<CommandScope, "workspace" | "caller">,
+  uri: unknown,
+  need: "read" | "write",
+): Doc {
   if (typeof uri !== "string" || !/^resource:\/\/[^/]+\/./.test(uri))
     throw new Error("A document's URI is needed (resource://<project>/<path>)");
   const { workspace, caller } = scope;
@@ -153,6 +157,10 @@ export function withStore<T>(
     }
   });
 }
+
+/** Tells what shows files that what this fragment says of the document changed. */
+export const announce = ({ workspace, uri }: Doc) =>
+  workspace.publish(FileInfoChanged, { uris: [uri] });
 
 /** How many versions a document keeps (the setting `keep`; 0: all). */
 export async function keepOf(store: VersionStore): Promise<number> {

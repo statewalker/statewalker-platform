@@ -27,6 +27,7 @@ import {
   type JobWaitsOn,
   jobEnded,
   jobWaitsOn,
+  MAX_JOB_RESOURCES,
   sourceJobId,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
@@ -52,7 +53,7 @@ export interface JobPatch {
 export interface JobRecord {
   /** Who started it and what it is, as its instance recorded at the start (`JobStore.open`);
    * absent for an id the instance never started: the runtime refuses it. */
-  job?: Pick<NewJob, "workflow" | "title" | "starter" | "agent">;
+  job?: Pick<NewJob, "workflow" | "title" | "starter" | "agent" | "resources">;
   /** Where its run last said it stands. */
   status?: JobStatus;
   progress?: JobProgress;
@@ -73,6 +74,12 @@ export const JOB_LOG_LINES = 1000;
 
 const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(v));
 const json = (v: unknown) => (v === null || v === undefined ? undefined : JSON.parse(String(v)));
+
+/** The URIs a job names, to store: none, as no column value. */
+const resourcesColumn = (resources: readonly string[] | undefined) =>
+  resources?.length ? JSON.stringify(resources.slice(0, MAX_JOB_RESOURCES).map(String)) : null;
+const resourcesOf = (row: Record<string, unknown>) =>
+  row.resources ? { resources: json(row.resources) as string[] } : {};
 
 /** Adds column `name` (of `type`) to `table` made before it had it (a store or an index kept
  * across an upgrade). */
@@ -103,6 +110,7 @@ export class JobStore {
     );
     addColumn(this.#sql, "_job", "waits_on", "TEXT");
     addColumn(this.#sql, "_job", "loaded", "INTEGER");
+    addColumn(this.#sql, "_job", "resources", "TEXT");
     this.#sql.exec(
       `CREATE TABLE IF NOT EXISTS _job_log (id TEXT NOT NULL, stamp INTEGER NOT NULL,
         at INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (id, stamp))`,
@@ -121,17 +129,18 @@ export class JobStore {
    * at run time. */
   open(
     id: string,
-    job: Pick<NewJob, "workflow" | "title" | "starter" | "agent">,
+    job: Pick<NewJob, "workflow" | "title" | "starter" | "agent" | "resources">,
     loaded = false,
   ): void {
     this.#row(id);
     this.#sql.exec(
-      "UPDATE _job SET workflow = ?, title = ?, starter = ?, agent = ?, loaded = ?, status = 'queued' WHERE id = ?",
+      "UPDATE _job SET workflow = ?, title = ?, starter = ?, agent = ?, loaded = ?, resources = ?, status = 'queued' WHERE id = ?",
       String(job.workflow),
       String(job.title ?? ""),
       String(job.starter ?? ""),
       job.agent ? String(job.agent) : null,
       loaded ? 1 : null,
+      resourcesColumn(job.resources),
       id,
     );
   }
@@ -203,6 +212,7 @@ export class JobStore {
               title: String(row.title ?? ""),
               starter: String(row.starter ?? ""),
               ...(row.agent ? { agent: String(row.agent) } : {}),
+              ...resourcesOf(row),
             },
           }
         : {}),
@@ -231,6 +241,8 @@ export interface NewJob {
   title: string;
   starter: string;
   agent?: string;
+  /** The files and folders it works on. */
+  resources?: readonly string[];
 }
 
 export class JobIndex {
@@ -251,6 +263,7 @@ export class JobIndex {
         waits_on TEXT)`,
     );
     addColumn(this.#sql, "_jobs", "waits_on", "TEXT");
+    addColumn(this.#sql, "_jobs", "resources", "TEXT");
     this.#ready = true;
   }
 
@@ -273,6 +286,7 @@ export class JobIndex {
       ...(done !== undefined
         ? { progress: { done, ...(total !== undefined ? { total } : {}) } }
         : {}),
+      ...resourcesOf(row),
       ...(row.error ? { error: String(row.error) } : {}),
       created: Number(row.created),
       updated: Number(row.updated),
@@ -299,14 +313,15 @@ export class JobIndex {
     this.#init();
     const now = Date.now();
     this.#sql.exec(
-      `INSERT OR IGNORE INTO _jobs (id, fragment, workflow, title, starter, agent, status,
-        created, updated) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+      `INSERT OR IGNORE INTO _jobs (id, fragment, workflow, title, starter, agent, resources,
+        status, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
       String(job.id),
       String(job.fragment),
       String(job.workflow),
       String(job.title ?? ""),
       String(job.starter ?? ""),
       job.agent ? String(job.agent) : null,
+      resourcesColumn(job.resources),
       now,
       now,
     );

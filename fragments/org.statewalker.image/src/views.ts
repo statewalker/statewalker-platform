@@ -2,12 +2,11 @@
 // JSON"), plus its "editor", a view object that shows the image. A real image (PNG, JPEG, GIF,
 // WebP) is named by its `uri`, never its bytes (statewalker-root#907, ADR
 // surface-data-and-editor-races decision 2): the client half reads it through the content route.
-// Its size is read from a PNG's header; the scenario's stand-in image is text "PNG <w>x<h>", so
-// the thumbnail needs no codec.
+// Its size is read from its header (meta.ts); the scenario's stand-in image is text "PNG <w>x<h>",
+// so the thumbnail needs no codec.
 // Source of the viewer: statewalker-platform apps/files fragments/image-viewer (an <img> over the
 // file's blob URL). Dropped: zoom and pan.
 
-import type { Resource } from "@statewalker/core.sdk";
 import { declare, provide, type Rendition, type View, viewType } from "@statewalker/core.sdk";
 import type { Component } from "@statewalker/core.sdk/a2ui";
 import {
@@ -23,39 +22,13 @@ import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { ID as IMAGE, IMAGE_VIEWER, type ImageMeta, MetaView, ThumbView } from "./api.js";
 import { decodePng, encodeJpeg, scale } from "./codec.js";
+import { formatOf, IMAGES, meta } from "./meta.js";
 
 const own = declare(IMAGE);
 const Meta = own.adapter<View<Rendition & { body: ImageMeta }>>("meta");
 const Thumbnail = own.adapter<View<Rendition>>("thumbnail");
 const Viewer = own.adapter<View<ViewRef>>("viewer");
 const VIEWER = Viewer.id;
-
-// The bitmaps this fragment reads (SIGNATURES); an SVG is text, opened by the text editor.
-const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-
-const SIGNATURES: [string, number[]][] = [
-  ["PNG", [0x89, 0x50, 0x4e, 0x47]],
-  ["JPEG", [0xff, 0xd8, 0xff]],
-  ["GIF", [0x47, 0x49, 0x46, 0x38]],
-  ["WEBP", [0x52, 0x49, 0x46, 0x46]],
-];
-
-const formatOf = (b: Uint8Array) =>
-  SIGNATURES.find(([, sig]) => sig.every((x, i) => b[i] === x))?.[0];
-
-const meta = (resource: Resource) =>
-  resource.memo(own.key("meta"), async (): Promise<ImageMeta> => {
-    const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
-    const format = formatOf(bytes);
-    if (format === "PNG" && bytes.length >= 24) {
-      const view = new DataView(bytes.buffer, bytes.byteOffset); // IHDR: width, height at 16, 20
-      return { format, width: view.getUint32(16), height: view.getUint32(20) };
-    }
-    if (format) return { format, width: 0, height: 0 };
-    const content = new TextDecoder().decode(bytes);
-    const [, f = "", w = "0", h = "0"] = content.match(/^(\w+) (\d+)x(\d+)/) ?? [];
-    return { format: f, width: Number(w), height: Number(h) };
-  });
 
 /** A short revision of the bytes (FNV-1a and the length): what changes when the file does. */
 function revisionOf(bytes: Uint8Array): string {
@@ -86,12 +59,13 @@ export const views = () => [
       open: async ({ w = "128" } = {}) => {
         const m = await meta(resource);
         const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
-        if (formatOf(bytes) === "PNG") {
+        const format = formatOf(bytes);
+        if (format === "PNG") {
           const small = scale(await decodePng(bytes), Number(w));
           return { mime: "image/jpeg", body: encodeJpeg(small) };
         }
-        // a JPEG, GIF or WebP, not decoded here: its format, with no size
-        if (!m.width) return { mime: "text/plain", body: `${m.format} image` };
+        // a JPEG, GIF or WebP, not decoded here: its format
+        if (format || !m.width) return { mime: "text/plain", body: `${m.format} image` };
         // the scenario's stand-in ("PNG 1024x768", text): its description
         const width = Math.min(Number(w), m.width);
         const height = Math.round((m.height * width) / m.width);

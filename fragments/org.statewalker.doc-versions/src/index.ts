@@ -11,6 +11,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { DocumentFormat, ID, VERSIONS_PANEL } from "./api.js";
 import { commands } from "./commands.js";
 import { SETTINGS, type Settings } from "./documents.js";
+import { fileActions, fileFields, fileStatus } from "./file-info.js";
 import { FORMATS } from "./formats.js";
 import { views } from "./views.js";
 
@@ -28,6 +29,10 @@ export default defineFragment({
   contributes: [
     ...commands(),
     ...views(),
+    // what the explorer shows of a document with versions, and offers on one (#1075)
+    fileFields(),
+    fileStatus(),
+    fileActions(),
     // the formats it ships, by MIME type or extension; another fragment adds one the same way
     ...FORMATS.map(({ format, mime, extensions }) =>
       provide(DocumentFormat, {

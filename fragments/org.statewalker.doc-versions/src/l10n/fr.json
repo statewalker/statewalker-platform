@@ -46,5 +46,9 @@
   "error.exists": "{uri} existe déjà",
   "error.unreadable": "{name} ne peut pas être décomposé dans son état actuel, il ne peut donc pas être enregistré avant une restauration : gardez-en une copie, supprimez-le, puis restaurez",
   "error.busy": "{name} n’a cessé de changer pendant la restauration : il est laissé tel quel, réessayez",
-  "error.no-selection": "Sélectionnez d’abord un document"
+  "error.no-selection": "Sélectionnez d’abord un document",
+  "files.versions": "Versions",
+  "files.changed": "Non enregistré",
+  "files.changed.text": "Le document a changé depuis sa dernière version.",
+  "files.open": "Afficher les versions"
 }

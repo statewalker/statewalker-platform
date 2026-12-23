@@ -56,6 +56,8 @@
   "page.panel.column.size": "Размер",
   "page.panel.column.modified": "Изменён",
   "page.panel.column.type": "Тип",
+  "page.files.status": "Состояние файла",
+  "page.files.preview": "Просмотр {name}",
   "page.settings.title": "Настройки",
   "page.settings.search": "Поиск настроек",
   "page.settings.found": "Найдено: {count}",

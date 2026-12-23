@@ -322,6 +322,12 @@
                             },
                             "required": ["done"]
                           },
+                          "resources": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "waitsOn": {
                             "enum": ["request", "ask-user", "approval"],
                             "type": "string"
@@ -416,6 +422,12 @@
                         }
                       },
                       "required": ["done"]
+                    },
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "waitsOn": {
                       "enum": ["request", "ask-user", "approval"],
@@ -526,6 +538,12 @@
                         }
                       },
                       "required": ["done"]
+                    },
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "waitsOn": {
                       "enum": ["request", "ask-user", "approval"],

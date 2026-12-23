@@ -7,10 +7,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { ASKED, ENDED, TEXTS } from "../src/texts.js";
+import { ASKED, ENDED, FILES, TEXTS } from "../src/texts.js";
 
 const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
-const ENGLISH: Record<string, string> = { ...TEXTS, ...ASKED, ...ENDED };
+const ENGLISH: Record<string, string> = { ...TEXTS, ...ASKED, ...ENDED, ...FILES };
 const KEYS = [
   ...Object.keys(ENGLISH),
   "menus.view.system.jobs/show",

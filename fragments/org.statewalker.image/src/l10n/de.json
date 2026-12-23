@@ -3,5 +3,7 @@
   "viewer.info": "{format}-Bild",
   "viewer.thumbnail": "Vorschaubild: {thumb}",
   "viewer.loading": "Das Bild wird geladen…",
-  "viewer.failed": "Das Bild konnte nicht gelesen werden."
+  "viewer.failed": "Das Bild konnte nicht gelesen werden.",
+  "files.format": "Format",
+  "files.dimensions": "Abmessungen"
 }

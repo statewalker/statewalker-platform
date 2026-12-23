@@ -56,6 +56,8 @@
   "page.panel.column.size": "Taille",
   "page.panel.column.modified": "Modifié",
   "page.panel.column.type": "Type",
+  "page.files.status": "État du fichier",
+  "page.files.preview": "Aperçu de {name}",
   "page.settings.title": "Paramètres",
   "page.settings.search": "Rechercher dans les paramètres",
   "page.settings.found": "{count} trouvés",
