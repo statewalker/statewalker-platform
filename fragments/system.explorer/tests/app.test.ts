@@ -28,7 +28,7 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { Drop, NewPanel, Properties, Reveal, ShowExplorer } from "../src/api.js";
+import { Drop, FilesRefreshed, NewPanel, Properties, Reveal, ShowExplorer } from "../src/api.js";
 import explorer from "../src/index.js";
 
 // system.files' halves are built apart: its runtime half and its server part, paired
@@ -39,6 +39,9 @@ type Json = any;
 
 /** Announces that what a test fragment says about files changed. */
 const Say = commandToken("test.said/say", { title: "Say" });
+
+/** Puts another storage under the name `box`, as an edited S3 connection does. */
+const Swap = commandToken("test.swap/swap", { title: "Swap" });
 
 async function explorerRuntime(more: AnyFragment[] = []) {
   const app = await testApplication([l10n, workbench, files, explorer, ...more], {
@@ -215,4 +218,29 @@ test("what other fragments say changes `info`, without listing the panel's folde
   // a file added is still seen
   await run(WriteFile, { uri: "resource://notes/docs/new.txt", text: "n" });
   await tab.until(() => names(tab.model(surfaceId).rows).includes("new.txt"));
+}, 60_000);
+
+test("a panel lists the storage that replaced its own under the same name", async () => {
+  const swap = defineFragment({
+    id: "test.swap",
+    contributes: [
+      command(Swap, async (ctx, args) => {
+        const root = String(args.root);
+        await ctx.runtime.removeMount("box").catch(() => {});
+        await ctx.runtime.addMount({ name: "box", files: { backend: "sqlite", root } });
+        ctx.workspace.publish(FilesRefreshed, {});
+        return {};
+      }),
+    ],
+  });
+  const { run, tab } = await explorerRuntime([swap]);
+  await run(Swap, { root: "two" });
+  await run(WriteFile, { uri: "resource://box/new.txt", text: "2" });
+  await run(Swap, { root: "one" });
+  await run(WriteFile, { uri: "resource://box/old.txt", text: "1" });
+  const { surfaceId } = await run(NewPanel, { uri: "resource://box" });
+  await tab.until(() => names(tab.model(surfaceId)?.rows).includes("old.txt"));
+  await run(Swap, { root: "two" });
+  await tab.until(() => names(tab.model(surfaceId).rows).includes("new.txt"));
+  expect(names(tab.model(surfaceId).rows)).toEqual(["new.txt"]);
 }, 60_000);
