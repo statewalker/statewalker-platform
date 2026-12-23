@@ -76,6 +76,7 @@ export class FilesState implements FileSelectionApi {
       this.active = id;
       if (!file) this.lastView = id;
       workspace.publish(ShownChanged, { view: id });
+      if (file) await this.follow(view.params);
     });
   }
 
@@ -122,6 +123,29 @@ export class FilesState implements FileSelectionApi {
     return (await kindOf(at)) === "directory" ? at.uri : parentUri(at.uri);
   }
 
+  /** Selects the file of the view in front, by its `params`, in every explorer that follows it
+   * (its field `follow`) and holds it. The view last used stays the one the files commands act
+   * on. Nobody waits for it, so it fails in the log alone. */
+  async follow({ uri: shown, source }: Record<string, unknown>): Promise<void> {
+    // a rendition (`resource+html://…`) names the file it is made from
+    const uri = String(source ?? shown);
+    try {
+      this.#workspace.resource(uri);
+    } catch {
+      return; // no file of this workspace (any more): its project was unmounted
+    }
+    try {
+      const views = this.#workspace.require(Views);
+      for (const id of await views.list()) {
+        const view = isExplorerId(id) ? await views.get(id) : undefined;
+        if (view?.fields.follow !== true || view.fields.selected === uri) continue;
+        if (!view.params.root || within(uri, view.params.root)) await this.#select(id, uri);
+      }
+    } catch (e) {
+      console.warn(`the explorer does not follow ${uri}`, e);
+    }
+  }
+
   /** Selects `uri` in the explorer last used, if it holds it (an explorer on a folder holds only
    * what is under it), else in the main one; its root and every folder above it open, and the
    * list mode shows the folder it is in. */
@@ -132,8 +156,16 @@ export class FilesState implements FileSelectionApi {
     const id =
       last && (!last.params.root || within(uri, last.params.root)) ? last.id : EXPLORER_VIEW;
     if (id === EXPLORER_VIEW) await showExplorer(workspace);
+    await this.#select(id, uri);
+    this.lastView = id;
+    return id;
+  }
+
+  /** Selects `uri` in the explorer `id`, its folders open. */
+  async #select(id: string, uri: string): Promise<void> {
+    const views = this.#workspace.require(Views);
     const view = await views.get(id);
-    const root = view?.params.root ?? workspace.resource(uri).mount.root;
+    const root = view?.params.root ?? this.#workspace.resource(uri).mount.root;
     const expanded = new Set<string>(view?.fields.expanded ?? []);
     for (let up = parentUri(uri); up.length > root.length; up = parentUri(up)) expanded.add(up);
     const closed = (view?.fields.closed ?? []).filter((c: string) => c !== root);
@@ -145,8 +177,6 @@ export class FilesState implements FileSelectionApi {
       closed,
       ...(view?.fields.mode === "list" ? { folder: parentUri(uri) } : {}),
     });
-    this.lastView = id;
-    return id;
   }
 
   /** `from` is now `to` (a rename, a mount point changed): each explorer keeps its state under

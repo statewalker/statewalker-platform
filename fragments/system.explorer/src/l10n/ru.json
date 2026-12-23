@@ -112,5 +112,12 @@
   "error.move-root": "{uri} — корень проекта",
   "error.into-itself": "Нельзя поместить {name} внутрь себя",
   "error.cannot-move": "Не удаётся переместить {from} в {to}",
-  "error.cannot-copy": "Не удаётся скопировать {from} в {to}"
+  "error.cannot-copy": "Не удаётся скопировать {from} в {to}",
+  "explorer.options": "Другие параметры",
+  "explorer.sort": "Сортировка",
+  "explorer.sort.nameAsc": "Имя (от А до Я)",
+  "explorer.sort.nameDesc": "Имя (от Я до А)",
+  "explorer.sort.modifiedDesc": "Изменение (сначала новые)",
+  "explorer.sort.modifiedAsc": "Изменение (сначала старые)",
+  "explorer.follow": "Следовать за открытым файлом"
 }

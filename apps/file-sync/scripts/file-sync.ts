@@ -53,13 +53,11 @@ export const press = (page: Page, name: string) =>
 
 /** The explorer shows `name` in the folder `trip` (expanded when it is not). */
 export async function seen(page: Page, name: string) {
-  const file = page.getByText(name, { exact: true }).first();
-  if (!(await file.isVisible())) {
-    await page.getByText("trip", { exact: true }).first().waitFor({ timeout: 20_000 });
-    // the explorer may draw the file once the change stream reaches it: open the folder once
-    if (!(await file.isVisible())) await page.getByText("trip", { exact: true }).first().click();
-  }
-  await file.waitFor({ timeout: 20_000 });
+  const folder = page.locator('[role="treeitem"][data-uri$="/trip"]').first();
+  await folder.waitFor({ timeout: 20_000 });
+  // a click closes an open folder, whose new file may still be on its way
+  if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
+  await page.getByText(name, { exact: true }).first().waitFor({ timeout: 20_000 });
 }
 
 export async function fileSyncScenario(browser: Browser, data: string, shots?: string) {
