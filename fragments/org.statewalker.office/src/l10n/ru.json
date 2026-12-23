@@ -1,0 +1,19 @@
+{
+  "viewer.locale": "ru",
+  "viewer.loading": "Загрузка файла…",
+  "viewer.failed": "Не удалось прочитать файл.",
+  "viewer.unreadable": "Не удалось показать файл: он повреждён, защищён или не поддерживается.",
+  "viewer.tooLarge": "Файл слишком велик для просмотра.",
+  "viewer.thumbnails": "Миниатюры",
+  "viewer.zoomIn": "Увеличить",
+  "viewer.zoomOut": "Уменьшить",
+  "viewer.zoom": "Масштаб",
+  "viewer.fitWidth": "По ширине",
+  "viewer.fitPage": "По странице",
+  "viewer.page": "Страница",
+  "viewer.slide": "Слайд",
+  "viewer.previous": "Назад",
+  "viewer.next": "Вперёд",
+  "viewer.comments": "Комментарии",
+  "viewer.changes": "Исправления"
+}
