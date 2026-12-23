@@ -23,15 +23,19 @@ import {
   SESSION_TYPE,
   SESSIONS_TYPE,
   SendMessage,
+  type Unsent,
 } from "./api.js";
 import { takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
 /** The messages of a session's view that got no answer, oldest first. */
-const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as string[];
-const forget = (data: Record<string, unknown>, at: number) => {
-  data.unsent = unsentOf(data).filter((_, i) => i !== at);
+const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as Unsent[];
+/** Drops the one with this id, never another one in its place; whether it was there. */
+const forget = (data: Record<string, unknown>, id: unknown): boolean => {
+  const all = unsentOf(data);
+  data.unsent = all.filter((m) => m.id !== id);
+  return unsentOf(data).length < all.length;
 };
 
 export const views = () => [
@@ -126,9 +130,11 @@ export const views = () => [
       "current",
       "labels",
       "status",
-      "busy",
+      // each is its own frame, in this order: `busy` last, so that the page never sees a turn ended
+      // without what became of it (it would send the next waiting message)
       "stopped",
       "unsent",
+      "busy",
     ],
     async load(object, ctx) {
       const params = object.params as {
@@ -173,8 +179,9 @@ export const views = () => [
       async send({ object, input, ctx, flush }) {
         const id = String(object.data.session ?? "");
         const said = String(input.text ?? "");
-        // a message sent again leaves those not answered
-        if (typeof input.retry === "number") forget(object.data, input.retry);
+        // a message sent again leaves those not answered; one gone from there was sent again or
+        // removed already, from another tab
+        if (input.retry !== undefined && !forget(object.data, input.retry)) return;
         object.data.stopped = false;
         takeStopped(ctx, id);
         const stream = streamKey();
@@ -194,7 +201,8 @@ export const views = () => [
         } catch (e) {
           object.data.status = failure(e);
           // kept, to send again or remove: its text is nowhere else
-          if (said.trim()) object.data.unsent = [...unsentOf(object.data), said];
+          if (said.trim())
+            object.data.unsent = [...unsentOf(object.data), { id: stream, text: said }];
         } finally {
           stop();
           shown.stop();
@@ -205,7 +213,7 @@ export const views = () => [
       },
       /** Drops a message that was not answered. */
       async forget({ object, input }) {
-        forget(object.data, Number(input.at));
+        forget(object.data, input.id);
         if (!unsentOf(object.data).length) object.data.status = "";
       },
       // no `stop`: an object's actions run one at a time, so one would wait for `send`; the client
