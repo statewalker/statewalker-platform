@@ -76,7 +76,7 @@ export class FilesState implements FileSelectionApi {
       this.active = id;
       if (!file) this.lastView = id;
       workspace.publish(ShownChanged, { view: id });
-      if (file) await this.follow(String(view.params.uri));
+      if (file) await this.follow(view.params);
     });
   }
 
@@ -123,14 +123,26 @@ export class FilesState implements FileSelectionApi {
     return (await kindOf(at)) === "directory" ? at.uri : parentUri(at.uri);
   }
 
-  /** Selects `uri`, the file of the editor in front, in every explorer that follows it (its field
-   * `follow`) and holds it. The view last used stays the one the files commands act on. */
-  async follow(uri: string): Promise<void> {
-    const views = this.#workspace.require(Views);
-    for (const id of await views.list()) {
-      const view = isExplorerId(id) ? await views.get(id) : undefined;
-      if (view?.fields.follow !== true || view.fields.selected === uri) continue;
-      if (!view.params.root || within(uri, view.params.root)) await this.#select(id, uri);
+  /** Selects the file of the view in front, by its `params`, in every explorer that follows it
+   * (its field `follow`) and holds it. The view last used stays the one the files commands act
+   * on. Nobody waits for it, so it fails in the log alone. */
+  async follow({ uri: shown, source }: Record<string, unknown>): Promise<void> {
+    // a rendition (`resource+html://…`) names the file it is made from
+    const uri = String(source ?? shown);
+    try {
+      this.#workspace.resource(uri);
+    } catch {
+      return; // no file of this workspace (any more): its project was unmounted
+    }
+    try {
+      const views = this.#workspace.require(Views);
+      for (const id of await views.list()) {
+        const view = isExplorerId(id) ? await views.get(id) : undefined;
+        if (view?.fields.follow !== true || view.fields.selected === uri) continue;
+        if (!view.params.root || within(uri, view.params.root)) await this.#select(id, uri);
+      }
+    } catch (e) {
+      console.warn(`the explorer does not follow ${uri}`, e);
     }
   }
 

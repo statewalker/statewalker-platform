@@ -974,7 +974,7 @@ function PanelRow({
       className={cn(
         "relative flex cursor-default items-center gap-2 px-2 py-1 [--file-icon:0.5rem] select-none hover:bg-accent/60",
         selected && "bg-primary/10 font-medium hover:bg-primary/15",
-        cursor && "group-focus-visible/list:outline outline-1 -outline-offset-1 outline-ring",
+        cursor && "group-focus-visible/list:outline-1 -outline-offset-1 outline-ring",
         drop.over && "bg-primary/10",
       )}
     >

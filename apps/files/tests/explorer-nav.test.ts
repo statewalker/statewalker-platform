@@ -144,5 +144,11 @@ test("sorts by name or last change; follows the file of the editor in front, whe
   await editor(`${N}/a/deep/x.txt`);
   await tab.until(() => ex().selected === `${N}/a/deep/x.txt`);
   await tab.until(() => ex().rows.some((r: Json) => r.uri === `${N}/a/deep/x.txt`));
+  // a read-only rendition of a file: its file, not the view's own address
+  const { surfaceId } = await run(OpenResource, { uri: `resource+html://notes/top.md` });
+  await tab.act("explorer", "click", { uri: `${N}/b`, kind: "directory" });
+  await tab.until(() => ex().selected === `${N}/b`);
+  await tab.act("workbench", "activate", { id: surfaceId });
+  await tab.until(() => ex().selected === `${N}/top.md`);
   h.sleep();
 }, 60_000);

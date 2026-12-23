@@ -741,7 +741,10 @@ export const views = () => [
           void ctx
             .get(Views)
             .reload(object.id)
-            .then(() => state.follow(uri));
+            .then(
+              () => state.follow(front.params),
+              (e) => console.warn(`the explorer does not follow ${uri}`, e),
+            );
       },
       /** A connection's first scroll: opens its own window (it runs the next ones there). */
       async scroll({ object, input, by, ctx }) {
