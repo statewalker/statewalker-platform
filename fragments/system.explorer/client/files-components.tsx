@@ -613,7 +613,7 @@ export function FilePanel(p: ComponentProps) {
       : act("open", { uri: row.uri, kind: row.kind });
 
   return (
-    <div className="flex h-full min-h-80 flex-col gap-2" data-folder={model.folder}>
+    <div className="flex flex-col gap-2" data-folder={model.folder}>
       <nav
         className="flex flex-wrap items-center gap-0.5 text-sm"
         aria-label={t("panel.breadcrumb", "Breadcrumb")}
@@ -633,7 +633,8 @@ export function FilePanel(p: ComponentProps) {
         aria-multiselectable
         tabIndex={0}
         className={cn(
-          "flex min-h-0 flex-1 flex-col overflow-auto rounded-md border text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          // the rest of the panel's height (`sw-fill`, the shell's styles)
+          "sw-fill flex flex-col overflow-auto rounded-md border text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
           panelDrop.over && "ring-1 ring-primary",
         )}
         {...panelDrop.props}

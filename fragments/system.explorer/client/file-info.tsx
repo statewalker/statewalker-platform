@@ -137,19 +137,27 @@ function useLasting(under: boolean): boolean {
   return under && lasting;
 }
 
+/** How far the work is: a quiet line, in muted colours until the pointer is over it. What the
+ * pointer meets (`className`) is taller than the line, which would be hard to hit. */
 function Bar({ progress, className }: { progress: Progress; className?: string }) {
   const at = percent(progress);
+  const value = at === undefined ? "" : ` ${Math.round(at)}%`;
   return (
-    <ProgressBar
-      aria-label={progress.label}
-      // no value: how far it is is not known
-      value={at === undefined ? null : Math.round(at)}
-      className={cn(
-        "h-0.5",
-        at === undefined && "animate-pulse *:data-[slot=progress-indicator]:transform-none!",
-        className,
-      )}
-    />
+    <span
+      className={cn("group/bar flex h-2 items-end", className)}
+      title={`${progress.label}${value}`}
+    >
+      <ProgressBar
+        aria-label={progress.label}
+        // no value: how far it is is not known
+        value={at === undefined ? null : Math.round(at)}
+        className={cn(
+          "h-0.5 bg-muted-foreground/10 transition-all group-hover/bar:h-1 group-hover/bar:bg-sky-600/20",
+          "*:data-[slot=progress-indicator]:bg-muted-foreground/35 group-hover/bar:*:data-[slot=progress-indicator]:bg-sky-600 dark:group-hover/bar:*:data-[slot=progress-indicator]:bg-sky-400",
+          at === undefined && "animate-pulse *:data-[slot=progress-indicator]:transform-none!",
+        )}
+      />
+    </span>
   );
 }
 
@@ -184,7 +192,7 @@ export function RowInfo({
               {Math.round(at)}%
             </span>
           )}
-          <Bar progress={progress} className="absolute inset-x-1 bottom-0 w-auto" />
+          <Bar progress={progress} className="absolute inset-x-2 bottom-px" />
         </>
       ) : null}
       {info && status ? (
@@ -331,7 +339,7 @@ export function FileDetails(p: ComponentProps) {
             </span>
             {progress.run ? <RunButton p={p} run={progress.run} /> : null}
           </span>
-          <Bar progress={progress} className="h-1" />
+          <Bar progress={progress} />
         </div>
       ) : null}
       {statuses.length ? (
