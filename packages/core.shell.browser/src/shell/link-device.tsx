@@ -14,6 +14,9 @@ type Person = typeof person;
 const POLL_MS = 1_500;
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
 
+const over = (state?: DeviceLinkState) =>
+  !!state && state.state !== "waiting" && state.state !== "comparing";
+
 /** Follows a link until it ends: asked again every `every` ms, and set at once by an answer. A
  * request that fails is asked again: the link has its own time limit. */
 function useLinkState(
@@ -22,13 +25,14 @@ function useLinkState(
   every: number,
 ): [DeviceLinkState | undefined, (state: DeviceLinkState) => void] {
   const [state, setState] = useState<DeviceLinkState>();
-  const going = !!side && (!state || state.state === "waiting" || state.state === "comparing");
+  const going = !!side && !over(state);
   useEffect(() => {
     if (!side || !going) return;
     let shown = true;
     const timer = setInterval(() => {
       ask(side).then(
-        (next) => shown && setState(next),
+        // one asked before an answer may come after it: a link that ended stays so
+        (next) => shown && setState((now) => (over(now) ? now : next)),
         // 410: the link was replaced by another
         (e) => shown && e?.status === 410 && setState({ state: "expired" }),
       );
@@ -126,14 +130,12 @@ export function LinkDevice({ who, onLinked, onClose, every = POLL_MS }: LinkDevi
   };
   // one link per opening of this panel, also where React runs an effect twice
   const asked = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
     void start();
   }, []);
   const linked = state?.state === "linked";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: told once per link
   useEffect(() => {
     if (linked) onLinked();
   }, [linked]);
@@ -148,16 +150,16 @@ export function LinkDevice({ who, onLinked, onClose, every = POLL_MS }: LinkDevi
     }
     setBusy(false);
   };
-  const over = state && ending(state.state);
+  const failed = state && ending(state.state);
   const page = new URL(location.pathname, location.href);
   const link = made && deviceLink(page, made.name, made.link);
   const device = state?.device?.label || t("device.unnamed", "A device");
   return (
     <div className="grid w-full gap-3" data-link-device={state?.state}>
-      {error || over ? (
+      {error || failed ? (
         <Alert variant="destructive">
           <Icon name="alert" />
-          <AlertDescription>{error || over}</AlertDescription>
+          <AlertDescription>{error || failed}</AlertDescription>
         </Alert>
       ) : null}
       {state?.state === "waiting" && link ? (
@@ -192,7 +194,7 @@ export function LinkDevice({ who, onLinked, onClose, every = POLL_MS }: LinkDevi
         <p role="status">{t("device.linked", "Linked. The new device is signed in as you.")}</p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {over || (error && !made) ? (
+        {failed || (error && !made) ? (
           <Button size="sm" onClick={() => void start()}>
             {t("device.again", "Make a New Link")}
           </Button>
@@ -245,23 +247,22 @@ export function NewDevice({ given, current, who, onSignedIn, every = POLL_MS }: 
     run(async () => {
       if (side) onSignedIn(await who.finishLink(side));
     });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per link
   useEffect(() => {
     if (linked) void finish();
   }, [linked]);
-  const over = state && ending(state.state);
+  const failed = state && ending(state.state);
   return (
     <main className="flex min-h-dvh items-center justify-center p-6">
       <div className="grid w-full max-w-sm gap-4 text-sm">
         <h1 className="text-xl font-semibold">
           {t("device.title", "Sign in as {name}", { name: given.name })}
         </h1>
-        {error || over ? (
+        {error || failed ? (
           <Alert variant="destructive">
             <Icon name="alert" />
             <AlertDescription>
-              {error || over}{" "}
-              {over && !error
+              {error || failed}{" "}
+              {failed && !error
                 ? t("device.askAgain", "Make a new link on your other device.")
                 : null}
             </AlertDescription>

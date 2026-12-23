@@ -33,6 +33,23 @@ it("shows the link, then the digits, and approves the device that opened it", as
   expect(onLinked).toHaveBeenCalledOnce();
 });
 
+it("stays linked when a request asked before the answer comes back after it", async () => {
+  const who = keeper([comparing]);
+  let late = (_: DeviceLinkState) => {};
+  render(<LinkDevice who={who} onLinked={() => {}} onClose={() => {}} every={5} />);
+  const yes = await screen.findByRole("button", { name: /Same Code/ });
+  who.linkState.mockImplementation(() => new Promise((done) => (late = done)));
+  await vi.waitFor(() => expect(late.length).toBe(1));
+  who.answerLink.mockImplementation(async () => {
+    queueMicrotask(() => late(comparing));
+    return { state: "linked" };
+  });
+  fireEvent.click(yes);
+  expect(await screen.findByText(/^Linked/)).toBeTruthy();
+  await new Promise((done) => setTimeout(done, 30));
+  expect(screen.getByText(/^Linked/)).toBeTruthy();
+});
+
 it.each([
   ["taken", /another device opened the link/],
   ["declined", /said no/],
