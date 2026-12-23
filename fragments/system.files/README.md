@@ -97,7 +97,7 @@ The files of every application: reading and writing the storage behind each Moun
 - What other fragments know about files. Any number of fragments provide `FileProgress`, `FileStatus`, `FileFields` and `FilePreview` (each a `FileInfoSource`: `read(uris, { caller })` answers for many files at once, for the member who asks) and `FileActions` (`offer(uris, { caller })`: the actions on those files together), all at the workspace level. The command `info` asks every source about up to 500 files and merges the answers, previews only when asked for `detailed`, the heaviest status first (`SEVERITIES`: error, conflict, warning, changed, ok); `actions-for` gathers the actions. Both answer only for the files their caller sees. A source is told `detailed` too, and leaves out of a list what takes reading a whole file. One that fails, or takes more than 5 seconds, is logged and left out. A source is created for each question, so what it keeps lives outside it. It publishes `FileInfoChanged` when its answers change for another reason than a change of the files.
 - Project settings: every resource in a Project gets its manifest's `settings` (a declaration's win over them) as the `project` scope, narrowest of all. Delete reads `confirm-delete` for its first target.
 - View types: the fallback text editor (drawn by `CodeEditor`, Mod-S runs `save`) and the read-only rendition viewer.
-- `./code-editor`: `createCodeEditor`, `languageOf`, `EditorLanguage`, `CodeEditor` (CodeMirror 6 with a syntax mode per language, each loaded on first use, and a theme from the shadcn tokens), for the editing fragments' client halves. Its `outline` option hears the text's outline, read from its syntax as it is typed: Markdown's headings, the declarations of JavaScript and TypeScript, JSON's keys, a stylesheet's rules, the elements of HTML and XML (the first 2000).
+- `./code-editor`: `createCodeEditor`, `languageOf`, `EditorLanguage`, `CodeEditor` (CodeMirror 6 with a syntax mode per language, each loaded on first use, and a theme from the shadcn tokens), for the editing fragments' client halves. Its `outline` option hears the text's outline, read from its syntax as it is typed: Markdown's headings, the declarations of JavaScript and TypeScript, JSON's keys, a stylesheet's rules, the elements of HTML and XML (the first 2000). Its `tools` option hears the editor's tools for the page's toolbox and menus (Undo, Redo, Find…, Save), and `more` adds an editing fragment's own.
 
 ## Requires
 
@@ -154,7 +154,7 @@ provide(FileStatus, {
 - `tests/file-info.test.ts`: every source's answers merged, the heaviest status first; a file hidden from the caller neither asked about nor told of; a source that fails or never answers left out; the actions on several files together.
 - `tests/files.test.ts`: the fragment and its api, commands under its id, its client half in the package.
 - `tests/outline.test.ts` (jsdom): what an outline lists in each language, and that it follows typing and the cursor.
-- `tests/code-editor.test.ts` (jsdom): a file's language; remote text applied, typing reported; an editing fragment's own extensions.
+- `tests/code-editor.test.ts` (jsdom): a file's language; remote text applied, typing reported; an editing fragment's own extensions; its tools, told again as there is something to undo.
 
 The operations in a whole application run in `apps/files/tests` (`editors.test.ts`, `mounts.test.ts`, `resource-views.test.ts`, `access.test.ts`). All on Node: `pnpm test`.
 

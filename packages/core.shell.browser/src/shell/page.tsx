@@ -121,6 +121,8 @@ import { NewDevice } from "./link-device.js";
 import { pageOutlines } from "./outlines.js";
 import { SignIn } from "./sign-in.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
+import { Toolbox } from "./toolbox.js";
+import { pageTools } from "./tools.js";
 import { VaultDialog } from "./vault-dialog.js";
 import {
   ActivityBar,
@@ -325,6 +327,12 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
+/** A view came to the front: the Outline and the toolbox follow the document worked in. */
+function inFront(surfaceId: string, worked: boolean) {
+  pageOutlines.inFront(surfaceId, worked);
+  pageTools.inFront(surfaceId, worked);
+}
+
 /** Brings a view to the front with `show` when the Outline view goes to an entry of it. */
 function useReveal(show: (id: string) => void) {
   const latest = useRef(show);
@@ -432,7 +440,7 @@ function Dock({
     const off = api?.onDidActivePanelChange(({ panel }) => {
       if (!panel) return;
       recent = [panel.id, ...recent.filter((id) => id !== panel.id)];
-      pageOutlines.inFront(panel.id, zoneOf(panel) === "main");
+      inFront(panel.id, zoneOf(panel) === "main");
       front.set(client, panel.id);
     });
     return () => off?.dispose();
@@ -453,9 +461,9 @@ function Dock({
         api.fromJSON(saved);
         // the active panel alone was told: the Outline follows the document beside it
         const document = workedIn(api, recent);
-        if (document) pageOutlines.inFront(document, true);
+        if (document) inFront(document, true);
         const active = api.activePanel;
-        if (active) pageOutlines.inFront(active.id, zoneOf(active) === "main");
+        if (active) inFront(active.id, zoneOf(active) === "main");
         // titled in today's language, not the saved one
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
@@ -570,7 +578,7 @@ function Stack({
   useEffect(() => {
     front.set(client, active);
     // a phone has one place for every view: only one with an outline is followed
-    if (active) pageOutlines.inFront(active, false);
+    if (active) inFront(active, false);
     if (restored.current) layouts.save(RUNTIME, "phone", { active }, dir);
   }, [active, client, dir]);
   // one decision per change of the surfaces: the first ones bring back the saved tab
@@ -711,7 +719,10 @@ function Workspace({ client, registry }: AppProps) {
   );
   const items = usePageItems();
   const ids = useSurfaceIds(mirror);
-  useEffect(() => pageOutlines.keep(ids), [ids]);
+  useEffect(() => {
+    pageOutlines.keep(ids);
+    pageTools.keep(ids);
+  }, [ids]);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
   const [dockKey, setDockKey] = useState(0);
   const homeOpen = useRef(true);
@@ -731,6 +742,7 @@ function Workspace({ client, registry }: AppProps) {
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
             ) : null}
           </Header>
+          <Toolbox />
           <LinkToast state={useLink()} onRetry={pageLink.retry} />
           {mirror && client.surface(SETTINGS) ? (
             <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />

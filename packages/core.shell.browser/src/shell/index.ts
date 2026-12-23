@@ -7,6 +7,7 @@ export { pageRegistry } from "./components.js";
 export { CopyValue, type CopyValueProps } from "./copy-value.js";
 export { type PageOptions, type PageStart, startPage } from "./page.js";
 export { QrCode } from "./qr-code.js";
+export { ToolControls, useDocument } from "./tools.js";
 export {
   DRAG_TYPE,
   dragProps,

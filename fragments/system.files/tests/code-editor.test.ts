@@ -3,6 +3,7 @@
 // without being reported back as typing.
 
 import { EditorView } from "@codemirror/view";
+import type { EditorTool } from "@statewalker/core.sdk/client";
 import { expect, test } from "vitest";
 import { createCodeEditor, languageOf } from "../src/code-editor.js";
 
@@ -63,5 +64,29 @@ test("an editing fragment adds its own extensions (completions, problems, hover)
   );
   editor.view.dispatch({ changes: { from: 1, insert: "b" } });
   expect(seen).toEqual(["ab"]);
+  editor.dispose();
+});
+
+test("its tools: Undo and Redo as there is something to undo, and an editing fragment's own", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const told: (readonly EditorTool[])[] = [];
+  const own = { id: "bold", label: "Bold", run() {} };
+  const editor = createCodeEditor(
+    parent,
+    "one",
+    languageOf("a.md"),
+    { onChange() {}, onSave() {} },
+    { tools: (t) => told.push(t), more: [own] },
+  );
+  const tool = (id: string) => told.at(-1)?.find((t) => t.id === id);
+  expect(told.at(-1)?.map((t) => t.id)).toEqual(["undo", "redo", "find", "save", "bold"]);
+  expect([tool("undo")?.enabled, tool("redo")?.enabled]).toEqual([false, false]);
+  editor.view.dispatch({ changes: { from: 0, insert: "> " } });
+  editor.view.dispatch({ changes: { from: 0, insert: "> " } });
+  expect(told).toHaveLength(2); // told again only as that changes
+  tool("undo")?.run();
+  expect(editor.view.state.doc.toString()).toBe("one");
+  expect([tool("undo")?.enabled, tool("redo")?.enabled]).toEqual([false, true]);
   editor.dispose();
 });

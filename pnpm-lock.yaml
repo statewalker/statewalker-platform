@@ -2553,6 +2553,12 @@ importers:
 
   fragments/org.statewalker.markdown:
     dependencies:
+      '@codemirror/state':
+        specifier: 'catalog:'
+        version: 6.7.6
+      '@codemirror/view':
+        specifier: 'catalog:'
+        version: 6.43.15
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
