@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { ViewTypeContribution } from "@statewalker/core.sdk";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, ChatSession, ChatSessions, start } from "../client/client.js";
 import {
@@ -33,7 +33,7 @@ function clientWith(id: string, model: object) {
   const client = new ClientStub("test");
   vi.spyOn(client, "model").mockImplementation(((s: string) =>
     s === id ? model : undefined) as never);
-  const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
+  const run = vi.spyOn(client, "run").mockResolvedValue({ accepted: true, seq: 1 });
   const props = { client, surfaceId: id, props: {}, node: {} } as unknown as ComponentProps;
   return { props, run };
 }
@@ -124,7 +124,7 @@ it("offers the first questions in an empty session, and sends the one clicked", 
   expect(run).toHaveBeenCalledTimes(1);
   document.body.innerHTML = "";
   // a first message that got no answer is what the session shows
-  const failed = clientWith("v", { ...model, events: [], unsent: ["hi"] });
+  const failed = clientWith("v", { ...model, events: [], unsent: [{ id: "u1", text: "hi" }] });
   render(<ChatSession {...failed.props} />);
   expect(screen.queryByRole("button", { name: "What is notes about?" })).toBeNull();
   document.body.innerHTML = "";
@@ -347,7 +347,10 @@ it("while an answer comes: Stop, and what is sent waits, can be taken back, and 
   run.mockClear();
 
   // the turn ends: one goes out, the other waits for that one's answer
-  run.mockReturnValue(new Promise(() => {}) as never);
+  let ended = () => {};
+  run.mockImplementation(
+    () => new Promise((done) => (ended = () => done({ accepted: true, seq: 1 }))),
+  );
   model.busy = false;
   model.stopped = true;
   rerender(<ChatSession {...props} />);
@@ -360,6 +363,9 @@ it("while an answer comes: Stop, and what is sent waits, can be taken back, and 
   expect(run).toHaveBeenCalledTimes(1);
   model.busy = false;
   rerender(<ChatSession {...props} />);
+  // the turn's end shows field by field: only its outcome says that all of it is here
+  expect(run).toHaveBeenCalledTimes(1);
+  await act(async () => ended());
   expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "third" } });
   expect(run).toHaveBeenCalledTimes(2);
 });
@@ -371,17 +377,66 @@ it("a message not answered is kept, with Retry and Remove, and holds the queue b
   const box = screen.getByPlaceholderText("Ask anything");
   fireEvent.change(box, { target: { value: "later" } });
   fireEvent.keyDown(box, { key: "Enter" });
-  Object.assign(model, { busy: false, unsent: ["hello"], status: "The model does not answer" });
+  Object.assign(model, {
+    busy: false,
+    unsent: [{ id: "u1", text: "hello" }],
+    status: "The model does not answer",
+  });
   rerender(<ChatSession {...props} />);
   expect(screen.getByText("Not answered")).toBeTruthy();
   expect(run).not.toHaveBeenCalled();
   fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);
-  expect(run).toHaveBeenLastCalledWith("v", { name: "forget", context: { at: 0 } });
+  expect(run).toHaveBeenLastCalledWith("v", { name: "forget", context: { id: "u1" } });
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(run).toHaveBeenLastCalledWith("v", {
     name: "send",
-    context: { text: "hello", retry: 0 },
+    context: { text: "hello", retry: "u1" },
   });
+  // while it is on its way neither can be pressed: a view's actions run one at a time
+  for (const name of ["Retry", "Remove"])
+    expect((screen.getAllByRole("button", { name })[0] as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("a message the runtime refused is kept, says why, and holds the queue back", async () => {
+  const { props, run } = clientWith("v", { labels, events: [] });
+  run.mockResolvedValueOnce({ accepted: false, refusal: "unhandled", detail: "Not for you" });
+  render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything");
+  for (const value of ["hello", "later"]) {
+    fireEvent.change(box, { target: { value } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  }
+  expect(await screen.findByText("Not answered")).toBeTruthy();
+  expect(screen.getByText("Not for you")).toBeTruthy();
+  expect(run).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "hello" } });
+  await waitFor(() =>
+    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "later" } }),
+  );
+  expect(screen.queryByText("Not answered")).toBeNull();
+});
+
+it("a message whose connection was lost is kept until the conversation shows it", async () => {
+  // the same words, said before, are not this message
+  const before = { role: "user", text: "hello", at: 1 };
+  const model: Record<string, unknown> = { labels, events: [before] };
+  const { props, run } = clientWith("v", model);
+  run.mockResolvedValueOnce({ accepted: false, interrupted: true, detail: "connection lost" });
+  const { rerender } = render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything");
+  fireEvent.change(box, { target: { value: "hello" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(await screen.findByText("Not answered")).toBeTruthy();
+  // it was sent after all: its turn runs, then is in the conversation
+  model.busy = true;
+  rerender(<ChatSession {...props} />);
+  expect(screen.queryByText("Not answered")).toBeNull();
+  Object.assign(model, { busy: false, events: [before, { ...before, at: 2 }] });
+  rerender(<ChatSession {...props} />);
+  expect(screen.queryByText("Not answered")).toBeNull();
+  expect(screen.getAllByText("hello")).toHaveLength(2);
+  expect(run).toHaveBeenCalledTimes(1);
 });
 
 it("@ lists files by name: arrows and Enter pick one, its path goes into the text; Escape puts it away", async () => {

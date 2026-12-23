@@ -13,6 +13,13 @@ import type { SessionEvent } from "@statewalker/fragment.assistant/api";
 
 export type { SessionEvent };
 
+/** A message of a session's view that got no answer. `id` is its own: a second click never means
+ * another one. */
+export interface Unsent {
+  id: string;
+  text: string;
+}
+
 export const ID = "org.statewalker.chat";
 const { command, adapter, change, key } = declare(ID);
 
