@@ -196,9 +196,13 @@ const fileIcon = (name: string) => {
   if (ext === "md" || ext === "markdown") return "file-type";
   if (ext === "json") return "file-json";
   if (ext === "pdf") return "file-pdf";
+  if (/^(docx?|docm|dotx?|dotm|odt|ott|rtf)$/.test(ext)) return "file-word";
+  if (/^(xlsx?|xlsm|xltx?|xltm|ods|ots)$/.test(ext)) return "file-excel";
+  if (/^(pptx?|pptm|potx?|potm|ppsx?|ppsm|odp|otp)$/.test(ext)) return "file-slides";
+  if (ext === "csv" || ext === "tsv") return "file-spreadsheet";
   if (/^(png|jpe?g|gif|webp|svg|avif)$/.test(ext)) return "file-image";
   if (/^(ts|tsx|js|jsx|mjs|css|html|htm|xml|sh|py)$/.test(ext)) return "file-code";
-  if (/^(txt|csv|log|ya?ml|toml|ini)$/.test(ext)) return "file-text";
+  if (/^(txt|log|ya?ml|toml|ini)$/.test(ext)) return "file-text";
   return "file";
 };
 
