@@ -149,7 +149,7 @@ function Sides(p: {
     if (editor) to(editor);
   };
   return (
-    <div className="sw-fill flex min-w-0 flex-col overflow-hidden rounded-md border">
+    <div className="sw-fill flex min-w-0 flex-col overflow-hidden">
       <div className="flex items-center gap-1 border-b px-2 py-1 text-sm">
         <span role="status" className="me-auto text-muted-foreground">
           {count === undefined
