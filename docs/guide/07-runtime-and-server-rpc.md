@@ -1,19 +1,19 @@
 ---
-title: Runtime and server over RPC
 description: "How a fragment's runtime half talks to its server part: the gateway over the server part's remote, the envelope that names the caller, acting as the runtime, cloneable values, events and changes back to the views, instances woken on their first call, keyed instances' names, moves and retries, and errors across RPC."
 ---
 
 # Runtime and server over RPC
 
-A fragment runs in two places. Its runtime half (`index.ts`) runs inside the app runtime, beside
-every other fragment's: its commands, its views and its adapters. Its server part (`server.ts`)
-runs in a Durable Object of its own, the fragment instance, with the fragment's storage. The two
-halves never share memory: the runtime half reaches the server part only through its gateway, an
-adapter whose methods are remote calls (RPC), and the server part reaches back only with events
-and questions. This page follows one call across that boundary: who it acts for, what it carries,
-what comes back, how an instance is woken and found after a move, and what an error looks like on
-the other side. After it you can write a gateway, choose who a call acts as, send changes from the
-server part to the views, and know what may cross.
+A fragment runs in two places. Its runtime half (`index.ts`: commands, views and adapters) runs
+inside the app runtime, beside every other fragment's. Its server part (`server.ts`) runs in a
+Durable Object of its own, the fragment instance, with the fragment's storage.
+
+The two never share memory. The runtime half reaches the server part only through its gateway, an
+adapter whose methods are remote calls (RPC). The server part reaches back only with events and
+questions.
+
+This page follows one call across that boundary. After it you can write a gateway, choose who a call
+acts as, send changes from the server part to the views, and know what may cross.
 
 ![The boundary between the app runtime and the server parts zoomed: the gateway calls the server part (1), gets the answer (2), hears its events (3) and answers its questions (4); a typed change is republished to the views. Under the registry, the RPC in detail: the cloned values, the envelope, the link naming the instance, and FragmentCell.invoke building the server method's context](../diagrams/guide/07-rpc.svg)
 
@@ -27,7 +27,7 @@ an event the server part emits (violet, dashed), and a question it asks its runt
 ## The gateway: the server part's remote, as the caller
 
 **Status: today** for `adapter(Token, (f) => impl)`, `f.server` and `f.asRuntime()`;
-**Status: prototype** for `forward(...)` and `ServerOf<Api>`.
+**Status: today** for `forward(...)` and `ServerOf<Api>`.
 
 A fragment's commands and views never call its server part. They call its gateway, an adapter
 declared once in the runtime half. hello's gateway only forwards, so it is one line. From
@@ -86,7 +86,7 @@ by hand with the factory form. Its link (`AdapterLink`) holds both ways to the s
 `packages/core.sdk/src/fragment.ts`:
 
 ```ts
-  /** The server part, as the caller (ADR point 3). */
+  // …
   server: Remote<S>;
   /** The server part's instance keyed `key` (instances.ts), as the caller. */
   instance(key: string): { server: Remote<S> };
@@ -103,19 +103,19 @@ by hand with the factory form. Its link (`AdapterLink`) holds both ways to the s
 *Level 2: zooms into the path from the clients lane to the server parts lane of the [overview](01-architecture.md) (level 0); who each call acts as.*
 
 Every call to a server part carries an envelope that says who it is for, and the default is the
-caller (ADR fragment-declaration-api, point 3). Follow the arrows from left to right:
+caller. Follow the arrows from left to right:
 
 | Where the call starts | It acts as | Why |
 | --- | --- | --- |
 | a command, through `ctx.get(Token)` | the command's caller (`scope.caller`) | the edge verified the caller's token; their job, their access |
-| another fragment's adapter, reached from that command | the same caller | the caller crosses fragments (the ADR's amendment, finding 2) |
+| another fragment's adapter, reached from that command | the same caller | the caller crosses fragments |
 | a command a command runs (`ctx.runtime.run`) | the same caller | nested commands keep it |
 | a view's action | the connection's caller | the member who clicked |
 | a view's `load` | the runtime | one view object serves every connection |
 | `f.asRuntime().server` | the runtime | an explicit choice, for the runtime's own work |
 | a fragment's `start`, through `scope.get(Token)` | the runtime | the runtime half's own work |
 
-`workspace.require(Token)` refuses a fragment's gateway (statewalker/statewalker-root#1014): code
+`workspace.require(Token)` refuses a fragment's gateway: code
 outside a call's context names who acts, `handle.getFor(Token, caller)` or `requireFor`.
 
 Acting as the runtime is a real difference in the server part. A job started as alice is alice's
@@ -153,9 +153,8 @@ every call. From `packages/core.host/src/runtime-cell.ts`:
       ] as [string, string, string, unknown[], Envelope]);
 ```
 
-The envelope is `{ appRuntime, principal?, teams?, role?, agent? }` (ADR access-in-the-porcelain,
-point 3, and its agents amendment). The principal comes from the token the edge verified; the
-instance trusts it as given, since only the host routes to an instance: no URL reaches one from
+The envelope is `{ appRuntime, principal?, teams?, role?, agent? }`. The principal comes from the token
+the edge verified; the instance trusts it as given, since only the host routes to an instance: no URL reaches one from
 outside. On the other side, `FragmentCell.invoke` finds the server method and builds its context
 from the call: `ctx.envelope`, `ctx.appRuntime`, `ctx.key`, `ctx.access.check(uris)` (the
 runtime's batched check of the principal's path rules), `ctx.state`, `ctx.storage`, and the rest
@@ -171,10 +170,10 @@ runtime's batched check of the principal's path rules), `ctx.state`, `ctx.storag
 Arguments and results cross by structured clone, on every host: CellB's RPC in Node, Bun and the
 browser, workerd's and Cloudflare's Workers RPC. So they are plain data: objects, arrays, strings,
 numbers, `null`, `Date`, `Uint8Array`, `Map`, `Set`. Never a function, a class instance (it
-arrives as a plain object, its methods gone), a `Workspace` handle, a stream or a remote. The app
-runtimes ADR (point 5) keeps it so on purpose: no stored stubs, `RpcTarget`s or callbacks, so an
-instance can sleep, move to another node or be called from a Workflow step, and the call means
-the same.
+arrives as a plain object, its methods gone), a `Workspace` handle, a stream or a remote.
+
+This is on purpose. With no stored stubs, `RpcTarget`s or callbacks, an instance can sleep, move to
+another node or be called from a Workflow step, and the call means the same.
 
 That is why an adapter is in process and its server part is not. An adapter may hand other
 fragments a `FilesApi` or a callback (60 % of today's cross-fragment calls do); the gateway turns
@@ -193,7 +192,7 @@ A server part answers its call, and it may also speak first:
   `fragments/org.statewalker.fsm-process/src/model.ts`:
 
   ```ts
-  export function startAgents(scope: CommandScope, f: Link): () => void {
+  export function startAgents(scope: Ctx, f: FragmentLink): () => void {
     return f.on((event) => {
       if (!isAgentStepRequest(event)) return;
   ```
@@ -214,7 +213,7 @@ A server part answers its call, and it may also speak first:
   `packages/core.host/src/fragment-cell.ts`:
 
   ```ts
-      emit: (event) => {
+      emit: (event: unknown) => {
         void runtimes
           ?.getByName(appRuntime)
           .call("instanceEvent", [fragmentId, event])
@@ -224,14 +223,13 @@ A server part answers its call, and it may also speak first:
 
 - **`ctx.ask(op, args)`** asks the runtime half and waits for its answer, which the runtime half
   declares as data, `answer: handler` in `defineFragment` (the app runtime's internal
-  `objectCall`; `f.answer(handler)` in `contributes` is the older form). It is for what only
+  `objectCall`). It is for what only
   the runtime can do: run a model, read a resource through the caller's guards. system.agents'
   Durable Object classes ask their runtime half this way.
 
 ## Instances woken on their first call
 
-**Status: today** for waking on the first call; **Status: planned** for stand-ins built from
-stored snapshots without loading the runtime half.
+**Status: today.**
 
 ![Seven steps: a command gets the gateway; the first call makes the link, the host routes the name and wakes the instance, which reads its storage back and answers; later calls go direct; planned, a move sends an owner event to the runtime's link layer, which retries once if the call is safe](../diagrams/guide/07-wake.svg)
 
@@ -248,18 +246,14 @@ The numbers in the diagram:
 5. Later calls go to the awake instance directly. When it is idle, the host evicts it; the next
    call wakes it again.
 
-Today the app runtime runs every runtime half when it wakes (its code is bundled with the host),
-but wakes no instance until a call needs it. The ADR (app-runtimes point 5) also has the runtime
-register stand-ins from the contributions it stored, without running the runtime halves: that is
-planned with run-time loading ([loading and catalogs](08-loading-and-catalogs.md)).
+The app runtime runs every runtime half when it wakes, but wakes no instance until a call needs it.
 
 ## Keyed instances' addresses
 
-**Status: today** for `f.instance(key)` and `ctx.instances`; **Status: prototype** for
-`instancesOf<S>(ctx)`.
+**Status: today.**
 
 A fragment may have more instances of itself than its main one: one per key it chooses (a run, a
-document), each with its own storage and alarm (ADR keyed-fragment-instances). Their names put the
+document), each with its own storage and alarm. Their names put the
 key after the fragment id with a colon. From `packages/core.sdk/src/instances.ts`:
 
 ```ts
@@ -285,8 +279,7 @@ its main instance, typed. From `fragments/org.statewalker.fsm-process/src/runs.t
 
 ## Moves and retries
 
-**Status: planned** (ADR generic-fragment-do-and-run-time-loaded-code, point 10; root #988 for
-the runtime's link layer, statewalker/cellb.dev#503–#507 for the hosts). The dashed parts of the
+**Status: planned.** The dashed parts of the
 diagram above.
 
 On a cluster of nodes, each instance's name has a target node (a weighted rendezvous pick). When
@@ -302,13 +295,9 @@ changes nothing for this: placement is not part of the API. From the caller's si
    effect, so a retry that reaches a node where the first attempt committed returns the stored
    result, and nothing is applied twice. Any other call fails, and the error reaches the adapter.
 
-In the measurements of the research (cluster-rebalancing-and-failover), every instance answered
-again 0.5 s after a node was killed, with no acknowledged write lost or applied twice.
-
 ## Errors across RPC
 
-**Status: today** for errors crossing as a message; **Status: prototype** for `failed(code,
-data)` and `via(...)`.
+**Status: today.**
 
 An exception thrown in a server method crosses RPC as an `Error` with its message only: its class
 and its fields stay behind. So a server part does not throw a command's declared error. It
@@ -379,18 +368,18 @@ a Cloudflare account and `wrangler`.
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
 | `adapter(Token, factory)` | `(f: AdapterLink) => T` | `packages/core.sdk/src/fragment.ts` | today |
-| `forward(...names)` | a gateway forwarding each name, as the caller | `packages/core.sdk/src/fragment.ts` | prototype |
-| `ServerOf<Api>` | the server methods that give `Api` | `packages/core.sdk/src/fragment.ts` | prototype |
+| `forward(...names)` | a gateway forwarding each name, as the caller | `packages/core.sdk/src/fragment.ts` | today |
+| `ServerOf<Api>` | the server methods that give `Api` | `packages/core.sdk/src/fragment.ts` | today |
 | `Remote<S>` | the server methods without context, async | `packages/core.sdk/src/fragment.ts` | today |
 | `f.server`, `f.instance(key).server` | the server part, as the caller | `AdapterLink` | today |
 | `f.asRuntime()` | the same, as the runtime | `AdapterLink` | today |
 | `f.on(listener)` | the runtime half hears events | `FragmentLink` | today |
-| `answer: handler` in `defineFragment` (`f.answer(handler)`, older) | the runtime half answers asks | `Fragment` | prototype |
+| `answer: handler` in `defineFragment` | the runtime half answers asks | `Fragment` | today |
 | `Envelope` | `{ appRuntime, principal?, teams?, role?, agent? }` | `packages/core.sdk/src/fragment.ts` | today |
 | `ctx.emit(event)`, `ctx.ask(op, args)` | to the app runtime that called | `ServerContext` | today |
 | `changed(Token, payload)`, `isChangeEvent` | a typed change as an event | `packages/core.sdk/src/errors.ts` | today |
-| `failed(code, data)`, `isFailed` | a declared error answered as data | `packages/core.sdk/src/errors.ts` | prototype |
+| `failed(code, data)`, `isFailed` | a declared error answered as data | `packages/core.sdk/src/errors.ts` | today |
 | `instanceName`, `instanceOf` | `<app runtime>/<fragment id>[:<key>]` | `packages/core.sdk/src/instances.ts` | today |
-| `instancesOf<S>(ctx)` | `ctx.instances`, typed | `packages/core.sdk/src/fragment.ts` | prototype |
+| `instancesOf<S>(ctx)` | `ctx.instances`, typed | `packages/core.sdk/src/fragment.ts` | today |
 | `FragmentCell.invoke` | the instance's side of every call | `packages/core.host/src/fragment-cell.ts` | today |
-| owner events, call ids, one retry | `moved`, `down`; a write's call id | ADR generic-fragment-do, point 10 | planned |
+| owner events, call ids, one retry | `moved`, `down`; a write's call id | not built | planned |

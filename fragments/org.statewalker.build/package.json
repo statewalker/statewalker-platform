@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.build`: the build system builder fragments contribute to (one `Builder` per build kind, statewalker-root#859): incremental, resumable builds on webrun-builder, triggered by the project change stream, each builder's state in its own instance, output to the manifest's output folder, a Problems view per member, progress through notifications and status. Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.build`: the build system builder fragments contribute to (one `Builder` per build kind): incremental, resumable builds on webrun-builder, triggered by the project change stream, each builder's state in its own instance, output to the manifest's output folder, a Problems view per member, progress through notifications and status. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

@@ -13,13 +13,13 @@ provider the user configured, with the key kept in the user's vault.
 
 **Opens on:** `org.statewalker.assistant/show`, `org.statewalker.todos/show` (aside), `org.statewalker.tally/show` (aside).
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `browser`.
 <!-- provides:end -->
 
 - The todo list ([`org.statewalker.todos`](../../fragments/org.statewalker.todos)): add, list
   and clear todos; agents may list and add them but never clear them.
 - The tally ([`org.statewalker.tally`](../../fragments/org.statewalker.tally)): a counter kept
-  in its server half, with +1 and Reset.
+  in its server part, with +1 and Reset.
 - Agent sessions ([`org.statewalker.assistant`](../../fragments/org.statewalker.assistant)):
   each member has their own sessions; a session's tools are the commands exposed to agents,
   reads run at once, writes ask the user, and a blocked level never asks. An agent can ask the
@@ -36,8 +36,8 @@ Its page opens on the chat, with the todos and the tally aside, right of it.
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (two
 todos, the tally at 2) and
 [at phone width](tests/screenshots/3-phone.png). Every view is a surface of the runtime's view
-objects, drawn from A2UI by the platform's page. Each tab shows its view's title with an icon,
-given by the fragment's client half (`src/client.ts`), and on a phone the layout's first view,
+objects, drawn from A2UI by the platform's page. Each tab shows its view type's title and
+icon, and on a phone the layout's first view,
 the chat, is in front.
 
 ## Requires
@@ -70,7 +70,7 @@ pnpm screenshots                 # its views into tests/screenshots/
 ## Test
 
 - `tests/assistant.test.ts`: todos added, listed, cleared and kept across a sleep; agents list
-  and add them but never clear them (A1). The tally counted in its server half (A2). The
+  and add them but never clear them (A1). The tally counted in its server part (A2). The
   agents' tools are the commands exposed to agents, and on plain Node a turn says it cannot run
   (A3). An agent's question through ask-user (A4). What the open views show (A7). Each member's
   own Chat view, with questions reaching only that member.

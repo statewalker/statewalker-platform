@@ -2,7 +2,7 @@
 // The old home's hero: a grid background fading out, a pill above the headline, the headline's
 // second line in the indigo → teal gradient, the lead, then Starlight's link buttons.
 import { LinkButton } from "@astrojs/starlight/components";
-import { header, hero as words } from "../config.ts";
+import { hero as words } from "../config.ts";
 
 const { data } = Astro.locals.starlightRoute.entry;
 const { title = data.title, tagline, actions = [] } = data.hero || {};
@@ -26,12 +26,6 @@ const head =
           <LinkButton href={link} variant={variant} icon={icon?.name}>{text}</LinkButton>
         ))}
       </div>
-    )}
-    {home && (
-      // The top bar's links, for the widths where the top bar has no room for them (theme.css).
-      <nav class="swp-hero-nav" aria-label="Sections">
-        {header.filter((l) => !l.link.startsWith("/#")).map((l) => <a href={l.link}>{l.label}</a>)}
-      </nav>
     )}
   </div>
 </section>

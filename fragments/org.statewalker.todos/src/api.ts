@@ -1,8 +1,7 @@
-// The todos fragment's public contract (the assistant application, statewalker/statewalker-root#847),
-// in the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012):
-// its id, its commands with their title, input and output (in core.sdk's schema API, plain JSON
-// Schema as they are), its adapter, its typed change and its view. Every key is built by
-// `declare(ID)` from the id written once. Agents list and add; only the user clears.
+// The todos fragment's public contract, in the fragment declaration API: its id, its commands with
+// their title, input and output (in core.sdk's schema API, plain JSON Schema as they are), its
+// adapter, its typed change and its view. Every key is built by `declare(ID)` from the id written
+// once. Agents list and add; only the user clears.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 

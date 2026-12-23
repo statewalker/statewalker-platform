@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.build-modules`: a builder of client modules (statewalker-root#859): each TypeScript, JSX or JavaScript source of a project transformed on its own by webrun-modules into an ES module a browser loads (imports pointed at the built `.js`, packages at a CDN), other files copied, into the manifest's output folder; a syntax error as a problem. Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.build-modules`: a builder of client modules: each TypeScript, JSX or JavaScript source of a project transformed on its own by webrun-modules into an ES module a browser loads (imports pointed at the built `.js`, packages at a CDN), other files copied, into the manifest's output folder; a syntax error as a problem. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

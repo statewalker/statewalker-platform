@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.matrix`: a Matrix view that frames the browser Matrix client of cellb.dev's apps/matrix on its own origin, pointed at a Matrix homeserver on CellB that the fragment does not run (statewalker-root#1039). Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.matrix`: a Matrix view that frames the browser Matrix client of cellb.dev's apps/matrix on its own origin, pointed at a Matrix homeserver on CellB that the fragment does not run. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

@@ -31,13 +31,20 @@ import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import planner from "@statewalker/fragment.planner";
 import agents from "@statewalker/system.agents";
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
 // the assistant's halves are built apart: pair them; the planner has no server part
 const assistant = withServer(assistantRuntime, assistantServer);
 
-const app = await testApplication([l10n, workbench, agents, assistant, planner]);
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(agents, agentsServer),
+  assistant,
+  planner,
+]);
 // every agent turn now has the planner's instructions, its day-plan skill and organizer agent
 await app.call("remove", "org.statewalker.planner"); // its plugin leaves the next turn
 ```

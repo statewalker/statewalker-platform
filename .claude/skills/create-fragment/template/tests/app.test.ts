@@ -30,10 +30,11 @@ test("a refused input, and each declared error", async () => {
   await expect(b.addBookmark({ ...ADA, title: " " })).rejects.toThrow(/1 to 200/);
   await b.addBookmark(ADA);
   await expect(b.addBookmark(ADA)).rejects.toThrow(`Already bookmarked: "${ADA.url}"`);
-  // over the test application a failure keeps its message only (the edge drops its code)
-  await expect(b.removeBookmark({ url: "https://nowhere" })).rejects.toThrow(
-    'No bookmark "https://nowhere"',
-  );
+  // a failure keeps its code and data: assert on them, not on the translated message
+  await expect(b.removeBookmark({ url: "https://nowhere" })).rejects.toMatchObject({
+    code: "not-found",
+    data: { url: "https://nowhere" },
+  });
 }, 60_000);
 
 test("the view adds the bookmark typed, shows it, and removes it from its row", async () => {

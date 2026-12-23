@@ -15,7 +15,8 @@ A key is `<fragment id>/<local key>`, such as `org.example.counter/add`. `declar
 | `command(name, spec)` | A command's token |
 | `adapter<Api>(name)` | An adapter's token |
 | `change(name, …)` | A change others can listen to |
-| `view(name)`, `viewObject(name, …)` | A view's token |
+| `view(name)` | The token of a resource's view, `<id>.<name>` |
+| `viewObject(name, …)` | A view object type's token |
 | `key(name)` | The plain key |
 
 The functions behind it, `commandToken`, `adapterToken`, `viewToken` and `changeToken`, take the whole key. `splitKey` and `ownsKey` read a key; `toolName` and `commandOfTool` convert between a command's id and its name as an agent's tool.
@@ -59,7 +60,7 @@ Each is converted once to JSON Schema 2020-12. A refinement or a transform that 
 | `viewType({ type, title, icon, place, on, fields, data, load, components, actions })` | A kind of view. `on` lists the changes that reload it; `place`, where its views would like to open |
 | `setting`, `settingsGroup`, `menu`, `messages` | Settings, menus and texts |
 
-`defineSidecar` declares a sidecar: a set of texts or settings that completes another fragment, such as its translation.
+`defineSidecar` declares a sidecar: another fragment's texts in other languages, with that language's asset files.
 
 Rules worth knowing:
 
@@ -172,7 +173,7 @@ Reached with `ctx.get(Token)`:
 
 | Token | Service |
 | --- | --- |
-| `Settings` | Values by scope: project, workspace, profile, application, fragment default. The first one set wins |
+| `Settings` | Values by scope: project, mount, workspace, profile, application, feature, fragment default. The first one set wins |
 | `Vault` | Secrets, sealed. Settings hold a reference, `vault:<key>`; `fill(value)` replaces references with the secrets, and fails while the vault is locked |
 | `Content` | A resource's bytes |
 | `Texts` | The texts of the user's language. `ctx.t(key, english, params)` is the short form |

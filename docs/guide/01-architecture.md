@@ -1,5 +1,4 @@
 ---
-title: Architecture overview
 description: "The whole picture of a StateWalker application in five lanes, one fragment's parts in the same lanes, who may call whom, and one request followed end to end: a person clicks Greet, an agent calls greet over MCP."
 ---
 
@@ -23,7 +22,7 @@ pages of the [fragment guide](README.md) zoom into one lane each.
 | --- | --- | --- |
 | **Clients** | a page (it draws A2UI surfaces), an AI agent or MCP client, a program calling the JSON API | connection |
 | **Edge** | the one HTTP entry: it checks the caller's Biscuit token and routes to the app runtime | host |
-| **App runtime** | a Durable Object holding the workspace, the registry, the view hub, the commands and the adapters | user and application |
+| **App runtime** | a Durable Object holding the workspace, the registry, the view hub, the commands and the adapters | copy of an application a user has |
 | **Server parts** | each fragment's server part, a Durable Object (its *fragment instance*) with its own storage; its keyed instances | app runtime and fragment (and key) |
 | **Host services** | the Workflow engine, the catalog of fragments on offer, the archive store of their code | host |
 
@@ -33,7 +32,7 @@ server part keeps it.
 
 ## One fragment in the lanes
 
-**Status: prototype** (the declaration API of the ADR *fragment-declaration-api*, statewalker-root).
+**Status: today.**
 A fragment is one package. Its files land in different lanes:
 
 ![Level 1: the hello fragment part by part in the same lanes: client.ts in the clients lane, optional; its view type, commands and the Greeter adapter in the app runtime with its contributions in the registry; its server part with defineServer methods, storage and keyed instances; its Workflow and its archive in the host lane; api.ts under all of them](../diagrams/guide/l1-fragment.svg)
@@ -98,18 +97,17 @@ The runtime half never imports `server.ts` as a value: the host pairs the two ha
 or a catalog built today, `withServer` does it. From `apps/template/catalog.ts`:
 
 ```ts
-// hello's halves are built apart (prototype P1): its runtime half, its server part, its version
+// hello's halves are built apart: its runtime half, its server part, its version
 const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
 ```
 
 hello has no `client.ts`: its `viewType` carries `title` and `icon`, which the hub sends with the
-surface (statewalker/statewalker-root#1007), so a fragment whose views are all A2UI needs no
+surface, so a fragment whose views are all A2UI needs no
 client half.
 
 ## Who may call whom
 
-**Status: today** for the rules; several fragments not yet migrated still break the first one
-([the parts and how they talk](../architecture.md), "Where the code stands today").
+**Status: today.**
 
 | Part | Lives in | May call | Is called by |
 | --- | --- | --- | --- |
@@ -133,7 +131,7 @@ Three rules follow:
 
 ## One request, end to end
 
-**Status: today**, with the gateway (`forward`) and the schemas (`s.*`) as prototypes. The diagram
+**Status: today.** The diagram
 follows two requests through the lanes: a person clicks Greet on the Hello view (steps 1 to 9),
 and an AI agent calls the same command as an MCP tool (steps a to c), which joins the first at
 step 3.
@@ -157,9 +155,8 @@ step 3.
    },
    ```
 
-   `ctx.command(Token)` (a prototype of transparent command calls, page 04) runs the command
-   through the runtime with its checks; `settle` answers the value or the declared error as data.
-   Today's form is `ctx.runtime.run(Greet, { name })`.
+   `ctx.command(Token)` runs the command through the runtime with its checks; `settle` answers the
+   value or the declared error as data ([commands](04-commands.md)).
 3. The runtime checks the input against the token's schema (`{ name }`: 1 to 100 characters, not
    blank; a refused name is the declared error `invalid-input`), then runs the handler, which
    asks the registry for the adapter: `ctx.get(Greeter)`. The registry creates it for this call's
@@ -181,7 +178,7 @@ step 3.
 **An agent calls greet.** `Greet` is exposed to `agent` and `mcp`, so the runtime lists it as an
 MCP tool named `org_statewalker_hello__greet` (`.` becomes `_`, `/` becomes `__`).
 
-- **a.** The agent sends `tools/call` to `POST /mcp/<user>/<name>` with its Biscuit token.
+- **a.** The agent sends `tools/call` to `POST /runtimes/<user>/<name>/mcp` with its Biscuit token.
 - **b.** The edge checks the token and hands the call to the app runtime, which checks the
   arguments and runs the same command Greet, under the agent's access (never more than the
   member it acts for): steps 3 to 9 above. A page showing the Hello view updates too.
@@ -223,16 +220,16 @@ two views of one object live.
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `declare(ID)` | `{ command, adapter, change, viewObject }`, every key `<ID>/<local>` | `packages/core.sdk/src/schema.ts` (`@statewalker/core.sdk/schema`) | prototype |
-| `s.*` | plain JSON Schema builders: `s.string`, `s.integer`, `s.object`, … | `packages/core.sdk/src/schema.ts` | prototype |
-| `defineFragment` | `({ id, title, settings, requires, contributes: [...] })` | `packages/core.sdk/src/fragment.ts` | today (array `contributes`: prototype) |
-| `adapter(Token, forward(...names))` | the gateway: forwards named methods to the server part as the caller | `packages/core.sdk/src/fragment.ts` | prototype |
+| `declare(ID)` | `{ command, adapter, change, viewObject }`, every key `<ID>/<local>` | `packages/core.sdk/src/schema.ts` (`@statewalker/core.sdk/schema`) | today |
+| `s.*` | plain JSON Schema builders: `s.string`, `s.integer`, `s.object`, … | `packages/core.sdk/src/schema.ts` | today |
+| `defineFragment` | `({ id, title, settings, requires, contributes: [...] })` | `packages/core.sdk/src/fragment.ts` | today |
+| `adapter(Token, forward(...names))` | the gateway: forwards named methods to the server part as the caller | `packages/core.sdk/src/fragment.ts` | today |
 | `command(Token, run, { menu })` | one declaration per command: handler, title, menu item | `packages/core.sdk/src/fragment.ts` | today |
-| `ctx.command(Token).settle(args)` | runs a command from a view or a handler; the value or the error as data | `packages/core.sdk/src/calls.ts` | prototype |
+| `ctx.command(Token).settle(args)` | runs a command from a view or a handler; the value or the error as data | `packages/core.sdk/src/calls.ts` | today |
 | `ctx.get(Token)` | an adapter for the call's caller, found by token | `packages/core.sdk/src/fragment.ts` | today |
 | `changed(Token, payload)` | a typed change; `on: [Token]` reloads the views that list it | `packages/core.sdk/src/errors.ts` | today |
 | `defineServer(methods, { state, workflows })` | the server part: methods `(ctx, ...args)`, its stored state, its Workflows | `packages/core.sdk/src/fragment.ts` | today |
-| `ServerOf<Api>` | checks the server methods against the gateway's interface | `packages/core.sdk/src/fragment.ts` | prototype |
-| `withServer(runtime, server, { version })` | pairs the halves in a catalog or a test | `packages/core.sdk/src/fragment.ts` | prototype |
+| `ServerOf<Api>` | checks the server methods against the gateway's interface | `packages/core.sdk/src/fragment.ts` | today |
+| `withServer(runtime, server, { version })` | pairs the halves in a catalog or a test | `packages/core.sdk/src/fragment.ts` | today |
 | `toolName(command)` | `org.statewalker.hello/greet` → `org_statewalker_hello__greet` | `packages/core.sdk/src/keys.ts` | today |
-| `POST /mcp/<user>/<name>` | a runtime's `mcp`-exposed commands as an MCP server | `packages/core.host/src/edge/mcp.ts` | today |
+| `POST /runtimes/<user>/<name>/mcp` | a runtime's `mcp`-exposed commands as an MCP server | `packages/core.host/src/edge/mcp.ts` | today |

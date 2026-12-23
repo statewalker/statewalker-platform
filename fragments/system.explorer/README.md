@@ -74,14 +74,16 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import explorer from "@statewalker/system.explorer";
 import { Reveal, ShowExplorer } from "@statewalker/system.explorer/api";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
-const app = await testApplication([l10n, workbench, files, explorer]);
+const app = await testApplication([l10n, workbench, withServer(files, filesServer), explorer]);
 await app.run(WriteFile, { uri: "resource://notes/docs/todo.txt", text: "buy bread" });
 await app.run(ShowExplorer); // { surfaceId: "explorer" }
 await app.run(Reveal, { uri: "resource://notes/docs/todo.txt" }); // { ok: true }

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.preview`: a project's build output served on a session origin of its own (PeerShare's session shell), framed in a member's preview view that reloads when the output changes (statewalker-root#859). Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.preview`: a project's build output served on a session origin of its own (PeerShare's session shell), framed in a member's preview view that reloads when the output changes. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

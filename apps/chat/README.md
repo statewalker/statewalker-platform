@@ -13,7 +13,7 @@ the files open in the explorer and the Markdown, image and PDF viewers.
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.chat/sessions`, `org.statewalker.wiki/show`.
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `browser`.
 <!-- provides:end -->
 
 - Agent sessions ([`org.statewalker.chat`](../../fragments/org.statewalker.chat)), each turn run
@@ -33,8 +33,8 @@ its views on the browser host at deviceScaleFactor 2: [at start](tests/screensho
 [in use](tests/screenshots/2-in-use.png) (a wiki of two files, a chat, the wiki's answer quoting
 and citing a section) and [at phone width](tests/screenshots/3-phone.png). Every view is a surface
 of the runtime's view objects, drawn from A2UI by the platform's page and the fragments' client
-halves. On a phone the layout's first view, the Files, is in front. Two gaps are filed as
-statewalker/statewalker-platform#347: the Wiki view's list of wikis goes stale, and re-opening an
+halves. On a phone the layout's first view, the Files, is in front. Two known
+limits: the Wiki view's list of wikis goes stale, and re-opening an
 open chat doesn't bring it to the front.
 
 ## Requires

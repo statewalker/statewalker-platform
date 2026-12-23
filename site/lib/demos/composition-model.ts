@@ -27,7 +27,7 @@ import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { templateApp } from "../../../apps/template/application.ts";
 import { startTabHost } from "../tab-host.ts";
 
-// each fragment's halves are built apart (prototype P1): its runtime half, its server part, its
+// each fragment's halves are built apart: its runtime half, its server part, its
 // version
 const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
 const tally = withServer(tallyRuntime, tallyServer, { version: tallyPackage.version });

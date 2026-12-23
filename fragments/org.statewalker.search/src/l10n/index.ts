@@ -1,4 +1,4 @@
-// The translation sidecar of org.statewalker.search (statewalker/statewalker-root#862): its
+// The translation sidecar of org.statewalker.search: its
 // German, French and Russian texts, one <locale>.json each.
 
 import { defineSidecar } from "@statewalker/core.sdk";

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.sandbox`: untrusted code in an iframe on a random origin with a CellB runtime of its own, reaching the system only through a broker over a MessagePort, under the page's token narrowed to a grant (one folder, selected commands, proxied network) that is shown and empty by default. statewalker-platform's old apps/sandbox demo rebuilt on the platform (statewalker-root#848).",
+  "description": "The fragment `org.statewalker.sandbox`: untrusted code in an iframe on a random origin with a CellB runtime of its own, reaching the system only through a broker over a MessagePort, under the page's token narrowed to a grant (one folder, selected commands, proxied network) that is shown and empty by default. statewalker-platform's old apps/sandbox demo rebuilt on the platform.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

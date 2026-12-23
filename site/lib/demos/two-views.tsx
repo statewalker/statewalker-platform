@@ -9,32 +9,33 @@ import { mount, registryFor, Surface, viewClient } from "./surfaces.tsx";
 
 const RT = "alice/template";
 
-export async function twoViews(): Promise<HTMLElement> {
-  const host = await startTabHost();
-  await host.api("runtime", RT, "create", {
-    id: RT,
-    owner: "alice",
-    application: "org.statewalker.app.template",
+export function twoViews(): Promise<HTMLElement> {
+  return mount("views", async () => {
+    const host = await startTabHost();
+    await host.api("runtime", RT, "create", {
+      id: RT,
+      owner: "alice",
+      application: "org.statewalker.app.template",
+    });
+    const registry = registryFor(host, RT);
+    const panes = [
+      { id: "a", title: "Alice's laptop", client: await viewClient(host, RT, "pane-a") },
+      { id: "b", title: "Alice's phone", client: await viewClient(host, RT, "pane-b") },
+    ];
+    const { surfaceId } = await host.api("runtime", RT, "run", ShowHello.id, {});
+    return (
+      <div className="grid gap-4 sm:grid-cols-2" data-ready="">
+        {panes.map((p) => (
+          <Card key={p.id} data-pane={p.id} role="group" aria-labelledby={`swp-pane-${p.id}`}>
+            <CardHeader>
+              <CardTitle id={`swp-pane-${p.id}`}>{p.title}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Surface client={p.client} surfaceId={surfaceId} registry={registry} />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    );
   });
-  const registry = registryFor(host, RT);
-  const panes = [
-    { id: "a", title: "Pane A", client: await viewClient(host, RT, "pane-a") },
-    { id: "b", title: "Pane B", client: await viewClient(host, RT, "pane-b") },
-  ];
-  const { surfaceId } = await host.api("runtime", RT, "run", ShowHello.id, {});
-  return mount(
-    "views",
-    <div className="grid gap-4 sm:grid-cols-2" data-ready="">
-      {panes.map((p) => (
-        <Card key={p.id} data-pane={p.id}>
-          <CardHeader>
-            <CardTitle>{p.title}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Surface client={p.client} surfaceId={surfaceId} registry={registry} />
-          </CardContent>
-        </Card>
-      ))}
-    </div>,
-  );
 }

@@ -1,4 +1,4 @@
-// The todos on their own test application (statewalker-platform#338): the fragment and what it
+// The todos on their own test application: the fragment and what it
 // requires (system.l10n's L10n; the runtime's Views), in an app runtime of the in-process host,
 // tested through their commands as every caller runs them.
 

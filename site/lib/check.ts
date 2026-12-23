@@ -7,7 +7,7 @@ type Page = CheckContext["page"];
 const ready = (page: Page, demo: string) =>
   page.locator(`[data-demo="${demo}"] [data-ready]`).first().waitFor({ timeout: 20_000 });
 
-/** Views over A2UI (Elements): a name typed in pane A, Greet pressed in pane B, both greet. */
+/** Views over A2UI (Elements): a name typed on the laptop, Greet pressed on the phone, both greet. */
 async function views(page: Page) {
   await ready(page, "views");
   const a = page.locator('[data-demo="views"] [data-pane="a"]');
@@ -31,7 +31,9 @@ async function composition(page: Page) {
   const demo = page.locator('[data-demo="composition"]');
   const tally = "org.statewalker.tally";
   await demo.locator(`[data-toggle="${tally}"]`).click();
-  await demo.locator(`[data-command="${tally}/increment"]`).waitFor({ timeout: 10_000 });
+  await demo
+    .locator(`[data-command="${tally}/increment"]`)
+    .waitFor({ state: "attached", timeout: 10_000 });
   const view = demo.locator(`[data-view="${tally}"]`);
   await view.getByRole("button", { name: "+1", exact: true }).click();
   await view.getByText("1", { exact: true }).waitFor({ timeout: 10_000 });
@@ -40,23 +42,25 @@ async function composition(page: Page) {
   await view.waitFor({ state: "detached", timeout: 10_000 });
 }
 
-/** Commands (Elements): todos' add run as the reader, then called by the agent over MCP; both show
- * in the todos view, and a command not exposed to agents cannot be asked. */
+/** Commands (Elements): todos' add run as the reader, then called as an agent would over MCP; both
+ * show in the todos view, and a command not exposed to agents cannot be called so. */
 async function commands(page: Page) {
   await ready(page, "commands");
+  if (await page.evaluate(() => scrollY)) throw new Error("the page scrolled by itself");
   const demo = page.locator('[data-demo="commands"]');
-  const answer = demo.locator("[data-answer]");
+  const outcome = demo.locator("[data-outcome=ok]");
+  const agent = demo.getByRole("button", { name: "Call it as an agent would (MCP)" });
   await demo.locator('[data-command="org.statewalker.todos/add"]').click();
   await demo.getByLabel("Arguments (JSON)").fill('{"text":"Write the docs"}');
   await demo.getByRole("button", { name: "Run", exact: true }).click();
-  await answer.getByText('"Write the docs"').waitFor({ timeout: 10_000 });
+  await outcome.getByText("Write the docs").waitFor({ timeout: 10_000 });
   await demo.getByLabel("Arguments (JSON)").fill('{"text":"Review it"}');
-  await demo.getByRole("button", { name: "Ask the agent", exact: true }).click();
-  await answer.getByText("Review it").waitFor({ timeout: 10_000 });
+  await agent.click();
+  await outcome.getByText("Review it").waitFor({ timeout: 10_000 });
   await demo.locator("[data-view]").getByText("Review it").first().waitFor({ timeout: 10_000 });
   await demo.locator('[data-command="org.statewalker.tally/increment"]').click();
-  if (await demo.getByRole("button", { name: "Ask the agent", exact: true }).isEnabled())
-    throw new Error("tally's increment is not exposed to agents, yet the agent may be asked");
+  if (await agent.isEnabled())
+    throw new Error("tally's increment is not exposed to agents, yet the agent may call it");
 }
 
 /** Isomorphism (Runs everywhere): the recorded workerd run replayed in the tab, every answer the

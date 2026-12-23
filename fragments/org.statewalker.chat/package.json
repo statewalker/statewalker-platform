@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.chat`: many agent sessions, each turn run through the assistant (its tools, policy, approvals, plugins and model provider), a Sessions view and a view per session drawn by its React client half (sandclaw's chat-mini, statewalker-platform#313).",
+  "description": "The fragment `org.statewalker.chat`: many agent sessions, each turn run through the assistant (its tools, policy, approvals, plugins and model provider), a Sessions view and a view per session drawn by its React client half (sandclaw's chat-mini).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

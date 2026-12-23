@@ -13,7 +13,7 @@ first. Projects can also be shared and kept in sync with peers over HTTPeers.
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.preview/show`, `org.statewalker.build/show`, `org.statewalker.git/show`, `org.statewalker.chat/sessions`.
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `node`, `browser`.
 <!-- provides:end -->
 
 Its fragments, by what a person does with them:
@@ -39,10 +39,10 @@ host:
 - [at phone width](tests/screenshots/3-phone.png).
 
 Each is drawn by its fragment's client half with the shadcn kit, or as A2UI by the platform's
-renderer. The editor is CodeMirror. Gaps seen there, each filed in statewalker-platform:
+renderer. The editor is CodeMirror. Two known limits:
 
-- the TypeScript editor's (and the text editor's) Save row is pushed below a panel's bottom edge (#396);
-- the Problems view's builds table is clipped in a narrow panel (#397).
+- the TypeScript editor's (and the text editor's) Save row is pushed below a panel's bottom edge;
+- the Problems view's builds table is clipped in a narrow panel.
 
 ## Requires
 
@@ -119,33 +119,6 @@ tests/                  the application and its scenario on the Node host; tests
 - **Node** (the CI job `code-studio (node)`): the scenario through the edge. TypeScript's libraries come from the package (`HostApp.backends`), and esbuild-wasm runs as it is.
 - **Browser** (`code-studio (browser)`): the layout, then the scenario through the page, with the runtime in the tab's worker.
   - The worker fetches `esbuild.wasm` and TypeScript's libraries from beside it in the build.
-  - It pushes to the loopback remote, which answers CORS. GitHub's smart HTTP does not, which is statewalker-platform#392.
+  - It pushes to the loopback remote, which answers CORS. GitHub's smart HTTP does not, so a browser host can't push to GitHub.
   - The preview's frame shows the built page on its session origin.
 - **workerd, CellB and Cloudflare** are not in the scenario's matrix; `tests/agents.test.ts` runs the agent's turn on them. Their Worker entries give the builders no esbuild and the language service no libraries, so those commands say so. The Worker bundle is about 18 MB unminified, and the TypeScript fragment's own workerd test shows a minified Worker with TypeScript at 1.1 MB gzipped. Setting them up, as the fragments' workerd tests do, is a follow-up.
-
-## Parity with cellb.dev's sandbox
-
-The code studio rebuilds cellb.dev's sandbox on the platform (statewalker/statewalker-root#860).
-SandClaw's branding comes later.
-
-**Covered by the fragments above:**
-- the file tree and the project sources (a folder, OPFS, S3) and CodeMirror, with the TypeScript language service;
-- server bundles and client modules, and the static preview;
-- git history with checkpoints before agent runs;
-- agent sessions with a tool policy, MCP at the edge, and full-text search;
-- HTTPeers (peers, PeerShare, file-sync).
-
-**Gaps, each a follow-up in statewalker-platform:**
-- a live Worker and its Durable Objects behind the preview (#381);
-- the running app's console log (#382);
-- Astro and notebook builders (#383);
-- a new project from a template (#384);
-- a folder or project as a ZIP (#385);
-- Ship, a deployable folder (#386);
-- publishing to a hub over HTTPeers (#387);
-- per-run agent modes and folder scopes (#388);
-- delegation, Python, WASIX and budgets (#390);
-- an `edit_file` patch tool and WebMCP (#391);
-- git push from a browser host to GitHub (#392);
-- regex search (#393);
-- npm packages' types for the language service (#394).

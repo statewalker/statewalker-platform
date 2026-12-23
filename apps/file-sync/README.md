@@ -13,7 +13,7 @@ other through git over an HTTPeers mesh.
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.file-sync/show`.
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `node`, `browser`.
 <!-- provides:end -->
 
 Its fragments: the files, the explorer, [`system.peers`](../../fragments/system.peers) (which
@@ -32,8 +32,8 @@ tab's host is on no mesh) and [at phone width](tests/screenshots/4-phone.png); i
 Node hosts, [Alice's view after sharing](tests/screenshots/2-alice-shared.png) (the link shown
 once) and [Bob's after a join and two syncs](tests/screenshots/3-bob-synced.png) (Alice's and
 his files in his explorer, "In sync."). The Sync view is A2UI drawn by the platform's renderer
-with the shadcn kit; the explorer is A2UI. Gaps: the link runs past the view's edge (#370); Mode
-is a text field, not a choice, and there is no Copy button nor translation yet (#371).
+with the shadcn kit; the explorer is A2UI. Gaps: the link runs past the view's edge; Mode
+is a text field, not a choice, and there is no Copy button nor translation yet.
 
 ## Requires
 
@@ -100,4 +100,4 @@ tests/                  the application on Node hosts; tests/screenshots/ its vi
 ## Hosts
 
 - **Node:** two peers share a folder and see each other's changes (`tests/file-sync.test.ts` through the commands, `node scripts/run.ts node` through the pages in Chromium, each page on its own Node host).
-- **Browser:** the same, with each peer's runtime in its own tab (CellB in the tab's worker): `node scripts/run.ts browser`. The tab joins an HTTPeers mesh when its page names a mesh configuration beside the build (`?mesh=<file>.json`; system.peers' `./browser`, statewalker-platform#369): its worker runs a libp2p node over a relay, serves its Worker's edge to the mesh's members with their peers attested, and file-sync reaches peers through it. Without one, the Sync view says the device is on no mesh. How a person's tab gets its configuration (PeerShare's invite as the hub's) is a follow-up.
+- **Browser:** the same, with each peer's runtime in its own tab (CellB in the tab's worker): `node scripts/run.ts browser`. The tab joins an HTTPeers mesh when its page names a mesh configuration beside the build (`?mesh=<file>.json`; system.peers' `./browser`): its worker runs a libp2p node over a relay, serves its Worker's edge to the mesh's members with their peers attested, and file-sync reaches peers through it. Without one, the Sync view says the device is on no mesh. How a person's tab gets its configuration (PeerShare's invite as the hub's) is a follow-up.

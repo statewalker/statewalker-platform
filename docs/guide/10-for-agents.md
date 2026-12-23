@@ -1,26 +1,21 @@
 ---
-title: For AI agents
-description: "Rules, a decision table, complete file templates and a checklist for an AI agent that develops a new StateWalker fragment: the parts and lanes, what may call what, the declaration API, the commands that verify a fragment, and the mistakes the prototypes found."
+description: "Rules, a decision table, complete file templates and a checklist for an AI agent that develops a new StateWalker fragment: the parts and lanes, what may call what, the declaration API, the commands that verify a fragment, and common mistakes."
 ---
 
 # For AI agents: developing a fragment
 
 This page is for an AI agent (or a hurried developer) that writes a new fragment. It puts the
 rest of the guide into rules you can check, a table from "I need X" to the API and the page that
-explains it, complete file templates that compile and pass their tests on this branch, and the
+explains it, complete file templates that compile and pass their tests, and the
 commands that verify the work. Each rule links the page with the reasons. The repository's
 skills (`.claude/skills/`: `create-fragment`, `add-command`, `add-adapter`, `add-server-part`,
 `add-view`, `compose-app`, `run-on-hosts`) walk the same steps, test first.
 
-**Status.** Everything here is the declaration API as decided (ADR *fragment-declaration-api*,
-statewalker-root, amended 2026-12-21). On `main` today: `command(Token, run, { menu })`,
-`fail`, `ctx.get`, `ctx.t`, change tokens, `viewType` with `title` and `icon`,
-`testApplication`. A **prototype** on this branch (`claude/gracious-bohr-rn79a2`), may change
-before 0.1.0: `declare(ID)`, the schema builders `s.*`, `s.from`, `forward`, `ServerOf`, `via`,
-`failed`/`isFailed`, `ctx.command`/`ctx.commands`, `commandsOf`, `isFail`, `contributes` as an
-array, `declaredContributions`, the `./server` entry, `withServer`, `fragmentPackage`,
-`instancesOf`. **Planned:** settings declared inline, the S4 build (`api.json`), the hub
-sending a view's title and icon (so no client half for a tab), Workflows by value.
+**A person starts elsewhere.** [Build a fragment](../../site/content/build-a-fragment.md) walks
+through one fragment step by step.
+
+**Status: today** for everything here. **Planned:** settings declared inline and `api.json`, a
+fragment's commands and schemas as plain JSON.
 
 ## The mental model
 
@@ -57,7 +52,7 @@ Each rule is a check you can make on your diff.
 | R3 | A command runs another command through `ctx`: `ctx.command(Token)(input)`, `ctx.commands(api).name(input)` or `ctx.runtime.run(Token, input)`. Never call its handler. | [04](04-commands.md), "Transparent command calls" |
 | R4 | A call acts as its caller. The gateway (`forward`) does it for you. Acting as the runtime is written out: `f.asRuntime().server`, only for the fragment's own background work. A view's `load` acts as the runtime; its actions as the connection's member. | [07](07-runtime-and-server-rpc.md), "Who a call acts as" |
 | R5 | Only cloneable values cross RPC: plain data, no functions, no class instances, no live objects. | [07](07-runtime-and-server-rpc.md), "What may cross" |
-| R6 | `api.ts` imports only `@statewalker/core.sdk` (and `/schema`), other fragments' `/api`, and at most a schema library through `./schema`. No implementation code. | [04](04-commands.md), ADR point 11 |
+| R6 | `api.ts` imports only `@statewalker/core.sdk` (and `/schema`), other fragments' `/api`, and at most a schema library through `./schema`. No implementation code. | [04](04-commands.md) |
 | R7 | Every key comes from `declare(ID)`: `command("greet", …)` is `<ID>/greet`. Never write `` `${ID}/greet` `` by hand for a token. | [04](04-commands.md) |
 | R8 | Schemas are core.sdk's builders `s.*` (plain JSON Schema). A library (Valibot, zod 4, ArkType) goes through `./schema`: `declare(ID, { toJsonSchema })` or `s.from(schema, toJsonSchema)`. No refinements or transforms. | [04](04-commands.md), "Schemas" |
 | R9 | Exported types are read from tokens or SDK schemas: `ResultOf<typeof Token>`, `ArgsOf<…>`, `Infer<typeof SdkSchema>`. Never `v.InferOutput` or `z.infer` of a library schema. | below, "Common mistakes" |
@@ -75,21 +70,21 @@ Each rule is a check you can make on your diff.
 
 | I need | Use | Status | See |
 | --- | --- | --- | --- |
-| an action for people, agents, MCP | a token `command("add", { title, input, output, errors, access, expose })` in `api.ts`, a handler `command(Token, async (ctx, input) => …, { menu })` in `index.ts` | prototype (`declare`), today (handler) | [04](04-commands.md), skill `add-command` |
-| a command that only forwards to an adapter method | `command(Token, via(Adapter, "method"), { args: (input) => [...] })` | prototype | [04](04-commands.md), "Declaring a forward" |
-| to run another command, typed | `ctx.command(Token)(input)`, `.settle(input)`, `ctx.commands(api).name(input)`; outside a command `commandsOf(runner, api)`; tell a failure with `isFail(e, Token, code)` | prototype | [04](04-commands.md), "Calling a command" |
-| the fragment's own gateway to its server part | `adapter(Token, forward("a", "b"))`, its interface in `api.ts`, `ServerOf<Api>` in `server.ts` | prototype | [03](03-adapters.md), skill `add-adapter` |
+| an action for people, agents, MCP | a token `command("add", { title, input, output, errors, access, expose })` in `api.ts`, a handler `command(Token, async (ctx, input) => …, { menu })` in `index.ts` | today | [04](04-commands.md), skill `add-command` |
+| a command that only forwards to an adapter method | `command(Token, via(Adapter, "method"), { args: (input) => [...] })` | today | [04](04-commands.md), "Declaring a forward" |
+| to run another command, typed | `ctx.command(Token)(input)`, `.settle(input)`, `ctx.commands(api).name(input)`; outside a command `commandsOf(runner, api)`; tell a failure with `isFail(e, Token, code)` | today | [04](04-commands.md), "Calling a command" |
+| the fragment's own gateway to its server part | `adapter(Token, forward("a", "b"))`, its interface in `api.ts`, `ServerOf<Api>` in `server.ts` | today | [03](03-adapters.md), skill `add-adapter` |
 | an adapter that combines calls, settings or other adapters | `adapter(Token, (f) => impl)`: `f.server` as the caller, `f.setting`, `f.publish` | today | [03](03-adapters.md), "A composing adapter" |
 | a capability on a mount, a project or a resource (by MIME type) | `provide(Token, { level, mime, create })` | today | [03](03-adapters.md), "Providers on handles" |
 | a view | `viewObject("name")` in `api.ts`, `viewType({ type, title, icon, on, fields, data, load, components, actions })`, a Show command | today | [05](05-views-and-a2ui.md), skill `add-view` |
 | a React component in a view | a client half (`client/client.tsx`, `activate(renderer)`), `client: { source, components }` in `defineFragment` | today | [06](06-client-components.md), skill `add-view` |
 | state that survives a sleep | `state: { key: s.integer({ default: 0 }), family: s.map(schema) }` in `defineServer`, `ctx.state.get`/`put`/`delete`/`map(name)` in a server method; SQLite tables (`ctx.storage`) | today | [02](02-server-part.md), skill `add-server-part` |
 | a long job (minutes, a restart in between) | a Workflow in the server part: `workflow(fn)`, `defineServer(methods, { workflows })`, named by its value: started by a server method `ctx.jobs.start(flow, …)`, its instances `workflowOf(ctx, flow)`; never by its name; reached from a command through the adapter | today | [02](02-server-part.md), "Workflows" |
-| state per computation (a run, a document) | a keyed instance: `instancesOf<typeof server>(ctx).get(key)` in the server part, `f.instance(key).server` in an adapter | today, `instancesOf` prototype | [02](02-server-part.md), "Keyed instances" |
-| a setting | `settings: { key: default }` and `setting({ key, group, title, type })` in `defineFragment`; read with `await ctx.setting<T>("key")` | today (`setting`), prototype (`ctx.setting`), inline settings planned | [04](04-commands.md) |
+| state per computation (a run, a document) | a keyed instance: `instancesOf<typeof server>(ctx).get(key)` in the server part, `f.instance(key).server` in an adapter | today | [02](02-server-part.md), "Keyed instances" |
+| a setting | `settings: { key: default }` and `setting({ key, group, title, type })` in `defineFragment`; read with `await ctx.setting<T>("key")` | today; inline settings planned | [04](04-commands.md) |
 | a text in the interface language | `await ctx.t("view.key", "English {n}", { n })`, the key in `src/l10n/<locale>.json` | today | [05](05-views-and-a2ui.md) |
 | to tell open views to reload | a change token `change<T>("x-changed")` in `api.ts`, `emit(changed(Token, payload))` in the server part, `on: [Token]` in the view type | today | [05](05-views-and-a2ui.md), "Changes reload views" |
-| a declared error | `errors: { code: s.object({...}, { description: "Message {field}" }) }` on the token; `failed(code, data)` in the server part; `fail(Token, code, data)` in a handler | today (`fail`), prototype (`failed`) | [04](04-commands.md) |
+| a declared error | `errors: { code: s.object({...}, { description: "Message {field}" }) }` on the token; `failed(code, data)` in the server part; `fail(Token, code, data)` in a handler | today | [04](04-commands.md) |
 | the fragment in an application | its id in `Application.fragments`, its halves paired in `catalog.ts` | today | [08](08-loading-and-catalogs.md), skill `compose-app` |
 
 ## The files of a new fragment
@@ -98,15 +93,15 @@ The templates below are a complete fragment, `org.statewalker.bookmarks`: three 
 people, agents and MCP (two of them pure forwards), a declared error from the server part, a view
 with a list, a sidecar. They are hello's files generalised. The same files are in the repository
 at `.claude/skills/create-fragment/template/`, which `create-fragment` copies; they compile with
-`tsc --noEmit`, build with `tsdown` (an `api.d.ts` naming no schema library) and pass their 11
-tests on this branch. Rename `bookmarks` everywhere you copy them. `tsconfig.json` and
+`tsc --noEmit`, build with `tsdown` (an `api.d.ts` naming no schema library) and pass their
+tests. Rename `bookmarks` everywhere you copy them. `tsconfig.json` and
 `vitest.config.ts` are hello's, unchanged.
 
 ### `package.json`
 
 The four entries: `.` (the runtime half), `./api` (the contract), `./server` (the server part)
 and `./l10n` (the sidecar). Each with `source` first, which the test and build tools read. A
-fragment with a client half adds `./client` (`fragments/org.statewalker.hello/package.json`).
+fragment with a client half adds `./client` (`fragments/org.statewalker.markdown/package.json`).
 
 ```json
 {
@@ -551,10 +546,11 @@ test("a refused input, and each declared error", async () => {
   await expect(b.addBookmark({ ...ADA, title: " " })).rejects.toThrow(/1 to 200/);
   await b.addBookmark(ADA);
   await expect(b.addBookmark(ADA)).rejects.toThrow(`Already bookmarked: "${ADA.url}"`);
-  // over the test application a failure keeps its message only (the edge drops its code)
-  await expect(b.removeBookmark({ url: "https://nowhere" })).rejects.toThrow(
-    'No bookmark "https://nowhere"',
-  );
+  // a failure keeps its code and data: assert on them, not on the translated message
+  await expect(b.removeBookmark({ url: "https://nowhere" })).rejects.toMatchObject({
+    code: "not-found",
+    data: { url: "https://nowhere" },
+  });
 }, 60_000);
 
 test("the view adds the bookmark typed, shows it, and removes it from its row", async () => {
@@ -693,7 +689,7 @@ Run every command from the repository's root. Each step ends on its check.
    From `apps/template/catalog.ts`:
 
    ```ts
-   // hello's halves are built apart (prototype P1): its runtime half, its server part, its version
+   // hello's halves are built apart: its runtime half, its server part, its version
    const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
    ```
 
@@ -716,8 +712,6 @@ cd apps/<app> && node scripts/run.ts node                   # and workerd, cellb
 
 ## Common mistakes
 
-Found by the prototypes of the declaration API (research 07–10, statewalker-root).
-
 - **A library type in `api.d.ts`.** `export type Greeting = v.InferOutput<typeof Greeting>` over a
   raw Valibot schema makes the built `api.d.ts` import `valibot`, or inline 650 KB of its types.
   Write exported types over SDK schemas (`Infer<typeof s.object(...)>`), over `s.from(...)`, or
@@ -735,9 +729,8 @@ Found by the prototypes of the declaration API (research 07–10, statewalker-ro
 - **`ctx.setting` is untyped** until settings are declared inline (planned): write the type,
   `await ctx.setting<string>("greeting")`, and keep `settings: { greeting: "Hello" }` beside the
   `setting({...})` contribution.
-- **The test helper drops a failure's code.** Over `testApplication` a declared error arrives as
-  an error with its message; check it with `rejects.toThrow("<message>")`. `isFail(e, Token,
-  code)` works inside a command (`ctx.command(Token)`).
+- **Asserting on a message.** A failure keeps its code and data over `testApplication`: check
+  `rejects.toMatchObject({ code: "not-found" })`, not the text, which is translated.
 - **Forgetting to pair the halves.** A runtime half used alone has no server part and fails at
   its first server call: tests use `fragmentPackage(new URL("..", import.meta.url))`, catalogs
   `withServer(runtime, server, { version })`.
@@ -751,15 +744,15 @@ Found by the prototypes of the declaration API (research 07–10, statewalker-ro
 
 | Name | Where | Status |
 | --- | --- | --- |
-| `declare(ID, { toJsonSchema? })` → `{ command, adapter, change, viewObject }` | `packages/core.sdk/src/schema.ts` | prototype |
-| `s.string`, `s.integer`, `s.object`, `s.strict`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`, `s.json<T>`, `s.from` | `packages/core.sdk/src/schema.ts` | prototype |
-| `defineFragment({ id, title, requires, settings, contributes: [...] })` | `packages/core.sdk/src/fragment.ts` | today; array form prototype |
-| `adapter(Token, forward(...))`, `adapter(Token, (f) => impl)`, `provide(Token, {...})` | `packages/core.sdk/src/fragment.ts` | prototype, today, today |
-| `command(Token, run, { menu })`, `command(Token, via(A, "m"), { args })` | `packages/core.sdk/src/fragment.ts` | today, prototype |
-| `defineServer(methods, { state, workflows })`, `ServerOf<Api, typeof state>`, `workflow(fn)`, `instancesOf` | `packages/core.sdk/src/fragment.ts` | today, prototype, today, prototype |
-| `fail`, `failed`, `isFailed`, `isFail`, `changed` | `packages/core.sdk/src/errors.ts` | today, prototype, prototype, prototype, today |
-| `ctx.get`, `ctx.t`, `ctx.setting`, `ctx.command`, `ctx.commands` (`Ctx`) | `packages/core.sdk/src/fragment.ts` | today, today, prototype, prototype, prototype |
-| `callOf`, `commandsOf`, `settle` | `packages/core.sdk/src/calls.ts` | prototype |
+| `declare(ID, { toJsonSchema? })` → `{ command, adapter, change, viewObject }` | `packages/core.sdk/src/schema.ts` | today |
+| `s.string`, `s.integer`, `s.object`, `s.strict`, `s.array`, `s.enum`, `s.union`, `s.nullable`, `s.optional`, `s.record`, `s.json<T>`, `s.from` | `packages/core.sdk/src/schema.ts` | today |
+| `defineFragment({ id, title, requires, settings, contributes: [...] })` | `packages/core.sdk/src/fragment.ts` | today |
+| `adapter(Token, forward(...))`, `adapter(Token, (f) => impl)`, `provide(Token, {...})` | `packages/core.sdk/src/fragment.ts` | today |
+| `command(Token, run, { menu })`, `command(Token, via(A, "m"), { args })` | `packages/core.sdk/src/fragment.ts` | today |
+| `defineServer(methods, { state, workflows })`, `ServerOf<Api, typeof state>`, `workflow(fn)`, `instancesOf` | `packages/core.sdk/src/fragment.ts` | today |
+| `fail`, `failed`, `isFailed`, `isFail`, `changed` | `packages/core.sdk/src/errors.ts` | today |
+| `ctx.get`, `ctx.t`, `ctx.setting`, `ctx.command`, `ctx.commands` (`Ctx`) | `packages/core.sdk/src/fragment.ts` | today |
+| `callOf`, `commandsOf`, `settle` | `packages/core.sdk/src/calls.ts` | today |
 | `ArgsOf`, `ResultOf`, `ErrorsOf` | `packages/core.sdk/src/tokens.ts` | today |
-| `testApplication`, `fragmentPackage` | `packages/core.host.node/src/testing.ts` | today, prototype |
-| `withServer`, `declaredContributions` | `packages/core.sdk/src/fragment.ts` | prototype |
+| `testApplication`, `fragmentPackage` | `packages/core.host.node/src/testing.ts` | today |
+| `withServer`, `declaredContributions` | `packages/core.sdk/src/fragment.ts` | today |

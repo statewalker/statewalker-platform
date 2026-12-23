@@ -30,8 +30,8 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 
 **Halves**
 
-- Server half (its fragment instance): `available`, `harness`, `runtime`, `session`, `setSession`.
-- Host bindings (its server half's context): `ctx.objects`.
+- Server part (its fragment instance): `available`, `harness`, `runtime`, `session`, `setSession`.
+- Host bindings (its server part's context): `ctx.objects`.
 
 **Requires**
 
