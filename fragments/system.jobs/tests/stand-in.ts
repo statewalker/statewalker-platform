@@ -35,6 +35,8 @@ export interface WorkParams {
    * its URI (the path, not the URI: a command naming a URI hidden from its caller is refused at
    * the runtime's entry). */
   who?: string;
+  /** The files it works on (`JobInfo.resources`). */
+  resources?: string[];
 }
 
 export class Work extends WorkflowEntrypoint<WorkParams> {
@@ -83,7 +85,8 @@ const server = defineServer(
     }),
     start: async ({ jobs }, title: string, params: WorkParams) => {
       if (!jobs) throw new Error("This host runs no jobs");
-      return jobs.start(Work, { title, params });
+      const { resources } = params;
+      return jobs.start(Work, { title, params, ...(resources ? { resources } : {}) });
     },
     go: async (ctx, job: string) => {
       await (await workflowOf(ctx, Work).get(job)).sendEvent({ type: "go" });

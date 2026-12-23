@@ -10,6 +10,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { NOTICE_CHOICES, NOTICES_GROUP, Workbench } from "@statewalker/system.workbench/api";
 import { ID, JOB_PANEL, JOBS_PANEL } from "./api.js";
 import { commands } from "./commands.js";
+import { fileProgress } from "./files.js";
 import { start } from "./start.js";
 import { views } from "./views.js";
 
@@ -23,6 +24,7 @@ export default defineFragment({
   contributes: [
     ...commands(),
     ...views(),
+    fileProgress(),
     setting({
       key: "notify",
       group: NOTICES_GROUP,

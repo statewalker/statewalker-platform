@@ -132,7 +132,7 @@ const remind = workflow(async ({ payload, step, server, job }: WorkflowRun<{ by:
 
 ### Jobs
 
-`ctx.jobs.start(remind, { title, params })` starts a workflow as a **job**: people see it in the Jobs list, follow it and cancel it.
+`ctx.jobs.start(remind, { title, params })` starts a workflow as a **job**: people see it in the Jobs list, follow it and cancel it. With `resources` (the URIs of the files and folders it works on), the explorer shows its progress there.
 
 - A job acts as the person, or the agent, who started it.
 - `job.progress(…)` and `job.log(…)` report. `job.signal` aborts when someone cancels.

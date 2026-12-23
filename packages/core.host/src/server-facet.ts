@@ -265,8 +265,12 @@ export class ServerFacetCell {
         },
       },
       jobs: {
-        start: async (workflow, { title, params }) =>
-          host.jobStart(nameOf(workflow), { title, params }),
+        start: async (workflow, { title, params, resources }) =>
+          host.jobStart(nameOf(workflow), {
+            title,
+            params,
+            ...(resources ? { resources: [...resources] } : {}),
+          }),
       },
     };
   }
