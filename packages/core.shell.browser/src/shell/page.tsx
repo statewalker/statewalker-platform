@@ -106,10 +106,12 @@ import {
   rememberChoice,
   sizeTo,
   spotFor,
+  zoneOf,
 } from "./dock.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
+import { pageOutlines } from "./outlines.js";
 import { SignIn } from "./sign-in.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
@@ -314,6 +316,13 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
+/** Brings a view to the front with `show` when the Outline view goes to an entry of it. */
+function useReveal(show: (id: string) => void) {
+  const latest = useRef(show);
+  latest.current = show;
+  useEffect(() => pageOutlines.onReveal((id) => latest.current(id)), []);
+}
+
 type Point = { x: number; y: number };
 /** Opens the menu of a surface's tab at a point. */
 const TabMenu = createContext<(surfaceId: string, at: Point) => void>(() => {});
@@ -341,6 +350,7 @@ function Dock({
   const [closing] = useState(() => new Set<string>());
   const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
+  useReveal((id) => api?.getPanel(id)?.api.setActive());
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
@@ -413,6 +423,7 @@ function Dock({
     const off = api?.onDidActivePanelChange(({ panel }) => {
       if (!panel) return;
       recent = [panel.id, ...recent.filter((id) => id !== panel.id)];
+      pageOutlines.inFront(panel.id, zoneOf(panel) === "main");
       front.set(client, panel.id);
     });
     return () => off?.dispose();
@@ -537,12 +548,15 @@ function Stack({
   const home = pageSurfaces.home() ?? "";
   const [active, setActive] = useState(home);
   useFocus(client, (id) => ids.includes(id) && setActive(id));
+  useReveal((id) => ids.includes(id) && setActive(id));
   const [seen, setSeen] = useState<string[]>([]);
   // the view on screen, told to the runtime (File Properties shows its file); the phone's layout
   // is the view in front, kept and restored as the dock's are (N7)
   const restored = useRef(false);
   useEffect(() => {
     front.set(client, active);
+    // a phone has one place for every view: only one with an outline is followed
+    if (active) pageOutlines.inFront(active, false);
     if (restored.current) layouts.save(RUNTIME, "phone", { active }, dir);
   }, [active, client, dir]);
   // one decision per change of the surfaces: the first ones bring back the saved tab
@@ -679,6 +693,7 @@ function Shell({ client, registry }: AppProps) {
   );
   const items = usePageItems();
   const ids = useSurfaceIds(mirror);
+  useEffect(() => pageOutlines.keep(ids), [ids]);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
   const [dockKey, setDockKey] = useState(0);
   const homeOpen = useRef(true);

@@ -31,6 +31,10 @@
   "page.tab.right": "Nach rechts verschieben",
   "page.tab.float": "Als schwebendes Fenster",
   "page.tab.reset": "Position zurücksetzen",
+  "page.outline.label": "Gliederung",
+  "page.outline.empty": "Dieses Dokument hat noch keine Überschriften oder anderen Teile.",
+  "page.outline.none": "Keine Gliederung vorhanden. Öffnen Sie ein Dokument mit Überschriften, Code oder anderen Teilen.",
+  "page.outline.more": "Nur die ersten {count} Einträge werden angezeigt.",
   "page.stack.files": "Dateien",
   "page.host.browser": "in diesem Tab",
   "page.host.server": "Server",
@@ -104,5 +108,7 @@
   "error.not-a-language": "Kein Sprach-Tag: „{locale}“",
   "error.no-page": "Keine Seite offen, um nach der Sprache zu fragen: Geben Sie die Sprache an",
   "settingsGroups.notifications.title": "Benachrichtigungen",
-  "settingsGroups.notifications.description": "Was sofort erscheint und was die Glocke nur auflistet"
+  "settingsGroups.notifications.description": "Was sofort erscheint und was die Glocke nur auflistet",
+  "views.outline": "Gliederung",
+  "commands.outline.title": "Gliederung"
 }

@@ -31,6 +31,10 @@
   "page.tab.right": "Переместить вправо",
   "page.tab.float": "Плавающее окно",
   "page.tab.reset": "Сбросить расположение",
+  "page.outline.label": "Структура",
+  "page.outline.empty": "В этом документе пока нет заголовков или других частей.",
+  "page.outline.none": "Нет структуры для показа. Откройте документ с заголовками, кодом или другими частями.",
+  "page.outline.more": "Показаны только первые записи: {count}.",
   "page.stack.files": "Файлы",
   "page.host.browser": "в этой вкладке",
   "page.host.server": "сервер",
@@ -104,5 +108,7 @@
   "error.not-a-language": "Не тег языка: «{locale}»",
   "error.no-page": "Нет открытой страницы, чтобы спросить язык: укажите его",
   "settingsGroups.notifications.title": "Уведомления",
-  "settingsGroups.notifications.description": "Что показывается сразу, а что только попадает в список колокольчика"
+  "settingsGroups.notifications.description": "Что показывается сразу, а что только попадает в список колокольчика",
+  "views.outline": "Структура",
+  "commands.outline.title": "Структура"
 }

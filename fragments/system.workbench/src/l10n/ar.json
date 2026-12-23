@@ -31,6 +31,10 @@
   "page.tab.right": "نقل إلى اليمين",
   "page.tab.float": "نافذة عائمة",
   "page.tab.reset": "إعادة ضبط الموضع",
+  "page.outline.label": "المخطط",
+  "page.outline.empty": "لا يحتوي هذا المستند بعد على عناوين أو أجزاء أخرى.",
+  "page.outline.none": "لا يوجد مخطط لعرضه. افتح مستندًا يحتوي على عناوين أو شيفرة أو أجزاء أخرى.",
+  "page.outline.more": "تظهر أول {count} من العناصر فقط.",
   "page.stack.files": "الملفات",
   "page.host.browser": "في علامة التبويب هذه",
   "page.host.server": "الخادم",
@@ -104,5 +108,7 @@
   "error.not-a-language": "ليس وسم لغة: «{locale}»",
   "error.no-page": "لا توجد صفحة مفتوحة للسؤال عن اللغة: حدِّد اللغة",
   "settingsGroups.notifications.title": "الإشعارات",
-  "settingsGroups.notifications.description": "ما يظهر فور حدوثه، وما يُدرج في قائمة الجرس فقط"
+  "settingsGroups.notifications.description": "ما يظهر فور حدوثه، وما يُدرج في قائمة الجرس فقط",
+  "views.outline": "المخطط",
+  "commands.outline.title": "المخطط"
 }

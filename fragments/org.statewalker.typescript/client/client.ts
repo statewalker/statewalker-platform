@@ -221,7 +221,7 @@ export function activate(renderer: ClientRenderer): void {
             context.action("save");
           },
         },
-        { extensions: languageService(run, uri) },
+        { extensions: languageService(run, uri), outline: (o) => context.outline?.(o) },
       );
       return {
         element,

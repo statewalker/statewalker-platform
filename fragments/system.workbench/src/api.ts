@@ -30,6 +30,10 @@ export const dialogsView = (user: string) => `${DIALOGS_VIEW_PREFIX}${encodeURIC
 export const SETTINGS_VIEW = "settings";
 /** What the browser a page runs in keeps: a group of the settings dialog, filled by the page. */
 export const BROWSER_DATA_VIEW = "browser-data";
+/** A member's Outline panel (`params.user`: served to that member alone), filled by the page: the
+ * parts of the document they work in. */
+export const OUTLINE_VIEW_PREFIX = "outline-";
+export const outlineView = (user: string) => `${OUTLINE_VIEW_PREFIX}${encodeURIComponent(user)}`;
 
 export interface DialogInput {
   name: string;
@@ -180,6 +184,14 @@ export const ShowWorkbench = command("show", {
 });
 /** Opens the settings dialog (the settings every fragment registered, by group). */
 export const ShowSettings = command("settings", { title: "Settings", input: {}, output: Shown });
+/** Opens the Outline panel: the headings, declarations or other parts of the document worked in,
+ * as its editor gives them to the page. */
+export const ShowOutline = command("outline", {
+  title: "Outline",
+  access: "read",
+  input: {},
+  output: Shown,
+});
 /**
  * Sets a setting: `key` is "<fragment-id>/<key>"; `scope` "workspace" (this runtime, the default)
  * or "user" (the profile, every runtime of the user's). A `value` of null resets it there. Every

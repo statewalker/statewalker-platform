@@ -94,7 +94,7 @@ The files of every application: reading and writing the storage behind each Moun
 - Natures (`Nature`, `NatureSpec`, `ProjectListing`): fragments contribute them with `provide(Nature, { level: "workspace", create: () => ({ id, title, fragments, detect }) })`. `detect` is synchronous over the project's files (three levels, 2000 paths), its result kept for the project's change version. The declaration and the manifest turn natures on or off. The fragments a project's natures and manifest ask for, when the runtime lacks them, are its `missing`: `projects` and `project-of` propose them to the owner, never install them. `natures` lists the natures and, for a folder, those detected.
 - Project settings: every resource in a Project gets its manifest's `settings` (a declaration's win over them) as the `project` scope, narrowest of all. Delete reads `confirm-delete` for its first target.
 - View types: the fallback text editor (drawn by `CodeEditor`, Mod-S runs `save`) and the read-only rendition viewer.
-- `./code-editor`: `createCodeEditor`, `languageOf`, `EditorLanguage`, `CodeEditor` (CodeMirror 6 with a syntax mode per language, each loaded on first use, and a theme from the shadcn tokens), for the editing fragments' client halves.
+- `./code-editor`: `createCodeEditor`, `languageOf`, `EditorLanguage`, `CodeEditor` (CodeMirror 6 with a syntax mode per language, each loaded on first use, and a theme from the shadcn tokens), for the editing fragments' client halves. Its `outline` option hears the text's outline, read from its syntax as it is typed: Markdown's headings, the declarations of JavaScript and TypeScript, JSON's keys, a stylesheet's rules, the elements of HTML and XML (the first 2000).
 
 ## Requires
 
@@ -133,6 +133,7 @@ Every application includes it by listing `system.files` in `Application.fragment
 - `tests/settings.test.ts`: the manifest's and a declaration's settings as the project scope; Delete without a dialog in a project that turns confirmation off.
 - `tests/move-refused.test.ts`: a folder holding an entry the caller may not write (hidden or read-only) is neither moved nor copied to another project.
 - `tests/files.test.ts`: the fragment and its api, commands under its id, its client half in the package.
+- `tests/outline.test.ts` (jsdom): what an outline lists in each language, and that it follows typing and the cursor.
 - `tests/code-editor.test.ts` (jsdom): a file's language; remote text applied, typing reported; an editing fragment's own extensions.
 
 The operations in a whole application run in `apps/files/tests` (`editors.test.ts`, `mounts.test.ts`, `resource-views.test.ts`, `access.test.ts`). All on Node: `pnpm test`.
