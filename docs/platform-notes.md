@@ -1141,7 +1141,8 @@ said who it was in its own `hello`.
   signed with the gateway's root key (`AUTH_SECRET_KEY` / `AUTH_PUBLIC_KEY`, hex bindings: Q2's
   answer, the Worker holds it). `POST /auth/dev-login { user }` issues one when `AUTH_DEV` is "1"
   (Q1's answer for now: a development issuer). Every value goes in as a parameter (`datalog`).
-- **The edge checks the token** (`Authorization: Bearer`, or `?token=` on a WebSocket's URL):
+- **The edge checks the token** (`Authorization: Bearer`, or `?token=` on a WebSocket's URL and
+  nowhere else, since content is served from the platform's own origin):
   missing, forged or expired is a 401 before any Durable Object is reached. `/debug/*` needs none.
 - **The runtime authorizes** (`RuntimeCell.entry(token, name, method, args)`, the edge's one
   call for the public API and the content route; `admit(token, name, kind)` for connections).

@@ -1,5 +1,7 @@
 // @statewalker/core.shell.browser/connection: how a page reaches its app runtime on each host, and
 // the storages it holds and serves to it, without React (statewalker-root#836).
+
+export { type Entry, entryOf } from "./entry.js";
 export * from "./link.js";
 export * from "./narrow.js";
 export * from "./open.js";

@@ -14,6 +14,7 @@ import {
   hex,
   issueToken,
   revocationId,
+  socketBearer,
   verifyToken,
 } from "../../src/access/tokens.js";
 
@@ -55,10 +56,12 @@ describe("tokens", () => {
     expect(() => verifyToken(foreign, PUBLIC, NOW)).toThrow("Not a token of this platform");
   });
 
-  test("the bearer comes from the Authorization header, else from ?token=", () => {
+  test("the bearer comes from the Authorization header; only a WebSocket's also from ?token=", () => {
     const header = new Request("http://x/", { headers: { authorization: "Bearer abc" } });
     expect(bearer(header)).toBe("abc");
-    expect(bearer(new Request("http://x/ws?token=def"))).toBe("def");
+    expect(bearer(new Request("http://x/content?token=def"))).toBeUndefined();
+    expect(socketBearer(new Request("http://x/ws?token=def"))).toBe("def");
+    expect(socketBearer(header)).toBe("abc");
     expect(bearer(new Request("http://x/"))).toBeUndefined();
   });
 });

@@ -101,7 +101,17 @@ export const METHODS = {
     debug: [],
   },
   profile: {
-    edge: ["person", "enroll", "spend"],
+    edge: [
+      "personOf",
+      "enroll",
+      "spend",
+      "devices",
+      "removeDevice",
+      "startLink",
+      "openLink",
+      "linkState",
+      "answerLink",
+    ],
     public: [],
     internal: [
       "principal",
