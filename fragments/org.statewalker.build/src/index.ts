@@ -10,9 +10,10 @@
 // typed change the builds announce. Its server part is the package's `./server` entry, imported
 // here as a type only: the host pairs the halves (`withServer`, `fragmentPackage`).
 
-import { adapter, defineFragment, Jobs, Views } from "@statewalker/core.sdk";
+import { adapter, defineFragment, Jobs, setting, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { NOTICE_CHOICES, NOTICES_GROUP } from "@statewalker/system.workbench/api";
 import { BuildJobs, type BuildJobsApi, ID, PROBLEMS_PANEL } from "./api.js";
 import { buildsOf } from "./builds.js";
 import { commands } from "./commands.js";
@@ -37,6 +38,7 @@ export default defineFragment({
     finish: ({ workspace, job, caller }, params: BuildParams) =>
       buildsOf(workspace).finish(job.id, params, caller),
   },
+  settings: { notify: "toast" },
   contributes: [
     // the jobs: a build starts as the caller's (theirs to follow and cancel), and which job runs
     // each build is the runtime's own record, explicitly
@@ -47,6 +49,13 @@ export default defineFragment({
     })),
     ...commands(),
     ...views(),
+    setting({
+      key: "notify",
+      group: NOTICES_GROUP,
+      title: "A build fails, or works again",
+      type: "choice",
+      choices: NOTICE_CHOICES,
+    }),
   ],
   // the builds hear how their jobs end (a cancel, an error)
   start: ({ workspace }) => {

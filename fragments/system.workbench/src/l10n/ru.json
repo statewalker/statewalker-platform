@@ -70,5 +70,7 @@
   "page.vault.usePasskey": "Использовать ключ доступа",
   "page.vault.remember": "Запомнить на этом устройстве с ключом доступа",
   "error.not-a-language": "Не тег языка: «{locale}»",
-  "error.no-page": "Нет открытой страницы, чтобы спросить язык: укажите его"
+  "error.no-page": "Нет открытой страницы, чтобы спросить язык: укажите его",
+  "settingsGroups.notifications.title": "Уведомления",
+  "settingsGroups.notifications.description": "Что показывается сразу, а что только попадает в список колокольчика"
 }

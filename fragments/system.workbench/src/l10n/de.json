@@ -70,5 +70,7 @@
   "page.vault.usePasskey": "Passkey verwenden",
   "page.vault.remember": "Auf diesem Gerät mit einem Passkey merken",
   "error.not-a-language": "Kein Sprach-Tag: „{locale}“",
-  "error.no-page": "Keine Seite offen, um nach der Sprache zu fragen: Geben Sie die Sprache an"
+  "error.no-page": "Keine Seite offen, um nach der Sprache zu fragen: Geben Sie die Sprache an",
+  "settingsGroups.notifications.title": "Benachrichtigungen",
+  "settingsGroups.notifications.description": "Was sofort erscheint und was die Glocke nur auflistet"
 }
