@@ -99,7 +99,7 @@ Cloudflare deployment under `wrangler dev`; the CI jobs `notes (node)`, `notes (
     - `ShowExplorer` publishes the explorer: both get its surface;
     - the tab clicks `readme.md`: both get the markdown editor;
     - the tab types (a `setData` write): the agent sees the draft; the agent saves: the tab sees
-      the outline;
+      it, and the note's outline follows;
     - a write through the JSON API reloads the open editor;
     - `todo.txt` opens in the plain editor, a PNG in the image viewer, a PDF in the PDF viewer;
     - attach: a client's snapshot, and the runtime's events on its own connection.

@@ -34,6 +34,8 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import type { DocumentOutline } from "@statewalker/core.sdk/client";
+import { outlineExtension } from "./outline.js";
 
 /** A language the editor knows: its id (picks the CodeMirror mode) and the name the status bar shows. */
 export interface EditorLanguage {
@@ -283,6 +285,9 @@ export interface CodeEditor {
  * service's completions, problems and hover), after the editor's own. */
 export interface CodeEditorOptions {
   extensions?: readonly Extension[];
+  /** Hears the text's outline, read from its syntax (./outline.ts), as it is typed and as the
+   * cursor moves: what an editor passes to its page's `context.outline`. */
+  outline?(outline: DocumentOutline): void;
 }
 
 /** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
@@ -341,13 +346,16 @@ export function createCodeEditor(
         theme,
         listener,
         ...(options.extensions ?? []),
+        options.outline ? outlineExtension(language.id, options.outline) : [],
       ],
     }),
   });
+  let gone = false;
   void languageSupport(language.id).then(
     (support) => {
-      // the editor may be gone by now (its tab closed while the mode loaded)
-      if (view.dom.isConnected) view.dispatch({ effects: mode.reconfigure(support) });
+      // the editor may be gone by now (its tab closed while the mode loaded); one in a tab behind
+      // another is out of the document, but still there
+      if (!gone) view.dispatch({ effects: mode.reconfigure(support) });
     },
     () => undefined,
   );
@@ -372,6 +380,9 @@ export function createCodeEditor(
         annotations: [remote.of(true)],
       });
     },
-    dispose: () => view.destroy(),
+    dispose() {
+      gone = true;
+      view.destroy();
+    },
   };
 }

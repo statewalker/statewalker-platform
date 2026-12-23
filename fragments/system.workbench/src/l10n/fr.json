@@ -31,6 +31,10 @@
   "page.tab.right": "Déplacer à droite",
   "page.tab.float": "Rendre flottant",
   "page.tab.reset": "Réinitialiser l'emplacement",
+  "page.outline.label": "Plan",
+  "page.outline.empty": "Ce document n'a encore ni titre ni autre partie à lister.",
+  "page.outline.none": "Aucun plan à afficher. Ouvrez un document avec des titres, du code ou d'autres parties.",
+  "page.outline.more": "Seules les {count} premières entrées sont affichées.",
   "page.stack.files": "Fichiers",
   "page.host.browser": "dans cet onglet",
   "page.host.server": "serveur",
@@ -106,5 +110,7 @@
   "error.not-a-language": "Pas une étiquette de langue : « {locale} »",
   "error.no-page": "Aucune page ouverte pour demander la langue : indiquez-la",
   "settingsGroups.notifications.title": "Notifications",
-  "settingsGroups.notifications.description": "Ce qui s’affiche aussitôt, et ce que la cloche liste seulement"
+  "settingsGroups.notifications.description": "Ce qui s’affiche aussitôt, et ce que la cloche liste seulement",
+  "views.outline": "Plan",
+  "commands.outline.title": "Plan"
 }

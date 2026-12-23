@@ -93,11 +93,15 @@ export async function filesPageChecks(
   await agent.until(() => agent.model(WELCOME).text.startsWith("# Clicked"));
   await panel(WELCOME).getByRole("button", { name: "Save" }).click();
   await panel(WELCOME).getByText("Saved resource://notes/welcome.md").waitFor();
-  await agent.until(() => agent.model(WELCOME).outline?.[0]?.text === "Clicked");
-  console.log(
-    "   typed and saved in the page; the agent sees the outline:",
-    JSON.stringify(agent.model(WELCOME).outline.map((h: Json) => h.text)),
-  );
+  await agent.until(() => agent.model(WELCOME).status.startsWith("Saved"));
+  console.log("   typed and saved in the page; the agent sees:", agent.model(WELCOME).status);
+  // the Outline panel lists the headings, and goes to one
+  await menu("View", "Outline");
+  const outline = page.getByRole("tree", { name: "Outline" });
+  await outline.getByText("Saved from the page").click();
+  await panel(WELCOME).locator(".cm-activeLine", { hasText: "## Saved from the page" }).waitFor();
+  await tab("Outline").getByRole("button", { name: "Close" }).click();
+  console.log("   the Outline panel goes to a heading");
   await agent.write(WELCOME, "/text", "# From the agent\n");
   await page.waitForFunction(
     (id) =>

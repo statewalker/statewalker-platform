@@ -71,6 +71,14 @@ test("its menu items and keys are where they were", () => {
       source: "system.workbench",
     },
     {
+      command: "system.workbench/outline",
+      title: "Outline",
+      menu: "view",
+      group: "5",
+      icon: "list-tree",
+      source: "system.workbench",
+    },
+    {
       command: "system.workbench/settings",
       title: "Settings",
       menu: "view",
