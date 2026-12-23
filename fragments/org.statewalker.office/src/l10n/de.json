@@ -1,0 +1,19 @@
+{
+  "viewer.locale": "de",
+  "viewer.loading": "Die Datei wird geladen…",
+  "viewer.failed": "Die Datei konnte nicht gelesen werden.",
+  "viewer.unreadable": "Diese Datei kann nicht angezeigt werden: Sie ist beschädigt, geschützt oder wird nicht unterstützt.",
+  "viewer.tooLarge": "Diese Datei ist zu groß, um angezeigt zu werden.",
+  "viewer.thumbnails": "Miniaturansichten",
+  "viewer.zoomIn": "Vergrößern",
+  "viewer.zoomOut": "Verkleinern",
+  "viewer.zoom": "Zoom",
+  "viewer.fitWidth": "An Breite anpassen",
+  "viewer.fitPage": "An Seite anpassen",
+  "viewer.page": "Seite",
+  "viewer.slide": "Folie",
+  "viewer.previous": "Zurück",
+  "viewer.next": "Weiter",
+  "viewer.comments": "Kommentare",
+  "viewer.changes": "Änderungsverfolgung"
+}
