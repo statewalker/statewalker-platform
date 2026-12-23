@@ -62,7 +62,7 @@ it.each([
   await vi.waitFor(() => expect(who.startLink).toHaveBeenCalledTimes(2));
 });
 
-const side = { name: "bob", ticket: "m", key: {} as never };
+const side = { name: "bob", ticket: "m", link: LINK, key: {} as never };
 const mover = (states: DeviceLinkState[]) => ({
   openLink: vi.fn(async () => side),
   linkState: keeper(states).linkState,

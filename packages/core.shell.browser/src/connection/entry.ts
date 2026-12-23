@@ -2,14 +2,14 @@
 // first.
 
 import type { deviceLinkIn, inviteIn } from "@statewalker/core.sdk/access/sign-in";
-import type { PendingLink, personAt, SignedIn } from "./person.js";
+import type { OpenedLink, personAt, SignedIn } from "./person.js";
 
 export interface Entry {
   /** Signed in: nothing is asked. */
   signed?: SignedIn;
   /** The device link to go on with: the address's, or one opened before the page was loaded again. */
   linking?: { name: string; link?: string };
-  pending?: PendingLink;
+  pending?: OpenedLink;
   /** Who is signed in in this browser meanwhile. */
   current?: SignedIn;
   /** The name whose key the host refused. */
@@ -21,8 +21,8 @@ export async function entryOf(
   invited: ReturnType<typeof inviteIn>,
   linking: ReturnType<typeof deviceLinkIn>,
 ): Promise<Entry> {
-  // a new link takes the place of an unfinished one
-  const resumed = invited || linking ? undefined : await who.resumeLink();
+  // the same link opened again goes on; a new one takes the place of an unfinished one
+  const resumed = invited ? undefined : await who.resumeLink(linking?.link);
   if (resumed?.signed) return { signed: resumed.signed };
   const pending = resumed?.pending;
   const asked = { linking: linking ?? (pending && { name: pending.name }), pending };

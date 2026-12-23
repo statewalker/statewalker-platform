@@ -37,14 +37,18 @@ it("asks nothing when the link is to the name this browser opens", async () => {
 });
 
 it("goes on with an unfinished link, unless the address holds a new one", async () => {
-  const pending = { name: "ann", ticket: "t1", key: {} };
-  const who = someone("bob", { resumeLink: vi.fn(async () => ({ pending })) });
+  const pending = { name: "ann", ticket: "t1", key: {}, link: "old" };
+  const who = someone("bob", {
+    resumeLink: async (asked?: string) => (!asked || asked === "old" ? { pending } : undefined),
+  });
   expect(await entryOf(who as never, undefined, undefined)).toMatchObject({
     linking: { name: "ann" },
     pending,
     current: { name: "bob" },
   });
   expect(await entryOf(who as never, undefined, link)).toMatchObject({ pending: undefined });
+  const same = { name: "ann", link: "old" };
+  expect(await entryOf(who as never, undefined, same)).toMatchObject({ linking: same, pending });
   const done = someone("bob", { resumeLink: async () => ({ signed: signedAs("ann") }) });
   expect(await entryOf(done as never, undefined, undefined)).toEqual({ signed: signedAs("ann") });
 });

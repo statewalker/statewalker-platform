@@ -238,3 +238,78 @@ it("signing out removes this very device at the host, as signed by its own key",
     body: { name: "alice", device: id, person: id, challenge: "c1" },
   });
 });
+
+/** A host's one link, open to one device; `lose` drops the next answer of the path it names. */
+const strictHost = () => {
+  const at = { state: "comparing", opener: "", lose: "", fail: 0 };
+  const post = async (path: string, body: object) => {
+    const { person } = body as { person?: string };
+    if (path === "/auth/challenge") return Response.json({ challenge: "c" });
+    if (at.fail) return Response.json({ error: { message: "Down" } }, { status: at.fail });
+    if (path === "/auth/sign-in")
+      return at.state === "linked" && person === at.opener
+        ? Response.json({ name: "alice", token: "t" })
+        : refusal();
+    if (path === "/auth/link/open") {
+      at.opener ||= person as string;
+      if (at.opener !== person) at.state = "taken";
+    }
+    if (at.lose === path) {
+      at.lose = "";
+      throw new TypeError("Failed to fetch");
+    }
+    return at.state === "taken"
+      ? Response.json({ error: { message: "Taken" } }, { status: 410 })
+      : Response.json({ ticket: "t1", state: at.state });
+  };
+  return { at, post };
+};
+const LINK = { name: "alice", link: "l1" };
+
+it("opens the same link again as the same device, also when the first answer was lost", async () => {
+  const store = memory();
+  const { at, post } = strictHost();
+  const me = personAt(post, store, () => "app.example");
+  at.lose = "/auth/link/open";
+  await expect(me.openLink(LINK)).rejects.toThrow("Failed to fetch");
+  expect(await me.openLink(LINK)).toMatchObject({ ticket: "t1" });
+  expect(await me.openLink(LINK)).toMatchObject({ ticket: "t1" });
+  expect(at.state).toBe("comparing");
+});
+
+it("goes on with the link of a lost answer after a reload, and only with that link", async () => {
+  const store = memory();
+  const { at, post } = strictHost();
+  const me = personAt(post, store, () => "app.example");
+  at.lose = "/auth/link/open";
+  await expect(me.openLink(LINK)).rejects.toThrow();
+  expect(await me.resumeLink("another")).toBeUndefined();
+  expect(await me.resumeLink("l1")).toMatchObject({ pending: { ticket: "t1", link: "l1" } });
+  at.state = "linked";
+  expect(await me.resumeLink("l1")).toMatchObject({ signed: { name: "alice" } });
+});
+
+it("signs in when the other yes comes while it asks", async () => {
+  const store = memory();
+  const { at, post } = strictHost();
+  const me = personAt(
+    async (path, body) => {
+      if (path === "/auth/link/state") at.state = "linked";
+      return post(path, body);
+    },
+    store,
+    () => "app.example",
+  );
+  await me.openLink(LINK);
+  expect(await me.resumeLink()).toMatchObject({ signed: { name: "alice" } });
+});
+
+it("keeps the key of a link while the host fails", async () => {
+  const store = memory();
+  const { at, post } = strictHost();
+  const me = personAt(post, store, () => "app.example");
+  await me.openLink(LINK);
+  at.fail = 503;
+  await expect(me.resumeLink()).rejects.toMatchObject({ status: 503 });
+  expect(store.link).toBeDefined();
+});

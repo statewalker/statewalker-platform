@@ -15,8 +15,11 @@ export interface KeptPerson {
 /** The new device's side of a link not finished yet: its key must outlive the page, since the other
  * device may say yes while this one is reloading. */
 export interface PendingLink extends KeptPerson {
-  ticket: string;
+  link: string;
+  /** None until the host answered: the link may be open there all the same. */
+  ticket?: string;
 }
+export type OpenedLink = PendingLink & { ticket: string };
 
 /** Where the person is kept: this browser's IndexedDB; a test gives another. */
 export interface PersonStore {
@@ -144,6 +147,12 @@ export function onSignedOut(listener: () => void): () => void {
   return () => channel.close();
 }
 
+/** Whether the host said no, rather than being away or failing. */
+const refusedBy = (e: unknown) => {
+  const { status } = e as { status?: number };
+  return status !== undefined && status < 500;
+};
+
 /** The person of this browser, signing in through `post` (a request to the host). */
 export function personAt(
   post: (path: string, body: object) => Promise<Response>,
@@ -232,14 +241,19 @@ export function personAt(
     },
     /** Opens a link on the new device, with the key it has or makes now. Who is signed in here stays
      * so until `finishLink`. */
-    async openLink({ name, link }: { name: string; link: string }): Promise<PendingLink> {
-      const key = (await store.get())?.key ?? (await newKey());
+    async openLink({ name, link }: { name: string; link: string }): Promise<OpenedLink> {
+      // the key it tried with before: with another one it would be a second device to the host
+      const key = (await store.get())?.key ?? (await store.pending())?.key ?? (await newKey());
+      await store.setPending({ name, key, link });
       const body = { name, link, device: key.id, label: label() };
       const subject = deviceSubject("link", name, link);
-      const { ticket } = (await prove("/auth/link/open", key, "device", subject, body)) as {
-        ticket: string;
-      };
-      const pending = { name, ticket, key };
+      const { ticket } = (await prove("/auth/link/open", key, "device", subject, body).catch(
+        async (e) => {
+          if (refusedBy(e)) await store.setPending(undefined);
+          throw e;
+        },
+      )) as { ticket: string };
+      const pending = { name, key, link, ticket };
       await store.setPending(pending);
       return pending;
     },
@@ -267,21 +281,30 @@ export function personAt(
       await store.setPending(undefined);
       await this.answerLink(side, false).catch(() => {});
     },
-    /** A link this browser opened before its page went away: `signed` when both sides had agreed
-     * since, `pending` while they still compare; undefined when there is none, or it came to
-     * nothing. */
-    async resumeLink(): Promise<{ signed?: SignedIn; pending?: PendingLink } | undefined> {
-      const pending = await store.pending();
-      if (!pending) return undefined;
-      try {
-        return { signed: await this.finishLink(pending) };
-      } catch (e) {
-        if ((e as { status?: number }).status !== 401) throw e;
-      }
-      const state = await this.linkState(pending).catch((e) => {
-        if (e.status === undefined) throw e; // away
-      });
-      if (state?.state === "comparing") return { pending };
+    /** The link this browser opened before its page went away, or only `link` when given: `signed`
+     * when both sides had agreed since, `pending` while they still compare; undefined when there is
+     * none, or it came to nothing. */
+    async resumeLink(
+      link?: string,
+    ): Promise<{ signed?: SignedIn; pending?: OpenedLink } | undefined> {
+      const kept = await store.pending();
+      if (!kept || (link && link !== kept.link)) return undefined;
+      const unlessRefused = (e: unknown) => {
+        if (!refusedBy(e)) throw e;
+        return undefined;
+      };
+      const finish = () => this.finishLink(kept).catch(unlessRefused);
+      const signed = await finish();
+      if (signed) return { signed };
+      const { ticket } = kept.ticket
+        ? kept
+        : ((await this.openLink(kept).catch(unlessRefused)) ?? {});
+      const state =
+        ticket && (await this.linkState({ name: kept.name, ticket }).catch(unlessRefused))?.state;
+      if (ticket && state === "comparing") return { pending: { ...kept, ticket } };
+      // the other device's yes may have come in between
+      const late = state === "linked" ? await finish() : undefined;
+      if (late) return { signed: late };
       await store.setPending(undefined);
       return undefined;
     },

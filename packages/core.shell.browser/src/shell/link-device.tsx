@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type {
   DeviceLinkState,
   LinkSide,
-  PendingLink,
+  OpenedLink,
   person,
   SignedIn,
 } from "../connection/index.js";
@@ -217,7 +217,7 @@ export interface NewDeviceProps {
   /** What the page was opened with; none when it goes on with `resumed`. */
   given: { name: string; link?: string };
   /** The link this browser opened before its page was loaded again. */
-  resumed?: PendingLink;
+  resumed?: OpenedLink;
   /** Who is signed in in this browser already. */
   current?: SignedIn;
   who: Pick<Person, "openLink" | "linkState" | "answerLink" | "finishLink" | "leaveLink">;
