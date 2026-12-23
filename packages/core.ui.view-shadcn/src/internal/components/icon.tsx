@@ -36,6 +36,7 @@ import {
   FileJson,
   FilePen,
   FilePlus,
+  FileSpreadsheet,
   Files,
   FileText,
   FileType,
@@ -55,7 +56,6 @@ import {
   List,
   ListTree,
   Lock,
-  type LucideIcon,
   MessagesSquare,
   Moon,
   NotebookPen,
@@ -85,9 +85,32 @@ import {
   Workflow,
   X,
 } from "lucide-react";
+import type { ComponentType, SVGProps } from "react";
 import { cn } from "../cn.js";
 
-const ICONS: Record<string, LucideIcon> = {
+/** A document of an office suite: a page with its kind's letter on a filled label, drawn here (no
+ * maker's logo), in the grid and strokes of Lucide's icons. `letter` is a path in the label. */
+const officeIcon = (letter: string) =>
+  function OfficeIcon(props: SVGProps<SVGSVGElement>) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        {...props}
+      >
+        <path d="M7 5V4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H9a2 2 0 0 1-1.7-1" />
+        <path d="M15 2v5h6" />
+        <rect x="1" y="7" width="14" height="12" rx="2" fill="currentColor" stroke="none" />
+        <path d={letter} className="stroke-background" />
+      </svg>
+    );
+  };
+
+const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   // entries
   folder: Folder,
   "folder-open": FolderOpen,
@@ -99,6 +122,10 @@ const ICONS: Record<string, LucideIcon> = {
   "file-image": FileImage,
   image: FileImage,
   "file-pdf": FileText,
+  "file-word": officeIcon("m4 10 2 6 2-5 2 5 2-6"),
+  "file-excel": officeIcon("m5.5 10 5 6m0-6-5 6"),
+  "file-slides": officeIcon("M6 16v-6h2.5a2 2 0 0 1 0 4H6"),
+  "file-spreadsheet": FileSpreadsheet,
   // storages
   cloud: Cloud,
   database: Database,
@@ -173,7 +200,8 @@ const ICONS: Record<string, LucideIcon> = {
   x: X,
 };
 
-/** apps/files' colours: folders amber, Markdown sky, JSON yellow, images fuchsia, code blue. */
+/** apps/files' colours: folders amber, Markdown sky, JSON yellow, images fuchsia, code blue;
+ * office files as their suites colour them: text blue, sheets green, slides orange. */
 const COLORS: Record<string, string> = {
   folder: "text-amber-600 dark:text-amber-500",
   "folder-open": "text-amber-600 dark:text-amber-500",
@@ -183,6 +211,10 @@ const COLORS: Record<string, string> = {
   image: "text-fuchsia-600 dark:text-fuchsia-400",
   "file-code": "text-blue-600 dark:text-blue-400",
   "file-pdf": "text-red-600 dark:text-red-400",
+  "file-word": "text-blue-700 dark:text-blue-400",
+  "file-excel": "text-green-700 dark:text-green-500",
+  "file-slides": "text-orange-600 dark:text-orange-400",
+  "file-spreadsheet": "text-green-700 dark:text-green-500",
   cloud: "text-primary",
   database: "text-primary",
   "hard-drive": "text-primary",
@@ -197,9 +229,13 @@ export function fileIconName(name: string): string {
   if (ext === "md" || ext === "markdown") return "file-type";
   if (ext === "json") return "file-json";
   if (ext === "pdf") return "file-pdf";
+  if (/^(docx?|docm|dotx?|dotm|odt|ott|rtf)$/.test(ext)) return "file-word";
+  if (/^(xlsx?|xlsm|xltx?|xltm|ods|ots)$/.test(ext)) return "file-excel";
+  if (/^(pptx?|pptm|potx?|potm|ppsx?|ppsm|odp|otp)$/.test(ext)) return "file-slides";
+  if (ext === "csv" || ext === "tsv") return "file-spreadsheet";
   if (/^(png|jpe?g|gif|webp|svg|avif)$/.test(ext)) return "file-image";
   if (/^(ts|tsx|js|jsx|mjs|css|html|htm|xml|sh|py)$/.test(ext)) return "file-code";
-  if (/^(txt|csv|log|ya?ml|toml|ini)$/.test(ext)) return "file-text";
+  if (/^(txt|log|ya?ml|toml|ini)$/.test(ext)) return "file-text";
   return "file";
 }
 
