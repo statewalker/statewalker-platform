@@ -69,7 +69,7 @@ export function YouSettings({
               <AlertDescription>
                 {t(
                   "you.out.warning",
-                  "This deletes the only key to “{name}”. To use the name again, you need a recovery link from the person who runs this server. Your files stay on the server.",
+                  "This deletes the only key to “{name}”. To use the name again, you need a recovery link from the person who runs this server. Your files stay on the server, but workspaces that others shared with you must be shared with you again.",
                   { name },
                 )}
                 <span className="mt-2 flex flex-wrap gap-2">

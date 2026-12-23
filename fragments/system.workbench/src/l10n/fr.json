@@ -123,7 +123,7 @@
   "page.you.name": "Connecté en tant que",
   "page.you.key": "Les autres voient ce nom. Une clé conservée dans ce navigateur l'ouvre, sans mot de passe. Le nom ne peut pas être changé.",
   "page.you.out": "Se déconnecter de ce navigateur…",
-  "page.you.out.warning": "Cela supprime la seule clé de « {name} ». Pour réutiliser ce nom, il vous faut un lien de récupération de la personne qui gère ce serveur. Vos fichiers restent sur le serveur.",
+  "page.you.out.warning": "Cela supprime la seule clé de « {name} ». Pour réutiliser ce nom, il vous faut un lien de récupération de la personne qui gère ce serveur. Vos fichiers restent sur le serveur, mais les espaces de travail que d'autres ont partagés avec vous devront l'être à nouveau.",
   "page.you.out.confirm": "Supprimer la clé et se déconnecter",
   "page.you.out.cancel": "Rester connecté",
   "settingsGroups.you.title": "Vous",

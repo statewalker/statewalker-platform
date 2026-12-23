@@ -123,7 +123,7 @@
   "page.you.name": "Angemeldet als",
   "page.you.key": "Andere sehen diesen Namen. Ein in diesem Browser gespeicherter Schlüssel öffnet ihn, ohne Passwort. Der Name kann nicht geändert werden.",
   "page.you.out": "Von diesem Browser abmelden…",
-  "page.you.out.warning": "Dies löscht den einzigen Schlüssel zu „{name}“. Um den Namen wieder zu nutzen, brauchen Sie einen Wiederherstellungslink von der Person, die diesen Server betreibt. Ihre Dateien bleiben auf dem Server.",
+  "page.you.out.warning": "Dies löscht den einzigen Schlüssel zu „{name}“. Um den Namen wieder zu nutzen, brauchen Sie einen Wiederherstellungslink von der Person, die diesen Server betreibt. Ihre Dateien bleiben auf dem Server, aber Arbeitsbereiche, die andere mit Ihnen geteilt haben, müssen erneut mit Ihnen geteilt werden.",
   "page.you.out.confirm": "Schlüssel löschen und abmelden",
   "page.you.out.cancel": "Angemeldet bleiben",
   "settingsGroups.you.title": "Sie",

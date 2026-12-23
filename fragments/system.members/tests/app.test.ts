@@ -115,6 +115,9 @@ test("a viewer reads the list without the form; promoted, they get it; removed, 
   expect(lines(bob.model().fixed)).toContain("bob: Viewer · you · here now");
   expect(bob.model().you).toEqual([]); // a viewer's page runs no action
 
+  // what a page asks for as it starts, also a viewer's
+  await expect(app.runAs("bob", ShowWorkbench, {})).resolves.toBeDefined();
+
   // someone coming and leaving shows by itself
   const alice = await page("alice");
   await bob.tab.until(() => bob.model().fixed[0].detail === "Owner · here now");
