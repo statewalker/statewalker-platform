@@ -41,6 +41,10 @@ test("a member's Jobs list shows their jobs, goes stale as one moves on, and rea
   expect(model.title).toBe("Jobs");
   expect(model.labels["jobs.cancel"]).toBe("Cancel");
   expect(model.jobs[0]).toMatchObject({ id: job, title: "Export notes", starter: "alice" });
+  // its Open brings the job's view to the front on the page that asks
+  await a.act(surfaceId, "open", { job, page: "p1" });
+  await a.until(() => a.model(dialogsView("alice"))?.focus?.id === jobView("alice", job));
+  expect(a.model(dialogsView("alice")).focus).toMatchObject({ page: "p1" });
   // bob's page gets nothing of alice's
   expect(b.model(surfaceId)).toBeUndefined();
   await ok(bob, ShowJobs);

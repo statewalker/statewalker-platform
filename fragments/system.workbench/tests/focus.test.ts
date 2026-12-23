@@ -9,6 +9,7 @@ import { NotifyTo, ShowOwn, start } from "./app.js";
 const focus = (tab: Subscriber, id: string) => tab.model(id)?.focus;
 
 test("a view shown again from the menu comes to the front on the page that asked", async () => {
+  const before = Date.now();
   const app = await start();
   const alice = new Subscriber("alice", await app.connect("alice"));
   const bob = new Subscriber("bob", await app.connect("bob"));
@@ -22,6 +23,8 @@ test("a view shown again from the menu comes to the front on the page that asked
   await alice.until(() => focus(alice, own)?.id === "own-alice");
   const first = focus(alice, own);
   expect(first).toMatchObject({ id: "own-alice", page: "p1" });
+  // counted from the clock: a page open since before the runtime restarted knows it for new
+  expect(first.n).toBeGreaterThan(before);
   // open now: showing it again is a new request
   await show();
   await alice.until(() => focus(alice, own).n > first.n);
@@ -32,6 +35,17 @@ test("a view shown again from the menu comes to the front on the page that asked
   expect(focus(bob, dialogsView("bob"))).toBeFalsy();
   expect(focus(bob, WORKBENCH_VIEW)).toBeFalsy();
   expect(bob.model(own)).toBeUndefined();
+}, 60_000);
+
+test("a notification's button brings the view it shows to the front, on its page", async () => {
+  const app = await start();
+  const alice = new Subscriber("alice", await app.connect("alice"));
+  await app.run(NotifyTo, { message: "done", user: "alice" });
+  const own = dialogsView("alice");
+  await alice.until(() => alice.model(own)?.notifications?.length === 1);
+  await alice.act(own, "run", { command: ShowOwn.id, page: "p2" });
+  await alice.until(() => focus(alice, own)?.id === "own-alice");
+  expect(focus(alice, own)).toMatchObject({ page: "p2" });
 }, 60_000);
 
 test("a command that shows no view, or that no page ran, moves nothing", async () => {

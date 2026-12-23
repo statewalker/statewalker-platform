@@ -4,7 +4,6 @@
 // that open a member's Jobs views.
 
 import { type Ctx, command, Jobs, Views } from "@statewalker/core.sdk";
-import { Workbench } from "@statewalker/system.workbench/api";
 import {
   CancelJob,
   GetJob,
@@ -49,7 +48,6 @@ export const commands = () => [
     const id = jobView(user, job);
     await views.open({ id, type: JOB_TYPE, params: { ...(user ? { user } : {}), job } });
     await views.update(id, data);
-    ctx.get(Workbench).focus(id); // open before: its tab comes to the front
     return { surfaceId: id };
   }),
 ];

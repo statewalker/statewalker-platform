@@ -102,11 +102,17 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
  * command shows comes to the front here alone (the workbench's `focus` on a page). */
 export const PAGE = Math.random().toString(36).slice(2);
 
-/** The view the runtime asks this page to bring to the front, in a changed model: the
+/** The last request `focusRequest` gave: kept while the page lives, as the dock is drawn again
+ * (another width, another direction), so none is followed twice. */
+let followed = 0;
+
+/** The view the runtime newly asks this page to bring to the front, in a changed model: the
  * workbench's `focus` (every page's), or the member's own (`own`), when this page asked. */
-export function focusIn(model: unknown, own: boolean): { id: string; n: number } | undefined {
+export function focusRequest(model: unknown, own: boolean): string | undefined {
   const focus = (model as Json)?.focus as { id: string; n: number; page?: string } | undefined;
-  return focus && (!own || focus.page === PAGE) ? focus : undefined;
+  if (!focus || focus.n <= followed || (own && focus.page !== PAGE)) return undefined;
+  followed = focus.n;
+  return String(focus.id);
 }
 
 /** Menu entries from items, groups apart. */

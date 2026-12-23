@@ -3,16 +3,18 @@
 
 import type { ClientStub } from "@statewalker/webrun-views";
 import { expect, it, vi } from "vitest";
-import { focusIn, PAGE, runOn } from "../../src/shell/workbench.js";
+import { focusRequest, PAGE, runOn } from "../../src/shell/workbench.js";
 
 it("follows the workbench's focus, and the member's own when this page asked", () => {
-  const every = { focus: { id: "editor", n: 1 } };
-  expect(focusIn(every, false)).toEqual({ id: "editor", n: 1 });
-  expect(focusIn({ focus: { id: "search", n: 2, page: PAGE } }, true)?.id).toBe("search");
+  expect(focusRequest({ focus: { id: "editor", n: 1 } }, false)).toBe("editor");
+  const search = { focus: { id: "search", n: 2, page: PAGE } };
+  expect(focusRequest(search, true)).toBe("search");
+  // once: the model changes for other reasons, the dock is drawn again
+  expect(focusRequest(search, true)).toBeUndefined();
   // another tab of the same member, or one left from before this page loaded
-  expect(focusIn({ focus: { id: "search", n: 2, page: "other" } }, true)).toBeUndefined();
-  expect(focusIn({ focus: null }, true)).toBeUndefined();
-  expect(focusIn(undefined, false)).toBeUndefined();
+  expect(focusRequest({ focus: { id: "search", n: 3, page: "other" } }, true)).toBeUndefined();
+  expect(focusRequest({ focus: null }, true)).toBeUndefined();
+  expect(focusRequest(undefined, false)).toBeUndefined();
 });
 
 it("names this page with each command it runs, and with nothing else", () => {

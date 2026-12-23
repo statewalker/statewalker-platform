@@ -128,7 +128,12 @@ export const views = () => {
         refresh: acting(async () => {}, readList),
         cancel: async ({ object, input, ctx }) =>
           cancel(ctx, input?.job, (object.data.jobs ?? []) as JobInfo[]),
-        open: acting((ctx, { job }) => ctx.runtime.run(OpenJob, { job: String(job) }), readList),
+        // the job's view, open before or not, comes to the front on the page that asks (`page`)
+        open: acting(async (ctx, { job, page }) => {
+          const opened = await ctx.runtime.run(OpenJob, { job: String(job) });
+          const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
+          ctx.get(Workbench).focusOutput(opened, { user, page });
+        }, readList),
       },
     }),
     viewType({

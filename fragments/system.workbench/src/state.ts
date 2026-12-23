@@ -59,6 +59,9 @@ export class WorkbenchState implements WorkbenchApi {
   #workspace: Workspace;
   #dialogs: Dialog[] = [];
   #next = 0;
+  /** Counts the requests to bring a view to the front. From the clock: a page that stayed open
+   * while the runtime restarted knows the next ones for new. */
+  #focuses = Date.now();
   notifications: Notification[] = [];
   /** Each member's own notifications (`notify` to them), shown in their dialogs view alone. */
   #mine = new Map<string, Notification[]>();
@@ -167,7 +170,7 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   focus(surfaceId: string, on?: FocusedPage): void {
-    const focused = { id: surfaceId, n: ++this.#next };
+    const focused = { id: surfaceId, n: ++this.#focuses };
     if (on) this.#focused.set(on.user, { ...focused, page: on.page });
     else this.focused = focused;
     this.#show(on?.user);

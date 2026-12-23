@@ -109,7 +109,7 @@ import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
 import {
   ActivityBar,
-  focusIn,
+  focusRequest,
   type MenuItem,
   PageItems,
   PageTexts,
@@ -298,13 +298,12 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   const latest = useRef(show);
   latest.current = show;
   useEffect(() => {
-    let seen = focusIn(client.model(WORKBENCH), false)?.n ?? 0;
+    // what was asked before this page showed anything is not asked of it
+    focusRequest(client.model(WORKBENCH), false);
     return client.onChange((id) => {
       const own = id.startsWith(DIALOGS_VIEW_PREFIX);
-      const focus = own || id === WORKBENCH ? focusIn(client.model(id), own) : undefined;
-      if (!focus || focus.n <= seen) return;
-      seen = focus.n;
-      latest.current(String(focus.id));
+      const view = own || id === WORKBENCH ? focusRequest(client.model(id), own) : undefined;
+      if (view) latest.current(view);
     });
   }, [client]);
 }
