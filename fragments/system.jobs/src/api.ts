@@ -39,6 +39,7 @@ const info = {
   status: Status,
   cancelling: s.optional(s.boolean()),
   progress: s.optional(s.object({ done: s.number(), total: s.optional(s.number()) })),
+  resources: s.optional(s.array(s.string())),
   waitsOn: s.optional(s.enum(JOB_WAITS)),
   error: s.optional(s.string()),
   created: s.number(),

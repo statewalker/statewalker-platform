@@ -2,11 +2,13 @@
 // (statewalker/statewalker-root#880): every job change is announced as `JobsChanged`, which
 // reloads the open Jobs views (each marked stale: its panel reads it again as its member, so
 // nobody is sent what they may not see), and a job that ends notifies its starter alone (the
-// workbench's per-member notifications), with a button that opens the job's view.
+// workbench's per-member notifications), with a button that opens the job's view. The files a job
+// works on are announced as `FileInfoChanged` (files.ts).
 
 import { type Ctx, type JobEvent, Jobs } from "@statewalker/core.sdk";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID, JobsChanged, OpenJob } from "./api.js";
+import { announceProgress } from "./files.js";
 import { ENDED } from "./texts.js";
 
 const LEVEL = { complete: "success", errored: "error", cancelled: "warning" } as const;
@@ -35,8 +37,14 @@ export function start(ctx: Ctx): (() => void) | undefined {
       ],
     });
   };
-  return ctx.get(Jobs).onChange((event) => {
+  const progress = announceProgress(workspace);
+  const off = ctx.get(Jobs).onChange((event) => {
+    progress.heard(event);
     workspace.publish(JobsChanged, { job: event.job.id });
     if (event.ended) notify(event).catch((e) => console.error(`${ID}: a starter was not told:`, e));
   });
+  return () => {
+    off();
+    progress.stop();
+  };
 }

@@ -37,6 +37,8 @@
   "jobs.count.running": "Выполняется: {count}",
   "jobs.count.waits": "Ждёт вашего ответа: {count}",
   "jobs.count.none": "Ничего не выполняется",
+  "files.working": "Выполняется",
+  "files.open": "Показать задачу",
   "cancel.title": "Отменить «{title}»?",
   "cancel.message": "Работа остановится. Уже сделанное сохранится.",
   "cancel.yes": "Отменить задачу",

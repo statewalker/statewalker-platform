@@ -55,3 +55,21 @@ test("a table made before the wait was kept gains its column", () => {
   store.report("j", { waitsOn: "ask-user" });
   expect(store.read("j").waitsOn).toBe("ask-user");
 });
+
+test("a job's files are kept by its instance and the index, in a store made before them too", () => {
+  const sql = sqlOf();
+  new JobStore(sql).read("none");
+  new JobIndex(sql).all();
+  sql.exec("ALTER TABLE _job DROP COLUMN resources");
+  sql.exec("ALTER TABLE _jobs DROP COLUMN resources");
+  const store = new JobStore(sql);
+  const resources = Array.from({ length: 120 }, (_, i) => `resource://notes/${i}.md`);
+  store.open("j", { workflow: "w", title: "T", starter: "bob", resources });
+  const { job } = store.read("j");
+  // as many as a job may name
+  expect(job?.resources).toEqual(resources.slice(0, 100));
+  const index = new JobIndex(sql);
+  const known = { id: "j", fragment: "f", workflow: "w", title: "T", starter: "bob" };
+  expect(index.record({ ...known, ...job }).resources).toHaveLength(100);
+  expect(index.record({ ...known, id: "k" }).resources).toBeUndefined();
+});

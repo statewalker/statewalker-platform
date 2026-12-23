@@ -77,7 +77,7 @@ What a method gets, `ServerContext` (`packages/core.sdk/src/fragment.ts`):
 | `alarm.set(at)` · `alarm.delete()` | the instance's one alarm; when it comes, the method `alarm` runs |
 | `key` | undefined in the main instance; the key in a keyed instance |
 | `instances` | the fragment's own instances: `main`, `get(key)`, `keys()`, `delete(key)` |
-| `jobs.start(name, { title, params })` | starts one of its Workflows as a job of the caller's; its id |
+| `jobs.start(name, { title, params, resources })` | starts one of its Workflows as a job of the caller's; its id. `resources`: the files it works on, by URI |
 | `workflowOf(ctx, Flow)` | its Workflows through Cloudflare's instance API (`create`, `get`, `status`) |
 | `files(spec)` · `watch(spec, onChange)` | a storage the host opened, and its outside changes |
 | `appRuntime` | the app runtime that called |

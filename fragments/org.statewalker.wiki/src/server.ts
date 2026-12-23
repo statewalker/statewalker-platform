@@ -39,7 +39,7 @@ const methods = {
    * no caller): its id. */
   startReindex: async ({ jobs }, title: string, params: ReindexParams): Promise<string> => {
     if (!jobs) throw new Error("This host runs no Workflows");
-    return jobs.start(ReindexFlow, { title, params });
+    return jobs.start(ReindexFlow, { title, params, resources: params.wikis });
   },
   /** A step of job `job` asks the runtime half to index `wiki`. */
   requestIndex: ({ emit }, job: string, step: number, wiki: string): void => {

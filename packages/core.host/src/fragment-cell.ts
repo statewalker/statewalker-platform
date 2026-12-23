@@ -399,7 +399,7 @@ export class FragmentCell {
     fragmentId: string,
     envelope: Envelope,
     name: string,
-    { title, params }: JobStart,
+    { title, params, resources }: JobStart,
     code?: WorkflowCode,
   ): Promise<string> {
     // the run acts as its starter: their principal and agent, never their teams or role as
@@ -425,6 +425,7 @@ export class FragmentCell {
         title: String(title ?? ""),
         starter: envelope.principal ?? "",
         ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
+        ...(resources ? { resources } : {}),
       },
       code !== undefined,
     );

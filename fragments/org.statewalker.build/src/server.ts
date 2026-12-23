@@ -22,7 +22,7 @@ const methods = {
     params: BuildParams,
   ): Promise<string> => {
     if (!jobs) throw new Error("This host runs no jobs");
-    const id = await jobs.start(BuildFlow, { title, params });
+    const id = await jobs.start(BuildFlow, { title, params, resources: [params.project] });
     state.map("active").put(String(key), id);
     return id;
   },
