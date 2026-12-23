@@ -3,7 +3,7 @@
 // object's whole data model with the shadcn kit. ChatSession: a session's events (the user's, the
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   AlertDialog,
@@ -33,7 +33,11 @@ import {
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
+  StopSession,
 } from "../src/api.js";
+
+/** The page's context, once the client half started: what Stop runs its command through. */
+let page: ClientContext | undefined;
 
 type Labels = Record<string, string>;
 
@@ -81,17 +85,21 @@ function Message({ event, labels }: { event: SessionEvent; labels: Labels }) {
 }
 
 /** A session: its events, oldest first, the newest in sight, then the turn running now
- * (`current`, its text growing as it streams); a composer that runs `send`. */
+ * (`current`, its text growing as it streams); a composer that runs `send`,
+ * and in its place Stop while a turn runs: the command, not an action of the view, which would
+ * wait for `send` to end. */
 export function ChatSession({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const events = (model.events ?? []) as SessionEvent[];
   const current = (Array.isArray(model.current) ? model.current : []) as SessionEvent[];
+  const questions = (model.questions ?? []) as string[];
   const busy = model.busy === true;
   // the agent's text of the running turn, once it starts to come
   const answering = current.some((e) => e.role !== "user" && e.text);
   const streamed = current.map((e) => e.text).join("\n").length;
   const [text, setText] = useState("");
+  const [failed, setFailed] = useState("");
   const end = useRef<HTMLDivElement>(null);
   // scrolls to the newest when the events change
   useEffect(() => {
@@ -101,8 +109,15 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
   }, [events.length, busy, streamed]);
   const send = () => {
     if (busy || !text.trim()) return;
+    setFailed("");
     runOn(client, surfaceId, "send", { text });
     setText("");
+  };
+  const stop = () => {
+    page
+      ?.run(StopSession.id, { id: String(model.session ?? "") })
+      .then(() => setFailed(""))
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -115,7 +130,22 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
       <ScrollArea className="min-h-0 flex-1 rounded-md border">
         <div className="flex flex-col gap-3 p-3">
           {events.length === 0 && !busy && current.length === 0 && (
-            <p className="py-8 text-center text-sm text-muted-foreground">{labels.empty}</p>
+            <div className="flex flex-col items-center gap-2 py-8 text-center text-sm">
+              <p className="text-muted-foreground">
+                {questions.length ? labels.suggest : labels.empty}
+              </p>
+              {questions.map((question) => (
+                <Button
+                  key={question}
+                  size="sm"
+                  variant="outline"
+                  className="h-auto max-w-full whitespace-normal py-1.5"
+                  onClick={() => runOn(client, surfaceId, "send", { text: question })}
+                >
+                  {question}
+                </Button>
+              ))}
+            </div>
           )}
           {events.map((event, i) => (
             <Message key={`${event.at}-${i}`} event={event} labels={labels} />
@@ -131,9 +161,9 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           <div ref={end} />
         </div>
       </ScrollArea>
-      {model.status ? (
+      {failed || model.status ? (
         <p role="alert" className="text-sm text-destructive">
-          {String(model.status)}
+          {failed || String(model.status)}
         </p>
       ) : null}
       <div className="flex items-end gap-2">
@@ -146,9 +176,15 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
         />
-        <Button aria-label={labels.send} disabled={busy || !text.trim()} onClick={send}>
-          <Icon name="send" plain />
-        </Button>
+        {busy ? (
+          <Button aria-label={labels.stop} variant="outline" onClick={stop}>
+            <Icon name="square" plain />
+          </Button>
+        ) : (
+          <Button aria-label={labels.send} disabled={!text.trim()} onClick={send}>
+            <Icon name="send" plain />
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -367,4 +403,8 @@ export function activate(renderer: ClientRenderer): void {
     width: 280,
   });
   // each session's tab is its view type's: its title (the session's, as its load says) and icon
+}
+
+export function start(context: ClientContext): void {
+  page = context;
 }

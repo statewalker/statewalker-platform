@@ -38,3 +38,30 @@ test("a view opens beside a view type that exists, and falls back to a zone", as
     expect("zone" in (wishes.at(-1) as ViewPlace), `${type}'s last wish is a zone`).toBe(true);
   }
 }, 120_000);
+
+test("the views that find, follow or describe the work open beside it, not over it", async () => {
+  const zones = Object.fromEntries(
+    (await viewTypes()).flatMap(({ type, place }) => {
+      const last = ([place ?? []].flat() as ViewPlace[]).at(-1);
+      return last && "zone" in last ? [[type, last.zone]] : [];
+    }),
+  );
+  expect(zones).toMatchObject({
+    "org.statewalker.git/history": "side",
+    "org.statewalker.search/view": "side",
+    "system.jobs/jobs": "aside",
+    "system.jobs/job": "aside",
+    "org.statewalker.doc-versions/versions": "aside",
+    "org.statewalker.todos/todos": "aside",
+    "org.statewalker.tally/tally": "aside",
+    "org.statewalker.notes-export/exports": "aside",
+  });
+}, 120_000);
+
+test("a type with one view per object joins the views of its type already open", async () => {
+  const types = await viewTypes();
+  for (const type of ["system.jobs/job", "org.statewalker.doc-versions/versions"]) {
+    const place = types.find((t) => t.type === type)?.place;
+    expect([place ?? []].flat()[0]).toEqual({ beside: type, side: "tab" });
+  }
+}, 120_000);

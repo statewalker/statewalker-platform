@@ -17,6 +17,7 @@ import {
 } from "@statewalker/core.sdk";
 import { L10n, LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
+  BROWSER_DATA_VIEW,
   NOTICES_GROUP,
   Notify,
   SETTINGS_VIEW,
@@ -31,7 +32,7 @@ import {
   Workbench,
 } from "./api.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { SETTINGS_TYPE, views } from "./views.js";
+import { BROWSER_DATA_TYPE, SETTINGS_TYPE, views } from "./views.js";
 
 const defaults = { theme: "light" };
 
@@ -92,6 +93,15 @@ export default defineFragment({
         { value: "light", label: "Light" },
         { value: "dark", label: "Dark" },
       ],
+    }),
+    // last: it is about this browser, not a preference
+    settingsGroup({
+      id: "browser-data",
+      title: "Data kept in this browser",
+      description:
+        "Everything opened from this address shares this space. Data on a server or in your own folders is not counted.",
+      order: 90,
+      view: { id: BROWSER_DATA_VIEW, type: BROWSER_DATA_TYPE },
     }),
     command(
       SetLanguage,

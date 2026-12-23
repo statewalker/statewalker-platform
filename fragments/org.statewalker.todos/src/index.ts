@@ -16,7 +16,7 @@ import {
   viewType,
 } from "@statewalker/core.sdk";
 import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
-import { AgentContext } from "@statewalker/fragment.assistant/api";
+import { AgentContext, Questions } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   AddTodo,
@@ -107,6 +107,14 @@ export default defineFragment({
         view: TODOS_VIEW,
         description: "The user's todo list",
         describe: async (ctx) => ({ items: await ctx.get(Todos).list() }),
+      }),
+    }),
+    // what a new session can ask, once there is something to do
+    provide(Questions, {
+      level: "workspace",
+      create: () => ({
+        suggest: async (ctx) =>
+          (await ctx.get(Todos).list()).length ? ["What should I do first from my todos?"] : [],
       }),
     }),
   ],

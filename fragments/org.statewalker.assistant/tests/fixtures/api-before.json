@@ -453,7 +453,12 @@
     "access": "read",
     "input": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "thread": {
+          "type": "string",
+          "description": "The caller's harness session whose turn stops"
+        }
+      },
       "required": [],
       "additionalProperties": false
     },

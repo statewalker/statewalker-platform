@@ -5,7 +5,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { WriteFile } from "@statewalker/system.files/api";
-import { ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { ShowSearch, searchView } from "../src/api.js";
 import { fragments, type Json } from "./app.js";
@@ -36,6 +36,22 @@ test("the search view searches as its member and opens a result", async () => {
   ]);
 
   await app.run(ShowWorkbench);
+  // read again, and told so by a notification of alice's own
+  await app.run(WriteFile, { uri: "resource://notes/b/scan.pdf", text: "scan" });
+  const reading: unknown[] = [];
+  const seen = setInterval(() => reading.push(alice.model(surfaceId)?.rereading), 1);
+  await alice.act(surfaceId, "read", { project: "resource://notes" });
+  await alice.until(() => alice.model(surfaceId).reread > 0);
+  clearInterval(seen);
+  expect(reading).toContain("resource://notes");
+  expect(alice.model(surfaceId).rereading).toBe("");
+  // the files left out are never in the view's data: a member's agent may receive it
+  expect(JSON.stringify(alice.model(surfaceId))).not.toContain("scan.pdf");
+  // nor are the project and its count in the notification, which that agent may receive too
+  await alice.until(() =>
+    JSON.stringify(alice.model(dialogsView("alice")) ?? {}).includes("The files were read again."),
+  );
+  expect(JSON.stringify(alice.model(dialogsView("alice")))).not.toMatch(/notes|Files read/);
   await alice.act(surfaceId, "open", { uri: "resource://notes/a/open.md" });
   await alice.until(
     () => alice.model("workbench")?.focus?.id === "editor:resource://notes/a/open.md",

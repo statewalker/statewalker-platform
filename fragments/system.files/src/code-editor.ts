@@ -353,8 +353,11 @@ export function createCodeEditor(
   );
   return {
     view,
-    setText(next) {
+    setText(text) {
       const now = view.state.doc.toString();
+      // The editor's own line ends: a slice of a text with others could start or end between a
+      // `\r` and its `\n`, which the editor would read as one more line.
+      const next = text.replace(/\r\n?/g, "\n");
       if (next === now) return;
       let from = 0;
       while (from < now.length && from < next.length && now[from] === next[from]) from++;

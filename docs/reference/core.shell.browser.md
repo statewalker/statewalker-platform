@@ -74,6 +74,21 @@ A notification shows for six seconds, then stays in the list behind the bell in 
 | `CopyValue` | Draws a value with its Copy button, as A2UI's `CopyText` does |
 | `pageRegistry` | Registers components, from a client half's `activate` |
 
+## What the browser keeps
+
+**View > Settings > Data kept in this browser** shows what the page's address keeps in this browser, grouped by what clearing it costs. It covers every application opened from the same address, because they share the space.
+
+| Part | Where | Once cleared |
+| --- | --- | --- |
+| Files | Private file system, `pm-…` | Lost |
+| Applications that run in the tab | The rest of the private file system | Lost |
+| Page settings | `localStorage` | Back to the defaults |
+| Other data | IndexedDB and caches: the browser gives only their total size | May be lost |
+| Access to picked folders | IndexedDB | The person picks each folder again |
+| Vault passkeys | `localStorage` | The vault asks for its password |
+
+The person can ask the browser not to clear this data on its own, and save a copy of the files into a new folder. The copy needs a browser that can pick folders, such as Chrome or Edge. The runtime learns nothing of all this.
+
 ## The connection: `./connection`
 
 | Name | Does |

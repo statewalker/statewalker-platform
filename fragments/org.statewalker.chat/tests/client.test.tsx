@@ -10,7 +10,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, ChatSession, ChatSessions } from "../client/client.js";
+import { activate, ChatSession, ChatSessions, start } from "../client/client.js";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -41,6 +41,7 @@ function clientWith(id: string, model: object) {
 const labels = {
   placeholder: "Ask anything",
   send: "Send",
+  stop: "Stop",
   empty: "Start the conversation",
   thinking: "Thinking…",
   you: "You",
@@ -97,6 +98,26 @@ it("draws the events: the user's, the agent's, a tool call; and the empty sessio
   expect(screen.queryByText("Start the conversation")).toBeNull();
 });
 
+it("offers the first questions in an empty session, and sends the one clicked", () => {
+  const model = {
+    labels: { ...labels, suggest: "To start:" },
+    questions: ["What is notes about?"],
+  };
+  const { props, run } = clientWith("v", { ...model, events: [] });
+  render(<ChatSession {...props} />);
+  expect(screen.getByText("To start:")).toBeTruthy();
+  expect(screen.queryByText("Start the conversation")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "What is notes about?" }));
+  expect(run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "What is notes about?" },
+  });
+  document.body.innerHTML = "";
+  const begun = clientWith("v", { ...model, events: [{ role: "user", text: "hi", at: 1 }] });
+  render(<ChatSession {...begun.props} />);
+  expect(screen.queryByRole("button", { name: "What is notes about?" })).toBeNull();
+});
+
 it("sends what is typed with its button or Enter (Shift+Enter is a new line), then empties", () => {
   const { props, run } = clientWith("v", { labels, events: [] });
   render(<ChatSession {...props} />);
@@ -123,6 +144,24 @@ it("shows that the agent is thinking and why a send failed, and sends nothing wh
   fireEvent.change(box, { target: { value: "hello" } });
   fireEvent.keyDown(box, { key: "Enter" });
   expect(run).not.toHaveBeenCalled();
+});
+
+it("offers Stop in Send's place while a turn runs: the command, as the view's actions wait for send", async () => {
+  const command = vi.fn(async () => ({ stopped: true }));
+  start({ run: command } as never);
+  const idle = clientWith("v", { labels, events: [] });
+  render(<ChatSession {...idle.props} />);
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  document.body.innerHTML = "";
+  const { props, run } = clientWith("v", { labels, session: "s1", events: [], busy: true });
+  render(<ChatSession {...props} />);
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(command).toHaveBeenLastCalledWith("org.statewalker.chat/stop", { id: "s1" });
+  expect(run).not.toHaveBeenCalled();
+  command.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(await screen.findByText("offline")).toBeTruthy();
 });
 
 const listLabels = {

@@ -407,6 +407,8 @@ Choose the place by what the view is for:
 | follows or describes the work | `aside` | Jobs, Todos, Tally, Versions |
 | details another view | `beside` it, then a zone | a job under Jobs, Exports under Notes |
 
+A type that opens one view per object (a job, a document's versions) first asks to be a tab of its
+own type, `{ beside: JOB_TYPE, side: "tab" }`: otherwise each view splits the dock again.
 End a list with a zone: the view it goes beside may be closed, or its fragment not installed.
 
 ## Examples
