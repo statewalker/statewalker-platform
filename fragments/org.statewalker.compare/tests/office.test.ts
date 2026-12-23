@@ -163,6 +163,12 @@ test("tags never closed, or never ended, are read once over", () => {
     { ...workbook, "xl/sharedStrings.xml": "<rPh ".repeat(many) },
     { ...workbook, [sheet]: '<c r="">'.repeat(many) },
     { ...workbook, [sheet]: `<c ${"x ".repeat(many)}>${"</c>".repeat(many)}` },
+    // one long text, closed again and again
+    {
+      ...workbook,
+      "xl/sharedStrings.xml": `<si><t>${"a\n".repeat(500_000)}</t>${"</si>".repeat(many)}`,
+    },
+    { ...workbook, [sheet]: `<c t="s"><v>${"0".repeat(1_000_000)}</v>${"</c>".repeat(many)}` },
     { "word/document.xml": "<".repeat(many) },
     { "ppt/presentation.xml": "<p:sldId ".repeat(many) },
   ];

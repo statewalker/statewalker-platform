@@ -34,10 +34,14 @@ interface Tag {
   words: string;
 }
 
-/** The tags of an XML part, in order: an empty element's opens and closes. */
-function* tagsOf(xml: string): Generator<Tag> {
+/** The tags of a part, in order: an empty element's opens and closes. The document's time is looked
+ * at all along, so nothing a reader does with a tag can hold the host for long. */
+function* tagsOf({ read, tick }: Archive, part: string): Generator<Tag> {
+  const bytes = read(part);
+  const xml = bytes ? strFromU8(bytes) : "";
   let at = xml.indexOf("<");
-  while (at >= 0) {
+  for (let count = 0; at >= 0; count++) {
+    if (count % 16 === 0) tick();
     const end = xml.indexOf(">", at);
     if (end < 0) return;
     const next = xml.indexOf("<", end);
@@ -87,13 +91,13 @@ interface Reading {
   line: RegExp;
 }
 
-/** The lines of text of an XML part. */
-function linesOf(xml: string, { text, skip, line }: Reading): string[] {
+/** The lines of text of a part. */
+function linesOf(archive: Archive, part: string, { text, skip, line }: Reading): string[] {
   const lines = new Lines();
   let now = "";
   let reading = !text;
   let skipped = 0;
-  for (const { name, tag, opens, closes, words } of tagsOf(xml)) {
+  for (const { name, tag, opens, closes, words } of tagsOf(archive, part)) {
     if (skip?.test(name) && opens !== closes) skipped = Math.max(0, skipped + (opens ? 1 : -1));
     if (skipped) continue;
     if (opens) {
@@ -120,17 +124,15 @@ const WORD: Reading = { text: /^w:t$/, skip: /^(mc:Fallback|w:del)$/, line: /^w:
 const DRAWING: Reading = { text: /^a:t$/, skip: /^mc:Fallback$/, line: /^a:p$/ };
 const OPEN: Reading = { skip: /^text:tracked-changes$/, line: /^(text:p|text:h)$/ };
 
-type Read = (path: string) => string;
-
 /** The longest path of a part: a longer one names none. */
 const MAX_PATH = 1000;
 
 /** The targets of a part's relationships, by id, as paths in the archive. */
-function targets(read: Read, part: string): Map<string, string> {
+function targets(archive: Archive, part: string): Map<string, string> {
   const at = part.lastIndexOf("/");
   const folder = part.slice(0, at);
   const found = new Map<string, string>();
-  for (const { local, tag } of tagsOf(read(`${folder}/_rels/${part.slice(at + 1)}.rels`))) {
+  for (const { local, tag } of tagsOf(archive, `${folder}/_rels/${part.slice(at + 1)}.rels`)) {
     // a link to a page is no part, and may be no address at all
     if (local !== "Relationship" || attribute(tag, "TargetMode") === "External") continue;
     const target = attribute(tag, "Target") ?? "";
@@ -144,13 +146,13 @@ function targets(read: Read, part: string): Map<string, string> {
   return found;
 }
 
-function word(read: Read, names: string[]): string[] {
+function word(archive: Archive): string[] {
   const lines = new Lines();
-  lines.add(linesOf(read("word/document.xml"), WORD));
-  for (const name of names.filter((n) =>
+  lines.add(linesOf(archive, "word/document.xml", WORD));
+  for (const name of archive.names.filter((n) =>
     /^word\/(header|footer|footnotes|endnotes|comments)\d*\.xml$/.test(n),
   )) {
-    const more = linesOf(read(name), WORD).filter((l) => l.trim());
+    const more = linesOf(archive, name, WORD).filter((l) => l.trim());
     if (more.length) lines.add(["", `[${name.slice(5, -4)}]`, ...more]);
   }
   return lines.all;
@@ -159,41 +161,43 @@ function word(read: Read, names: string[]): string[] {
 const oneLine = (text: string) => text.replace(/\r?\n/g, " ");
 
 /** The strings the cells share, by their index. A run's reading aid (`rPh`) is no text of it. */
-function sharedStrings(xml: string): string[] {
+function sharedStrings(archive: Archive): string[] {
   const strings: string[] = [];
   let now = "";
   let aid = false;
-  for (const { local, opens, closes, words } of tagsOf(xml)) {
+  for (const { local, opens, closes, words } of tagsOf(archive, "xl/sharedStrings.xml")) {
     if (local === "rPh") aid = !closes;
     else if (local === "si") {
-      if (opens) now = "";
       if (closes) strings.push(oneLine(now));
+      now = "";
     } else if (local === "t" && opens && !aid) now += decode(words);
   }
   return strings;
 }
 
 /** A line for each cell of a sheet that holds something. */
-function cells(xml: string, shared: string[], lines: Lines): void {
+function cells(archive: Archive, part: string, shared: string[], lines: Lines): void {
   let at = "";
   let type: string | undefined;
   let value = "";
   let formula = "";
   let inline = "";
   let aid = false;
-  for (const { local, tag, opens, closes, words } of tagsOf(xml)) {
+  for (const { local, tag, opens, closes, words } of tagsOf(archive, part)) {
     if (local === "c") {
       if (opens) {
         at = attribute(tag, "r") ?? "";
         type = attribute(tag, "t");
-        value = formula = inline = "";
       }
-      if (!closes) continue;
-      const shown =
-        type === "s" ? (shared[Number(value)] ?? "") : type === "inlineStr" ? inline : value;
-      if (!shown && !formula) continue;
-      lines.room(shown.length);
-      lines.add([`${at}: ${oneLine(shown)}${formula ? `  (=${formula})` : ""}`]);
+      if (closes) {
+        const shown =
+          type === "s" ? (shared[Number(value)] ?? "") : type === "inlineStr" ? inline : value;
+        lines.room(shown.length);
+        if (shown || formula)
+          lines.add([`${at}: ${oneLine(shown)}${formula ? `  (=${formula})` : ""}`]);
+      }
+      // used once: a closing tag of nothing has nothing to read again
+      value = formula = inline = "";
     } else if (local === "rPh") aid = !closes;
     else if (!opens) continue;
     else if (local === "v") value = decode(words);
@@ -202,30 +206,30 @@ function cells(xml: string, shared: string[], lines: Lines): void {
   }
 }
 
-function workbook(read: Read): string[] | undefined {
+function workbook(archive: Archive): string[] | undefined {
   const lines = new Lines();
-  const shared = sharedStrings(read("xl/sharedStrings.xml"));
-  const paths = targets(read, "xl/workbook.xml");
+  const shared = sharedStrings(archive);
+  const paths = targets(archive, "xl/workbook.xml");
   let sheets = 0;
-  for (const { local, opens, tag } of tagsOf(read("xl/workbook.xml"))) {
+  for (const { local, opens, tag } of tagsOf(archive, "xl/workbook.xml")) {
     if (local !== "sheet" || !opens) continue;
     lines.add([...(sheets++ ? [""] : []), `[${attribute(tag, "name")}]`]);
-    cells(read(paths.get(attribute(tag, "r:id") ?? "") ?? ""), shared, lines);
+    cells(archive, paths.get(attribute(tag, "r:id") ?? "") ?? "", shared, lines);
   }
   return sheets ? lines.all : undefined;
 }
 
-function slides(read: Read): string[] {
+function slides(archive: Archive): string[] {
   const lines = new Lines();
-  const paths = targets(read, "ppt/presentation.xml");
+  const paths = targets(archive, "ppt/presentation.xml");
   let count = 0;
-  for (const { local, opens, tag } of tagsOf(read("ppt/presentation.xml"))) {
+  for (const { local, opens, tag } of tagsOf(archive, "ppt/presentation.xml")) {
     if (local !== "sldId" || !opens) continue;
     const slide = paths.get(attribute(tag, "r:id") ?? "") ?? "";
-    const notes = [...targets(read, slide).values()].find((t) => t.includes("notesSlides/"));
+    const notes = [...targets(archive, slide).values()].find((t) => t.includes("notesSlides/"));
     lines.add([...(count++ ? [""] : []), `[${count}]`]);
-    lines.add(linesOf(read(slide), DRAWING).filter((l) => l.trim()));
-    const said = notes ? linesOf(read(notes), DRAWING).filter((l) => l.trim()) : [];
+    lines.add(linesOf(archive, slide, DRAWING).filter((l) => l.trim()));
+    const said = notes ? linesOf(archive, notes, DRAWING).filter((l) => l.trim()) : [];
     if (said.length) lines.add(["[notes]", ...said]);
   }
   return lines.all;
@@ -245,14 +249,10 @@ export function officeText(bytes: Uint8Array): string | undefined {
   }
 }
 
-function textIn({ names, read: part }: Archive): string[] | undefined {
-  const read: Read = (path) => {
-    const bytes = part(path);
-    return bytes ? strFromU8(bytes) : "";
-  };
-  const has = (name: string) => names.includes(name);
-  if (has("word/document.xml")) return word(read, names);
-  if (has("xl/workbook.xml")) return workbook(read);
-  if (has("ppt/presentation.xml")) return slides(read);
-  return has("content.xml") ? linesOf(read("content.xml"), OPEN) : undefined;
+function textIn(archive: Archive): string[] | undefined {
+  const has = (name: string) => archive.names.includes(name);
+  if (has("word/document.xml")) return word(archive);
+  if (has("xl/workbook.xml")) return workbook(archive);
+  if (has("ppt/presentation.xml")) return slides(archive);
+  return has("content.xml") ? linesOf(archive, "content.xml", OPEN) : undefined;
 }
