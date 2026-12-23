@@ -52,8 +52,7 @@ const DEFAULTS: Settings = {
 };
 
 /** The commands exposed to agents: the session's tools. */
-export function toolsOf(scope: CommandScope) {
-  const registry = scope.workspace.registry;
+export function toolsOf({ workspace: { registry } }: Pick<CommandScope, "workspace">) {
   return registry.commands().flatMap(({ id }) => {
     const c = registry.command(id);
     return c?.expose.includes("agent") ? [c] : [];
@@ -72,13 +71,19 @@ const STRICTNESS: Decision[] = ["allow", "ask", "block"];
 const asDecision = (v: unknown): Decision | undefined =>
   v === "allow" || v === "ask" || v === "block" ? v : undefined;
 
-/** The policy for a level: the owner's (their profile), else the default; the runtime's own
- * setting may only make it stricter, since an editor of the runtime writes it (gate of #302). */
-async function decide(scope: CommandScope, level: string): Promise<Decision> {
+/** A command's own policy setting: `<fragment>:<command>`, a setting's key having one "/". */
+export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/", ":")}`;
+
+/** The policy for a call: what is chosen for its command (`id`), else for its level. The owner's
+ * (their profile), else the default; the runtime's own setting may only make it stricter, since
+ * an editor of the runtime writes it (gate of #302). */
+async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
+  const settings = use(scope, SettingsApi);
   const key = `policy-${level}` as keyof Settings;
-  const scopes = await use(scope, SettingsApi).inspect(`${ID}/${key}`);
-  const own = asDecision(scopes.user) ?? DEFAULTS[key] ?? "ask";
-  const runtime = asDecision(scopes.workspace);
+  const byLevel = await settings.inspect(`${ID}/${key}`);
+  const byCommand = id ? await settings.inspect(`${ID}/${commandSetting(id)}`) : undefined;
+  const own = asDecision(byCommand?.user) ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
+  const runtime = asDecision(byCommand?.workspace) ?? asDecision(byLevel.workspace);
   return [own, runtime]
     .filter((d): d is Decision => !!d)
     .reduce((a, b) => (STRICTNESS.indexOf(b) > STRICTNESS.indexOf(a) ? b : a));
@@ -120,7 +125,7 @@ export async function gate(
   command: { id: string; access: string },
   args: unknown,
 ): Promise<void> {
-  const decision = await decide(scope, command.access);
+  const decision = await decide(scope, command.access, command.id);
   if (decision === "block") throw new Error(`${command.id} is blocked by your policy.`);
   if (decision === "ask" && !(await approve(scope, command.id, args)))
     throw new Error(`You denied ${command.id}.`);
@@ -224,7 +229,7 @@ export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
       if (call.kind === "host") {
         const c = commands().get(call.tool);
         if (!c) return { decision: "deny", reason: `${call.tool} is no longer a tool here.` };
-        const decision = await decide(scope, c.access ?? "write");
+        const decision = await decide(scope, c.access ?? "write", c.id);
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
         if (decision === "ask")
