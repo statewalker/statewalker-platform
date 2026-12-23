@@ -159,9 +159,11 @@ function Sides(p: {
               : p.t(
                   document
                     ? "compare.sameText"
-                    : before === after
-                      ? "compare.same"
-                      : "compare.lineEnds",
+                    : before !== after
+                      ? "compare.lineEnds"
+                      : p.before.encoding !== p.after.encoding
+                        ? "compare.encoding"
+                        : "compare.same",
                 )}
         </span>
         <Button

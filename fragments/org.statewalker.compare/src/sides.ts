@@ -37,34 +37,34 @@ async function bytesOf(
 }
 
 /** Text as it is written, its mark (BOM) included: UTF-8, else Windows-1252, which gives every byte a
- * character of its own, so two files that differ never read the same. */
-function decoded(bytes: Uint8Array): string {
+ * character of its own. Two files that differ have another text, or another encoding. */
+function decoded(bytes: Uint8Array): Pick<SideText, "text" | "encoding"> {
   try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
   } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
+    return { text: new TextDecoder("windows-1252").decode(bytes), encoding: "windows-1252" };
   }
 }
 
 /** A file's bytes as text to compare. */
 export function textOf(name: string, bytes: Uint8Array | undefined): SideText {
   if (!bytes) return { kind: "absent" };
-  let text: string | undefined;
+  let read: Pick<SideText, "text" | "encoding"> = {};
   let kind: SideText["kind"] = "text";
   try {
     if (OFFICE.test(name)) {
       kind = "document";
-      text = officeText(bytes);
+      read = { text: officeText(bytes) };
     } else if (!bytes.subarray(0, 8192).includes(0)) {
       if (bytes.length > MAX_TEXT * 4) return { kind: "too-large" };
-      text = decoded(bytes);
+      read = decoded(bytes);
     }
   } catch (e) {
     if (e instanceof TooLarge) return { kind: "too-large" };
     throw e;
   }
-  if (text === undefined) return { kind: "binary" };
-  return text.length > MAX_TEXT ? { kind: "too-large" } : { kind, text };
+  if (read.text === undefined) return { kind: "binary" };
+  return read.text.length > MAX_TEXT ? { kind: "too-large" } : { kind, ...read };
 }
 
 export const readSide = async (scope: CommandScope, side: Side): Promise<SideText> =>

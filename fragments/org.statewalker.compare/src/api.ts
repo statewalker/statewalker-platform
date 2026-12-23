@@ -67,6 +67,8 @@ export const MAX_TEXT = 2_000_000;
 const SideTextSchema = s.object({
   kind: s.enum(["text", "document", "absent", "binary", "too-large"]),
   text: s.optional(s.string()),
+  /** What a text file is written in, when it is not UTF-8. */
+  encoding: s.optional(s.enum(["windows-1252"])),
 });
 export type SideText = Infer<typeof SideTextSchema>;
 

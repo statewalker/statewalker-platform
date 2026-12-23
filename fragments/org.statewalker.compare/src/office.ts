@@ -12,12 +12,15 @@ import { MAX_TEXT } from "./api.js";
 import { type Archive, openArchive, TooLarge } from "./archive.js";
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const decode = (text: string) =>
-  text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => {
+function decode(text: string): string {
+  // a character is written in ten at most (`&#x10ffff;`)
+  if (text.length > MAX_TEXT * 10) throw new TooLarge();
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => {
     if (name) return NAMED[name] ?? all;
     const code = hex ? Number.parseInt(hex, 16) : Number(dec);
     return code <= 0x10ffff ? String.fromCodePoint(code) : all;
   });
+}
 
 interface Tag {
   /** The element's name with its prefix (`w:p`), and without (`p`). */
@@ -62,14 +65,14 @@ const attribute = (tag: string, name: string) => {
 class Lines {
   readonly all: string[] = [];
   #size = 0;
-  /** Counts text before it is made. */
-  spend(size: number): void {
-    this.#size += size;
-    if (this.#size > MAX_TEXT) throw new TooLarge();
+  /** Refuses text there is no room for, before it is made. */
+  room(size: number): void {
+    if (this.#size + size > MAX_TEXT) throw new TooLarge();
   }
   add(lines: readonly string[]): void {
     for (const line of lines) {
-      this.spend(line.length + 1);
+      this.room(line.length + 1);
+      this.#size += line.length + 1;
       this.all.push(line);
     }
   }
@@ -97,10 +100,9 @@ function linesOf(xml: string, { text, skip, line }: Reading): string[] {
       if (/^(w:tab|text:tab)$/.test(name)) now += "\t";
       else if (/^(w:br|w:cr|a:br|text:line-break)$/.test(name)) now += "\n";
       else if (name === "text:s") {
-        const spaces = Number(attribute(tag, "text:c") ?? 1) || 0;
-        if (spaces > MAX_TEXT) throw new TooLarge();
-        lines.spend(spaces);
-        now += " ".repeat(Math.max(0, spaces));
+        const spaces = Math.max(0, Number(attribute(tag, "text:c") ?? 1) || 0);
+        lines.room(now.length + spaces);
+        now += " ".repeat(spaces);
       }
     }
     if (text?.test(name)) reading = !closes;
@@ -120,6 +122,9 @@ const OPEN: Reading = { skip: /^text:tracked-changes$/, line: /^(text:p|text:h)$
 
 type Read = (path: string) => string;
 
+/** The longest path of a part: a longer one names none. */
+const MAX_PATH = 1000;
+
 /** The targets of a part's relationships, by id, as paths in the archive. */
 function targets(read: Read, part: string): Map<string, string> {
   const at = part.lastIndexOf("/");
@@ -129,6 +134,7 @@ function targets(read: Read, part: string): Map<string, string> {
     // a link to a page is no part, and may be no address at all
     if (local !== "Relationship" || attribute(tag, "TargetMode") === "External") continue;
     const target = attribute(tag, "Target") ?? "";
+    if (target.length > MAX_PATH) continue;
     const path = [];
     for (const step of (target.startsWith("/") ? target : `${folder}/${target}`).split("/"))
       if (step === "..") path.pop();
@@ -186,7 +192,7 @@ function cells(xml: string, shared: string[], lines: Lines): void {
       const shown =
         type === "s" ? (shared[Number(value)] ?? "") : type === "inlineStr" ? inline : value;
       if (!shown && !formula) continue;
-      lines.spend(shown.length);
+      lines.room(shown.length);
       lines.add([`${at}: ${oneLine(shown)}${formula ? `  (=${formula})` : ""}`]);
     } else if (local === "rPh") aid = !closes;
     else if (!opens) continue;
@@ -201,8 +207,8 @@ function workbook(read: Read): string[] | undefined {
   const shared = sharedStrings(read("xl/sharedStrings.xml"));
   const paths = targets(read, "xl/workbook.xml");
   let sheets = 0;
-  for (const { local, tag } of tagsOf(read("xl/workbook.xml"))) {
-    if (local !== "sheet") continue;
+  for (const { local, opens, tag } of tagsOf(read("xl/workbook.xml"))) {
+    if (local !== "sheet" || !opens) continue;
     lines.add([...(sheets++ ? [""] : []), `[${attribute(tag, "name")}]`]);
     cells(read(paths.get(attribute(tag, "r:id") ?? "") ?? ""), shared, lines);
   }

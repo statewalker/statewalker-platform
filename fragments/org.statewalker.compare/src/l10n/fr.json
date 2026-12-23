@@ -7,6 +7,7 @@
   "compare.count": "Modifications : {count}",
   "compare.same": "Les deux versions sont identiques.",
   "compare.lineEnds": "Seules les fins de ligne diffèrent.",
+  "compare.encoding": "Les deux versions ont le même texte, dans un autre encodage.",
   "compare.sameText": "Les deux versions ont le même texte. La mise en forme, les images ou d’autres contenus peuvent différer.",
   "compare.absent": "Ce fichier n’existe pas dans cette version.",
   "compare.binary": "L’une des versions n’a pas de texte à comparer.",

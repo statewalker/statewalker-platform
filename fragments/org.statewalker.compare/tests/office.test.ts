@@ -7,9 +7,9 @@ import { LIMITS } from "../src/archive.js";
 import { officeText } from "../src/office.js";
 import { textOf } from "../src/sides.js";
 
-const { size } = LIMITS;
+const limits = { ...LIMITS };
 afterEach(() => {
-  LIMITS.size = size;
+  Object.assign(LIMITS, limits);
 });
 
 const zip = (files: Record<string, string>) =>
@@ -106,10 +106,11 @@ test("what has no text to compare says why", () => {
 });
 
 test("bytes that are not UTF-8 are read apart, and a mark is part of the text", () => {
-  const read = (...bytes: number[]) => textOf("a.txt", new Uint8Array(bytes)).text;
-  expect(read(0xe9)).toBe("é");
-  expect(read(0xe8)).toBe("è");
-  expect(read(0xef, 0xbb, 0xbf, 0x61)).toBe("\ufeffa");
+  const read = (...bytes: number[]) => textOf("a.txt", new Uint8Array(bytes));
+  expect(read(0xe9)).toEqual({ kind: "text", text: "é", encoding: "windows-1252" });
+  expect(read(0xe8).text).toBe("è");
+  expect(read(0xc3, 0xa9)).toEqual({ kind: "text", text: "é" });
+  expect(read(0xef, 0xbb, 0xbf, 0x61).text).toBe("\ufeffa");
 });
 
 test("a workbook whose elements have a prefix, and an empty shared string keeping its place", () => {
@@ -182,6 +183,14 @@ test("little that stands for much is too large: a string in many cells, a part s
   );
   expect(timed(book(one.repeat(1000), "<row/>".repeat(100_000))).result).toBe("TooLarge");
   expect(timed({ "content.xml": '<text:s text:c="1000000000"/>' }).result).toBe("TooLarge");
+  // a part that is not there, asked for again and again
+  const deck = (target: string) => ({
+    "ppt/presentation.xml": '<p:sldId r:id="r1"/>'.repeat(60_000),
+    "ppt/_rels/presentation.xml.rels": rels(target),
+  });
+  expect(timed(deck("x")).result).toBe("TooLarge");
+  // and by a name of a megabyte, which is no name
+  expect(timed(deck("x".repeat(1_000_000))).ms).toBeLessThan(3000);
 });
 
 test("what an archive says of its sizes is not believed", () => {
@@ -194,4 +203,18 @@ test("what an archive says of its sizes is not believed", () => {
   expect(officeText(doc)).toHaveLength(5000);
   LIMITS.size = 4000;
   expect(textOf("a.docx", doc)).toEqual({ kind: "too-large" });
+});
+
+test("cells are counted once, and a sheet's own closing tag is no sheet", () => {
+  const book = zip({
+    "xl/workbook.xml": '<sheets><sheet name="S" r:id="r1"></sheet></sheets>',
+    "xl/_rels/workbook.xml.rels": rels("worksheets/sheet1.xml"),
+    "xl/worksheets/sheet1.xml": `<c r="A1"><v>${"1".repeat(1_500_000)}</v></c>`,
+  });
+  expect(officeText(book)).toHaveLength(1_500_000 + "[S]\nA1: ".length);
+});
+
+test("a document that takes too long to read is too large", () => {
+  LIMITS.time = -1;
+  expect(textOf("a.docx", zip({ "word/document.xml": "<w:p/>" }))).toEqual({ kind: "too-large" });
 });

@@ -50,6 +50,9 @@ test("both versions side by side, their changes counted; read again when the fil
   page({ kind: "text", text: "a\nb" }, { kind: "text", text: "a\r\nb" });
   view.rerender(<FileComparison {...propsFor({ ...model, rev: 3 })} />);
   await screen.findByText("Only the line endings differ.");
+  page({ kind: "text", text: "é", encoding: "windows-1252" }, { kind: "text", text: "é" });
+  view.rerender(<FileComparison {...propsFor({ ...model, rev: 4 })} />);
+  await screen.findByText("Both versions have the same text, in another encoding.");
 });
 
 test("documents with one text may differ otherwise, and what has none says so", async () => {
