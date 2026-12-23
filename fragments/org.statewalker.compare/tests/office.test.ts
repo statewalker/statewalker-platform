@@ -118,8 +118,10 @@ test("a workbook whose elements have a prefix, and an empty shared string keepin
     zip({
       "xl/workbook.xml": `<x:workbook><x:sheets><x:sheet name="S" r:id="r1"/></x:sheets></x:workbook>`,
       "xl/_rels/workbook.xml.rels": rels("worksheets/sheet1.xml"),
-      "xl/sharedStrings.xml": "<x:sst><x:si/><x:si><x:t>Alice</x:t></x:si></x:sst>",
-      "xl/worksheets/sheet1.xml": `<x:row><x:c r="A1"><x:v>${value}</x:v></x:c><x:c r="A2" t="s"><x:v>1</x:v></x:c></x:row>`,
+      "xl/sharedStrings.xml":
+        "<x:sst><x:si><x:t>Bob</x:t></x:si><x:si/><x:si><x:t>Alice</x:t></x:si></x:sst>",
+      // C1 says it holds a shared string, and holds none
+      "xl/worksheets/sheet1.xml": `<x:row><x:c r="C1" t="s"/><x:c r="A1"><x:v>${value}</x:v></x:c><x:c r="A2" t="s"><x:v>2</x:v></x:c></x:row>`,
     });
   expect(officeText(book("100"))).toBe("[S]\nA1: 100\nA2: Alice");
   expect(officeText(book("999"))).toBe("[S]\nA1: 999\nA2: Alice");
@@ -189,6 +191,11 @@ test("little that stands for much is too large: a string in many cells, a part s
   );
   expect(timed(book(one.repeat(1000), "<row/>".repeat(100_000))).result).toBe("TooLarge");
   expect(timed({ "content.xml": '<text:s text:c="1000000000"/>' }).result).toBe("TooLarge");
+  // one text of many entities, each found held in memory at once
+  expect(timed({ "content.xml": `<a>${"&a;".repeat(1_000_000)}` }).result).toBe("TooLarge");
+  // one shared string, in two texts
+  const half = `<t>${"\n".repeat(1_500_000)}</t>`;
+  expect(timed(book(one, "", `<si>${half}${half}</si>`)).result).toBe("TooLarge");
   // a part that is not there, asked for again and again
   const deck = (target: string) => ({
     "ppt/presentation.xml": '<p:sldId r:id="r1"/>'.repeat(60_000),

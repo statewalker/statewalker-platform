@@ -13,8 +13,8 @@ import { type Archive, openArchive, TooLarge } from "./archive.js";
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 function decode(text: string): string {
-  // a character is written in ten at most (`&#x10ffff;`)
-  if (text.length > MAX_TEXT * 10) throw new TooLarge();
+  // no longer than what is shown: a pattern keeps all it finds in a text at once
+  if (text.length > MAX_TEXT) throw new TooLarge();
   return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => {
     if (name) return NAMED[name] ?? all;
     const code = hex ? Number.parseInt(hex, 16) : Number(dec);
@@ -40,8 +40,12 @@ function* tagsOf({ read, tick }: Archive, part: string): Generator<Tag> {
   const bytes = read(part);
   const xml = bytes ? strFromU8(bytes) : "";
   let at = xml.indexOf("<");
+  let looked = 0;
   for (let count = 0; at >= 0; count++) {
-    if (count % 16 === 0) tick();
+    if (count % 16 === 0 || at - looked > 65_536) {
+      looked = at;
+      tick();
+    }
     const end = xml.indexOf(">", at);
     if (end < 0) return;
     const next = xml.indexOf("<", end);
@@ -114,7 +118,10 @@ function linesOf(archive: Archive, part: string, { text, skip, line }: Reading):
       lines.add(now.split("\n").map((l) => l.trimEnd()));
       now = "";
     }
-    if (reading) now += decode(words);
+    if (reading) {
+      now += decode(words);
+      lines.room(now.length);
+    }
   }
   if (now.trim()) lines.add(now.split("\n").map((l) => l.trimEnd()));
   return lines.all;
@@ -170,7 +177,10 @@ function sharedStrings(archive: Archive): string[] {
     else if (local === "si") {
       if (closes) strings.push(oneLine(now));
       now = "";
-    } else if (local === "t" && opens && !aid) now += decode(words);
+    } else if (local === "t" && opens && !aid) {
+      now += decode(words);
+      if (now.length > MAX_TEXT) throw new TooLarge();
+    }
   }
   return strings;
 }
@@ -191,7 +201,11 @@ function cells(archive: Archive, part: string, shared: string[], lines: Lines): 
       }
       if (closes) {
         const shown =
-          type === "s" ? (shared[Number(value)] ?? "") : type === "inlineStr" ? inline : value;
+          type === "s"
+            ? ((value && shared[Number(value)]) ?? "")
+            : type === "inlineStr"
+              ? inline
+              : value;
         lines.room(shown.length);
         if (shown || formula)
           lines.add([`${at}: ${oneLine(shown)}${formula ? `  (=${formula})` : ""}`]);
