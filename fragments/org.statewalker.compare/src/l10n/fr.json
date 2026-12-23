@@ -1,0 +1,14 @@
+{
+  "views.comparison": "Comparaison",
+  "compare.now": "Maintenant",
+  "compare.loading": "Lecture des deux versions…",
+  "compare.previous": "Modification précédente",
+  "compare.next": "Modification suivante",
+  "compare.count": "Modifications : {count}",
+  "compare.same": "Les deux versions sont identiques.",
+  "compare.sameText": "Les deux versions ont le même texte. La mise en forme, les images ou d’autres contenus peuvent différer.",
+  "compare.absent": "Ce fichier n’existe pas dans cette version.",
+  "compare.binary": "L’une des versions n’a pas de texte à comparer.",
+  "compare.too-large": "L’une des versions est trop volumineuse pour être comparée.",
+  "compare.unchanged": "$ lignes inchangées"
+}

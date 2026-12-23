@@ -7,6 +7,8 @@
 @import "@statewalker/core.shell.browser/styles.css";
 
 @source "../../../fragments/org.statewalker.file-sync/src";
+@source "../../../fragments/org.statewalker.compare/src";
+@source "../../../fragments/org.statewalker.compare/client";
 @source "../../../fragments/org.statewalker.git/src";
 @source "../../../fragments/org.statewalker.git/client";
 @source "../../../fragments/org.statewalker.peershare/src";

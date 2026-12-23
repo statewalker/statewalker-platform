@@ -375,3 +375,16 @@ export function createCodeEditor(
     dispose: () => view.destroy(),
   };
 }
+
+/** What a view that only shows code needs to look as the editor does: `language`'s mode, its
+ * colours and the theme (a comparison's two sides). */
+export async function codeAppearance(language: EditorLanguage): Promise<Extension[]> {
+  return [
+    lineNumbers(),
+    highlightSpecialChars(),
+    drawSelection(),
+    syntaxHighlighting(highlight),
+    theme,
+    await languageSupport(language.id).catch(() => []),
+  ];
+}

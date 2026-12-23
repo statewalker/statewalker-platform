@@ -30,6 +30,7 @@
     "@statewalker/fragment.build-bundle": "workspace:^",
     "@statewalker/fragment.build-modules": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
+    "@statewalker/fragment.compare": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",

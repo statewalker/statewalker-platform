@@ -18,6 +18,8 @@ export const TEXTS = {
   "changes.message": "Commit message",
   "changes.commit": "Commit",
   "changes.diff": "Diff",
+  "changes.compare": "Compare side by side",
+  "changes.head": "Last commit",
   "changes.nodiff": "Select a changed file to see its diff.",
   // history
   "history.tab": "History",

@@ -9,6 +9,7 @@ import { defineFragment, provide, setting, settingsGroup, Views } from "@statewa
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { DocumentFormat, ID, VERSIONS_PANEL } from "./api.js";
+import { versionSource } from "./beside.js";
 import { commands } from "./commands.js";
 import { SETTINGS, type Settings } from "./documents.js";
 import { fileActions, fileFields, fileStatus } from "./file-info.js";
@@ -33,6 +34,8 @@ export default defineFragment({
     fileFields(),
     fileStatus(),
     fileActions(),
+    // its versions, for a comparison side by side
+    versionSource(),
     // the formats it ships, by MIME type or extension; another fragment adds one the same way
     ...FORMATS.map(({ format, mime, extensions }) =>
       provide(DocumentFormat, {

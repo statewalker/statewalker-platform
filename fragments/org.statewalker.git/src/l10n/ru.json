@@ -13,6 +13,8 @@
   "changes.message": "Сообщение коммита",
   "changes.commit": "Зафиксировать",
   "changes.diff": "Различия",
+  "changes.compare": "Сравнить рядом",
+  "changes.head": "Последний коммит",
   "changes.nodiff": "Выберите изменённый файл, чтобы увидеть различия.",
   "history.tab": "История",
   "history.empty": "Коммитов пока нет.",

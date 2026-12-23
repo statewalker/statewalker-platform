@@ -36,6 +36,7 @@ import {
   type Version,
   versionsView,
 } from "./api.js";
+import { compares, showBeside } from "./beside.js";
 import { nameOf } from "./documents.js";
 import { TEXTS } from "./texts.js";
 
@@ -140,7 +141,20 @@ export async function dataOf(
       error ||= failure(e);
     }
   }
-  return { uri, name: nameOf(uri), versions, changed, from, to, changes, path, diff, error };
+  const comparable = compares(scope);
+  return {
+    uri,
+    name: nameOf(uri),
+    versions,
+    changed,
+    from,
+    to,
+    changes,
+    path,
+    diff,
+    comparable,
+    error,
+  };
 }
 
 /** Opens (or brings back) the caller's view of `uri`, filled as the caller. */
@@ -207,6 +221,7 @@ export const views = () => {
         "changes",
         "path",
         "diff",
+        "comparable",
         "error",
         "stale",
       ],
@@ -228,6 +243,10 @@ export const views = () => {
         compare: acting(
           async () => {},
           (input) => ({ from: String(input.from ?? ""), to: String(input.to ?? ""), path: "" }),
+        ),
+        /** The same two, side by side in a view of their own. */
+        beside: acting((ctx, uri, input) =>
+          showBeside(ctx, uri, input as { from: string; to?: string; page?: string }),
         ),
         /** One part of the comparison, its diff. */
         part: acting(

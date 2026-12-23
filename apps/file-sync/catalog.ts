@@ -5,6 +5,8 @@
 // mesh the host's entry joined (@statewalker/fragment.file-sync/host).
 
 import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.sdk";
+import compare from "@statewalker/fragment.compare";
+import compareTexts from "@statewalker/fragment.compare/l10n";
 import fileSync from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
@@ -51,6 +53,7 @@ export const catalogWith = (sync: AnyFragment) =>
     [
       withServer(sync, fileSyncServer, { version: fileSyncPackage.version }),
       git,
+      compare,
       peershare,
       peers,
       explorer,
@@ -59,6 +62,7 @@ export const catalogWith = (sync: AnyFragment) =>
       workbench,
       fileSyncTexts,
       gitTexts,
+      compareTexts,
       peershareTexts,
       explorerTexts,
       filesTexts,

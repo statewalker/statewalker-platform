@@ -13,6 +13,7 @@ import { checkpointCommands } from "./checkpoints.js";
 import { commands } from "./commands.js";
 import { fileStatus } from "./file-status.js";
 import { remoteCommands } from "./remotes.js";
+import { fileVersions } from "./versions.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -37,6 +38,8 @@ export default defineFragment({
     ...checkpointCommands(),
     // what the explorer shows of the files git knows changed (#1075)
     fileStatus(),
+    // the versions of a file it can be compared with
+    fileVersions(),
     // a nature (#857): a project whose folder holds `.git` is a git repository; a manifest naming
     // it in a runtime without this fragment has the fragment proposed to the owner
     provide(Nature, {

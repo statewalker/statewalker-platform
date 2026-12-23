@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+// The client half in jsdom: it reads both sides as the page's member and shows them side by side,
+// says when there is nothing to compare, and reads them again at a new revision.
+
+import { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { activate, FileComparison, start } from "../client/client.js";
+import { ReadSide, type Side, type SideText } from "../src/api.js";
+import fragment from "../src/index.js";
+
+afterEach(cleanup);
+
+const uri = "resource://p/notes.txt";
+const model = {
+  before: { uri, source: "s", version: "1", label: "Version 1" },
+  after: { uri },
+  rev: 1,
+};
+function propsFor(m: object): ComponentProps {
+  const client = new ClientStub("test");
+  vi.spyOn(client, "model").mockImplementation((() => m) as never);
+  return { client, surfaceId: "c", props: {}, node: {} } as unknown as ComponentProps;
+}
+/** The page's member, whose commands answer `sides`: the version, then the file now. */
+function page(...sides: [SideText, SideText]) {
+  const run = vi.fn(async (_id: string, { side }: { side: Side }) => sides[side.version ? 0 : 1]);
+  start({ run } as never);
+  return run;
+}
+
+test("the client half registers the component the fragment declares", () => {
+  const names: string[] = [];
+  activate({ component: (name: string) => names.push(name) } as never);
+  expect(names).toEqual(fragment.client?.components);
+});
+
+test("both versions side by side, their changes counted; read again when the file changes", async () => {
+  const run = page({ kind: "text", text: "one\ntwo\n" }, { kind: "text", text: "one\n2\n" });
+  const view = render(<FileComparison {...propsFor(model)} />);
+  await screen.findByText("Changes: 1");
+  expect(screen.getByText("Version 1")).toBeTruthy();
+  expect(screen.getByText("Now")).toBeTruthy();
+  expect(run).toHaveBeenCalledWith(ReadSide.id, { side: model.before });
+  expect(screen.getByRole("button", { name: "Next change" }).hasAttribute("disabled")).toBe(false);
+  page({ kind: "text", text: "same" }, { kind: "text", text: "same" });
+  view.rerender(<FileComparison {...propsFor({ ...model, rev: 2 })} />);
+  await screen.findByText("Both versions are the same.");
+});
+
+test("documents with one text may differ otherwise, and what has none says so", async () => {
+  page({ kind: "document", text: "a" }, { kind: "document", text: "a" });
+  render(<FileComparison {...propsFor(model)} />);
+  await screen.findByText(/same text\. Formatting/);
+  cleanup();
+  page({ kind: "binary" }, { kind: "binary" });
+  render(<FileComparison {...propsFor(model)} />);
+  await screen.findByText(/no text to compare/);
+  cleanup();
+  page({ kind: "absent" }, { kind: "text", text: "new" });
+  render(<FileComparison {...propsFor(model)} />);
+  await screen.findByText("This version has no such file.");
+});
+
+test("a refusal is shown", async () => {
+  start({ run: vi.fn(async () => Promise.reject(new Error("Not yours"))) } as never);
+  render(<FileComparison {...propsFor(model)} />);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Not yours"));
+});

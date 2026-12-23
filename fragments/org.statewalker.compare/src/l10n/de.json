@@ -1,0 +1,14 @@
+{
+  "views.comparison": "Vergleich",
+  "compare.now": "Jetzt",
+  "compare.loading": "Beide Versionen werden gelesen…",
+  "compare.previous": "Vorherige Änderung",
+  "compare.next": "Nächste Änderung",
+  "compare.count": "Änderungen: {count}",
+  "compare.same": "Beide Versionen sind gleich.",
+  "compare.sameText": "Beide Versionen haben denselben Text. Formatierung, Bilder oder andere Inhalte können sich unterscheiden.",
+  "compare.absent": "In dieser Version gibt es die Datei nicht.",
+  "compare.binary": "Eine der Versionen enthält keinen Text zum Vergleichen.",
+  "compare.too-large": "Eine der Versionen ist zu groß zum Vergleichen.",
+  "compare.unchanged": "$ unveränderte Zeilen"
+}

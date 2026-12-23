@@ -15,6 +15,7 @@ export const TEXTS = {
   "versions.placeholder": "What changed",
   "versions.save": "Save a version",
   "versions.compare": "Compare",
+  "versions.beside": "Side by side",
   "versions.now": "Now",
   "versions.reconstruct": "Reconstruct",
   "versions.restore": "Restore",
