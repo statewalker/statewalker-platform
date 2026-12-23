@@ -14,15 +14,24 @@ export function decodeText(bytes: Uint8Array): string {
   }
 }
 
-/** The separator: the candidate found most often in the first line, outside quotes. */
+/**
+ * The separator: the candidate found most often in the first line, outside quotes. Commas that all
+ * stand between digits, on a line with another candidate, are decimal marks ("1,5;2,5").
+ */
 function separatorOf(text: string): string {
   const counts = new Map([",", ";", "\t", "|"].map((c) => [c, 0]));
   let quoted = false;
-  for (const c of text) {
+  let decimal = true;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
     if (c === '"') quoted = !quoted;
     else if (!quoted && (c === "\n" || c === "\r")) break;
-    else if (!quoted && counts.has(c)) counts.set(c, (counts.get(c) ?? 0) + 1);
+    else if (!quoted && counts.has(c)) {
+      counts.set(c, (counts.get(c) ?? 0) + 1);
+      if (c === ",") decimal &&= /^\d,\d$/.test(text.slice(Math.max(0, i - 1), i + 2));
+    }
   }
+  if (decimal && [";", "\t", "|"].some((c) => counts.get(c))) counts.delete(",");
   return [...counts].reduce((best, next) => (next[1] > best[1] ? next : best))[0];
 }
 
@@ -73,6 +82,8 @@ const escapeXml = (value: string) =>
 /** Excel's own limits: what a sheet can hold. */
 const MAX_ROWS = 1_048_576;
 const MAX_COLUMNS = 16_384;
+/** The longest sheet made, in characters of its XML: the browser refuses a string twice as long. */
+const MAX_XML = 256 * 1024 * 1024;
 
 /** A workbook (.xlsx) of one sheet holding `rows` as text; undefined when no sheet can hold them. */
 export function workbookOf(rows: string[][]): Uint8Array | undefined {
@@ -87,16 +98,20 @@ export function workbookOf(rows: string[][]): Uint8Array | undefined {
   const cols = widths
     .map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`)
     .join("");
-  const data = rows
-    .map((row, r) => {
-      const cells = row.map((value, c) =>
-        value === ""
-          ? ""
-          : `<c r="${names[c]}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`,
-      );
-      return `<row r="${r + 1}">${cells.join("")}</row>`;
-    })
-    .join("");
+  const lines: string[] = [];
+  let size = 0;
+  for (const [r, row] of rows.entries()) {
+    const cells = row.map((value, c) =>
+      value === ""
+        ? ""
+        : `<c r="${names[c]}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`,
+    );
+    const line = `<row r="${r + 1}">${cells.join("")}</row>`;
+    size += line.length;
+    if (size > MAX_XML) return undefined;
+    lines.push(line);
+  }
+  const data = lines.join("");
   const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

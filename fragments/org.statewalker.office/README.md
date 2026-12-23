@@ -31,7 +31,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 - A CSV or TSV file is made into a workbook of one sheet in the page (`client/csv.ts`), so it has the same grid. Every value stays the text it is in the file ("007"). The separator is the one its first line uses (`,`, `;`, tab or `|`); the text is UTF-8, UTF-16 with its mark, or Windows-1252.
 - The view's data names the file by its `uri`, with a `rev` that changes when the file does, and its texts in `labels` (de, fr, ru in `org.statewalker.office.l10n`); never the file's bytes, which the client half reads through the runtime's content route, as the page's member. A changed file is read again.
 - The keys for a selection (Delete, F2, Ctrl+C…), pressed in a viewer, stay there: the explorer has the same ones for its selected file.
-- A file that is damaged, protected by a password or not supported is said to be so. A workbook over 100 MB is not opened.
+- A file that is damaged, protected by a password or not supported is said to be so. A workbook over 100 MB is not opened, nor a CSV file of more than about 4 million values.
 - Each viewer is a module of its own, loaded the first time such a file is opened, with its engine (8 to 15 MB of WebAssembly, and the fonts the file needs). The page's build writes the engines' workers and WebAssembly beside its chunks (`@statewalker/devkit.app.node`).
 
 ## Requires
