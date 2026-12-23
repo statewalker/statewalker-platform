@@ -4,7 +4,7 @@
 // own SQLite database: sqlite-wasm, in memory. Requests go through the platform's one edge
 // (core.host/edge), as on every host. This is core.host.node's in-process host (localHost), with
 // sqlite-wasm in place of node:sqlite and without its files and alarms bookkeeping. As there, the
-// Worker's configuration declares the catalog's Workflows (statewalker/statewalker-root#879),
+// Worker's configuration declares the catalog's Workflows,
 // which CellB runs on workerd's engine (createProjectRuntime), so a fragment's jobs run here too.
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import {
@@ -42,11 +42,27 @@ const BINDINGS = {
 
 type Ctx = { id: { name?: string; toString(): string }; storage: never };
 
-let sqlite: Promise<Parameters<typeof wasmMemoryOpener>[0]> | undefined;
+type Sqlite = Parameters<typeof wasmMemoryOpener>[0];
+let sqlite: Promise<Sqlite> | undefined;
+
+/** What a reader sees when the platform cannot start in their browser. */
+export const START_FAILED =
+  "The platform could not start in this browser. Reload the page, or try another browser.";
+
+/** SQLite's WebAssembly, loaded once; a failed load is forgotten, so another try loads it again. */
+async function loadSqlite(): Promise<Sqlite> {
+  sqlite ??= sqlite3InitModule() as never;
+  try {
+    return await sqlite;
+  } catch (cause) {
+    sqlite = undefined;
+    throw new Error(`${START_FAILED} (SQLite did not load.)`, { cause });
+  }
+}
 
 /** Starts the host over `catalog` (by default the template application's). */
 export async function startTabHost({ catalog = templateCatalog }: { catalog?: Catalog } = {}) {
-  sqlite ??= sqlite3InitModule() as never;
+  const sql = await loadSqlite();
   const awake = new Set<string>(); // the objects CellB holds now, as `<kind>:<name>`
 
   abstract class Cell extends DurableObject<Env> {
@@ -125,7 +141,7 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
       ),
     } as never,
     {
-      openSql: wasmMemoryOpener(await sqlite),
+      openSql: wasmMemoryOpener(sql),
       files: new MemFilesApi(),
       bindings: await loadProjectBindings(config),
       // the objects stay until `restart()`; their databases are in memory, so they stay open

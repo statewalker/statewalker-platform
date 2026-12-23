@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.build-notebooks`: a builder of notebooks (statewalker-root#859): each Markdown or Observable Notebook Kit notebook of a project compiled by @statewalker/notebook-build into a page that runs its cells in the browser (npm imports and the runtime from a CDN), other files copied, into the manifest's output folder; a notebook that does not compile as a problem. Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.build-notebooks`: a builder of notebooks: each Markdown or Observable Notebook Kit notebook of a project compiled by @statewalker/notebook-build into a page that runs its cells in the browser (npm imports and the runtime from a CDN), other files copied, into the manifest's output folder; a notebook that does not compile as a problem. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

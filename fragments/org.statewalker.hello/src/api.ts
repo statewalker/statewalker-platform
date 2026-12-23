@@ -1,10 +1,8 @@
-// The hello fragment's public contract (the template's fragment, statewalker/statewalker-root#763),
-// in the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004):
-// its id, its commands with their title, input, output and errors (written in core.sdk's schema
-// API, plain JSON Schema as they are), its adapter, its typed change and its view. Copy it to start a fragment:
-// every key is `<id>/<local>` in kebab-case, built by `declare(ID)` from the id written once. It
-// imports only core.sdk's declaration and schema API, so a build can evaluate it
-// into `api.json`.
+// The hello fragment's public contract, in the fragment declaration API: its id, its commands with
+// their title, input, output and errors (written in core.sdk's schema API, plain JSON Schema as
+// they are), its adapter, its typed change and its view. Copy it to start a fragment: every key is
+// `<id>/<local>` in kebab-case, built by `declare(ID)` from the id written once. It imports only
+// core.sdk's declaration and schema API, so a build can evaluate it into `api.json`.
 
 import type { Failed } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
@@ -57,7 +55,7 @@ export const CountGreetings = command("greetings", {
   output: GreetingsSchema,
 });
 
-/** Greets `name` later, as a job of the caller's (statewalker/statewalker-root#879, #880): the
+/** Greets `name` later, as a job of the caller's: the
  * server part's Workflow "greet-later" waits `seconds`, then greets once. Answers with the job's
  * id at once; system.jobs lists, follows and cancels it. */
 export const GreetLater = command("greet-later", {

@@ -16,7 +16,7 @@ export const templateApp: Application = {
   // system.jobs: the jobs a greeting later runs, listed, followed and cancelled per member
   // system.members: who may use the workspace (View > Team)
   fragments: [L10N, WORKBENCH, JOBS, MEMBERS, HELLO],
-  // its brand (statewalker/statewalker-root#915): the page applies it; the files are in web/assets/
+  // its brand: the page applies it; the files are in web/assets/
   branding: {
     title: "Template",
     accent: "#0f766e",
@@ -44,6 +44,6 @@ export const templateApp: Application = {
     fonts: { sans: 'ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif' },
   },
   settings: {},
-  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  // its initial layout: the views its page opens, in order
   layout: [{ command: ShowHello.id }, { command: ShowJobs.id, zone: "aside" }],
 };

@@ -36,7 +36,7 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 - `AddConnection` mounts a bucket, asking for its fields in a dialog unless all are given, then lists it once and answers the connection with its `status`; `EditConnection` changes one, and needs the secret key again when the endpoint, bucket, folder or key id change; `RemoveConnection` unmounts it; `TestConnection` lists the bucket once with the stored key; `ListConnections` answers every connection without its secret.
 - The view object `storages` (`STORAGES_VIEW`): a page to add, test, edit and remove connections. Its menu items are in File, View, the explorer's toolbar (`+ S3`) and Settings.
 - Why a storage does not answer is said in plain words with what to change (`src/reasons.ts`: wrong keys, a clock that is off, no such bucket, a key that may not list it, another region, no answer), in the notifications and on the page, where what S3 said stands beneath it. A command's `status.error` stays what S3 said.
-- The client half names the storages page's tab (its title and icon).
+- The storages page's tab takes its title and icon from its view type.
 - `./backend`: importing it registers the `s3` files backend (`@statewalker/webrun-files-s3` over `@aws-sdk/client-s3`); also `describeS3Error` and `installDomParser` (a DOMParser for a Worker, which the AWS SDK's browser XML parser needs).
 
 ## Requires
@@ -50,13 +50,15 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 ```ts
 import "@statewalker/system.s3/backend";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import s3 from "@statewalker/system.s3";
 import { ListConnections, ShowStorages } from "@statewalker/system.s3/api";
 import workbench from "@statewalker/system.workbench";
 
-const app = await testApplication([l10n, workbench, files, s3]);
+const app = await testApplication([l10n, workbench, withServer(files, filesServer), s3]);
 await app.run(ShowStorages); // { surfaceId: "storages" }
 await app.run(ListConnections); // { connections: [] }
 ```
@@ -65,7 +67,7 @@ Adding a connection stores its key in the user's vault, which the page unlocks; 
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment and its api, its commands under its id, its client half in the package.
+- `tests/contract.test.ts`: the fragment and its api, its commands under its id.
 - `tests/s3.test.ts`: importing `./backend` registers `s3`; a spec without a connection is refused with the reason; an S3 error reads as one line; the DOMParser stand-in reads a listing S3 answers.
 - `tests/reasons.test.ts`: each mistake, answered by a server as S3 does and opened through the backend, is told apart, also when the storage worked at first; the words name the bucket and the address, in the notification and on the page.
 - `tests/dom-parser.test.ts`: the AWS SDK's browser XML parser, over the DOMParser stand-in, reads S3's answers as its Node parser does, and reports bad XML.

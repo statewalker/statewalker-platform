@@ -1,10 +1,8 @@
-// The todos fragment (the assistant application, statewalker/statewalker-root#847), in the
-// fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): the
-// user's todo list in its server part, reached only through its `Todos` adapter; a Todos view,
-// its tab's title and icon its view type's (so no client half), reloaded by the change the
-// server part announces; commands agents list and add with (never clear). Its contributions are
-// data (an array). It never imports the server part (src/server.ts, the `./server` entry): the
-// host pairs the two halves.
+// The todos fragment, in the fragment declaration API: the user's todo list in its server part,
+// reached only through its `Todos` adapter; a Todos view, its tab's title and icon its view type's
+// (so no client half), reloaded by the change the server part announces; commands agents list and
+// add with (never clear). Its contributions are data (an array). It never imports the server part
+// (src/server.ts, the `./server` entry): the host pairs the two halves.
 
 import {
   adapter,

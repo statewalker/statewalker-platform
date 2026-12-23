@@ -17,4 +17,5 @@ Each core package has a README that says what it does, how to use it and how it 
 | [UI components](ui-components.md) | Which components does `core.ui.view-shadcn` offer, and how do the toolbar and the tree behave? |
 | [devkit.app.node](devkit.app.node.md) | What does each build produce, and how does each host run it? |
 
-The signatures of every export are in the site's API section. To learn how to write a fragment, read the [fragment guide](../guide/README.md).
+Every export's signature is in the API pages: [core.sdk](https://platform.statewalker.com/api/core.sdk/), [core.host](https://platform.statewalker.com/api/core.host/), [core.host.node](https://platform.statewalker.com/api/core.host.node/), [core.host.workerd](https://platform.statewalker.com/api/core.host.workerd/), [core.host.browser](https://platform.statewalker.com/api/core.host.browser/) and
+[core.shell.browser](https://platform.statewalker.com/api/core.shell.browser/). To learn how to write a fragment, read the [fragment guide](../guide/README.md).

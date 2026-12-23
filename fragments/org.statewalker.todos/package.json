@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.todos`: the user's todo list, kept in its instance. A Todos view adds and clears; agents (and MCP) list and add, never clear (the assistant application, statewalker-root#847).",
+  "description": "The fragment `org.statewalker.todos`: the user's todo list, kept in its instance. A Todos view adds and clears; agents (and MCP) list and add, never clear (the assistant application).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
