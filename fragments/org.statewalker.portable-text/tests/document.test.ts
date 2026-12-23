@@ -165,3 +165,59 @@ test("a document emptied is an empty file, and an empty one takes text", () => {
   const typed = readDocument("hello\n").blocks;
   expect(writeDocument(readDocument(""), typed)).toBe("hello\n");
 });
+
+describe("a list is written as a whole", () => {
+  const item = (text: string, level: number, listItem: string) =>
+    ({
+      _type: "block",
+      _key: text,
+      style: "normal",
+      listItem,
+      level,
+      markDefs: [],
+      children: [{ _type: "span", _key: "s", text, marks: [] }],
+    }) as unknown as PortableTextBlock;
+
+  test.each([
+    ["1. a\n   - b\n\nend\n", 2, item("NEW", 2, "bullet"), "1. a\n   - b\n   - NEW\n\nend\n"],
+    ["1. a\n2. b\n\nend\n", 2, item("NEW", 1, "number"), "1. a\n2. b\n3. NEW\n\nend\n"],
+    ["1. a\n2. b\n", 0, item("NEW", 1, "number"), "1. NEW\n2. a\n3. b\n"],
+    ["1. a\n", 1, item("NEW", 2, "bullet"), "1. a\n   - NEW\n"],
+  ])("an item added at the end or the start of %j", (text, at, added, saved) => {
+    const doc = readDocument(text);
+    expect(writeDocument(doc, doc.blocks.toSpliced(at, 0, added))).toBe(saved);
+  });
+
+  test("the list beside an edited one stays as it was", () => {
+    const text = "* a\n* b\n\n1. c\n";
+    const doc = readDocument(text);
+    expect(writeDocument(doc, edit(doc, "c", "d"))).toBe("* a\n* b\n\n1. d\n");
+  });
+});
+
+test("a footnote that is one word or an address is kept as text, and its reference too", () => {
+  const text = "Said word[^1].\n\n[^1]: https://example.com\n";
+  const doc = readDocument(text);
+  expect((doc.blocks[1] as Block).markdown).toBe("[^1]: https://example.com");
+  expect(writeDocument(doc, edit(doc, "word", "WORD"))).toBe(text.replace("word", "WORD"));
+});
+
+test("math is kept as text, its backslashes too", () => {
+  for (const text of [
+    "$$\n\\begin{matrix}\na \\\\\nb\n\\end{matrix}\n$$ word\n",
+    "See $\\{x\\}$ word\n",
+  ]) {
+    const doc = readDocument(text);
+    expect(writeDocument(doc, edit(doc, "word", "WORD"))).toBe(text.replace("word", "WORD"));
+  }
+  // a price is not math, nor is what code says
+  expect(readDocument("$5 or `$$`\n").blocks[0]?._type).toBe("block");
+});
+
+test("an edit in a file with both line ends keeps each of the others", () => {
+  const text = "a\r\n\r\nword\n\nc\r\n";
+  const doc = readDocument(text);
+  expect(writeDocument(doc, edit(doc, "word", "WORD"))).toMatch(/^a\r\n\r\nWORD(\r?\n){2}c\r\n$/);
+  const one = readDocument("a\n\nb\n\nc\r\n\nd\n");
+  expect(writeDocument(one, edit(one, "b", "B"))).toBe("a\n\nB\n\nc\r\n\nd\n");
+});

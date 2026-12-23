@@ -19,8 +19,10 @@ export interface SourceBlock {
 }
 
 interface Piece {
-  /** Its text in the file, the blank lines after it included. */
+  /** Its text in the file, the blank lines after it included, each line's end as "\n". */
   source: string;
+  /** The same, letter for letter. */
+  raw: string;
   /** Its blocks' keys; none for a piece that isn't shown (link definitions). */
   keys: string[];
 }
@@ -32,10 +34,13 @@ export interface MarkdownDocument {
   pieces: Piece[];
   /** Each block as it was read: its piece, and its content to compare. */
   read: Map<string, { piece: number; content: string }>;
+  /** The line end of what is written anew: the one most of the file has. */
   eol: "\n" | "\r\n";
 }
 
 const FRONT_MATTER = /^---[ \t]*\n(?:[\s\S]*?\n)?---[ \t]*(?:\n+|$)/;
+
+const FOOTNOTE = /^ {0,3}\[\^[^\]]+\]:/m;
 
 let made = 0;
 const newKey = () => `m${(++made).toString(36)}`;
@@ -73,7 +78,9 @@ function cut(body: string): { source: string; type: string }[] {
   for (const token of marked.lexer(body, { gfm: true })) {
     const last = pieces.at(-1);
     if (token.type !== "space") {
-      pieces.push({ source: before + token.raw, type: token.type });
+      // `[^1]: https://example.com` is a footnote, not the definition of a link
+      const type = token.type === "def" && FOOTNOTE.test(token.raw) ? "footnote" : token.type;
+      pieces.push({ source: before + token.raw, type });
       before = "";
     } else if (last) last.source += token.raw;
     else before += token.raw;
@@ -91,11 +98,18 @@ const sourceBlock = (markdown: string, properties?: true): PortableTextBlock => 
   ...(properties ? { properties } : {}),
 });
 
+/** Math, which the editor has no blocks for: `$$`, or `$…$` with a backslash, which a paragraph
+ * loses. */
+const hasMath = (markdown: string) =>
+  /\$\$|\$[^$]*\\[^$]*\$/.test(markdown.replace(/(`+)[\s\S]*?\1/g, ""));
+
 /** The blocks of a piece, or a `source` block when they would not say the same again. */
 function blocksOf(piece: { source: string; type: string }, definitions: string) {
   const { source, type } = piece;
   const markdown = source.trim() === "" ? "" : source.replace(/^\n+|\s+$/g, "");
-  if (type !== "whole" && !/^ {0,3}\[\^[^\]]+\]:/m.test(markdown)) {
+  const asText =
+    type === "whole" || FOOTNOTE.test(markdown) || (type !== "code" && hasMath(markdown));
+  if (!asText) {
     const context = definitions && type !== "code" ? `\n\n${definitions}` : "";
     const blocks = markdownToBlocks(markdown + context);
     const exact = type === "code";
@@ -108,14 +122,19 @@ function blocksOf(piece: { source: string; type: string }, definitions: string) 
 
 /** Reads a Markdown file. */
 export function readDocument(text: string): MarkdownDocument {
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const windows = text.split("\r\n").length - 1;
+  const eol = windows * 2 > text.split("\n").length - 1 ? "\r\n" : "\n";
   const body = text.replace(/\r\n/g, "\n");
   const properties = FRONT_MATTER.exec(body)?.[0] ?? "";
   const doc: MarkdownDocument = { text, blocks: [], pieces: [], read: new Map(), eol };
+  let at = 0;
   const add = (source: string, blocks: PortableTextBlock[]) => {
+    const from = at;
+    for (const _ of source.split("")) at += text.startsWith("\r\n", at) ? 2 : 1;
+    const raw = text.slice(from, at);
     for (const block of blocks)
       doc.read.set(block._key, { piece: doc.pieces.length, content: contentOf(block) });
-    doc.pieces.push({ source, keys: blocks.map((block) => block._key) });
+    doc.pieces.push({ source, raw, keys: blocks.map((block) => block._key) });
     doc.blocks.push(...blocks);
   };
   if (properties) add(properties, [sourceBlock(properties.trimEnd(), true)]);
@@ -132,6 +151,8 @@ export function readDocument(text: string): MarkdownDocument {
 /** A piece of the text being saved: where it stood in the file, if it did. */
 interface Written {
   source: string;
+  /** For a piece as it was: its text letter for letter. */
+  raw?: string;
   piece?: number;
 }
 
@@ -164,9 +185,44 @@ function withHidden(doc: MarkdownDocument, written: Written[]): Written[] {
     let at = out.findLastIndex((w) => w.piece !== undefined && w.piece < i) + 1;
     // a definition whose neighbours are gone goes to the end, never above the properties
     if (at === 0 && i > 0) at = out.length;
-    out.splice(at, 0, { source: piece.source, piece: i });
+    out.splice(at, 0, { source: piece.source, raw: piece.raw, piece: i });
   });
   return out;
+}
+
+/** The pieces of `doc` that `blocks` still holds as they were, by the place of their first block. */
+function keptIn(doc: MarkdownDocument, blocks: readonly PortableTextBlock[]): Map<number, number> {
+  const kept = new Map<number, number>();
+  const pieceAt = (i: number) => doc.read.get(blocks[i]?._key as string)?.piece;
+  for (let i = 0; i < blocks.length; i++) {
+    const index = pieceAt(i);
+    const keys = index === undefined ? undefined : doc.pieces[index]?.keys;
+    const same = keys?.every((key, k) => {
+      const at = blocks[i + k];
+      return at?._key === key && contentOf(at) === doc.read.get(key)?.content;
+    });
+    if (index === undefined || !keys || !same) continue;
+    kept.set(i, index);
+    i += keys.length - 1;
+  }
+  // A list is written as a whole: one that an item was added to, at its start or its end, is not
+  // as it was. The list that stood beside it in the file is another one.
+  const inKept = (i: number) =>
+    [...kept].some(
+      ([from, piece]) => i >= from && i < from + (doc.pieces[piece]?.keys.length ?? 0),
+    );
+  const joins = (i: number, piece: number) =>
+    !!blocks[i]?.listItem && !inKept(i) && Math.abs((pieceAt(i) ?? -2) - piece) !== 1;
+  for (let more = true; more; ) {
+    more = false;
+    for (const [from, piece] of kept) {
+      const to = from + (doc.pieces[piece]?.keys.length ?? 0);
+      if (!blocks[from]?.listItem || !(joins(from - 1, piece) || joins(to, piece))) continue;
+      kept.delete(from);
+      more = true;
+    }
+  }
+  return kept;
 }
 
 /** The file's text for the blocks `now`: the text it was read from while they are unchanged. */
@@ -187,20 +243,16 @@ export function writeDocument(
     if (source) written.push({ source, ...(piece !== undefined ? { piece } : {}) });
     edited = [];
   };
+  const kept = keptIn(doc, blocks);
   for (let i = 0; i < blocks.length; ) {
-    const block = blocks[i] as PortableTextBlock;
-    const index = doc.read.get(block._key)?.piece;
+    const index = kept.get(i);
     const piece = index === undefined ? undefined : doc.pieces[index];
-    const kept = piece?.keys.every((key, k) => {
-      const at = blocks[i + k];
-      return at?._key === key && contentOf(at) === doc.read.get(key)?.content;
-    });
-    if (piece && kept) {
+    if (piece) {
       end();
-      written.push({ source: piece.source, piece: index as number });
+      written.push({ source: piece.source, raw: piece.raw, piece: index });
       i += piece.keys.length;
     } else {
-      edited.push(block);
+      edited.push(blocks[i] as PortableTextBlock);
       i++;
     }
   }
@@ -219,11 +271,12 @@ export function writeDocument(
       part.piece === before.piece + 1 &&
       before.source === doc.pieces[before.piece]?.source &&
       part.source === doc.pieces[part.piece]?.source;
-    if (i > 0 && !neighbours && !/\n[ \t]*\n$/.test(text)) text = `${text.trimEnd()}\n\n`;
-    text += part.source;
+    if (i > 0 && !neighbours && !/\n[ \t]*\r?\n$/.test(text))
+      text = `${text.trimEnd()}${doc.eol}${doc.eol}`;
+    text += part.raw ?? part.source.replace(/\n/g, doc.eol);
   });
   // the file ends as it did when its last piece is the last one still, else with one newline
   if (parts.at(-1)?.source !== doc.pieces.at(-1)?.source) text = text.trimEnd();
-  if (text && !text.endsWith("\n")) text += "\n";
-  return doc.eol === "\n" ? text : text.replace(/\n/g, "\r\n");
+  if (text && !text.endsWith("\n")) text += doc.eol;
+  return text;
 }

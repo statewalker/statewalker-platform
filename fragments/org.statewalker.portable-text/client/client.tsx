@@ -91,10 +91,13 @@ interface Shown {
 function RichText({
   shown,
   context,
+  leaving,
   onChange,
   onSave,
 }: {
   shown: Shown;
+  /** Given what writes at once the edit still waiting for its pause: called as the editor closes. */
+  leaving: { flush?(): void };
   context: InstanceContext;
   onChange(markdown: string): void;
   onSave(): void;
@@ -103,13 +106,17 @@ function RichText({
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // after a burst of operations, the editor's value as Markdown (a toolbar change makes no
   // mutation event until the next typing, so operations are watched too)
+  const write = () => {
+    clearTimeout(pending.current);
+    pending.current = undefined;
+    const value = editor.current?.getSnapshot().context.value;
+    if (value) onChange(writeDocument(shown.document, value));
+  };
   const changed = () => {
     clearTimeout(pending.current);
-    pending.current = setTimeout(() => {
-      const value = editor.current?.getSnapshot().context.value;
-      if (value) onChange(writeDocument(shown.document, value));
-    }, 150);
+    pending.current = setTimeout(write, 150);
   };
+  leaving.flush = () => pending.current !== undefined && write();
   // the outline too, after a pause: of a change from anywhere, and of the cursor's moves
   const outlined = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const outline = () => {
@@ -137,9 +144,7 @@ function RichText({
       onKeyDown={(e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
           e.preventDefault();
-          clearTimeout(pending.current);
-          const value = editor.current?.getSnapshot().context.value;
-          if (value) onChange(writeDocument(shown.document, value));
+          write();
           onSave();
         }
       }}
@@ -198,11 +203,13 @@ export function activate(renderer: ClientRenderer): void {
         shown = { ...shown, document: readDocument(text), revision: shown.revision + 1 };
         render();
       });
+      const leaving: { flush?(): void } = {};
       const render = () =>
         root.render(
           <RichText
             key={shown.revision}
             shown={shown}
+            leaving={leaving}
             context={context}
             onChange={(markdown) => {
               if (markdown === current) return;
@@ -226,6 +233,7 @@ export function activate(renderer: ClientRenderer): void {
           draft.remote(next.text ?? "");
         },
         dispose() {
+          leaving.flush?.();
           draft.flush();
           draft.dispose();
           // not while React renders the page (a surface's update): after it

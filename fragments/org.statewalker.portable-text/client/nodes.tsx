@@ -330,7 +330,8 @@ const callout = defineBlockObject({
   ),
 });
 
-/** Markdown edited as text inside the document: saved when the field is left, or with Mod-Enter. */
+/** Markdown edited as text inside the document, which has what is typed at once; Escape and
+ * Mod-Enter leave the field. */
 function SourceField({
   markdown,
   label,
@@ -365,7 +366,10 @@ function SourceField({
       });
     };
     const heard = (event: Event) => {
-      if (event.type === "input") el.rows = el.value.split("\n").length;
+      if (event.type === "input") {
+        el.rows = el.value.split("\n").length;
+        commit();
+      }
       if (event instanceof KeyboardEvent && event.type === "keydown") {
         const mod = event.ctrlKey || event.metaKey;
         // Mod-S saves the document with what is typed here

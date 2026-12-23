@@ -105,3 +105,21 @@ test("another writer's text replaces the document, and is not written back respe
     timeout: 3000,
   });
 });
+
+test("what is typed in such a field is written without leaving it, and when the editor closes", async () => {
+  const { written } = await opened(NOTE);
+  const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Properties" });
+  const type = (value: string) =>
+    act(async () => {
+      field.focus();
+      field.value = value;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await type("---\ntags: [roof]\n---");
+  await waitFor(() => expect(written.at(-1)).toBe(NOTE.replace("plan", "roof")), { timeout: 3000 });
+  expect(document.activeElement).toBe(field);
+  await type("---\ntags: [wall]\n---");
+  dispose?.();
+  dispose = undefined;
+  expect(written.at(-1)).toBe(NOTE.replace("plan", "wall"));
+});
