@@ -35,7 +35,7 @@ function supervisor(answers: Record<string, unknown>) {
       env: unknown,
     ) => {
       call(method: string, args?: unknown[]): Promise<unknown>;
-      reload(runtime: string, repository: unknown, from?: unknown): void;
+      reload(runtime: string, repository: unknown): void;
       alarm(): Promise<void>;
     }
   )(
@@ -91,7 +91,7 @@ test("the first archive records whose facet it is, and no later change names ano
   object.reload("alice/a", { owner: "alice", resolved });
   await object.call("describe");
   const scope = { runtime: "alice/a", owner: "alice" };
-  object.reload("alice/a", { owner: "bob", resolved: { ...resolved, y: { archive: "b" } } }, scope);
+  object.reload("alice/a", { owner: "bob", resolved: { ...resolved, y: { archive: "b" } } });
   await object.call("describe");
   await settled();
 
@@ -108,59 +108,41 @@ test("the first archive records whose facet it is, and no later change names ano
   });
 });
 
-test("a runtime that is gone leaves its name free: no code, owner or data of the old one", async () => {
-  const answers: Record<string, unknown> = { dump: { config: { id: "alice/a" } } };
-  const { object, kv, deleted } = supervisor(answers);
+test("a runtime that is gone leaves no code and no data, and its name stays its owner's", async () => {
+  const scope = { runtime: "alice/a", owner: "alice" };
+  const answers: Record<string, unknown> = {
+    dump: { config: { id: "alice/a" } },
+    entry: { value: "created" },
+    create: "created",
+  };
+  const { object, kv, loaded, deleted, settled } = supervisor(answers);
   object.reload("alice/a", { owner: "alice", resolved });
   await object.call("describe");
 
   await object.alarm(); // too early: the runtime is still there
-  expect(kv.has("scope")).toBe(true);
+  expect(kv.has("repository")).toBe(true);
   expect(deleted).toEqual([]);
 
-  answers.dump = {};
-  await object.alarm();
-  expect([...kv.keys()]).toEqual([]);
-  expect(deleted).toEqual(["runtime"]);
-});
-
-test("a facet that asks for code while it is taken away gets none", async () => {
-  const scope = { runtime: "alice/a", owner: "alice" };
-  const answers: Record<string, unknown> = {};
-  const { object, kv, loaded, settled } = supervisor(answers);
-  object.reload("alice/a", { owner: "alice", resolved });
-  await object.call("describe");
+  // installed code that asks for more while it is taken away gets nothing
   answers.dump = () => {
-    object.reload("alice/a", { owner: "bob", resolved }, scope);
+    object.reload("alice/a", { owner: "bob", resolved });
     return {};
   };
   await object.alarm();
-  loaded.length = 0;
-  await object.call("describe");
-  await settled();
-  expect(loaded).toEqual([{ id: "runtime@", scope: undefined }]);
-  expect([...kv.keys()]).toEqual([]);
+  expect(deleted).toEqual(["runtime"]);
+  expect([...kv]).toEqual([["scope", scope]]);
 
-  // nor later, by a stub it kept
-  expect(() => object.reload("alice/a", { owner: "bob", resolved }, scope)).toThrow(
-    /^Not this app runtime's/,
+  // another owner cannot take the name, so nothing that installed code left can act for them
+  const creates = (owner: string) => ["token", "alice/a", "create", [{ id: "alice/a", owner }]];
+  expect(await object.call("entry", creates("bob"))).toMatchObject({ status: 409 });
+  await expect(object.call("create", [{ id: "alice/a", owner: "bob" }])).rejects.toThrow(
+    /was another owner's/,
   );
-  expect([...kv.keys()]).toEqual([]);
-});
-
-test("a runtime made again under the name by another owner gets a worker of its own", async () => {
-  const answers: Record<string, unknown> = { dump: {} };
-  const { object, loaded, settled } = supervisor(answers);
-  object.reload("alice/a", { owner: "alice", resolved });
-  await object.call("describe");
-  await object.alarm();
-  object.reload("alice/a", { owner: "team", resolved });
-  await object.call("describe");
+  loaded.length = 0;
+  expect(await object.call("entry", creates("alice"))).toEqual({ value: "created" });
   await settled();
-  const last = loaded.pop();
-  expect(last?.scope).toEqual({ runtime: "alice/a", owner: "team" });
-  expect(loaded.map((l) => l.id)).not.toContain(last?.id);
-  expect(last?.id.split("@")[1]).toBe(loaded.find((l) => !l.id.endsWith("@"))?.id.split("@")[1]);
+  // the host's own code, still answering for its owner only
+  expect(loaded).toEqual([{ id: "alice/alice/a/runtime@", scope }]);
 });
 
 test("a new runtime under the name waits until the old one is gone", async () => {
@@ -180,7 +162,7 @@ test("a new runtime under the name waits until the old one is gone", async () =>
   object.reload("alice/a", { owner: "alice", resolved });
   await object.call("describe");
   const closing = object.alarm();
-  const creating = object.call("entry", ["token", "alice/a", "create", [{}]]);
+  const creating = object.call("entry", ["token", "alice/a", "create", [{ owner: "alice" }]]);
   await settled();
   dumped();
   await Promise.all([closing, creating]);

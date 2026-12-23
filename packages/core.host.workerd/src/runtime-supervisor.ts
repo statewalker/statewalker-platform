@@ -196,8 +196,9 @@ const NAMESPACES = ["FRAGMENT", "PROFILE", "STORE"];
 const CREATES = ["create", "importRuntime"];
 
 /** Whose facet it is: the app runtime and its owner. The supervisor records it when the runtime
- * asks for its first archive, so while the facet still runs only the host's own code, and never
- * changes it: the code of an archive cannot name another. */
+ * asks for its first archive, so while the facet still runs only the host's own code, and keeps it
+ * for good, also once the runtime is deleted: whatever installed code left behind (its storage, a
+ * worker that still runs) stays its owner's, and the name is not another owner's to take. */
 interface Scope {
   runtime: string;
   owner: string;
@@ -347,11 +348,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       }
       // at most a change and the way back to the previous code, twice over
       for (let i = 0; this.#requested && i < 4; i++) {
-        // the runtime went meanwhile, and what it asked for with it
-        if (!this.#scope) {
-          this.#requested = undefined;
-          break;
-        }
+        const gone = this.#gone;
         const previous = this.#repository;
         const requested = this.#requested;
         this.#ctx.storage.kv.put("repository", requested);
@@ -365,7 +362,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
           if (
             (await this.#codeId(previous)) !== (await this.#codeId(requested)) &&
             !this.#requested &&
-            this.#scope
+            gone === this.#gone
           )
             this.#requested = previous ?? { owner: requested.owner, resolved: {} };
         }
@@ -375,8 +372,18 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     }
 
     async call(method: string, args: unknown[] = []): Promise<unknown> {
-      // a new runtime under this name starts once the old one is gone altogether
-      if (CREATES.includes(method === "entry" ? String(args[2]) : method)) await this.#closing;
+      const entry = method === "entry";
+      if (CREATES.includes(entry ? String(args[2]) : method)) {
+        // a new runtime under this name starts once the old one is gone altogether
+        await this.#closing;
+        const [options] = (entry ? args[3] : args) as [{ owner?: unknown }?];
+        const scope = this.#scope;
+        if (scope && options?.owner !== scope.owner) {
+          const error = `The name ${scope.runtime} was another owner's: choose another`;
+          if (entry) return { status: 409, error };
+          throw new Error(error);
+        }
+      }
       // the debug route's inspection is the supervisor's own (the runtime answers it unsupervised)
       if (method === "supervision") return this.supervision();
       const answer = await this.#around((facet) => facet.call(method, args));
@@ -406,18 +413,17 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       }
     }
 
-    /** A runtime that is gone leaves nothing: whoever creates one under its name starts on the
-     * host's own code, as its owner, on an empty storage. The facet says whether it is gone; one
-     * that lies loses its own runtime only, since its storage goes with the record of its owner. */
+    /** A runtime that is gone leaves no code and no data: its owner may make a new one under its
+     * name, on the host's own code. The facet says whether it is gone; one that lies loses its own
+     * runtime only. */
     async #close() {
       await this.#around((facet) => facet.call("alarm", []));
       const left = (await (await this.#facet()).call("dump", [])) as { config?: unknown };
-      if (left?.config !== undefined || !this.#ctx.facets.delete) return;
+      if (left?.config !== undefined) return;
       this.#gone++;
       this.#requested = undefined;
-      this.#slot.delete();
       this.#ctx.storage.kv.delete("repository");
-      this.#ctx.storage.kv.delete("scope");
+      await this.#slot.delete();
     }
 
     // ---- what the facet calls (RuntimeSupervision) ----------------------------------------------
@@ -430,16 +436,11 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       return this.#ctx.storage.deleteAlarm();
     }
 
-    /** The runtime's repository changed: its next code, once the current call returns. `from` is
-     * the scope of the facet that asks. The host's own code has none: its first change records
-     * whose facet it is, and the archives are that owner's from then on. Installed code whose
-     * runtime went is not heard. */
-    reload(runtime: string, repository: Repository, from?: Scope) {
-      const known = this.#scope;
-      if (from && (from.runtime !== known?.runtime || from.owner !== known.owner))
-        throw new Error(`Not this app runtime's: "${runtime}"`);
-      const scope = known ?? { runtime, owner: repository.owner };
-      if (!known) this.#ctx.storage.kv.put("scope", scope);
+    /** The runtime's repository changed: its next code, once the current call returns. The first
+     * change records whose facet it is; the archives are that owner's from then on. */
+    reload(runtime: string, repository: Repository) {
+      const scope = this.#scope ?? { runtime, owner: repository.owner };
+      this.#ctx.storage.kv.put("scope", scope);
       this.#requested = { owner: scope.owner, resolved: { ...repository.resolved } };
     }
 
@@ -483,8 +484,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       return this.#of(name).deleteAlarm();
     }
     reload(name: string, repository: Repository) {
-      const { scope } = (this.ctx as { props: { scope?: Scope } }).props;
-      return this.#of(name).reload(name, repository, scope);
+      return this.#of(name).reload(name, repository);
     }
   }
 
