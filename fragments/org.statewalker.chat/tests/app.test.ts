@@ -28,6 +28,7 @@ import {
   SendMessage,
   SessionHistory,
   ShowSessions,
+  StopSession,
   sessionsView,
   sessionView,
 } from "../src/api.js";
@@ -97,6 +98,29 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
   expect(tab.model(surfaceId).busy).toBe(false);
   expect(tab.model(surfaceId).events).toEqual([]);
+  // what was said is kept, sent again or removed
+  const unsent = () => tab.model(surfaceId).unsent as { id: string; text: string }[];
+  const said = () => unsent().map((m) => m.text);
+  expect(said()).toEqual(["hello"]);
+  const [first] = unsent();
+  await tab.act(surfaceId, "send", { text: "other" });
+  await tab.until(() => unsent().length === 2);
+  await tab.act(surfaceId, "send", { text: "hello", retry: first?.id });
+  await tab.until(() => said()[0] === "other" && unsent().length === 2);
+  expect(said()).toEqual(["other", "hello"]);
+  // sent again or removed already (a second click, another tab): nothing happens to the others
+  await tab.act(surfaceId, "send", { text: "hello", retry: first?.id });
+  await tab.act(surfaceId, "forget", { id: first?.id });
+  const [other, hello] = unsent();
+  await tab.act(surfaceId, "forget", { id: other?.id });
+  await tab.act(surfaceId, "forget", { id: other?.id });
+  await tab.until(() => unsent().length < 2);
+  expect(said()).toEqual(["hello"]);
+  await tab.act(surfaceId, "forget", { id: hello?.id });
+  await tab.until(() => unsent().length === 0);
+  expect(tab.model(surfaceId).status).toBe("");
+  // nothing runs: a stop says so
+  expect(await run(StopSession, { id })).toEqual({ stopped: false });
   // deleting closes its view
   await tab.act(list, "delete", { id });
   await tab.until(() => tab.model(list).sessions.length === 0);
