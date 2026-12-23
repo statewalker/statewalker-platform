@@ -226,20 +226,26 @@ test("prefix: mcp is the runtime's MCP server", async () => {
   const { env, calls, token } = setup();
   const res = await edge(mcpPost("/runtimes/a/b/mcp", "tools/list", token), env);
   expect(res.status).toBe(200);
-  expect(calls[0]).toMatchObject({ name: "a/b", method: "entry" });
-  expect(calls[0]?.args[2]).toBe("tools");
+  // the tools, and the card that names the server: asked together, so in either order
+  expect(calls.map((c) => [c.name, c.method, c.args[2]]).sort()).toEqual([
+    ["a/b", "entry", "card"],
+    ["a/b", "entry", "tools"],
+  ]);
 });
 
 test("the old routes stay, as aliases of the prefix's", async () => {
   const { env, calls, token } = setup();
   await edge(post("/api/runtime/attach", { name: "a/b" }, token), env);
   await edge(get("/api/runtime/content?name=a%2Fb&uri=resource%3A%2F%2Fx", token), env);
-  await edge(mcpPost("/mcp/a/b", "tools/list", token), env);
-  expect(calls.map((c) => [c.name, c.args[2]])).toEqual([
+  const asked = () => calls.splice(0).map((c) => [c.name, c.args[2]]);
+  expect(asked()).toEqual([
     ["a/b", "attach"],
     ["a/b", "readContent"],
-    ["a/b", "tools"],
+  ]);
+  await edge(mcpPost("/mcp/a/b", "tools/list", token), env);
+  expect(asked().sort()).toEqual([
     ["a/b", "card"], // the MCP result names the server after the application
+    ["a/b", "tools"],
   ]);
 });
 
