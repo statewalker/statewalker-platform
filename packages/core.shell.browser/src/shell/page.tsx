@@ -58,6 +58,7 @@ import {
 } from "dockview-react";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -89,16 +90,9 @@ import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
+import { placingOrder, sizeTo, spotFor } from "./dock.js";
 import { openLayout } from "./layout.js";
-import {
-  type DeviceMode,
-  deviceMode,
-  edgeOf,
-  layouts,
-  placeOf,
-  pruneLayout,
-  stackFront,
-} from "./layouts.js";
+import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
@@ -128,7 +122,6 @@ const notPanel = (id: string) =>
   id === SETTINGS ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
-const zoneOf = (id: string) => pageSurfaces.zone(id);
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 /** This page's client stub: whose connection views are not panels. */
 let pageClient: ClientStub | undefined;
@@ -225,6 +218,18 @@ function useSurfaceIds(
     .filter((id) => id && which(id));
 }
 
+/** Whether a surface's data model arrived: its type's `place` is known. Its version comes last. */
+const hasModel = (client: ClientStub, id: string) =>
+  !client.surface(id)?.profile || client.version(id) !== undefined;
+
+/** Those of `ids` whose data model arrived; re-renders as they do. */
+function useWithModel(client: ClientStub, ids: readonly string[]): string[] {
+  const subscribe = useCallback((cb: () => void) => client.onChange(cb), [client]);
+  return useSyncExternalStore(subscribe, () => ids.filter((id) => hasModel(client, id)).join("\n"))
+    .split("\n")
+    .filter(Boolean);
+}
+
 /** This member's own dialogs (an approval of their call, an agent's question in their turn): the
  * runtime sends this page only its user's (#328); each is drawn as a modal, not as a panel. */
 function MemberDialogs({ mirror }: { mirror: SurfaceMirror }) {
@@ -273,6 +278,10 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
+/** The panels brought to the front, the last one first; kept as the dock is drawn again (another
+ * device mode or direction, the explorer opened again). */
+let recent: readonly string[] = [];
+
 function Dock({
   mirror,
   client,
@@ -288,6 +297,7 @@ function Dock({
   const t = useT();
   const [api, setApi] = useState<DockviewApi>();
   const ids = useSurfaceIds(mirror);
+  const ready = useWithModel(client, ids);
   const [closing] = useState(() => new Set<string>());
   const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
@@ -299,6 +309,17 @@ function Dock({
     });
     return () => off?.dispose();
   }, [api, mode, dir]);
+
+  // The panel in front, told to the runtime (File Properties shows its file). Before
+  // the panels are added, so the first ones count too.
+  useEffect(() => {
+    const off = api?.onDidActivePanelChange(({ panel }) => {
+      if (!panel) return;
+      recent = [panel.id, ...recent.filter((id) => id !== panel.id)];
+      front.set(client, panel.id);
+    });
+    return () => off?.dispose();
+  }, [api, client]);
 
   // Panels follow the surfaces: one per surface, gone with it. The first ones come back where
   // this mode's saved arrangement had them.
@@ -317,48 +338,36 @@ function Dock({
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
     }
-    for (const id of ids) {
-      if (api.getPanel(id)) continue;
+    const fresh = ready.filter((id) => ids.includes(id) && !api.getPanel(id));
+    for (const id of placingOrder(fresh, client)) {
       const homeId = pageSurfaces.home();
       const home = homeId ? api.getPanel(homeId) : undefined;
-      const zone = zoneOf(id);
-      const info = pageSurfaces.info(id);
-      const groupOf = (panel: string) =>
-        zoneOf(panel) === "main" ? pageSurfaces.info(panel)?.group?.id : undefined;
-      // a floating window is no place to open a view in: only the docked panels are references
-      const docked = api.panels.filter((p) => p.group.api.location.type === "grid");
-      const placed = docked.map((p) => ({
-        id: p.id,
-        zone: zoneOf(p.id),
-        group: groupOf(p.id),
-      }));
-      const editor = placed.find((p) => p.zone === "main" && !p.group);
-      const group = zone === "main" ? info?.group : undefined;
-      const position =
-        placeOf(id, zone, group, placed, homeId, dir) ??
-        (api.panels.length ? edgeOf(zone, placed, dir) : undefined);
+      const spot = spotFor(api, client, dir, recent, id);
       api.addPanel({
         id,
         component: "surface",
         title: titleOf(id, t, client),
         tabComponent: "surface",
-        params: { surfaceId: id },
+        params: { surfaceId: id, ...(spot.zone ? { zone: spot.zone } : {}) },
         // an embedded page loads again when its element moves in the document: it stays put instead
-        ...(info?.embeds ? { renderer: "always" as const } : {}),
-        ...(position ? { position } : {}),
+        ...(pageSurfaces.info(id)?.embeds ? { renderer: "always" as const } : {}),
+        ...(spot.floating
+          ? { floating: spot.floating }
+          : spot.position
+            ? { position: spot.position }
+            : {}),
       });
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
-      if (homeId && homeWidth && (id === homeId || (!editor && home)))
+      if (homeId && homeWidth && (id === homeId || (!spot.editor && home)))
         api.getPanel(homeId)?.group.api.setSize({ width: homeWidth });
-      if (zone === "aside" && info?.width)
-        api.getPanel(id)?.group.api.setSize({ width: info.width });
+      sizeTo(api.getPanel(id), spot);
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {
         closing.add(panel.id);
         panel.api.close();
       }
-  }, [api, ids, closing, t, client, dir]);
+  }, [api, ids, ready, closing, t, client, dir]);
 
   // A change of language retitles the panels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
@@ -379,14 +388,6 @@ function Dock({
       }),
     [api, client, t],
   );
-
-  // The panel in front, told to the runtime (File Properties shows its file).
-  useEffect(() => {
-    const off = api?.onDidActivePanelChange(({ panel }) => {
-      if (panel) front.set(client, panel.id);
-    });
-    return () => off?.dispose();
-  }, [api, client]);
 
   // A panel the person closes: the object's `close` (the explorer only hides).
   useEffect(() => {
