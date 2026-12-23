@@ -4,7 +4,7 @@
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { Toolbar } from "../../src/shell/workbench.js";
+import { PAGE, Toolbar } from "../../src/shell/workbench.js";
 
 it("draws a view object's toolbar items in the kit's Toolbar, running an item on click", async () => {
   const runs: unknown[] = [];
@@ -33,5 +33,7 @@ it("draws a view object's toolbar items in the kit's Toolbar, running an item on
   await act(() => new Promise((done) => setTimeout(done, 0)));
   expect(document.activeElement).toBe(second);
   fireEvent.click(second as HTMLElement);
-  expect(runs).toEqual([{ name: "run", context: { command: "files/refresh", args: undefined } }]);
+  expect(runs).toEqual([
+    { name: "run", context: { page: PAGE, command: "files/refresh", args: undefined } },
+  ]);
 });

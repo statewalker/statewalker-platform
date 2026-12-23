@@ -115,6 +115,7 @@ import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault-dialog.js";
 import {
   ActivityBar,
+  focusRequest,
   type MenuItem,
   PageItems,
   PageTexts,
@@ -298,21 +299,17 @@ function SurfacePanel({ params }: IDockviewPanelProps<{ surfaceId: string }>) {
 }
 
 /** Calls `show` with each view the runtime brings to the front (the workbench's `focus`: an
- * editor opened again), from now on. */
+ * editor opened again, a view this page's menu shows), from now on. */
 function useFocus(client: ClientStub, show: (id: string) => void) {
   const latest = useRef(show);
   latest.current = show;
   useEffect(() => {
-    let seen = Number(
-      (client.model(WORKBENCH) as { focus?: { id: string; n: number } } | undefined)?.focus?.n ?? 0,
-    );
+    // what was asked before this page showed anything is not asked of it
+    focusRequest(client.model(WORKBENCH), false);
     return client.onChange((id) => {
-      const focus =
-        id === WORKBENCH &&
-        (client.model(WORKBENCH) as { focus?: { id: string; n: number } } | undefined)?.focus;
-      if (!focus || focus.n <= seen) return;
-      seen = focus.n;
-      latest.current(String(focus.id));
+      const own = id.startsWith(DIALOGS_VIEW_PREFIX);
+      const view = own || id === WORKBENCH ? focusRequest(client.model(id), own) : undefined;
+      if (view) latest.current(view);
     });
   }, [client]);
 }
