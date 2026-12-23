@@ -26,6 +26,19 @@ function renamed(zip: Uint8Array, from: string, to: string): Uint8Array {
   return out;
 }
 
+/** The archive with every entry of its directory changed by `change`. */
+function declared(zip: Uint8Array, change: (view: DataView, at: number) => void): Uint8Array {
+  const out = zip.slice();
+  const view = new DataView(out.buffer);
+  let at = view.getUint32(out.length - 6, true);
+  while (view.getUint32(at, true) === 0x02014b50) {
+    const next = at + 46 + view.getUint16(at + 28, true) + view.getUint16(at + 30, true);
+    change(view, at);
+    at = next;
+  }
+  return out;
+}
+
 const base = (extra: Record<string, Uint8Array> = {}) =>
   zipSync({ "[Content_Types].xml": strToU8("<Types/>"), ...extra });
 
@@ -46,6 +59,49 @@ describe("zip bombs", () => {
     const many = base({ a: new Uint8Array(600_000), b: new Uint8Array(600_000) });
     await expect(OOXML.decompose(many)).rejects.toThrow(/too large/);
   });
+
+  test("the sizes an archive declares are not believed", async () => {
+    // each part of the directory: a size of 0
+    const bomb = declared(
+      base({ a: new Uint8Array(3_000_000), b: new Uint8Array(3_000_000) }),
+      (view, at) => view.setUint32(at + 24, 0, true),
+    );
+    expect((await OOXML.decompose(bomb)).a).toHaveLength(3_000_000);
+    LIMITS.part = 1_000_000;
+    await expect(OOXML.decompose(bomb)).rejects.toThrow(/too large/);
+    Object.assign(LIMITS, kept);
+    LIMITS.size = 4_000_000;
+    await expect(OOXML.decompose(bomb)).rejects.toThrow(/too large/);
+  });
+
+  test("many parts of the same packed bytes count each time", async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 2000 }, (_, i) => [`p${i}`, new Uint8Array(i ? 0 : 1024 * 1024)]),
+    );
+    const zip = zipSync(files);
+    const first = declared(zip, () => {});
+    const view = new DataView(first.buffer, first.byteOffset);
+    let packed = 0;
+    let offset = 0;
+    const bomb = declared(zip, (v, at) => {
+      if (!packed) {
+        packed = view.getUint32(at + 20, true);
+        offset = view.getUint32(at + 42, true);
+      }
+      v.setUint16(at + 10, 8, true);
+      v.setUint32(at + 20, packed, true);
+      v.setUint32(at + 24, 0, true);
+      v.setUint32(at + 42, offset, true);
+    });
+    const from = performance.now();
+    await expect(OOXML.decompose(bomb)).rejects.toThrow(/too large/);
+    expect(performance.now() - from).toBeLessThan(5000);
+  });
+
+  test("a document that takes too long to unpack is too large", async () => {
+    LIMITS.time = -1;
+    await expect(OOXML.decompose(base())).rejects.toThrow(/too large/);
+  });
 });
 
 describe("zip slip", () => {
@@ -53,6 +109,8 @@ describe("zip slip", () => {
     ["an absolute path", renamed(base({ "xx/evil": strToU8("x") }), "xx/evil", "/x/evil")],
     ["..", renamed(base({ "xx/evil": strToU8("x") }), "xx/evil", "../evil")],
     ["a backslash", renamed(base({ "xx/evil": strToU8("x") }), "xx/evil", "..\\evil")],
+    ["a path too deep", base({ [`${"a/".repeat(40)}b`]: strToU8("x") })],
+    ["a path too long", base({ ["a".repeat(1001)]: strToU8("x") })],
     [".git", renamed(base({ "xxxx/HEAD": strToU8("x") }), "xxxx/HEAD", ".git/HEAD")],
     [
       "the same name twice",

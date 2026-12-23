@@ -1,7 +1,8 @@
 // One part's change as unified diff text (statewalker/statewalker-root#863), by webrun-vcs'
 // DiffFormatter, as `git diff` writes it. An office suite writes its XML on one line, so an XML
 // part is diffed with a line break before each tag (only for the diff: the part keeps its bytes),
-// which makes a changed paragraph one changed line. A binary part is "Binary files differ".
+// which makes a changed paragraph one changed line. A binary part, or a very large
+// one, is "Binary files differ".
 
 import { ChangeType, type DiffEntry, DiffFormatter } from "@statewalker/vcs-commands";
 import type { Blobs } from "@statewalker/vcs-core";
@@ -15,7 +16,7 @@ const XML = /\.(xml|rels|xhtml|svg)$/i;
 
 /** An XML part with a line break before each tag; other parts as they are. */
 export function forDiff(path: string, bytes: Uint8Array): Uint8Array {
-  if (!XML.test(path)) return bytes;
+  if (!XML.test(path) || bytes.length > MAX_DIFF) return bytes;
   const text = dec.decode(bytes);
   if (text.includes("\0")) return bytes;
   return enc.encode(`${text.replace(/>\s*</g, ">\n<").trimEnd()}\n`);
@@ -31,6 +32,10 @@ export async function blobId(bytes: Uint8Array): Promise<string> {
   const hash = await sha1(all);
   return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** The largest part whose change is written out, in bytes: beyond it the two "differ", as binary
+ * parts do. A comparison takes ever longer with the lines that differ. */
+export const MAX_DIFF = 1024 * 1024;
 
 const ZERO = "0".repeat(40);
 
@@ -53,5 +58,5 @@ export async function partDiff(
     readOld: async () => a ?? new Uint8Array(),
     readNew: async () => b ?? new Uint8Array(),
   };
-  return new DiffFormatter(blobs).formatAll([entry]);
+  return new DiffFormatter(blobs, { bigFileThreshold: MAX_DIFF }).formatAll([entry]);
 }

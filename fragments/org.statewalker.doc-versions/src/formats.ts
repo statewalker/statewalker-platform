@@ -4,25 +4,37 @@
 // (a fixed time on every entry), so one version always rebuilds to the same bytes; ODF's
 // `mimetype` comes first and is stored, as its readers require.
 //
-// An archive is untrusted: it is checked before anything of it is unpacked, against its own
-// directory (LIMITS: at most `parts` parts, `part` bytes each and `size` bytes in all, unpacked),
-// and again after, against the bytes it really unpacked to (a header that lies). A part's name
+// An archive is untrusted: its parts are read within bounds (LIMITS: at most `parts` parts, `part`
+// bytes each and `size` bytes in all, unpacked, in `time` ms), counted as they unpack, whatever
+// its directory says of them (org.statewalker.compare's reader of archives). A part's name
 // must be a plain relative path (no leading `/`, no `\`, no `.`, `..`, `.git` or empty segment),
 // and no two names may collide once normalised (Unicode NFC, and case-folded, as a case-insensitive
 // file system would) nor be a part and a folder of other parts at once. A refused archive is
 // refused whole, and the refusal names none of its parts.
 
-import { type Unzipped, unzipSync, type Zippable, zipSync } from "fflate";
+import { openArchive, TooLarge } from "@statewalker/fragment.compare/archive";
+import { type Zippable, zipSync } from "fflate";
 import type { DocumentFormatApi, Parts } from "./api.js";
 
 /** What an archive may hold (a test lowers them). */
-export const LIMITS = { parts: 10_000, part: 64 * 1024 * 1024, size: 256 * 1024 * 1024 };
+export const LIMITS = {
+  parts: 10_000,
+  part: 64 * 1024 * 1024,
+  size: 256 * 1024 * 1024,
+  time: 5000,
+};
 /** Every rebuilt entry's time (ZIP's epoch is 1980). */
 const MTIME = new Date(Date.UTC(1980, 0, 1));
+
+/** The longest and the deepest path of a part: every folder is a tree of its own. */
+const MAX_PATH = 1000;
+const MAX_DEPTH = 32;
 
 /** Whether `path` may name a part (and so a path in a tree). */
 export const safePart = (path: string) =>
   path !== "" &&
+  path.length <= MAX_PATH &&
+  path.split("/", MAX_DEPTH + 1).length <= MAX_DEPTH &&
   !path.startsWith("/") &&
   !path.includes("\\") &&
   path.split("/").every((s) => s !== "" && s !== "." && s !== ".." && s.toLowerCase() !== ".git");
@@ -33,36 +45,33 @@ const folded = (path: string) => path.normalize("NFC").toLowerCase();
 class Refused extends Error {}
 
 function unzip(bytes: Uint8Array, title: string): Parts {
-  let count = 0;
-  let size = 0;
   const seen = new Set<string>();
-  let unzipped: Unzipped;
-  const tooLarge = () => new Refused(`The ${title} archive is too large`);
+  // by its own names: "__proto__" is a name as any other
+  const parts: Parts = Object.create(null);
   try {
-    unzipped = unzipSync(bytes, {
-      filter: (f) => {
-        if (f.name.endsWith("/")) return false; // a folder's own entry
-        count += 1;
-        size += f.originalSize;
-        if (count > LIMITS.parts || size > LIMITS.size || f.originalSize > LIMITS.part)
-          throw tooLarge();
-        if (!safePart(f.name))
-          throw new Refused(`The ${title} archive holds a part whose name is not a plain path`);
-        const key = folded(f.name);
-        if (seen.has(key)) throw new Refused(`The ${title} archive holds two parts of one name`);
-        seen.add(key);
-        return true;
-      },
-    });
+    // the reader also counts what is packed, and each part's asking
+    const size = 2 * LIMITS.size + bytes.length;
+    const archive = openArchive(bytes, { ...LIMITS, size });
+    if (!archive) throw new Refused(`This is not a ${title} archive`);
+    const names = archive.listed.filter((name) => !name.endsWith("/")); // a folder's own entry
+    for (const name of names) {
+      if (!safePart(name))
+        throw new Refused(`The ${title} archive holds a part whose name is not a plain path`);
+      const key = folded(name);
+      if (seen.has(key)) throw new Refused(`The ${title} archive holds two parts of one name`);
+      seen.add(key);
+    }
+    let total = 0;
+    for (const name of names) {
+      const part = archive.read(name) as Uint8Array;
+      total += part.length;
+      if (part.length > LIMITS.part || total > LIMITS.size) throw new TooLarge();
+      parts[name] = part;
+    }
   } catch (e) {
+    if (e instanceof TooLarge) throw new Error(`The ${title} archive is too large`);
     if (e instanceof Refused) throw new Error(e.message);
     throw new Error(`This is not a ${title} archive`);
-  }
-  // what it really unpacked to, whatever its directory said
-  let total = 0;
-  for (const part of Object.values(unzipped)) {
-    total += part.length;
-    if (part.length > LIMITS.part || total > LIMITS.size) throw new Error(tooLarge().message);
   }
   // a part that is also a folder of other parts ("a" and "a/b")
   for (const key of seen) {
@@ -71,13 +80,13 @@ function unzip(bytes: Uint8Array, title: string): Parts {
       if (seen.has(key.slice(0, i)))
         throw new Error(`The ${title} archive holds a part that is also a folder`);
   }
-  return unzipped;
+  return parts;
 }
 
 function zip(parts: Parts, first: [string, number][] = []): Uint8Array {
   // fflate writes the entries in the object's order: the ones the format wants first, then the
   // rest by path
-  const ordered: Zippable = {};
+  const ordered: Zippable = Object.create(null);
   for (const [path, level] of first) {
     const bytes = parts[path];
     if (bytes) ordered[path] = [bytes, { level: level as 0 | 6, mtime: MTIME }];

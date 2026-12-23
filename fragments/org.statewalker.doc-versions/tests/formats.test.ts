@@ -2,8 +2,9 @@
 // back together, byte for byte in every part; ODF's `mimetype` first and stored, as its readers
 // require; a file that is no archive refused.
 
-import { unzipSync } from "fflate";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
+import { partDiff } from "../src/diff.js";
 import { formatFor, ODF, OOXML } from "../src/formats.js";
 import { docx, odt, PNG } from "./fixtures.js";
 
@@ -54,4 +55,19 @@ test("formats by name", () => {
   expect(formatFor("sheet.XLSX")?.id).toBe("ooxml");
   expect(formatFor("letter.odt")?.id).toBe("odf");
   expect(formatFor("notes.md")).toBeUndefined();
+});
+
+test("a part may have any plain name, an object's own among them", async () => {
+  const names = ["[Content_Types].xml", "constructor", "word/toString", "word/été.xml"];
+  const parts = await OOXML.decompose(
+    zipSync(Object.fromEntries(names.map((name) => [name, strToU8(name)]))),
+  );
+  const again = await OOXML.decompose(await OOXML.reconstruct(parts));
+  expect(Object.keys(again).sort()).toEqual([...names].sort());
+});
+
+test("the change of a very large part is not written out", async () => {
+  const text = (word: string) => strToU8(`<a>${`<b>${word}</b>`.repeat(150_000)}</a>`);
+  const diff = await partDiff(undefined as never, "word/document.xml", text("x"), text("y"));
+  expect(diff).toMatch(/^Binary files .* differ$/m);
 });
