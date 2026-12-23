@@ -181,6 +181,7 @@ const Scope = ["user", "workspace"] as const;
 /** Publishes the workbench (menus, dialogs, notifications) or finds it open. */
 export const ShowWorkbench = command("show", {
   title: "Show the workbench",
+  access: "read", // every member's page asks for it as it starts
   input: {},
   output: Shown,
 });

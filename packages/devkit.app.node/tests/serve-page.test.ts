@@ -138,6 +138,17 @@ test("a connection at the runtime's prefix is bridged by connect", async () => {
   expect(asked).toEqual(["alice/my x events t"]);
 });
 
+test("a connection the runtime ends closes the page's socket", async () => {
+  const { port1, port2 } = new MessageChannel();
+  const { base } = await app(async () => ({ port: port2 as never, close: () => port2.close() }));
+  const ws = new WebSocket(`${base.replace("http", "ws")}/runtimes/ann/home/ws/runtime?token=t`);
+  await new Promise((resolve) => ws.addEventListener("open", resolve));
+  const closed = new Promise((resolve) => ws.addEventListener("close", resolve));
+  port1.close();
+  await closed;
+  expect(ws.readyState).toBe(WebSocket.CLOSED);
+}, 5_000);
+
 test("a connection to a malformed name is refused, and the server keeps serving (gate of #300)", async () => {
   const { base } = await app(async () => {
     throw new Error("not reached");

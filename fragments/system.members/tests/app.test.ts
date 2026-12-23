@@ -4,7 +4,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { commandsOf } from "@statewalker/core.sdk";
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, issueToken } from "@statewalker/core.sdk/access/tokens";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -109,10 +109,11 @@ test("a viewer reads the list without the form; promoted, they get it; removed, 
   await m.setRole({ name: "bob", role: "viewer" });
   await m.setRole({ name: "carol", role: "editor" });
   const bob = await page("bob");
-  await bob.tab.until(() => bob.model().fixed?.length === 2);
+  await bob.tab.until(() => bob.model().fixed?.length === 3);
   expect(bob.model()).toMatchObject({ others: [], form: [] });
   expect(bob.model().intro).toBe("Only an owner can change this list.");
-  expect(lines(bob.model().you)).toEqual(["bob: Viewer · you · here now"]);
+  expect(lines(bob.model().fixed)).toContain("bob: Viewer · you · here now");
+  expect(bob.model().you).toEqual([]); // a viewer's page runs no action
 
   // someone coming and leaving shows by itself
   const alice = await page("alice");
@@ -161,6 +162,33 @@ test("a member leaves once they confirm; the owner and an agent do not", async (
   void answer("leave").catch(() => {});
   await vi.waitFor(async () => expect((await m.listMembers({})).members).toHaveLength(1), 10_000);
   await expect(app.connect("bob")).rejects.toThrow();
+}, 60_000);
+
+test("leaving with a key gives up the key's access; through a team, nobody leaves alone", async () => {
+  const { app, m } = await team();
+  const enroll = (name: string, key: string) =>
+    app.host.api("profile", name, "enroll", key, { id: key, expires: Date.now() + 60_000 });
+  await m.setRole({ name: "crew", role: "editor" }); // a team
+  await enroll("alice", "a1");
+  await enroll("bob", "b1");
+  await m.setRole({ name: "bob", role: "editor" });
+  const leave = async (name: string, more: { person?: string; teams?: string[] }) => {
+    const token = issueToken(app.host.env.AUTH_SECRET_KEY as string, name, more);
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: app.runtime, args: [api.LeaveTeam.id, { confirm: false }] }),
+      }),
+    );
+    return res.status;
+  };
+  await leave("bob", { person: "b1" });
+  const names = async () => (await m.listMembers({})).members.map((r) => r.name);
+  expect(await names()).toEqual(["alice", "crew"]);
+  expect(await leave("bob", { person: "b1" })).toBe(403);
+  expect(await leave("carl", { teams: ["crew"] })).toBe(403);
+  expect(await names()).toEqual(["alice", "crew"]);
 }, 60_000);
 
 test("where people sign in with keys, the team shows names and keeps keys", async () => {

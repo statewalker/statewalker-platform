@@ -95,8 +95,9 @@ export const teamType = viewType({
       return { name: m.name, detail: detail.join(" · "), next, switch: make[next] };
     };
     const may = (m: Member) => admin && !m.fixed && m.name !== user;
-    // the member's own row: they may leave, unless the workspace is theirs
-    const leaves = (m: Member) => m.name === user && !m.fixed;
+    // the member's own row: they may leave, unless the workspace is theirs. Not offered to a viewer,
+    // whose page only reads: the runtime refuses every action of a view there
+    const leaves = (m: Member) => m.name === user && !m.fixed && level !== "read";
     data.you = members.filter(leaves).map(line);
     data.fixed = members.filter((m) => !may(m) && !leaves(m)).map(line);
     data.others = members.filter(may).map(line);

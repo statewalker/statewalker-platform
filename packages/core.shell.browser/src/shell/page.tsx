@@ -136,6 +136,7 @@ const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** What this browser keeps: a group of the settings dialog. */
 const BROWSER_DATA = "browser-data";
+const YOU = "you";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
  * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
@@ -145,6 +146,7 @@ const notPanel = (id: string) =>
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
   id === BROWSER_DATA ||
+  id === YOU ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);

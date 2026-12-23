@@ -3063,7 +3063,10 @@ export class RuntimeCell {
         const refuse = (why: string) => new AuthError(403, why, who.user);
         if (who.agent !== undefined) throw refuse(`${who.user}'s agent may not leave ${id}`);
         if (who.user === owner) throw refuse(`${owner} owns ${id} and cannot leave it`);
-        const team = who.teams.find((t) => t === owner || Object.hasOwn(access, t));
+        // among the teams a token acts through, its person's own key is themselves
+        const team = who.teams.find(
+          (t) => !t.startsWith(KEY_PREFIX) && (t === owner || Object.hasOwn(access, t)),
+        );
         if (team) throw refuse(`${who.user} is here through the team "${team}"`);
         await this.share(who.user, null);
       },
