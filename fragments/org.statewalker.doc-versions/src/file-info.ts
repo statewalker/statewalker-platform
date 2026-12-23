@@ -1,16 +1,23 @@
 // What the explorer shows of a document with versions, and offers on one
-// (statewalker/statewalker-root#1075): how many versions it has, whether the file differs from
-// the newest, and Save a version. The first two take reading the document's repository and the
+// (statewalker/statewalker-root#1075): its newest version, whether the file differs from it, its
+// versions and Save a version. The first two take reading the document's repository and the
 // whole file, so they are told in its details only, never in a list. For each caller as
 // `versions` answers them: a change to a part hidden from them is not told.
 
-import { Access, provide, type Workspace } from "@statewalker/core.sdk";
+import { provide, type Workspace } from "@statewalker/core.sdk";
 import { FileActions, FileFields, FileStatus, type InfoAsked } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { DocumentFormat, ID, SaveVersion, ShowVersions } from "./api.js";
 import { differs } from "./commands.js";
-import { currentParts, type Doc, documentOf, VersionStorage, withStore } from "./documents.js";
-import { type Store, versionsOf } from "./store.js";
+import {
+  currentParts,
+  type Doc,
+  documentOf,
+  VersionStorage,
+  withStore,
+  writes,
+} from "./documents.js";
+import { namesOf, type Store, versionsOf } from "./store.js";
 import { FILES, TEXTS } from "./texts.js";
 
 const translator = (workspace: Workspace) => workspace.require(L10n).translator(ID);
@@ -46,8 +53,11 @@ export const fileFields = () =>
         const t = await translator(workspace);
         const title = t("files.versions", FILES["files.versions"]);
         return ofVersioned(workspace, uris, asked, async (store) => {
-          const { length } = await versionsOf(store);
-          return [{ id: `${ID}/versions`, title, value: String(length) }];
+          const [newest] = await versionsOf(store);
+          if (!newest) return undefined;
+          const name = (await namesOf(store)).get(newest.number);
+          const value = name ? `${newest.number} · ${name}` : String(newest.number);
+          return [{ id: `${ID}/versions`, title, value }];
         });
       },
     }),
@@ -91,17 +101,20 @@ export const fileActions = () =>
         if (!uri || uris.length > 1) return [];
         const resource = workspace.resource(uri);
         if (!resource.path || !resource.get(DocumentFormat)) return [];
-        const mode = caller ? workspace.require(Access).of({ caller })(uri) : "admin";
-        if (mode !== "write" && mode !== "admin") return [];
         const t = await translator(workspace);
-        return [
-          {
-            title: t("versions.save", TEXTS["versions.save"]),
-            icon: "save",
-            command: SaveVersion.id,
-            args: { uri },
-          },
-        ];
+        const save = {
+          title: t("versions.save", TEXTS["versions.save"]),
+          icon: "save",
+          command: SaveVersion.id,
+          args: { uri },
+        };
+        const show = {
+          title: t("files.show", FILES["files.show"]),
+          icon: "history",
+          command: ShowVersions.id,
+          args: { uri },
+        };
+        return writes({ workspace, caller }, uri) ? [show, save] : [show];
       },
     }),
   });

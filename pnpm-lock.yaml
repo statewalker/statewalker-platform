@@ -928,6 +928,12 @@ importers:
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.compare
+      '@statewalker/fragment.doc-versions':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.doc-versions
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -2127,6 +2133,9 @@ importers:
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^

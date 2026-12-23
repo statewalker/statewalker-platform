@@ -3,8 +3,10 @@
 // them, read again when the document changes.
 
 import { Subscriber } from "@statewalker/core.host/testing";
+import type { AnyFragment } from "@statewalker/core.sdk";
+import compare from "@statewalker/fragment.compare";
 import { expect, test } from "vitest";
-import { SaveVersion, ShowVersions, versionsView } from "../src/api.js";
+import { NameVersion, SaveVersion, ShowVersions, versionsView } from "../src/api.js";
 import { folder, onDisk, put, RT, start } from "./app.js";
 import { base64, docx } from "./fixtures.js";
 
@@ -13,20 +15,21 @@ type Json = any;
 
 const DOC = "resource://p/report.docx";
 
-async function twoVersions() {
+async function twoVersions(extra: AnyFragment[] = []) {
   const dir = folder();
   put(dir, "report.docx", docx("Hello"));
-  const t = await start([onDisk(dir)]);
+  const t = await start([onDisk(dir)], extra);
   const a = await t.ok<{ id: string }>(t.alice, SaveVersion, { uri: DOC, message: "v1" });
   put(dir, "report.docx", docx("Hello again", { media: true }));
   const b = await t.ok<{ id: string }>(t.alice, SaveVersion, { uri: DOC, message: "v2" });
   return { ...t, dir, a: a.id, b: b.id };
 }
 
-const filled = (m: Json) => Array.isArray(m?.versions) && m.labels;
+/** Filled by the Show command: the last of its data is there. */
+const filled = (m: Json) => typeof m?.error === "string" && m.labels;
 
 test("a member's view: theirs alone, filled as them, its actions run as them", async () => {
-  const { h, alice, bob, ok, a, b } = await twoVersions();
+  const { h, alice, bob, ok, b } = await twoVersions();
   await h.api("runtime", RT, "setRules", [
     { path: `${DOC}/word/media`, mode: "hidden", user: "bob" },
   ]);
@@ -41,17 +44,6 @@ test("a member's view: theirs alone, filled as them, its actions run as them", a
   expect(model.name).toBe("report.docx");
   expect(model.versions.map((v: Json) => v.message)).toEqual(["v2", "v1"]);
   expect(aliceTab.model(surfaceId)).toBeUndefined();
-
-  // compare: the picture hidden from bob is not among the changes; one part's diff
-  await bobTab.act(surfaceId, "compare", { from: a, to: b });
-  await bobTab.until(() => (bobTab.model(surfaceId) as Json)?.changes?.length > 0);
-  expect((bobTab.model(surfaceId) as Json).changes.map((c: Json) => c.path)).toEqual([
-    "word/document.xml",
-  ]);
-  await bobTab.act(surfaceId, "part", { path: "word/document.xml" });
-  await bobTab.until(() =>
-    /\+<w:t>Hello again/.test((bobTab.model(surfaceId) as Json)?.diff ?? ""),
-  );
 
   // bob may not rebuild the version that holds the picture: the refusal shows
   await bobTab.act(surfaceId, "restore", { id: b });
@@ -103,4 +95,46 @@ test("a viewer's view: its write actions are refused by the runtime, nothing cha
     "v2",
     "v1",
   ]);
+});
+
+test("a member names a version, copies it beside the document, and compares two side by side", async () => {
+  const { h, alice, ok, a, b } = await twoVersions([compare]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowVersions, { uri: DOC });
+  await tab.until(() => filled(tab.model(surfaceId)));
+  const model = () => tab.model(surfaceId) as Json;
+  expect(model()).toMatchObject({ writable: true, comparable: true, changed: false });
+  await tab.act(surfaceId, "name", { id: a, name: "  Sent to\n the client " });
+  await tab.until(() => model().versions[1].name === "Sent to the client");
+  await tab.act(surfaceId, "copy", { id: a });
+  await tab.until(() => model().copied === "report (v1).docx");
+  await tab.act(surfaceId, "copy", { id: a });
+  await tab.until(() => model().copied === "report (v1, 2).docx");
+  await tab.act(surfaceId, "compare", { from: a, to: b });
+  await tab.until(() => [...tab.surfaces()].some((id) => id.startsWith("compare-")));
+  const beside = [...tab.surfaces()].find((id) => id.startsWith("compare-")) as string;
+  await tab.until(() => (tab.model(beside) as Json)?.before);
+  expect(tab.model(beside)).toMatchObject({
+    before: { version: a, label: "Sent to the client" },
+    after: { version: b, label: "Version 2" },
+  });
+});
+
+test("a document that can no longer be read says so, and keeps its versions; the title stays", async () => {
+  const { h, dir, alice, ok } = await twoVersions();
+  put(dir, "report.docx", new TextEncoder().encode("no archive"));
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowVersions, { uri: DOC });
+  await tab.until(() => filled(tab.model(surfaceId)));
+  expect(tab.model(surfaceId)).toMatchObject({ unreadable: true, error: "" });
+  expect((tab.model(surfaceId) as Json).versions).toHaveLength(2);
+  const title = (tab.model(surfaceId) as Json).title;
+  await ok(alice, NameVersion, {
+    uri: DOC,
+    id: (tab.model(surfaceId) as Json).versions[0].id,
+    name: "x",
+  });
+  await tab.until(() => (tab.model(surfaceId) as Json).stale > 0);
+  expect((tab.model(surfaceId) as Json).title).toBe(title);
+  expect(title).toBe("Versions: report.docx");
 });

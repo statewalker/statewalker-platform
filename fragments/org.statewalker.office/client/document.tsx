@@ -200,6 +200,8 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   return (
     <Frame
       surfaceId={surfaceId}
+      t={t}
+      uri={file.uri}
       bar={
         <>
           <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />

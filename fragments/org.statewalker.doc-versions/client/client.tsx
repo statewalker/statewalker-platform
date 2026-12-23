@@ -1,11 +1,11 @@
 // The versioned documents fragment's client half (statewalker/statewalker-root#863): the versions
-// view's panel, one component of webrun-views-react's tree drawn with the shadcn kit
-// (@statewalker/core.ui.view-shadcn, nothing of its own). It draws the view's whole data model (a
-// document's versions, a comparison of two of them part by part and one part's diff, filled as the
-// member) and runs the view's actions; its texts are the view's `labels`, in the interface
-// language.
+// view's panel, a document's history for people who never met git. A list of versions by name, date
+// and author; a click compares one with the document as it is now; the rest is in each version's
+// "…" menu. It draws the view's data model, filled as the member, and runs the view's actions; its
+// texts are the view's `labels`, in the interface language.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import { fromBase64 } from "@statewalker/core.sdk";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { PAGE, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
@@ -18,271 +18,289 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Badge,
   Button,
+  cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Input,
-  ScrollArea,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { BookmarkIcon, EllipsisIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type PartChange, VERSIONS_PANEL, type Version } from "../src/api.js";
+import { DownloadVersion, MAX_NAME, VERSIONS_PANEL, type Version } from "../src/api.js";
+import { TEXTS, type TextKey } from "../src/texts.js";
 
 interface Model {
-  labels?: Record<string, string>;
+  labels?: Partial<Record<TextKey, string>>;
   uri?: string;
   name?: string;
   versions?: Version[];
+  /** The document differs from its newest version. */
   changed?: boolean;
-  from?: string;
-  to?: string;
-  changes?: PartChange[];
-  path?: string;
-  diff?: string;
+  /** There is a file, and it is no document that can be read. */
+  unreadable?: boolean;
+  /** The member may save, name and restore. */
+  writable?: boolean;
   /** A comparison can be opened. */
   comparable?: boolean;
+  /** The name of the copy just made. */
+  copied?: string;
   error?: string;
-  /** The change stream's batch that last touched the document: the panel reads it again. */
+  /** Counts the changes to the document and its versions: the panel reads them again. */
   stale?: number;
 }
 
-/** "Now": the document as it is, in the To list. */
-const NOW = "now";
-const when = (at: number) => new Date(at).toLocaleString();
-const size = (n?: number) => (n === undefined ? "" : `${n} B`);
+type Translate = (key: TextKey, values?: Record<string, string | number>) => string;
+
+/** The page's context, once the page shows its runtime. */
+let page: ClientContext | undefined;
+
+/** "Dec 23, 11:27 PM", with the year when it is not this one. */
+const when = (at: number) =>
+  new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+    ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(at);
+
+/** What a version is called: its name, else its number. */
+const titleOf = (v: Version, t: Translate) => v.name ?? t("versions.number", { n: v.number });
+
+/** How it came to be, where that is not a member's plain "Save". */
+const originOf = (v: Version, t: Translate) =>
+  v.kind === "auto"
+    ? t("versions.auto")
+    : v.kind === "saved"
+      ? v.message === "Saved"
+        ? undefined
+        : v.message
+      : t(`versions.${v.kind}`, { n: v.of ?? "" });
+
+async function download(uri: string, id: string) {
+  if (!page) return;
+  const { name, base64 } = (await page.run(DownloadVersion.id, { uri, id })) as {
+    name: string;
+    base64: string;
+  };
+  const href = URL.createObjectURL(new Blob([fromBase64(base64)]));
+  Object.assign(document.createElement("a"), { href, download: name }).click();
+  URL.revokeObjectURL(href);
+}
 
 export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
   const m = useModel(client, surfaceId) as Model;
-  const l = m.labels ?? {};
-  const t = (key: string, english: string) => l[key] ?? english;
+  const t: Translate = (key, values = {}) =>
+    Object.entries(values).reduce(
+      (text, [name, value]) => text.replace(`{${name}}`, () => String(value)),
+      m.labels?.[key] ?? TEXTS[key],
+    );
   const act = (name: string, input: Record<string, unknown> = {}) =>
     runOn(client, surfaceId, name, input as never);
   const versions = m.versions ?? [];
-  const [message, setMessage] = useState("");
-  const [from, setFrom] = useState(m.from ?? "");
-  const [to, setTo] = useState(m.to || NOW);
-  const [restoring, setRestoring] = useState<Version | undefined>();
-  const label = (v: Version) => `${t("versions.number", "Version")} ${v.number}`;
+  const [name, setName] = useState("");
+  const [naming, setNaming] = useState<string>();
+  const [restoring, setRestoring] = useState<Version>();
+  /** The first version of a comparison, while the second is chosen. */
+  const [first, setFirst] = useState<Version>();
+  const [failed, setFailed] = useState("");
   // the document changed (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
     if (m.stale) runOn(client, surfaceId, "refresh", {});
   }, [m.stale, client, surfaceId]);
 
+  /** Two versions side by side, the older one first; one with the document as it is now. */
+  const compare = (a: Version, b?: Version) => {
+    const [from, to] = b && b.number < a.number ? [b, a] : [a, b];
+    act("compare", { from: from.id, to: to?.id ?? "", page: PAGE });
+    setFirst(undefined);
+  };
+  const chosen = (v: Version) => {
+    if (!first) compare(v);
+    else if (first.id === v.id) setFirst(undefined);
+    else compare(first, v);
+  };
+  const error = failed || m.error;
+  // the member's data comes after the view
+  if (typeof m.error !== "string") return null;
+  const canSave = m.writable && !m.unreadable && (m.changed || !versions.length);
+
   return (
-    <div className="flex h-full flex-col gap-3 p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{m.name}</span>
-        <Badge variant="secondary">{versions.length}</Badge>
-        <Button size="sm" variant="ghost" onClick={() => act("refresh")}>
-          {t("view.refresh", "Refresh")}
-        </Button>
-      </div>
-
-      {m.error ? (
+    <div className="flex flex-col gap-3 p-3 text-sm">
+      {error ? (
         <Alert variant="destructive">
-          <AlertDescription>{m.error}</AlertDescription>
+          <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      {m.changed ? (
-        <Alert>
-          <AlertDescription>
-            {t("view.changed", "The document changed since its last version.")}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      <div className="flex gap-2">
-        <Input
-          aria-label={t("versions.placeholder", "What changed")}
-          placeholder={t("versions.placeholder", "What changed")}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-        <Button
-          onClick={() => {
-            act("save", { message });
-            setMessage("");
+      <p role="status" className="text-muted-foreground">
+        {first
+          ? t("versions.pick", { name: titleOf(first, t) })
+          : m.copied
+            ? t("view.copied", { name: m.copied })
+            : m.unreadable
+              ? t("view.unreadable")
+              : !versions.length
+                ? t("view.empty")
+                : t(m.changed ? "view.changed" : "view.same")}
+      </p>
+      {first ? (
+        <Button size="sm" variant="ghost" onClick={() => setFirst(undefined)}>
+          {t("versions.cancel")}
+        </Button>
+      ) : canSave ? (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            act("save", { name });
+            setName("");
           }}
         >
-          {t("versions.save", "Save a version")}
-        </Button>
-      </div>
-
-      <ScrollArea className="max-h-72">
-        {versions.length ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("versions.number", "Version")}</TableHead>
-                <TableHead>{t("versions.message", "Message")}</TableHead>
-                <TableHead>{t("versions.author", "Author")}</TableHead>
-                <TableHead>{t("versions.date", "Date")}</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {versions.map((v) => (
-                <TableRow key={v.id}>
-                  <TableCell>{v.number}</TableCell>
-                  <TableCell>{v.message}</TableCell>
-                  <TableCell>{v.author}</TableCell>
-                  <TableCell>{when(v.at)}</TableCell>
-                  <TableCell className="flex justify-end gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => act("reconstruct", { id: v.id })}
-                    >
-                      {t("versions.reconstruct", "Reconstruct")}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setRestoring(v)}>
-                      {t("versions.restore", "Restore")}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <p className="text-muted-foreground text-sm">{t("versions.empty", "No versions yet.")}</p>
-        )}
-      </ScrollArea>
-
-      {versions.length ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={from} onValueChange={setFrom}>
-            <SelectTrigger className="w-40" aria-label={t("versions.compare", "Compare")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {versions.map((v) => (
-                <SelectItem key={v.id} value={v.id}>
-                  {label(v)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={to} onValueChange={setTo}>
-            <SelectTrigger className="w-40" aria-label={t("versions.now", "Now")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NOW}>{t("versions.now", "Now")}</SelectItem>
-              {versions.map((v) => (
-                <SelectItem key={v.id} value={v.id}>
-                  {label(v)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="secondary"
-            disabled={!from}
-            onClick={() => act("compare", { from, to: to === NOW ? "" : to })}
-          >
-            {t("versions.compare", "Compare")}
+          <Input
+            className="h-8"
+            aria-label={t("versions.placeholder")}
+            placeholder={t("versions.placeholder")}
+            maxLength={MAX_NAME}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button type="submit" size="sm">
+            {t("versions.save")}
           </Button>
-          {m.comparable ? (
-            <Button
-              variant="secondary"
-              disabled={!from}
-              onClick={() => act("beside", { from, to: to === NOW ? "" : to, page: PAGE })}
-            >
-              {t("versions.beside", "Side by side")}
-            </Button>
-          ) : null}
-        </div>
+        </form>
       ) : null}
 
-      {m.from ? (
-        <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
-          <ScrollArea>
-            {m.changes?.length ? (
-              <Table aria-label={t("compare.title", "Changes")}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("compare.part", "Part")}</TableHead>
-                    <TableHead>{t("compare.change", "Change")}</TableHead>
-                    <TableHead>{t("compare.size", "Size")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {m.changes.map((c) => (
-                    <TableRow
-                      key={c.path}
-                      data-state={c.path === m.path ? "selected" : undefined}
-                      onClick={() => act("part", { path: c.path })}
-                    >
-                      <TableCell className="font-mono text-xs">{c.path}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{t(`change.${c.change}`, c.change)}</Badge>
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {size(c.before)} → {size(c.after)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            ) : (
-              <p className="text-muted-foreground text-sm">
-                {t("compare.none", "No part differs.")}
-              </p>
-            )}
-          </ScrollArea>
-          <ScrollArea>
-            {m.diff ? (
-              <section aria-label={t("compare.diff", "Diff")}>
-                <pre className="font-mono text-xs">{m.diff}</pre>
-              </section>
-            ) : (
-              <p className="text-muted-foreground text-sm">
-                {t("compare.nodiff", "Select a part to see its diff.")}
-              </p>
-            )}
-          </ScrollArea>
-        </div>
-      ) : (
-        <p className="text-muted-foreground text-sm">
-          {t("compare.pick", "Select two versions to compare their parts.")}
-        </p>
-      )}
+      <ul className="-mx-2 flex flex-col">
+        {versions.map((v, i) =>
+          naming === v.id ? (
+            <li key={v.id} className="px-2 py-1.5">
+              <NameField
+                t={t}
+                name={v.name ?? ""}
+                onDone={(given) => {
+                  if (given !== undefined) act("name", { id: v.id, name: given });
+                  setNaming(undefined);
+                }}
+              />
+            </li>
+          ) : (
+            <li
+              key={v.id}
+              className={cn(
+                "group flex items-center rounded-md pe-1 hover:bg-accent",
+                first?.id === v.id && "bg-accent",
+              )}
+            >
+              <button
+                type="button"
+                className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                title={m.comparable && !first ? t("versions.compare") : undefined}
+                disabled={!m.comparable}
+                onClick={() => chosen(v)}
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  <span className="truncate">{titleOf(v, t)}</span>
+                  {v.name ? (
+                    <BookmarkIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  ) : null}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {[
+                    v.name ? t("versions.number", { n: v.number }) : undefined,
+                    when(v.at),
+                    v.kind === "auto" ? undefined : v.author,
+                    originOf(v, t),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`${t("versions.more")}: ${titleOf(v, t)}`}
+                    className="text-muted-foreground"
+                  >
+                    <EllipsisIcon />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {m.comparable ? (
+                    <>
+                      <DropdownMenuItem onSelect={() => compare(v)}>
+                        {t("versions.compare")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={!versions[i + 1]}
+                        onSelect={() => compare(v, versions[i + 1])}
+                      >
+                        {t("versions.previous")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem disabled={versions.length < 2} onSelect={() => setFirst(v)}>
+                        {t("versions.with")}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  ) : null}
+                  {m.writable ? (
+                    <DropdownMenuItem onSelect={() => setNaming(v.id)}>
+                      {t("versions.name")}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {m.writable ? (
+                    <DropdownMenuItem onSelect={() => act("copy", { id: v.id })}>
+                      {t("versions.copy")}
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setFailed("");
+                      download(m.uri ?? "", v.id).catch((e: Error) => setFailed(e.message));
+                    }}
+                  >
+                    {t("versions.download")}
+                  </DropdownMenuItem>
+                  {m.writable && !m.unreadable ? (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={() => setRestoring(v)}>
+                        {t("versions.restore")}
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </li>
+          ),
+        )}
+      </ul>
 
       <AlertDialog
         open={restoring !== undefined}
-        onOpenChange={(o) => !o && setRestoring(undefined)}
+        onOpenChange={(open) => !open && setRestoring(undefined)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t("versions.restore", "Restore")} {restoring ? restoring.number : ""}
+              {restoring ? t("versions.restore.title", { name: titleOf(restoring, t) }) : ""}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t(
-                "versions.confirm",
-                "Restore this version? The document goes back as it holds it; a version of the present state is saved first.",
-              )}
-            </AlertDialogDescription>
+            <AlertDialogDescription>{t("versions.restore.text")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("versions.cancel", "Cancel")}</AlertDialogCancel>
+            <AlertDialogCancel>{t("versions.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (restoring) act("restore", { id: restoring.id });
                 setRestoring(undefined);
               }}
             >
-              {t("versions.restore", "Restore")}
+              {t("versions.restore.run")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -291,8 +309,40 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** A version's name, typed in its place in the list: Enter or leaving it keeps it, Escape not. */
+function NameField(p: { t: Translate; name: string; onDone(name?: string): void }) {
+  const [name, setName] = useState(p.name);
+  const keep = () => p.onDone(name.trim() === p.name ? undefined : name.trim());
+  return (
+    <>
+      <Input
+        // the menu's own item was the last thing focused: the field takes over once it is closed
+        ref={(field) => {
+          if (field) setTimeout(() => field.focus());
+        }}
+        className="h-8"
+        aria-label={p.t("versions.name.label")}
+        placeholder={p.t("versions.name.label")}
+        maxLength={MAX_NAME}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={keep}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") keep();
+          if (e.key === "Escape") p.onDone();
+        }}
+      />
+      <p className="pt-1 text-xs text-muted-foreground">{p.t("versions.name.hint")}</p>
+    </>
+  );
+}
+
 export function activate(renderer: ClientRenderer): void {
   // the tab (its title, already in the interface language, and its icon) comes with the view
   // type: no surface to register
   renderer.component?.(VERSIONS_PANEL, DocVersionsPanel);
+}
+
+export function start(context: ClientContext): void {
+  page = context;
 }

@@ -3,7 +3,7 @@
 
 import { type CommandScope, type Ctx, provide } from "@statewalker/core.sdk";
 import { Compare, type Side, VersionSource } from "@statewalker/fragment.compare/api";
-import { ID, ListVersions } from "./api.js";
+import { ID, ListVersions, MAX_VERSIONS } from "./api.js";
 import { versionOf } from "./commands.js";
 import { documentOf, VersionStorage } from "./documents.js";
 import { TEXTS } from "./texts.js";
@@ -31,11 +31,12 @@ export async function showBeside(
   uri: string,
   { from, to, page }: { from: string; to?: string; page?: string },
 ) {
-  const { versions } = await scope.runtime.run(ListVersions, { uri });
-  const number = await scope.t("versions.number", TEXTS["versions.number"]);
+  const { versions } = await scope.runtime.run(ListVersions, { uri, max: MAX_VERSIONS });
+  const number = await scope.t("versions.number", TEXTS["versions.number"], { n: "{n}" });
   const side = (id: string): Side => {
-    const n = versions.find((v) => v.id === id)?.number;
-    return { uri, source: ID, version: id, ...(n ? { label: `${number} ${n}` } : {}) };
+    const v = versions.find((v) => v.id === id);
+    const label = v && (v.name ?? number.replace("{n}", String(v.number)));
+    return { uri, source: ID, version: id, ...(label ? { label } : {}) };
   };
   await scope.runtime.run(Compare, {
     before: side(from),

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // The client half in jsdom (statewalker/statewalker-root#863): it registers the versions panel and
-// the versions views' tab; the panel draws the model's versions, comparison and diff with the
-// labels it is given, and its buttons run the view's actions.
+// the versions views' tab; the panel draws the model's versions with the labels it is given, and its
+// buttons and menus run the view's actions.
 
 import { declaredContributions } from "@statewalker/core.sdk";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, DocVersionsPanel } from "../client/client.js";
 import { VERSIONS_PANEL, VERSIONS_TYPE, versionsView } from "../src/api.js";
@@ -20,6 +20,7 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 afterEach(() => {
+  cleanup();
   document.body.innerHTML = "";
 });
 
@@ -36,25 +37,27 @@ function clientWith(model: object) {
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
+const C = "c".repeat(40);
 const model = {
   labels: { ...TEXTS, "versions.save": "Enregistrer une version" },
   uri: "resource://p/report.docx",
   name: "report.docx",
   versions: [
-    { id: B, number: 2, message: "second", author: "bob", at: 0 },
-    { id: A, number: 1, message: "first", author: "alice", at: 0 },
+    { id: C, number: 3, message: "Changed", kind: "auto", author: "auto", at: 0 },
+    { id: B, number: 2, message: "Saved", kind: "saved", name: "Sent", author: "bob", at: 0 },
+    { id: A, number: 1, message: "first draft", kind: "saved", author: "alice", at: 0 },
   ],
   changed: true,
-  from: A,
-  to: B,
-  changes: [
-    { path: "word/document.xml", change: "modified", before: 10, after: 12 },
-    { path: "word/media/image1.png", change: "added", after: 11 },
-  ],
-  path: "word/document.xml",
-  diff: "-<w:t>World</w:t>\n+<w:t>There</w:t>",
+  writable: true,
+  comparable: true,
   error: "",
 };
+const menuOf = (name: string) => {
+  const button = screen.getByRole("button", { name: `More: ${name}` });
+  fireEvent.keyDown(button, { key: "Enter" });
+  return (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: item }));
+};
+const last = (name: string, context: object) => [ID, { name, context }] as const;
 
 test("the fragment declares its panel; activate registers it, the tab is the view type's", () => {
   expect(fragment.client?.components).toEqual([VERSIONS_PANEL]);
@@ -70,41 +73,82 @@ test("the fragment declares its panel; activate registers it, the tab is the vie
   expect(type).toMatchObject({ title: "Versions", icon: "history" });
 });
 
-test("the panel draws the versions, the comparison and the diff in the labels' language", () => {
+test("versions by their names, how each came to be, and no id, part or diff", () => {
   const { props, run } = clientWith(model);
-  render(<DocVersionsPanel {...props} />);
-  expect(screen.getByText("report.docx")).toBeTruthy();
-  expect(screen.getByText("second")).toBeTruthy();
-  expect(screen.getByText("first")).toBeTruthy();
-  expect(screen.getByText("The document changed since its last version.")).toBeTruthy();
-  expect(screen.getByText("modified")).toBeTruthy();
-  expect(screen.getByText("added")).toBeTruthy();
-  expect(screen.getByLabelText("Diff").textContent).toContain("+<w:t>There</w:t>");
-  fireEvent.click(screen.getByText("word/media/image1.png"));
-  expect(run).toHaveBeenLastCalledWith(ID, {
-    name: "part",
-    context: { path: "word/media/image1.png" },
-  });
-  fireEvent.change(screen.getByLabelText("What changed"), { target: { value: "third" } });
+  const { container } = render(<DocVersionsPanel {...props} />);
+  const rows = screen.getAllByRole("listitem").map((r) => r.textContent ?? "");
+  expect(rows[0]).toMatch(/^Version 3.*Saved automatically$/);
+  expect(rows[1]).toMatch(/^SentVersion 2 · .* · bob$/);
+  expect(rows[2]).toMatch(/^Version 1.* · alice · first draft$/);
+  expect(container.textContent).not.toContain(A);
+  expect(screen.getByRole("status").textContent).toBe("Changed since the last version.");
+  fireEvent.change(screen.getByLabelText("Name (optional)"), { target: { value: "Final" } });
   fireEvent.click(screen.getByText("Enregistrer une version"));
-  expect(run).toHaveBeenLastCalledWith(ID, { name: "save", context: { message: "third" } });
-  fireEvent.click(screen.getAllByText("Reconstruct")[1] as HTMLElement);
-  expect(run).toHaveBeenLastCalledWith(ID, { name: "reconstruct", context: { id: A } });
+  expect(run).toHaveBeenLastCalledWith(...last("save", { name: "Final" }));
 });
 
-test("restoring asks first", () => {
+test("a click compares a version with the document; the menu with the one before, or any other", () => {
   const { props, run } = clientWith(model);
   render(<DocVersionsPanel {...props} />);
-  fireEvent.click(screen.getAllByText("Restore")[1] as HTMLElement);
-  expect(run).not.toHaveBeenCalledWith(ID, expect.objectContaining({ name: "restore" }));
-  const confirm = screen.getAllByText("Restore").at(-1) as HTMLElement;
-  fireEvent.click(confirm);
-  expect(run).toHaveBeenLastCalledWith(ID, { name: "restore", context: { id: A } });
+  fireEvent.click(screen.getByText("Sent"));
+  expect(run).toHaveBeenLastCalledWith(ID, {
+    name: "compare",
+    context: expect.objectContaining({ from: B, to: "" }),
+  });
+  menuOf("Version 3")("Compare with the version before");
+  expect(run).toHaveBeenLastCalledWith(ID, {
+    name: "compare",
+    context: expect.objectContaining({ from: B, to: C }),
+  });
+  menuOf("Version 1")("Compare with…");
+  expect(screen.getByRole("status").textContent).toContain("Version 1");
+  fireEvent.click(screen.getByText("Version 3"));
+  // the older one is first, whichever was chosen first
+  expect(run).toHaveBeenLastCalledWith(ID, {
+    name: "compare",
+    context: expect.objectContaining({ from: A, to: C }),
+  });
+});
+
+test("a version is named in its place; restoring asks first", () => {
+  const { props, run } = clientWith(model);
+  render(<DocVersionsPanel {...props} />);
+  menuOf("Version 1")("Name…");
+  const field = screen.getByLabelText("Name of the version");
+  fireEvent.change(field, { target: { value: " Draft " } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(run).toHaveBeenLastCalledWith(...last("name", { id: A, name: "Draft" }));
+  run.mockClear();
+  menuOf("Sent")("Restore…");
+  expect(run).not.toHaveBeenCalled();
+  expect(screen.getByRole("alertdialog").textContent).toContain("Restore Sent?");
+  fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+  expect(run).toHaveBeenLastCalledWith(...last("restore", { id: B }));
+});
+
+test("who may only read is offered no change; an unreadable document is not restored over", () => {
+  const { props } = clientWith({ ...model, writable: false });
+  const view = render(<DocVersionsPanel {...props} />);
+  expect(screen.queryByText("Enregistrer une version")).toBeNull();
+  menuOf("Sent");
+  const items = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
+  expect(items()).toEqual([
+    "Compare with the document now",
+    "Compare with the version before",
+    "Compare with…",
+    "Download",
+  ]);
+  view.unmount();
+  render(<DocVersionsPanel {...clientWith({ ...model, unreadable: true }).props} />);
+  expect(screen.getByRole("status").textContent).toMatch(/isn't a readable document/);
+  menuOf("Sent");
+  expect(items()).toContain("Save a copy");
+  expect(items()).not.toContain("Restore…");
 });
 
 test("no versions yet; a stale view is read again", () => {
-  const { props, run } = clientWith({ ...model, versions: [], from: "", stale: 3 });
+  const { props, run } = clientWith({ ...model, versions: [], stale: 3 });
   render(<DocVersionsPanel {...props} />);
-  expect(screen.getByText("No versions yet.")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toMatch(/^No versions yet/);
   expect(run).toHaveBeenCalledWith(ID, { name: "refresh", context: {} });
 });
