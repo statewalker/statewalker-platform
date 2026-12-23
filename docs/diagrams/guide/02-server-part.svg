@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="780" viewBox="0 0 1280 780" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
 <title id="t">The server part, zoomed: its instance, storage, keyed instances, context and reserved methods</title>
-<desc id="d">The server parts lane in detail; the other lanes are dimmed in their places. The fragment instance, named &lt;user&gt;/&lt;app&gt;/&lt;fragment&gt;, runs the methods of defineServer and keeps caches while it is awake. Under it: its storage, ctx.state and ctx.storage (its declared stored state and SQLite tables of its own), and its keyed instances, reached with ctx.instances.get(key). Below: what each method gets as ctx (state, storage, files, watch; the envelope and access.check; emit and ask towards its runtime; alarm.set and key; instances; jobs.start and workflows; the declared loader and objects), the reserved methods alarm, fetch, export and import, and the FragmentDO supervisor, planned to run the fragment's code in a facet. Its gateway in the runtime calls it over RPC as the caller and hears its events; it starts Workflows in the host lane; its code, the ./server entry, loads from the archive store. A note says the runtime half reaches its server part only through its gateway and imports server.ts as a type only.</desc>
+<desc id="d">The server parts lane in detail; the other lanes are dimmed in their places. The fragment instance, named &lt;user&gt;/&lt;name&gt;/&lt;fragment&gt;, runs the methods of defineServer and keeps caches while it is awake. Under it: its storage, ctx.state and ctx.storage (its declared stored state and SQLite tables of its own), and its keyed instances, reached with ctx.instances.get(key). Below: what each method gets as ctx (state, storage, files, watch; the envelope and access.check; emit and ask towards its runtime; alarm.set and key; instances; jobs.start and workflows; the declared loader and objects), the reserved methods alarm, fetch, export and import, and the FragmentDO supervisor, which runs the code of a fragment loaded at run time in a facet. Its gateway in the runtime calls it over RPC as the caller and hears its events; it starts Workflows in the host lane; its code, the ./server entry, loads from the archive store. A note says the runtime half reaches its server part only through its gateway and imports server.ts as a type only.</desc>
 <defs>
 <marker id="a-a2ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
 <path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/>
@@ -201,7 +201,7 @@
 </g>
 <text x="867" y="122" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">Fragment instance</text>
 <text x="867" y="142" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
-<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">&lt;user&gt;/&lt;app&gt;/&lt;fragment&gt;</tspan>
+<tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">&lt;user&gt;/&lt;name&gt;/&lt;fragment&gt;</tspan>
 </text>
 <text x="867" y="159" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">defineServer(methods)</tspan>
@@ -275,7 +275,7 @@
 </g>
 <text x="867" y="698" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="12.5">FragmentDO</tspan> supervisor</text>
-<text x="867" y="718" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">planned: its code in a facet</text>
+<text x="867" y="718" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">its code, in a facet</text>
 <rect x="1110" y="100" width="140" height="110" rx="10" fill="#fdebef" stroke="#bb3b63" stroke-width="1.5"/>
 <g transform="translate(1226 107) scale(0.6666666666666666)" fill="none" stroke="#bb3b63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <circle cx="5" cy="6" r="2.5"/>

@@ -32,7 +32,7 @@ test("the fragment declares its Workflow greet-later, once its halves are paired
   expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["greet-later"]);
 });
 
-test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
+test("every command declares its title, its output and descriptions", () => {
   expect(contractProblems(api)).toEqual([]);
 });
 

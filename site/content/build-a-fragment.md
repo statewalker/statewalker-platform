@@ -1,7 +1,7 @@
 ---
 title: Build a fragment
 description: "From a copied folder to a fragment with commands, a view and its translations, tested through its commands and running in an application on every host."
-agentSummary: "The steps to build a fragment, on org.statewalker.todos: copy the template's fragment org.statewalker.hello, write its contract (src/api.ts: id and tokens), test it through its commands first, keep its state in its server part, write its adapter, commands and view (A2UI) in defineFragment, translate it (its <id>.l10n sidecar, the package's ./l10n entry), document it (the README template, pnpm run docs), add it to an application, run it on every host. Each step is also an agent skill in .claude/skills/ (create-fragment, add-command, add-view, add-adapter, compose-app, run-on-hosts)."
+agentSummary: "The steps to build a fragment, on org.statewalker.todos: copy the template's fragment org.statewalker.hello, write its contract (src/api.ts: id and tokens), test it through its commands first, keep its state in its server part, write its adapter, commands and view (A2UI) in defineFragment, translate it (its <id>.l10n sidecar, the package's ./l10n entry), document it (the README template, pnpm run docs), add it to an application, run it on every host. Each step is also an agent skill in .claude/skills/ (create-fragment, add-command, add-view, add-adapter, add-server-part, compose-app, run-on-hosts)."
 ---
 
 A fragment is one package in `fragments/<id>/`. This page builds one the way the platform's own
@@ -33,16 +33,17 @@ pnpm install
 pnpm --filter "@statewalker/fragment.<name>^..." run build   # the packages it uses
 ```
 
-The layout stays as hello's: `src/api.ts` (its contract), one file per role (`commands.ts`,
-`views.ts`, `server.ts`, `client.ts`), `src/index.ts` (the fragment), `tests/`, a `README.md`.
+The layout stays as hello's: `src/api.ts` (its contract), `src/index.ts` (the fragment: its adapter,
+commands and view), `src/server.ts` (its server part), `tests/`, a `README.md`. A larger fragment
+moves its commands and views to `commands.ts` and `views.ts`.
 
 ## 2. Write its contract
 
 `src/api.ts` names everything the fragment offers: its id, and one token per command. A token
 carries its title, who may run the command (`access`), whether agents and MCP get it as a tool
-(`expose`), and the schemas of its input and output, written in Valibot (plain JSON Schema at run
-time, with their limits checked by the runtime). Its adapter and its change are tokens too. Every
-key is built from the id.
+(`expose`), and the schemas of its input and output, written with core.sdk's `s`. The runtime
+checks both, and agents see them as JSON Schema. Its adapter and its change are tokens too. Every
+key is built from the id. The guide's [Commands](/guide/04-commands/) page has the details.
 
 ```ts src="fragments/org.statewalker.todos/src/api.ts"
 ```
@@ -71,13 +72,13 @@ the fragment and what it requires, in an app runtime of the in-process Node host
 
 `app.sleep()` puts every object to sleep, so the next call reads the list back from storage. The
 last test opens the view on a subscriber connection, as a page does, types into its field and
-presses its buttons.
+presses its buttons. [Testing and demos](/guide/09-testing-and-demos/) says more.
 
 ## 4. Keep its state in its server part
 
 The server part is the fragment's own instance, a Durable Object on every host. Its methods get
-the instance's storage first (`kv`, and `storage` for SQL tables of its own), and their
-results survive the runtime's sleep.
+a context first: `state`, the stored state it declares, and `storage`, for SQL tables of its own.
+What they store survives the runtime's sleep ([The server part](/guide/02-server-part/)).
 
 ```ts src="fragments/org.statewalker.todos/src/server.ts"
 ```
@@ -97,7 +98,7 @@ writes it), its `fields` (what is typed into it) and its `actions` (its buttons,
 commands as the person who pressed them). Its components are A2UI; the platform's page draws
 them with shadcn/ui, so the fragment brings no UI code for them. Its view type gives the tab's
 title and icon, and the change its server part announces (`TodosChanged`) reloads it, whoever
-made the change.
+made the change. See [Adapters](/guide/03-adapters/) and [Views and A2UI](/guide/05-views-and-a2ui/).
 
 ```ts src="fragments/org.statewalker.todos/src/index.ts"
 ```
@@ -125,10 +126,10 @@ checks that the three languages hold every key.
 
 The README is also the fragment's page on this site. It follows
 [the module template](https://github.com/statewalker/statewalker-platform/blob/main/docs/module-readme.md):
-a paragraph saying what the fragment is for, then Provides, Requires, Use (with an example), Test
-and Layer. Add its rows to [`docs/modules.md`](/modules/) (the fragments table, and the
-sidecars table for `<id>.l10n`): a test fails on a fragment it does not name. `pnpm run docs` fills in the generated parts (the commands, views, settings, and which
-modules it builds on) from the code, and `pnpm run map` updates the repository's map.
+a paragraph saying what the fragment is for, then Provides, Requires, Use (with an example), Architecture (for a package),
+Test and Layer. Add its rows to [`docs/modules.md`](/modules/) (the fragments table, and the
+sidecars table for `<id>.l10n`): a test fails on a fragment it does not name. `pnpm run docs`
+fills in the generated parts (the commands, views, settings, and which modules it builds on) from the code, and `pnpm run map` updates the repository's map.
 
 ```sh
 pnpm --filter @statewalker/fragment.todos test
@@ -143,7 +144,11 @@ An application is a list of fragments, in a folder of `apps/`. Copy
 [`apps/template`](/modules/apps/template/), list the fragment in `application.ts`, and open its
 view at start with `layout`. Then:
 
-- add it to `catalog.ts`, with its sidecar (`@statewalker/fragment.todos/l10n`) when it has one;
+- pair its two halves in `catalog.ts`:
+  `const todos = withServer(todosRuntime, todosServer, { version: todosPackage.version })`, from the
+  package, its `./server` entry and its `package.json`. Without this its commands find no server
+  part. A fragment that has none is listed as it is;
+- add it to the catalog's list, with its sidecar (`@statewalker/fragment.todos/l10n`) when it has one;
 - add its package to the application's `package.json` dependencies, as `"workspace:^"`;
 - run `pnpm install`.
 
@@ -152,7 +157,8 @@ view at start with `layout`. Then:
 
 `catalog.ts` names what its hosts can run: the application, its fragments and their translations.
 A fragment the catalog has but the application does not list is offered: the runtime's owner
-installs and removes it while the application runs.
+installs and removes it while the application runs
+([Loading and catalogs](/guide/08-loading-and-catalogs/)).
 
 ```ts src="apps/template/catalog.ts"
 ```
@@ -185,6 +191,7 @@ agent can run:
 | --- | --- |
 | [`create-fragment`](https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/create-fragment/SKILL.md) | steps 1 to 9, and the test application ([`TESTING.md`](https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/create-fragment/TESTING.md)) |
 | [`add-command`](https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-command/SKILL.md) | a command: its token, a failing test, its handler, its menu item and texts |
+| [`add-server-part`](https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-server-part/SKILL.md) | step 4: the fragment's stored state and its methods |
 | [`add-view`](https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-view/SKILL.md) | a view per member, in A2UI or as a React component on shadcn/ui |
 | [`add-adapter`](https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-adapter/SKILL.md) | a service other fragments use, or a new kind of storage |
 | [`compose-app`](https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/compose-app/SKILL.md) | step 8: an application, and fragments added or removed while it runs |

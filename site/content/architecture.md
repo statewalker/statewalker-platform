@@ -29,7 +29,10 @@ Every application runs on three Durable Object classes, the same on every host:
 The app runtime is the hub. On each wake it loads the application's fragments, runs their
 contributions (commands, adapters, views, settings) into one registry, and serves every request:
 the page's, an agent's, another program's. A **fragment instance** is created the first time its
-fragment calls its server part, and only its own app runtime calls it.
+fragment calls its server part. Only its own app runtime and its own Workflows call it.
+
+A host that installs fragments at run time has a fourth class, the archive store
+([how](/reference/run-time-loading/)).
 
 Here is the template application in this tab again. It greets twice, lists the objects awake,
 puts them all to sleep, and reads the count back.
@@ -71,8 +74,8 @@ whole server part:
 ```
 
 The commands that call it run in the app runtime. Each reaches the server part only through the
-fragment's adapter, `ctx.get(Greeter)`, which acts as the command's caller; the adapter's
-`server.greet(name)` is an RPC call to the fragment's instance. `f.setting(…)` and `Views` are the
+fragment's adapter, `ctx.get(Greeter)`, which acts as the command's caller; the adapter forwards
+`greet(name)` as an RPC call to the fragment's instance. `ctx.setting(…)` and `Views` are the
 platform's, answered by the runtime itself:
 
 ```ts src="fragments/org.statewalker.hello/src/index.ts"
@@ -86,8 +89,9 @@ platform's, answered by the runtime itself:
   description, commands exposed over HTTP, a fragment's own routes, the content of files.
 - **The app runtime** authorizes each call, runs the command, and calls fragment instances
   (`invoke`) and the profile (settings, vault). It filters every reply by what the caller may read.
-- **A fragment instance** calls only its app runtime, to check access to a URI or to emit an
-  event. It never calls another fragment's instance.
+- **A fragment instance** calls its app runtime (to check access to a URI, announce an event or
+  start a job) and its own keyed instances, `<user>/<name>/<fragment id>:<key>`. It never calls
+  another fragment's instance.
 - **The profile** calls nobody.
 
 Fragments meet in the app runtime, not between objects. A fragment that needs another's feature
@@ -104,13 +108,13 @@ asks the workspace for a typed token, and the runtime answers with whatever frag
 | Routing: one prefix per runtime, the JSON API, MCP, OpenAPI, HTTP routes | `core.host/edge`, the app runtime |
 | Storage: each object's SQLite; files through mounts (a directory, OPFS, S3, SQLite) | `core.host`, `system.files`, `system.s3` |
 | Access: Biscuit tokens, roles, path rules, agents narrowed to their user | `core.sdk/access`, the app runtime |
-| Settings: project, mount, workspace, user, application, fragment default | the app runtime, the profile |
+| Settings: project, mount, workspace, user, application, feature, fragment default | the app runtime, the profile |
 | Languages: every text by key, translations in sidecar fragments | `system.l10n` |
 | Views: view objects, their A2UI surfaces, one hub per runtime | the app runtime, `core.sdk/a2ui` |
 | The page: workbench, docking, dialogs, notifications | `core.shell.browser`, `system.workbench` |
 
 A fragment holds its feature: its contract (tokens), its commands and adapters, its view types,
-and its server part's data. The hello fragment is about 200 lines of source and runs on six
+and its server part's data. The hello fragment is about 250 lines of code and runs on six
 hosts.
 
 ## A plugin design that scales

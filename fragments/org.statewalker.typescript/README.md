@@ -77,17 +77,24 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import typescript from "@statewalker/fragment.typescript";
 import { Diagnostics, Symbols } from "@statewalker/fragment.typescript/api";
 import { useTypeScriptLibs } from "@statewalker/fragment.typescript/libs";
 import { nodeLibs } from "@statewalker/fragment.typescript/node";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
 useTypeScriptLibs(nodeLibs); // once, in the host's entry
-const app = await testApplication([l10n, workbench, files, typescript], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  typescript,
+], { owner: "alice" });
 const uri = "resource://notes/web/src/main.ts";
 await app.run(WriteFile, { uri, text: "export function add(a: number, b: number) {\n  return a + b;\n}\nexport const n: string = add(1, 2);\n" });
 await app.run(Symbols, { uri }); // { symbols: [{ name: "add", kind: "function", line: 1, … }, { name: "n", kind: "const", line: 4, … }] }

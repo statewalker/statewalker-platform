@@ -62,6 +62,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -72,7 +73,12 @@ import { server } from "@statewalker/fragment.markdown/server";
 
 // its two halves are built and loaded apart: pair them (a host's loader does the same)
 const markdown = withServer(runtimeHalf, server);
-const app = await testApplication([l10n, workbench, files, markdown], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  markdown,
+], { owner: "alice" });
 const NOTE = "resource://notes/plan.md";
 await app.run(WriteFile, { uri: NOTE, text: "# Plan\n\n## Steps\n" });
 await app.run(OutlineOf, { uri: NOTE }); // [{ level: 1, text: "Plan" }, { level: 2, text: "Steps" }]

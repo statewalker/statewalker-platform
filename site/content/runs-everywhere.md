@@ -17,6 +17,9 @@ Worker of its own, generated from the same code.)
 | **CellB on Node** and **on Bun** | [CellB](https://cellb.dev/), a Durable Objects runtime that runs Workers code in Node, Bun and browsers; here in a server process | CellB's SQLite | SQLite, a directory |
 | **A browser tab** | CellB in the page's Dedicated Worker (`core.host.browser`) | SQLite in WebAssembly, in the origin's private file system (OPFS) | SQLite, OPFS, a folder the user picks |
 
+On every host an application can also add S3 buckets ([`system.s3`](/modules/fragments/system.s3/)),
+and an open page can lend its runtime its private storage and the folders the user picked.
+
 A mesh of peers needs no host of its own. [HTTPeers](https://github.com/statewalker/httpeers) is a
 network of peers that reach each other's HTTP servers, and any host above can serve its applications
 to the members of such a mesh (with `system.peers/mesh`, a library outside the core). A runtime
@@ -53,8 +56,8 @@ page:
 
 **What differs:**
 
-- **Where storage lives**: the table above. A fragment never sees it: it asks for `kv`, SQL
-  tables, or `files(spec)`.
+- **Where storage lives**: the table above. A fragment never sees it: it asks for its `state`,
+  SQL tables, or `files(spec)`.
 - **Which files backends exist**: a directory needs a file system, OPFS a browser. An
   application imports the backends its hosts offer, in its entry files.
 - **How objects sleep**: a process restarts, a page reloads, Cloudflare evicts.
@@ -123,4 +126,4 @@ node scripts/run.ts node       # or: workerd, cloudflare, cellb, bun, browser
 pnpm serve browser             # the application in a tab, on CellB
 ```
 
-Next: [the parts and how they meet](/elements/).
+Next: [Elements](/elements/), what you write and where it goes.

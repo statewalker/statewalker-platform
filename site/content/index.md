@@ -34,21 +34,24 @@ commands for agents, and keeps its data apart from the others.
 
 <p class="swp-eyebrow">A real fragment</p>
 
-## One command, for a button, a menu, an agent and MCP
+## One command, for a button, an agent and MCP
 
 This is the public contract of `org.statewalker.hello`, the fragment the template application
-starts from. `Greet` is one command. The Hello view's button calls it, the menu calls it, and an
-AI agent or an MCP client calls the same command, under the same access check.
+starts from. `Greet` is one command. The Hello view's button calls it, and an AI agent or an MCP
+client calls the same command, under the same access check.
 
 ```ts src="fragments/org.statewalker.hello/src/api.ts"
 ```
 
 <p class="swp-eyebrow">Read on</p>
 
+## Understand it, then build with it
+
 <div class="swp-cards">
-<a class="swp-card swp-card--link" href="/why/"><span class="swp-card-title">Why</span><span>From applications to features: the fragments come to the context.</span></a>
+<a class="swp-card swp-card--link" href="/why/"><span class="swp-card-title">Why</span><span>From applications to features, and an application you can change while it runs in your tab.</span></a>
 <a class="swp-card swp-card--link" href="/parts/"><span class="swp-card-title">The parts</span><span>Server parts, adapters, views, commands, Workflows: who calls whom.</span></a>
-<a class="swp-card swp-card--link" href="/architecture/"><span class="swp-card-title">Architecture</span><span>Durable Objects as capabilities, RPC and persistence.</span></a>
-<a class="swp-card swp-card--link" href="/runs-everywhere/"><span class="swp-card-title">Runs everywhere</span><span>The browser, a server, a mesh of peers, the cloud.</span></a>
-<a class="swp-card swp-card--link" href="/elements/"><span class="swp-card-title">Elements</span><span>Fragments, commands, projects, views and how they talk.</span></a>
+<a class="swp-card swp-card--link" href="/runs-everywhere/"><span class="swp-card-title">Runs everywhere</span><span>The same answers on a server and in this tab. Press Run and compare.</span></a>
+<a class="swp-card swp-card--link" href="/build-a-fragment/"><span class="swp-card-title">Build a fragment</span><span>From a copied folder to a tested fragment in an application.</span></a>
+<a class="swp-card swp-card--link" href="/guide/"><span class="swp-card-title">Fragment guide</span><span>Every part of a fragment, with diagrams and code.</span></a>
+<a class="swp-card swp-card--link" href="/demos/"><span class="swp-card-title">Demos</span><span>What runs in your tab, and ten applications to run yourself.</span></a>
 </div>

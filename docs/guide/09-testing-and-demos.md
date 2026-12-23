@@ -23,8 +23,7 @@ a `Subscriber`, and the halves are imported from source, paired by `fragmentPack
 
 ## Contract tests
 
-**Status: today** for the tests and `contractProblems`; **Status: today** for
-`fragmentPackage` and `declaredContributions`.
+**Status: today.**
 
 A contract test checks what other fragments, agents and the catalog rely on: the id, the commands'
 ids and exposure, the declared Workflows, the plain-data tokens. From
@@ -42,7 +41,7 @@ test("the fragment is org.statewalker.hello, its api's ID", () => {
 and further down:
 
 ```ts
-test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
+test("every command declares its title, its output and descriptions", () => {
   expect(contractProblems(api)).toEqual([]);
 });
 
@@ -51,7 +50,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
     expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 ```
 
-`fragmentPackage(dir)` pairs a package's halves by its entries, as a loader will
+`fragmentPackage(dir)` pairs a package's halves by its entries, as a loader does
 ([loading and catalogs](08-loading-and-catalogs.md)): the runtime half from `.`, the server part
 from `./server`, the version from `package.json`. So a test catches a half that reaches into the
 other, which the import alone would hide.
@@ -107,17 +106,12 @@ test("the open Hello view shows a greeting run elsewhere, and its tab's title", 
 ```
 
 hello's other test files cover the rest of the guide: `adapters.test.ts` (acting as the caller or
-as the runtime), `calls.test.ts`, `client.test.ts` (its client half) and `schema-types.test.ts`.
-Run them:
+as the runtime), `calls.test.ts`, `views.test.ts`, `schema-types.test.ts` and
+`stored-state.test.ts`. Run them:
 
 ```sh
 pnpm --filter "@statewalker/fragment.hello^..." run build   # once: the packages its tests import built
 cd fragments/org.statewalker.hello && npx vitest run
-```
-
-```text
- Test Files  6 passed (6)
-      Tests  22 passed (22)
 ```
 
 Build the packages first: `fragmentPackage` imports core.sdk's built entries, and a test fails
@@ -196,27 +190,27 @@ has the details of each host.
 ## The demos
 
 Each application in `apps/` is a demo. Build its packages once
-(`pnpm --filter "@statewalker/<app>.app^..." run build`), then run from its folder. Checked for
-this page on 2026-12-21:
+(`pnpm --filter "@statewalker/<app>.app^..." run build`), then run from its folder.
+Each prints `OK` when every step passed:
 
-| Application | What it shows | Command | Checked |
-| --- | --- | --- | --- |
-| template | hello: a command, a view, a job, a setting | `node scripts/run.ts node` (or `workerd`, `cellb`, `bun`, `browser`) | every host but `cloudflare`: OK |
-| template | its page in your browser | `node scripts/run.ts serve`, then open `http://127.0.0.1:8080/` | serves |
-| notes | the explorer, Markdown with its preview, PDFs, quick notes | `node scripts/run.ts node` | OK |
-| processes | state-machine processes: a run per keyed instance, its requests answered | `node scripts/run.ts node` | OK |
-| files | a file manager over every storage, S3 buckets among them, and its editors | `node scripts/run.ts node` | OK |
-| code-studio | a TypeScript project edited, built, previewed, kept in git | `node scripts/run.ts node` | OK |
-| file-sync | a folder shared with another peer, both copies kept in sync | `node scripts/run.ts node` | OK |
-| assistant | todos, a tally and an agent under the user's Allow/Ask/Block policy | `node scripts/run.ts browser` | OK |
-| chat | an agent that answers from your files and wikis, with citations | `node scripts/run.ts browser` | OK |
-| sandbox | an untrusted script in an iframe, reaching only what you grant | `node scripts/run.ts browser` | "OK: the sandbox works" |
-| peershare | local HTTP services shared with invited people | `node scripts/run.ts browser` | "OK: PeerShare works" |
+| Application | What it shows | Command |
+| --- | --- | --- |
+| template | hello: a command, a view, a job, a setting | `node scripts/run.ts node` (or `workerd`, `cellb`, `bun`, `browser`) |
+| template | its page in your browser | `node scripts/run.ts serve`, then open `http://127.0.0.1:8080/` |
+| notes | the explorer, Markdown with its preview, PDFs, quick notes | `node scripts/run.ts node` |
+| processes | state-machine processes: a run per keyed instance, its requests answered | `node scripts/run.ts node` |
+| files | a file manager over every storage, S3 buckets among them, and its editors | `node scripts/run.ts node` |
+| code-studio | a TypeScript project edited, built, previewed, kept in git | `node scripts/run.ts node` |
+| file-sync | a folder shared with another peer, both copies kept in sync | `node scripts/run.ts node` |
+| assistant | todos, a tally and an agent under the user's Allow/Ask/Block policy | `node scripts/run.ts browser` |
+| chat | an agent that answers from your files and wikis, with citations | `node scripts/run.ts browser` |
+| sandbox | an untrusted script in an iframe, reaching only what you grant | `node scripts/run.ts browser` |
+| peershare | local HTTP services shared with invited people | `node scripts/run.ts browser` |
 
 assistant, chat, sandbox and peershare run only in the browser (they need a page); every app also
 has `serve` (its page on `127.0.0.1:8080`) and `screenshots` (its views captured, for its
 README). The site's pages Why, Architecture and Runs everywhere run the platform live in the
-reader's tab on CellB; the site's Demos page gets each application as it is published.
+reader's tab on CellB.
 
 ## Reference
 

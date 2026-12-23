@@ -21,9 +21,7 @@ adapter ([adapters](03-adapters.md)). The view's code runs in the runtime half; 
 
 ## A view type
 
-**Status: today.** `viewType(...)` and its `title`, `icon`, `on`, `load(object, ctx)` and
-`actions` with `ctx` are on `main`. Hello's runtime half, in the shape below (`declare(ID)`,
-`forward(...)`), is a **prototype** on this branch.
+**Status: today.**
 
 Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
 
@@ -49,7 +47,7 @@ Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
       components: () => [
         column("root", ["title", "form", "message", "count"]),
         text("title", bind("/title"), "h4"),
-        row("form", ["name", "greet", "later"]),
+        row("form", ["name", "greet", "later"], { align: "end" }),
         field("name", bind("/labels/name"), bind("/name")),
         ...act("greet", bind("/labels/greet"), "greet", {}, "primary"),
         ...act("later", bind("/labels/later"), "greetLater"),
@@ -73,8 +71,8 @@ What each key does:
   `viewObject("hello")` in `api.ts` gives `{ id: "hello", type: "org.statewalker.hello/hello" }`.
   A second fragment taking the same type name is refused.
 - **`title`** and **`icon`**: the tab's title in English and its icon. The title is translated as
-  `views.<local name>` (`views.hello`) and put in the object's data as `/title`. The icon is
-  stored; the page does not read it yet (see "Title and icon" below).
+  `views.<local name>` (`views.hello`) and put in the object's data as `/title`. See
+  "Title and icon" below.
 - **`on`**: the change tokens that reload every open object of this type (see "Changes reload
   views").
 - **`fields`**: keys subscribers write, two-way bound (here `name`, the text box). **`data`**: keys
@@ -84,15 +82,15 @@ What each key does:
 - **`components`**: the surface, as A2UI components built by `@statewalker/core.sdk/a2ui`.
 - **`actions`**: named handlers a client runs by name. Every object also has `close`. Hello's
   `greet` runs the command `Greet` with `ctx.command(Greet).settle(args)`, which answers the result
-  or the declared error as data (**prototype**, the transparent command calls of
-  [commands](04-commands.md)); `ctx.runtime.run(Token, args)` is today's form, which throws.
+  or the declared error as data ([commands](04-commands.md)); `ctx.runtime.run(Token, args)`
+  throws it instead.
 
 Two more keys exist for editors: `watches(object, uri)` (reload when that resource is written) and
 `autosave` (the action a pause in typing runs). See "Editors" below.
 
 ### Who `load` and actions act as
 
-**Status: today** (ADR *fragment-declaration-api*, amendment to point 3).
+**Status: today.**
 
 - **`load` acts as the runtime.** One view object serves every connection, so its load has no
   caller. core.sdk strips the caller from the scope before it calls `load`, from
@@ -149,7 +147,7 @@ sleeps and wakes, every open view comes back, a draft included.
 
 ### The Show command and `Views.open`
 
-**Status: today** (`ctx.get(Views)`: **prototype**, as `ctx.get` is).
+**Status: today.**
 
 A view is opened by a command, so a menu item, an agent or a program can open it. From
 `fragments/org.statewalker.hello/src/index.ts`:
@@ -206,8 +204,7 @@ If you know A2UI 0.8, its messages map onto 1.0's like this:
 | `deleteSurface` | `deleteSurface` |
 | `userAction` | `action` (and `callAgentFunction setData` for a field write) |
 
-A2UI is pinned at 1.0 (ADR *a2ui-client-spec-layer*, point 6; ADR *agent-and-ui-protocols*,
-point 7). Surfaces are untrusted input to the page: it renders only registered components, with
+A2UI is pinned at 1.0. Surfaces are untrusted input to the page: it renders only registered components, with
 `@a2ui/web_core`'s strict validation, never script or raw HTML.
 
 ### Components
@@ -235,15 +232,14 @@ ten basic types (`Text`, `Column`, `Row`, `Card`, `Button`, `TextField`, `Choice
 `CheckBox`, `Divider`, `Image`), the page's own (`Heading`, `Workbench`, `WorkbenchDialog`,
 `Toolbar`, `SettingsDialog`), and those client halves add.
 
-**Status: planned.** ADR *a2ui-client-spec-layer* (point 2) decides catalog components defined
-once, `defineComponent({ name, props, events, render })`: a light, static definition that loads its
-view lazily, its props bindable by default, `literalOnly` for props whose change means a new
-component. It is not built: today a client half registers a component by name with
-`renderer.component` or `renderer.define`.
+**Status: planned.** A catalog component will be defined once, with
+`defineComponent({ name, props, events, render })`: a light, static definition that loads its view
+lazily. Today a client half registers a component by name with `renderer.component` or
+`renderer.define`.
 
 ## Fields: two-way binding, drafts and races
 
-**Status: today** (webrun-views; ADR *surface-data-and-editor-races*).
+**Status: today** (webrun-views).
 
 A key in `fields` is written by subscribers: the `TextField` bound to `/name` writes each change
 back as `setData`, and every other connection sees it. Each field has a write policy:
@@ -275,7 +271,7 @@ file is written from anywhere, and `autosave` saves after a pause. From
     autosave: "save",
 ```
 
-Three races are closed, each with a test (ADR *surface-data-and-editor-races*, point 3):
+Three races are closed, each with a test:
 
 - **typing not yet sent wins**: the client's `draftText` (in `@statewalker/core.sdk/client`)
   sends it at once and drops another writer's text;
@@ -338,7 +334,7 @@ greeting made by a Workflow while nobody's command runs still updates every open
 A view of one thing can follow a change of that thing only: `changeWhen(Token, filter)` in `on`
 reloads only the open views whose `filter(payload, params)` is true. The FSM process fragment's
 debugger panels reload for their own run's acts, not for every act on any run
-(`fragments/org.statewalker.fsm-process/src/debugger.ts`):
+(`fragments/org.statewalker.fsm-process/src/changes.ts`):
 
 ```ts
 export const ItsRunChanged = changeWhen(
@@ -357,15 +353,13 @@ sidecar, such as `fragments/org.statewalker.notes/src/l10n/fr.json`), English as
 is none. Put labels in `data` (hello's `/labels`) and bind them; put every word the surface shows
 there, the button labels included, so a language change reloads them. The view type's `title` is
 translated as `views.<local name>`. Write layout in logical terms only: under a right-to-left
-locale the page mirrors (ADR *rtl-and-white-labelling*).
+locale the page mirrors.
 
 ## Title and icon
 
-**Status: today** for `/title` in the data model; **planned** for the hub sending `title` and
-`icon` with the surface (ADR *fragment-declaration-api*, point 5 and its amendment). Until the
-page reads them from the surface, the tab's title and icon come from a client half's
-`renderer.surface(...)`: hello still has a three-line client half for that alone
-([client components](06-client-components.md)).
+**Status: today.** The hub sends the view type's `title` and `icon` with the surface, and the page
+names the tab with them. The title also reaches the data model as `/title`. A fragment drawn only
+in A2UI needs no client half for its tab ([client components](06-client-components.md)).
 
 ## Where a view opens
 
@@ -456,5 +450,5 @@ The second tab, after the first typed "Grace" and pressed Greet; it typed and pr
 | View hub | `RuntimeViews`, `audienceOf` | `packages/core.host/src/runtime-views.ts` | today |
 | Field policies | `draft`, `versioned`, `continuous` | `@statewalker/webrun-views` | today |
 | Size guard | warn above 256 KiB, refuse above 960 KiB | `@statewalker/webrun-views` (`wire/size.ts`) | today |
-| Title and icon on the surface | the hub sends the view type's `title` and `icon` | ADR *fragment-declaration-api*, point 5 | planned |
-| `defineComponent` | catalog components defined once | ADR *a2ui-client-spec-layer*, point 2 | planned |
+| Title and icon on the surface | the hub sends the view type's `title` and `icon` | `packages/core.host/src/runtime-views.ts` | today |
+| `defineComponent` | catalog components defined once | not built | planned |

@@ -22,9 +22,9 @@ says which part to write for a new feature.
 
 ## A fragment
 
-A fragment is one object. This is the hello fragment's: its id and version, its settings and
-their defaults, the tokens it requires, its server part, its client half, and what it
-contributes.
+A fragment is one object. This is the hello fragment's: its id, its setting and its
+default, the tokens it requires, and what it contributes. Its server part is a file of its own, and
+the catalog pairs the two.
 
 ```ts src="fragments/org.statewalker.hello/src/index.ts"
 ```
@@ -43,7 +43,8 @@ A command token names a command and types it: its arguments, its result, and who
   with an adapter's level, below).
 - `expose`: who else may call it. `"agent"` lets an agent's narrowed token run it, `"mcp"` makes
   it a tool on the runtime's MCP server, `"http"` serves it at `commands/<id>`.
-- `input`: a JSON Schema of its arguments, checked for tools and HTTP calls, and shown to agents.
+- `input`: the schema of its arguments. The runtime checks it for every caller and shows it to
+  agents.
 - `http`: a route of its own, `{ method, path }`, served under the runtime's prefix at
   `http/<fragment id>/<path>`.
 
@@ -88,9 +89,10 @@ The two fragments below show a provider in full.
 Any fragment can then ask `resource.get(Outline)`. Lookup tries the handle's providers by
 priority, then its parent's: a resource's parent is its mount, and a mount's is the workspace.
 
-## Server and client halves
+## The server part and the client half
 
-A fragment has up to two halves besides its contributions:
+A fragment runs in up to three places. Its **runtime half**, the contributions above, runs in the
+app runtime. The other two are:
 
 - its **server part**, `defineServer({ method(ctx, ...args) })`, runs in the fragment's own
   Durable Object, one per app runtime. `ctx` gives its storage (`state`, SQL tables, `files(spec)`),
@@ -104,9 +106,6 @@ A fragment has up to two halves besides its contributions:
 
 ```ts src="fragments/org.statewalker.pdf/src/client.ts"
 ```
-
-The contributions themselves (commands, adapters, view types, settings, menus) run in the app
-runtime, not in either half.
 
 ## HTTP and RPC
 
@@ -208,7 +207,7 @@ half, and places it in a view by name. In a fragment's `src/` and in a package w
 | a capability other fragments use | an adapter token and a `provide(...)` at its level |
 | a use of another fragment's feature | its token in `requires`, and `workspace.require(Token)` |
 | data kept per runtime | server part methods over their declared `ctx.state` or SQL tables |
-| something on screen | a view type (A2UI) and a command that opens it; a client half for its tab |
+| something on screen | a view type (A2UI) and a command that opens it |
 | a component A2UI cannot draw | a React component in `client/`, on `core.ui.view-shadcn` |
 | texts in other languages | a `<id>.l10n` sidecar |
 | tests | a test application with `testApplication`, driven through commands |
@@ -216,3 +215,5 @@ half, and places it in a view by name. In a fragment's `src/` and in a package w
 
 You never write routing, sign-in, access checks, storage plumbing, settings storage or the view
 transport: they are the platform's.
+
+Next: [build a fragment](/build-a-fragment/).

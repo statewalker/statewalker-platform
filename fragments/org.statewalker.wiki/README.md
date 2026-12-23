@@ -74,17 +74,25 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import search from "@statewalker/fragment.search";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import runtimeHalf from "@statewalker/fragment.wiki";
 import { Ask, SearchWiki } from "@statewalker/fragment.wiki/api";
 import { server } from "@statewalker/fragment.wiki/server";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
 // its two halves are built and loaded apart: pair them (a host's loader does the same)
 const wiki = withServer(runtimeHalf, server);
-const app = await testApplication([l10n, workbench, files, search, wiki]);
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  withServer(search, searchServer),
+  wiki,
+]);
 await app.run(WriteFile, { uri: "resource://notes/guide/setup.md", text: "# Vector index\nThe vector index persists embeddings to disk.\n" });
 await app.run(SearchWiki, { query: "vector index" });
 // { results: [{ wiki: "notes/guide", path: "setup.md", section: "vector-index", cite: "[[/setup.md#vector-index]]", … }] }

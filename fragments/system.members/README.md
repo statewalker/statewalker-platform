@@ -50,6 +50,12 @@ access back. The list is the app runtime's own access list; this fragment stores
 ## Use
 
 ```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import l10n from "@statewalker/system.l10n";
+import members from "@statewalker/system.members";
+import { ListMembers, RemoveMember, SetRole } from "@statewalker/system.members/api";
+import workbench from "@statewalker/system.workbench";
+
 const app = await testApplication([l10n, workbench, members], { owner: "alice" });
 await app.run(SetRole, { name: "bob", role: "editor" });
 await app.run(ListMembers);

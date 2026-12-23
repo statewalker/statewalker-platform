@@ -1,8 +1,8 @@
 // The hello fragment's server part (its Durable Object, one per app runtime), its package's
 // `./server` entry, built and loaded apart from the runtime half: the count of greetings and the
-// last name, which survive its sleep, and its Workflow, a greeting later (ADR
-// fragment-declaration-api, point 4: Workflows only here). It knows no view: it announces each
-// greeting as the typed change `GreetingsChanged`, and the views that declare it reload.
+// last name, which survive its sleep, and its Workflow, a greeting later (Workflows live only
+// here). It knows no view: it announces each greeting as the typed change `GreetingsChanged`, and
+// the views that declare it reload.
 
 import {
   changed,

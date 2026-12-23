@@ -70,7 +70,12 @@ the homeserver are.
 ## Use
 
 ```ts
-const matrix = await fragmentPackage(new URL("..", import.meta.url));
+import { testApplication } from "@statewalker/core.host.node/testing";
+import matrix from "@statewalker/fragment.matrix";
+import { ShowMatrix } from "@statewalker/fragment.matrix/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+
 const app = await testApplication([l10n, workbench, matrix], { owner: "alice" });
 const { surfaceId } = await app.run(ShowMatrix); // "matrix"
 // its model: { client: "http://localhost:5173/__cellb/client.html",

@@ -37,15 +37,22 @@ Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, se
 
 ```ts
 import { Subscriber } from "@statewalker/core.host/testing";
+import { withServer } from "@statewalker/core.sdk";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import pdf from "@statewalker/fragment.pdf";
 
-const app = await testApplication([l10n, workbench, files, pdf], { owner: "alice" });
-await app.run(WriteFile, { uri: "resource://notes/docs/report.pdf", text: PDF }); // a PDF's text
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  pdf,
+], { owner: "alice" });
+await app.run(WriteFile, { uri: "resource://notes/docs/report.pdf", base64 }); // a PDF's bytes
 const tab = new Subscriber("tab", await app.connect());
 const { surfaceId } = await app.run(OpenResource, { uri: "resource://notes/docs/report.pdf" });
 await tab.until(() => tab.model(surfaceId)?.title); // "docs/report.pdf"

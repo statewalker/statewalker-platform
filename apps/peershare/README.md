@@ -13,7 +13,7 @@ session origin of its own, and the member can revoke a Guest at any time.
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.peershare/show`.
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `browser`.
 <!-- provides:end -->
 
 The files and the explorer stay beside it, as in every application; the rest is the fragment
@@ -27,7 +27,7 @@ on the browser host at deviceScaleFactor 2: [at start](tests/screenshots/1-start
 [at phone width](tests/screenshots/3-phone.png). The Sharer and Guest views are the runtime's
 view objects. The fragment's client half draws them from their data models with the shadcn kit,
 because the mesh runs in the page; the explorer is A2UI. On a phone the layout's first view, the
-Files, is in front. One gap is filed as statewalker/statewalker-platform#349: the Services'
+Files, is in front. One known limit: the Services'
 action rows wrap unevenly.
 
 ## Requires

@@ -21,20 +21,21 @@ of a fragment without running it, and what install, upgrade and remove do.
 
 *Level 2: zooms into the host services lane of the [overview](01-architecture.md) (level 0); the code loads.*
 
-The diagram keeps the lanes of the [overview](01-architecture.md). The dashed boxes are planned: the app runtime's supervisor (`AppRuntimeDO`) with its one
-dynamic worker, and the fragment instance's supervisor (`FragmentDO`) that runs the server part in
-a facet; the archive store they load from is planned too. The three brown dotted arrows are loads,
-one per half. Today the same three modules are imported when the host is built.
+The diagram keeps the lanes of the [overview](01-architecture.md). The three brown dotted arrows
+are loads, one per half: the app runtime's supervisor loads the runtime halves into one Worker, a
+fragment instance's supervisor loads its server part into a facet, and the page loads the client
+halves. In an application built with all its fragments, the same three modules are imported when
+the host is built.
 
 ## A module per half, each built alone
 
-**Status: today** for the entries; **Status: today** for building and pairing them apart
-(`withServer`, `fragmentPackage`).
+**Status: today.**
 
 A fragment package exports each half as an entry of its own. From
 `fragments/org.statewalker.hello/package.json`, its `exports` name `.` (the runtime half,
 `src/index.ts`), `./api` (tokens and types, no code to run), `./server` (the server part,
-`src/server.ts`) and `./client` (the client half). The rules that make loading possible:
+`src/server.ts`). A fragment with a client half exports `./client` too, as
+`fragments/org.statewalker.markdown/package.json` does. The rules that make loading possible:
 
 - **No half imports another half.** `index.ts` imports `./api` and core.sdk, never
   `./server.js`; `server.ts` imports `./api` and core.sdk's server types. So each half is built
@@ -49,51 +50,48 @@ A fragment package exports each half as an entry of its own. From
 
   export const catalog = newCatalog(
     [templateApp],
-    [l10n, workbench, jobs, hello, l10nTexts, workbenchTexts, jobsTexts],
+    [l10n, workbench, jobs, members, hello, l10nTexts, workbenchTexts, jobsTexts, membersTexts],
   );
   ```
 
   `withServer` also derives the fragment's Workflows from its server part
   (`defineServer(methods, { workflows })`), so a runtime half built alone needs nothing of them.
 - **A version per fragment**, from its `package.json`. A host runs one version of each fragment
-  id (ADR fragment-lifecycle, point 2).
+  id.
 
 ## Archives, code ids and repository versions
 
-**Status: planned** (ADR generic-fragment-do-and-run-time-loaded-code, points 1–5 and 8). The
-archive's layout, manifest and signing are **in design** (root #965, #963, #211).
+**Status: today.** [Loading fragments at run time](../reference/run-time-loading.md) has the steps,
+the hosts that support it and the configuration.
 
 - **An archive** holds a fragment's id, its version, and a module and a content hash per half
-  (server, runtime, client). The host's archive store keeps archives by fragment id and hash.
+  (server, runtime, client), described by its `fragment.json`. The host's archive store keeps
+  archives by fragment id and hash.
 - **A code id** names the code a supervisor loads: `<fragment id>@<server hash>` for a server
-  part (`org.statewalker.hello@3f9c…`), `runtime@<repository version>` for an app runtime's
+  part (`org.statewalker.hello@3f9c…`), and one per repository version for an app runtime's
   runtime halves.
-- **A repository version** is the set of hashes an app runtime has installed. Install, upgrade
+- **A repository version** is the set of archives an app runtime has installed. Install, upgrade
   and remove change it; nothing else does.
-- **The shared modules are small.** They are built once per host release and hold only what a
-  fragment imports: core.sdk's declaration API and types. Host services reach a loaded half
-  through its context, as stubs of its supervisor, never as copies inside each loaded module.
-  The prototype measured why: on workerd every distinct code cost about 6 MB, mostly its own copy
-  of a 646 KiB shared-modules map, and the host aborted between 751 and 850 distinct codes.
+- **The shared modules** are what a fragment may import: core.sdk and other fragments' `/api`
+  entries. The host provides them, so an archive never carries a copy.
 
 ## Where each half is loaded
 
-**Status: today** for compiled-in code on every host; **Status: planned** for the supervisors.
+**Status: today.**
 
-| Half | Loaded by | Into | Code id | Today |
-| --- | --- | --- | --- | --- |
-| runtime half | `AppRuntimeDO`, the runtime supervisor | one dynamic worker per app runtime | `runtime@<repository version>` | bundled with the app Worker |
-| server part | `FragmentDO`, the fragment supervisor, one per instance | one facet of its object | `<fragment id>@<server hash>` | bundled (workerd, CellB); one Worker per fragment (Cloudflare) |
-| client half | the page | an ES module per fragment, `fragments/<id>.js` | (the archive's client module) | built with the page |
+| Half | Loaded by | Into | In an application built with it |
+| --- | --- | --- | --- |
+| runtime half | the runtime supervisor | one Worker per app runtime | bundled with the app Worker |
+| server part | the fragment supervisor, one per instance | one facet of its object | bundled (workerd, CellB); one Worker per fragment (Cloudflare) |
+| client half | the page | an ES module per fragment, `fragments/<id>.js` | built with the page |
 
-**One dynamic worker per object** is a rule (point 4): it keeps every host inside Cloudflare's
-limits by construction, so a local run cannot hide a breach. A `FragmentDO` keeps what the
-platform owns (the alarm, the envelope and access checks, the key registry, the purge) and gives
-its facet an env holding only what the fragment's manifest declares. On a new hash it stops the
-facet and starts it on the new code; the storage stays. Instance names do not change:
-`<app runtime>/<fragment id>[:<key>]` ([runtime and server over RPC](07-runtime-and-server-rpc.md)).
+A supervisor keeps what the platform owns (the alarm, the envelope and access checks, the list of
+keyed instances, erasing the data) and gives the facet only what the archive declares. On a new
+hash it stops the facet and starts it on the new code; the storage stays. Instance names do not
+change: `<app runtime>/<fragment id>[:<key>]`
+([runtime and server over RPC](07-runtime-and-server-rpc.md)).
 
-The page already loads client halves by name. The app runtime lists them; from
+The page loads client halves by name. The app runtime lists them; from
 `packages/core.host/src/runtime-cell.ts`:
 
 ```ts
@@ -112,15 +110,13 @@ The page already loads client halves by name. The app runtime lists them; from
 and the page's build makes one input per client half (`webInputs` in
 `packages/devkit.app.node/src/build.ts`), so a client half is a module of its own already.
 
-Two kinds of code stay in the host release: a fragment that declares its own Durable Object
-classes (`bindings.objects`; today only `system.agents`), since a class must be in the Worker when
-the host starts, and the one generic Workflow class that forwards each run to its fragment's code
-(point 6).
+Two kinds of code stay in the host: a fragment that declares its own Durable Object classes
+(`bindings.objects`; `system.agents` does), since a class must be in the Worker when the host
+starts, and the one generic Workflow class that forwards each run to its fragment's code.
 
 ## The catalog: what is known without loading code
 
-**Status: today** for `newCatalog`; **Status: today** for `declaredContributions`;
-**Status: in design** for the manifest (root #963).
+**Status: today.**
 
 ![Installing tally while the app runtime runs, in six steps: the owner asks through the edge, which checks the admin level (1); the install method reads the catalog as data, no code run, and resolves what tally requires (2); it assembles the new registry (3) and saves the configuration only if that holds (4); the runtime half loads from the archive store and its commands, view types and gateway join (5); the server part loads and its instance wakes on its first call (6)](../diagrams/guide/08-catalog.svg)
 
@@ -140,35 +136,27 @@ export interface Catalog {
 }
 ```
 
-Today the catalog holds the fragments' modules themselves. Once fragments are archives, it must
-answer from data what it answers now by holding code: which fragments an app runtime may install,
-what each requires, what it adds to menus, to agents' tools and to MCP, which settings it has.
-Two pieces lead there:
+Two things let a host answer from data, without running a fragment:
 
-- **Contributions declared as data.** A fragment whose `contributes` is an array (not a function)
-  can be read without running anything. From `packages/core.sdk/src/fragment.ts`:
+- **Contributions declared as data.** `contributes` is an array, so its commands, views, menus and
+  settings can be read without running anything. From `packages/core.sdk/src/fragment.ts`:
 
   ```ts
-  /** The contributions a fragment declared as data (`contributes: [...]`), read without running
-   * anything: undefined for the function form (read only by running it against a link). */
+  /** The contributions a fragment declares (`contributes: [...]`), read without running anything. */
   export function declaredContributions(fragment: {
     contributes?: unknown;
-  }): readonly Contribution[] | undefined {
+  // …
   ```
 
-- **The manifest** (in design, root #963): a `fragment.json` that says what a fragment is
-  without its code (id, version, SDK range, title, l10n, commands with their schemas and
-  access, adapters provided and required, views, menus, keys, settings, change tokens, its halves
-  and their bindings, supported hosts, content hashes), generated by the build from
-  `defineFragment` and `api.ts`, never written by hand, with a test that fails when it drifts. The
-  declaration research proposes producing it, and an `api.json` of the schemas in plain JSON (the
-  core.sdk's `s.*` builders give JSON Schema as is), from `declaredContributions`. Its fields and
-  its JSON Schema are the open question of that issue: this guide will follow its answer.
+- **The archive's `fragment.json`**: the fragment's id and version, and each half's file, hash and
+  remaining imports. The build writes it, never a person.
+
+**Status: planned.** An `api.json` beside it, with the fragment's commands and their schemas as
+plain JSON.
 
 ## Install, upgrade and remove while the app runs
 
-**Status: today** for install, remove and upgrade among the fragments the host has;
-**Status: planned** for fragments loaded from the store.
+**Status: today.**
 
 An app runtime's configuration is its application's version plus an overlay: fragments added,
 fragments excluded, and the owner's consent per fragment. The runtime's methods change the
@@ -176,25 +164,20 @@ overlay and wake the fragments anew; none rebuilds the host. From
 `packages/core.host/src/runtime-cell.ts`:
 
 ```ts
-  install(id: string) {
-    this.#known(id);
-    this.#dropProposal(id);
-    const config = structuredClone(this.config);
-    if (config.consent?.[id] === "block")
-      throw new AuthError(403, `"${id}" is blocked in ${config.id}`);
+  async install(id: string | string[]) {
+    if (Array.isArray(id)) return this.#installAll(id);
+    // …
 ```
 
-- **Install** adds a fragment the catalog has (or a feature: the fragments it includes), with
-  the fragments it requires. Only the owner installs (ADR access-in-the-porcelain: install needs
-  the admin level); an agent may propose an install (`proposeInstall`), and the owner's Ask
-  answers it.
+- **Install** adds a fragment the catalog or the archive store has (or a feature: the fragments it
+  includes), with the fragments it requires. Only an owner installs (it needs the admin level); an
+  agent may propose an install (`proposeInstall`), and the owner's Ask answers it.
 - **Remove** excludes it, refused while another fragment requires it. Its instances' data is
   kept by default, so a later install finds it again; `{ deleteData: true }` purges every instance
   it had, keyed ones too.
-- **Upgrade** today moves an app runtime to the newest version of its application the host has
-  (`upgrade()` returns `{ from, to }`). Per fragment, the lifecycle ADR (point 3) is: deactivate →
-  swap the archive → run the migrations → activate; the previous archive is kept, and a rollback
-  works only before a migration ran.
+- **Upgrade** moves an app runtime to the newest version of its application the host has
+  (`upgrade()` returns `{ from, to }`), or one installed fragment to another archive
+  (`upgradeFragment(id, hash?)`). The fragment's data stays.
 
 The site's *Why* page shows install while it runs: its demo's catalog offers tally and todos
 without the template application including them (`site/lib/demos/composition-model.ts`), and its
@@ -202,24 +185,15 @@ without the template application including them (`site/lib/demos/composition-mod
 
 ## Lifecycle and migrations
 
-**Status: planned** (ADR fragment-lifecycle, points 1–4; root #842 for versions and rollback).
+**Status: today** for replacing the code; **Status: planned** for data migrations.
 
-A fragment's states are memberships of slots: installed, enabled, resolved (its requirements
-met), and each aspect active or failed, on its own. Failures stay with their fragment: its
-dependents become unresolved, the others carry on. An upgrade runs its migrations before the new
-code serves:
+A change is applied whole or not at all: the new configuration is set aside, the supervisor loads
+the new code, and the runtime then commits it. If a requirement is missing, the previous code comes
+back and the install fails. An upgrade restarts the fragment's instances on the new code and keeps
+their data; Workflows already running finish on the code they started with.
 
-1. the old version is deactivated (its views closed, its commands and menus gone from the
-   registries), in reverse dependency order;
-2. the archive is swapped: a new runtime repository version, a new server hash;
-3. the migrations run: the Durable Object class migrations and the fragment's data migrations,
-   before any call reaches the new code;
-4. the new version is activated, in dependency order.
-
-Migrations only go forward: Durable Object migrations are not reversible in general, so a
-rollback after one would run old code on migrated data. Removing a class's data
-(`deleted_classes`) needs an explicit confirmation. core.sdk has no migration API yet: today a
-fragment's code changes only with a rebuild of its host.
+core.sdk has no migration API yet. Until it does, a server part reads what its older versions
+stored: keep the old shape valid in `state`'s schemas, or convert it on the first read.
 
 ## Examples
 
@@ -236,8 +210,7 @@ fragment's code changes only with a rebuild of its host.
   ```
 
 - **Halves paired by the catalog.** The same demo builds hello from its runtime half and its
-  `./server` entry, the way a loader will (`withServer`), while the other fragments are still
-  single modules:
+  `./server` entry, the way a loader does (`withServer`):
 
   ```ts
   const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
@@ -245,9 +218,7 @@ fragment's code changes only with a rebuild of its host.
 
 - **A fragment read as data.** hello declares its contributions as an array, so
   `declaredContributions` lists them without running it
-  (`fragments/org.statewalker.hello/tests/contract.test.ts` checks the kinds). Every fragment
-  declares them so: the function form (`contributes: (f) => [...]`) is removed
-  (statewalker/statewalker-root#1014).
+  (`fragments/org.statewalker.hello/tests/contract.test.ts` checks the kinds).
 
 ## The demo
 
@@ -272,7 +243,8 @@ Installing there needs a catalog that offers more than the application, as the *
 | `declaredContributions(fragment)` | contributions read without running | `packages/core.sdk/src/fragment.ts` | today |
 | `install`, `remove`, `upgrade`, `proposeInstall` | change the overlay | `packages/core.host/src/runtime-cell.ts` | today |
 | `clientModules()` | the page's client halves | `packages/core.host/src/runtime-cell.ts` | today |
-| archive, archive store | id, version, a module and hash per half | ADR generic-fragment-do, point 5 | planned |
-| code id | `<fragment id>@<server hash>`, `runtime@<repository version>` | ADR generic-fragment-do, points 2–3 | planned |
-| `AppRuntimeDO`, `FragmentDO` | the supervisors | ADR generic-fragment-do, points 2–3 | planned |
-| `fragment.json`, `api.json` | the manifest | root #963 | in design |
+| archive, archive store | id, version, a module and hash per half | `packages/core.host/src/archive-store.ts` | today |
+| code id | `<fragment id>@<server hash>` | `packages/core.host.workerd/src/fragment-supervisor.ts` | today |
+| `runtimeSupervisor`, `runtimeWorker` | the supervisors | `packages/core.host.workerd/src/` | today |
+| `fragment.json` | an archive's description | `packages/devkit.app.node/src/archive.ts` | today |
+| `api.json` | commands and schemas as JSON | not built | planned |

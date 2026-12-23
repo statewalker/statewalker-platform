@@ -79,7 +79,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
   - Only the relay page may register, and only a parent page the shell accepts may hand it a port.
   - The WebSocket shim, put first in every HTML page a Service returns, hands the page's WebSockets to the Guest's page, which carries them over the mesh.
 
-- `./session` (`src/session.ts`, browser code for a client half): the session origins as other fragments reuse them (the previewer's, statewalker/statewalker-root#859): `sessionOrigins(page, template)`, `sessionTemplate()`, `openSession` and `APP_SERVICE_KEY` (a session origin answering every request with a handler of the page), `openServiceSession` (with the WebSocket shim).
+- `./session` (`src/session.ts`, browser code for a client half): the session origins as other fragments reuse them (the previewer's): `sessionOrigins(page, template)`, `sessionTemplate()`, `openSession` and `APP_SERVICE_KEY` (a session origin answering every request with a handler of the page), `openServiceSession` (with the WebSocket shim).
 
 ### Where sessions live
 

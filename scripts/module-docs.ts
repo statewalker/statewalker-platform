@@ -364,14 +364,15 @@ async function applicationsOf(root: string, m: Module): Promise<Application[]> {
     .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
 }
 
-/** An application's hosts: its `src/hosts/entry-<host>.ts` files. */
+/** The hosts an application's scenario runs on, as its `scripts/run.ts` takes them: every host when
+ * it passes the name on to `runOnHost`, else the ones it names itself. */
 const hostsOf = (root: string, m: Module) => {
-  const dir = join(root, m.dir, "src/hosts");
-  return existsSync(dir)
-    ? readdirSync(dir)
-        .flatMap((f) => /^entry-(.+)\.ts$/.exec(f)?.[1] ?? [])
-        .sort()
-    : [];
+  const file = join(root, m.dir, "scripts/run.ts");
+  if (!existsSync(file)) return [];
+  const run = readFileSync(file, "utf8");
+  if (run.includes("node|workerd|cloudflare|cellb|bun|browser"))
+    return ["node", "workerd", "cloudflare", "cellb", "bun", "browser"];
+  return ["node", "browser"].filter((host) => run.includes(`command === "${host}"`));
 };
 
 // ---- the markers --------------------------------------------------------------------------------

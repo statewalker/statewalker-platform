@@ -55,12 +55,12 @@ only file anyone else imports.
 | File | Part | Runs in |
 | --- | --- | --- |
 | `api.ts` | the contract: tokens (typed ids) of its commands, adapters, view types and changes, and their types | imported everywhere |
-| `index.ts` | `defineFragment({ id, settings, requires, server, bindings, contributes })` | the app runtime (the catalog loads it) |
+| `index.ts` | `defineFragment({ id, title, settings, requires, bindings, contributes })` | the app runtime (the catalog pairs it with its server part) |
 | `server.ts` | the server part: `defineServer({ method: (ctx, ...args) => … })` | the server part's Durable Object |
 | `adapters.ts` | the adapters it provides at workspace, mount, project or resource level | the app runtime |
 | `commands.ts` | its commands and menus | the app runtime |
 | `views.ts` | its view types: `load`, `components` (A2UI), `actions` | the app runtime |
-| `workflow.ts` | its Workflows (`WorkflowEntrypoint`), declared in `bindings.workflows` | the host's Workflow engine |
+| `workflow.ts` | its Workflows (`WorkflowEntrypoint`), declared in its server part | the host's Workflow engine |
 | `client.ts` | React components for its custom view parts, when the basic A2UI components are not enough | the page |
 
 A small fragment needs fewer files. The [hello fragment](../fragments/org.statewalker.hello/README.md)
@@ -71,7 +71,7 @@ on files. [Build a fragment](../site/content/build-a-fragment.md) walks through 
 ## The server part: persistence and caches
 
 The server part is the fragment's state. It is a Durable Object named after its runtime and
-fragment, `<user>/<app>/<fragment>`, created on its first call, asleep when idle and woken with
+fragment, `<user>/<name>/<fragment>`, created on its first call, asleep when idle and woken with
 its storage where it left it. Its methods get a context, `ctx`, with:
 
 - **storage**: `ctx.state` (its declared stored state) and `ctx.storage` (SQLite, for tables of
@@ -82,7 +82,7 @@ its storage where it left it. Its methods get a context, `ctx`, with:
   says what that principal may see at each URI, so an instance holding derived data (an index, a
   task list) drops what the caller may not read;
 - **keyed instances**: `ctx.instances.get(key)` reaches one more Durable Object of the same
-  fragment per key, `<user>/<app>/<fragment>:<key>`, for data that should spread over machines
+  fragment per key, `<user>/<name>/<fragment>:<key>`, for data that should spread over machines
   (one per FSM run, for example). The main instance keeps their registry, so purge, export and
   import walk them all;
 - **jobs and Workflows**: `ctx.jobs.start(Flow, { title, params })` starts a Workflow as a job of
@@ -94,7 +94,7 @@ its storage where it left it. Its methods get a context, `ctx`, with:
   learnt by itself (a watched file changed), and `ctx.ask(op, args)` asks the runtime half
   something only it knows;
 - **HTTP**: a `fetch` method serves the fragment's own routes,
-  `/runtimes/<user>/<app>/fragments/<id>/…`, once the runtime has authorized the caller.
+  `/runtimes/<user>/<name>/fragments/<id>/…`, once the runtime has authorized the caller.
 
 A fragment can also declare Durable Object classes of its own (`bindings.objects`), reached as
 `ctx.objects.<name>`, for state that is neither per runtime nor per key.
@@ -119,9 +119,9 @@ keeps no storage for a fragment's runtime half.
   and the server part can check what it answers. Acting as the runtime is explicit:
   `f.asRuntime().server`. A gateway is never reached from the workspace (`workspace.require`
   refuses it).
-- **They announce changes.** An adapter that changes data publishes a typed change, and relays
-  the changes its server part reports by itself (`ctx.emit` heard through `f.on`) (see
-  [Changes](#changes-how-views-hear-about-new-data)).
+- **Their server part announces the changes.** It does so when it has written the data (see
+  [Changes](#changes-how-views-hear-about-new-data)). An adapter with no server part behind it
+  announces them itself.
 - **Some compute without a server part.** An adapter can be pure code over other fragments'
   adapters, in the runtime: the markdown fragment's `Outline` reads a note through `FileContent`
   and uses no server part.
@@ -167,25 +167,25 @@ works the same wherever the server part runs.
 "Views use only adapters" needs a way for views to learn that data changed without knowing who
 changed it. This is the typed change channel:
 
-1. a fragment's `api.ts` declares a change token (`changeToken<{ id: string }>(…)`);
-2. an adapter that changed data calls `workspace.publish(Change, detail)`; an adapter relays the
-   changes its server part found by itself (`ctx.emit` → `f.on` → `publish`);
+1. a fragment's `api.ts` declares a change token (`change<{ id: string }>("…-changed")`);
+2. the server part that changed its data calls `ctx.emit(changed(Change, detail))`, and the runtime
+   publishes it. An adapter whose data has no server part publishes it itself
+   (`f.publish(Change, detail)`);
 3. a view type lists the changes it shows (`on: [Change]`), and the hub reloads its open objects
    when one is published, then sends every subscriber the difference.
 
-The diagram below follows one click on the Hello view's Greet button through every part. It
-calls hello's adapter `greetings` and its change `Greeted`; in the code they are `Greeter` and
-`GreetingsChanged`.
+The diagram below follows one click on the Hello view's Greet button through every part. Its
+adapter is `Greeter` and its change `GreetingsChanged`.
 
-![One click, end to end: an action from a page runs a command, which calls an adapter, which calls the server part with the caller; the adapter publishes a change; the view reloads from adapters; every subscriber gets the A2UI difference](diagrams/one-click.svg)
+![One click, end to end: an action from a page runs a command, which calls an adapter, which calls the server part with the caller; the server part announces a change; the view reloads from adapters; every subscriber gets the A2UI difference](diagrams/one-click.svg)
 
 ## Workflows: long work, started by the server part
 
 Work that outlives a request (a build, an import, an agent's long task) runs as a Workflow:
 Cloudflare's durable steps, run by the host's Workflow engine (workerd's engine on workerd, on
 CellB and in the Node test host; Cloudflare's own in the cloud). A Workflow is its own entrypoint
-class, declared in the fragment's `bindings.workflows`, not a part of the server part's Durable
-Object.
+class, declared in its server part (`defineServer(methods, { workflows: { … } })`), and runs outside the server part's
+Durable Object.
 
 - The server part **starts** it: `ctx.jobs.start(Flow, { title, params })` makes it a job of the
   caller's, which the [jobs fragment](../fragments/system.jobs/README.md) lists, follows and
@@ -231,19 +231,11 @@ surfaces; agents and MCP clients see the commands exposed to them as tools; prog
 JSON API (described by OpenAPI) and a fragment's HTTP routes. Every client acts as a principal the
 runtime knows, and every reply is filtered by what that principal may read.
 
-## Where the code stands today
-
-Every fragment's views and commands reach its server part only through its adapters, and views reload
-on the typed changes they declare. Fragments built into an application each get a Durable Object
-of their own. Facets run the fragments installed at run time
-([Loading fragments at run time](reference/run-time-loading.md)).
-
 ## Read next
 
 - [Architecture](../site/content/architecture.md): the three Durable Object
-  classes, live in your tab.
+  classes, running in your tab.
 - [Elements](../site/content/elements.md): fragments, tokens, the registry,
   handles and views, from core.sdk's side.
-- [Typed contracts between fragments](platform-architecture.md): the registry, lookups and
-  contributions in depth.
+- [Adapters](guide/03-adapters.md): the registry, lookups and providers in depth.
 - [Modules](modules.md): every package, fragment and application.

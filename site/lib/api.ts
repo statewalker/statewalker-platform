@@ -1,6 +1,6 @@
 // The API reference of the core packages, from their TypeScript exports: /api/<package>/..., one
 // page per package (its README) and per exported symbol, under { "generated": "api" } in the
-// sidebar. The list is the core of ADR minimal-core, as the repository's README names it; the React
+// sidebar. The list is the platform's core, as the repository's README names it; the React
 // renderer and the shadcn kit (the `view-*` packages) are left to their READMEs.
 //
 // This is the kit's `apiReference()` with one change: TypeDoc maps a package's `exports` (which

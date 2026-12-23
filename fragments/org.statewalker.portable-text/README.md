@@ -38,14 +38,21 @@ Edits a Markdown file as rich text: a WYSIWYG editor with a toolbar, built on Po
 
 ```ts
 import { Subscriber } from "@statewalker/core.host/testing";
+import { withServer } from "@statewalker/core.sdk";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import portableText from "@statewalker/fragment.portable-text";
 
-const app = await testApplication([l10n, workbench, files, portableText], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  portableText,
+], { owner: "alice" });
 await app.run(WriteFile, { uri: "resource://notes/letter.md", text: "# Dear Ada\n\nHello.\n" });
 const tab = new Subscriber("tab", await app.connect());
 const { surfaceId } = await app.run(OpenResource, { uri: "resource://notes/letter.md", editor: "org.statewalker.portable-text/editor" });

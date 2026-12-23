@@ -45,7 +45,7 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 `system.l10n/api` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
 
-- `greet` (`{ name }`) answers `{ message, count }`: the greeting setting ("Hello" by default), the name trimmed, and the number of greetings so far. A name must be 1 to 100 characters: its token's schema says so (Valibot, plain JSON Schema at run time), and core.sdk refuses any other before the command runs.
+- `greet` (`{ name }`) answers `{ message, count }`: the greeting setting ("Hello" by default), the name trimmed, and the number of greetings so far. A name must be 1 to 100 characters: its token's schema says so (core.sdk's `s.string`, plain JSON Schema), and core.sdk refuses any other before the command runs.
 - `greetings` answers `{ count, last }`: the count and the last name greeted.
 - `greet-later` (`{ name, seconds }`) answers `{ job }` at once. The job waits `seconds` (1 to 3600), then greets once. If the host restarts while it waits, it goes on from its last completed step, so the greeting is counted once. A host without Workflows refuses it.
 - `greeting-job` (`{ job }`) answers the job's status (`queued`, `running`, `waiting`, `complete`…) and, once complete, its `{ message, count }`. An unknown job fails with its declared error `not-found` (`{ job }`).
@@ -89,9 +89,11 @@ Its tests pair the halves by its package's entries and take its version from `pa
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and `greet`, `greetings`, `greet-later` and `greeting-job` are exposed to agents and MCP; it declares its Workflow `greet-later`; every command has a title, an output and descriptions (`contractProblems`), and every token is plain data, byte for byte the tokens of the API before `declare(ID)` (`tests/fixtures/api-before.json`); the runtime half alone has no server part and no version, and its package pairs it with both.
-- `tests/adapters.test.ts`: another fragment's `ctx.get(Greeter)` acts as its caller (the job it starts is theirs, and another member may not follow it), and a fragment not migrated reaches `Greeter` with `workspace.require`, as the runtime.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and `greet`, `greetings`, `greet-later` and `greeting-job` are exposed to agents and MCP; it declares its Workflow `greet-later`; every command has a title, an output and descriptions (`contractProblems`), and every token is plain data (`tests/fixtures/api-before.json`); the runtime half alone has no server part and no version, and its package pairs it with both.
+- `tests/adapters.test.ts`: another fragment's `ctx.get(Greeter)` acts as its caller (the job it starts is theirs, and another member may not follow it), and `workspace.require(Greeter)` is refused.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): `greet` follows the greeting setting, checks the name's length and counts; the count survives a sleep; the Hello view greets the name typed in it and shows the count, and reloads on a greeting run elsewhere; agents and MCP reach `greet` and `greetings` but not `show`; a stranger is refused; `greet-later` starts a job that waits, then greets once, its status followed to its greeting, a name or a wait out of range is refused, and an unknown job fails with `not-found`.
+- `tests/calls.test.ts`: the fragment's commands called as functions (`commandsOf`), and a failure told by its code.
+- `tests/stored-state.test.ts`: what the server part keeps, and what an older version stored, still read.
 - `tests/views.test.ts`: the view's tab gets its title and icon with no client half, and the view reloads on a greeting from a command, an agent or the Workflow.
 - In the template application, `apps/template/tests/hello.test.ts` and its scenario run it on every host, the job across a restart of the host while it waits.
 

@@ -13,7 +13,7 @@ provider the user configured, with the key kept in the user's vault.
 
 **Opens on:** `org.statewalker.assistant/show`, `org.statewalker.todos/show` (aside), `org.statewalker.tally/show` (aside).
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `browser`.
 <!-- provides:end -->
 
 - The todo list ([`org.statewalker.todos`](../../fragments/org.statewalker.todos)): add, list
@@ -36,8 +36,8 @@ Its page opens on the chat, with the todos and the tally aside, right of it.
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (two
 todos, the tally at 2) and
 [at phone width](tests/screenshots/3-phone.png). Every view is a surface of the runtime's view
-objects, drawn from A2UI by the platform's page. Each tab shows its view's title with an icon,
-given by the fragment's client half (`src/client.ts`), and on a phone the layout's first view,
+objects, drawn from A2UI by the platform's page. Each tab shows its view type's title and
+icon, and on a phone the layout's first view,
 the chat, is in front.
 
 ## Requires

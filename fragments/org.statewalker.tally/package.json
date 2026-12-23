@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.tally`: a count its server part keeps, with a view showing it, +1 and Reset (the assistant application, statewalker-root#847).",
+  "description": "The fragment `org.statewalker.tally`: a count its server part keeps, with a view showing it, +1 and Reset (the assistant application).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

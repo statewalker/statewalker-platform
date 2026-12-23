@@ -76,7 +76,7 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 - Before an agent's run (the assistant's `AgentRunHooks`): a checkpoint of every Mount, as the runtime's own work, its message naming the user and not the prompt, unless the setting `org.statewalker.git/checkpoints` is off.
 - The history view: `show` (`{ project? }`, the first project by default; View › Git) opens the caller's own view of a project, `historyView(user, project)`, served to that member alone. It offers every Mount and project folder the member sees. Its data (the changes, the selected file's diff, the history, branches, remotes and checkpoints) is read as the member through the commands, by `show` and by every action (refresh, select, commit, restore, switch, branch, push, pull, init, checkpoint, restore a checkpoint, project); a refusal shows as `error`. When `ProjectChanges` touches its project's files, the view is marked `stale` and the panel reads it again as its member.
 - `./repo`: a project's repository as a caller reaches it (`projectOf`, `accessOf`, `serial`, `openRepository`, `withRepo`), for fragments that serve or sync it (`org.statewalker.file-sync`).
-- The client half draws the panel (`GitPanel`, with the shadcn kit; a restore is confirmed first); the views' tab (title "Git: <project>", icon `git-branch`) is the view type's. Each command declares its output and its errors (`unknown-project`, `not-a-repository`, `refused` with git's reason, `unknown-remote`, `detached`, `push-refused`, `not-merged`, `unknown-checkpoint`, `no-project`; statewalker/statewalker-root#1009). Its texts, menu and settings are translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru).
+- The client half draws the panel (`GitPanel`, with the shadcn kit; a restore is confirmed first); the views' tab (title "Git: <project>", icon `git-branch`) is the view type's. Each command declares its output and its errors (`unknown-project`, `not-a-repository`, `refused` with git's reason, `unknown-remote`, `detached`, `push-refused`, `not-merged`, `unknown-checkpoint`, `no-project`). Its texts, menu and settings are translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru).
 
 ## Requires
 
@@ -89,14 +89,22 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import git from "@statewalker/fragment.git";
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import { Commit, GetStatus, Init, Log } from "@statewalker/fragment.git/api";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
-const app = await testApplication([l10n, workbench, files, git]);
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  withServer(git, gitServer),
+]);
 await app.run(Init, { project: "notes" }); // { created: true }
 await app.run(WriteFile, { uri: "resource://notes/a.md", text: "# A\n" });
 await app.run(GetStatus, { project: "notes" }); // { branch: "main", clean: false, entries: [{ path: "a.md", state: "untracked" }] }

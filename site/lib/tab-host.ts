@@ -4,7 +4,7 @@
 // own SQLite database: sqlite-wasm, in memory. Requests go through the platform's one edge
 // (core.host/edge), as on every host. This is core.host.node's in-process host (localHost), with
 // sqlite-wasm in place of node:sqlite and without its files and alarms bookkeeping. As there, the
-// Worker's configuration declares the catalog's Workflows (statewalker/statewalker-root#879),
+// Worker's configuration declares the catalog's Workflows,
 // which CellB runs on workerd's engine (createProjectRuntime), so a fragment's jobs run here too.
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import {

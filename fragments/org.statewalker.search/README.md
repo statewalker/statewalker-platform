@@ -57,14 +57,22 @@ Full-text search over the files of every Project and Mount a user can see: peopl
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import search from "@statewalker/fragment.search";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import { Search, Status } from "@statewalker/fragment.search/api";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
-const app = await testApplication([l10n, workbench, files, search], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  withServer(search, searchServer),
+], { owner: "alice" });
 await app.run(WriteFile, { uri: "resource://notes/guide/.project/manifest.json", text: '{ "name": "guide" }' });
 await app.run(WriteFile, { uri: "resource://notes/guide/setup.md", text: "# Setup\n\nInstall the vector index.\n" });
 await app.run(Search, { query: "vector index" });

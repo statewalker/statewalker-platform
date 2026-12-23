@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.git`: a project's history in its own `.git` on webrun-vcs (status, diff, commit, log, branches, restore, push and pull over smart HTTP and HTTPeers), and checkpoints before agent runs in a hidden repository of its instance (statewalker-root#858).",
+  "description": "The fragment `org.statewalker.git`: a project's history in its own `.git` on webrun-vcs (status, diff, commit, log, branches, restore, push and pull over smart HTTP and HTTPeers), and checkpoints before agent runs in a hidden repository of its instance.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

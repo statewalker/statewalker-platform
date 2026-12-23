@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.search`: full-text search of the projects' files on statewalker-search's indexer (SQLite FTS5 in the fragment instance's own storage), one index per project, fed by the change stream and filtered per caller, its search a command for views, people and agents, and a search view drawn by its React client half (statewalker-root#862).",
+  "description": "The fragment `org.statewalker.search`: full-text search of the projects' files on statewalker-search's indexer (SQLite FTS5 in the fragment instance's own storage), one index per project, fed by the change stream and filtered per caller, its search a command for views, people and agents, and a search view drawn by its React client half.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

@@ -86,7 +86,7 @@ by hand with the factory form. Its link (`AdapterLink`) holds both ways to the s
 `packages/core.sdk/src/fragment.ts`:
 
 ```ts
-  /** The server part, as the caller (ADR point 3). */
+  // …
   server: Remote<S>;
   /** The server part's instance keyed `key` (instances.ts), as the caller. */
   instance(key: string): { server: Remote<S> };
@@ -103,19 +103,19 @@ by hand with the factory form. Its link (`AdapterLink`) holds both ways to the s
 *Level 2: zooms into the path from the clients lane to the server parts lane of the [overview](01-architecture.md) (level 0); who each call acts as.*
 
 Every call to a server part carries an envelope that says who it is for, and the default is the
-caller (ADR fragment-declaration-api, point 3). Follow the arrows from left to right:
+caller. Follow the arrows from left to right:
 
 | Where the call starts | It acts as | Why |
 | --- | --- | --- |
 | a command, through `ctx.get(Token)` | the command's caller (`scope.caller`) | the edge verified the caller's token; their job, their access |
-| another fragment's adapter, reached from that command | the same caller | the caller crosses fragments (the ADR's amendment, finding 2) |
+| another fragment's adapter, reached from that command | the same caller | the caller crosses fragments |
 | a command a command runs (`ctx.runtime.run`) | the same caller | nested commands keep it |
 | a view's action | the connection's caller | the member who clicked |
 | a view's `load` | the runtime | one view object serves every connection |
 | `f.asRuntime().server` | the runtime | an explicit choice, for the runtime's own work |
 | a fragment's `start`, through `scope.get(Token)` | the runtime | the runtime half's own work |
 
-`workspace.require(Token)` refuses a fragment's gateway (statewalker/statewalker-root#1014): code
+`workspace.require(Token)` refuses a fragment's gateway: code
 outside a call's context names who acts, `handle.getFor(Token, caller)` or `requireFor`.
 
 Acting as the runtime is a real difference in the server part. A job started as alice is alice's
@@ -153,9 +153,8 @@ every call. From `packages/core.host/src/runtime-cell.ts`:
       ] as [string, string, string, unknown[], Envelope]);
 ```
 
-The envelope is `{ appRuntime, principal?, teams?, role?, agent? }` (ADR access-in-the-porcelain,
-point 3, and its agents amendment). The principal comes from the token the edge verified; the
-instance trusts it as given, since only the host routes to an instance: no URL reaches one from
+The envelope is `{ appRuntime, principal?, teams?, role?, agent? }`. The principal comes from the token
+the edge verified; the instance trusts it as given, since only the host routes to an instance: no URL reaches one from
 outside. On the other side, `FragmentCell.invoke` finds the server method and builds its context
 from the call: `ctx.envelope`, `ctx.appRuntime`, `ctx.key`, `ctx.access.check(uris)` (the
 runtime's batched check of the principal's path rules), `ctx.state`, `ctx.storage`, and the rest
@@ -193,7 +192,7 @@ A server part answers its call, and it may also speak first:
   `fragments/org.statewalker.fsm-process/src/model.ts`:
 
   ```ts
-  export function startAgents(scope: CommandScope, f: Link): () => void {
+  export function startAgents(scope: Ctx, f: FragmentLink): () => void {
     return f.on((event) => {
       if (!isAgentStepRequest(event)) return;
   ```
@@ -214,7 +213,7 @@ A server part answers its call, and it may also speak first:
   `packages/core.host/src/fragment-cell.ts`:
 
   ```ts
-      emit: (event) => {
+      emit: (event: unknown) => {
         void runtimes
           ?.getByName(appRuntime)
           .call("instanceEvent", [fragmentId, event])
@@ -224,14 +223,13 @@ A server part answers its call, and it may also speak first:
 
 - **`ctx.ask(op, args)`** asks the runtime half and waits for its answer, which the runtime half
   declares as data, `answer: handler` in `defineFragment` (the app runtime's internal
-  `objectCall`; `f.answer(handler)` in `contributes` is the older form). It is for what only
+  `objectCall`). It is for what only
   the runtime can do: run a model, read a resource through the caller's guards. system.agents'
   Durable Object classes ask their runtime half this way.
 
 ## Instances woken on their first call
 
-**Status: today** for waking on the first call; **Status: planned** for stand-ins built from
-stored snapshots without loading the runtime half.
+**Status: today.**
 
 ![Seven steps: a command gets the gateway; the first call makes the link, the host routes the name and wakes the instance, which reads its storage back and answers; later calls go direct; planned, a move sends an owner event to the runtime's link layer, which retries once if the call is safe](../diagrams/guide/07-wake.svg)
 
@@ -248,18 +246,14 @@ The numbers in the diagram:
 5. Later calls go to the awake instance directly. When it is idle, the host evicts it; the next
    call wakes it again.
 
-Today the app runtime runs every runtime half when it wakes (its code is bundled with the host),
-but wakes no instance until a call needs it. The ADR (app-runtimes point 5) also has the runtime
-register stand-ins from the contributions it stored, without running the runtime halves: that is
-planned with run-time loading ([loading and catalogs](08-loading-and-catalogs.md)).
+The app runtime runs every runtime half when it wakes, but wakes no instance until a call needs it.
 
 ## Keyed instances' addresses
 
-**Status: today** for `f.instance(key)` and `ctx.instances`; **Status: today** for
-`instancesOf<S>(ctx)`.
+**Status: today.**
 
 A fragment may have more instances of itself than its main one: one per key it chooses (a run, a
-document), each with its own storage and alarm (ADR keyed-fragment-instances). Their names put the
+document), each with its own storage and alarm. Their names put the
 key after the fragment id with a colon. From `packages/core.sdk/src/instances.ts`:
 
 ```ts
@@ -285,8 +279,7 @@ its main instance, typed. From `fragments/org.statewalker.fsm-process/src/runs.t
 
 ## Moves and retries
 
-**Status: planned** (ADR generic-fragment-do-and-run-time-loaded-code, point 10; root #988 for
-the runtime's link layer, statewalker/cellb.dev#503–#507 for the hosts). The dashed parts of the
+**Status: planned.** The dashed parts of the
 diagram above.
 
 On a cluster of nodes, each instance's name has a target node (a weighted rendezvous pick). When
@@ -302,13 +295,9 @@ changes nothing for this: placement is not part of the API. From the caller's si
    effect, so a retry that reaches a node where the first attempt committed returns the stored
    result, and nothing is applied twice. Any other call fails, and the error reaches the adapter.
 
-In the measurements of the research (cluster-rebalancing-and-failover), every instance answered
-again 0.5 s after a node was killed, with no acknowledged write lost or applied twice.
-
 ## Errors across RPC
 
-**Status: today** for errors crossing as a message; **Status: today** for `failed(code,
-data)` and `via(...)`.
+**Status: today.**
 
 An exception thrown in a server method crosses RPC as an `Error` with its message only: its class
 and its fields stay behind. So a server part does not throw a command's declared error. It
@@ -385,7 +374,7 @@ a Cloudflare account and `wrangler`.
 | `f.server`, `f.instance(key).server` | the server part, as the caller | `AdapterLink` | today |
 | `f.asRuntime()` | the same, as the runtime | `AdapterLink` | today |
 | `f.on(listener)` | the runtime half hears events | `FragmentLink` | today |
-| `answer: handler` in `defineFragment` (`f.answer(handler)`, older) | the runtime half answers asks | `Fragment` | today |
+| `answer: handler` in `defineFragment` | the runtime half answers asks | `Fragment` | today |
 | `Envelope` | `{ appRuntime, principal?, teams?, role?, agent? }` | `packages/core.sdk/src/fragment.ts` | today |
 | `ctx.emit(event)`, `ctx.ask(op, args)` | to the app runtime that called | `ServerContext` | today |
 | `changed(Token, payload)`, `isChangeEvent` | a typed change as an event | `packages/core.sdk/src/errors.ts` | today |
@@ -393,4 +382,4 @@ a Cloudflare account and `wrangler`.
 | `instanceName`, `instanceOf` | `<app runtime>/<fragment id>[:<key>]` | `packages/core.sdk/src/instances.ts` | today |
 | `instancesOf<S>(ctx)` | `ctx.instances`, typed | `packages/core.sdk/src/fragment.ts` | today |
 | `FragmentCell.invoke` | the instance's side of every call | `packages/core.host/src/fragment-cell.ts` | today |
-| owner events, call ids, one retry | `moved`, `down`; a write's call id | ADR generic-fragment-do, point 10 | planned |
+| owner events, call ids, one retry | `moved`, `down`; a write's call id | not built | planned |

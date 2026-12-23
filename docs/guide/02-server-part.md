@@ -5,7 +5,7 @@ description: "A fragment's server part: its Durable Object, one per app runtime,
 # The server part
 
 The server part is a fragment's state. It is the fragment's `server.ts`, run in a Durable Object
-of its own, the **fragment instance**, one per app runtime, named `<user>/<app>/<fragment>`. It is
+of its own, the **fragment instance**, one per app runtime, named `<user>/<name>/<fragment>`. It is
 created on its first call, sleeps when idle and wakes with its storage where it left it. Its
 methods are called only by its own fragment's adapters (and by its Workflows), always with an
 envelope that names the caller. After this page you can write server methods, keep data in key-value
@@ -78,7 +78,7 @@ What a method gets, `ServerContext` (`packages/core.sdk/src/fragment.ts`):
 | `key` | undefined in the main instance; the key in a keyed instance |
 | `instances` | the fragment's own instances: `main`, `get(key)`, `keys()`, `delete(key)` |
 | `jobs.start(name, { title, params })` | starts one of its Workflows as a job of the caller's; its id |
-| `workflows.<name>` | its Workflows through Cloudflare's instance API (`create`, `get`, `status`) |
+| `workflowOf(ctx, Flow)` | its Workflows through Cloudflare's instance API (`create`, `get`, `status`) |
 | `files(spec)` · `watch(spec, onChange)` | a storage the host opened, and its outside changes |
 | `appRuntime` | the app runtime that called |
 | `loader` · `objects` | host bindings, only when the fragment declares them (`bindings`) |
@@ -199,7 +199,7 @@ uses the same `emit`; fsm-process's alarm emits the typed change `RunsChanged`.
   ```
 
 - **`fetch(ctx, request)`** serves the fragment's own HTTP routes,
-  `/runtimes/<user>/<app>/fragments/<id>/<path>`, once the runtime authorized the caller (read for
+  `/runtimes/<user>/<name>/fragments/<id>/<path>`, once the runtime authorized the caller (read for
   `GET` and `HEAD`, write otherwise). The request is plain data (`ForwardedRequest`: method, path,
   query, headers, body), never the caller's token.
 - **`export(ctx, { mounts })`** and **`import(ctx, data, { mounts })`** move the instance's data
@@ -228,7 +228,7 @@ installed and before it serves.
 
 One instance per app runtime serialises every call to it. When a fragment's data splits into
 independent pieces (a process run, a document), it puts each piece in a **keyed instance**: one
-more Durable Object of the same fragment, `<user>/<app>/<fragment>:<key>`, with the same methods,
+more Durable Object of the same fragment, `<user>/<name>/<fragment>:<key>`, with the same methods,
 its own storage and its own alarm. A key is 1 to 128 characters without `/`, chosen by the
 fragment.
 
@@ -238,7 +238,7 @@ library, places a new run, and calls the run's own instance. From
 
 ```ts
 /** The server methods of `run`'s own instance. */
-export const runInstance = (ctx: ServerContext, run: string): Remote<RunMethods> =>
+export const runInstance = (ctx: FsmContext, run: string): Remote<RunMethods> =>
   instancesOf<RunMethods>(ctx).get(run);
 ```
 
@@ -316,9 +316,11 @@ result:
     return jobs.start(greetLater, { title, params });
   },
   greetingJob: async (ctx, job: string) => {
-    const instance = await workflowOf(ctx, greetLater).get(job).catch(() => undefined);
+    const instance = await workflowOf(ctx, greetLater)
+      .get(job)
+      .catch(() => undefined);
     if (!instance) return failed("not-found", { job });
-    const { status, output } = await instance.status(); // output: { message, count } | undefined
+    const { status, output, error } = await instance.status();
     // …
   },
 ```
@@ -460,7 +462,7 @@ Start two runs from the process library: each lives in its own instance, and the
 both from the main instance's directory. hello's Greet later runs in `apps/template`
 (`cd apps/template && node scripts/run.ts serve`): click Greet later, then follow the job in the
 Jobs view; after ten seconds the count goes up. Restart the command while the job sleeps: it
-resumes and greets once. Both pages served here (HTTP 200) on Node 22; the restart is what
+resumes and greets once. The restart is what
 `node scripts/run.ts node` checks in the cross-host scenario.
 
 ## Reference
@@ -483,5 +485,5 @@ resumes and greets once. Both pages served here (HTTP 200) on Node 22; the resta
 | `ServerJobs.start` | `(workflow, { title, params })` → the job's id | `packages/core.sdk/src/jobs.ts` | today |
 | `JobHandle` | `progress`, `log`, `signal`, `waitOn` | `packages/core.sdk/src/jobs.ts` | today |
 | `bindings.objects` | `[{ name, module, export }]` → `ctx.objects.<name>` | `packages/core.sdk/src/fragment.ts` | today; only in a fragment built into the host |
-| `fragmentSupervisor` | one dynamic worker per object, run in a facet | `packages/core.host.workerd/src/fragment-supervisor.ts` | today |
+| `fragmentSupervision` | one dynamic worker per object, run in a facet | `packages/core.host.workerd/src/fragment-supervisor.ts` | today |
 | data migrations | run before new code serves | | planned |

@@ -68,18 +68,30 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import git from "@statewalker/fragment.git";
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import { fileSync } from "@statewalker/fragment.file-sync";
+import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
 import { ListSync, ShareProject } from "@statewalker/fragment.file-sync/api";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import peers from "@statewalker/system.peers";
+import { server as peersServer } from "@statewalker/system.peers/server";
 import workbench from "@statewalker/system.workbench";
 
 // this host on a mesh as `peer-alice` (a host's entry calls `joinMesh` from ./host instead)
 const mesh = () => ({ self: "peer-alice", fetch: async () => new Response("No such peer", { status: 404 }) });
-const app = await testApplication([l10n, workbench, files, peers, git, fileSync({ mesh })], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  withServer(peers, peersServer),
+  withServer(git, gitServer),
+  withServer(fileSync({ mesh }), fileSyncServer),
+], { owner: "alice" });
 await app.run(WriteFile, { uri: "resource://notes/shared/a.md", text: "# A\n" });
 await app.run(ShareProject, { project: "resource://notes/shared", peer: "peer-bob" });
 // { share: { id, peer: "peer-bob", mode: "write", … }, link: "httpeers://peer-alice/alice/test/<id>#<grant>" }

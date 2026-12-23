@@ -109,12 +109,12 @@ display(await composition());
 
 ## Why this shape
 
-- An agent can propose a fragment to install; the owner decides.
+- A project can ask for the fragments it needs; the owner decides.
 - A fragment holds its feature's logic and nothing else. Hosting, routing, storage, access,
   settings, languages and sending views to the page are the platform's
   ([Architecture](/architecture/)).
-- A feature never needs its own copy of the user's data.
+- Your data stays in your workspace. A feature never needs its own copy of it.
 - The same code runs in a browser tab, on a server, between peers and in the cloud
   ([Runs everywhere](/runs-everywhere/)).
 
-Next: [how it is built](/architecture/).
+Next: [the parts and how they talk](/parts/).

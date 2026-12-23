@@ -56,7 +56,7 @@ Builds Projects as their files change: builder fragments (a server bundle, clien
 - Problems: a builder's tasks report them in the `PROBLEMS` collection (`reportProblems`), each at a path, line and column; a task that fails is one too. They go away when fixed.
 - The Problems view: `ShowProblems` opens the caller's own (`problemsView(user)`), filled as them; when a build moves on the builds announce the typed change `BuildsChanged`, the view reloads (`on`), its `stale` moves on and its panel reads it again as its member: that is the progress. Its actions (refresh, build, clean) run as the member.
 - Notifications (when the application has `system.workbench`): to each member, when a build starts failing for them and when it recovers, in the workspace's language, naming no project, with a button opening the clicker's own Problems view. Each counts the errors that member sees (as `status` does for them), and a member who sees none of the failing files is told nothing: the workbench's per-member `notify`, on their own pages alone.
-- Builds run as jobs (statewalker/statewalker-root#882): each build (one builder over one project) is the fragment's Workflow `build` (`src/workflow.ts`), declared and started by its server part (`start`), reached through the fragment's adapter `BuildJobs`: as a job of the caller's (a `Build`, `ctx.get(BuildJobs)`) or of the runtime's own (the change stream). One step per build task: its steps run in the runtime (`Fragment.steps`, `this.env.runtime`): `begin` syncs the sources, each `task` runs the engine's next task (committed alone, with its state and the outputs it wrote), `finish` reads the problems and tells the members. Each step acts as the job's starter (the runtime for a build of its own): a source hidden from them is left out with a warning, an output they may not write is refused (a problem), and a starter no longer a member stops the build at its next step. A build cut by a host restart goes on from its last task done, by itself (a step the restart cut runs again); it shows in its starter's Jobs (system.jobs: its progress, a log line per task, cancel). One job at a time per build: a submission before it synced joins it, one after waits for the next job; the server part keeps which job runs each build, so a later wake finds it again, and the runtime reads its unfinished builds when it wakes (which wakes an engine that did not resume them). Clean cancels the running build and waits for its end.
+- Builds run as jobs: each build (one builder over one project) is the fragment's Workflow `build` (`src/workflow.ts`), declared and started by its server part (`start`), reached through the fragment's adapter `BuildJobs`: as a job of the caller's (a `Build`, `ctx.get(BuildJobs)`) or of the runtime's own (the change stream). One step per build task: its steps run in the runtime (`Fragment.steps`, `this.env.runtime`): `begin` syncs the sources, each `task` runs the engine's next task (committed alone, with its state and the outputs it wrote), `finish` reads the problems and tells the members. Each step acts as the job's starter (the runtime for a build of its own): a source hidden from them is left out with a warning, an output they may not write is refused (a problem), and a starter no longer a member stops the build at its next step. A build cut by a host restart goes on from its last task done, by itself (a step the restart cut runs again); it shows in its starter's Jobs (system.jobs: its progress, a log line per task, cancel). One job at a time per build: a submission before it synced joins it, one after waits for the next job; the server part keeps which job runs each build, so a later wake finds it again, and the runtime reads its unfinished builds when it wakes (which wakes an engine that did not resume them). Clean cancels the running build and waits for its end.
 - `./builder`, for builder fragments: `stateServer` (a builder's server part: its instance's `sqlite` storage) and `instanceStorage(f)` (`f`: its adapter's link as the runtime, `f.asRuntime()`), `reportProblems`, `readText`, `writeBytes`, `hashOf`; and one build with no runtime (`openEngine`, `syncSources`, `runEngine`, `problemsOf`, `buildOnce`), as the browser host test runs it.
 - The client half draws the Problems view (`BuildProblems`, with the shadcn kit) and its tab. Its texts, menus and notifications are translated by the sidecar `org.statewalker.build.l10n` (de, fr, ru); a builder's title is its own fragment's `builder.title`.
 
@@ -78,6 +78,7 @@ import { server as buildServer } from "@statewalker/fragment.build/server";
 import modulesRuntime from "@statewalker/fragment.build-modules";
 import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -85,7 +86,13 @@ import workbench from "@statewalker/system.workbench";
 // each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
 const build = withServer(buildRuntime, buildServer);
 const modules = withServer(modulesRuntime, modulesServer);
-const app = await testApplication([l10n, workbench, files, build, modules]);
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  build,
+  modules,
+]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/site/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "site" }));
 await write("index.html", '<script type="module" src="main.js"></script>');

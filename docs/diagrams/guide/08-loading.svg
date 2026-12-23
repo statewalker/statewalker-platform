@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
 <title id="t">Where a fragment's code is loaded from</title>
-<desc id="d">The host services lane zoomed: the catalog lists fragment ids and versions, and the archive store keeps each fragment's code by id and content hash, with a module per half: the runtime half at the package entry dot, the server part at ./server, the client half at ./client. Three dotted brown load arrows leave the archive store. ./server goes into the server part, which runs in a facet of its FragmentDO, under the code id of its fragment id and server hash, one dynamic worker per object; its storage is kept across code changes, and keyed instances run the same code id. The dot entry goes into the app runtime, whose AppRuntimeDO loads one dynamic worker with the code id runtime at the repository version: the shared modules and every installed runtime half; a new repository version restarts it; each runtime half is contributed to the registry in requires order when the runtime wakes. ./client goes, through the edge, to the page, which imports the client half of each fragment that has one. AI agents load no code. The FragmentDO keeps the alarm, the envelope and access checks, the key registry and the purge, and restarts the facet on a new hash. The dashed parts are planned; today the halves are compiled into the host's Worker and paired by the catalog with withServer.</desc>
+<desc id="d">The host services lane zoomed: the catalog lists fragment ids and versions, and the archive store keeps each fragment's code by id and content hash, with a module per half: the runtime half at the package entry dot, the server part at ./server, the client half at ./client. Three dotted brown load arrows leave the archive store. ./server goes into the server part, which runs in a facet of its FragmentDO, under the code id of its fragment id and server hash, one dynamic worker per object; its storage is kept across code changes, and keyed instances run the same code id. The dot entry goes into the app runtime, whose AppRuntimeDO loads one dynamic worker with the code id runtime at the repository version: the shared modules and every installed runtime half; a new repository version restarts it; each runtime half is contributed to the registry in requires order when the runtime wakes. ./client goes, through the edge, to the page, which imports the client half of each fragment that has one. AI agents load no code. The FragmentDO keeps the alarm, the envelope and access checks, the key registry and the purge, and restarts the facet on a new hash. A fragment built into the application loads nothing here: its halves are in the host's Worker, paired in the catalog with withServer.</desc>
 <defs>
 <marker id="a-a2ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
 <path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/>
@@ -191,7 +191,7 @@
 <text x="332" y="374" font-size="13.5" font-weight="650" fill="#6b5400" text-anchor="start">Registry: one runtime half per installed fragment</text>
 <text x="332" y="394" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">contribute(...)</tspan> each, in <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">requires</tspan> order, when the runtime wakes</text>
-<rect x="320" y="440" width="500" height="92" rx="10" fill="#f3effd" stroke="#6d4fd1" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="320" y="440" width="500" height="92" rx="10" fill="#f3effd" stroke="#6d4fd1" stroke-width="1.5"/>
 <g transform="translate(796 447) scale(0.6666666666666666)" fill="none" stroke="#6d4fd1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <rect x="6" y="6" width="12" height="12" rx="2"/>
 <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>
@@ -200,7 +200,7 @@
 </text>
 <text x="332" y="482" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the shared modules (core.sdk's declaration API) and every installed runtime half</text>
 <text x="332" y="499" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">a new repository version (install, upgrade, remove) restarts it</text>
-<rect x="855" y="100" width="220" height="110" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="855" y="100" width="220" height="110" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5"/>
 <g transform="translate(1051 107) scale(0.6666666666666666)" fill="none" stroke="#b86e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M12 2 21 7v10l-9 5-9-5V7z"/>
 <path d="m3 7 9 5 9-5M12 12v10"/>
@@ -228,7 +228,7 @@
 </g>
 <text x="887" y="326" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">Keyed instances</text>
 <text x="887" y="346" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">the same code id</text>
-<rect x="855" y="440" width="220" height="92" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="855" y="440" width="220" height="92" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5"/>
 <g transform="translate(1051 447) scale(0.6666666666666666)" fill="none" stroke="#b86e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M12 2 21 7v10l-9 5-9-5V7z"/>
 <path d="m3 7 9 5 9-5M12 12v10"/>
@@ -285,5 +285,5 @@
 <text x="500" y="590" font-size="12" font-weight="400" fill="#1f2430" text-anchor="middle">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="11">./client</tspan>, through the edge</text>
 <path d="M1180 278 L1180 304" fill="none" stroke="#9aa1ab" stroke-width="1.3" marker-end="url(#a)"/>
-<text x="30" y="616" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">Dashed: planned (ADR generic-fragment-do). Today the halves are compiled into the host's Worker; the catalog pairs them with <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">withServer</tspan>.</text>
+<text x="30" y="616" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">A fragment built into the application loads nothing here: its halves are in the host's Worker, paired in the catalog with <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">withServer</tspan>.</text>
 </svg>
