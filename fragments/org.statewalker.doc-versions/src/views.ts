@@ -189,6 +189,12 @@ export const views = () => {
       type: VERSIONS_TYPE,
       title: "Versions",
       icon: "history",
+      // right of its document, with what else is said of it (the explorer's Properties)
+      place: [
+        { beside: VERSIONS_TYPE, side: "tab" },
+        { beside: "system.explorer/properties", side: "tab" },
+        { zone: "aside", width: 360 },
+      ],
       data: [
         "title",
         "labels",
