@@ -7,6 +7,7 @@ import { Access, command, fail, fromBase64, toBase64 } from "@statewalker/core.s
 import {
   type Entry,
   FileContent,
+  FindFiles,
   ListFiles,
   MimeType,
   ProjectFiles,
@@ -16,6 +17,10 @@ import {
   WriteFile,
 } from "./api.js";
 import { refusing, resourceAt } from "./failures.js";
+import { locate as located } from "./ops.js";
+
+/** How many files of a project are found at most. */
+const FIND_LIMIT = 10_000;
 
 /** The project and path a resource URI names ("" for a project's root). */
 const locate = (workspace: Workspace, uri: string) => {
@@ -113,6 +118,25 @@ export const commands = () => [
       return { entries };
     }),
   ),
+
+  command(FindFiles, async (ctx) => ({
+    projects: await Promise.all(
+      ctx.workspace.mounts().map(async ({ root, title }) => {
+        const paths: string[] = [];
+        try {
+          // as the caller: what is hidden from them is not listed
+          for await (const e of located(ctx, root).files.list("/", { recursive: true })) {
+            if (e.kind !== "file" || e.path.split("/").some((p) => p.startsWith("."))) continue;
+            if (paths.push(e.path.slice(1)) >= FIND_LIMIT) break;
+          }
+        } catch (e) {
+          // a storage out of reach (another browser's folder) hides no other project's files
+          console.warn(`${root}: its files are not listed`, e);
+        }
+        return { uri: root, name: title, paths };
+      }),
+    ),
+  })),
 
   command(
     MimeType,

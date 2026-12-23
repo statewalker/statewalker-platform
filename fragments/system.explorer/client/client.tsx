@@ -9,8 +9,10 @@
 import { folderHandles } from "@statewalker/core.host.browser";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { pageStorages, run } from "@statewalker/core.shell.browser/connection";
+import { openPicker } from "@statewalker/core.shell.browser";
 import { EXPLORER_VIEW, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW, Refresh } from "../src/api.js";
 import { FileDetails, readsContent } from "./file-info.js";
+import { filePicker } from "./file-picker.js";
 import { FilePanel, FilesTree, MountsTable } from "./files-components.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
 
@@ -60,6 +62,12 @@ export function activate(renderer: ClientRenderer): void {
   });
 
   renderer.pageItems?.("file", [
+    {
+      label: ["menu.openFile", "Open File…"],
+      icon: "file-input",
+      key: "Ctrl+O",
+      run: () => openPicker(filePicker),
+    },
     {
       label: ["menu.mountLocal", "Mount a Local Folder…"],
       icon: "laptop",

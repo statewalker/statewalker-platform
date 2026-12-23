@@ -5,6 +5,8 @@
 export { pageRegistry } from "./components.js";
 export { CopyValue, type CopyValueProps } from "./copy-value.js";
 export { type PageOptions, type PageStart, startPage } from "./page.js";
+export { openPicker, type Picker, type PickerItem } from "./picker.js";
+export { recentFiles } from "./recent.js";
 export {
   DRAG_TYPE,
   dragProps,

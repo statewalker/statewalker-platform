@@ -1,7 +1,6 @@
 {
   "menus.file.system.files/new-file": "Новый файл…",
   "menus.file.system.files/new-folder": "Новая папка…",
-  "menus.file.system.files/open-file": "Открыть файл…",
   "menus.file.system.explorer/new-panel": "Новая файловая панель",
   "menus.file.system.explorer/refresh": "Обновить",
   "menus.edit.system.files/cut": "Вырезать",

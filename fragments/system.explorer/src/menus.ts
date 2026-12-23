@@ -18,7 +18,6 @@ import {
   Duplicate,
   NewFile,
   NewFolder,
-  OpenFile,
   OpenResource,
   OpenWith,
   Paste,
@@ -47,13 +46,6 @@ export const menus = () => [
     group: "1",
     key: "Alt+Shift+N",
     icon: "asset:new-folder.svg",
-  }),
-  menu(OpenFile, {
-    menu: "file",
-    title: "Open File…",
-    group: "2",
-    key: "Alt+O",
-    icon: "file-input",
   }),
   menu(Upload, {
     menu: "file",

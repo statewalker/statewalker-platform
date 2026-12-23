@@ -1,7 +1,6 @@
 {
   "menus.file.system.files/new-file": "Neue Datei…",
   "menus.file.system.files/new-folder": "Neuer Ordner…",
-  "menus.file.system.files/open-file": "Datei öffnen…",
   "menus.file.system.explorer/new-panel": "Neues Dateifenster",
   "menus.file.system.explorer/refresh": "Aktualisieren",
   "menus.edit.system.files/cut": "Ausschneiden",

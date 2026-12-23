@@ -236,6 +236,22 @@ export const ListFiles = command("list", {
   output: s.object({ entries: s.array(EntrySchema) }),
   errors: storage,
 });
+/** Every file, to find one by its name: dot files and folders left out, at most 10,000 of
+ * each project. A project whose storage is out of reach has none. */
+export const FindFiles = command("find-files", {
+  title: "Files of the projects",
+  access: "read",
+  input: s.strict({}),
+  output: s.object({
+    projects: s.array(
+      s.object({
+        uri: s.string(),
+        name: s.string(),
+        paths: described(s.array(s.string()), "Each file's path in the project"),
+      }),
+    ),
+  }),
+});
 export const MimeType = command("mime-type", {
   title: "MIME type",
   access: "read",
