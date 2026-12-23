@@ -19,8 +19,7 @@
 
 import { AuthError } from "@statewalker/core.sdk/access";
 import { deviceSubject, isUserName, type ProofSubject } from "@statewalker/core.sdk/access/sign-in";
-import type { Env } from "../index.js";
-import type { Device, LinkState } from "../profile-cell.js";
+import type { Device, Env, LinkState } from "../index.js";
 
 export const DEVICE_ROUTES = [
   "/auth/devices",

@@ -153,7 +153,7 @@ export function LinkDevice({ who, onLinked, onClose, every = POLL_MS }: LinkDevi
   const link = made && deviceLink(page, made.name, made.link);
   const device = state?.device?.label || t("device.unnamed", "A device");
   return (
-    <div className="grid w-full gap-3 rounded-md border p-3" data-link-device={state?.state}>
+    <div className="grid w-full gap-3" data-link-device={state?.state}>
       {error || over ? (
         <Alert variant="destructive">
           <Icon name="alert" />
@@ -261,9 +261,9 @@ export function NewDevice({ given, current, who, onSignedIn, every = POLL_MS }: 
             <Icon name="alert" />
             <AlertDescription>
               {error || over}{" "}
-              {linked || !(over || dead)
-                ? null
-                : t("device.askAgain", "Make a new link on your other device.")}
+              {over && !error
+                ? t("device.askAgain", "Make a new link on your other device.")
+                : null}
             </AlertDescription>
           </Alert>
         ) : null}

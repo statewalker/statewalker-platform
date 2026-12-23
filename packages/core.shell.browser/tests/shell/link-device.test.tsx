@@ -18,11 +18,13 @@ const keeper = (states: DeviceLinkState[]) => ({
 });
 
 it("shows the link, then the digits, and approves the device that opened it", async () => {
-  const who = keeper([{ state: "waiting" }, comparing]);
+  const states: DeviceLinkState[] = [{ state: "waiting" }];
+  const who = keeper(states);
   const onLinked = vi.fn();
   render(<LinkDevice who={who} onLinked={onLinked} onClose={() => {}} every={5} />);
   expect(await screen.findByText(new RegExp(`#device=bob.${LINK}`))).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Same Code/ })).toBeNull();
+  states[0] = comparing;
   expect(await screen.findByText("123456")).toBeTruthy();
   expect(screen.queryByText(new RegExp(LINK))).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Same Code/ }));
@@ -66,16 +68,16 @@ it("opens the link only when asked to, and signs in once both said yes", async (
   await vi.waitFor(() => expect(onSignedIn).toHaveBeenCalledOnce());
 });
 
-it("tries the same link again when the host is away, and asks for a new one when it is refused", async () => {
+it("tries the same link again when the host is away, and no more once it is refused", async () => {
   const who = mover([comparing]);
   who.openLink.mockRejectedValueOnce(refused()).mockRejectedValueOnce(refused(410));
   render(<NewDevice given={given} who={who} onSignedIn={() => {}} every={5} />);
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await screen.findByRole("alert");
-  expect(screen.queryByText(/Make a new link/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(await screen.findByText(/Make a new link/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  await vi.waitFor(() => expect(who.openLink).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Continue" })).toBeNull());
+  expect(screen.getByRole("alert")).toBeTruthy();
 });
 
 it("warns someone signed in under another name, who can stay", async () => {

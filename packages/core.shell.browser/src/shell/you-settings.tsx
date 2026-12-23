@@ -18,9 +18,10 @@ export interface YouSettingsProps {
 }
 
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
-const day = (ms: number) =>
-  new Date(ms).toLocaleDateString(document.documentElement.lang || undefined, {
+const when = (ms: number) =>
+  new Date(ms).toLocaleString(document.documentElement.lang || undefined, {
     dateStyle: "medium",
+    timeStyle: "short",
   });
 
 export function YouSettings({
@@ -107,9 +108,11 @@ export function YouSettings({
                           </span>
                         ) : null}
                       </span>
-                      {d.seen ? (
+                      {d.seen || d.added ? (
                         <span className="block text-xs text-muted-foreground">
-                          {t("you.device.seen", "Last sign-in: {when}", { when: day(d.seen) })}
+                          {d.seen
+                            ? t("you.device.seen", "Last sign-in: {when}", { when: when(d.seen) })
+                            : t("you.device.added", "Added: {when}", { when: when(d.added ?? 0) })}
                         </span>
                       ) : null}
                     </span>
