@@ -26,7 +26,7 @@ import {
   type VerifiedBiscuit,
 } from "@statewalker/webrun-biscuit";
 import { AuthError } from "./errors.js";
-import { type Level, levelOf, type Role } from "./levels.js";
+import { type Level, levelOf, principalsOf, type Role } from "./levels.js";
 import { isUserName, principalOf } from "./sign-in.js";
 
 export const hex = (bytes: Uint8Array) =>
@@ -199,7 +199,7 @@ export interface Facts {
   needs: Level;
   command?: { id: string; access: Level; expose: readonly string[] };
   resource?: string;
-  /** The runtime's access list: user or team -> level (or role). */
+  /** The runtime's access list: principal (`principalsOf`) -> level (or role). */
   rights: Record<string, Level | Role>;
   /** The peer the request came from, as HTTPeers proved it (src/hosts/peers.ts). */
   peer?: string;
@@ -280,8 +280,10 @@ export function authorized(
   }
   if (facts.resource) code.add`resource(${facts.resource});`;
   if (facts.peer) code.add`peer(${facts.peer});`;
+  // the rights of others say nothing here, and one a key's holder has by name only gives nothing
+  const principals = principalsOf({ user, teams });
   for (const [u, l] of Object.entries(facts.rights))
-    code.add`right(${u}, ${facts.runtime}, ${levelOf(l)});`;
+    if (principals.includes(u)) code.add`right(${u}, ${facts.runtime}, ${levelOf(l)});`;
   code.raw(POLICY);
   const result = verified.authorize(code.source, { params: code.params });
   if (result.kind !== "ok") {

@@ -135,6 +135,7 @@ import {
 import {
   AuthError,
   covers,
+  KEY_PREFIX,
   type Level,
   levelOf,
   memberLevel,
@@ -213,6 +214,9 @@ export interface RuntimeConfig {
   /** Who else may use it, and how (the owner holds "admin"): users and teams, by level (owner
    * "admin", editor "write", viewer "read"); the authorizer's `right` facts. */
   access?: Record<string, Level>;
+  /** The names of the people whose keys `access` and `rules` hold (principal -> name): what the
+   * lists show, and what a new key for the same name replaces. They decide nothing. */
+  people?: Record<string, string>;
   /** Path rules over the whole runtime (`setRules`); a project's own are on its declaration. */
   rules?: PathRule[];
   /** Consent per fragment (`consent`): Block refuses its install here, and only here. */
@@ -2748,9 +2752,9 @@ export class RuntimeCell {
   }
 
   /** Replaces the runtime's path rules (a project's own are on its declaration). */
-  setRules(rules: PathRule[]) {
+  async setRules(rules: PathRule[]) {
     if (!Array.isArray(rules)) throw new Error("setRules: a list of path rules");
-    const clean = rules.map((r) => {
+    const checked = rules.map((r) => {
       if (typeof r?.path !== "string" || !r.path || !MODES.includes(r.mode))
         throw new Error(`Not a path rule: ${JSON.stringify(r)}`);
       if (r.role !== undefined) levelOf(r.role);
@@ -2762,9 +2766,17 @@ export class RuntimeCell {
         ...(r.agent === true ? { agent: true as const } : {}),
       };
     });
+    const people: Record<string, string> = {};
+    const clean: PathRule[] = [];
+    for (const r of checked) {
+      const user = r.user === undefined ? undefined : await this.#principalFor(r.user);
+      if (user !== undefined && user !== r.user) people[user] = r.user as string;
+      clean.push({ ...r, ...(user !== undefined ? { user } : {}) });
+    }
     const config = this.config;
     const before = config.rules ?? [];
     config.rules = clean;
+    this.#namePeople(config, people);
     this.kv.put("config", config);
     // only the rules that changed: one kept as it was changes nothing
     const key = (r: PathRule) => JSON.stringify(r);
@@ -2822,17 +2834,66 @@ export class RuntimeCell {
     return this.config.consent;
   }
 
-  /** Gives `user` (a user, a team, or a person's key: core.sdk/access/sign-in `principalOf`) a role (or a level) on this runtime, or (null) takes it
-   * back. */
-  async share(user: string, role: Role | Level | null) {
+  /** The principal a name stands for in the access list and the path rules: the key of the person
+   * who signs in under it, else the name itself (a team, or a user of a host without keys). Where
+   * the owner signs in with a key, a name that is neither a person's nor a team's a caller here is
+   * in is refused (404): it would give access to nobody, and show as if it did. */
+  async #principalFor(name: string): Promise<string> {
+    if (name.startsWith(KEY_PREFIX)) return name;
+    const keyOf = async (who: string) =>
+      (await this.#env.PROFILE.getByName(who).call("principal", [])) as string | undefined;
+    const key = await keyOf(name);
+    if (key) return key;
+    const { owner } = this.config;
+    const team = () =>
+      this.kv.list("teams/").some(([, teams]) => (teams as string[]).includes(name));
+    if (name !== owner && !team() && (await keyOf(owner)))
+      throw new AuthError(404, `Nobody called "${name}" has joined this host yet`);
+    return name;
+  }
+
+  /** Keeps the names of the people `config` names by key, with those of `added`. */
+  #namePeople(config: RuntimeConfig, added: Record<string, string> = {}) {
+    const used = new Set([
+      ...Object.keys(config.access ?? {}),
+      ...(config.rules ?? []).flatMap((r) => r.user ?? []),
+    ]);
+    config.people = Object.fromEntries(
+      Object.entries({ ...config.people, ...added }).filter(([principal]) => used.has(principal)),
+    );
+  }
+
+  /** Gives `who` (a person by name or by key, or a team) a role (or a level) on this runtime, or
+   * (null) takes it back. The access list keeps a person's key, not their name: whoever takes the
+   * name with another key later has no access until it is given again, and then the entry and the
+   * path rules of the lost key become the new one's. */
+  async share(who: string, role: Role | Level | null) {
+    const level = role ? levelOf(role) : undefined;
+    // the owner holds the runtime by name: their entry is never a key
+    const principal =
+      level && who !== this.config.owner ? await this.#principalFor(who) : undefined;
     const config = this.config;
+    const { people = {} } = config;
     const access = { ...config.access };
-    if (role) access[user] = levelOf(role);
-    else delete access[user];
+    const named = Object.keys(people).filter((p) => people[p] === who && p !== principal);
+    const dropped = [who, ...named].filter((p) => p !== principal && p in access);
+    for (const p of dropped) delete access[p];
+    if (level) access[principal ?? who] = level;
     config.access = access;
+    let rulesMoved = false;
+    if (principal && principal !== who) {
+      const old = new Set([who, ...named]);
+      rulesMoved = !!config.rules?.some((r) => r.user !== undefined && old.has(r.user));
+      config.rules = config.rules?.map((r) =>
+        r.user !== undefined && old.has(r.user) ? { ...r, user: principal } : r,
+      );
+      this.#namePeople(config, { [principal]: who });
+    } else this.#namePeople(config);
     this.kv.put("config", config);
+    if (rulesMoved) this.#rulesChanged(config.rules ?? []);
     this.#recheckConnections();
-    if (user !== config.owner) await this.#index(user, !!role);
+    for (const p of dropped) if (p !== config.owner) await this.#index(p, false);
+    if (level && who !== config.owner) await this.#index(principal ?? who, true);
     this.#membersChanged();
     return access;
   }
@@ -2860,13 +2921,16 @@ export class RuntimeCell {
     return {
       list: (o) => {
         if (o?.caller) this.#callerSubject(o.caller);
-        const { owner, access = {} } = this.config;
+        const { owner, access = {}, people = {} } = this.config;
         return [
           { name: owner, level: "admin" as const, owner: true as const },
           ...Object.entries(access)
             .filter(([name]) => name !== owner)
-            .sort(([a], [b]) => (a < b ? -1 : 1))
-            .map(([name, level]) => ({ name, level: levelOf(level) })),
+            .map(([principal, level]) => ({
+              name: Object.hasOwn(people, principal) ? (people[principal] as string) : principal,
+              level: levelOf(level),
+            }))
+            .sort((a, b) => (a.name < b.name ? -1 : 1)),
         ];
       },
       set: (name, level, { caller }) => share(name, levelOf(level), caller),

@@ -130,3 +130,28 @@ test("a viewer reads the list without the form; promoted, they get it; removed, 
   await alice.tab.until(() => alice.model().others.length === 1);
   await expect(app.connect("bob")).rejects.toThrow();
 }, 60_000);
+
+test("where people sign in with keys, the team shows names and keeps keys", async () => {
+  const { app, m, page } = await team();
+  const enroll = (name: string, key: string) =>
+    app.host.api("profile", name, "enroll", key, { id: key, expires: Date.now() + 60_000 });
+  await enroll("alice", "a1");
+  await enroll("bob", "b1");
+  await expect(m.setRole({ name: "zoe", role: "viewer" })).rejects.toThrow("invite link first");
+  const { members: rows } = await m.setRole({ name: "bob", role: "viewer" });
+  expect(rows.map((r) => r.name)).toEqual(["alice", "bob"]);
+  expect(await app.host.api("runtime", app.runtime, "share", "bob", "editor")).toEqual({
+    "key:b1": "write",
+  });
+  const { tab, id, model } = await page("alice");
+  await tab.until(() => model().others?.length === 1);
+  expect(lines(model().others)).toEqual(["bob: Editor"]);
+  // the view says why a name is refused, and keeps it to be corrected
+  await tab.write(id, "/name", "zoe");
+  await tab.act(id, "add");
+  await tab.until(() => model().status);
+  expect(model()).toMatchObject({ name: "zoe" });
+  expect(model().status).toContain('"zoe"');
+  expect(await m.removeMember({ name: "bob", confirm: false })).toEqual({ removed: true });
+  expect((await m.listMembers({})).members.map((r) => r.name)).toEqual(["alice"]);
+}, 60_000);

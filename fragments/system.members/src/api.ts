@@ -41,6 +41,10 @@ const Self = s.object(
   { name: s.string() },
   { description: "You cannot change your own access: ask another owner" },
 );
+const Unknown = s.object(
+  { name: s.string() },
+  { description: 'Nobody called "{name}" has joined yet: send them an invite link first' },
+);
 
 /** Who may use this workspace: its owner, then the others by name. */
 export const ListMembers = command("list", {
@@ -56,7 +60,7 @@ export const SetRole = command("set-role", {
   access: "admin",
   input: { name: Name, role: RoleSchema },
   output: ListSchema,
-  errors: { fixed: Fixed, self: Self },
+  errors: { fixed: Fixed, self: Self, unknown: Unknown },
 });
 
 /** Takes someone's access back at once, their open pages included. Asks first on the caller's

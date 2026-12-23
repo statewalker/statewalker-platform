@@ -28,18 +28,21 @@ The page does this with three requests. Another client can do the same with [`@s
 
 `person` is the public key, in base64url. A refusal is a 401 that does not tell whether the name exists; an invite already used, or a name already taken, is a 409. The browser needs `https:`, or an address on the same machine. A session token lasts one hour.
 
-### Naming a person by their key
-
-An access list and a path rule name a user, a team, or a person's key, written `key:<public key>`. The page of a signed-in person finds it in `/.well-known/host.json`, in `caller.teams`.
-
-- **A name** stays with whoever has it here. After a recovery, the new key has the access the name had.
-- **A key** stays with that person's key. After a recovery, access given to the lost key is gone, and has to be given to the new one.
-
 To try it on your machine, start an application with `INVITE=alice pnpm serve`: it prints the link.
 
 On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "user": "alice" }` returns `{ "token": "…" }`. A name has lowercase letters, digits and hyphens. A build made for a deployment does not have this route, whatever `AUTH_DEV` says.
 
 A platform that runs in the browser tab (`?host=browser`) needs no login: the tab holds its key, and only its own page can call it.
+
+### Sharing with a person
+
+An access list and a path rule hold a person's public key, written `key:<public key>`, not their name. `share` and `setRules` accept a name and look the key up, so a page shows names and nobody types a key. They accept a key too: a signed-in person finds theirs in `/.well-known/host.json`, in `caller.teams`.
+
+- **A name nobody has yet** is refused with a 404. Send the person an invite link first. The name of a team is accepted once somebody in that team has tried to open the runtime.
+- **After a recovery**, the person keeps their own runtimes. What others shared with them ends with the lost key: an administrator of each runtime shares with the name again, and the path rules set with `setRules` for that name then apply to the new key.
+- **A path rule that still has a name**, such as one declared with a project, can only narrow what that person may do.
+
+On a host whose people have no keys (a development host, a page that is its own host), an access list holds user names.
 
 ## A runtime's addresses
 
