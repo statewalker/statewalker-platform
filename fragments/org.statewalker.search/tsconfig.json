@@ -25,6 +25,6 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "include": ["./src", "./client", "./tests"],
+  "include": ["./src", "./client", "./tests", "./scripts"],
   "exclude": ["node_modules", "dist"]
 }

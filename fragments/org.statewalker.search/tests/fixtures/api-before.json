@@ -133,7 +133,7 @@
         "query": {
           "type": "string",
           "pattern": "\\S",
-          "description": "Words to look for (not blank)"
+          "description": "Words or a question (not blank)"
         },
         "under": {
           "type": "string",
@@ -194,6 +194,13 @@
               "score": {
                 "type": "number"
               },
+              "by": {
+                "type": "array",
+                "items": {
+                  "enum": ["words", "meaning"],
+                  "type": "string"
+                }
+              },
               "snippet": {
                 "type": "string"
               },
@@ -210,6 +217,7 @@
               "project",
               "path",
               "score",
+              "by",
               "snippet"
             ]
           }
@@ -285,6 +293,10 @@
               },
               "indexed": {
                 "type": "number"
+              },
+              "meaning": {
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": ["project", "documents", "blocks"]

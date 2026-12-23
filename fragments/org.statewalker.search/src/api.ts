@@ -10,6 +10,9 @@ import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 export const ID = "org.statewalker.search";
 const { command, key } = declare(ID);
 
+/** The setting that turns search by meaning on (true by default). */
+export const MEANING = "meaning";
+
 /** The default and the largest number of results a search answers. */
 export const LIMIT = 10;
 export const MAX_LIMIT = 100;
@@ -33,8 +36,10 @@ export interface Hit extends Block {
   project: string;
   /** Its path in its project ("guide/setup.md"). */
   path: string;
-  /** Higher is better (BM25), comparable within one search. */
+  /** Higher is better, comparable within one search only. */
   score: number;
+  /** What found it: the query's words, its meaning, or both. */
+  by: ("words" | "meaning")[];
   snippet: string;
   /** The block's text, when the search asked for it (`text: true`). */
   text?: string;
@@ -48,6 +53,9 @@ export interface IndexStatus {
   blocks: number;
   /** When its files were last compared with it (ms since the epoch), if ever. */
   indexed?: number;
+  /** How many of its documents are found by meaning too: all of them once the background work is
+   * done. Absent when search by meaning is off, or the application ships no model. */
+  meaning?: number;
 }
 
 /** Why a file is not in its index: it is no text file, or it is too large. */
@@ -92,6 +100,7 @@ const HitSchema = s.object({
   project: s.string(),
   path: s.string(),
   score: s.number(),
+  by: s.array(s.enum(["words", "meaning"])),
   snippet: s.string(),
   text: s.optional(s.string()),
 });
@@ -100,6 +109,7 @@ const IndexStatusSchema = s.object({
   documents: Count,
   blocks: Count,
   indexed: s.optional(s.number()),
+  meaning: s.optional(Count),
 });
 const UnreadFilesSchema = s.object({
   project: s.string(),
@@ -128,14 +138,15 @@ const Under = (description: string) => s.optional(s.string({ description }));
  * URI: a message naming a resource hidden from the caller is dropped on its way. */
 const NothingThere = s.object({}, { description: "Nothing to search there" });
 
-/** The blocks that match a query best, in every project the caller sees or under one folder.
+/** The blocks that match a query best, by their words and by their meaning, in every project the
+ * caller sees or under one folder.
  * Only what the caller may read is answered; each index is brought up to date first. */
 export const Search = command("search", {
   title: "Search",
   access: "read",
   expose: ["agent", "mcp"],
   input: {
-    query: s.string({ pattern: /\S/, description: "Words to look for (not blank)" }),
+    query: s.string({ pattern: /\S/, description: "Words or a question (not blank)" }),
     under: Under("Only under this folder (resource://<mount>/<path>); everywhere when absent"),
     limit: s.optional(
       s.integer({

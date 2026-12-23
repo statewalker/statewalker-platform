@@ -26,17 +26,32 @@ export interface Reply<T> {
 export type Json = any;
 
 /** A runtime of the test application, owned by alice, with `mounts`; `bob` a viewer. */
-export async function start(mounts: (string | MountDeclaration)[] = ["notes"]) {
-  const h = localHost(catalog);
+export async function start(
+  mounts: (string | MountDeclaration)[] = ["notes"],
+  {
+    again = false,
+    ...options
+  }: {
+    /** The folder of the application's shipped files (the model). */
+    shipped?: string;
+    /** Where the host keeps its objects; in memory by default. */
+    data?: string;
+    /** The runtime is in `data` already. */
+    again?: boolean;
+  } = {},
+) {
+  const h = localHost(catalog, options);
   const alice = await h.login("alice");
   const bob = await h.login("bob");
-  await h.api("runtime", RT, "create", {
-    id: RT,
-    owner: "alice",
-    application: searchTestApp.id,
-    mounts,
-  });
-  await h.api("runtime", RT, "share", "bob", "viewer");
+  if (!again) {
+    await h.api("runtime", RT, "create", {
+      id: RT,
+      owner: "alice",
+      application: searchTestApp.id,
+      mounts,
+    });
+    await h.api("runtime", RT, "share", "bob", "viewer");
+  }
   const call = async <T = Json>(
     token: string,
     method: string,
