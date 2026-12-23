@@ -152,11 +152,17 @@ function Sides(p: {
     <div className="sw-fill flex min-w-0 flex-col overflow-hidden">
       <div className="flex items-center gap-1 border-b px-2 py-1 text-sm">
         <span role="status" className="me-auto text-muted-foreground">
-          {count === undefined
+          {count === undefined || (count === 0 && p.before.kind !== p.after.kind)
             ? ""
-            : count === 0
-              ? p.t(document ? "compare.sameText" : "compare.same")
-              : p.t("compare.count").replace("{count}", String(count))}
+            : count > 0
+              ? p.t("compare.count").replace("{count}", String(count))
+              : p.t(
+                  document
+                    ? "compare.sameText"
+                    : before === after
+                      ? "compare.same"
+                      : "compare.lineEnds",
+                )}
         </span>
         <Button
           variant="ghost"

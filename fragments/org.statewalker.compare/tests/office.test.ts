@@ -3,7 +3,8 @@
 import { strToU8, zipSync } from "fflate";
 import { afterEach, expect, test } from "vitest";
 import { MAX_TEXT } from "../src/api.js";
-import { LIMITS, officeText } from "../src/office.js";
+import { LIMITS } from "../src/archive.js";
+import { officeText } from "../src/office.js";
 import { textOf } from "../src/sides.js";
 
 const { size } = LIMITS;
@@ -101,5 +102,96 @@ test("what has no text to compare says why", () => {
   expect(textOf("a.txt", new Uint8Array(MAX_TEXT + 1).fill(65))).toEqual({ kind: "too-large" });
   LIMITS.size = 10;
   const doc = zip({ "word/document.xml": "<w:p><w:t>more than ten</w:t></w:p>" });
+  expect(textOf("a.docx", doc)).toEqual({ kind: "too-large" });
+});
+
+test("bytes that are not UTF-8 are read apart, and a mark is part of the text", () => {
+  const read = (...bytes: number[]) => textOf("a.txt", new Uint8Array(bytes)).text;
+  expect(read(0xe9)).toBe("é");
+  expect(read(0xe8)).toBe("è");
+  expect(read(0xef, 0xbb, 0xbf, 0x61)).toBe("\ufeffa");
+});
+
+test("a workbook whose elements have a prefix, and an empty shared string keeping its place", () => {
+  const book = (value: string) =>
+    zip({
+      "xl/workbook.xml": `<x:workbook><x:sheets><x:sheet name="S" r:id="r1"/></x:sheets></x:workbook>`,
+      "xl/_rels/workbook.xml.rels": rels("worksheets/sheet1.xml"),
+      "xl/sharedStrings.xml": "<x:sst><x:si/><x:si><x:t>Alice</x:t></x:si></x:sst>",
+      "xl/worksheets/sheet1.xml": `<x:row><x:c r="A1"><x:v>${value}</x:v></x:c><x:c r="A2" t="s"><x:v>1</x:v></x:c></x:row>`,
+    });
+  expect(officeText(book("100"))).toBe("[S]\nA1: 100\nA2: Alice");
+  expect(officeText(book("999"))).toBe("[S]\nA1: 999\nA2: Alice");
+  // no sheet found: no text to compare, rather than none that differs
+  expect(officeText(zip({ "xl/workbook.xml": "<workbook/>" }))).toBeUndefined();
+});
+
+test("a slide's link that is no address does not hide the deck", () => {
+  const deck = zip({
+    "ppt/presentation.xml": '<p:sldId id="1" r:id="r1"/>',
+    "ppt/_rels/presentation.xml.rels": rels("slides/slide1.xml"),
+    "ppt/slides/slide1.xml": "<a:p><a:t>hi</a:t></a:p>",
+    "ppt/slides/_rels/slide1.xml.rels":
+      '<Relationship Id="r1" Target="http://my site.com:x/a" TargetMode="External"/>',
+  });
+  expect(officeText(deck)).toBe("[1]\nhi");
+});
+
+/** How long reading `files` holds the runtime, and what comes of it. */
+function timed(files: Record<string, string>) {
+  const bytes = zip(files);
+  const from = performance.now();
+  let result: string | undefined;
+  try {
+    result = officeText(bytes);
+  } catch (e) {
+    result = (e as Error).constructor.name;
+  }
+  return { result, ms: performance.now() - from };
+}
+
+test("tags never closed, or never ended, are read once over", () => {
+  const workbook = {
+    "xl/workbook.xml": '<sheet name="S" r:id="r1"/>',
+    "xl/_rels/workbook.xml.rels": rels("worksheets/sheet1.xml"),
+  };
+  const sheet = "xl/worksheets/sheet1.xml";
+  const many = 300_000;
+  const crafted: Record<string, string>[] = [
+    { ...workbook, "xl/sharedStrings.xml": "<si>".repeat(many) },
+    { ...workbook, "xl/sharedStrings.xml": "<rPh ".repeat(many) },
+    { ...workbook, [sheet]: '<c r="">'.repeat(many) },
+    { ...workbook, [sheet]: `<c ${"x ".repeat(many)}>${"</c>".repeat(many)}` },
+    { "word/document.xml": "<".repeat(many) },
+    { "ppt/presentation.xml": "<p:sldId ".repeat(many) },
+  ];
+  for (const files of crafted) expect(timed(files).ms).toBeLessThan(3000);
+});
+
+test("little that stands for much is too large: a string in many cells, a part shown many times", () => {
+  const book = (sheets: string, sheet: string, shared = "") => ({
+    "xl/workbook.xml": sheets,
+    "xl/_rels/workbook.xml.rels": rels("worksheets/sheet1.xml"),
+    "xl/worksheets/sheet1.xml": sheet,
+    "xl/sharedStrings.xml": shared,
+  });
+  const one = '<sheet name="S" r:id="r1"/>';
+  const long = `<si><t>${"x".repeat(1_000_000)}</t></si>`;
+  expect(timed(book(one, '<c r="A1" t="s"><v>0</v></c>'.repeat(10_000), long)).result).toBe(
+    "TooLarge",
+  );
+  expect(timed(book(one.repeat(1000), "<row/>".repeat(100_000))).result).toBe("TooLarge");
+  expect(timed({ "content.xml": '<text:s text:c="1000000000"/>' }).result).toBe("TooLarge");
+});
+
+test("what an archive says of its sizes is not believed", () => {
+  const doc = zip({ "word/document.xml": `<w:p><w:t>${"a".repeat(5000)}</w:t></w:p>` });
+  // the size it unpacks to, in the directory at the end: 0
+  const directory = doc.findLastIndex(
+    (_, i) => doc[i] === 0x50 && doc[i + 1] === 0x4b && doc[i + 2] === 1,
+  );
+  new DataView(doc.buffer, doc.byteOffset).setUint32(directory + 24, 0, true);
+  expect(officeText(doc)).toHaveLength(5000);
+  LIMITS.size = 4000;
   expect(textOf("a.docx", doc)).toEqual({ kind: "too-large" });
 });

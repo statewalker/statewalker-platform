@@ -11,7 +11,8 @@ import {
   VersionSource,
   type VersionSourceApi,
 } from "./api.js";
-import { OFFICE, officeText, TooLarge } from "./office.js";
+import { TooLarge } from "./archive.js";
+import { OFFICE, officeText } from "./office.js";
 
 /** The bytes of a side; undefined when there is no such file, or was none. */
 async function bytesOf(
@@ -35,6 +36,16 @@ async function bytesOf(
   }
 }
 
+/** Text as it is written, its mark (BOM) included: UTF-8, else Windows-1252, which gives every byte a
+ * character of its own, so two files that differ never read the same. */
+function decoded(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 /** A file's bytes as text to compare. */
 export function textOf(name: string, bytes: Uint8Array | undefined): SideText {
   if (!bytes) return { kind: "absent" };
@@ -46,7 +57,7 @@ export function textOf(name: string, bytes: Uint8Array | undefined): SideText {
       text = officeText(bytes);
     } else if (!bytes.subarray(0, 8192).includes(0)) {
       if (bytes.length > MAX_TEXT * 4) return { kind: "too-large" };
-      text = new TextDecoder().decode(bytes);
+      text = decoded(bytes);
     }
   } catch (e) {
     if (e instanceof TooLarge) return { kind: "too-large" };

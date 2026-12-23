@@ -8,6 +8,7 @@ export const LABELS = {
   "compare.next": "Next change",
   "compare.count": "Changes: {count}",
   "compare.same": "Both versions are the same.",
+  "compare.lineEnds": "Only the line endings differ.",
   "compare.sameText":
     "Both versions have the same text. Formatting, images or other content may differ.",
   "compare.absent": "This version has no such file.",

@@ -1,8 +1,9 @@
 // The comparison's view: a member's own, one per pair of versions. Its data names the two sides,
 // never their text: the page asks for it as its member (`ReadSide`), and again when `rev` changes,
-// which a change to the file makes.
+// which a change to the file makes, and what its source tells of it (a commit moves `HEAD`).
 
-import { type Ctx, command, Views, viewType } from "@statewalker/core.sdk";
+import { type Ctx, changeWhen, command, Views, viewType } from "@statewalker/core.sdk";
+import { FileInfoChanged } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { COMPARISON, COMPARISON_TYPE, Compare, ReadSide, type Side } from "./api.js";
 import { LABELS } from "./labels.js";
@@ -54,6 +55,14 @@ export const views = () => [
       const { before, after } = object.params as unknown as Params;
       return uri === before.uri || uri === after.uri;
     },
+    on: [
+      changeWhen(FileInfoChanged, ({ uris }, params) => {
+        const { before, after } = params as unknown as Params;
+        return uris.some((uri) =>
+          [before, after].some((s) => s.version && (s.uri === uri || s.uri.startsWith(`${uri}/`))),
+        );
+      }),
+    ],
     components: () => [{ id: "root", component: COMPARISON }],
   }),
   command(ReadSide, (scope, { side }) => readSide(scope, side)),

@@ -47,6 +47,9 @@ test("both versions side by side, their changes counted; read again when the fil
   page({ kind: "text", text: "same" }, { kind: "text", text: "same" });
   view.rerender(<FileComparison {...propsFor({ ...model, rev: 2 })} />);
   await screen.findByText("Both versions are the same.");
+  page({ kind: "text", text: "a\nb" }, { kind: "text", text: "a\r\nb" });
+  view.rerender(<FileComparison {...propsFor({ ...model, rev: 3 })} />);
+  await screen.findByText("Only the line endings differ.");
 });
 
 test("documents with one text may differ otherwise, and what has none says so", async () => {

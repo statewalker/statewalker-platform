@@ -6,6 +6,7 @@
   "compare.next": "Nächste Änderung",
   "compare.count": "Änderungen: {count}",
   "compare.same": "Beide Versionen sind gleich.",
+  "compare.lineEnds": "Nur die Zeilenenden unterscheiden sich.",
   "compare.sameText": "Beide Versionen haben denselben Text. Formatierung, Bilder oder andere Inhalte können sich unterscheiden.",
   "compare.absent": "In dieser Version gibt es die Datei nicht.",
   "compare.binary": "Eine der Versionen enthält keinen Text zum Vergleichen.",

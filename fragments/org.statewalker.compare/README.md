@@ -26,10 +26,10 @@ Shows two versions of a file side by side, with what was added and removed marke
 <!-- provides:end -->
 
 - The command `show` (`{ before, after }`) opens the caller's own comparison, the older version first. A side is `{ uri, source?, version?, label? }`: without a `source` and a `version`, the file as it is now. Both sides must be the caller's to read. With `page` (the shell's `PAGE`), the comparison comes to the front on that page when it is open already.
-- The command `read` (`{ side }`) answers one side as text for the caller: `text` or `document` (an Office file's text), or why there is none: `absent` (the version has no such file), `binary`, `too-large` (over 2 million characters, or 128 MB unpacked).
+- The command `read` (`{ side }`) answers one side as text for the caller: `text` or `document` (an Office file's text), or why there is none: `absent` (the version has no such file), `binary`, `too-large` (over 2 million characters, or 32 MB unpacked).
 - The adapter `VersionSource` (workspace level, many providers): a fragment that keeps versions gives its `id` and `read(uri, version, { caller })`, which answers the file's bytes in that version, or undefined when it had none. It checks what the caller may read.
 - An Office document's text is a line per paragraph (Word, OpenDocument, a slide) or per cell (`B2: 12  (=A1*3)`), under a line per sheet, slide or part beside the body (`[comments]`, `[notes]`). Deleted text of tracked changes is left out. Two documents with the same text may still differ in formatting or images: the view says so. A row inserted in a sheet moves the cells under it, which then all show as changed. The older binary formats (`.doc`, `.xls`, `.ppt`) have no text here.
-- The view is one per member and pair, in the centre. Its data names the two sides, never their text: the page asks for it as its member, and again when the file changes. Unchanged lines are folded; the arrows go from change to change. Its texts are in de, fr and ru (`org.statewalker.compare.l10n`).
+- The view is one per member and pair, in the centre. Its data names the two sides, never their text: the page asks for it as its member, and again when the file changes or its source tells of a change (`FileInfoChanged` of `system.files`: a commit, say). Unchanged lines are folded; the arrows go from change to change. Its texts are in de, fr and ru (`org.statewalker.compare.l10n`).
 
 ## Requires
 
@@ -69,8 +69,8 @@ An application includes it by listing `org.statewalker.compare` in its `Applicat
 ## Test
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; the client half it declares is in the package.
-- `tests/office.test.ts`: the text of Word, Excel, PowerPoint and OpenDocument files; what has no text to compare says why.
-- `tests/client.test.tsx` (jsdom): both sides are read as the page's member and shown with their changes counted, and read again when the file changes; the same text, no text, an absent file and a refusal are said.
+- `tests/office.test.ts`: the text of Word, Excel, PowerPoint and OpenDocument files; what has no text to compare says why; crafted archives and XML (tags never closed, false sizes, one part shown many times) are read once over or said to be too large.
+- `tests/client.test.tsx` (jsdom): both sides are read as the page's member and shown with their changes counted, and read again when the file changes; the same text, other line endings, no text, an absent file and a refusal are said.
 - Its sources' own tests: `org.statewalker.git`'s `tests/compare.test.ts` and `org.statewalker.doc-versions`' `tests/beside.test.ts`, each side read as the member who asks.
 
 ## Layer

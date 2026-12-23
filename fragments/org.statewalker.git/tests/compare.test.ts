@@ -6,7 +6,7 @@ import compare from "@statewalker/fragment.compare";
 import { Compare, ReadSide, type SideText } from "@statewalker/fragment.compare/api";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { ID, ShowHistory } from "../src/api.js";
+import { Commit, ID, ShowHistory } from "../src/api.js";
 import { RT, start } from "./app.js";
 import { folder, git, put } from "./cli.js";
 
@@ -53,6 +53,11 @@ test("the history view opens the comparison of a file's last commit with the fil
   // a file the commit does not have
   const added = { uri: "resource://p/docs/new.txt", source: ID, version: "HEAD" };
   expect(await read(added)).toEqual({ kind: "absent" });
+  // a commit moves HEAD without a change to the file: the page is told to read again
+  const rev = (tab.model(view.surfaceId) as Json).rev;
+  await ok(bob, Commit, { project: "p", message: "second" });
+  await tab.until(() => (tab.model(view.surfaceId) as Json)?.rev > rev);
+  expect((await read(before)).text).toBe("one\ntwo\n");
 });
 
 test("a version is read as its caller: neither a hidden file's nor a hidden repository's", async () => {
