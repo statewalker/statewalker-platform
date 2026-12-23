@@ -35,7 +35,10 @@ it("takes an invite's name with a key made here, and signs in with it later", as
   await me.signIn();
   expect(asked.map((a) => a.path)).toEqual(["/auth/enroll", "/auth/sign-in"]);
   expect(asked.map((a) => a.body.person)).toEqual([store.kept?.key.id, store.kept?.key.id]);
-  // the private key stays here
+  // the private key stays here, and no script can read it
+  await expect(
+    crypto.subtle.exportKey("pkcs8", store.kept?.key.privateKey as CryptoKey),
+  ).rejects.toThrow();
   expect(JSON.stringify(asked)).not.toContain("privateKey");
 });
 

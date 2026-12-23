@@ -9,7 +9,9 @@ import { afterAll, expect, it } from "vitest";
 import { localHost } from "../src/index.js";
 
 const app = { id: "test.app", version: "1.0.0", title: "Test", fragments: [] };
-const host = localHost(newCatalog([app], []), { env: { AUTH_DEV: "0" } });
+const host = localHost(newCatalog([app], []), {
+  env: { AUTH_DEV: "0", AUTH_HOST: "app.example" },
+});
 afterAll(() => host.close());
 
 const post = async (path: string, body: object, token?: string) => {
@@ -96,6 +98,39 @@ it("an invite that recovers replaces the lost key, once", async () => {
   expect((await signIn(found, "eve")).status).toBe(200);
   expect((await signIn(lost, "eve")).status).toBe(401);
   expect((await enroll(lost, again)).status).toBe(409);
+});
+
+it("a recovery link its own person used recovers nothing for whoever finds it", async () => {
+  const key = await generatePersonKey();
+  await enroll(key, invite("ivy"));
+  const link = invite("ivy", { recover: true });
+  expect((await enroll(key, link)).status).toBe(200);
+  expect((await enroll(await generatePersonKey(), link)).status).toBe(409);
+  expect((await signIn(key, "ivy")).status).toBe(200);
+});
+
+it("a proof made for another host opens nothing, whatever Host the request names", async () => {
+  const key = await generatePersonKey();
+  await enroll(key, invite("jan"));
+  const made = { host: "evil.example", purpose: "sign-in", subject: "jan" } as const;
+  const relay = async (to: typeof host, given: string) => {
+    const signature = await proofOf(key, { ...made, challenge: given });
+    const body = JSON.stringify({ name: "jan", person: key.id, challenge: given, signature });
+    return to.fetch(new Request("http://evil.example/auth/sign-in", { method: "POST", body }));
+  };
+  expect((await relay(host, await challenge())).status).toBe(401);
+  // a host that does not know its address signs people in on its own machine only
+  const unnamed = localHost(newCatalog([app], []), { env: { AUTH_DEV: "0" } });
+  try {
+    const ask = (at: string) =>
+      unnamed.fetch(new Request(`http://${at}/auth/challenge`, { method: "POST", body: "{}" }));
+    expect((await ask("evil.example")).status).toBe(500);
+    expect((await ask("127.0.0.1:8080")).status).toBe(200);
+    const { challenge: given } = (await (await ask("localhost")).json()) as { challenge: string };
+    expect((await relay(unnamed, given)).status).toBe(500);
+  } finally {
+    await unnamed.close();
+  }
 });
 
 it("a person creates runtimes under their own name only", async () => {

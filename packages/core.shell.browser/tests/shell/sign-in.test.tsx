@@ -46,6 +46,23 @@ it("says why an invite did not work, and lets another be pasted", async () => {
   expect(screen.getByLabelText("Invite link")).toBeTruthy();
 });
 
+it("asks who is signed in already before another name takes their place", () => {
+  const enroll = vi.fn(async () => signed);
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn
+      invited={{ name: "bob", invite: "i1" }}
+      current={signed}
+      enroll={enroll}
+      onSignedIn={onSignedIn}
+    />,
+  );
+  expect(screen.getByText(/signed in as alice here/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Stay signed in as alice" }));
+  expect(onSignedIn).toHaveBeenCalledWith(signed);
+  expect(enroll).not.toHaveBeenCalled();
+});
+
 it("tells a person whose key the host no longer accepts what to ask for", () => {
   render(<SignIn refused="alice" enroll={async () => signed} onSignedIn={() => {}} />);
   expect(screen.getByText(/no longer opens “alice”/)).toBeTruthy();
