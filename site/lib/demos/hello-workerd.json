@@ -196,6 +196,11 @@
               "title": "Remove from the team"
             },
             {
+              "id": "system.members/leave",
+              "source": "system.members",
+              "title": "Leave this workspace"
+            },
+            {
               "id": "system.members/show",
               "source": "system.members",
               "title": "Team"

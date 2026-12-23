@@ -254,20 +254,21 @@ export const run = <A, R>(command: CommandToken<A, R>, args: A) =>
  * "storage": this page serves the storages it holds to the runtime. */
 type ConnectionKind = "runtime" | "events" | "storage";
 
-/** Whether the server refuses `token` itself (it expired, or the server has new keys). A failed
+/** The status with which the server refuses `token`: 401, itself (it expired, or the server has new
+ * keys); 403, its person here (they left, or were removed). Undefined when it does not: a failed
  * WebSocket does not tell that from a server that is away, and a good token must be kept: while
  * the server still holds this page's lost connection, it takes the page back only under the same
  * token (core.host's `callerOf`). */
-async function refused(name: string, token: string): Promise<boolean> {
+async function refusal(name: string, token: string): Promise<401 | 403 | undefined> {
   try {
     const res = await send(apiPath("runtime", "describe", name), {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ name, args: [] }),
     });
-    return res.status === 401;
+    return res.status === 401 || res.status === 403 ? res.status : undefined;
   } catch {
-    return false; // away
+    return undefined; // away
   }
 }
 
@@ -290,8 +291,9 @@ export async function connect(
     ws.onerror = () => resolve(false);
   });
   if (!opened) {
-    if (await refused(name, token)) tokens.delete(await holder(name));
-    throw new Error(`no connection to ${name}`);
+    const status = await refusal(name, token);
+    if (status === 401) tokens.delete(await holder(name));
+    throw Object.assign(new Error(`no connection to ${name}`), status === 403 ? { status } : {});
   }
   ws.onclose = () => onClose?.();
   return socketPort(ws);

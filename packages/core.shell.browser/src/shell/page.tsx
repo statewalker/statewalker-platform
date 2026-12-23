@@ -79,8 +79,11 @@ import {
   content,
   HOST,
   type Invitation,
+  NoAccess,
   narrow,
   needsNoLogin,
+  onSignedOut,
+  openRuntime,
   pageLink,
   pageStorages,
   person,
@@ -136,6 +139,7 @@ const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** What this browser keeps: a group of the settings dialog. */
 const BROWSER_DATA = "browser-data";
+const YOU = "you";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
  * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
@@ -145,6 +149,7 @@ const notPanel = (id: string) =>
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
   id === BROWSER_DATA ||
+  id === YOU ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
@@ -688,7 +693,11 @@ function App(props: AppProps) {
   );
 }
 
-function Shell({ client, registry }: AppProps) {
+function Shell(props: AppProps) {
+  return useLink() === "ended" ? <AccessEnded /> : <Workspace {...props} />;
+}
+
+function Workspace({ client, registry }: AppProps) {
   const mirror = useSurfaceMirror(client, { registry });
   const narrow = useNarrow();
   const mode = deviceMode({ narrow, coarse: useCoarse() });
@@ -819,16 +828,16 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     layout?: LayoutView[];
     fragments?: string[];
   };
-  let described: Described;
   await signedIn();
-  try {
-    described = (await rt("describe")) as Described;
-  } catch {
-    const [owner] = RUNTIME.split("/");
-    await rt("create", { id: RUNTIME, owner, application: APPLICATION });
-    await onCreate?.(start());
-    described = (await rt("describe")) as Described;
-  }
+  if (!(await needsNoLogin())) onSignedOut(() => location.reload());
+  const described = await openRuntime(
+    () => rt("describe") as Promise<Described>,
+    async () => {
+      const [owner] = RUNTIME.split("/");
+      await rt("create", { id: RUNTIME, owner, application: APPLICATION });
+      await onCreate?.(start());
+    },
+  );
   // the application's brand: the header, the tab's title and favicon, its tokens and fonts
   BRAND = applyBrand(described.branding, BASE);
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
@@ -945,9 +954,40 @@ function Failure({ error }: { error: unknown }) {
   );
 }
 
+/** In place of the workspace, for somebody who has no access to it (any more): why, and the way
+ * on. */
+function AccessEnded() {
+  const t = useT();
+  return (
+    <div className="flex h-dvh items-start justify-center p-6">
+      <Alert className="max-w-xl">
+        <Icon name="lock" />
+        <AlertTitle>{t("access.title", "You don't have access to this workspace")}</AlertTitle>
+        <AlertDescription>
+          {t(
+            "access.text",
+            "You left it, or an owner ended your access. To come back, ask an owner to add you again, then reload this page.",
+          )}
+          <span className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => location.assign(location.pathname)}>
+              {t("access.own", "Open My Own Workspace")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => location.reload()}>
+              {t("access.reload", "Reload")}
+            </Button>
+          </span>
+        </AlertDescription>
+      </Alert>
+    </div>
+  );
+}
+
 function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
-  if (!root.hasChildNodes()) createRoot(root).render(<Failure error={error} />);
+  if (!root.hasChildNodes())
+    createRoot(root).render(
+      error instanceof NoAccess ? <AccessEnded /> : <Failure error={error} />,
+    );
 }
 
 export function startPage({

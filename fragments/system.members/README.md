@@ -16,6 +16,7 @@ this fragment stores nothing.
 | `list` | Team | read |  |  |
 | `set-role` | Give a role | admin |  | `fixed`, `self`, `unknown` |
 | `remove` | Remove from the team | admin |  | `fixed`, `self`, `not-found` |
+| `leave` | Leave this workspace | read |  | `fixed` |
 | `show` | Team | read |  |  |
 | `invitations` | Invitations | admin |  |  |
 | `cancel-invitation` | Cancel an invite | admin |  |  |
