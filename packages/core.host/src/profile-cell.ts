@@ -1,5 +1,5 @@
 // PROTOTYPE: the user's profile, one Durable Object per user: settings, the
-// vault, and the public key of the person who signs in under this name.
+// vault, and the person who signs in under this name: their public key, and those of their devices.
 //
 // Sources: system.profile (device-local Web Storage + vault: fragments/system.profile/src/
 // {index,secrets,key-store}.ts), system.settings (settings/<fragment-id>), workspace.core
@@ -14,6 +14,57 @@ import type { Kv } from "@statewalker/core.sdk";
 import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { sqlKv } from "./kv.js";
+
+/** A browser that opens a name, by the public key it made and keeps. */
+export interface Device {
+  key: string;
+  /** What it calls itself ("Chrome on Android"); "" for one that never said. */
+  label: string;
+  /** When it was added, and when it last signed in (ms since the epoch); none: before this was
+   * kept. */
+  added?: number;
+  seen?: number;
+}
+
+/** Where linking a device stands. Both screens show `code`; the device is added once both said yes. */
+export interface LinkState {
+  state: "waiting" | "comparing" | "linked" | "declined" | "taken" | "expired";
+  code?: string;
+  /** The device that opened the link. */
+  device?: { key: string; label: string };
+  /** Whether this side said yes already. */
+  confirmed?: boolean;
+}
+
+interface StoredLink {
+  link: string;
+  /** What each side proves itself with, once it has it. */
+  keeper: string;
+  mover?: string;
+  /** The device that made the link: while it opens the name, the link holds. */
+  from: string;
+  expires: number;
+  code?: string;
+  device?: { key: string; label: string };
+  yes: ("keeper" | "mover")[];
+  ended?: "linked" | "declined" | "taken";
+}
+
+/** How long a device's link works, and how many devices may open a name. */
+const LINK_MS = 10 * 60_000;
+const MAX_DEVICES = 20;
+const MAX_LABEL = 80;
+
+const secret = () => `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "");
+/** Six digits, as "482 193". */
+const newCode = () => {
+  const n = (crypto.getRandomValues(new Uint32Array(1))[0] as number) % 1_000_000;
+  return String(n)
+    .padStart(6, "0")
+    .replace(/^(...)/, "$1 ");
+};
+const labelOf = (label: unknown) =>
+  typeof label === "string" ? label.trim().slice(0, MAX_LABEL) : "";
 
 export class ProfileCell {
   readonly kv: Kv;
@@ -49,7 +100,8 @@ export class ProfileCell {
     return Object.fromEntries(this.kv.list("setting/").map(([k, v]) => [k.slice(8), v]));
   }
 
-  /** The person who signs in under this name: their public key (@statewalker/httpeers-person);
+  /** The person who signs in under this name: the public key (@statewalker/httpeers-person) of the
+   * first device that took it, which access lists name them by, also once that device is gone;
    * undefined while nobody took the name. */
   person(): string | undefined {
     return this.kv.get<string>("identity/person");
@@ -62,23 +114,155 @@ export class ProfileCell {
     return person && principalOf(person);
   }
 
+  /** The devices that open this name, the first added first. */
+  devices(): Device[] {
+    const kept = this.kv.list("identity/device/").map(([, d]) => d as Device);
+    const person = this.person();
+    // a name taken before devices were kept has one: the key itself
+    if (!kept.length && person) return [{ key: person, label: "" }];
+    return kept.sort((a, b) => (a.added ?? 0) - (b.added ?? 0));
+  }
+
+  #keepDevice(device: Device) {
+    // the one device known only by the name's key is written with the first change
+    for (const d of this.devices()) this.kv.put(`identity/device/${d.key}`, d);
+    this.kv.put(`identity/device/${device.key}`, device);
+  }
+
+  /** The person whom the device `key` signs in; undefined when it does not open this name. `signs`:
+   * it does so now, calling itself `label`. */
+  personOf(key: string, signs?: { label?: unknown }, now = Date.now()): string | undefined {
+    const device = this.devices().find((d) => d.key === key);
+    if (!device) return undefined;
+    if (signs)
+      this.#keepDevice({ ...device, label: labelOf(signs.label) || device.label, seen: now });
+    return this.person();
+  }
+
+  /** Takes the name away from the device `key`. The last one stays: without it nobody could sign
+   * in, nor add another. */
+  removeDevice(key: string): "removed" | "last" | "unknown" {
+    const devices = this.devices();
+    if (!devices.some((d) => d.key === key)) return "unknown";
+    if (devices.length === 1) return "last";
+    this.kv.delete(`identity/device/${key}`);
+    return "removed";
+  }
+
+  /** A link that adds a device, asked by the device `from`. A new one ends the one before. */
+  startLink(from: string, now = Date.now()): { link: string; ticket: string; expires: number } {
+    const kept: StoredLink = {
+      link: secret(),
+      keeper: secret(),
+      from,
+      expires: now + LINK_MS,
+      yes: [],
+    };
+    this.kv.put("identity/link", kept);
+    return { link: kept.link, ticket: kept.keeper, expires: kept.expires };
+  }
+
+  /** The device `device` opens `link`: its ticket, for what follows. Another device opening it too
+   * ends it for both: one of them is not the person's. */
+  openLink(
+    link: string,
+    device: { key: string; label?: unknown },
+    now = Date.now(),
+  ): { ticket: string } | "unknown" | "taken" | "known" | "full" {
+    const kept = this.kv.get<StoredLink>("identity/link");
+    if (!kept || kept.link !== link || kept.ended || kept.expires <= now) return "unknown";
+    // asked again by the same device: its first answer was lost
+    if (kept.mover && kept.device?.key === device.key) return { ticket: kept.mover };
+    if (kept.mover) {
+      this.kv.put("identity/link", { ...kept, ended: "taken" });
+      return "taken";
+    }
+    const devices = this.devices();
+    if (devices.some((d) => d.key === device.key)) return "known";
+    if (devices.length >= MAX_DEVICES) return "full";
+    const mover = secret();
+    this.kv.put("identity/link", {
+      ...kept,
+      mover,
+      code: newCode(),
+      device: { key: device.key, label: labelOf(device.label) },
+    });
+    return { ticket: mover };
+  }
+
+  #linkOf(ticket: string): [StoredLink, "keeper" | "mover"] | undefined {
+    const kept = this.kv.get<StoredLink>("identity/link");
+    if (!kept || !ticket) return undefined;
+    if (kept.keeper === ticket) return [kept, "keeper"];
+    return kept.mover === ticket ? [kept, "mover"] : undefined;
+  }
+
+  /** Where the link stands, for the side that holds `ticket`; undefined for a link this name has no
+   * more. */
+  linkState(ticket: string, now = Date.now()): LinkState | undefined {
+    const found = this.#linkOf(ticket);
+    if (!found) return undefined;
+    const [kept, side] = found;
+    if (kept.ended) return { state: kept.ended };
+    if (kept.expires <= now) return { state: "expired" };
+    if (!kept.device) return { state: "waiting" };
+    const { code, device } = kept;
+    return { state: "comparing", code, device, confirmed: kept.yes.includes(side) };
+  }
+
+  /** The answer of the side that holds `ticket`. The device is added when both said yes. `approves`:
+   * the device the keeper's yes is for, as its key signed it (../edge/devices). */
+  answerLink(
+    ticket: string,
+    yes: boolean,
+    approves?: { by: string; device: string },
+    now = Date.now(),
+  ): LinkState | undefined {
+    const found = this.#linkOf(ticket);
+    const state = this.linkState(ticket, now);
+    if (!found || state?.state !== "comparing") return state;
+    const [kept, side] = found;
+    const device = kept.device as { key: string; label: string };
+    // the keeper's yes is its key's word on this very device, and only while it opens the name
+    if (yes && side === "keeper" && (approves?.device !== device.key || approves.by !== kept.from))
+      return state;
+    if (!yes || !this.devices().some((d) => d.key === kept.from)) {
+      this.kv.put("identity/link", { ...kept, ended: "declined" });
+      return { state: "declined" };
+    }
+    const answered = [...new Set([...kept.yes, side])];
+    const linked = answered.length === 2;
+    if (linked) this.#keepDevice({ ...device, added: now });
+    this.kv.put("identity/link", {
+      ...kept,
+      yes: answered,
+      ...(linked ? { ended: "linked" } : {}),
+    });
+    return this.linkState(ticket, now);
+  }
+
   /** Gives this name to `person`, once per `invite`. A name already taken stays with its person,
-   * unless the invite recovers it: then the new key replaces the old one. The same person asking
-   * again (the first answer was lost) keeps it, and uses the invite up for anybody else. */
+   * unless the invite recovers it: then the new key replaces the old one and its devices. The same
+   * person asking again (the first answer was lost) keeps it, and uses the invite up for anybody
+   * else. */
   enroll(
     person: string,
     invite: { id: string; expires: number; recover: boolean },
+    label?: unknown,
     now = Date.now(),
   ): "enrolled" | "used" | "taken" {
     const known = this.person();
-    if (known === person) {
+    if (this.personOf(person) !== undefined) {
       this.spend(invite.id, invite.expires, now);
       return "enrolled";
     }
     if (this.kv.get(`identity/spent/${invite.id}`) !== undefined) return "used";
     if (known !== undefined && !invite.recover) return "taken";
     this.spend(invite.id, invite.expires, now);
+    for (const [k] of this.kv.list("identity/device/")) this.kv.delete(k);
+    this.kv.delete("identity/link");
     this.kv.put("identity/person", person);
+    this.kv.put(`identity/device/${person}`, { key: person, label: labelOf(label), added: now });
     return "enrolled";
   }
 

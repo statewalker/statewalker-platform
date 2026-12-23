@@ -2,13 +2,26 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { YouSettings } from "../../src/shell/you-settings.js";
+import { YouSettings, type YouSettingsProps } from "../../src/shell/you-settings.js";
 
 afterEach(cleanup);
 const login = async () => false;
+const here = { key: "k1", label: "Chrome on Linux", here: true };
+const phone = { key: "k2", label: "Safari on iPhone", seen: Date.now(), here: false };
+/** A person whose only device is this one; `more` says otherwise. */
+const someone = (more: Partial<NonNullable<YouSettingsProps["who"]>> = {}) => ({
+  name: async () => "bob",
+  forget: vi.fn(async () => {}),
+  devices: async () => [here],
+  removeDevice: vi.fn(async () => [here]),
+  startLink: vi.fn(),
+  linkState: vi.fn(),
+  answerLink: vi.fn(),
+  ...more,
+});
 
 it("names the person, and signs out only once they confirm", async () => {
-  const who = { name: async () => "bob", forget: vi.fn(async () => {}) };
+  const who = someone();
   const restart = vi.fn();
   render(<YouSettings open={login} who={who} restart={restart} />);
   expect(await screen.findByText("bob")).toBeTruthy();
@@ -23,7 +36,7 @@ it("names the person, and signs out only once they confirm", async () => {
 });
 
 it("stays signed in, and says why, when the browser refuses", async () => {
-  const who = { name: async () => "bob", forget: () => Promise.reject(new Error("disk")) };
+  const who = someone({ forget: () => Promise.reject(new Error("disk")) });
   const restart = vi.fn();
   render(<YouSettings open={login} who={who} restart={restart} />);
   fireEvent.click(await screen.findByRole("button", { name: /Sign Out/ }));
@@ -33,8 +46,28 @@ it("stays signed in, and says why, when the browser refuses", async () => {
 });
 
 it("offers no sign-out where nobody signs in", async () => {
-  const who = { name: async () => "bob", forget: vi.fn() };
+  const who = someone();
   render(<YouSettings open={async () => true} who={who} />);
   expect(await screen.findByText(/Nobody signs in here/)).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("lists the devices, and removes another one once confirmed", async () => {
+  const who = someone({ devices: async () => [here, phone] });
+  render(<YouSettings open={login} who={who} />);
+  expect(await screen.findByText("(this browser)")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Remove Chrome on Linux" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Safari on iPhone" }));
+  expect(who.removeDevice).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Remove the Device" }));
+  await vi.waitFor(() => expect(screen.queryByText("Safari on iPhone")).toBeNull());
+  expect(who.removeDevice).toHaveBeenCalledWith("k2");
+});
+
+it("does not call a key the only one while another device is linked", async () => {
+  render(<YouSettings open={login} who={someone({ devices: async () => [here, phone] })} />);
+  await screen.findByText("Safari on iPhone");
+  fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
+  expect(screen.getByText(/link it from another of your devices/)).toBeTruthy();
+  expect(screen.queryByText(/only key/)).toBeNull();
 });

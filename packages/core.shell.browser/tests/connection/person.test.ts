@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { type KeptPerson, type PersonStore, personAt } from "../../src/connection/person.js";
+import {
+  deviceLabel,
+  type KeptPerson,
+  type PersonStore,
+  personAt,
+} from "../../src/connection/person.js";
 
 const memory = (): PersonStore & { kept?: KeptPerson } => ({
   async get() {
@@ -75,4 +80,60 @@ it("signs out by deleting the key", async () => {
   expect(store.kept).toBeUndefined();
   expect(await me.name()).toBeUndefined();
   await expect(me.signIn()).rejects.toThrow("Nobody is signed in");
+});
+
+it("links a new device: nothing is kept before both sides agreed", async () => {
+  const store = memory();
+  const { post, asked } = hostOf(() =>
+    Response.json({ ticket: "t1", state: "comparing", name: "alice", token: "t" }),
+  );
+  const me = personAt(
+    post,
+    store,
+    () => "app.example",
+    () => "Chrome on Android",
+  );
+  const side = await me.openLink({ name: "alice", link: "l1" });
+  await me.linkState(side);
+  await me.answerLink(side, true);
+  expect(await me.name()).toBeUndefined();
+  expect(asked[0]?.body).toMatchObject({ name: "alice", link: "l1", label: "Chrome on Android" });
+  // this side only says yes: it has no right to the name yet, so it signs nothing
+  expect(asked[2]).toEqual({
+    path: "/auth/link/answer",
+    body: { name: "alice", ticket: "t1", yes: true },
+  });
+  await me.finishLink(side);
+  expect(await me.name()).toBe("alice");
+  // the device that made the link signs for which device it says yes
+  await me.answerLink({ name: "alice", ticket: "k1" }, true, "device-2");
+  expect(asked.at(-1)?.body).toMatchObject({ device: "device-2", challenge: "c1" });
+});
+
+it("signs out even when the host cannot be told", async () => {
+  const store = memory();
+  let away = false;
+  const { post } = hostOf(() => {
+    if (away) throw new TypeError("Failed to fetch");
+    return Response.json({ name: "alice", token: "t" });
+  });
+  const me = personAt(post, store, () => "app.example");
+  await me.enroll({ name: "alice", invite: "i1" });
+  away = true;
+  await me.forget();
+  expect(await me.name()).toBeUndefined();
+});
+
+it("calls a device by its browser and system", () => {
+  expect(
+    deviceLabel(
+      "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36",
+    ),
+  ).toBe("Chrome on Android");
+  expect(
+    deviceLabel(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+    ),
+  ).toBe("Safari on Mac");
+  expect(deviceLabel("curl")).toBe("");
 });

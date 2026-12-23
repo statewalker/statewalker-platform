@@ -30,7 +30,7 @@ import {
   type LayoutView,
   type RuntimeLink,
 } from "@statewalker/core.sdk";
-import { inviteIn } from "@statewalker/core.sdk/access/sign-in";
+import { deviceLinkIn, inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import type { ClientModule } from "@statewalker/core.sdk/client";
 import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -113,6 +113,7 @@ import {
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
+import { NewDevice } from "./link-device.js";
 import { pageOutlines } from "./outlines.js";
 import { SignIn } from "./sign-in.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
@@ -761,14 +762,16 @@ async function signedIn(): Promise<void> {
   if (await needsNoLogin()) return;
   // an invite leaves the address at once: it is not kept in the history, nor copied with it
   const invited = inviteIn(location.hash);
-  if (invited) history.replaceState(null, "", `${location.pathname}${location.search}`);
+  const linking = deviceLinkIn(location.hash);
+  if (invited || linking) history.replaceState(null, "", `${location.pathname}${location.search}`);
   const name = await person.name();
   let current: SignedIn | undefined;
   if (name) {
     try {
       current = await person.signIn();
-      if (!invited) return signedInAs(current);
-      if (invited.name === name) {
+      // a link to the name this browser already opens has nothing to add
+      if (!invited && (!linking || linking.name === name)) return signedInAs(current);
+      if (invited?.name === name) {
         // their own link: used up here, so that nobody who finds it can take the name. One that
         // has ended or was used already changes nothing for them.
         await person.enroll(invited).catch(() => {});
@@ -796,16 +799,20 @@ async function signedIn(): Promise<void> {
     );
   const signed = await new Promise<SignedIn>((onSignedIn) =>
     root.render(
-      <SignIn
-        invited={ended ? undefined : invited}
-        invitation={invitation}
-        ended={ended}
-        current={current}
-        refused={current ? undefined : name}
-        enroll={(invite) => person.enroll(invite)}
-        decline={(invite) => person.decline(invite)}
-        onSignedIn={onSignedIn}
-      />,
+      linking ? (
+        <NewDevice given={linking} current={current} who={person} onSignedIn={onSignedIn} />
+      ) : (
+        <SignIn
+          invited={ended ? undefined : invited}
+          invitation={invitation}
+          ended={ended}
+          current={current}
+          refused={current ? undefined : name}
+          enroll={(invite) => person.enroll(invite)}
+          decline={(invite) => person.decline(invite)}
+          onSignedIn={onSignedIn}
+        />
+      ),
     ),
   );
   root.unmount();

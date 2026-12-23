@@ -117,7 +117,7 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
           ownInstance: ["FRAGMENT", `${rt}/${LOADED}`, "stats"],
           ownIndex: ["PROFILE", other, "unlistRuntime", rt],
           principal: ["PROFILE", other, "principal"],
-          person: ["PROFILE", me, "person"],
+          person: ["PROFILE", me, "personOf"],
           enroll: ["PROFILE", me, "enroll", "key", { id: "i", expires: 0, recover: true }],
           settings: ["PROFILE", other, "settings"],
           vault: ["PROFILE", other, "vaultKeys"],

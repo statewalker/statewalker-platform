@@ -3902,9 +3902,6 @@ importers:
       '@statewalker/core.ui.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.ui.view-shadcn
-      '@statewalker/httpeers-qr':
-        specifier: 'catalog:'
-        version: 0.1.3
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
@@ -4337,6 +4334,9 @@ importers:
       '@statewalker/httpeers-person':
         specifier: 'catalog:'
         version: 0.2.0
+      '@statewalker/httpeers-qr':
+        specifier: 'catalog:'
+        version: 0.1.3
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../../fragments/system.workbench

@@ -3,7 +3,7 @@
 // IndexedDB, under the page's address; the host learns the public key only.
 
 import { failureOf } from "@statewalker/core.sdk";
-import { type ProofSubject, proofOf } from "@statewalker/core.sdk/access/sign-in";
+import { deviceSubject, type ProofSubject, proofOf } from "@statewalker/core.sdk/access/sign-in";
 import { exportPersonKey, generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
 
 /** Who this browser signs in as: the name on this host and the key that opens it. */
@@ -76,11 +76,58 @@ export interface Invitation {
   state: "waiting" | "accepted" | "declined" | "expired" | "cancelled";
 }
 
+/** A browser that opens the person's name, as the host lists it. */
+export interface PersonDevice {
+  key: string;
+  label: string;
+  added?: number;
+  seen?: number;
+  /** This very browser. */
+  here: boolean;
+}
+
+/** Where linking another device stands, for the side that asks. */
+export interface DeviceLinkState {
+  state: "waiting" | "comparing" | "linked" | "declined" | "taken" | "expired";
+  code?: string;
+  device?: { key: string; label: string };
+  confirmed?: boolean;
+}
+
+/** One side of a link: `name` and what the host knows it by. */
+export interface LinkSide {
+  name: string;
+  ticket: string;
+}
+
+/** What this browser calls itself in the list of devices: "Chrome on Android". */
+export function deviceLabel(agent: string): string {
+  const first = (names: [RegExp, string][]) => names.find(([is]) => is.test(agent))?.[1];
+  const browser = first([
+    [/Edg/, "Edge"],
+    [/OPR|Opera/, "Opera"],
+    [/Firefox|FxiOS/, "Firefox"],
+    [/Chrome|CriOS/, "Chrome"],
+    [/Safari/, "Safari"],
+  ]);
+  const system = first([
+    [/Android/, "Android"],
+    [/iPhone/, "iPhone"],
+    [/iPad/, "iPad"],
+    [/Windows/, "Windows"],
+    [/Mac OS/, "Mac"],
+    [/CrOS/, "ChromeOS"],
+    [/Linux/, "Linux"],
+  ]);
+  return [browser, system].filter(Boolean).join(" on ");
+}
+
 /** The person of this browser, signing in through `post` (a request to the host). */
 export function personAt(
   post: (path: string, body: object) => Promise<Response>,
   store: PersonStore = browserPerson,
   host = () => location.host,
+  label = () => deviceLabel(navigator.userAgent),
 ) {
   const ask = async (path: string, body: object) => {
     const res = await post(path, body);
@@ -98,18 +145,93 @@ export function personAt(
   ) => {
     const { challenge } = (await ask("/auth/challenge", {})) as { challenge: string };
     const signature = await proofOf(key, { purpose, host: host(), subject, challenge });
-    return (await ask(path, { ...body, person: key.id, challenge, signature })) as SignedIn;
+    return ask(path, { ...body, person: key.id, challenge, signature });
+  };
+  const me = async () => {
+    const kept = await store.get();
+    if (!kept) throw new Error("Nobody is signed in in this browser");
+    return kept;
+  };
+  /** Asks something of the person's devices, as this one. */
+  const asDevice = async (
+    path: string,
+    what: Parameters<typeof deviceSubject>[0],
+    body: object = {},
+    device = "",
+  ) => {
+    const { name, key } = await me();
+    return prove(path, key, "device", deviceSubject(what, name, device), { name, ...body });
+  };
+  const listed = async (reply: unknown): Promise<PersonDevice[]> => {
+    const here = (await me()).key.id;
+    const { devices } = reply as { devices: Omit<PersonDevice, "here">[] };
+    return devices.map((d) => ({ ...d, here: d.key === here }));
   };
   return {
     /** The name this browser signs in under; undefined when it has none. */
     name: async () => (await store.get())?.name,
-    /** Signs this browser out for good: its key is deleted, and no other copy of it exists. */
-    forget: () => store.delete(),
+    /** Signs this browser out for good: its key is deleted, and no other copy of it exists. The host
+     * forgets it too if it can: not the only one, whose name then waits for a recovery. */
+    async forget(): Promise<void> {
+      const kept = await store.get();
+      if (kept)
+        await asDevice(
+          "/auth/devices/remove",
+          "remove",
+          { device: kept.key.id },
+          kept.key.id,
+        ).catch(() => {}); // away, or refused: without its key the device opens nothing anyway
+      await store.delete();
+    },
     /** Signs in with this browser's key; throws when it has none, or the host refuses it. */
     async signIn(): Promise<SignedIn> {
-      const me = await store.get();
-      if (!me) throw new Error("Nobody is signed in in this browser");
-      return prove("/auth/sign-in", me.key, "sign-in", me.name, { name: me.name });
+      const { name, key } = await me();
+      const body = { name, label: label() };
+      return (await prove("/auth/sign-in", key, "sign-in", name, body)) as SignedIn;
+    },
+    /** The devices that open the person's name. */
+    devices: async () => listed(await asDevice("/auth/devices", "list")),
+    /** Takes the name away from another device; answers with those left. */
+    removeDevice: async (device: string) =>
+      listed(await asDevice("/auth/devices/remove", "remove", { device }, device)),
+    /** Starts linking another device: what its link holds, and this side of it. */
+    async startLink(): Promise<LinkSide & { link: string; expires: number }> {
+      const { name } = await me();
+      const started = (await asDevice("/auth/link", "link")) as {
+        link: string;
+        ticket: string;
+        expires: number;
+      };
+      return { name, ...started };
+    },
+    /** Opens a link on the new device, with the key it has or makes now. Nothing changes here until
+     * `finishLink`. */
+    async openLink({ name, link }: { name: string; link: string }) {
+      const key = (await store.get())?.key ?? (await newKey());
+      const body = { name, link, device: key.id, label: label() };
+      const subject = deviceSubject("link", name, link);
+      const { ticket } = (await prove("/auth/link/open", key, "device", subject, body)) as {
+        ticket: string;
+      };
+      return { name, ticket, key };
+    },
+    /** Where the link stands. */
+    linkState: async ({ name, ticket }: LinkSide) =>
+      (await ask("/auth/link/state", { name, ticket })) as DeviceLinkState,
+    /** This side's answer to "are the digits the same?". The device that made the link says for
+     * which `device`: it signs it. */
+    async answerLink({ name, ticket }: LinkSide, yes: boolean, device?: string) {
+      const body = { ticket, yes };
+      return (await (yes && device
+        ? asDevice("/auth/link/answer", "approve", { ...body, device }, device)
+        : ask("/auth/link/answer", { name, ...body }))) as DeviceLinkState;
+    },
+    /** The new device, linked: it keeps the name, and signs in. */
+    async finishLink({ name, key }: { name: string; key: PersonKey }): Promise<SignedIn> {
+      const body = { name, label: label() };
+      const signed = (await prove("/auth/sign-in", key, "sign-in", name, body)) as SignedIn;
+      await store.put({ name, key });
+      return signed;
     },
     /** What `invite` gives; throws for one the host does not know, or that ended. */
     invited: async (invite: string) => (await ask("/auth/invited", { invite })) as Invitation,
@@ -123,13 +245,12 @@ export function personAt(
       const before = await store.get();
       const key = before?.key ?? (await newKey());
       await store.put({ name, key });
-      const signed = await prove("/auth/enroll", key, "enroll", invite, { invite }).catch(
-        async (e) => {
-          // refused: this browser stays who it was
-          if (before && typeof e.status === "number") await store.put(before);
-          throw e;
-        },
-      );
+      const body = { invite, label: label() };
+      const signed = (await prove("/auth/enroll", key, "enroll", invite, body).catch(async (e) => {
+        // refused: this browser stays who it was
+        if (before && typeof e.status === "number") await store.put(before);
+        throw e;
+      })) as SignedIn;
       // the host's word on the name, over the link's
       if (signed.name !== name) await store.put({ name: signed.name, key });
       return signed;
