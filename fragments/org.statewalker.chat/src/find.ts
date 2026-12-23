@@ -5,7 +5,7 @@ const BEFORE = 30;
 const AFTER = 90;
 
 /** `text` without case or accents, and where each of its characters was in `text`. */
-function plain(text: string): { text: string; at: number[] } {
+export function plain(text: string): { text: string; at: number[] } {
   let out = "";
   const at: number[] = [];
   let i = 0;
