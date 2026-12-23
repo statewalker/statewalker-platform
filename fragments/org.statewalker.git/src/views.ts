@@ -184,6 +184,8 @@ export const views = () => {
       type: HISTORY_TYPE,
       title: "Git",
       icon: "git-branch",
+      // under the explorer: committing goes on beside the editors, never over them
+      place: { zone: "side" },
       data: [
         "title",
         "labels",
