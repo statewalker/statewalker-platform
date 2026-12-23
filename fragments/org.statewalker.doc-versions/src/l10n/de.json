@@ -46,5 +46,9 @@
   "error.exists": "{uri} existiert bereits",
   "error.unreadable": "{name} lässt sich in seinem jetzigen Zustand nicht zerlegen und daher vor dem Zurücksetzen nicht speichern: Behalten Sie eine Kopie, entfernen Sie die Datei und setzen Sie dann zurück",
   "error.busy": "{name} hat sich während des Zurücksetzens ständig geändert: Es bleibt, wie es ist, versuchen Sie es erneut",
-  "error.no-selection": "Wählen Sie zuerst ein Dokument"
+  "error.no-selection": "Wählen Sie zuerst ein Dokument",
+  "files.versions": "Versionen",
+  "files.changed": "Nicht gespeichert",
+  "files.changed.text": "Das Dokument hat sich seit seiner letzten Version geändert.",
+  "files.open": "Versionen anzeigen"
 }

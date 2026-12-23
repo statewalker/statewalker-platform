@@ -58,7 +58,20 @@ export interface Repo {
   project: GitProject;
   /** Whether the caller sees a path of the project ("src/a.ts"). */
   visible(path: string): boolean;
+  /** Whether the caller may be told of an entry of git's status (`accessOf`). */
+  tells(path: string): Promise<boolean>;
 }
+
+type Written = (workspace: Workspace, root: string) => void;
+const written = new Set<Written>();
+/** Hears that git wrote in the repository of the project at `root`: its index, refs or working
+ * tree. The change stream tells of the project's files only. */
+export function onRepositoryWritten(listener: Written) {
+  written.add(listener);
+}
+const tellWritten = (project: GitProject) => {
+  for (const listener of written) listener(project.workspace, project.root);
+};
 
 const queues = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
 
@@ -118,12 +131,31 @@ function projectIn(workspace: Workspace, name: string): GitProject {
 
 /** The caller's access over the project: a predicate of what they see, and a check that the
  * repository's `.git` is theirs to `need`. Without a caller (the runtime's own work), all. */
-export function accessOf(scope: CommandScope, project: GitProject) {
+export function accessOf(scope: Pick<CommandScope, "workspace" | "caller">, project: GitProject) {
   const caller = scope.caller;
   const access = caller ? scope.workspace.require(Access).of({ caller }) : undefined;
   const uriOf = (path: string) => (path ? `${project.root}/${path}` : project.root);
+  const visible = (path: string) => access?.(uriOf(path)) !== "hidden";
+  /** Whether the folder `path` holds a file they see, at any depth. */
+  const holdsVisible = async (path: string): Promise<boolean> => {
+    const folders: string[] = [];
+    for await (const { name, kind } of project.files.list(`/${path}`)) {
+      const at = `${path}/${name}`;
+      if (name === GIT_DIR || !visible(at)) continue;
+      if (kind === "file") return true;
+      folders.push(at);
+    }
+    for (const at of folders) if (await holdsVisible(at)) return true;
+    return false;
+  };
   return {
-    visible: (path: string) => access?.(uriOf(path)) !== "hidden",
+    visible,
+    /** Whether they may be told of an entry of git's status: one they see. A new folder is one
+     * entry, "docs/", whatever it holds: only when a file in it is theirs to see. */
+    tells: async (path: string) =>
+      !access ||
+      (visible(path.replace(/\/$/, "")) &&
+        (!path.endsWith("/") || (await holdsVisible(path.slice(0, -1))))),
     writable: (path: string) => {
       if (!access) return true;
       const at = access(uriOf(path));
@@ -187,7 +219,7 @@ export async function openRepository(
  * that every entry of the project may be written.
  */
 export async function withRepo<T>(
-  scope: CommandScope,
+  scope: Pick<CommandScope, "workspace" | "caller">,
   name: string,
   need: "read" | "write" | "tree",
   fn: (repo: Repo) => Promise<T>,
@@ -201,11 +233,13 @@ export async function withRepo<T>(
     if (need === "tree") await assertWholeWritable(files, project, access.writable);
     const git = await openRepository(files, project.name, options);
     try {
-      return await fn({ git, files, project, visible: access.visible });
+      return await fn({ git, files, project, visible: access.visible, tells: access.tells });
     } catch (e) {
       throw refusal(e, project.name);
     } finally {
       await git.close?.();
+      // refused or not: a pull that ends in a conflict wrote too
+      if (need !== "read") tellWritten(project);
     }
   });
 }
@@ -245,6 +279,7 @@ export async function initRepository(
       .setInitialBranch(branch)
       .call();
     await result.git.close?.();
+    tellWritten(project);
     return { created: true };
   });
 }

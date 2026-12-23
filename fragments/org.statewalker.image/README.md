@@ -1,6 +1,6 @@
 # @statewalker/fragment.image
 
-Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. It has no commands and no server part: only views of a file, and a client half that draws the viewer's image.
+Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. The explorer shows its format, dimensions and a preview in its details. It has no commands and no server part: only views of a file, and a client half that draws the viewer's image.
 
 ## Provides
 
@@ -16,6 +16,8 @@ Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and
 | `org.statewalker.image/meta` | resource | image/png, image/jpeg, image/gif, image/webp | `meta` |
 | `org.statewalker.image/thumbnail` | resource | image/png, image/jpeg, image/gif, image/webp | `thumb` |
 | `org.statewalker.image/viewer` | resource | image/png, image/jpeg, image/gif, image/webp | `editor` |
+| `system.files/file-fields` | workspace | any |  |
+| `system.files/file-preview` | workspace | any |  |
 
 **Halves**
 
@@ -26,9 +28,10 @@ Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and
 `system.files/content` (adapter), `system.l10n/api` (adapter)
 <!-- provides:end -->
 
-- `resource+meta://<project>/<path>` (the `MetaView` token in `/api`): `{ mime: "application/json", body: { format, width, height } }`. The width and height are read from a PNG's header; a JPEG, GIF or WebP gives its format with a size of 0.
+- `resource+meta://<project>/<path>` (the `MetaView` token in `/api`): `{ mime: "application/json", body: { format, width, height } }`. The width and height are read from the image's header (0 when it does not hold them).
 - `resource+thumb://<project>/<path>?w=128` (`ThumbView`): a PNG decoded, scaled to that width and encoded as a JPEG (`image/jpeg`). A JPEG, GIF or WebP is not decoded: its thumbnail is the text `"<FORMAT> image"`. The PNG decoder handles 8-bit, non-interlaced PNGs and refuses others by name.
 - The viewer (the view type `org.statewalker.image/viewer`, the resource's editor): the file's path as its title, "PNG image, 4 × 2", and the image itself, named by its `uri` (with its `mime`), never its bytes: values on the wire stay small, and large content travels by reference. It is what system.files' `OpenResource` opens for an image.
+- In the explorer (`system.files`' `FileFields` and `FilePreview`): an image's details show its format, its dimensions and, up to 20 MB, the image itself, named by its `uri`.
 - Each view checks the caller's rights on the file through system.files: a stranger opens nothing.
 - The client half (`client/client.tsx`) defines `ImageViewer`: it reads the image's bytes through the runtime's content route, as the page's member, and shows them from a blob URL, as org.statewalker.pdf does. The view's `rev`, a hash of the bytes, changes when the file does, so the page reads it again; a stand-in that is not an image a browser draws has no `uri`, and draws nothing. While it reads it says "Loading the image…"; a read that fails or finds nothing says "The image could not be read." Both texts come translated in the view's `labels` (de, fr, ru in `org.statewalker.image.l10n`).
 
@@ -68,6 +71,7 @@ An application includes it by listing `org.statewalker.image` in its `Applicatio
 ## Test
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; any client half and assets it declares are in the package.
+- `tests/size.test.ts`: the sizes read from GIF, JPEG and WebP headers, and none from one cut short.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PNG's metadata and its JPEG thumbnail as renditions, and a text stand-in ("PNG 1024x768") described; an image opens in its viewer with its size and its `uri`, no bytes in its model, and a write to the file gives it a new `rev`; a stranger opens no image.
 - `tests/client.test.tsx` (jsdom): the fragment declares `ImageViewer` and its client half registers it; the viewer reads the image through the content route and shows it from a blob URL, revoked when it goes; a new `rev` of the same file is read again; a stand-in with no image draws nothing; a read that fails says so.
 - The viewer and the thumbnail also run in `apps/files/tests`.

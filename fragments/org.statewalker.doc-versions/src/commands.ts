@@ -32,6 +32,7 @@ import {
 import { follow, ownWrite, ownWriteDropped } from "./auto.js";
 import { blobId, partDiff } from "./diff.js";
 import {
+  announce,
   assertWhole,
   currentParts,
   type Doc,
@@ -63,6 +64,14 @@ export function authorOf(scope: CommandScope): Author {
   if (!user) return AUTO;
   const name = user;
   return { name, email: `${name}@users.noreply.statewalker` };
+}
+
+/** Whether the document's parts as they are `now` differ from the newest version's, as far as the
+ * caller sees them; so they do when there is no version. */
+export async function differs(store: Store, doc: Doc, now: Parts, head?: string) {
+  if (!head) return true;
+  const saved = visibleOf(doc, await partsOfVersion(store, head));
+  return compareParts(saved, await infos(doc, now)).length > 0;
 }
 
 /** The parts of a set the caller sees, as `PartInfo`s by path. */
@@ -133,9 +142,11 @@ export const commands = () => {
       const { doc, storage, versions } = documentOf(scope, uri, "write");
       const parts = await currentParts(doc);
       const keep = await keepOf(versions);
-      return withStore(storage, doc, true, (store) =>
+      const saved = await withStore(storage, doc, true, (store) =>
         saveVersion(store as Store, parts, message ?? "", authorOf(scope), { keep }),
       );
+      announce(doc);
+      return saved;
     }),
     command(ListVersions, async (scope, { uri, max }) => {
       const { doc, storage } = documentOf(scope, uri, "read");
@@ -157,12 +168,7 @@ export const commands = () => {
             at: c.author.timestamp * 1000,
           });
         }
-        const head = all[0]?.id;
-        const changed =
-          !!now &&
-          (!head ||
-            compareParts(visibleOf(doc, await partsOfVersion(store, head)), await infos(doc, now))
-              .length > 0);
+        const changed = !!now && (await differs(store, doc, now, all[0]?.id));
         return { versions, changed };
       });
     }),
@@ -250,7 +256,10 @@ export const commands = () => {
       });
       for (let attempt = 0; attempt < RESTORE_ATTEMPTS; attempt++) {
         const done = await restoreOnce(storage, doc, target, author, keep);
-        if (done) return done;
+        if (done) {
+          announce(doc);
+          return done;
+        }
       }
       return fail(RestoreVersion, "busy", { name: doc.name });
     }),
