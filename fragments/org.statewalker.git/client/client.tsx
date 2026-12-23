@@ -5,7 +5,7 @@
 // are the view's `labels`, in the interface language.
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { PAGE, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -65,6 +65,8 @@ interface Model {
   checkpoints?: Checkpoint[];
   selected?: string;
   diff?: string;
+  /** A comparison can be opened. */
+  comparable?: boolean;
   error?: string;
   /** The change stream's batch that last touched the project: the panel reads it again. */
   stale?: number;
@@ -192,6 +194,16 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
               {t("changes.clean", "Nothing to commit.")}
             </p>
           )}
+          {m.selected && m.comparable ? (
+            <Button
+              className="self-start"
+              size="sm"
+              variant="secondary"
+              onClick={() => act("compare", { path: m.selected, page: PAGE })}
+            >
+              {t("changes.compare", "Compare side by side")}
+            </Button>
+          ) : null}
           {m.selected ? (
             <ScrollArea className="h-64 rounded-md border">
               <section aria-label={t("changes.diff", "Diff")}>

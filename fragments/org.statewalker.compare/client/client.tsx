@@ -1,0 +1,220 @@
+// The compare fragment's client half: the two versions side by side in CodeMirror's merge view, as
+// the code editor looks, read-only. The page asks for each side's text as its member, so a view
+// holds none of it.
+
+import { goToNextChunk, goToPreviousChunk, MergeView } from "@codemirror/merge";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
+import { ToolControls, useDocument, useModel } from "@statewalker/core.shell.browser";
+import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
+import { codeAppearance, languageOf } from "@statewalker/system.files/code-editor";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { COMPARISON, ReadSide, type Side, type SideText } from "../src/api.js";
+import { LABELS, type LabelKey } from "../src/labels.js";
+
+interface Model {
+  before?: Side;
+  after?: Side;
+  /** A new one when a file changed: both sides are read again. */
+  rev?: number;
+  labels?: Partial<Record<LabelKey, string>>;
+}
+
+/** The page's context, once the page shows its runtime. */
+let page: ClientContext | undefined;
+
+type Reading =
+  | { status: "loading" }
+  | { status: "failed"; message: string }
+  | { status: "read"; before: SideText; after: SideText };
+
+export function FileComparison({ client, surfaceId }: ComponentProps) {
+  const { before, after, rev, labels } = useModel(client, surfaceId) as Model;
+  const t = (key: LabelKey) => labels?.[key] ?? LABELS[key];
+  // a key pressed here is not for the file selected in the explorer
+  useDocument(surfaceId, {});
+  const [reading, setReading] = useState<Reading>({ status: "loading" });
+  const sides = JSON.stringify([before, after]);
+  useEffect(() => {
+    const [older, newer] = JSON.parse(sides) as [Side?, Side?];
+    if (!older || !newer) return;
+    let live = true;
+    const read = (side: Side) => page?.run(ReadSide.id, { side }) as Promise<SideText>;
+    Promise.all([read(older), read(newer)])
+      .then(([b, a]) => live && setReading({ status: "read", before: b, after: a }))
+      .catch((e: Error) => live && setReading({ status: "failed", message: e.message }));
+    return () => {
+      live = false;
+    };
+  }, [sides, rev]);
+
+  if (reading.status === "failed" || !after || !before)
+    return reading.status === "failed" ? (
+      <Alert variant="destructive">
+        <AlertDescription>{reading.message}</AlertDescription>
+      </Alert>
+    ) : null;
+  if (reading.status === "loading")
+    return (
+      <p role="status" className="p-3 text-sm text-muted-foreground">
+        {t("compare.loading")}
+      </p>
+    );
+  const kinds = [reading.before.kind, reading.after.kind];
+  const why = kinds.includes("too-large")
+    ? t("compare.too-large")
+    : kinds.includes("binary")
+      ? t("compare.binary")
+      : undefined;
+  if (why) return <p className="p-3 text-sm text-muted-foreground">{why}</p>;
+  return (
+    <Sides
+      surfaceId={surfaceId}
+      name={after.uri}
+      before={reading.before}
+      after={reading.after}
+      labels={[before.label ?? t("compare.now"), after.label ?? t("compare.now")]}
+      t={t}
+    />
+  );
+}
+
+/** Marks as the page's other signs of added and removed: green and red, light over the text. */
+const MARKS = EditorView.theme({
+  "&.cm-merge-a .cm-changedLine, .cm-deletedChunk": {
+    backgroundColor: "color-mix(in oklab, var(--destructive) 10%, transparent)",
+  },
+  "&.cm-merge-b .cm-changedLine": {
+    backgroundColor: "color-mix(in oklab, oklch(0.65 0.17 150) 14%, transparent)",
+  },
+  "&.cm-merge-a .cm-changedText": {
+    background: "color-mix(in oklab, var(--destructive) 28%, transparent)",
+  },
+  "&.cm-merge-b .cm-changedText": {
+    background: "color-mix(in oklab, oklch(0.65 0.17 150) 35%, transparent)",
+  },
+  ".cm-collapsedLines": {
+    background: "var(--muted)",
+    color: "var(--muted-foreground)",
+    padding: "2px 12px",
+  },
+});
+
+function Sides(p: {
+  surfaceId: string;
+  name: string;
+  before: SideText;
+  after: SideText;
+  labels: [string, string];
+  t(key: LabelKey): string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const merge = useRef<MergeView>(null);
+  const [count, setCount] = useState<number>();
+  const before = p.before.text ?? "";
+  const after = p.after.text ?? "";
+  const { name } = p;
+  const document = p.after.kind === "document" || p.before.kind === "document";
+  const unchanged = p.t("compare.unchanged");
+  useEffect(() => {
+    let view: MergeView | undefined;
+    let live = true;
+    void codeAppearance(languageOf(document ? "text.txt" : name)).then((appearance) => {
+      if (!live || !box.current) return;
+      const extensions = [
+        appearance,
+        MARKS,
+        EditorView.lineWrapping,
+        EditorState.readOnly.of(true),
+        EditorState.phrases.of({ "$ unchanged lines": unchanged }),
+      ];
+      view = new MergeView({
+        parent: box.current,
+        a: { doc: before, extensions },
+        b: { doc: after, extensions },
+        collapseUnchanged: { margin: 3, minSize: 6 },
+        // a long text is compared for at most this long, then more coarsely
+        diffConfig: { scanLimit: 5000, timeout: 1500 },
+      });
+      merge.current = view;
+      setCount(view.chunks.length);
+    });
+    return () => {
+      live = false;
+      merge.current = null;
+      view?.destroy();
+    };
+  }, [before, after, name, document, unchanged]);
+  const go = (to: typeof goToNextChunk) => {
+    const editor = merge.current?.b;
+    if (editor) to(editor);
+  };
+  return (
+    <div className="sw-fill flex min-w-0 flex-col overflow-hidden">
+      <ToolControls surfaceId={p.surfaceId}>
+        <span role="status" className="text-sm text-muted-foreground">
+          {count === undefined || (count === 0 && p.before.kind !== p.after.kind)
+            ? ""
+            : count > 0
+              ? p.t("compare.count").replace("{count}", String(count))
+              : p.t(
+                  document
+                    ? "compare.sameText"
+                    : before !== after
+                      ? "compare.lineEnds"
+                      : p.before.encoding !== p.after.encoding
+                        ? "compare.encoding"
+                        : "compare.same",
+                )}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={!count}
+          aria-label={p.t("compare.previous")}
+          title={p.t("compare.previous")}
+          onClick={() => go(goToPreviousChunk)}
+        >
+          <ArrowUpIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={!count}
+          aria-label={p.t("compare.next")}
+          title={p.t("compare.next")}
+          onClick={() => go(goToNextChunk)}
+        >
+          <ArrowDownIcon />
+        </Button>
+      </ToolControls>
+      <div className="grid grid-cols-2 border-b bg-muted/40 text-sm font-medium">
+        {p.labels.map((label, i) => (
+          <div key={i === 0 ? "before" : "after"} className="truncate px-3 py-1">
+            {label}
+            {(i ? p.after : p.before).kind === "absent" ? (
+              <span className="ms-2 font-normal text-muted-foreground">
+                {p.t("compare.absent")}
+              </span>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <div
+        ref={box}
+        className="min-h-0 flex-1 overflow-auto [&_.cm-mergeView]:min-h-full [&_.cm-mergeViewEditor+.cm-mergeViewEditor]:border-s"
+      />
+    </div>
+  );
+}
+
+export function activate(renderer: ClientRenderer): void {
+  renderer.component?.(COMPARISON, FileComparison);
+}
+
+export function start(context: ClientContext): void {
+  page = context;
+}

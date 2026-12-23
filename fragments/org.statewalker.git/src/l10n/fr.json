@@ -13,6 +13,8 @@
   "changes.message": "Message de commit",
   "changes.commit": "Valider",
   "changes.diff": "Différences",
+  "changes.compare": "Comparer côte à côte",
+  "changes.head": "Dernier commit",
   "changes.nodiff": "Choisissez un fichier modifié pour voir ses différences.",
   "history.tab": "Historique",
   "history.empty": "Aucun commit pour l'instant.",

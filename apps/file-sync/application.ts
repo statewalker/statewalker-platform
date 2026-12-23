@@ -7,6 +7,7 @@
 // The files and the explorer stay, as in every application.
 
 import type { Application } from "@statewalker/core.sdk";
+import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as FILE_SYNC, ShowSync } from "@statewalker/fragment.file-sync/api";
 import { ID as GIT } from "@statewalker/fragment.git/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
@@ -20,7 +21,7 @@ export const fileSyncApp: Application = {
   id: "org.statewalker.app.file-sync",
   version: "1.0.0",
   title: "File sync",
-  fragments: [FILES, L10N, WORKBENCH, EXPLORER, PEERS, GIT, PEERSHARE, FILE_SYNC],
+  fragments: [FILES, L10N, WORKBENCH, EXPLORER, PEERS, GIT, COMPARE, PEERSHARE, FILE_SYNC],
   branding: { title: "File sync", accent: "#0f766e" },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)

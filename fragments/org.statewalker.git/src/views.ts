@@ -43,6 +43,7 @@ import {
 } from "./api.js";
 import { projectOf } from "./repo.js";
 import { TEXTS } from "./texts.js";
+import { compares, compareWithHead } from "./versions.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 
@@ -145,6 +146,7 @@ export async function dataOf(
     checkpoints: checkpoints.checkpoints,
     selected: inList ? selected : "",
     diff,
+    comparable: compares(ctx),
     error,
   };
 }
@@ -199,6 +201,7 @@ export const views = () => {
         "checkpoints",
         "selected",
         "diff",
+        "comparable",
         "error",
         "stale",
       ],
@@ -214,6 +217,9 @@ export const views = () => {
       actions: {
         refresh: acting(async () => {}),
         select: acting(async () => {}),
+        compare: acting((ctx, project, { path, page }) =>
+          compareWithHead(ctx, project, String(path), page as string | undefined),
+        ),
         init: acting((ctx, project) => ctx.runtime.run(Init, { project })),
         commit: acting((ctx, project, { message }) =>
           ctx.runtime.run(Commit, { project, message: String(message ?? "") }),

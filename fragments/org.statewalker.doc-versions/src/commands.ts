@@ -124,6 +124,16 @@ const versionName = (name: string, n: number) => {
   return dot > 0 ? `${name.slice(0, dot)} (v${n})${name.slice(dot)}` : `${name} (v${n})`;
 };
 
+/** The version `id` of the document put together again, and its number; refused while it holds
+ * parts the caller may not read. */
+export const versionOf = (storage: FilesApi, doc: Doc, id: string) =>
+  withStore(storage, doc, false, async (store) => {
+    const number = await numberOf(store, doc, id);
+    const parts = await readVersion(store as Store, id);
+    assertWhole(doc, Object.keys(parts));
+    return { number, bytes: await doc.format.reconstruct(parts) };
+  });
+
 export const commands = () => {
   /** The document for the caller and the versions' storage; from now on the workspace's change
    * stream is followed. */
@@ -230,15 +240,8 @@ export const commands = () => {
     }),
     command(DownloadVersion, async (scope, { uri, id }) => {
       const { doc, storage } = documentOf(scope, uri, "read");
-      return withStore(storage, doc, false, async (store) => {
-        const n = await numberOf(store, doc, id);
-        const parts = await readVersion(store as Store, id);
-        assertWhole(doc, Object.keys(parts));
-        return {
-          name: versionName(doc.name, n),
-          base64: toBase64(await doc.format.reconstruct(parts)),
-        };
-      });
+      const { number, bytes } = await versionOf(storage, doc, id);
+      return { name: versionName(doc.name, number), base64: toBase64(bytes) };
     }),
     command(RestoreVersion, async (scope, { uri, id }) => {
       const { doc, storage, versions } = documentOf(scope, uri, "write");

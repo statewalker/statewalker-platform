@@ -34,6 +34,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 | `system.files/file-fields` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
+| `org.statewalker.compare/version-source` | workspace | any |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.openxmlformats-officedocument.presentationml.presentation, ..docx, ..xlsx, ..pptx, ..docm, ..xlsm, ..pptm |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.oasis.opendocument.text, application/vnd.oasis.opendocument.spreadsheet, application/vnd.oasis.opendocument.presentation, application/vnd.oasis.opendocument.graphics, ..odt, ..ods, ..odp, ..odg |  |
 
@@ -66,6 +67,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
   - `restore` puts the document back as a version holds it, first saving the present state as `before`, so restoring that undoes it; the history stays linear.
   - `download` (a version rebuilt, its name and base64) is for pages.
 - Versions from `ProjectChanges`: a document that has versions gets a new one ("Changed") once a burst of changes to its file is over (500 ms after the last), unless the setting `org.statewalker.doc-versions/auto` is off. The fragment's own writes (a restore, a reconstruct) take none, so nothing loops; nor does a change that leaves the parts as the newest version has them. The stream is followed from the first time the fragment is used in a workspace while its runtime is awake; a change made before that is what `versions` reports as `changed`.
+- Side by side: a `VersionSource` of `org.statewalker.compare` (a version put together again, refused while it holds a part hidden from the caller). With that fragment in the application, the versions view has the button Side by side: the two versions' texts.
 - Access, per caller: every command is decided at the document's URI (read for `versions`, `parts`, `compare`, `download`; write for `save`, `restore`; `reconstruct` reads the document and writes at `to`), so a hidden document answers 404 and names nothing. A part is decided at `<document URI>/<part path>`, so a path rule can hide one (`resource://p/report.docx/word/media`): hidden parts are left out of `parts`, `compare` and `changed`, their diff is a 404, and a version holding one is never rebuilt for that caller (`reconstruct`, `download`, `restore`: 403, naming no part). An agent gets its user's access narrowed by the rules for agents, never more. A member who may read a document sees all of its kept versions, including those from before they were given access: access is the document's now, not each version's then.
 - The versions view: `show` (`{ uri? }`, the explorer's selection by default; Versions… in the explorer's context menu) opens the caller's own view of a document, `versionsView(user, uri)`, served to that member alone. Its data (the versions, `changed`, a comparison, one part's diff) is read as the member through the commands, by `show` and by every action (refresh, save, compare, part, reconstruct, restore); a refusal shows as `error`. When the change stream touches its document, the view is marked `stale` and the panel reads it again as its member.
 - In the explorer (`system.files`' `FileFields`, `FileStatus` and `FileActions`): a document's details say how many versions it has and whether the file differs from the newest, as far as the member sees its parts; Save a version is offered on one document to those who may write it. Lists are told nothing: it takes reading whole documents.
@@ -115,6 +117,7 @@ An application includes it by listing `org.statewalker.doc-versions` in `Applica
 
 `tests/app.ts` is the fragment's test application: this fragment, `system.l10n`, `system.workbench` and `system.files` in the Node host, driven through the edge as alice (the owner), bob (an editor), carol (a viewer) and their agents; its `disk()` keeps the Durable Objects' storages across hosts.
 
+- `tests/beside.test.ts`: a version's text and the document's now, as the compare fragment reads them; refused with a hidden part, and for an unknown version.
 - `tests/formats.test.ts`: a .docx and an .odt in their parts and back, byte for byte, ODF's `mimetype` first and stored; a file that is no archive refused.
 - `tests/zip-safety.test.ts`: zip bombs (too many parts, a part or the whole too large) and zip slip (an absolute path, `..`, `\`, `.git`, a name twice, names equal once case-folded or NFC-normalised, a part that is also a folder) refused naming no part; a refused document records no version.
 - `tests/versions.test.ts`: versions saved (none when nothing changed), listed, their parts, compared part by part with one part's diff, against the file now, reconstructed beside the document, at a path and downloaded, restored and the restore undone; an .odt; refusals; versions kept by a new host on the same storage; a reconstruct's target refused outside the document's project; a restore over a file that cannot be taken apart refused.
@@ -134,6 +137,6 @@ An application includes it by listing `org.statewalker.doc-versions` in `Applica
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.compare`](../org.statewalker.compare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: nothing.
 <!-- layer:end -->

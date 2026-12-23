@@ -14,6 +14,8 @@
 @source "../../../fragments/org.statewalker.chat/src";
 @source "../../../fragments/org.statewalker.chat/client";
 @source "../../../fragments/org.statewalker.file-sync/src";
+@source "../../../fragments/org.statewalker.compare/src";
+@source "../../../fragments/org.statewalker.compare/client";
 @source "../../../fragments/org.statewalker.git/src";
 @source "../../../fragments/org.statewalker.git/client";
 @source "../../../fragments/org.statewalker.markdown/src";

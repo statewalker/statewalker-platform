@@ -125,7 +125,7 @@ function stateOf(states: ReadonlyMap<string, FileState>, path: string): FileStat
 }
 
 /** The nearest folder at or above `uri` that is a repository, per lookup of one question. */
-function repositories(workspace: Workspace) {
+export function repositories(workspace: Workspace) {
   const asked = new Map<string, Promise<boolean>>();
   const isRepository = (uri: string) => {
     let found = asked.get(uri);

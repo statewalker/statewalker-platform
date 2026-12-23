@@ -24,6 +24,7 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/fragment.compare": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.peershare": "workspace:^",

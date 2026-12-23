@@ -25,6 +25,8 @@ import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
 import { server as chatServer } from "@statewalker/fragment.chat/server";
+import compare from "@statewalker/fragment.compare";
+import compareTexts from "@statewalker/fragment.compare/l10n";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
@@ -118,6 +120,7 @@ export const catalog = newCatalog(
     assistant,
     chat,
     git,
+    compare,
     search,
     peers,
     peershare,
@@ -135,6 +138,7 @@ export const catalog = newCatalog(
     chatTexts,
     fileSyncTexts,
     gitTexts,
+    compareTexts,
     searchTexts,
     peershareTexts,
   ],

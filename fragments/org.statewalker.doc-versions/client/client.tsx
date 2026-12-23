@@ -6,7 +6,7 @@
 // language.
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { PAGE, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -49,6 +49,8 @@ interface Model {
   changes?: PartChange[];
   path?: string;
   diff?: string;
+  /** A comparison can be opened. */
+  comparable?: boolean;
   error?: string;
   /** The change stream's batch that last touched the document: the panel reads it again. */
   stale?: number;
@@ -190,6 +192,15 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
           >
             {t("versions.compare", "Compare")}
           </Button>
+          {m.comparable ? (
+            <Button
+              variant="secondary"
+              disabled={!from}
+              onClick={() => act("beside", { from, to: to === NOW ? "" : to, page: PAGE })}
+            >
+              {t("versions.beside", "Side by side")}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

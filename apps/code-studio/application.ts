@@ -15,6 +15,7 @@ import { ID as BUILD, ShowProblems } from "@statewalker/fragment.build/api";
 import { ID as BUILD_BUNDLE } from "@statewalker/fragment.build-bundle/api";
 import { ID as BUILD_MODULES } from "@statewalker/fragment.build-modules/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
+import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
@@ -52,6 +53,7 @@ export const codeStudioApp: Application = {
     CHAT,
     // history, with checkpoints before agent runs (statewalker/statewalker-root#858)
     GIT,
+    COMPARE,
     // full-text search of the projects (statewalker/statewalker-root#862)
     SEARCH,
     // HTTPeers: which peers reach the runtime, PeerShare, a project kept in sync with a peer

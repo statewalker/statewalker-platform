@@ -13,6 +13,8 @@
   "changes.message": "Commit-Nachricht",
   "changes.commit": "Committen",
   "changes.diff": "Diff",
+  "changes.compare": "Nebeneinander vergleichen",
+  "changes.head": "Letzter Commit",
   "changes.nodiff": "Wählen Sie eine geänderte Datei, um ihren Diff zu sehen.",
   "history.tab": "Verlauf",
   "history.empty": "Noch keine Commits.",
