@@ -57,6 +57,7 @@ export default defineFragment({
     settingsGroup({
       id: GROUP,
       title: "Agent policy",
+      icon: "shield-check",
       description:
         "What agents may run. A choice for one command wins over its level. A choice in Workspace can only be stricter than the owner's in User.",
       order: 40,

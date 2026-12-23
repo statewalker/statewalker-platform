@@ -26,7 +26,7 @@ export function activate(renderer: ClientRenderer): void {
             context.action("save");
           },
         },
-        { outline: (o) => context.outline?.(o) },
+        { outline: (o) => context.outline?.(o), tools: (tools) => context.tools?.(tools) },
       );
       return {
         element,

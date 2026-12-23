@@ -78,7 +78,7 @@ export default defineFragment({
       await ctx.get(Vault).remove(VAULT_KEY, { caller: ctx.caller });
       return { ok: true as const };
     }),
-    settingsGroup({ id: GROUP, title: "Agents' model", order: 41 }),
+    settingsGroup({ id: GROUP, title: "Agents' model", icon: "bot", order: 41 }),
     // the provider, its endpoint and model are the owner's alone (their profile, the user scope):
     // where the owner's key goes is never a setting an editor of the runtime may write
     setting<Settings>({

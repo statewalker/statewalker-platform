@@ -32,9 +32,10 @@ import {
   ID as WORKBENCH,
   WORKBENCH_VIEW,
   Workbench,
+  YOU_VIEW,
 } from "./api.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views } from "./views.js";
+import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
 
 const defaults = { theme: "light" };
 
@@ -65,6 +66,8 @@ export default defineFragment({
     settingsGroup({
       id: NOTICES_GROUP,
       title: "Notifications",
+      icon: "bell",
+      section: "options",
       description: "What shows as it happens, and what the bell only lists",
       order: 8,
     }),
@@ -83,6 +86,8 @@ export default defineFragment({
     settingsGroup({
       id: "appearance",
       title: "Appearance",
+      icon: "palette",
+      section: "options",
       description: "How the workbench looks and speaks",
       order: 5,
     }),
@@ -96,10 +101,19 @@ export default defineFragment({
         { value: "dark", label: "Dark" },
       ],
     }),
+    settingsGroup({
+      id: "you",
+      title: "You",
+      description: "Who you are on this server, for everyone you work with",
+      order: 80,
+      view: { id: YOU_VIEW, type: YOU_TYPE },
+    }),
     // last: it is about this browser, not a preference
     settingsGroup({
       id: "browser-data",
       title: "Data kept in this browser",
+      icon: "database",
+      section: "options",
       description:
         "Everything opened from this address shares this space. Data on a server or in your own folders is not counted.",
       order: 90,

@@ -97,6 +97,8 @@ import {
   contribute,
   type FilesSpec,
   fillParams,
+  type InviteRecord,
+  type InviteState,
   instanceName,
   isVaultRef,
   Jobs,
@@ -475,6 +477,12 @@ function outputSchemaOf(output: Command["output"]) {
   };
 }
 
+/** An invite as it is stored: its state follows from the rest (`#inviteNow`). */
+type StoredInvite = Omit<InviteRecord, "state">;
+/** How long an invite is kept after its time is over, and how many may wait at once. */
+const INVITES_KEPT = 365 * 86_400_000;
+const MAX_WAITING = 100;
+
 /** The tokens every app runtime provides itself (#runtimeAdapters). */
 const RUNTIME_PROVIDED = new Set([
   Settings.id,
@@ -518,12 +526,23 @@ const NEEDS: Record<string, Level> = {
   share: "admin",
   revoke: "admin",
   setRules: "admin",
+  invites: "admin",
+  cancelInvite: "admin",
+  recordInvite: "admin",
   consent: "admin",
 };
 /** The public methods an OpenAPI document lists under `api/`: not those with routes of their
  * own (commands, content, the forwarded fetch, discovery) nor a new runtime's. */
 const API_LISTED = new Set(Object.keys(NEEDS));
-for (const m of ["readContent", "writeContent", "openapi", "card", "create", "importRuntime"])
+for (const m of [
+  "recordInvite",
+  "readContent",
+  "writeContent",
+  "openapi",
+  "card",
+  "create",
+  "importRuntime",
+])
   API_LISTED.delete(m);
 /** The envelope of a failure answered with `code` (ADR fragment-declaration-api, point 10): its
  * `data` as `data` says, if any; any code when `code` is undefined. */
@@ -714,6 +733,8 @@ export class RuntimeCell {
   /** The members' view connections: each one's token, and how to end it once the token no longer
    * holds (access taken back). */
   #viewers = new Set<{ user: string; readOnly: boolean; token: string; close: () => void }>();
+  /** The admins whose pages serve their storages here, each with how to end that. */
+  #lenders = new Set<{ user: string; token: string; close: () => void }>();
   /** Who hears the members change (`Members.onChange`). */
   #membersListeners = new Set<() => void>();
   /** The last entry-point decisions (in memory; a real host ships them to its logs). */
@@ -1258,15 +1279,32 @@ export class RuntimeCell {
 
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
-   * storages (`storage`) or an attached client's events (`events`). `revoked` ends a member's view
-   * or events connection when its access is taken back. Returns what stops it. */
+   * storages (`storage`) or an attached client's events (`events`). `revoked` ends a member's
+   * connection when its access is taken back. Returns what stops it. */
   connect(
     kind: ConnectionKind,
     port: Port & FramePort,
     as?: { user: string; readOnly: boolean; token?: string },
     revoked?: () => void,
   ): () => void {
-    if (kind === "storage") return this.serveStorage(port);
+    if (kind === "storage") {
+      const stop = this.serveStorage(port);
+      if (as?.token === undefined) return stop;
+      const lent = {
+        user: as.user,
+        token: as.token,
+        close: () => {
+          end();
+          revoked?.();
+        },
+      };
+      const end = () => {
+        this.#lenders.delete(lent);
+        stop();
+      };
+      this.#lenders.add(lent);
+      return end;
+    }
     if (kind === "events")
       return this.serveEvents(
         port,
@@ -1316,18 +1354,18 @@ export class RuntimeCell {
     return () => void this.#events.delete(send);
   }
 
-  /** Whether the member behind an open connection only reads, as things stand; throws the refusal
-   * of one who may not be here any more. A token that expired since it connected takes nothing
-   * from a member: their level then speaks for it. */
-  #readsOnly(token: string, user: string, kind: "view" | "events"): boolean {
+  /** The level of the member behind an open connection, as things stand; throws the refusal of one
+   * who may not be here any more. A token that expired since it connected takes nothing from a
+   * member: their level then speaks for it. */
+  #levelNow(token: string, user: string, kind: "view" | "events" | "storage"): Level | undefined {
     try {
       const { user: name, teams } = this.#authorize(token, this.config.id, kind, "read");
       const { owner, access = {} } = this.config;
-      return memberLevel({ user: name, teams }, owner, access) === "read";
+      return memberLevel({ user: name, teams }, owner, access);
     } catch (e) {
       if (!(e instanceof AuthError)) throw e;
       if (!this.#expired(token)) throw e;
-      return this.member(user).level === "read";
+      return this.member(user).level;
     }
   }
 
@@ -1341,13 +1379,25 @@ export class RuntimeCell {
     }
   }
 
-  /** Access changed: the view and events connections of those who may not be here any more are
-   * closed, and the view connections of those who read only and now write, or the reverse (their
+  /** Access changed: the connections of those who may not be here any more are closed, the storages
+   * of those who are no admins any more, and the view connections of those who read only and now write, or the reverse (their
    * pages connect again, under the new level). */
   #recheckConnections(): void {
     for (const { user, readOnly, token, close } of [...this.#viewers]) {
       try {
-        if (this.#readsOnly(token, user, "view") === readOnly) continue;
+        if ((this.#levelNow(token, user, "view") === "read") === readOnly) continue;
+      } catch (e) {
+        if (!(e instanceof AuthError)) throw e;
+      }
+      try {
+        close();
+      } catch {
+        // already closed
+      }
+    }
+    for (const { user, token, close } of [...this.#lenders]) {
+      try {
+        if (this.#levelNow(token, user, "storage") === "admin") continue;
       } catch (e) {
         if (!(e instanceof AuthError)) throw e;
       }
@@ -1360,7 +1410,7 @@ export class RuntimeCell {
     for (const [send, { user, token, close }] of this.#events) {
       if (user === undefined || token === undefined) continue; // in process, unchecked (the tests' own `connect`)
       try {
-        this.#readsOnly(token, user, "events");
+        this.#levelNow(token, user, "events");
       } catch (e) {
         if (!(e instanceof AuthError)) throw e;
         this.#events.delete(send);
@@ -2543,7 +2593,9 @@ export class RuntimeCell {
             ? [args[0], args[1], token]
             : method === "openapi"
               ? [name, token, peer]
-              : args;
+              : method === "recordInvite" || method === "cancelInvite"
+                ? [args[0], who.user]
+                : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -2915,8 +2967,95 @@ export class RuntimeCell {
     this.#recheckConnections();
     for (const p of dropped) if (p !== config.owner) await this.#index(p, false);
     if (level && who !== config.owner) await this.#index(principal ?? who, true);
+    // a link still waiting would bring back whoever is removed
+    if (!level) this.#endInvitesOf(people[who] ?? who);
     this.#membersChanged();
     return access;
+  }
+
+  /** Keeps an invite the edge makes for `by`, an owner here (./edge/sign-in): what it gives and
+   * when it ends. The link itself never comes to the runtime, whose code may be anybody's. */
+  recordInvite(
+    { id, name, level, expires }: Pick<InviteRecord, "id" | "name" | "level" | "expires">,
+    by: string,
+  ) {
+    const now = Date.now();
+    const kept = this.kv.list("invite/") as [string, StoredInvite][];
+    for (const [k, i] of kept) if (i.expires < now - INVITES_KEPT) this.kv.delete(k);
+    if (kept.filter(([, i]) => this.#inviteNow(i).state === "waiting").length >= MAX_WAITING)
+      throw new BadRequest(`${MAX_WAITING} invites are waiting already: cancel some first`);
+    const events = [{ kind: "created" as const, at: now, by }];
+    this.kv.put(`invite/${id}`, { id, name, level: levelOf(level), by, expires, events });
+    this.#membersChanged();
+  }
+
+  /** An invite as it stands: ended by its last event, by its time, or because who made it may not
+   * share this runtime any more. */
+  #inviteNow(invite: StoredInvite): InviteRecord {
+    const last = invite.events.at(-1);
+    if (last && last.kind !== "created") return { ...invite, state: last.kind };
+    if (invite.expires <= Date.now())
+      return {
+        ...invite,
+        state: "expired",
+        events: [...invite.events, { kind: "expired", at: invite.expires }],
+      };
+    const { owner, access = {} } = this.config;
+    const maker = memberLevel({ user: invite.by, teams: this.#teamsOf(invite.by) }, owner, access);
+    return { ...invite, state: maker === "admin" ? "waiting" : "cancelled" };
+  }
+
+  /** An invite made here; undefined for one this runtime does not have (it is gone, or removed). */
+  inviteOf(id: string): InviteRecord | undefined {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config || config.removed) return undefined;
+    const invite = this.kv.get<StoredInvite>(`invite/${id}`);
+    return invite && this.#inviteNow(invite);
+  }
+
+  /** The invites made here, the latest first. */
+  invites(): InviteRecord[] {
+    return this.kv
+      .list("invite/")
+      .map(([, invite]) => this.#inviteNow(invite as StoredInvite))
+      .sort((a, b) => (b.events[0]?.at ?? 0) - (a.events[0]?.at ?? 0));
+  }
+
+  /** Its person's answer, as the edge took it: accepted, they get the role it was made for. An
+   * invite that has ended stays as it is. */
+  async answerInvite(
+    id: string,
+    answer: "accepted" | "declined",
+  ): Promise<InviteState | undefined> {
+    const invite = this.inviteOf(id);
+    if (invite?.state !== "waiting") return invite?.state;
+    if (answer === "accepted") {
+      await this.share(invite.name, invite.level);
+      // one link, one role: another made for the same person would change it later
+      this.#endInvitesOf(invite.name, id);
+    }
+    return this.#endInvite(id, answer);
+  }
+
+  /** Ends the invites that wait for the person `name`, but `kept`. */
+  #endInvitesOf(name: string, kept?: string) {
+    for (const i of this.invites())
+      if (i.name === name && i.id !== kept && i.state === "waiting")
+        this.#endInvite(i.id, "cancelled");
+  }
+
+  /** Ends an invite nobody answered yet. */
+  cancelInvite(id: string, by: string): InviteState | undefined {
+    const state = this.inviteOf(String(id))?.state;
+    return state === "waiting" ? this.#endInvite(id, "cancelled", by) : state;
+  }
+
+  #endInvite(id: string, kind: "accepted" | "declined" | "cancelled", by?: string) {
+    const invite = this.kv.get<StoredInvite>(`invite/${id}`) as StoredInvite;
+    const event = { kind, at: Date.now(), ...(by ? { by } : {}) };
+    this.kv.put(`invite/${id}`, { ...invite, events: [...invite.events, event] });
+    this.#membersChanged();
+    return kind;
   }
 
   #membersChanged() {
@@ -2931,12 +3070,16 @@ export class RuntimeCell {
   /** The `Members` adapter: the access list read as a member, changed as `share` is at the entry
    * (an admin's own token, with its audit line). */
   #membersApi(): MembersApi {
-    const share = async (name: string, level: Level | null, caller?: string) => {
+    const sharer = (caller?: string) => {
       if (!caller) throw new AuthError(401, "No caller");
       const peer = this.#peerOf.get(caller);
       const who = this.#authorize(caller, this.config.id, "share", "admin", peer ? { peer } : {});
       if (who.agent !== undefined)
         throw new AuthError(403, `${who.user}'s agent may not share ${this.config.id}`, who.user);
+      return who.user;
+    };
+    const share = async (name: string, level: Level | null, caller?: string) => {
+      sharer(caller);
       await this.share(name, level);
     };
     return {
@@ -2956,6 +3099,30 @@ export class RuntimeCell {
       },
       set: (name, level, { caller }) => share(name, levelOf(level), caller),
       remove: (name, { caller }) => share(name, null, caller),
+      leave: async ({ caller }) => {
+        if (!caller) throw new AuthError(401, "No caller");
+        const { id, owner, access = {} } = this.config;
+        const peer = this.#peerOf.get(caller);
+        const who = this.#authorize(caller, id, "share", "read", peer ? { peer } : {});
+        const refuse = (why: string) => new AuthError(403, why, who.user);
+        if (who.agent !== undefined) throw refuse(`${who.user}'s agent may not leave ${id}`);
+        if (who.user === owner) throw refuse(`${owner} owns ${id} and cannot leave it`);
+        // among the teams a token acts through, its person's own key is themselves
+        const team = who.teams.find(
+          (t) => !t.startsWith(KEY_PREFIX) && (t === owner || Object.hasOwn(access, t)),
+        );
+        if (team) throw refuse(`${who.user} is here through the team "${team}"`);
+        await this.share(who.user, null);
+      },
+      invites: (o) => {
+        if (o?.caller) {
+          const { level, user } = this.#callerSubject(o.caller);
+          if (level !== "admin")
+            throw new AuthError(403, `${user} may not read the invites of ${this.config.id}`, user);
+        }
+        return this.invites();
+      },
+      cancelInvite: async (id, { caller }) => void this.cancelInvite(id, sharer(caller)),
       onChange: (listener) => {
         this.#membersListeners.add(listener);
         return () => void this.#membersListeners.delete(listener);

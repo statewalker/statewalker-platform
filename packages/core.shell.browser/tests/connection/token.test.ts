@@ -47,3 +47,30 @@ it("signs in again after a refused connection", async () => {
   await connect("alice/app");
   expect(signedIn).toBe(2);
 });
+
+it.each([
+  [403, 403],
+  [401, undefined],
+  [404, undefined],
+  [500, undefined],
+])("a connection refused while the server answers %s: ended is %s", async (answer, status) => {
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === "/.well-known/host.json")
+      return Response.json({ auth: { devLogin: "/auth/dev-login" } });
+    if (path === "/auth/dev-login") return Response.json({ token: "t" });
+    return Response.json({}, { status: answer });
+  });
+  vi.stubGlobal(
+    "WebSocket",
+    class {
+      onerror?: () => void;
+      addEventListener() {}
+      constructor() {
+        queueMicrotask(() => this.onerror?.());
+      }
+    },
+  );
+  const refused = await connect("carol/app").catch((e) => e);
+  expect(refused.message).toContain("no connection");
+  expect(refused.status).toBe(status);
+});

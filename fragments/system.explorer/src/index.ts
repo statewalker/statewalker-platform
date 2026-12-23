@@ -35,11 +35,13 @@ const settings = () => [
   settingsGroup({
     id: "files.explorer",
     title: "Explorer",
+    icon: "folder-tree",
     description: "The files tree and panels",
   }),
   settingsGroup({
     id: "files.mounts",
     title: "Mounts",
+    icon: "hard-drive",
     description:
       "Each storage's name, and its mount point: the path its files are at (resource://<mount point>/…)",
     order: -1,

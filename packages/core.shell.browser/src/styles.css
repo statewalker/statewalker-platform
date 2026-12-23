@@ -538,6 +538,16 @@
   margin: 0;
   white-space: pre;
 }
+.sw-pt-source {
+  display: block;
+  width: 100%;
+  resize: none;
+  field-sizing: content;
+}
+.sw-pt-source:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
 .sw-pt-table {
   border-collapse: collapse;
   display: block;

@@ -18,7 +18,7 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 import { pageVault } from "../vault/index.js";
 import { pageLink } from "./link.js";
-import { connect } from "./platform.js";
+import { call, connect } from "./platform.js";
 
 type Permissioned = FileSystemDirectoryHandle & {
   queryPermission?(o: { mode: string }): Promise<PermissionState>;
@@ -52,10 +52,22 @@ export const pageStorages = {
   local: typeof window !== "undefined" && "showDirectoryPicker" in window,
 };
 
+/** Whether this page's person administers runtime `name`: only an administrator's browser lends it
+ * storages. Asked with the cheapest method an administrator alone may call. */
+const administers = (name: string) =>
+  call("runtime", name, "invites").then(
+    () => true,
+    (e: { status?: number }) => {
+      if (e.status === 403) return false;
+      throw e;
+    },
+  );
+
 /** Serves this page's storages and its vault to runtime `name`, connecting again when the socket
- * closes. */
+ * closes. Somebody the runtime is only shared with has none to serve: the page runs without. */
 export async function servePageStorages(name: string): Promise<void> {
   await pageLink.keep(async (closed) => {
+    if (!(await administers(name))) return;
     const port = await connect(name, closed, "storage");
     servePageFiles(port as Parameters<typeof servePageFiles>[0], open, pageVault);
   });

@@ -10,7 +10,16 @@
 // `setText`, which applies a text from elsewhere (another connection's typing) as the smallest
 // change, so the cursor stays where it was.
 
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  redo,
+  redoDepth,
+  undo,
+  undoDepth,
+} from "@codemirror/commands";
 import {
   bracketMatching,
   foldGutter,
@@ -19,7 +28,12 @@ import {
   indentOnInput,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import {
+  highlightSelectionMatches,
+  openSearchPanel,
+  search,
+  searchKeymap,
+} from "@codemirror/search";
 import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
   crosshairCursor,
@@ -34,7 +48,7 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import type { DocumentOutline } from "@statewalker/core.sdk/client";
+import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
 import { outlineExtension } from "./outline.js";
 
 /** A language the editor knows: its id (picks the CodeMirror mode) and the name the status bar shows. */
@@ -288,6 +302,10 @@ export interface CodeEditorOptions {
   /** Hears the text's outline, read from its syntax (./outline.ts), as it is typed and as the
    * cursor moves: what an editor passes to its page's `context.outline`. */
   outline?(outline: DocumentOutline): void;
+  /** Hears the editor's tools (Undo, Redo, Find, Save), as what can be undone changes: what an
+   * editor passes to its page's `context.tools`. `more` are the fragment's own, after them. */
+  tools?(tools: readonly EditorTool[]): void;
+  more?: readonly EditorTool[];
 }
 
 /** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
@@ -301,9 +319,67 @@ export function createCodeEditor(
   const listener = EditorView.updateListener.of((update) => {
     if (update.docChanged && !update.transactions.some((tr) => tr.annotation(remote)))
       callbacks.onChange(update.state.doc.toString());
+    if (update.docChanged) tellTools();
     if (update.selectionSet && callbacks.onCursor)
       callbacks.onCursor(update.state.doc.lineAt(update.state.selection.main.head).number);
   });
+  // told once, then only as Undo or Redo starts or stops having something to do
+  let told = "";
+  const tellTools = () => {
+    if (!options.tools) return;
+    const [undoes, redoes] = [undoDepth(view.state) > 0, redoDepth(view.state) > 0];
+    if (told === `${undoes} ${redoes}`) return;
+    told = `${undoes} ${redoes}`;
+    const act = (command: (view: EditorView) => boolean) => () => {
+      command(view);
+      if (command !== openSearchPanel) view.focus();
+    };
+    options.tools([
+      {
+        id: "undo",
+        label: ["tools.undo", "Undo"],
+        icon: "undo-2",
+        group: "undo",
+        menu: "edit",
+        key: "Ctrl+Z",
+        enabled: undoes,
+        run: act(undo),
+      },
+      {
+        id: "redo",
+        label: ["tools.redo", "Redo"],
+        icon: "redo-2",
+        group: "undo",
+        menu: "edit",
+        key: "Ctrl+Shift+Z",
+        enabled: redoes,
+        run: act(redo),
+      },
+      {
+        id: "find",
+        label: ["tools.find", "Find…"],
+        icon: "search",
+        group: "find",
+        menu: "edit",
+        key: "Ctrl+F",
+        run: act(openSearchPanel),
+      },
+      ...(callbacks.onSave
+        ? [
+            {
+              id: "save",
+              label: ["tools.save", "Save"] as const,
+              icon: "save",
+              menu: "file",
+              menuOnly: true,
+              key: "Ctrl+S",
+              run: () => callbacks.onSave?.(),
+            },
+          ]
+        : []),
+      ...(options.more ?? []),
+    ]);
+  };
   const mode = new Compartment();
   const view = new EditorView({
     parent,
@@ -350,6 +426,7 @@ export function createCodeEditor(
       ],
     }),
   });
+  tellTools();
   let gone = false;
   void languageSupport(language.id).then(
     (support) => {

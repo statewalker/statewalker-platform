@@ -10,6 +10,8 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
+import { headingEntries } from "@statewalker/core.sdk/client";
+import { useDocument } from "@statewalker/core.shell.browser";
 import { Toggle } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { FileDiffIcon, MessageSquareIcon } from "lucide-react";
@@ -42,12 +44,51 @@ export default function DocumentViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
   if (reading.status === "failed") return <Failed>{t("viewer.failed")}</Failed>;
   if (reading.status === "loading") return <Loading t={t} />;
-  return <Document file={reading.file} t={t} />;
+  return <Document surfaceId={props.surfaceId} file={reading.file} t={t} />;
 }
 
 const PAGE = '[data-docx-page-wrapper="true"]';
 
-function Document({ file, t }: { file: OfficeFile; t: Translate }) {
+type Nodes = ReturnType<typeof useDocxEditor>["model"]["nodes"];
+
+/** The document's headings, each with the place of its paragraph among the document's parts. */
+const headingsOf = (nodes: Nodes) =>
+  nodes.flatMap((node, i) => {
+    const level = node.type === "paragraph" ? node.style?.headingLevel : undefined;
+    if (node.type !== "paragraph" || !level) return [];
+    const label = node.children
+      .map((c) => (c.type === "text" ? c.text : ""))
+      .join("")
+      .trim();
+    return label ? [{ level, label, node: i }] : [];
+  });
+
+const NODE = "data-docx-paragraph-node-index";
+/** Shows the paragraph `node` at the top. Only the pages in sight are mounted: from where it should
+ * be, a view's height at a time towards it until its page is there. */
+function showParagraph(scroller: HTMLElement, node: number, count: number) {
+  const step = (left: number) => {
+    const element = scroller.querySelector(`[${NODE}="${node}"]`);
+    if (element)
+      return scroller.scrollBy({
+        top: element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16,
+      });
+    if (!left) return;
+    const mounted = [...scroller.querySelectorAll(`[${NODE}]`)].map((e) =>
+      Number(e.getAttribute(NODE)),
+    );
+    if (mounted.length)
+      scroller.scrollBy({
+        top: (Math.min(...mounted) > node ? -0.8 : 0.8) * scroller.clientHeight,
+      });
+    requestAnimationFrame(() => requestAnimationFrame(() => step(left - 1)));
+  };
+  if (!scroller.querySelector(`[${NODE}="${node}"]`))
+    scroller.scrollTo({ top: (scroller.scrollHeight * node) / Math.max(1, count) });
+  requestAnimationFrame(() => requestAnimationFrame(() => step(40)));
+}
+
+function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
@@ -136,6 +177,20 @@ function Document({ file, t }: { file: OfficeFile; t: Translate }) {
     [scroller, count],
   );
 
+  const { nodes } = editor.model;
+  const outline = useMemo(() => {
+    const headings = headingsOf(nodes);
+    const { entries, ids } = headingEntries(headings);
+    return {
+      entries: state === "shown" ? entries : [],
+      go(id: string) {
+        const heading = headings[ids.indexOf(id)];
+        if (heading && scroller) showParagraph(scroller, heading.node, nodes.length);
+      },
+    };
+  }, [nodes, state, scroller]);
+  useDocument(surfaceId, { outline });
+
   const virtualization = useMemo(
     () => ({ enabled: true, overscan: 1, scrollElement: scroller }),
     [scroller],
@@ -144,6 +199,7 @@ function Document({ file, t }: { file: OfficeFile; t: Translate }) {
   const ready = state === "shown";
   return (
     <Frame
+      surfaceId={surfaceId}
       bar={
         <>
           <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />

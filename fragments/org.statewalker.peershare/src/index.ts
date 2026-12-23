@@ -43,7 +43,7 @@ export default defineFragment({
     adapter(Sharers, forward("sharer", "setName", "add", "edit", "remove", "toggle", "setDefault")),
     ...views,
     ...commands,
-    settingsGroup({ id: "peershare", title: "PeerShare", order: 40 }),
+    settingsGroup({ id: "peershare", title: "PeerShare", icon: "share-2", order: 40 }),
     setting({
       key: "relay",
       group: "peershare",

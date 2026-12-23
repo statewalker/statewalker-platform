@@ -48,7 +48,7 @@ export default defineFragment({
         detect: (project) => project.has(".git"),
       }),
     }),
-    settingsGroup({ id: "git", title: "Git", order: 50 }),
+    settingsGroup({ id: "git", title: "Git", icon: "git-branch", order: 50 }),
     setting({
       key: "checkpoints",
       group: "git",

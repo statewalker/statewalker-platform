@@ -46,10 +46,12 @@ const own = setting<typeof defaults>;
 
 /** Its settings, in the settings dialog's groups Files and Files › Editors. */
 const settings = () => [
-  settingsGroup({ id: "files", title: "Files", order: 10 }),
+  settingsGroup({ id: "files", title: "Files", icon: "files", section: "options", order: 10 }),
   settingsGroup({
     id: "files.editors",
     title: "Editors",
+    icon: "file-pen",
+    section: "options",
     description: "Which editor opens a file",
   }),
   own({
