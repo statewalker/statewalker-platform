@@ -6,8 +6,7 @@ kind: landing
 tagline: "The StateWalker Platform is an isomorphic execution environment for rich applications: the same code runs in a browser tab, on a server, in a mesh of peers and in the cloud. Features arrive as <strong>fragments</strong> in the workspace where your projects, files and people already are, so neither people nor AI agents move their context from one application to another."
 cta: { text: Why fragments, link: /why/ }
 links:
-  - { text: How it fits together, link: /parts/ }
-  - { text: Architecture, link: /architecture/ }
+  - { text: Build a fragment, link: /build-a-fragment/ }
   - { text: GitHub, link: "https://github.com/statewalker/statewalker-platform" }
 ---
 
@@ -42,8 +41,6 @@ client calls the same command, under the same access check.
 
 ```ts src="fragments/org.statewalker.hello/src/api.ts"
 ```
-
-<p class="swp-eyebrow">Read on</p>
 
 ## Understand it, then build with it
 

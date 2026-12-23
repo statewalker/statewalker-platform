@@ -8,24 +8,18 @@ each ships inside its fragment's package.
 
 ## 1. How the modules fit
 
-```
-   apps/<name>: files, notes, chat, assistant, sandbox,      (applications: each a catalog of
-   peershare, processes, file-sync, code-studio, template    fragments, its hosts, a page, tests)
-                  │        │              │
-   devkit.app.node   │ build, serve, the hosts' runs   (tooling, never loaded at run time)
-                  │        │              │
-  fragments ── system.files, system.explorer, system.s3, system.peers, org.statewalker.* (features)
-                  │
-             system.workbench ── system.l10n                 (core fragments every app runs)
-                  │
-  page:  core.shell.browser ── core.ui.view-shadcn             (the React workbench and its kit)
-             ./connection, ./vault                              (the page's runtime, no React)
-  hosts: core.host.node   core.host.workerd   core.host.browser   (one host seam per runtime)
-             core.host: ./edge                                  (HTTP/MCP entry)
-                        .                                       (cells, RPC, view hub)
-             core.sdk: ./access, ./files                        (rights, the storages a host opens)
-                       .  ./schema  ./views  ./a2ui  ./client   (porcelain, fragment format, views)
-```
+| Layer, top first | Modules | What it holds |
+| --- | --- | --- |
+| Applications | `apps/`: files, notes, chat, assistant, sandbox, peershare, processes, file-sync, code-studio, template | each a catalog of fragments, its hosts, a page and tests |
+| Features | `system.files`, `system.explorer`, `system.s3`, `system.peers`, `org.statewalker.*` | the fragments applications are made of |
+| Core fragments | `system.workbench`, `system.l10n` | in every application with a page |
+| Page | `core.shell.browser` (`./connection` and `./vault` without React), `core.ui.view-shadcn` | the React workbench and its components |
+| Hosts | `core.host.node`, `core.host.workerd`, `core.host.browser` | one package per kind of host |
+| Runtime | `core.host`, `core.host/edge` | the Durable Object classes, RPC, the view hub, and the HTTP and MCP entry |
+| Contract | `core.sdk`: `./schema`, `./views`, `./a2ui`, `./client`, `./access`, `./files` | what a fragment is written with, rights, and the storages a host opens |
+
+Beside them, `devkit.app.node` builds, serves and runs applications. It is tooling, never loaded at
+run time.
 
 An application is a list of fragments (`Application`) in a catalog, with its brand, setting
 defaults and initial layout (the views its page opens, `LayoutView`). A host (`core.host.node` in a
@@ -415,15 +409,15 @@ configuration of fragments with its hosts, its page and its tests.
 ### apps/template
 
 **Meaning.** The smallest application, to copy: `application.ts` (its id, brand and fragments:
-`system.l10n`, `system.workbench`, `org.statewalker.hello`), `catalog.ts`, the hosts' entries, its
-page, a build, its hosts' runner and scenario, and tests on the in-process host.
+`system.l10n`, `system.workbench`, `system.jobs`, `system.members`, `org.statewalker.hello`),
+`catalog.ts`, the hosts' entries, its page, a build, its hosts' runner and scenario, and tests on the in-process host.
 
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `web/cellb-host.ts` (one call to
 `serveBrowserHost`), `scripts/build.ts`, `scripts/run.ts` (`<host>`: `scripts/scenario.ts` on
 every host; `serve`), `tests/hello.test.ts`.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
-`devkit.app.node`, `system.l10n`, `system.workbench` (with their sidecars),
-`org.statewalker.hello`.
+`devkit.app.node`, `system.l10n`, `system.workbench`, `system.jobs`, `system.members` (with their
+sidecars), `org.statewalker.hello`.
 **Used by.** Nobody: copied to start an application.
 
 ## 5. Translation sidecars

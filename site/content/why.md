@@ -50,8 +50,12 @@ await host.api("runtime", RT, "create", {
 });
 ```
 
+<div class="swp-live" style="--swp-live: 10rem; --swp-live-phone: 17rem">
+<p class="swp-live-wait" role="status">Starting the platform in this tab…</p>
+<noscript><p>This example runs in your browser and needs JavaScript. It would show three greetings, by a person, a program and an agent, counted 1, 2 and 3.</p></noscript>
+
 ```js cell
-// 1. A person: the Hello view, as a page tab holds it. Type a name, press Greet.
+// 1. A person: the Hello view, as a page tab holds it. A name is typed, Greet pressed.
 import { MCP_META, mcpHeaders } from "@site/lib/demos/hello-exchanges.ts";
 import { Subscriber } from "@statewalker/core.host/testing";
 
@@ -61,7 +65,7 @@ await tab.until(() => tab.model(surfaceId)?.labels);
 await tab.write(surfaceId, "/name", "Ada");
 await tab.act(surfaceId, "greet");
 await tab.until(() => tab.model(surfaceId).message);
-const person = tab.model(surfaceId).message;
+const { message, count } = tab.model(surfaceId);
 
 // 2. A program: the JSON API, `api/run` with the command's id.
 const program = await host.api("runtime", RT, "run", Greet.id, { name: "Bob" });
@@ -76,17 +80,21 @@ const agent = await host.request(
   mcpHeaders("tools/call", params),
 );
 
+const answer = JSON.parse(agent.json.result.content[0].text);
+
 display(html`<table>
-  <thead><tr><th>Who</th><th>Through</th><th>Answer</th></tr></thead>
+  <thead><tr><th>Who</th><th>Through</th><th>Greeting</th><th>Count</th></tr></thead>
   <tbody>
-    <tr><td>a person</td><td>the Hello view</td><td><code>${person}</code></td></tr>
-    <tr><td>a program</td><td><code>api/run</code></td><td><code>${JSON.stringify(program)}</code></td></tr>
-    <tr><td>an agent</td><td>MCP <code>tools/call</code></td><td><code>${agent.json.result.content[0].text}</code></td></tr>
+    <tr><td>a person</td><td>the Hello view</td><td>${message}</td><td>${count}</td></tr>
+    <tr><td>a program</td><td><code>api/run</code></td><td>${program.message}</td><td>${program.count}</td></tr>
+    <tr><td>an agent</td><td>MCP <code>tools/call</code></td><td>${answer.message}</td><td>${answer.count}</td></tr>
   </tbody>
 </table>`);
 ```
 
-The count goes up by one on each line: one command, one server part, three callers. The command
+</div>
+
+This ran when the page loaded. The count goes up by one on each line: one command, one server part, three callers. The command
 is declared once, in the fragment's contract. Its `expose` list makes it a tool for agents and MCP;
 its `input` is the JSON Schema the tool shows them:
 
@@ -98,14 +106,21 @@ its `input` is the JSON Schema the tool shows them:
 Below is the same template application in an app runtime of its own, on CellB in this tab, with two
 more fragments in its catalog that it does not start with. Add one: the runtime loads it, its
 commands join the ones it answers, and its view opens beside Hello's. Use it, then remove it: its
-commands and its view go, and the rest keeps running. The lists are what the runtime itself says
-it runs.
+commands and its view go, and the rest keeps running. Its data stays: add it again and the count is
+where you left it, until you reload this page. The list under the views is what the runtime itself
+says it runs. In the Hello view, **Greet later** greets after 10 seconds: watch the count.
+
+<div class="swp-live" style="--swp-live: 23rem; --swp-live-phone: 30rem">
+<p class="swp-live-wait" role="status">Starting the platform in this tab…</p>
+<noscript><p>This example runs in your browser and needs JavaScript. It would show the Hello view, and buttons that add and remove two fragments.</p></noscript>
 
 ```js cell
 import { composition } from "@site/lib/demos/composition.tsx";
 
 display(await composition());
 ```
+
+</div>
 
 ## Why this shape
 

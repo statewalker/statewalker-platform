@@ -90,13 +90,19 @@ export default async function api({
     for (const page of pages) {
       const folder = folderOf(page.slug);
       mkdirSync(folder, { recursive: true });
+      // the package's page is its README, whose own title would repeat the page's; a symbol's page
+      // leads back to its package
+      const html =
+        page.slug === slug
+          ? page.html.replace(/<h1[^>]*>[\s\S]*?<\/h1>/, "")
+          : `<p><a href="/${slug}/">← ${short}</a></p>${page.html}`;
       writeFileSync(
         join(folder, "index.md"),
-        `${frontMatter({ title: page.title, description: page.description })}\n\n${inlineImages(oneLineHtml(page.html), folder)}\n`,
+        `${frontMatter({ title: page.title, description: page.description })}\n\n${inlineImages(oneLineHtml(html), folder)}\n`,
       );
     }
     count += pages.length;
-    items.push({ page: slug, label: name });
+    items.push({ page: slug, label: short });
   }
   return {
     pages: count,

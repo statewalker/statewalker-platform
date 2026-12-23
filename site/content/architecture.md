@@ -37,6 +37,10 @@ A host that installs fragments at run time has a fourth class, the archive store
 Here is the template application in this tab again. It greets twice, lists the objects awake,
 puts them all to sleep, and reads the count back.
 
+<div class="swp-live" style="--swp-live: 17rem; --swp-live-phone: 27rem">
+<p class="swp-live-wait" role="status">Starting the platform in this tab…</p>
+<noscript><p>This example runs in your browser and needs JavaScript. It would show which objects are awake after each step, and that the count survived the sleep.</p></noscript>
+
 ```js cell
 import { startTabHost } from "@site/lib/tab-host.ts";
 import { CountGreetings, Greet } from "@statewalker/fragment.hello/api";
@@ -57,15 +61,20 @@ await host.restart(); // every object sleeps; only storage is left
 const asleep = host.awake();
 const after = await run(CountGreetings);
 const woken = host.awake();
+const kinds = { runtime: "app runtime", profile: "profile", fragment: "fragment instance" };
+const list = (keys) =>
+  keys.length ? keys.map((k) => html`${kinds[k.split(":")[0]]} <code>${k}</code><br>`) : "none";
 display(html`<table>
   <thead><tr><th>Step</th><th>Objects awake</th></tr></thead>
   <tbody>
-    <tr><td>after two greetings</td><td>${before.map((k) => html`<code>${k}</code><br>`)}</td></tr>
-    <tr><td>after the sleep</td><td>${asleep.length ? asleep.join(", ") : "none"}</td></tr>
-    <tr><td>after <code>greetings</code>: <code>${JSON.stringify(after)}</code></td><td>${woken.map((k) => html`<code>${k}</code><br>`)}</td></tr>
+    <tr><td>Ada and Bob are greeted</td><td>${list(before)}</td></tr>
+    <tr><td>every object is put to sleep</td><td>${list(asleep)}</td></tr>
+    <tr><td>the count is read: ${after.count} greetings, the last to ${after.last}</td><td>${list(woken)}</td></tr>
   </tbody>
 </table>`);
 ```
+
+</div>
 
 The count survives because the hello fragment keeps it in its instance's storage. This is its
 whole server part:

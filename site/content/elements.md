@@ -55,17 +55,22 @@ Any member may run any command their role allows through the JSON API (`api/run`
 another way to call a command; it never gives more access. The runtime's OpenAPI document lists what
 a caller may use, filtered by their token.
 
-Below, the template application runs with tally and todos, on CellB in this tab. The palette lists
-every command its fragments contribute, grouped by fragment, as the runtime lists them. Pick one
-and run it as yourself, or ask the agent: it calls the same command as an MCP tool, and only the
-commands exposed to agents are tools. The views underneath belong to the same runtime, so what a
-command does shows there too.
+Below, the template application runs with tally and todos, on CellB in this tab. Pick a command and
+run it as yourself, or send the call an AI agent would send, over MCP. No AI runs here: the page
+sends the request itself. Only the commands marked "agents too" are tools. The views underneath
+belong to the same runtime, so what a command does shows there too.
+
+<div class="swp-live" style="--swp-live: 43rem; --swp-live-phone: 81rem">
+<p class="swp-live-wait" role="status">Starting the platform in this tab…</p>
+<noscript><p>This example runs in your browser and needs JavaScript. It would show nine commands to run, and the views they change.</p></noscript>
 
 ```js cell
 import { commands } from "@site/lib/demos/commands.tsx";
 
 display(await commands());
 ```
+
+</div>
 
 ## Workspaces, mounts, projects and resources
 
@@ -133,6 +138,10 @@ fragment's contributions, and the check of what each requires.
 
 It runs in this tab:
 
+<div class="swp-live" style="--swp-live: 12rem; --swp-live-phone: 18rem">
+<p class="swp-live-wait" role="status">Starting the platform in this tab…</p>
+<noscript><p>This example runs in your browser and needs JavaScript. It would show two welcomes, counted 1 and 2, and a refusal when the greeter is missing.</p></noscript>
+
 ```js cell
 import { assemble, greeter, Welcome, welcome } from "@site/lib/two-fragments.ts";
 
@@ -148,12 +157,14 @@ try {
 display(html`<table>
   <thead><tr><th>Run</th><th>Answer</th></tr></thead>
   <tbody>
-    <tr><td><code>welcome</code> Ada</td><td><code>${JSON.stringify(first)}</code></td></tr>
-    <tr><td><code>welcome</code> Bob</td><td><code>${JSON.stringify(second)}</code></td></tr>
-    <tr><td>without the greeter</td><td>${refused}</td></tr>
+    <tr><td>welcome Ada</td><td>${first.message} (welcome ${first.count})</td></tr>
+    <tr><td>welcome Bob</td><td>${second.message} (welcome ${second.count})</td></tr>
+    <tr><td>without the greeter</td><td>refused, as it should be: ${refused}</td></tr>
   </tbody>
 </table>`);
 ```
+
+</div>
 
 Several fragments may provide one token, and a fragment can list every provider with
 `registry.match` (what other platforms call an extension point; here it is just contributions). The notes fragment's view lists every `NoteActions` provider as a button;
@@ -174,13 +185,19 @@ reloads it (`on: [GreetingsChanged]`), which its server part announces with each
 
 Below, that view runs in this tab, on CellB, drawn twice by the platform's own renderer: two panes,
 each a connection of its own to the runtime's view hub, as two tabs or two devices would hold one.
-Type a name in one pane and press Greet in the other: both follow the one view object.
+Type a name on the laptop and press Greet on the phone: both follow the one view object.
+
+<div class="swp-live" style="--swp-live: 16rem; --swp-live-phone: 36rem">
+<p class="swp-live-wait" role="status">Starting the platform in this tab…</p>
+<noscript><p>This example runs in your browser and needs JavaScript. It would show one view in two panes.</p></noscript>
 
 ```js cell
 import { twoViews } from "@site/lib/demos/two-views.tsx";
 
 display(await twoViews());
 ```
+
+</div>
 
 ## The page: shadcn/ui, Tailwind and React
 

@@ -1,6 +1,6 @@
 {
   "title": "StateWalker Platform",
-  "description": "Applications composed at run time from fragments that work together, built for people and AI agents, on Durable Objects: the same code in a browser tab, on a server, in a mesh of peers and in the cloud.",
+  "description": "An isomorphic execution environment for rich applications. Features come to your context as fragments, for people and AI agents: in a browser tab, on a server, in a mesh of peers and in the cloud.",
   "url": "https://platform.statewalker.com",
   "repo": "statewalker/statewalker-platform",
   "nav": [
@@ -16,12 +16,12 @@
           "label": "Why"
         },
         {
-          "page": "architecture",
-          "label": "Architecture"
+          "page": "parts",
+          "label": "The parts"
         },
         {
-          "page": "parts",
-          "label": "The parts and how they talk"
+          "page": "architecture",
+          "label": "Architecture"
         },
         {
           "page": "runs-everywhere",
@@ -38,11 +38,120 @@
       ]
     },
     {
-      "label": "Modules",
+      "page": "demos",
+      "label": "Demos"
+    },
+    {
+      "label": "Build",
       "items": [
         {
+          "page": "build-a-fragment",
+          "label": "Build a fragment"
+        },
+        {
+          "label": "Fragment guide",
+          "items": [
+            {
+              "page": "guide",
+              "label": "About the guide"
+            },
+            {
+              "page": "guide/legend",
+              "label": "Legend"
+            },
+            {
+              "page": "guide/01-architecture",
+              "label": "How a fragment fits in"
+            },
+            {
+              "page": "guide/02-server-part",
+              "label": "The server part"
+            },
+            {
+              "page": "guide/03-adapters",
+              "label": "Adapters"
+            },
+            {
+              "page": "guide/04-commands",
+              "label": "Commands"
+            },
+            {
+              "page": "guide/05-views-and-a2ui",
+              "label": "Views and A2UI"
+            },
+            {
+              "page": "guide/06-client-components",
+              "label": "Client components"
+            },
+            {
+              "page": "guide/07-runtime-and-server-rpc",
+              "label": "Runtime and server over RPC"
+            },
+            {
+              "page": "guide/08-loading-and-catalogs",
+              "label": "Loading and catalogs"
+            },
+            {
+              "page": "guide/09-testing-and-demos",
+              "label": "Testing and demos"
+            },
+            {
+              "page": "guide/10-for-agents",
+              "label": "For AI agents"
+            }
+          ],
+          "collapsed": true
+        }
+      ]
+    },
+    {
+      "label": "Reference",
+      "items": [
+        {
+          "label": "Package reference",
+          "items": [
+            {
+              "page": "reference",
+              "label": "About the reference"
+            },
+            {
+              "page": "reference/core.sdk",
+              "label": "core.sdk"
+            },
+            {
+              "page": "reference/core.host",
+              "label": "core.host"
+            },
+            {
+              "page": "reference/http-api",
+              "label": "HTTP API"
+            },
+            {
+              "page": "reference/run-time-loading",
+              "label": "Loading fragments at run time"
+            },
+            {
+              "page": "reference/core.host.workerd",
+              "label": "core.host.workerd"
+            },
+            {
+              "page": "reference/core.shell.browser",
+              "label": "core.shell.browser"
+            },
+            {
+              "page": "reference/ui-components",
+              "label": "UI components"
+            },
+            {
+              "page": "reference/devkit.app.node",
+              "label": "devkit.app.node"
+            }
+          ],
+          "collapsed": true
+        },
+        {
           "page": "modules",
-          "label": "Overview"
+          "label": "All modules"
         },
         {
           "generated": "modules"
@@ -51,108 +160,6 @@
           "generated": "api"
         }
       ]
-    },
-    {
-      "label": "Fragment guide",
-      "items": [
-        {
-          "page": "guide",
-          "label": "Overview"
-        },
-        {
-          "page": "guide/legend",
-          "label": "Legend"
-        },
-        {
-          "page": "guide/01-architecture",
-          "label": "Architecture overview"
-        },
-        {
-          "page": "guide/02-server-part",
-          "label": "The server part"
-        },
-        {
-          "page": "guide/03-adapters",
-          "label": "Adapters"
-        },
-        {
-          "page": "guide/04-commands",
-          "label": "Commands"
-        },
-        {
-          "page": "guide/05-views-and-a2ui",
-          "label": "Views and A2UI"
-        },
-        {
-          "page": "guide/06-client-components",
-          "label": "Client components"
-        },
-        {
-          "page": "guide/07-runtime-and-server-rpc",
-          "label": "Runtime and server over RPC"
-        },
-        {
-          "page": "guide/08-loading-and-catalogs",
-          "label": "Loading and catalogs"
-        },
-        {
-          "page": "guide/09-testing-and-demos",
-          "label": "Testing and demos"
-        },
-        {
-          "page": "guide/10-for-agents",
-          "label": "For AI agents"
-        }
-      ]
-    },
-    {
-      "label": "Package reference",
-      "items": [
-        {
-          "page": "reference",
-          "label": "Overview"
-        },
-        {
-          "page": "reference/core.sdk",
-          "label": "core.sdk"
-        },
-        {
-          "page": "reference/core.host",
-          "label": "core.host"
-        },
-        {
-          "page": "reference/http-api",
-          "label": "HTTP API"
-        },
-        {
-          "page": "reference/run-time-loading",
-          "label": "Loading fragments at run time"
-        },
-        {
-          "page": "reference/core.host.workerd",
-          "label": "core.host.workerd"
-        },
-        {
-          "page": "reference/core.shell.browser",
-          "label": "core.shell.browser"
-        },
-        {
-          "page": "reference/ui-components",
-          "label": "UI components"
-        },
-        {
-          "page": "reference/devkit.app.node",
-          "label": "devkit.app.node"
-        }
-      ]
-    },
-    {
-      "page": "build-a-fragment",
-      "label": "Build a fragment"
-    },
-    {
-      "page": "demos",
-      "label": "Demos"
     }
   ],
   "files": {
@@ -258,7 +265,7 @@
           {
             "link": "/guide/",
             "label": "Fragment guide: overview",
-            "description": "The outline of the guide and its status markers (today, prototype, planned, in design): what is on main and what is a prototype of the declaration API on this branch."
+            "description": "The outline of the guide and its status markers: what works today and what is planned."
           },
           {
             "link": "/guide/legend/",
@@ -273,7 +280,7 @@
           {
             "link": "/guide/02-server-part/",
             "label": "The server part",
-            "description": "The fragment's Durable Object: server methods and their context (kv, storage, envelope, access, emit), ServerOf<Api>, failed(), alarm and fetch, keyed instances (instancesOf), Workflows (workflow(), ctx.jobs), placement."
+            "description": "The fragment's Durable Object: server methods and their context (state, storage, envelope, access, emit), ServerOf<Api>, failed(), alarm and fetch, keyed instances (instancesOf), Workflows (workflow(), ctx.jobs), placement."
           },
           {
             "link": "/guide/03-adapters/",

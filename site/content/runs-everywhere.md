@@ -80,8 +80,8 @@ Node, Bun, and a browser). This is the template's:
 Press **Run** to run that file, unchanged, on a seventh host: this tab. The platform's three Durable
 Object classes and its edge run on CellB in this page. Each object has its own SQLite database, in
 memory. Two pieces stand in for Node's: SQLite compiled to WebAssembly instead of `node:sqlite`, and
-a small `assert` of the site's own. The job in the scenario's last step runs on workerd's Workflows
-engine.
+a small `assert` of the site's own. The jobs of its last steps run on workerd's Workflows engine. It
+takes a few seconds.
 
 ```js cell run
 import { startTabHost } from "@site/lib/tab-host.ts";
@@ -90,8 +90,7 @@ import { templateScenario } from "../../apps/template/scripts/scenario.ts";
 const host = await startTabHost();
 const lines = [];
 await templateScenario(host, (line) => lines.push(line.trim()));
-lines.push("", "The scenario passed in this tab.");
-display(html`<pre>${lines.join("\n")}</pre>`);
+display(html`<p><strong>The scenario passed in this tab.</strong></p><pre>${lines.join("\n")}</pre>`);
 ```
 
 ## The same answers, on workerd and in this tab
@@ -104,11 +103,17 @@ came back. Press **Run in this tab** to send the same requests to the same code 
 A test runs the same comparison on every pull request that touches the site, so a change that
 moves an answer is seen.
 
+<div class="swp-live" style="--swp-live: 47rem; --swp-live-phone: 60rem">
+<p class="swp-live-wait" role="status">Starting the platform in this tab…</p>
+<noscript><p>This example runs in your browser and needs JavaScript. It would show eight requests, and whether this tab answers each as workerd did.</p></noscript>
+
 ```js cell
 import { isomorphism } from "@site/lib/demos/isomorphism.tsx";
 
 display(await isomorphism());
 ```
+
+</div>
 
 The host, in full:
 

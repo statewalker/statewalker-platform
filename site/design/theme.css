@@ -60,6 +60,91 @@ header.header {
 .sl-markdown-content table {
   font-size: 0.875rem;
 }
+/* Long names in a cell wrap, so a table fits its column. */
+.sl-markdown-content table code {
+  overflow-wrap: anywhere;
+}
+/* A table of six columns or more (Compared): smaller, so its last column stays in view. */
+.sl-markdown-content table:has(th:nth-child(6)) {
+  font-size: 0.8125rem;
+}
+.sl-markdown-content table:has(th:nth-child(6)) :is(th, td) {
+  padding-inline: 0.5rem;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 40rem) {
+  /* A stacked table's empty cell would be a label with nothing under it. */
+  .sl-markdown-content td[data-label]:empty {
+    display: none;
+  }
+  .content-panel h1:not(.swp-hero-title) {
+    font-size: 1.5rem;
+  }
+}
+
+/* A long file shows its start and scrolls. */
+.sl-markdown-content .expressive-code pre {
+  max-height: 32rem;
+  overflow: auto;
+}
+/* The API pages' signatures are one long line. */
+.sl-markdown-content pre:not(.expressive-code pre, .swp-demo pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Diagrams: drawn on white, softened in the dark theme; on a phone they keep a readable size and
+   scroll sideways. */
+.dark .sl-markdown-content img[src*=".svg"],
+[data-theme="dark"] .sl-markdown-content img[src*=".svg"] {
+  filter: brightness(0.88);
+}
+.sl-markdown-content img[src*="benefits"] {
+  width: 100%;
+}
+@media (max-width: 50rem) {
+  .sl-markdown-content p:has(> .swp-zoom),
+  .sl-markdown-content p:has(> img[src*=".svg"]) {
+    overflow-x: auto;
+  }
+  .sl-markdown-content p img[src*=".svg"] {
+    width: 48rem;
+    max-width: none;
+  }
+}
+
+/* The kit's focus ring is half transparent; the full ring is 3:1 or more in both themes. */
+:where(a, button, summary, select, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+starlight-theme-select select:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+/* A live example: it keeps its place on the page while it starts, so nothing jumps. */
+.swp-live {
+  min-height: var(--swp-live);
+}
+.swp-live-wait {
+  color: var(--muted-foreground);
+}
+.swp-live:has(.sw-cell:not(:empty)) .swp-live-wait {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .swp-live {
+    min-height: var(--swp-live-phone);
+  }
+}
+@media (scripting: none) {
+  .swp-live {
+    min-height: 0;
+  }
+  .swp-live-wait {
+    display: none;
+  }
+}
 .sl-markdown-content th {
   background: var(--muted);
 }
@@ -79,7 +164,10 @@ header.header {
   letter-spacing: 0.12em;
   color: var(--primary);
   margin-top: 3rem;
-  margin-bottom: -0.75rem;
+  margin-bottom: 0;
+}
+.sl-markdown-content .swp-eyebrow + :is(h2, .sl-heading-wrapper) {
+  margin-top: 0.5rem;
 }
 
 /* Cards in a grid (the home page's features, use cases and examples). */
@@ -87,6 +175,21 @@ header.header {
   display: grid;
   gap: 1rem;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+/* Five cards: three and two, both rows full. Six: two rows of three. */
+@media (min-width: 60rem) {
+  .sl-markdown-content .swp-cards:has(> :nth-child(5):last-child) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .sl-markdown-content .swp-cards:has(> :nth-child(5):last-child) > * {
+    grid-column: span 2;
+  }
+  .sl-markdown-content .swp-cards:has(> :nth-child(5):last-child) > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  .sl-markdown-content .swp-cards:has(> :nth-child(6):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .sl-markdown-content .swp-card {
   display: flex;
@@ -113,6 +216,8 @@ header.header {
   font-weight: 600;
   font-size: 0.9375rem;
   color: var(--foreground);
+}
+.sl-markdown-content .swp-card-icon + .swp-card-title {
   margin-top: 0.5rem;
 }
 .sl-markdown-content .swp-card--link .swp-card-title {
@@ -261,7 +366,7 @@ header.header {
 }
 .swp-badge {
   font-family: var(--sl-font-mono);
-  font-size: 10px;
+  font-size: 0.75rem;
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 0.1rem 0.5rem;
@@ -283,12 +388,46 @@ header.header {
 .swp-nav a[aria-current="page"] {
   color: var(--foreground);
 }
-/* From 90rem the top bar holds every link beside the search box (at 80rem the last one ran under
-   it); below that, the home page repeats them under its hero (.swp-hero-nav). */
-@media (min-width: 90rem) {
+/* From 72rem the top bar holds every link beside the search box; below that, the home page has a
+   menu of its own (.swp-menu) and the other pages have Starlight's sidebar. */
+@media (min-width: 72rem) {
   .swp-nav {
     display: flex;
   }
+  .swp-menu {
+    display: none;
+  }
+}
+.swp-menu summary {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+  color: var(--foreground);
+}
+.swp-menu summary::-webkit-details-marker {
+  display: none;
+}
+.swp-menu nav {
+  position: fixed;
+  z-index: 20;
+  inset: var(--sl-nav-height) 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  padding: 0.5rem 1rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+  max-height: calc(100dvh - var(--sl-nav-height));
+  overflow-y: auto;
+}
+.swp-menu nav a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--foreground);
+  text-decoration: none;
 }
 @media (max-width: 40rem) {
   .swp-badge {
@@ -315,7 +454,7 @@ header.header {
 }
 .swp-hero-inner {
   position: relative;
-  max-width: 48rem;
+  max-width: none;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -342,6 +481,7 @@ header.header {
   color: var(--foreground);
   margin: 0;
   text-wrap: balance;
+  max-width: 48rem;
 }
 .swp-hero-gradient {
   background-image: linear-gradient(100deg, var(--primary), var(--accent-2));
@@ -365,29 +505,6 @@ header.header {
   flex-wrap: wrap;
   gap: 0.75rem;
 }
-.swp-hero-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  margin-top: 1.75rem;
-  font-size: 0.875rem;
-}
-.swp-hero-nav a {
-  color: var(--muted-foreground);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-color: var(--border);
-  padding: 0.25rem 0;
-}
-.swp-hero-nav a:hover {
-  color: var(--foreground);
-}
-@media (min-width: 90rem) {
-  .swp-hero-nav {
-    display: none;
-  }
-}
-
 .swp-footer {
   display: grid;
   gap: 2rem;
@@ -399,7 +516,7 @@ header.header {
 }
 @media (min-width: 50rem) {
   .swp-footer {
-    grid-template-columns: 1.4fr repeat(3, auto);
+    grid-template-columns: 1.4fr repeat(4, auto);
   }
 }
 .swp-footer-about p {
@@ -435,4 +552,26 @@ header.header {
 .swp-footer a.swp-footer-strong {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+/* Finger-sized targets where fingers point. */
+@media (max-width: 50rem) {
+  .swp-footer ul {
+    gap: 0;
+  }
+  .swp-footer li a,
+  .sidebar-content a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  site-search button[data-open-modal] {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+@media (pointer: coarse) {
+  .sw-run button {
+    min-height: 2.75rem;
+  }
 }
