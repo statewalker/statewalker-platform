@@ -40,5 +40,11 @@
   "error.missing": "Stockage S3 : {field} est nécessaire",
   "error.not-endpoint": "Pas une URL de point d'accès : {endpoint}",
   "views.storages": "Stockages S3",
-  "error.vault": "La clé secrète n'a pas été enregistrée : {reason}"
+  "error.vault": "La clé secrète n'a pas été enregistrée : {reason}",
+  "reason.keys": "L'ID de clé d'accès ou la clé d'accès secrète est incorrect.",
+  "reason.clock": "L'horloge est décalée de plus de 15 minutes : S3 refuse la requête.",
+  "reason.bucket": "Aucun bucket « {bucket} » à l'adresse {endpoint}.",
+  "reason.denied": "Cette clé ne permet pas de lister le bucket « {bucket} ».",
+  "reason.region": "Le bucket « {bucket} » est dans une autre région.",
+  "reason.silent": "Pas de réponse de {endpoint}. Vérifiez l'adresse. Si cette application tourne dans votre navigateur, le bucket doit aussi autoriser l'adresse de cette page (CORS)."
 }
