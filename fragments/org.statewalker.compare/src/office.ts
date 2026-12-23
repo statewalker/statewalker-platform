@@ -110,6 +110,8 @@ function linesOf(archive: Archive, part: string, { text, skip, line }: Reading):
       else if (name === "text:s") {
         const spaces = Math.max(0, Number(attribute(tag, "text:c") ?? 1) || 0);
         lines.room(now.length + spaces);
+        // counted though cut off again at the line's end: a short line cut from a long one keeps it all
+        archive.tick(spaces);
         now += " ".repeat(spaces);
       }
     }
@@ -144,6 +146,8 @@ function targets(archive: Archive, part: string): Map<string, string> {
     if (local !== "Relationship" || attribute(tag, "TargetMode") === "External") continue;
     const target = attribute(tag, "Target") ?? "";
     if (target.length > MAX_PATH) continue;
+    // each path begins with the folder, however short its target
+    archive.tick(folder.length + target.length);
     const path = [];
     for (const step of (target.startsWith("/") ? target : `${folder}/${target}`).split("/"))
       if (step === "..") path.pop();

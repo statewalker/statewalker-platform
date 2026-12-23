@@ -206,6 +206,23 @@ test("little that stands for much is too large: a string in many cells, a part s
   expect(timed(deck("x".repeat(1_000_000))).ms).toBeLessThan(3000);
 });
 
+test("text a reader makes counts as read: spaces cut off again, a long folder in every path", () => {
+  const line = '<text:p>abcdefghijklmnop<text:s text:c="1900000"/></text:p>';
+  expect(timed({ "content.xml": line.repeat(3000) }).result).toBe("TooLarge");
+  // the same line, in a slide shown many times
+  const deck = (count: number, slide: string, more: Record<string, string>) => ({
+    "ppt/presentation.xml": '<p:sldId r:id="r1"/>'.repeat(count),
+    "ppt/_rels/presentation.xml.rels": rels(slide),
+    ...more,
+  });
+  const drawn = '<a:p><a:t>abcdefghijklmnop</a:t><text:s text:c="1900000"/></a:p>';
+  expect(timed(deck(3000, "s.xml", { "ppt/s.xml": drawn })).result).toBe("TooLarge");
+  const folder = "Ж".repeat(990);
+  const links = Array.from({ length: 100_000 }, (_, i) => `<Relationship Id="${i}"/>`).join("");
+  const far = deck(1, `/${folder}/s`, { [`${folder}/_rels/s.rels`]: links });
+  expect(timed(far).result).toBe("TooLarge");
+});
+
 test("what an archive says of its sizes is not believed", () => {
   const doc = zip({ "word/document.xml": `<w:p><w:t>${"a".repeat(5000)}</w:t></w:p>` });
   // the size it unpacks to, in the directory at the end: 0

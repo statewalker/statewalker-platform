@@ -27,8 +27,9 @@ export interface Archive {
   names: string[];
   /** A part's bytes; undefined when there is none. */
   read(name: string): Uint8Array | undefined;
-  /** Refuses to go on once the document's time is up: called all along the reading of its parts. */
-  tick(): void;
+  /** Refuses to go on once the document's time is up: called all along the reading of its parts.
+   * `made` is the length of text a reader makes that is in no part: it counts as read. */
+  tick(made?: number): void;
 }
 
 /** The archive in `bytes`; undefined when they are none. */
@@ -63,7 +64,7 @@ export function openArchive(bytes: Uint8Array): Archive | undefined {
   };
   return {
     names: [...entries.keys()].sort(),
-    tick: () => spend(0),
+    tick: (made = 0) => spend(made),
     read(name) {
       spend(ASKED + name.length);
       const entry = entries.get(name);
