@@ -1144,6 +1144,7 @@ export class Builds {
             return failedText(errors);
           },
           {
+            setting: `${ID}/notify`,
             actions: [
               { label: t("notify.problems", NOTICES["notify.problems"]), command: ShowProblems.id },
             ],
@@ -1151,11 +1152,15 @@ export class Builds {
         );
         // those told it failed, for whom it no longer does (one who no longer sees the project
         // is told nothing more of it)
-        ws.require(Workbench).notify("success", ({ user, sees }) => {
-          if (!told.has(user) || failing.has(user)) return undefined;
-          told.delete(user);
-          return sees(project.uri) ? okText : undefined;
-        });
+        ws.require(Workbench).notify(
+          "success",
+          ({ user, sees }) => {
+            if (!told.has(user) || failing.has(user)) return undefined;
+            told.delete(user);
+            return sees(project.uri) ? okText : undefined;
+          },
+          { setting: `${ID}/notify` },
+        );
       })
       .catch((e) => console.error(`${ID}: a notification failed:`, e));
   }

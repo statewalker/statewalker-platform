@@ -3,7 +3,8 @@
 // as text, only safe links). Three layouts, Edit, Split and Preview, the person's choice, kept by
 // this browser. The text is the view object's draft field, shared by every connection; Mod-S
 // runs `save`. In the preview, a link to another file opens it (system.files/open), an image next to the
-// document is read through the runtime, and a link to a heading scrolls to it.
+// document is read through the runtime, a link to a heading scrolls to it, and a todo's box ticks
+// the line it came from (./tasks.ts), as typing there would.
 // Source: statewalker-platform apps/files fragments/org.statewalker.markdown/client (the editor, the preview).
 //
 // On the client's Workspace (statewalker/statewalker-root#739) it provides `Outline`, the same
@@ -16,6 +17,7 @@ import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
 import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.js";
 import { createRenderer } from "./render.js";
+import { tick, todoLines } from "./tasks.js";
 
 type Layout = "edit" | "split" | "preview";
 const LAYOUT_KEY = "pm.markdown.layout";
@@ -40,14 +42,46 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string) =>
   Object.assign(document.createElement(tag), { className });
 
 /** The preview of `uri`'s Markdown: rendered after a pause in typing, its files through the
- * runtime. */
-function preview(uri: string, context: InstanceContext) {
+ * runtime; `onTick` hears a todo ticked, with its line in the text shown. */
+function preview(
+  uri: string,
+  context: InstanceContext,
+  onTick: (shown: string, line: number, done: boolean) => void,
+) {
   const element = el("div", "sw-markdown min-w-0 overflow-auto rounded-md border px-6 py-4");
   element.dataset.preview = "";
   const render = createRenderer(uri);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const boxes = () => [...element.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+  /** Each todo's box ticks its line; all stay read-only if they are not the todos found. */
+  const live = (text: string) => {
+    const lines = todoLines(text);
+    const drawn = boxes();
+    if (lines.length !== drawn.length) return;
+    drawn.forEach((box, i) => {
+      const line = lines[i];
+      if (line === undefined) return;
+      box.disabled = false;
+      const own = [...(box.closest("li")?.childNodes ?? [])].filter(
+        (n) => !/^(UL|OL)$/.test(n.nodeName),
+      );
+      box.setAttribute(
+        "aria-label",
+        own
+          .map((n) => n.textContent)
+          .join("")
+          .trim(),
+      );
+      box.addEventListener("change", () => onTick(text, line, box.checked));
+    });
+  };
   const now = (text: string) => {
+    clearTimeout(timer);
+    // drawn anew: the box just ticked by keyboard keeps the focus
+    const focused = boxes().indexOf(document.activeElement as HTMLInputElement);
     element.innerHTML = render(text);
+    live(text);
+    if (focused >= 0) boxes()[focused]?.focus();
     for (const h of element.querySelectorAll("h1, h2, h3, h4, h5, h6"))
       h.id = slug(h.textContent ?? "");
     for (const img of element.querySelectorAll<HTMLImageElement>("img[data-file-src]")) {
@@ -110,7 +144,20 @@ export function activate(renderer: ClientRenderer): void {
       bar.setAttribute("role", "tablist");
       const panes = el("div", "sw-fill grid min-h-64 gap-3");
       const source = el("div", "min-w-0 overflow-hidden rounded-md border");
-      const shown = preview(props.uri, context);
+      const shown = preview(props.uri, context, (was, line, done) => {
+        const change = was === draft.text ? tick(was, line, done) : undefined;
+        const { doc } = editor.view.state;
+        const at = change && change.line < doc.lines ? doc.line(change.line + 1) : undefined;
+        // as if typed there: sent, saved after the pause, and undone by Undo; never on a line
+        // that is not the todo's
+        if (change && at?.text === change.of) {
+          const from = at.from + change.column;
+          editor.view.dispatch({ changes: { from, to: from + 1, insert: change.insert } });
+        }
+        // drawn at once, so that the next box ticked is of the text as it is now (and one ticked
+        // after the text moved on shows it first)
+        shown.now(draft.text);
+      });
       panes.append(source, shown.element);
       element.append(bar, panes);
 

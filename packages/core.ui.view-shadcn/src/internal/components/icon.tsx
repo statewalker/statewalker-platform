@@ -8,6 +8,7 @@ import {
   AlertCircle,
   AppWindow,
   ArrowUp,
+  Bell,
   BookOpen,
   Check,
   ChevronDown,
@@ -67,6 +68,7 @@ import {
   Trash2,
   Unplug,
   Upload,
+  Users,
   Workflow,
   X,
 } from "lucide-react";
@@ -94,6 +96,7 @@ const ICONS: Record<string, LucideIcon> = {
   // chrome
   alert: AlertCircle,
   "arrow-up": ArrowUp,
+  bell: Bell,
   "book-open": BookOpen,
   check: Check,
   "chevron-down": ChevronDown,
@@ -140,6 +143,7 @@ const ICONS: Record<string, LucideIcon> = {
   unplug: Unplug,
   workflow: Workflow,
   upload: Upload,
+  users: Users,
   x: X,
 };
 

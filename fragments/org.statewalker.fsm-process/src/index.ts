@@ -9,8 +9,9 @@
 // #1023): its `Engine` adapter (link.ts) is the only gateway to its server part, every view
 // reloads on the typed change `RunsChanged`, and its contributions are data (an array).
 
-import { defineFragment, Views } from "@statewalker/core.sdk";
+import { defineFragment, setting, Views } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
+import { NOTICE_CHOICES, NOTICES_GROUP } from "@statewalker/system.workbench/api";
 import {
   DEBUG_COMPONENT,
   DEBUGGER_PANELS,
@@ -37,7 +38,7 @@ export default defineFragment<typeof server, Settings>({
   // fragment's own) or "examples" (fsm.process's examples), set by the application; and the
   // adapter its agent states run on: "scripted" (their bundles' stand-ins) or "model" (the
   // application's model provider through the runtime half, agents.ts and model.ts)
-  settings: { library: "apps", agents: "scripted" },
+  settings: { library: "apps", agents: "scripted", notify: "toast" },
   client: {
     source: "../client/client.tsx",
     components: [
@@ -48,7 +49,20 @@ export default defineFragment<typeof server, Settings>({
       DEBUG_COMPONENT,
     ],
   },
-  contributes: [engine, ...views, ...debuggerViews, debugView, ...commands],
+  contributes: [
+    engine,
+    ...views,
+    ...debuggerViews,
+    debugView,
+    ...commands,
+    setting({
+      key: "notify",
+      group: NOTICES_GROUP,
+      title: "A process asks you something",
+      type: "choice",
+      choices: NOTICE_CHOICES,
+    }),
+  ],
   // its runs in the runtime's Jobs views (jobs.ts), where the runtime has a job index; its runs'
   // open requests as their addressees' views, announced by a notification (requests.ts); its
   // agents' steps answered with the application's model provider (model.ts)

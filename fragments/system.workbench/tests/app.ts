@@ -5,10 +5,10 @@
 
 import type { Port } from "@statewalker/core.host";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { command, defineFragment } from "@statewalker/core.sdk";
+import { command, defineFragment, setting } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import l10n from "@statewalker/system.l10n";
-import { Workbench } from "../src/api.js";
+import { NOTICE_CHOICES, NOTICES_GROUP, Workbench } from "../src/api.js";
 import workbench from "../src/index.js";
 
 export const NOTIFIER = "test.notifier";
@@ -25,6 +25,12 @@ export const NotifyTo = token("to", {
   }),
   output: Ok,
 });
+/** A text to everyone, shown as the notifier's `kind` setting says. */
+export const NotifyKind = token("kind", {
+  title: "Notify of a kind",
+  input: s.object({ message: s.string({ description: "What it says" }) }),
+  output: Ok,
+});
 /** To each member who may see `uri`: a text naming them; nobody else is told. */
 export const NotifySeen = token("seen", {
   title: "Notify those who see",
@@ -36,7 +42,19 @@ const notifier = defineFragment({
   id: NOTIFIER,
   title: "Notifier",
   requires: [Workbench],
+  settings: { kind: "toast" },
   contributes: [
+    setting({
+      key: "kind",
+      group: NOTICES_GROUP,
+      title: "Something happens",
+      type: "choice",
+      choices: NOTICE_CHOICES,
+    }),
+    command(NotifyKind, async (ctx, { message }) => {
+      ctx.get(Workbench).notify("info", message, { setting: `${NOTIFIER}/kind` });
+      return { ok: true as const };
+    }),
     command(NotifyTo, async (ctx, { message, user }) => {
       ctx.get(Workbench).notify("info", message, {
         ...(user ? { user } : {}),

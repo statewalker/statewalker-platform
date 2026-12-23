@@ -187,6 +187,7 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
   const labels = (model.labels ?? {}) as Labels;
   const events = (model.events ?? []) as SessionEvent[];
   const current = (Array.isArray(model.current) ? model.current : []) as SessionEvent[];
+  const questions = (model.questions ?? []) as string[];
   const busy = model.busy === true;
   // the agent's text of the running turn, once it starts to come
   const answering = current.some((e) => e.role !== "user" && e.text);
@@ -279,8 +280,24 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
     <div className="flex h-full min-h-64 flex-col gap-2">
       <ScrollArea className="min-h-0 flex-1 rounded-md border">
         <div className="flex flex-col gap-3 p-3">
-          {events.length === 0 && !busy && current.length === 0 && (
-            <p className="py-8 text-center text-sm text-muted-foreground">{labels.empty}</p>
+          {events.length === 0 && !busy && current.length === 0 && unsent.length === 0 && (
+            <div className="flex flex-col items-center gap-2 py-8 text-center text-sm">
+              <p className="text-muted-foreground">
+                {questions.length ? labels.suggest : labels.empty}
+              </p>
+              {questions.map((question) => (
+                <Button
+                  key={question}
+                  size="sm"
+                  variant="outline"
+                  className="h-auto max-w-full whitespace-normal py-1.5"
+                  disabled={sending}
+                  onClick={() => post({ text: question })}
+                >
+                  {question}
+                </Button>
+              ))}
+            </div>
           )}
           {events.map((event, i) => (
             <Message key={`${event.at}-${i}`} event={event} labels={labels} />

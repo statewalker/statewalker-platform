@@ -61,7 +61,11 @@ For the server part:
 | The list of keyed instances | What the archive declares, such as `LOADER` |
 | Erasing the data | No secret, variable or other binding of the Worker |
 
-The runtime half of an installed fragment is different. It runs in the same Worker as the runtime, whose environment has all the text variables of the host's Worker, the signing key `AUTH_SECRET_KEY` included. Install only fragments you trust as much as the application itself.
+The runtime half of an installed fragment is different. It runs in the same Worker as the runtime. Of the text variables of the host's Worker, that Worker has only `AUTH_PUBLIC_KEY` and `RUNTIME_REMOVAL_DAYS`. Of the host's objects, it reaches the fragment instances of this runtime, the profile of its owner and the archives of its owner, and is refused any other. Each runtime with installed fragments gets a Worker of its own.
+
+Within its runtime, an installed fragment can do what the runtime can: read its files and data, and see the calls and tokens of the people who use it. Install only fragments you trust as much as the application itself.
+
+**On CellB, keep the variables out of `process.env`.** With `nodejs_compat`, CellB copies the Worker's text variables, `AUTH_SECRET_KEY` included, into the `process.env` of its process, and loaded code reads the same one. Set `nodejs_compat_do_not_populate_process_env` beside it, as in the configuration below, and don't pass the signing key in the environment of the CellB process.
 
 An upgrade restarts the facet and keeps its data. So does removing the fragment and installing it again, unless its data was erased on removal.
 
@@ -105,7 +109,7 @@ export default worker.default;
   "name": "notes",
   "main": "workerd/worker-node.js",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
   "worker_loaders": [{ "binding": "LOADER" }],
   "workflows": [
     { "binding": "FRAGMENT_WORKFLOW", "name": "fragment-workflow", "class_name": "FragmentWorkflow" }

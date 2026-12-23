@@ -23,6 +23,9 @@ test("an S3 error reads as one line: name, HTTP status, message", () => {
   });
   expect(describeS3Error(error)).toBe("AccessDenied (HTTP 403) Access Denied");
   expect(describeS3Error("plain")).toBe("plain");
+  // Node, for a host with several addresses of which none answers
+  const none = Object.assign(new AggregateError([]), { code: "ECONNREFUSED" });
+  expect(describeS3Error(none)).toBe("AggregateError ECONNREFUSED");
 });
 
 test("the DOMParser stand-in reads a listing S3 answers", () => {

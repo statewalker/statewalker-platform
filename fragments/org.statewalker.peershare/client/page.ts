@@ -4,6 +4,7 @@
 // an external store (React's `useSyncExternalStore`): the components read a snapshot and act
 // through methods. Both live as long as the page: sharing stops with the tab, not with the view.
 
+import { unreachable } from "@statewalker/httpeers-share";
 import type { SharedService } from "../src/api.js";
 import { GuestSession } from "./mesh/guest.js";
 import { upstreamKinds } from "./mesh/kinds.js";
@@ -14,6 +15,7 @@ import type {
   GuestState,
   MeshInit,
   ServiceHealth,
+  SharerInvite,
   SharingState,
 } from "./mesh/types.js";
 import {
@@ -23,6 +25,7 @@ import {
   type ProxyStatus,
   saveProxySettings,
 } from "./proxy.js";
+import { wantsHtml } from "./shell/errors.js";
 
 /** What a view gives the page: the relay and the page Invites open (empty: this page). */
 export interface MeshSettings {
@@ -59,10 +62,14 @@ export interface SharerSnapshot {
   /** Why the last Start or Invite failed. */
   error: string;
   guests: GuestRecord[];
-  invite?: { url: string; expiresAt: number };
+  /** The Invite its dialog shows: the last one made, until the dialog moves on. */
+  invite?: SharerInvite;
   health: Record<string, ServiceHealth>;
   proxy: ProxySettings;
   proxyStatus: ProxyStatus;
+  /** The browser will ask about local network access: nothing on this machine is reached until the
+   * Sharer, told why, connects (`connectProxy`). */
+  asksLocalNetwork: boolean;
 }
 
 const message = (e: unknown) => String((e as Error)?.message ?? e);
@@ -83,6 +90,7 @@ export class SharerPage extends Store<SharerSnapshot> {
     private readonly win: ProxyPage,
     proxy: ProxySettings,
     private readonly fetcher: typeof fetch = (...a) => fetch(...a),
+    asks: () => Promise<boolean> = async () => false,
   ) {
     super({
       sharing: { sharing: false },
@@ -92,8 +100,18 @@ export class SharerPage extends Store<SharerSnapshot> {
       health: {},
       proxy,
       proxyStatus: "unchecked",
+      asksLocalNetwork: false,
     });
+    void asks()
+      .catch(() => false)
+      .then((asksLocalNetwork) => {
+        // connected meanwhile: there is nothing left to ask
+        if (this.reaching) return;
+        if (asksLocalNetwork) this.set({ asksLocalNetwork });
+        else this.reachProxy();
+      });
     const kinds = upstreamKinds(() => {
+      if (!this.reaching) return undefined;
       // The first request through the proxy checks it: opening the view never probes this machine.
       if (!this.checked) void this.checkProxy();
       const { url, key } = this.state.proxy;
@@ -151,13 +169,19 @@ export class SharerPage extends Store<SharerSnapshot> {
     this.refresh();
   }
 
-  async invite(): Promise<void> {
+  /** An Invite for one person, `guestName` naming them in the Guests list. */
+  async invite(guestName = ""): Promise<void> {
     if (!this.hub) return;
     try {
-      this.set({ invite: await this.hub.invite(), error: "" });
+      this.set({ invite: await this.hub.invite(guestName), error: "" });
     } catch (e) {
       this.set({ error: message(e) });
     }
+  }
+
+  /** The dialog is done with this Invite; its link stays good. */
+  dismissInvite(): void {
+    this.set({ invite: undefined });
   }
 
   revoke(peerId: string): void {
@@ -174,8 +198,24 @@ export class SharerPage extends Store<SharerSnapshot> {
     void this.checkProxy();
   }
 
+  /** The Sharer read why the browser asks: go on, and let it ask. */
+  connectProxy(): void {
+    this.reachProxy();
+    if (!this.checked) void this.checkProxy();
+  }
+
+  /** From here on the page may reach this machine; what waited for it is tested. */
+  private reachProxy(): void {
+    if (this.reaching) return;
+    this.reaching = true;
+    this.set({ asksLocalNetwork: false });
+    for (const s of this.table.list()) if (s.kind === "bridged") void this.table.probe(s.id);
+  }
+  private reaching = false;
+
   async checkProxy(): Promise<void> {
     this.checked = true;
+    this.reachProxy();
     // Only the latest check may report: an older one (a filtered port hangs) must not overwrite it.
     const run = ++this.latestCheck;
     this.set({ proxyStatus: "checking" });
@@ -187,11 +227,17 @@ export class SharerPage extends Store<SharerSnapshot> {
     const health: Record<string, ServiceHealth> = {};
     for (const s of this.table.list()) {
       const h = this.table.healthOf(s.id);
-      if (h) health[s.id] = h;
+      // not reached yet is not "can't be reached"
+      if (h && (this.reaching || s.kind !== "bridged")) health[s.id] = h;
     }
+    const { invite } = this.state;
     this.set({
+      ...(invite && this.hub?.used(invite.id) ? { invite: { ...invite, used: true } } : {}),
       sharing: this.hub?.state() ?? { sharing: false },
-      guests: this.hub?.guests() ?? [],
+      // Not sharing: the Guests are still members, and none of them is here.
+      guests:
+        this.hub?.guests() ??
+        this.state.guests.map((g) => (g.status === "online" ? { ...g, status: "away" } : g)),
       health,
     });
   }
@@ -215,6 +261,8 @@ export interface GuestSnapshot {
   services: { id: string; name: string; isDefault: boolean; paused: boolean }[];
   /** Each opened Service's session URL. */
   sessions: Record<string, string>;
+  /** The Services whose page did not come: the Sharer is there, the Service is not. */
+  down: readonly string[];
   error: string;
 }
 
@@ -234,7 +282,14 @@ export class GuestPage extends Store<GuestSnapshot> {
       handler: (request: Request) => Promise<Response>,
     ) => Promise<{ url(path?: string): string; close(): Promise<void> }>,
   ) {
-    super({ guest: { stage: "no-link" }, busy: false, services: [], sessions: {}, error: "" });
+    super({
+      guest: { stage: "no-link" },
+      busy: false,
+      services: [],
+      sessions: {},
+      down: [],
+      error: "",
+    });
   }
 
   /** The mesh's settings, as the Guest view has them. The relay a Guest joins through comes from
@@ -301,9 +356,13 @@ export class GuestPage extends Store<GuestSnapshot> {
   open(serviceId: string): void {
     if (this.state.sessions[serviceId] || this.opening.has(serviceId)) return;
     const session = this.required();
-    const opened = this.openSession(serviceId, (request) =>
-      session.fetchService(serviceId, request),
-    )
+    const opened = this.openSession(serviceId, async (request) => {
+      const response = await session.fetchService(serviceId, request);
+      // only a page: an image or a call that fails is the Service's own affair
+      if (wantsHtml(request) && unreachable(response) && !this.state.down.includes(serviceId))
+        this.set({ down: [...this.state.down, serviceId] });
+      return response;
+    })
       .then((s) => {
         this.closers.push(() => s.close());
         this.set({ sessions: { ...this.state.sessions, [serviceId]: s.url("/") } });
@@ -311,6 +370,11 @@ export class GuestPage extends Store<GuestSnapshot> {
       .catch((e) => this.set({ error: message(e) }))
       .finally(() => this.opening.delete(serviceId));
     this.opening.set(serviceId, opened);
+  }
+
+  /** Try again: its frame is drawn anew, and asks for its page. */
+  tryAgain(serviceId: string): void {
+    this.set({ down: this.state.down.filter((id) => id !== serviceId) });
   }
 
   /** A socket a session frame asked for, over the mesh. */
@@ -327,7 +391,8 @@ export class GuestPage extends Store<GuestSnapshot> {
     this.set({ busy: true, error: "" });
     try {
       const guest = await fn();
-      this.set({ guest, ...(guest.stage === "unreachable" ? {} : { entry: undefined }) });
+      this.arrive(guest);
+      this.set({ ...(guest.stage === "unreachable" ? {} : { entry: undefined }) });
       await this.readCatalog();
     } catch (e) {
       this.set({ error: message(e) });
@@ -336,9 +401,15 @@ export class GuestPage extends Store<GuestSnapshot> {
     }
   }
 
+  /** Where the Guest is now. In, or in again: a Service that was down is asked anew. */
+  private arrive(guest: GuestState): void {
+    const back = guest.stage === "joined" && this.state.guest.stage !== "joined";
+    this.set({ guest, ...(back ? { down: [] } : {}) });
+  }
+
   private changed(): void {
     const guest = this.session?.state() ?? { stage: "no-link" as const };
-    this.set({ guest });
+    this.arrive(guest);
     if ((guest.catalogVersion ?? 0) !== this.catalogVersion) void this.readCatalog();
   }
 
@@ -351,13 +422,15 @@ export class GuestPage extends Store<GuestSnapshot> {
     }
     this.catalogVersion = guest.catalogVersion ?? 0;
     const services = await session.catalog().catch(() => this.state.services);
-    this.set({ services });
+    // a Service paused or gone is not down: once it is back, it is asked anew
+    const down = this.state.down.filter((id) => services.some((s) => s.id === id && !s.paused));
+    this.set({ services, down });
   }
 
   private async closeSessions(): Promise<void> {
     const closers = this.closers.splice(0);
     await Promise.all(closers.map((c) => c().catch(() => {})));
-    this.set({ sessions: {} });
+    this.set({ sessions: {}, down: [] });
   }
 }
 

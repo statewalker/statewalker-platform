@@ -47,9 +47,19 @@ On a desktop and a tablet the views are panels in DockView; on a phone they are 
 
 A view opens in its area: the one the layout names, otherwise the one its component asks for, otherwise `main`. A view in the main area can ask to open beside the editors (`"end"`) or `"below"`.
 
+A view opens where the person last moved the views of its type, else where the application's layout puts it, else where its view type would like it (`place`: a zone, a floating window or a side of another view), else in its client half's zone, else in the centre. `place` is explained in the guide's [views chapter](../guide/05-views-and-a2ui.md#where-a-view-opens).
+
+A tab's menu moves its view: to the left, the centre or the right, into a floating window, or back to where it would open by itself (Reset location). It opens by the tab's button, a right click, or the menu key or Shift+F10 on the tab. The choice is kept in this browser, per runtime, view type and device mode; an editor's isn't, since moving one file is no wish for the others. Moving a view never closes it.
+
+A person can also take a view out of the dock into a floating window by dragging its tab with Shift held, and drag its tab back into the dock. Floating windows stay inside the dock, under dialogs and menus, and come back after a reload. A view that shows an embedded page says so (`embeds` in its `SurfaceInfo`), so the page is not loaded again when the view moves.
+
 ## Languages and direction
 
 The page's language and direction follow the user's language at once. In a right-to-left language the side areas change sides, and menus and arrow keys follow. DockView's own tab bar stays left to right, because its dragging does not work the other way; each tab's title and each panel's content have the right direction.
+
+## Notifications
+
+A notification shows for six seconds, then stays in the list behind the bell in the header. The bell counts those that came since the list was last opened. The list is kept in this browser, for 30 days and at most 100. A notification's buttons are there only while the runtime still holds it (its last 20).
 
 ## What a component can use
 
@@ -61,7 +71,23 @@ The page's language and direction follow the user's language at once. In a right
 | `useContextMenu`, `MenuItem` | Opens a resource's menu |
 | `useDrop`, `dragProps`, `DRAG_TYPE` | Drags files between views |
 | `useNarrow`, `useCoarse` | Whether the view is small, and whether the pointer is a finger |
+| `CopyValue` | Draws a value with its Copy button, as A2UI's `CopyText` does |
 | `pageRegistry` | Registers components, from a client half's `activate` |
+
+## What the browser keeps
+
+**View > Settings > Data kept in this browser** shows what the page's address keeps in this browser, grouped by what clearing it costs. It covers every application opened from the same address, because they share the space.
+
+| Part | Where | Once cleared |
+| --- | --- | --- |
+| Files | Private file system, `pm-…` | Lost |
+| Applications that run in the tab | The rest of the private file system | Lost |
+| Page settings | `localStorage` | Back to the defaults |
+| Other data | IndexedDB and caches: the browser gives only their total size | May be lost |
+| Access to picked folders | IndexedDB | The person picks each folder again |
+| Vault passkeys | `localStorage` | The vault asks for its password |
+
+The person can ask the browser not to clear this data on its own, and save a copy of the files into a new folder. The copy needs a browser that can pick folders, such as Chrome or Edge. The runtime learns nothing of all this.
 
 ## The connection: `./connection`
 
@@ -71,6 +97,7 @@ The page's language and direction follow the user's language at once. In a right
 | `rt(method, …args)`, `call(kind, name, method, …args)` | Calls a public method of the page's runtime, or of another |
 | `content` | Reads and writes a file's bytes |
 | `connect(…)` | Opens a WebSocket to the runtime |
+| `pageLink` | How the page's connections stand (`connected`, `connecting`, `offline`), and `retry()`. A connection that closes is opened again until it answers |
 | `narrow(code, params)` | A link that may do less than the page: its token is narrowed by a rule. `revoke()` ends it. Give one to code you do not trust |
 | `servePageStorages`, `pageStorages`, `grantFolder` | The storages of this browser, and the permission for a picked folder |
 | `runPageItem` | The part of a menu item that needs a page: choosing files to upload, saving a download, copying to the clipboard |

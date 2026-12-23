@@ -16,6 +16,7 @@ import {
   TestConnection,
 } from "./api.js";
 import { infoOf, s3Projects, test } from "./commands.js";
+import { explain } from "./reasons.js";
 
 function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A) {
   const workbench = ctx.get(Workbench);
@@ -41,6 +42,7 @@ export const views = () => [
         s3Projects(ctx.workspace).map(async (p) => {
           const info = infoOf(p);
           const status = await test(p);
+          const why = status.ok ? "" : await explain(ctx, info, status.error);
           return {
             id: info.id,
             title: `${info.title}  (${info.project})`,
@@ -52,8 +54,10 @@ export const views = () => [
             status: status.ok
               ? await ctx.t("storages.mounted", "Mounted")
               : await ctx.t("storages.unavailable", "Unavailable: {error}", {
-                  error: status.error,
+                  error: why,
                 }),
+            // what S3 said, for who runs it, when it was put in other words
+            detail: !status.ok && why !== status.error ? status.error : "",
             // a list item's buttons: their labels with each item
             labels: {
               test: await ctx.t("storages.test", "Test Connection"),
@@ -75,10 +79,17 @@ export const views = () => [
       text("empty", bind("/empty"), "caption"),
       { id: "list", component: "Column", children: { componentId: "item", path: "/connections" } },
       { id: "item", component: "Card", child: "item.body" },
-      column("item.body", ["item.title", "item.where", "item.status", "item.buttons"]),
+      column("item.body", [
+        "item.title",
+        "item.where",
+        "item.status",
+        "item.detail",
+        "item.buttons",
+      ]),
       text("item.title", bind("title"), "h5"),
       text("item.where", bind("where"), "caption"),
       text("item.status", bind("status")),
+      text("item.detail", bind("detail"), "caption"),
       row("item.buttons", ["item.test", "item.edit", "item.remove"]),
       ...act("item.test", bind("labels/test"), "test", { id: bind("id") }),
       ...act("item.edit", bind("labels/edit"), "edit", { id: bind("id") }),

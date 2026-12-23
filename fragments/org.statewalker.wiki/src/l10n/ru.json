@@ -28,5 +28,11 @@
   "viewer.saved": "Сохранённые",
   "viewer.show": "Показать",
   "viewer.sources": "Источники",
-  "views.viewer": "Вики"
+  "views.viewer": "Вики",
+  "question.status": "Как обстоят дела: {topic}?",
+  "question.figures": "Подведи итоги по цифрам за {quarter}",
+  "question.meeting": "О чём договорились на встрече {date}?",
+  "question.about": "Что у нас есть по теме {topic}?",
+  "question.todo": "Что ещё не сделано в моём списке задач?",
+  "question.folder": "О чём папка {title}?"
 }

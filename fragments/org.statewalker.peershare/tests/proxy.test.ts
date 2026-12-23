@@ -2,8 +2,14 @@
 // bridge-diagnosis tests): kept in this browser, filled by a pairing link that names this machine
 // only, and checked for what a Sharer can act on.
 
-import { expect, test } from "vitest";
-import { checkProxy, DEFAULT_PROXY, loadProxySettings, proxySupported } from "../client/proxy.js";
+import { expect, test, vi } from "vitest";
+import {
+  asksLocalNetwork,
+  checkProxy,
+  DEFAULT_PROXY,
+  loadProxySettings,
+  proxySupported,
+} from "../client/proxy.js";
 
 function page(hash = "", stored?: string) {
   const items = new Map<string, string>(stored ? [["peershare:proxy", stored]] : []);
@@ -65,4 +71,21 @@ test("Safari cannot reach a loopback proxy from a secure page; Chrome and Firefo
   );
   expect(proxySupported("Mozilla/5.0 (X11) AppleWebKit/537 Chrome/140 Safari/537")).toBe(true);
   expect(proxySupported("Mozilla/5.0 (X11; rv:140) Gecko Firefox/140")).toBe(true);
+});
+
+test("the browser asks about the local network only while undecided, and never on this machine", async () => {
+  const state = (value: string) =>
+    vi.stubGlobal("navigator", { permissions: { query: async () => ({ state: value }) } });
+  try {
+    state("prompt");
+    expect(await asksLocalNetwork("tools.example.org")).toBe(true);
+    expect(await asksLocalNetwork("localhost")).toBe(false);
+    state("granted");
+    expect(await asksLocalNetwork("tools.example.org")).toBe(false);
+    // a browser without this permission does not ask
+    vi.stubGlobal("navigator", {});
+    expect(await asksLocalNetwork("tools.example.org")).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

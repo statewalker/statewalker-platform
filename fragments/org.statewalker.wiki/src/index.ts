@@ -6,7 +6,7 @@
 // Workflow, workflow.ts; its runtime half, background.ts; statewalker-platform#323).
 
 import { defineFragment, provide, Views } from "@statewalker/core.sdk";
-import { AgentPlugin } from "@statewalker/fragment.assistant/api";
+import { AgentPlugin, Questions } from "@statewalker/fragment.assistant/api";
 import { Search } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -14,6 +14,7 @@ import { adapters } from "./adapters.js";
 import { ID } from "./api.js";
 import { start } from "./background.js";
 import { commands } from "./commands.js";
+import { suggest } from "./questions.js";
 import { views } from "./views.js";
 
 /** What every agent session is told (sandclaw's wiki system-prompt block). */
@@ -38,6 +39,11 @@ export default defineFragment({
     provide(AgentPlugin, {
       level: "workspace",
       create: () => ({ name: "wiki", instructions: INSTRUCTIONS, skills: ["wiki-search"] }),
+    }),
+    // what a new session can ask about the wikis, from their documents' names
+    provide(Questions, {
+      level: "workspace",
+      create: (workspace) => ({ suggest: (ctx) => suggest(workspace, ctx) }),
     }),
   ],
 });

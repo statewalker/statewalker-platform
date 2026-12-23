@@ -12,7 +12,7 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
-import { RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
+import { FirstQuestions, RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -72,13 +72,24 @@ type OnOne =
 const theirs = async (ctx: Ctx, token: OnOne, id: string) =>
   (await ctx.get(Chats).find(whose(ctx), id)) ?? fail(token, "not-found", { id });
 
-/** Opens a session's view and brings it to the front, open before or not, as a file's editor
- * does (statewalker-platform#347). */
+/** Opens a session's view, an empty one with the first questions, and brings it to the front, open
+ * before or not, as a file's editor does (statewalker-platform#347). */
 const openSession = async (ctx: Ctx, id: string) => {
   const user = whose(ctx);
-  const surfaceId = await ctx
-    .get(Views)
-    .open({ id: sessionView(user, id), type: SESSION_TYPE, params: { user, session: id } });
+  // asked here, as the caller: a view loads as the runtime, which sees every file
+  const { questions } = (await ctx.get(Chats).events(user, id)).length
+    ? { questions: [] }
+    : await ctx.runtime.run(FirstQuestions, {});
+  const views = ctx.get(Views);
+  const open = (await views.list()).includes(sessionView(user, id));
+  const surfaceId = await views.open({
+    id: sessionView(user, id),
+    type: SESSION_TYPE,
+    params: { user, session: id, questions },
+  });
+  // open already: it takes the new questions. Not awaited: a view reloads after the action it runs,
+  // and `send` runs for a whole turn
+  if (open && questions.length) void views.reload(surfaceId);
   if (ctx.workspace.registry.has(Workbench.id)) ctx.get(Workbench).focus(surfaceId);
   return { surfaceId };
 };
