@@ -16,6 +16,7 @@ export interface KeptPerson {
 export interface PersonStore {
   get(): Promise<KeptPerson | undefined>;
   put(person: KeptPerson): Promise<void>;
+  delete(): Promise<void>;
 }
 
 /** A key pair made here whose private key signs but cannot be read back: a script on the page may
@@ -40,17 +41,21 @@ const objects = async (mode: IDBTransactionMode) => {
   return (await request(req)).transaction("person", mode).objectStore("person");
 };
 
+/** Makes `change` and waits until the browser has written it. */
+async function write(change: (store: IDBObjectStore) => void): Promise<void> {
+  const store = await objects("readwrite");
+  change(store);
+  await new Promise<void>((resolve, reject) => {
+    store.transaction.oncomplete = () => resolve();
+    store.transaction.onerror = () => reject(store.transaction.error);
+    store.transaction.onabort = () => reject(store.transaction.error);
+  });
+}
+
 export const browserPerson: PersonStore = {
   get: async () => request((await objects("readonly")).get("me")),
-  async put(person) {
-    const store = await objects("readwrite");
-    store.put(person, "me");
-    await new Promise<void>((resolve, reject) => {
-      store.transaction.oncomplete = () => resolve();
-      store.transaction.onerror = () => reject(store.transaction.error);
-      store.transaction.onabort = () => reject(store.transaction.error);
-    });
-  },
+  put: (person) => write((store) => store.put(person, "me")),
+  delete: () => write((store) => store.delete("me")),
 };
 
 export interface SignedIn {
@@ -69,6 +74,16 @@ export interface Invitation {
   by?: string;
   level?: "read" | "write" | "admin";
   state: "waiting" | "accepted" | "declined" | "expired" | "cancelled";
+}
+
+/** Tells the other tabs of this browser that it signed out: each still holds a session. */
+const SIGNED_OUT = "statewalker:signed-out";
+
+/** Hears a sign-out in another tab. */
+export function onSignedOut(listener: () => void): () => void {
+  const channel = new BroadcastChannel(SIGNED_OUT);
+  channel.onmessage = listener;
+  return () => channel.close();
 }
 
 /** The person of this browser, signing in through `post` (a request to the host). */
@@ -98,6 +113,13 @@ export function personAt(
   return {
     /** The name this browser signs in under; undefined when it has none. */
     name: async () => (await store.get())?.name,
+    /** Signs this browser out for good: its key is deleted, and no other copy of it exists. */
+    async forget(): Promise<void> {
+      await store.delete();
+      const channel = new BroadcastChannel(SIGNED_OUT);
+      channel.postMessage(true);
+      channel.close();
+    },
     /** Signs in with this browser's key; throws when it has none, or the host refuses it. */
     async signIn(): Promise<SignedIn> {
       const me = await store.get();

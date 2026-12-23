@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { type KeptPerson, type PersonStore, personAt } from "../../src/connection/person.js";
+import {
+  type KeptPerson,
+  onSignedOut,
+  type PersonStore,
+  personAt,
+} from "../../src/connection/person.js";
 
 const memory = (): PersonStore & { kept?: KeptPerson } => ({
   async get() {
@@ -7,6 +12,9 @@ const memory = (): PersonStore & { kept?: KeptPerson } => ({
   },
   async put(person) {
     this.kept = person;
+  },
+  async delete() {
+    this.kept = undefined;
   },
 });
 
@@ -61,4 +69,30 @@ it("stays who it was when an invite is refused", async () => {
   ok = false;
   await expect(me.enroll({ name: "bob", invite: "i2" })).rejects.toMatchObject({ status: 401 });
   expect(await me.name()).toBe("alice");
+});
+
+it("signs out by deleting the key", async () => {
+  const store = memory();
+  const { post } = hostOf(() => Response.json({ name: "alice", token: "t" }));
+  const me = personAt(post, store, () => "app.example");
+  await me.enroll({ name: "alice", invite: "i1" });
+  await me.forget();
+  expect(store.kept).toBeUndefined();
+  expect(await me.name()).toBeUndefined();
+  await expect(me.signIn()).rejects.toThrow("Nobody is signed in");
+});
+
+it("tells the other tabs that this browser signed out, once its key is gone", async () => {
+  const store = memory();
+  const { post } = hostOf(() => Response.json({ name: "alice", token: "t" }));
+  const me = personAt(post, store, () => "app.example");
+  await me.enroll({ name: "alice", invite: "i1" });
+  const kept = await new Promise<unknown>((resolve) => {
+    const stop = onSignedOut(() => {
+      stop();
+      resolve(store.kept);
+    });
+    void me.forget();
+  });
+  expect(kept).toBeUndefined();
 });

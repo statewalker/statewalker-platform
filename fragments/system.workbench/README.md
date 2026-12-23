@@ -9,7 +9,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `show` | Show the workbench | write |  |  |
+| `show` | Show the workbench | read |  |  |
 | `set-setting` | Set a setting | write |  |  |
 | `notify` | Notify | write |  |  |
 | `toggle-theme` | Toggle dark mode | write |  |  |
@@ -19,7 +19,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 
 **View types**
 
-`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/browser-data`, `system.workbench/outline`
+`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/browser-data`, `system.workbench/you`, `system.workbench/outline`
 
 **Menu items and keys**
 
