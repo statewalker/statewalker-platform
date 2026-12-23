@@ -7,6 +7,7 @@ import {
   type JobEvent,
   type JobInfo,
   Jobs,
+  type JobsApi,
   jobEnded,
   provide,
   type Workspace,
@@ -18,41 +19,68 @@ import { FILES } from "./texts.js";
 
 /** The least time between two announcements of progress (ms). */
 export const PACE = 250;
+/** How long a job tells nothing before its engine is asked whether it still runs, and the least
+ * time between two such questions (ms). */
+export const SILENT = 30_000;
 
 /** Whether a job is at work on its files: not ended, nor waiting for a person's answer. */
 const working = (job: JobInfo) => !jobEnded(job.status) && !job.waitsOn;
 
+/** Asks after the jobs that went silent. One that ended without telling (terminated through its
+ * instance, its last report lost) is then ended in the jobs' index too, whose change tells what
+ * shows files: an answer never waits for this. */
+function asksAfterSilent() {
+  const asked = new Map<string, number>();
+  return (jobs: JobsApi, atWork: JobInfo[]) => {
+    const now = Date.now();
+    for (const [id, at] of asked) if (now - at >= SILENT) asked.delete(id);
+    for (const { id, updated } of atWork) {
+      if (asked.has(id) || now - updated < SILENT) continue;
+      asked.set(id, now);
+      // (its status alone: no log line is that recent)
+      jobs.get(id, { since: Number.MAX_SAFE_INTEGER }).catch(() => {});
+    }
+  };
+}
+
 export const fileProgress = () =>
   provide(FileProgress, {
     level: "workspace",
-    create: (workspace) => ({
-      async read(uris, by) {
-        if (!workspace.registry.has(Jobs.id)) return {};
-        const jobs = workspace.require(Jobs);
-        const all = (await jobs.list()).filter((job) => job.resources?.length && working(job));
-        if (!all.length) return {};
-        const asked = new Set(uris);
-        const seen = by.caller ? new Set((await jobs.list(by)).map((job) => job.id)) : undefined;
-        const t = await workspace.require(L10n).translator(ID);
-        const [title, unnamed] = [
-          t("files.open", FILES["files.open"] ?? ""),
-          t("files.working", FILES["files.working"] ?? ""),
-        ];
-        const out: Record<string, Progress> = {};
-        // the newest first: the one that started last on a file is the one shown
-        for (const job of all) {
-          const sees = !seen || seen.has(job.id);
-          for (const uri of job.resources ?? [])
-            if (asked.has(uri))
-              out[uri] ??= {
-                label: sees ? job.title : unnamed,
-                ...job.progress,
-                ...(sees ? { run: { title, command: OpenJob.id, args: { job: job.id } } } : {}),
-              };
-        }
-        return out;
-      },
-    }),
+    create: (workspace) => {
+      const askAfter = asksAfterSilent();
+      return {
+        async read(uris, by) {
+          if (!workspace.registry.has(Jobs.id)) return {};
+          const jobs = workspace.require(Jobs);
+          const all = (await jobs.list()).filter((job) => job.resources?.length && working(job));
+          if (!all.length) return {};
+          const asked = new Set(uris);
+          askAfter(
+            jobs,
+            all.filter((job) => job.resources?.some((uri) => asked.has(uri))),
+          );
+          const seen = by.caller ? new Set((await jobs.list(by)).map((job) => job.id)) : undefined;
+          const t = await workspace.require(L10n).translator(ID);
+          const [title, unnamed] = [
+            t("files.open", FILES["files.open"] ?? ""),
+            t("files.working", FILES["files.working"] ?? ""),
+          ];
+          const out: Record<string, Progress> = {};
+          // the newest first: the one that started last on a file is the one shown
+          for (const job of all) {
+            const sees = !seen || seen.has(job.id);
+            for (const uri of job.resources ?? [])
+              if (asked.has(uri))
+                out[uri] ??= {
+                  label: sees ? job.title : unnamed,
+                  ...job.progress,
+                  ...(sees ? { run: { title, command: OpenJob.id, args: { job: job.id } } } : {}),
+                };
+          }
+          return out;
+        },
+      };
+    },
   });
 
 /** Tells what shows files that a job at work on some of them moved on, at most once per `PACE`. */

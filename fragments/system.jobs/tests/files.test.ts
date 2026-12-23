@@ -5,10 +5,10 @@
 import type { JobEvent, Workspace } from "@statewalker/core.sdk";
 import { FilesInfo } from "@statewalker/system.files/api";
 import { afterEach, expect, test, vi } from "vitest";
-import { CancelJob, type JobInfo, OpenJob } from "../src/api.js";
-import { announceProgress, PACE } from "../src/files.js";
+import { CancelJob, type JobInfo, ListJobs, OpenJob } from "../src/api.js";
+import { announceProgress, PACE, SILENT } from "../src/files.js";
 import { filesTestApp, start, until } from "./app.js";
-import { Go, StartWork } from "./stand-in.js";
+import { Go, StartWork, Terminate } from "./stand-in.js";
 
 const FILE = "resource://notes/a.md";
 const FOLDER = "resource://notes/docs";
@@ -55,6 +55,22 @@ test("a job waiting for a person's answer is not at work", async () => {
   const { alice, progress, work } = await filesApp();
   await work(alice, { gate: true, ask: "approval", resources: [FILE] });
   await until(async () => (await progress(alice)) === undefined);
+});
+
+test("a job that ended without telling leaves its files, once it was silent a while", async () => {
+  const { alice, bob, ok, progress, work } = await filesApp();
+  const job = await work(alice, { gate: true, resources: [FILE] });
+  await until(
+    async () => (await ok<{ jobs: JobInfo[] }>(alice, ListJobs)).jobs[0]?.status === "waiting",
+  );
+  await ok(alice, Terminate, { job });
+  expect(await progress(bob)).toEqual({ label: "In progress" });
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + SILENT });
+  // bob does not see the job, but asks about its file
+  await until(async () => {
+    vi.advanceTimersByTime(50);
+    return (await progress(bob)) === undefined;
+  }, 5_000);
 });
 
 test("progress is announced at most once per pace, for every file touched", () => {
