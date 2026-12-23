@@ -202,7 +202,7 @@ export async function filesPageChecks(
   console.log("   pages drawn:", await viewer.locator("img").count());
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${root}data/browser-pdf.png` });
-  await tab("paper.pdf").locator(".dv-default-tab-action").click(); // close it
+  await tab("paper.pdf").getByRole("button", { name: "Close", exact: true }).click(); // close it
 
   console.log("\n18. The files app in several states (data/files-*.png)");
   await call("system.files/write", {

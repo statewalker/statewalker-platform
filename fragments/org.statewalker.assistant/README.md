@@ -37,15 +37,16 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 | `org.statewalker.assistant/transcripts` | workspace | any |  |
 | `org.statewalker.assistant/turn-streams` | workspace | any |  |
 | `org.statewalker.assistant/suggested` | workspace | any |  |
+| `system.workbench/more-settings` | workspace | any |  |
 | `runtime/agent-gate` | workspace | any |  |
 
 **Settings**
 
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
-| `org.statewalker.assistant/policy-read` | `"allow"` | Reads (choice, group `org.statewalker.assistant/policy`) |
-| `org.statewalker.assistant/policy-write` | `"ask"` | Writes (choice, group `org.statewalker.assistant/policy`) |
-| `org.statewalker.assistant/policy-admin` | `"block"` | Administration (choice, group `org.statewalker.assistant/policy`) |
+| `org.statewalker.assistant/policy-read` | `"allow"` | Reads (choice, group `agent-policy`) |
+| `org.statewalker.assistant/policy-write` | `"ask"` | Writes (choice, group `agent-policy`) |
+| `org.statewalker.assistant/policy-admin` | `"block"` | Administration (choice, group `agent-policy`) |
 
 **Halves**
 
@@ -63,7 +64,7 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 - `FirstQuestions` answers `{ questions }`: up to four messages a new session can start with, from the `Questions` adapters fragments provide (the wiki's documents, the todos), one of each in turn. They are asked as the caller, so they never name a file hidden from them. An empty Chat view offers them as buttons; one that is clicked is sent as if typed.
 - Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session: their instructions join the agent's at every turn.
 - Agent runs: before a turn's first tool call, every `AgentRunHooks` adapter runs, in order, with the turn's text and user (the git fragment checkpoints there); one that throws stops the turn's calls. Each call runs under the caller's token narrowed for the agent (`asAgent(caller, AGENT)`, `AGENT` = `assistant`) and passes the runtime entry's checks as the agent: the command's level and the token's own checks (an editor's agent runs no admin command, whatever the policy allows), every URI in the arguments readable by the agent (a hidden one fails as a 404 would), and the reply without what the agent may not see.
-- The policy settings (by default reads allow, writes ask, administration block) are the owner's, from their profile; the runtime's own setting may only make them stricter, since an editor writes it. Ask shows the workbench's dialog (Allow, Deny) to the caller alone; with no page of theirs, an MCP call is denied, and a turn's approval waits in the harness (below).
+- The policy settings (by default reads allow, writes ask, administration block) are the owner's, from their profile; the runtime's own setting may only make them stricter, since an editor writes it. A choice for one command (`policy-command-<fragment>:<command>`) wins over its level, by the same rule: the owner's, and the runtime's only to tighten it. The settings dialog shows one for each command exposed to agents, in a group per fragment under Agent policy; a command nobody chose for follows its level. Ask shows the workbench's dialog (Allow, Deny) to the caller alone; with no page of theirs, an MCP call is denied, and a turn's approval waits in the harness (below).
 - The policy is the runtime's `AgentGate` too: every MCP tool call passes it before it runs (statewalker/statewalker-root#921). Block refuses the call; Ask asks the approval in the MCP client, as an input request, when the client takes elicitations (accept allows, decline or cancel denies), else in the dialog as for a turn.
 - A Chat view per member, `chatView(user)` (`assistant-chat-<user>`, served to that member alone; `chat` for the runtime's own work): the session's events, a message field, Send. A turn streams into it while it runs: `busy`, and `current`, the turn's rows so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()`; `events` is written once, when the turn ends (statewalker/statewalker-root#908).
 - `TurnStreams` (adapter, workspace): a running turn's progress. A view action runs `Send` or `RunTurn` with `stream: <key>` (a random id, `streamKey()`) and listens to that key as its member; the turn publishes its events so far, to its own member's listeners only, each time they grow. `throttled(flush)` paces the view's writes (`STREAM_MS`, 100 ms). The key is plain JSON, so the commands keep every check, and another member's key takes a turn nowhere.
@@ -102,6 +103,7 @@ Its tests pair its halves by its package's entries and take its version from `pa
 
 ## Test
 
+- `tests/mcp.test.ts` also holds the policy per command: the owner's choice wins over the level, the runtime's only tightens it. `tests/app.test.ts` reads those choices in the settings dialog.
 - `tests/contract.test.ts`: the fragment and its api; only `ask-user` and `get-context` exposed to agents; its tokens byte for byte those of the API before `declare(ID)` (`tests/fixtures/api-before.json`); the runtime half alone has no server part and no version, and its package pairs it with both; its settings are the policy's defaults the gate falls back to.
 - `tests/app.test.ts`, on its own test application on plain Node (the fragment, `system.l10n`, `system.workbench`, `system.agents` and a notebook fragment of the test), through its commands: a turn says why no agents run, and the Chat view shows it; ask-user; get-context; each member's own Chat view. `tests/turn-streams.test.ts`: a turn's progress reaches only its own member's listeners.
 - Turns on the harness, on CellB with statewalker-ai's scripted model, are in `fragments/system.agents/tests/`: the tools, the policy (an editor only tightens it), approvals per member, ask-user, get-context, plugins, the run hooks (a failing one stops the calls), each call as the member's agent through the runtime entry's checks, and the Chat view streaming a turn.

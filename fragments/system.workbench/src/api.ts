@@ -28,6 +28,8 @@ export const DIALOGS_VIEW_PREFIX = "workbench-dialogs-";
 export const dialogsView = (user: string) => `${DIALOGS_VIEW_PREFIX}${encodeURIComponent(user)}`;
 /** The settings dialog's view object: open while the dialog shows. */
 export const SETTINGS_VIEW = "settings";
+/** What the browser a page runs in keeps: a group of the settings dialog, filled by the page. */
+export const BROWSER_DATA_VIEW = "browser-data";
 
 export interface DialogInput {
   name: string;
@@ -75,6 +77,16 @@ export interface NotificationAction {
   args?: Record<string, unknown>;
 }
 
+/** The settings group where a fragment declares how each kind of its notifications shows. */
+export const NOTICES_GROUP = "notifications";
+/** The choices of such a setting: a toast (and the bell's list), the bell's list alone, or
+ * nothing. */
+export const NOTICE_CHOICES = [
+  { value: "toast", label: "Show and list" },
+  { value: "bell", label: "List only" },
+  { value: "off", label: "Off" },
+] as const;
+
 /** A member the workbench is sending a notification of their own (`notify` with a function):
  * their user, and whether they may see a URI, under every token their connections hold (the
  * narrowest wins: a page signed in with a narrowed token sees no more than it may). */
@@ -90,6 +102,9 @@ export interface NotifyOptions {
   actions?: NotificationAction[];
   /** Only this member: their own pages show it, nobody else's. */
   user?: string;
+  /** The setting that says how this kind shows (its full key; `NOTICES_GROUP`, `NOTICE_CHOICES`).
+   * A toast when absent. */
+  setting?: string;
 }
 
 export interface WorkbenchApi {
@@ -110,6 +125,34 @@ export interface WorkbenchApi {
 }
 
 export const Workbench = adapter<WorkbenchApi>("api");
+
+/** A setting known only once the runtime runs, declared as `setting()` declares one. */
+export interface ComputedSetting {
+  /** Its key among the fragment's own (the full key is "<fragment-id>/<key>"; no "/" in it). */
+  key: string;
+  /** A settings group's id. */
+  group: string;
+  title: string;
+  description?: string;
+  type: "boolean" | "string" | "choice";
+  /** A choice's values. */
+  choices?: readonly { value: string; label: string }[];
+  /** What it shows where no scope sets it. */
+  default?: string | boolean;
+}
+
+/** Settings a fragment works out when the settings dialog loads (one per command, say), beside
+ * those it declares. Their keys are the fragment's own, stored and set as any other's. */
+export interface MoreSettingsApi {
+  settings(): Promise<{
+    /** Groups under one already there ("agent-policy.files"), or new ones; in this order. */
+    groups?: readonly { id: string; title: string; description?: string }[];
+    settings: readonly ComputedSetting[];
+  }>;
+}
+
+/** Provided by any number of fragments (`provide(MoreSettings, …)`), on the workspace. */
+export const MoreSettings = adapter<MoreSettingsApi>("more-settings");
 
 /** The longest notification a caller sends, in characters. */
 export const MAX_MESSAGE = 2000;

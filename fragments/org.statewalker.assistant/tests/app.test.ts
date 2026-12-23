@@ -25,7 +25,12 @@ import agentsPackage from "@statewalker/system.agents/package.json" with { type:
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView } from "@statewalker/system.workbench/api";
+import {
+  dialogsView,
+  SETTINGS_VIEW,
+  SetSetting,
+  ShowSettings,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AgentContext,
@@ -217,4 +222,37 @@ test("each member has their own Chat view", async () => {
   expect((await app.run(ShowChat)).surfaceId).toBe(chatView("test"));
   expect((await app.runAs("bob", ShowChat)).surfaceId).toBe(chatView("bob"));
   app.sleep();
+});
+
+test("the settings dialog has a policy choice for each command agents may call, by fragment", async () => {
+  const app = await assistantApp();
+  const tab = new Subscriber("test", await app.connect("test"));
+  await app.run(ShowSettings);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+  const model = () => (tab.model(SETTINGS_VIEW) ?? {}) as any;
+  await tab.until(() => model().settings?.length > 0);
+  // the group comes under the policy's, among the dialog's others
+  const ids = model().groups.map((g: { id: string }) => g.id);
+  const at = ids.indexOf("agent-policy");
+  expect(ids.slice(at + 1, at + 3).sort()).toEqual([
+    "agent-policy.org-example-notebook",
+    "agent-policy.org-statewalker-assistant",
+  ]);
+  const key = `org.statewalker.assistant/policy-command-${NB}:add`;
+  const choice = () => model().settings.find((s: { key: string }) => s.key === key);
+  expect(choice()).toMatchObject({
+    group: "agent-policy.org-example-notebook",
+    title: "Add",
+    type: "choice",
+    value: "level",
+    default: "level",
+    user: null,
+    workspace: null,
+  });
+  expect(choice().choices[0]).toEqual({ value: "level", label: "Same as Writes" });
+  // the user's own command is no agent's: no choice for it
+  expect(model().settings.some((s: { key: string }) => s.key.endsWith(":clear"))).toBe(false);
+  await app.run(SetSetting, { key, value: "block", scope: "user" });
+  await tab.until(() => choice().user === "block");
+  expect(choice().value).toBe("block");
 });

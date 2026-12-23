@@ -56,7 +56,7 @@ Each is converted once to JSON Schema 2020-12. A refinement or a transform that 
 | `adapter(Token, forward("method", …))` | The way to the server part, each call made as its caller |
 | `adapter(Token, (f) => impl)` | The same, written by hand. `f.server`, `f.instance(key).server`, `f.asRuntime()`, `f.setting(key)`, `f.publish(change, payload)` |
 | `provide(…)` | A service on the workspace, a mount, a project or a resource |
-| `viewType({ type, title, icon, on, fields, data, load, components, actions })` | A kind of view. `on` lists the changes that reload it |
+| `viewType({ type, title, icon, place, on, fields, data, load, components, actions })` | A kind of view. `on` lists the changes that reload it; `place`, where its views would like to open |
 | `setting`, `settingsGroup`, `menu`, `messages` | Settings, menus and texts |
 
 `defineSidecar` declares a sidecar: a set of texts or settings that completes another fragment, such as its translation.

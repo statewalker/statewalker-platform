@@ -20,6 +20,7 @@ import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import {
   DeleteSession,
+  FindSessions,
   ListSessions,
   NewSession,
   OpenSession,
@@ -184,6 +185,20 @@ test("a session opened while its first turn runs comes to the front; with messag
   await run(OpenSession, { id });
   expect(asked).toBe(before);
   app.sleep();
+});
+
+test("a member finds their own sessions by a part of the title, from the view too", async () => {
+  const { app, run } = await chatRuntime();
+  const { id } = await run(NewSession, { title: "Réunion Dupont" });
+  await run(NewSession, { title: "Trips" });
+  expect(await run(FindSessions, { query: "reunion" })).toEqual({ found: [{ id }] });
+  const tab = new Subscriber("tab", await app.connect());
+  const list = (await run(ShowSessions)).surfaceId;
+  await tab.until(() => tab.model(list)?.sessions);
+  await tab.act(list, "find", { query: "DUPONT" });
+  const found = () => tab.model(list)?.found as Json;
+  await tab.until(() => found()?.query === "DUPONT");
+  expect(found()).toEqual({ query: "DUPONT", sessions: [{ id }] });
 });
 
 test("each member has their own sessions: another member neither lists nor reads nor changes them", async () => {

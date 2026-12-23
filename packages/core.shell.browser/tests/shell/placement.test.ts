@@ -3,7 +3,7 @@
 // ten) open in an arrangement instead of one overflowing tab strip.
 
 import { expect, it } from "vitest";
-import { placeOf } from "../../src/shell/layouts.js";
+import { edgeOf, placeOf } from "../../src/shell/layouts.js";
 
 const panels = [
   { id: "explorer", zone: "side" as const },
@@ -103,4 +103,30 @@ it('reads the old "right" as "end" (for one release)', () => {
   const old = { id: "run", direction: "right" as const };
   expect(placeOf("control", "main", old, panels, "explorer", "ltr")?.direction).toBe("right");
   expect(placeOf("control", "main", old, panels, "explorer", "rtl")?.direction).toBe("left");
+});
+
+it("with no view to go by, a panel takes its zone's side of the dock, never the group in front", () => {
+  const side = { id: "nav", zone: "side" as const };
+  const aside = { id: "outline", zone: "aside" as const };
+  const grouped = { id: "control", zone: "main" as const, group: "run" };
+  // what placeOf leaves open: no editor and no home docked
+  expect(placeOf("note", "main", undefined, [aside], undefined)).toBeUndefined();
+  expect(placeOf("props", "aside", undefined, [side], undefined)).toBeUndefined();
+  expect(edgeOf("main", [aside])).toEqual({ direction: "left" });
+  expect(edgeOf("main", [side])).toEqual({ direction: "right" });
+  expect(edgeOf("main", [])).toEqual({ direction: "right" });
+  expect(edgeOf("aside", [side])).toEqual({ direction: "right" });
+  expect(edgeOf("side", [aside])).toEqual({ direction: "left" });
+  // the views of its zone are there
+  expect(edgeOf("aside", [side, aside])).toEqual({
+    referencePanel: "outline",
+    direction: "within",
+  });
+  expect(edgeOf("main", [aside, grouped])).toEqual({
+    referencePanel: "control",
+    direction: "within",
+  });
+  // mirrored under right-to-left
+  expect(edgeOf("main", [aside], "rtl")).toEqual({ direction: "right" });
+  expect(edgeOf("side", [aside], "rtl")).toEqual({ direction: "right" });
 });
