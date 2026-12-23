@@ -25,6 +25,15 @@ describe("Icon", () => {
     }
   });
 
+  it("draws an office file as a page with a letter, in its suite's colour", () => {
+    const letters = ["file-word", "file-excel", "file-slides"].map((name) => {
+      const svg = render(<Icon name={name} />).container.querySelector("svg");
+      expect(svg?.getAttribute("class")).toMatch(/text-(blue|green|orange)-/);
+      return svg?.querySelector("path:last-child")?.getAttribute("d");
+    });
+    expect(new Set(letters).size).toBe(3);
+  });
+
   it("draws an unknown name as a plain file", () => {
     const { container } = render(<Icon name="no-such-icon" />);
     expect(container.querySelector("svg")?.getAttribute("data-icon")).toBe("no-such-icon");
@@ -43,7 +52,11 @@ describe("Icon", () => {
     expect(fileIconName("a.JSON")).toBe("file-json");
     expect(fileIconName("a.png")).toBe("file-image");
     expect(fileIconName("a.ts")).toBe("file-code");
-    expect(fileIconName("a.csv")).toBe("file-text");
+    expect(fileIconName("a.txt")).toBe("file-text");
+    expect(fileIconName("a.csv")).toBe("file-spreadsheet");
+    for (const name of ["a.docx", "a.DOC", "a.odt"]) expect(fileIconName(name)).toBe("file-word");
+    for (const name of ["a.xlsx", "a.xlsm", "a.ods"]) expect(fileIconName(name)).toBe("file-excel");
+    for (const name of ["a.pptx", "a.odp"]) expect(fileIconName(name)).toBe("file-slides");
     expect(fileIconName("a.bin")).toBe("file");
   });
 });
