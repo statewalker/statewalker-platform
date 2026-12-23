@@ -279,6 +279,9 @@ export interface MembersApi {
   set(name: string, level: CommandAccess, options: CallerOptions): Promise<void>;
   /** Takes access back, and closes the connections it held. Refused as `set`. */
   remove(name: string, options: CallerOptions): Promise<void>;
+  /** The caller gives up their own access, and the connections it held close. Refused (403) to the
+   * owner, to an agent, and to somebody who is here through a team. */
+  leave(options: CallerOptions): Promise<void>;
   /** The invites made here, the latest first. With a caller: a 401 or 403 unless an owner. They are made on the
    * host, for a person's own page (`POST /auth/invite`), never for a runtime's code. */
   invites(options?: CallerOptions): InviteRecord[];

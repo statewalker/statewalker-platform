@@ -3055,6 +3055,18 @@ export class RuntimeCell {
       },
       set: (name, level, { caller }) => share(name, levelOf(level), caller),
       remove: (name, { caller }) => share(name, null, caller),
+      leave: async ({ caller }) => {
+        if (!caller) throw new AuthError(401, "No caller");
+        const { id, owner, access = {} } = this.config;
+        const peer = this.#peerOf.get(caller);
+        const who = this.#authorize(caller, id, "share", "read", peer ? { peer } : {});
+        const refuse = (why: string) => new AuthError(403, why, who.user);
+        if (who.agent !== undefined) throw refuse(`${who.user}'s agent may not leave ${id}`);
+        if (who.user === owner) throw refuse(`${owner} owns ${id} and cannot leave it`);
+        const team = who.teams.find((t) => t === owner || Object.hasOwn(access, t));
+        if (team) throw refuse(`${who.user} is here through the team "${team}"`);
+        await this.share(who.user, null);
+      },
       invites: (o) => {
         if (o?.caller) {
           const { level, user } = this.#callerSubject(o.caller);

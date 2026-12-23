@@ -80,6 +80,18 @@ export const RemoveMember = command("remove", {
   },
 });
 
+/** Gives up the caller's own access, their open pages included. Asks first on their page, unless
+ * `confirm` is false. */
+export const LeaveTeam = command("leave", {
+  title: "Leave this workspace",
+  access: "read",
+  input: {
+    confirm: s.optional(s.boolean({ description: "Ask on the page first (the default)" })),
+  },
+  output: s.object({ left: s.boolean({ description: "False when the person said no" }) }),
+  errors: { fixed: Fixed },
+});
+
 /** Opens the caller's Team view. */
 export const ShowTeam = command("show", {
   title: "Team",

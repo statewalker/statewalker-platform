@@ -8,7 +8,7 @@ import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
 import members from "../src/index.js";
 
@@ -109,10 +109,10 @@ test("a viewer reads the list without the form; promoted, they get it; removed, 
   await m.setRole({ name: "bob", role: "viewer" });
   await m.setRole({ name: "carol", role: "editor" });
   const bob = await page("bob");
-  await bob.tab.until(() => bob.model().fixed?.length === 3);
+  await bob.tab.until(() => bob.model().fixed?.length === 2);
   expect(bob.model()).toMatchObject({ others: [], form: [] });
   expect(bob.model().intro).toBe("Only an owner can change this list.");
-  expect(lines(bob.model().fixed)).toContain("bob: Viewer · you · here now");
+  expect(lines(bob.model().you)).toEqual(["bob: Viewer · you · here now"]);
 
   // someone coming and leaving shows by itself
   const alice = await page("alice");
@@ -128,6 +128,38 @@ test("a viewer reads the list without the form; promoted, they get it; removed, 
 
   await m.removeMember({ name: "bob", confirm: false });
   await alice.tab.until(() => alice.model().others.length === 1);
+  await expect(app.connect("bob")).rejects.toThrow();
+}, 60_000);
+
+test("a member leaves once they confirm; the owner and an agent do not", async () => {
+  const { app, m, page } = await team();
+  await app.run(ShowWorkbench, {});
+  await m.setRole({ name: "bob", role: "editor" });
+  await expect(app.runAs("alice", api.LeaveTeam, { confirm: false })).rejects.toThrow("owns");
+  const agent = asAgent(await app.host.login("bob"), "assistant");
+  const res = await app.host.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${agent}` },
+      body: JSON.stringify({ name: app.runtime, args: [api.LeaveTeam.id, { confirm: false }] }),
+    }),
+  );
+  expect(res.status).toBe(403);
+
+  const bob = await page("bob");
+  await bob.tab.until(() => bob.model().you?.length === 1);
+  const answer = async (choice: string) => {
+    const dialog = () => (bob.tab.model(dialogsView("bob")) as Json)?.dialog;
+    const acting = bob.tab.act(bob.id, "leave");
+    await bob.tab.until(() => dialog()?.title === "Leave this workspace?");
+    await bob.tab.act(dialogsView("bob"), "answer", { id: dialog().id, choice, values: {} });
+    return acting;
+  };
+  await answer("cancel");
+  expect((await m.listMembers({})).members).toHaveLength(2);
+  // the page's connection closes with the access: the answer may never arrive
+  void answer("leave").catch(() => {});
+  await vi.waitFor(async () => expect((await m.listMembers({})).members).toHaveLength(1), 10_000);
   await expect(app.connect("bob")).rejects.toThrow();
 }, 60_000);
 
@@ -174,7 +206,7 @@ test("an owner follows the invites and cancels one; nobody else reads them", asy
   expect(model().invites["invite.open"]).toBe("Invite someone");
   // an editor's view says nothing of them, and the commands refuse them
   const bob = await page("bob");
-  await bob.tab.until(() => bob.model().fixed?.length === 2);
+  await bob.tab.until(() => bob.model().fixed?.length === 1);
   expect(bob.model()).toMatchObject({ invites: null, waiting: 0 });
   await expect(app.runAs("bob", api.ListInvitations, {})).rejects.toThrow();
   await expect(app.runAs("bob", api.ShowInvitations, {})).rejects.toThrow();

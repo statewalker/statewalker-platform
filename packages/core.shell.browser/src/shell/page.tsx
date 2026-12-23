@@ -688,7 +688,11 @@ function App(props: AppProps) {
   );
 }
 
-function Shell({ client, registry }: AppProps) {
+function Shell(props: AppProps) {
+  return useLink() === "ended" ? <AccessEnded /> : <Workspace {...props} />;
+}
+
+function Workspace({ client, registry }: AppProps) {
   const mirror = useSurfaceMirror(client, { registry });
   const narrow = useNarrow();
   const mode = deviceMode({ narrow, coarse: useCoarse() });
@@ -825,7 +829,10 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     described = (await rt("describe")) as Described;
   } catch {
     const [owner] = RUNTIME.split("/");
-    await rt("create", { id: RUNTIME, owner, application: APPLICATION });
+    // somebody else's that this person may not open (they left, were removed, or never were in it)
+    await rt("create", { id: RUNTIME, owner, application: APPLICATION }).catch((e) => {
+      throw e?.status === 403 ? new NoAccess() : e;
+    });
     await onCreate?.(start());
     described = (await rt("describe")) as Described;
   }
@@ -945,9 +952,43 @@ function Failure({ error }: { error: unknown }) {
   );
 }
 
+/** The person may not open this page's workspace. */
+class NoAccess extends Error {}
+
+/** In place of the workspace, for somebody who has no access to it (any more): why, and the way
+ * on. */
+function AccessEnded() {
+  const t = useT();
+  return (
+    <div className="flex h-dvh items-start justify-center p-6">
+      <Alert className="max-w-xl">
+        <Icon name="lock" />
+        <AlertTitle>{t("access.title", "You don't have access to this workspace")}</AlertTitle>
+        <AlertDescription>
+          {t(
+            "access.text",
+            "You left it, or an owner ended your access. To come back, ask an owner to add you again, then reload this page.",
+          )}
+          <span className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => location.assign(location.pathname)}>
+              {t("access.own", "Open My Own Workspace")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => location.reload()}>
+              {t("access.reload", "Reload")}
+            </Button>
+          </span>
+        </AlertDescription>
+      </Alert>
+    </div>
+  );
+}
+
 function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
-  if (!root.hasChildNodes()) createRoot(root).render(<Failure error={error} />);
+  if (!root.hasChildNodes())
+    createRoot(root).render(
+      error instanceof NoAccess ? <AccessEnded /> : <Failure error={error} />,
+    );
 }
 
 export function startPage({

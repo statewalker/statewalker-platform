@@ -71,3 +71,18 @@ it("a first connection that fails is the caller's to tell", async () => {
   await expect(link.keep(() => Promise.reject(new Error("no connection")))).rejects.toThrow();
   expect(link.getSnapshot()).toBe("connected");
 });
+
+it("stops trying once the server says the person has no access", async () => {
+  const link = new PageLink();
+  let close = () => {};
+  const refused = Object.assign(new Error("no access"), { status: 403 });
+  const open = vi.fn(async (closed: () => void, again: boolean) => {
+    close = closed;
+    if (again) throw refused;
+  });
+  await link.keep(open);
+  close();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(link.getSnapshot()).toBe("ended");
+  expect(open).toHaveBeenCalledTimes(2);
+});

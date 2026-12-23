@@ -28,6 +28,7 @@
 //            closes the dialog. The page draws it as a modal, not a panel (SettingsDialog).
 //   browser-data (a group of the settings dialog)  no data: what the page's browser keeps, which
 //            the page alone can read and draws (BrowserData).
+//   you      (a group of the settings dialog)  no data: who the page's browser signs in as (You).
 //   outline (one per member, `params.user`)  no data: the parts of the document worked in, which
 //            its editor gives the page (core.sdk/client's `outline`); the page draws it (Outline).
 //
@@ -61,6 +62,7 @@ import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
+export const YOU_TYPE = declare(WORKBENCH).key("you");
 export const OUTLINE_TYPE = declare(WORKBENCH).key("outline");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow. */
@@ -306,6 +308,12 @@ export const views = () => [
     title: "Data kept in this browser",
     data: [],
     components: () => [{ id: "root", component: "BrowserData" }],
+  }),
+  viewType({
+    type: YOU_TYPE,
+    title: "You",
+    data: [],
+    components: () => [{ id: "root", component: "You" }],
   }),
   viewType({
     type: OUTLINE_TYPE,

@@ -112,5 +112,20 @@
   "settingsGroups.notifications.title": "Benachrichtigungen",
   "settingsGroups.notifications.description": "Was sofort erscheint und was die Glocke nur auflistet",
   "views.outline": "Gliederung",
-  "commands.outline.title": "Gliederung"
+  "commands.outline.title": "Gliederung",
+  "page.link.ended": "kein Zugriff",
+  "page.link.ended.hint": "Sie haben keinen Zugriff mehr auf diesen Arbeitsbereich.",
+  "page.access.title": "Sie haben keinen Zugriff auf diesen Arbeitsbereich",
+  "page.access.text": "Sie haben ihn verlassen, oder ein Eigentümer hat Ihren Zugriff beendet. Um zurückzukommen, bitten Sie einen Eigentümer, Sie wieder hinzuzufügen, und laden Sie diese Seite neu.",
+  "page.access.own": "Meinen eigenen Arbeitsbereich öffnen",
+  "page.access.reload": "Neu laden",
+  "page.you.nobody": "Hier meldet sich niemand an: Wer diese Seite öffnet, nutzt sie als ihr Eigentümer.",
+  "page.you.name": "Angemeldet als",
+  "page.you.key": "Andere sehen diesen Namen. Ein in diesem Browser gespeicherter Schlüssel öffnet ihn, ohne Passwort. Der Name kann nicht geändert werden.",
+  "page.you.out": "Von diesem Browser abmelden…",
+  "page.you.out.warning": "Dies löscht den einzigen Schlüssel zu „{name}“. Um den Namen wieder zu nutzen, brauchen Sie einen Wiederherstellungslink von der Person, die diesen Server betreibt. Ihre Dateien bleiben auf dem Server.",
+  "page.you.out.confirm": "Schlüssel löschen und abmelden",
+  "page.you.out.cancel": "Angemeldet bleiben",
+  "settingsGroups.you.title": "Sie",
+  "settingsGroups.you.description": "Wer Sie auf diesem Server sind, für alle, mit denen Sie arbeiten"
 }
