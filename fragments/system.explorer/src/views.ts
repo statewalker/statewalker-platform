@@ -6,7 +6,8 @@
 //            URIs), closed (closed roots: a root, a new project's too, shows open). data: total
 //            (the rows of the whole tree), offset and rows (its first window, the same for
 //            everyone: each root, then its open folders, flattened), the selected row's index,
-//            the toolbar and context menu items.
+//            the toolbar and context menu items. fields too: sort ({by, desc}: name or
+//            modified), follow (selects the file of the editor in front).
 //            actions: click {uri, kind}  a folder or root opens or closes, a file opens
 //                     scroll {start, count} a connection's first scroll: opens its window
 //                     run {command, uri}  a menu item, on that entry (not waited for)
@@ -201,13 +202,25 @@ const fileIcon = (name: string) => {
   return "file";
 };
 
-/** Folders first (setting), then by name, numbers in order. */
-const order = (foldersFirst: boolean) => (a: { kind: string; name: string }, b: typeof a) =>
-  foldersFirst && a.kind !== b.kind
-    ? a.kind === "directory"
-      ? -1
-      : 1
-    : a.name.localeCompare(b.name, undefined, { numeric: true });
+/** How an explorer sorts a folder's entries. */
+interface Sort {
+  by: "name" | "modified";
+  desc: boolean;
+}
+const sortOf = (object: View): Sort => object.fields.sort ?? { by: "name", desc: false };
+
+/** When a file last changed; a folder has no such date. */
+const changedAt = (e: FileInfo) => (e.kind === "file" ? (e.lastModified ?? 0) : 0);
+
+/** Folders first (setting), then by name (numbers in order) or by last change. */
+const order =
+  (foldersFirst: boolean, { by, desc }: Sort) =>
+  (a: FileInfo, b: FileInfo) => {
+    if (foldersFirst && a.kind !== b.kind) return a.kind === "directory" ? -1 : 1;
+    const names = a.name.localeCompare(b.name, undefined, { numeric: true });
+    const changed = by === "modified" ? changedAt(a) - changedAt(b) : 0;
+    return changed ? (desc ? -changed : changed) : by === "name" && desc ? -names : names;
+  };
 
 async function settingsOf(ctx: Ctx) {
   const settings = ctx.get(Settings);
@@ -258,10 +271,10 @@ async function treeRows(ctx: Ctx, object: View): Promise<Row[]> {
     if (!open) continue;
     const base = projectUri(project);
     const walk = async (path: string, depth: number) => {
-      const entries = [];
+      const entries: FileInfo[] = [];
       for await (const e of storage.files.list(path))
         if (showHidden || !e.name.startsWith(".")) entries.push(e);
-      entries.sort(order(foldersFirst));
+      entries.sort(order(foldersFirst, sortOf(object)));
       for (const e of entries) {
         const child = `${base}${e.path}`;
         const isOpen = e.kind === "directory" && expanded.has(child);
@@ -332,10 +345,10 @@ async function listRows(ctx: Ctx, object: View): Promise<Row[]> {
   if (folder !== (object.params.root ?? ""))
     push({ uri: at.path === "/" ? "" : parentUri(folder), kind: "up", name: "..", icon: "folder" });
   try {
-    const entries = [];
+    const entries: FileInfo[] = [];
     for await (const e of at.files.list(at.path))
       if (showHidden || !e.name.startsWith(".")) entries.push(e);
-    entries.sort(order(foldersFirst));
+    entries.sort(order(foldersFirst, sortOf(object)));
     for (const e of entries)
       push({
         uri: childUri(folder, e.name),
@@ -418,6 +431,7 @@ async function cachedTree(ctx: Ctx, object: View): Promise<Row[]> {
     object.fields.mode === "list" ? object.fields.folder : "",
     showHidden,
     foldersFirst,
+    object.fields.sort,
   ]);
   const cached = state.trees.get(object.id);
   if (cached?.key === key) return cached.rows as Row[];
@@ -515,7 +529,17 @@ export const views = () => [
     // Refresh lists the files again (any change of any resource reloads it too: `watches`)
     // (and what other fragments know about files changed: the page asks again, `info`)
     on: [FilesRefreshed, FileInfoChanged],
-    fields: ["selected", "selection", "anchor", "expanded", "closed", "mode", "folder"],
+    fields: [
+      "selected",
+      "selection",
+      "anchor",
+      "expanded",
+      "closed",
+      "mode",
+      "folder",
+      "sort",
+      "follow",
+    ],
     data: [
       "rows",
       "total",
@@ -566,19 +590,22 @@ export const views = () => [
         breadcrumb: ctx.t("panel.breadcrumb", "Breadcrumb"),
         all: ctx.t("explorer.allProjects", "All projects"),
         grant: ctx.t("explorer.grant", "Grant Access"),
+        options: ctx.t("explorer.options", "More options"),
+        sort: ctx.t("explorer.sort", "Sort"),
+        nameAsc: ctx.t("explorer.sort.nameAsc", "File name (A to Z)"),
+        nameDesc: ctx.t("explorer.sort.nameDesc", "File name (Z to A)"),
+        modifiedDesc: ctx.t("explorer.sort.modifiedDesc", "Changed (new to old)"),
+        modifiedAsc: ctx.t("explorer.sort.modifiedAsc", "Changed (old to new)"),
+        follow: ctx.t("explorer.follow", "Follow the open file"),
       });
     },
     // Any change of any resource may change the tree.
     watches: () => true,
     components: () => [
-      column("root", ["head", "tree"]),
-      row("head", ["head.title", "tools"], { justify: "spaceBetween" }),
-      text("head.title", bind("/labels/title"), "h4"),
-      // the toolbar's items, icons from the explorer's assets (core.shell.browser/src/workbench.tsx `Toolbar`)
-      { id: "tools", component: "Toolbar", menu: "toolbar" },
-      // the breadcrumb, the mode switch and the window of rows, drawn by the page as a list as
-      // tall as the whole tree (client/files-components.tsx `FilesTree`), which sends the actions
-      { id: "tree", component: "FilesTree" },
+      // the row of tools, the list's breadcrumb and the window of rows, drawn by the page as a
+      // list as tall as the whole tree (client/files-components.tsx `FilesTree`), which sends the
+      // actions
+      { id: "root", component: "FilesTree" },
     ],
     actions: {
       /** A row clicked (or Enter on the cursor): a file opens; in the tree a folder opens or
@@ -695,6 +722,26 @@ export const views = () => [
         if (mode === "list")
           object.fields.folder = await crumbBase(ctx, object, await cachedTree(ctx, object));
         object.fields.mode = mode;
+      },
+      /** Sorts each folder's entries `by` "name" or "modified", the other way round with `desc`. */
+      async sort({ object, input }) {
+        object.fields.sort = {
+          by: input.by === "modified" ? "modified" : "name",
+          desc: input.desc === true,
+        };
+      },
+      /** Follows the editor in front from now on (`on`), or no more. */
+      async follow({ object, input, ctx }) {
+        object.fields.follow = input.on === true;
+        const state = ctx.get(State);
+        const front = await ctx.get(Views).get(state.active);
+        const uri = front?.params.uri;
+        // once the action is done: it works on a copy of the object, written back when it ends
+        if (object.fields.follow && typeof uri === "string" && uri)
+          void ctx
+            .get(Views)
+            .reload(object.id)
+            .then(() => state.follow(uri));
       },
       /** A connection's first scroll: opens its own window (it runs the next ones there). */
       async scroll({ object, input, by, ctx }) {

@@ -109,3 +109,40 @@ test("File Properties shows the file of the view in front, the selection when th
   await tab.until(() => props().uri === `${N}/b`);
   h.sleep();
 }, 60_000);
+
+test("sorts by name or last change; follows the file of the editor in front, when told to", async () => {
+  const { h, run, tab, ex } = await setup("test/sort");
+  const files = () => ex().rows.filter((r: Json) => r.kind === "file");
+  await run(WriteFile, { uri: `${N}/zebra.md`, text: "z" });
+  await tab.until(() => files().length === 2);
+  const names = () => files().map((r: Json) => r.name);
+  expect(names()).toEqual(["top.md", "zebra.md"]);
+  await tab.act("explorer", "sort", { by: "name", desc: true });
+  await tab.until(() => names()[0] === "zebra.md");
+  await new Promise((r) => setTimeout(r, 5));
+  await run(WriteFile, { uri: `${N}/top.md`, text: "changed last" });
+  await tab.act("explorer", "sort", { by: "modified", desc: true });
+  await tab.until(() => names()[0] === "top.md");
+  await tab.act("explorer", "sort", { by: "modified", desc: false });
+  await tab.until(() => names()[0] === "zebra.md");
+
+  // not following: the editor in front changes nothing in the explorer
+  const editor = async (uri: string) => {
+    const { surfaceId } = await run(OpenResource, { uri, reveal: false });
+    await tab.act("workbench", "activate", { id: surfaceId });
+    return surfaceId;
+  };
+  await editor(`${N}/a/deep/x.txt`);
+  await tab.act("explorer", "click", { uri: `${N}/b`, kind: "directory" });
+  await tab.until(() => ex().selected === `${N}/b`);
+  await tab.act("workbench", "activate", { id: "explorer" });
+  await editor(`${N}/top.md`);
+  expect(ex().selected).toBe(`${N}/b`);
+  // from the click on, it goes where the editor is, folders opened
+  await tab.act("explorer", "follow", { on: true });
+  await tab.until(() => ex().follow === true && ex().selected === `${N}/top.md`);
+  await editor(`${N}/a/deep/x.txt`);
+  await tab.until(() => ex().selected === `${N}/a/deep/x.txt`);
+  await tab.until(() => ex().rows.some((r: Json) => r.uri === `${N}/a/deep/x.txt`));
+  h.sleep();
+}, 60_000);

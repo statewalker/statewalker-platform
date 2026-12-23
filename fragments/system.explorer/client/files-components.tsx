@@ -18,6 +18,7 @@
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import {
   dragProps,
+  type MenuItem,
   runOn,
   useCoarse,
   useContextMenu,
@@ -26,7 +27,12 @@ import {
   useNarrow,
   useT,
 } from "@statewalker/core.shell.browser";
-import { grantFolder, pageStorages, run } from "@statewalker/core.shell.browser/connection";
+import {
+  grantFolder,
+  pageStorages,
+  run,
+  runPageItem,
+} from "@statewalker/core.shell.browser/connection";
 import {
   Button,
   cn,
@@ -42,6 +48,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Toolbar,
+  ToolbarButton,
   Tree,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -76,8 +84,8 @@ function useOwnView(client: ComponentProps["client"], surfaceId: string): string
   );
 }
 
-/** The explorer: a breadcrumb (each folder's dropdown lists the folders beside it), the switch
- * between tree and list, and the rows: a list as tall as the whole tree, in its panel's scroll,
+/** The explorer: its row of tools, in the list a breadcrumb (each folder's dropdown lists the
+ * folders beside it), and the rows: a list as tall as the whole tree, in its panel's scroll,
  * drawing only the rows the panel shows. The runtime sends a window of rows (`/rows` from
  * `/offset`, of `/total`): first the explorer's own, the same for every tab; when the visible
  * part leaves it, the tree asks for another (`scroll`), which opens this connection's own window
@@ -193,32 +201,15 @@ export function FilesTree(p: ComponentProps) {
     model.info,
   );
   return (
-    <div className="@container flex w-full flex-col gap-1">
-      <div className="flex items-center gap-1">
+    <section aria-label={str(labels.title)} className="@container flex w-full flex-col gap-1">
+      <Tools p={p} model={model} act={act} />
+      {list ? (
         <Breadcrumb
           crumbs={(model.crumbs ?? []) as Json[]}
           label={str(labels.breadcrumb)}
           go={(uri) => act("go", { uri })}
         />
-        <div className="ms-auto flex shrink-0 rounded-md border p-0.5">
-          {(["tree", "list"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-label={str(labels[m]) || m}
-              aria-pressed={(m === "list") === list}
-              title={str(labels[m])}
-              onClick={() => act("mode", { mode: m })}
-              className={cn(
-                "rounded-sm p-1 text-muted-foreground hover:text-foreground",
-                (m === "list") === list && "bg-muted text-foreground",
-              )}
-            >
-              <Icon name={m === "tree" ? "list-tree" : "list"} plain className="size-3.5" />
-            </button>
-          ))}
-        </div>
-      </div>
+      ) : null}
       <Tree
         ref={box}
         focus="tree"
@@ -227,7 +218,11 @@ export function FilesTree(p: ComponentProps) {
         data-total={total}
         data-mode={list ? "list" : "tree"}
         onKeyDown={onKeyDown}
-        className="relative w-full rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className={cn(
+          "group/tree relative w-full rounded-md outline-none",
+          // the cursor's row shows the focus; the tree itself where there is none
+          selectedIndex < 0 && "focus-visible:ring-2 focus-visible:ring-ring/50",
+        )}
         style={{ height: Math.max(1, total) * height }}
       >
         {drawn.map((row) => (
@@ -263,7 +258,122 @@ export function FilesTree(p: ComponentProps) {
         {menu.element}
         {statuses.element}
       </Tree>
-    </div>
+    </section>
+  );
+}
+
+/** The ways to sort, as the menu lists them: the label's name, then what the action takes. */
+const SORTS = [
+  { label: "nameAsc", by: "name", desc: false },
+  { label: "nameDesc", by: "name", desc: true },
+  { label: "modifiedDesc", by: "modified", desc: true },
+  { label: "modifiedAsc", by: "modified", desc: false },
+] as const;
+
+/** The explorer's tools: one row of icons, then "…" with the rest. An item of the toolbar's menu
+ * with an icon and no group is a button; any other is in the "…" menu, after the choice between
+ * tree and list. */
+function Tools({
+  p: { client, surfaceId },
+  model,
+  act,
+}: {
+  p: ComponentProps;
+  model: Json;
+  act(name: string, context?: Json): void;
+}) {
+  const [open, setOpen] = useState<{
+    x: number;
+    y: number;
+    label: string;
+    items: PointMenuEntry[];
+  }>();
+  const labels: Json = model.labels ?? {};
+  const items: MenuItem[] = model.toolbar ?? [];
+  const button = (item: MenuItem) => !!item.icon && !item.group;
+  const perform = (item: MenuItem) =>
+    void (
+      runPageItem(item) ||
+      runOn(client, surfaceId, "run", { command: item.command, args: item.args })
+    );
+  const popup = (e: React.MouseEvent, label: string, entries: PointMenuEntry[]) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setOpen({ x: r.left, y: r.bottom + 4, label, items: entries });
+  };
+  const tool = (icon: string, label: string, onClick: (e: React.MouseEvent) => void, more = {}) => (
+    <ToolbarButton
+      key={label}
+      size="icon"
+      className="size-8 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      {...more}
+    >
+      <Icon name={icon} plain />
+    </ToolbarButton>
+  );
+  const run = (item: MenuItem) => tool(str(item.icon), item.title, () => perform(item));
+  const buttons = items.filter(button);
+  const others = items
+    .filter((item) => !button(item))
+    .sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
+  const mode = model.mode === "list" ? "list" : "tree";
+  const sort = model.sort ?? { by: "name", desc: false };
+  return (
+    <>
+      <Toolbar aria-label={str(labels.title)} className="flex-nowrap justify-center gap-0.5">
+        {buttons.slice(0, 2).map(run)}
+        {tool(
+          "arrow-up-narrow-wide",
+          str(labels.sort),
+          (e) =>
+            popup(
+              e,
+              str(labels.sort),
+              SORTS.map(({ label, by, desc }, i) => ({
+                label: str(labels[label]),
+                separator: i === 2,
+                ...(sort.by === by && sort.desc === desc ? { hint: "✓" } : {}),
+                onSelect: () => act("sort", { by, desc }),
+              })),
+            ),
+          { "aria-haspopup": "menu" },
+        )}
+        {tool("crosshair", str(labels.follow), () => act("follow", { on: !model.follow }), {
+          "aria-pressed": model.follow === true,
+        })}
+        {buttons.slice(2).map(run)}
+        {tool(
+          "ellipsis",
+          str(labels.options),
+          (e) =>
+            popup(e, str(labels.options), [
+              ...(["tree", "list"] as const).map((m) => ({
+                label: str(labels[m]),
+                icon: m === "tree" ? "list-tree" : "list",
+                ...(m === mode ? { hint: "✓" } : {}),
+                onSelect: () => act("mode", { mode: m }),
+              })),
+              ...others.map((item, i) => ({
+                label: item.title,
+                icon: item.icon,
+                separator: item.group !== others[i - 1]?.group || i === 0,
+                onSelect: () => perform(item),
+              })),
+            ]),
+          { "aria-haspopup": "menu" },
+        )}
+      </Toolbar>
+      {open ? (
+        <PointMenu
+          label={open.label}
+          at={open}
+          items={open.items}
+          onClose={() => setOpen(undefined)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -445,7 +555,7 @@ function TreeItem({
         "group relative flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pe-1 text-start text-sm",
         "hover:bg-sidebar-accent max-md:text-base",
         selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-        cursor && "ring-1 ring-inset ring-ring/60",
+        cursor && "group-focus-visible/tree:ring-1 ring-inset ring-ring/60",
         row.root && "font-semibold",
         drop.over && "bg-primary/10 ring-1 ring-primary",
       )}
@@ -457,6 +567,16 @@ function TreeItem({
         } as React.CSSProperties
       }
     >
+      {Array.from({ length: depth }, (_, i) => (
+        // a folder's faint line, under its chevron, beside what is in it
+        <span
+          key={i}
+          aria-hidden
+          data-guide
+          className="absolute inset-y-0 w-px bg-border/70"
+          style={{ insetInlineStart: `${0.6875 + i * 0.875}rem` }}
+        />
+      ))}
       {list ? null : (
         <Icon
           name="chevron-right"
@@ -483,8 +603,12 @@ function TreeItem({
       <span className="flex-[1_0_0]" />
       {info}
       <span className="flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-muted-foreground">
-        <span className="w-14 text-end @max-[18rem]:hidden">{str(row.size)}</span>
-        <span className="w-16 text-end @max-[24rem]:hidden">{str(row.modified)}</span>
+        {list ? (
+          <>
+            <span className="w-14 text-end @max-[18rem]:hidden">{str(row.size)}</span>
+            <span className="w-16 text-end @max-[24rem]:hidden">{str(row.modified)}</span>
+          </>
+        ) : null}
         {kind === "up" ? (
           <span className="size-6" />
         ) : (
@@ -640,7 +764,8 @@ export function FilePanel(p: ComponentProps) {
         tabIndex={0}
         className={cn(
           // the rest of the panel's height (`sw-fill`, the shell's styles)
-          "sw-fill flex flex-col overflow-auto rounded-md border text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          "group/list sw-fill flex flex-col overflow-auto rounded-md text-sm outline-none",
+          !rows.some((r) => r.uri === cursor) && "focus-visible:ring-2 focus-visible:ring-ring/50",
           panelDrop.over && "ring-1 ring-primary",
         )}
         {...panelDrop.props}
@@ -674,7 +799,7 @@ export function FilePanel(p: ComponentProps) {
         {/* biome-ignore lint/a11y/useFocusableInteractive: its buttons take the focus */}
         <div
           role="row"
-          className="sticky top-0 z-10 flex items-center gap-2 border-b bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground"
+          className="sticky top-0 z-10 flex items-center gap-2 bg-background px-2 py-1.5 text-xs font-medium text-muted-foreground"
         >
           {COLUMNS.map((c) => (
             // biome-ignore lint/a11y/useSemanticElements: a sortable column header of the grid
@@ -849,7 +974,7 @@ function PanelRow({
       className={cn(
         "relative flex cursor-default items-center gap-2 px-2 py-1 [--file-icon:0.5rem] select-none hover:bg-accent/60",
         selected && "bg-primary/10 font-medium hover:bg-primary/15",
-        cursor && "outline outline-1 -outline-offset-1 outline-ring",
+        cursor && "group-focus-visible/list:outline outline-1 -outline-offset-1 outline-ring",
         drop.over && "bg-primary/10",
       )}
     >
@@ -977,7 +1102,7 @@ export function MountsTable(p: ComponentProps) {
           );
         })}
       </div>
-      <div className="mt-2 flex flex-wrap items-end gap-2 border-t pt-3" data-mount-add>
+      <div className="mt-4 flex flex-wrap items-end gap-2" data-mount-add>
         <Input
           aria-label={str(labels.name)}
           placeholder={str(labels.name)}

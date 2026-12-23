@@ -242,7 +242,7 @@ export const commands = () => [
     {
       menu: [
         { menu: "file", group: "4" },
-        { menu: TITLE_MENU, title: "+ S3" },
+        { menu: TITLE_MENU, title: "Add S3 Storage…", group: "3", icon: "cloud" },
       ],
     },
   ),

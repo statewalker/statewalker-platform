@@ -1,7 +1,7 @@
 {
   "menus.file.system.s3/add-connection": "Добавить хранилище S3…",
   "menus.view.system.s3/show-storages": "Хранилища S3",
-  "menus.system.explorer/title.system.s3/add-connection": "+ S3",
+  "menus.system.explorer/title.system.s3/add-connection": "Добавить хранилище S3…",
   "menus.settings.system.s3/show-storages": "Хранилища S3…",
   "form.name": "Название",
   "form.endpoint": "Адрес сервера",
