@@ -7,6 +7,7 @@ import { localHost } from "@statewalker/core.host.node";
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import { NewExplorer, Properties, ShowExplorer } from "@statewalker/system.explorer/api";
 import { Download, Upload, WriteFile } from "@statewalker/system.files/api";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 
@@ -115,20 +116,25 @@ test("Properties shows the file it is given, its panel open or not, and brings i
   });
   await run(WriteFile, { uri: "resource://notes/a.md", text: "# A" });
   await run(WriteFile, { uri: "resource://notes/b.txt", text: "b" });
-  const tab = new Subscriber("tab", h.connect(R));
+  const tab = new Subscriber("tab", await h.connectWith(await h.login("test"), R));
 
-  expect(await run(Properties, { uri: "resource://notes/a.md" })).toEqual({
-    surfaceId: "properties",
-  });
+  // from the page's menu, which names its page: the panel comes to the front there alone
+  await run(ShowWorkbench, {});
+  await tab.until(() => !!tab.model(WORKBENCH_VIEW));
+  const show = (uri: string) =>
+    tab.act(WORKBENCH_VIEW, "run", { command: Properties.id, args: { uri }, page: "p1" });
+  const focus = () => tab.model(dialogsView("test"))?.focus;
+  await show("resource://notes/a.md");
   await tab.until(() => tab.model("properties")?.uri === "resource://notes/a.md");
-  await tab.until(() => tab.model("workbench")?.focus?.id === "properties");
-  const n = tab.model("workbench").focus.n;
+  await tab.until(() => focus()?.id === "properties");
+  expect(focus()).toMatchObject({ page: "p1" });
+  const n = focus().n;
   // already open: it follows the file named, and comes to the front again
-  await run(Properties, { uri: "resource://notes/b.txt" });
+  await show("resource://notes/b.txt");
   await tab.until(() =>
     tab.model("properties")?.lines.some((l: Json) => l.text === "Type: text/plain"),
   );
   expect(tab.model("properties").uri).toBe("resource://notes/b.txt");
-  await tab.until(() => tab.model("workbench").focus.n > n);
+  await tab.until(() => focus().n > n);
   h.sleep();
 }, 60_000);

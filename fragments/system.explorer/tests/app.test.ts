@@ -13,6 +13,7 @@ import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { Drop, NewPanel, Properties, Reveal, ShowExplorer } from "../src/api.js";
 import explorer from "../src/index.js";
@@ -153,3 +154,17 @@ test("a drop's failure reaches its caller as copy-to's or move-to's code, not in
     message: "Cannot put docs inside itself",
   });
 });
+
+test("a context menu's command brings the view it shows to the front, on its page alone", async () => {
+  const { run, tab } = await explorerRuntime();
+  await run(ShowWorkbench);
+  const { surfaceId } = await run(ShowExplorer);
+  await tab.until(() => names(tab.model(surfaceId)?.rows).includes("notes"));
+  const uri = "resource://notes/docs/todo.txt";
+  await tab.act(surfaceId, "run", { command: Properties.id, uri, page: "p1" });
+  const own = dialogsView("alice");
+  await tab.until(() => tab.model(own)?.focus?.id === "properties");
+  expect(tab.model(own).focus).toMatchObject({ page: "p1" });
+  // not on every page
+  expect(tab.model(WORKBENCH_VIEW).focus).toBeFalsy();
+}, 60_000);

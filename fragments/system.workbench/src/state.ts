@@ -19,6 +19,7 @@ import {
   type DialogSpec,
   DialogsChanged,
   dialogsView,
+  type FocusedPage,
   ID,
   type Level,
   type Member,
@@ -51,17 +52,23 @@ export interface Notification {
   quiet?: true;
 }
 
+type Focused = { id: string; n: number };
 type Dialog = { id: string; spec: DialogSpec; resolve(a: DialogAnswer): void };
 
 export class WorkbenchState implements WorkbenchApi {
   #workspace: Workspace;
   #dialogs: Dialog[] = [];
   #next = 0;
+  /** Counts the requests to bring a view to the front. From the clock: a page that stayed open
+   * while the runtime restarted knows the next ones for new. */
+  #focuses = Date.now();
   notifications: Notification[] = [];
   /** Each member's own notifications (`notify` to them), shown in their dialogs view alone. */
   #mine = new Map<string, Notification[]>();
   /** The view last brought to the front, and a count the page tells one request from the next by. */
-  focused: { id: string; n: number } | null = null;
+  focused: Focused | null = null;
+  /** The same per member, for the page that asked (`focus` on it), in their dialogs view alone. */
+  #focused = new Map<string, Focused & { page: string }>();
   active: string | null = null;
   #onActive = new Set<(surfaceId: string) => void>();
 
@@ -157,9 +164,22 @@ export class WorkbenchState implements WorkbenchApi {
     return this.#mine.get(user) ?? [];
   }
 
-  focus(surfaceId: string): void {
-    this.focused = { id: surfaceId, n: ++this.#next };
-    this.#show();
+  /** The view last brought to the front on one of a member's pages. */
+  focusedOf(user: string): (Focused & { page: string }) | null {
+    return this.#focused.get(user) ?? null;
+  }
+
+  focus(surfaceId: string, on?: FocusedPage): void {
+    const focused = { id: surfaceId, n: ++this.#focuses };
+    if (on) this.#focused.set(on.user, { ...focused, page: on.page });
+    else this.focused = focused;
+    this.#show(on?.user);
+  }
+
+  focusOutput(output: unknown, { user, page }: { user: string | undefined; page: unknown }): void {
+    const surfaceId = (output as { surfaceId?: unknown } | null | undefined)?.surfaceId;
+    if (typeof surfaceId === "string" && user && typeof page === "string" && page)
+      this.focus(surfaceId, { user, page });
   }
 
   onActive(listener: (surfaceId: string) => void): () => void {

@@ -7,7 +7,7 @@
 // mounts (a page reloaded catches up) and whenever the runtime marks it stale (a job moved on).
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { PAGE, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -256,7 +256,7 @@ export function JobsList({ client, surfaceId }: ComponentProps) {
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => act("open", { job: job.id })}
+                              onClick={() => act("open", { job: job.id, page: PAGE })}
                             >
                               {text(l, "jobs.open", "Open")}
                             </Button>
