@@ -27,5 +27,10 @@
   "sessions.today": "Heute",
   "sessions.yesterday": "Gestern",
   "sessions.week": "Letzte 7 Tage",
-  "sessions.earlier": "Älter"
+  "sessions.earlier": "Älter",
+  "session.stopped": "Angehalten",
+  "session.queued": "Wird nach dieser Antwort gesendet",
+  "session.unsent": "Nicht beantwortet",
+  "session.retry": "Erneut versuchen",
+  "session.remove": "Entfernen"
 }

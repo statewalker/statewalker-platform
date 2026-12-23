@@ -27,5 +27,10 @@
   "sessions.today": "Сегодня",
   "sessions.yesterday": "Вчера",
   "sessions.week": "Последние 7 дней",
-  "sessions.earlier": "Ранее"
+  "sessions.earlier": "Ранее",
+  "session.stopped": "Остановлено",
+  "session.queued": "Будет отправлено после этого ответа",
+  "session.unsent": "Нет ответа",
+  "session.retry": "Повторить",
+  "session.remove": "Убрать"
 }
