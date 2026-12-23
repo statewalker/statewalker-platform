@@ -17,6 +17,7 @@ import type { FilesSpec } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 import { pageVault } from "../vault/index.js";
+import { pageLink } from "./link.js";
 import { connect } from "./platform.js";
 
 type Permissioned = FileSystemDirectoryHandle & {
@@ -54,11 +55,10 @@ export const pageStorages = {
 /** Serves this page's storages and its vault to runtime `name`, connecting again when the socket
  * closes. */
 export async function servePageStorages(name: string): Promise<void> {
-  const attach = async () => {
-    const port = await connect(name, () => setTimeout(() => void attach(), 1000), "storage");
+  await pageLink.keep(async (closed) => {
+    const port = await connect(name, closed, "storage");
     servePageFiles(port as Parameters<typeof servePageFiles>[0], open, pageVault);
-  };
-  await attach();
+  });
 }
 
 /** Asks for access to the picked folder `handle` again (in a click: a user gesture). "missing":

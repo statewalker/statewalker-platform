@@ -98,6 +98,26 @@ it("draws the events: the user's, the agent's, a tool call; and the empty sessio
   expect(screen.queryByText("Start the conversation")).toBeNull();
 });
 
+it("offers the first questions in an empty session, and sends the one clicked", () => {
+  const model = {
+    labels: { ...labels, suggest: "To start:" },
+    questions: ["What is notes about?"],
+  };
+  const { props, run } = clientWith("v", { ...model, events: [] });
+  render(<ChatSession {...props} />);
+  expect(screen.getByText("To start:")).toBeTruthy();
+  expect(screen.queryByText("Start the conversation")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "What is notes about?" }));
+  expect(run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "What is notes about?" },
+  });
+  document.body.innerHTML = "";
+  const begun = clientWith("v", { ...model, events: [{ role: "user", text: "hi", at: 1 }] });
+  render(<ChatSession {...begun.props} />);
+  expect(screen.queryByRole("button", { name: "What is notes about?" })).toBeNull();
+});
+
 it("sends what is typed with its button or Enter (Shift+Enter is a new line), then empties", () => {
   const { props, run } = clientWith("v", { labels, events: [] });
   render(<ChatSession {...props} />);
@@ -151,7 +171,79 @@ const listLabels = {
   delete: "Delete",
   save: "Save",
   cancel: "Cancel",
+  find: "Find in chats",
+  none: "No chat says that",
+  today: "Today",
+  yesterday: "Yesterday",
+  week: "Previous 7 days",
+  earlier: "Earlier",
 };
+
+it("groups the sessions by day", () => {
+  const now = new Date();
+  const day = (days: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 0, 0, 1).getTime();
+  const { props } = clientWith(SESSIONS_VIEW, {
+    labels: listLabels,
+    sessions: [0, 1, 2, 7, 8, 400].map((days) => ({
+      id: `s${days}`,
+      title: `Chat ${days}`,
+      created: 1,
+      updated: day(days),
+    })),
+  });
+  render(<ChatSessions {...props} />);
+  expect(
+    screen
+      .getAllByRole("listitem")
+      .map((li) => li.querySelector("button")?.getAttribute("aria-label") ?? li.textContent),
+  ).toEqual([
+    "Today",
+    "Chat 0",
+    "Yesterday",
+    "Chat 1",
+    "Previous 7 days",
+    "Chat 2",
+    "Chat 7",
+    "Earlier",
+    "Chat 8",
+    "Chat 400",
+  ]);
+});
+
+it("finds in what was said: asks once typing stops, then lists those found with the passage", async () => {
+  const sessions = [
+    { id: "s2", title: "Plans", created: 2, updated: 3 },
+    { id: "s1", title: "Ideas", created: 1, updated: 1 },
+  ];
+  const first = clientWith(SESSIONS_VIEW, { labels: listLabels, sessions, found: null });
+  const { rerender } = render(<ChatSessions {...first.props} />);
+  const box = screen.getByRole("searchbox", { name: "Find in chats" });
+  fireEvent.change(box, { target: { value: "dup" } });
+  fireEvent.change(box, { target: { value: "dupont " } });
+  await vi.waitFor(() => expect(first.run).toHaveBeenCalled());
+  expect(first.run).toHaveBeenCalledExactlyOnceWith(SESSIONS_VIEW, {
+    name: "find",
+    context: { query: "dupont" },
+  });
+  const show = (found: object) =>
+    rerender(
+      <ChatSessions
+        {...clientWith(SESSIONS_VIEW, { labels: listLabels, sessions, found }).props}
+      />,
+    );
+  show({ query: "dupont", sessions: [{ id: "s1", passage: "Dupont is a client" }] });
+  expect(screen.getByText("Dupont is a client")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Plans" })).toBeNull();
+  // another tab of the member's asked something else: this one keeps its answer
+  show({ query: "other", sessions: [] });
+  expect(screen.getByRole("button", { name: "Ideas" })).toBeTruthy();
+  show({ query: "dupont", sessions: [] });
+  expect(screen.getByRole("status").textContent).toBe("No chat says that");
+  fireEvent.change(box, { target: { value: "" } });
+  expect(screen.getByRole("button", { name: "Plans" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("");
+});
 
 it("lists the sessions: New, open one, rename it", () => {
   const { props, run } = clientWith(SESSIONS_VIEW, {

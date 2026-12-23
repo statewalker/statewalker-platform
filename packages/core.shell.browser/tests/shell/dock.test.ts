@@ -1,0 +1,105 @@
+// Where a view goes on a real DockView (statewalker/statewalker-root#1059): the order of who places
+// it, the view it opens beside, and what a view opened later makes of it.
+
+import { createDockview, type DockviewApi } from "dockview-react";
+import { beforeEach, expect, it } from "vitest";
+import { placingOrder, spotFor } from "../../src/shell/dock.js";
+import { pageSurfaces } from "../../src/shell/surfaces.js";
+
+// jsdom has none; the dock is laid out by hand
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+pageSurfaces.add({ match: "half-side", zone: "side" });
+pageSurfaces.add({ match: "half-placed", zone: "side" });
+const type = (type: string, place?: unknown[]) => ({
+  surface: { type, ...(place ? { place } : {}) },
+});
+const models: Record<string, unknown> = {
+  n1: type("test/note"),
+  n2: type("test/note"),
+  outline: type("test/outline", [
+    { beside: "test/note", side: "end", width: 200 },
+    { zone: "aside" },
+  ]),
+  "half-placed": type("test/placed", [{ zone: "aside" }]),
+  props: type("test/props", [{ zone: "aside" }]),
+  nav: type("test/nav", [{ zone: "side" }]),
+  tools: type("test/tools", [{ zone: "floating" }]),
+};
+const client = { model: (id: string) => models[id] } as never;
+
+let api: DockviewApi;
+const spot = (id: string, recent: string[] = []) => spotFor(api, client, "ltr", recent, id);
+const open = (id: string, recent?: string[]) => {
+  const { floating, position, zone } = spot(id, recent);
+  api.addPanel({
+    id,
+    component: "view",
+    params: { surfaceId: id, ...(zone ? { zone } : {}) },
+    ...(floating ? { floating } : position ? { position } : {}),
+  });
+};
+const groups = () => api.groups.map((g) => g.panels.map((p) => p.id));
+
+beforeEach(() => {
+  const element = document.createElement("div");
+  document.body.append(element);
+  api = createDockview(element, {
+    createComponent: () => ({ element: document.createElement("div"), init() {} }),
+  });
+  api.layout(1000, 600);
+});
+
+it("goes by the layout, then the view type, then the client half, then the centre", () => {
+  open("n1");
+  expect(spot("half-side").position).toEqual({ referencePanel: "n1", direction: "left" });
+  expect(spot("half-placed")).toMatchObject({
+    zone: "aside",
+    position: { referencePanel: "n1", direction: "right" },
+  });
+  pageSurfaces.place("half-placed", "side");
+  expect(spot("half-placed").position).toEqual({ referencePanel: "n1", direction: "left" });
+  expect(spot("half-placed").zone).toBeUndefined();
+  expect(spot("n2").position).toEqual({ referencePanel: "n1", direction: "within" });
+});
+
+it("opens beside the view of the type last in front, and is no place for the next editor", () => {
+  open("n1");
+  open("n2");
+  expect(spot("outline", ["n2", "n1"])).toMatchObject({
+    position: { referencePanel: "n2", direction: "right" },
+    zone: "beside",
+    width: 200,
+  });
+  expect(spot("outline", ["n1", "n2"]).position).toMatchObject({ referencePanel: "n1" });
+  open("outline", ["n2", "n1"]);
+  open("n3");
+  expect(groups()).toContainEqual(["n1", "n2", "n3"]);
+  expect(groups()).toContainEqual(["outline"]);
+});
+
+it("places the views that go beside others after them", () => {
+  expect(placingOrder(["outline", "n1", "props"], client)).toEqual(["n1", "props", "outline"]);
+});
+
+it("keeps each zone's column apart with no editor and no home, and never opens in a window", () => {
+  open("props");
+  open("n1");
+  expect(groups()).toEqual(expect.arrayContaining([["props"], ["n1"]]));
+
+  for (const p of [...api.panels]) p.api.close();
+  open("nav");
+  open("props");
+  expect(groups()).toEqual(expect.arrayContaining([["nav"], ["props"]]));
+
+  for (const p of [...api.panels]) p.api.close();
+  open("nav");
+  open("tools"); // floats, and is in front
+  open("n1");
+  expect(groups()).toEqual(expect.arrayContaining([["nav"], ["tools"], ["n1"]]));
+  expect(api.getPanel("n1")?.group.api.location.type).toBe("grid");
+});

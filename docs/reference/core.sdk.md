@@ -56,7 +56,7 @@ Each is converted once to JSON Schema 2020-12. A refinement or a transform that 
 | `adapter(Token, forward("method", …))` | The way to the server part, each call made as its caller |
 | `adapter(Token, (f) => impl)` | The same, written by hand. `f.server`, `f.instance(key).server`, `f.asRuntime()`, `f.setting(key)`, `f.publish(change, payload)` |
 | `provide(…)` | A service on the workspace, a mount, a project or a resource |
-| `viewType({ type, title, icon, on, fields, data, load, components, actions })` | A kind of view. `on` lists the changes that reload it |
+| `viewType({ type, title, icon, place, on, fields, data, load, components, actions })` | A kind of view. `on` lists the changes that reload it; `place`, where its views would like to open |
 | `setting`, `settingsGroup`, `menu`, `messages` | Settings, menus and texts |
 
 `defineSidecar` declares a sidecar: a set of texts or settings that completes another fragment, such as its translation.
@@ -180,6 +180,7 @@ Reached with `ctx.get(Token)`:
 | `Access` | What a caller may do at a URI; `run`, a command run with every check; `covers(from, to)`, whether everyone who may read `to` may read `from` |
 | `Projects` | The projects a caller can see |
 | `Jobs` | Running and finished jobs |
+| `Members` | Who may open the application: `list` (the owner, then users and teams with their level), `set` and `remove`, for an admin's own token and never an agent's, and `onChange`, which also hears members' pages come and go |
 | `AgentGate` | Provided by one fragment: what a tool call (MCP, or the runtime's `tool` method) passes before it runs. A direct `run` does not pass it |
 | `Peers` | Provided by one fragment: which peers may reach the runtime |
 | `PageFiles` | Storages that only the page holds |

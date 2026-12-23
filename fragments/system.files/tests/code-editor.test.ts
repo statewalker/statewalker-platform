@@ -31,6 +31,19 @@ test("text from elsewhere is applied, not reported; typing is reported", () => {
   editor.dispose();
 });
 
+test("a text from elsewhere with Windows line ends adds no line of its own", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const editor = createCodeEditor(parent, "one\r\ntwo\r\nthree", languageOf("a.txt"), {
+    onChange: () => undefined,
+  });
+  editor.setText("one\r\n2\r\nthree");
+  expect(editor.view.state.doc.toString()).toBe("one\n2\nthree");
+  editor.setText("one\r2\rthree\r");
+  expect(editor.view.state.doc.toString()).toBe("one\n2\nthree\n");
+  editor.dispose();
+});
+
 test("an editing fragment adds its own extensions (completions, problems, hover)", () => {
   const parent = document.createElement("div");
   document.body.append(parent);

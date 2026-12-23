@@ -76,6 +76,7 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
+    "jsdom": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

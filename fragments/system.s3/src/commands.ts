@@ -31,6 +31,7 @@ import {
   StoragesChanged,
   TestConnection,
 } from "./api.js";
+import { explain } from "./reasons.js";
 
 const PREFIX = "s3-";
 /** Changing one of these needs the secret key again. */
@@ -232,7 +233,7 @@ export const commands = () => [
           ? await ctx.t("note.mounted", 'S3 storage "{id}" mounted', { id })
           : await ctx.t("note.unavailable", 'S3 storage "{id}" is unavailable: {error}', {
               id,
-              error: status.error,
+              error: await explain(ctx, infoOf(project), status.error),
             }),
       );
       changed(ctx);
@@ -277,14 +278,15 @@ export const commands = () => [
     const edited = find(workspace, id);
     if (!edited) throw new Error(`S3 storage "${id}" was not mounted again`);
     const status = await test(edited);
-    ctx
-      .get(Workbench)
-      .notify(
-        status.ok ? "success" : "warning",
-        status.ok
-          ? await ctx.t("note.saved", 'S3 storage "{id}" saved', { id })
-          : await ctx.t("note.failed", 'S3 storage "{id}": {error}', { id, error: status.error }),
-      );
+    ctx.get(Workbench).notify(
+      status.ok ? "success" : "warning",
+      status.ok
+        ? await ctx.t("note.saved", 'S3 storage "{id}" saved', { id })
+        : await ctx.t("note.failed", 'S3 storage "{id}": {error}', {
+            id,
+            error: await explain(ctx, infoOf(edited), status.error),
+          }),
+    );
     changed(ctx);
     return { ...infoOf(edited), status };
   }),
@@ -315,15 +317,17 @@ export const commands = () => [
   }),
 
   command(TestConnection, async (ctx, { id }) => {
-    const status = await test(projectOf(TestConnection, ctx.workspace, id));
-    ctx
-      .get(Workbench)
-      .notify(
-        status.ok ? "success" : "error",
-        status.ok
-          ? await ctx.t("note.answers", 'S3 storage "{id}" answers', { id })
-          : await ctx.t("note.failed", 'S3 storage "{id}": {error}', { id, error: status.error }),
-      );
+    const project = projectOf(TestConnection, ctx.workspace, id);
+    const status = await test(project);
+    ctx.get(Workbench).notify(
+      status.ok ? "success" : "error",
+      status.ok
+        ? await ctx.t("note.answers", 'S3 storage "{id}" answers', { id })
+        : await ctx.t("note.failed", 'S3 storage "{id}": {error}', {
+            id,
+            error: await explain(ctx, infoOf(project), status.error),
+          }),
+    );
     return status;
   }),
 

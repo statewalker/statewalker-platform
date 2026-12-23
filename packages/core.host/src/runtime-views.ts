@@ -19,14 +19,14 @@
 //     open objects whose type declares a change (`ViewType.on`) reload once per turn, however
 //     many changes came, and once more for those that came during that reload (`changed`; the
 //     runtime cell hears them on its workspace);
-//   - a surface's tab: a type's `title` (as its `load` translated it into `data.title`) and `icon`
-//     go in each of its objects' data model at `/surface`, so a page names the tab with no client
-//     half (ADR point 5);
+//   - a surface's tab: its type's name, `title` (as its `load` translated it into `data.title`),
+//     `icon` and `place` go in each of its objects' data model at `/surface`, so a page names the
+//     tab and places it with no client half (ADR point 5; statewalker/statewalker-root#1059);
 //   - `socketPort`, a WebSocket as the hub's `Port`.
 
 import { type CommandScope, withCaller } from "@statewalker/core.sdk";
 import type { Component } from "@statewalker/core.sdk/a2ui";
-import { reloadsOn, type ViewType } from "@statewalker/core.sdk/views";
+import { reloadsOn, type ViewPlace, type ViewType } from "@statewalker/core.sdk/views";
 import { serve } from "@statewalker/webrun-views";
 import { type DeclarativeType, DeclarativeViews } from "@statewalker/webrun-views/declarative";
 import type { Port } from "./page-protocol.js";
@@ -51,15 +51,17 @@ function identifiers(components: Component[]): Component[] {
   });
 }
 
-/** What a surface's tab shows when no client half describes it (`/surface` in its data model):
- * its view type's title, translated, and icon. */
+/** What a page knows of a surface with no client half (`/surface` in its data model): its view
+ * type, the type's title, translated, and icon for its tab, and where it would like to open. */
 export interface SurfaceTab {
+  type: string;
   title?: string;
   icon?: string;
+  place?: readonly ViewPlace[];
 }
 
 /** A fragment's view type as a declarative one: its actions get `scope`, its components valid
- * ids, its objects their tab (`/surface`) when the type names one. Made once per type, so the
+ * ids, its objects their tab (`/surface`). Made once per type, so the
  * hub sees one object per type. */
 const declared = new WeakMap<ViewType, DeclarativeType<CommandScope>>();
 function declarative(type: ViewType): DeclarativeType<CommandScope> {
@@ -67,22 +69,22 @@ function declarative(type: ViewType): DeclarativeType<CommandScope> {
   if (!out) {
     const actions = type.actions;
     const { title, icon } = type;
-    const tab = title !== undefined || icon !== undefined;
+    const place = type.place && [type.place].flat();
     out = {
       ...type,
-      ...(tab
-        ? {
-            data: [...new Set([...type.data, "surface"])],
-            async load(view, scope) {
-              await type.load(view, scope);
-              const loaded = typeof view.data.title === "string" ? view.data.title : title;
-              view.data.surface = {
-                ...(loaded !== undefined ? { title: loaded } : {}),
-                ...(icon !== undefined ? { icon } : {}),
-              } satisfies SurfaceTab;
-            },
-          }
-        : {}),
+      data: [...new Set([...(type.data ?? []), "surface"])],
+      async load(view, scope) {
+        await type.load?.(view, scope);
+        // a type with neither leaves the tab's name to the page, whatever `title` its data holds
+        const named = title !== undefined || icon !== undefined;
+        const loaded = named && typeof view.data.title === "string" ? view.data.title : title;
+        view.data.surface = {
+          type: type.type,
+          ...(loaded !== undefined ? { title: loaded } : {}),
+          ...(icon !== undefined ? { icon } : {}),
+          ...(place?.length ? { place } : {}),
+        } satisfies SurfaceTab;
+      },
       components: (view) => identifiers(type.components(view).flat()),
       actions:
         actions &&
@@ -126,6 +128,8 @@ function callerOf(tokens: Tokens, client: string): string | undefined {
 export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The subscriber connections served now. */
   connections = 0;
+  /** Called when a connection is served or stops (`members()` may have changed). */
+  onServed?: () => void;
   /** The member each live connection was served as, and whether it only reads (none: an
    * in-process connection). */
   readonly #served = new Map<
@@ -298,6 +302,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         ...(as.token ? { token: as.token } : {}),
       },
     );
+    this.onServed?.();
     const ids = new Set<string>(); // the client id it claimed
     const stop = serve(this.hub, port, {
       clientId: (claimed) => {
@@ -322,7 +327,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     return () => {
       if (!stopped) this.connections--;
       if (!stopped) for (const id of ids) this.#forget(id, connection);
-      this.#served.delete(connection);
+      if (this.#served.delete(connection)) this.onServed?.();
       stopped = true;
       stop();
     };

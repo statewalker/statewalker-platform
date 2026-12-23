@@ -7,10 +7,12 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.sdk";
+import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
+import { Questions } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import agentsRuntime from "@statewalker/system.agents";
+import { Agents } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
@@ -18,6 +20,7 @@ import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import {
   DeleteSession,
+  FindSessions,
   ListSessions,
   NewSession,
   OpenSession,
@@ -39,8 +42,8 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
 
-async function chatRuntime() {
-  const app = await testApplication([l10n, workbench, agents, assistant, chat]);
+async function chatRuntime(harness = agents, ...more: ReturnType<typeof defineFragment>[]) {
+  const app = await testApplication([l10n, workbench, harness, assistant, chat, ...more] as never);
   return { app, run: app.run as (command: { id: string }, args?: object) => Promise<Json> };
 }
 
@@ -112,6 +115,90 @@ test("opening a session's view again brings it to the front, as a file's editor 
   await run(OpenSession, { id });
   await tab.until(() => tab.model("workbench").focus.n > first);
   expect(tab.model("workbench").focus.id).toBe(surfaceId);
+});
+
+/** A fragment that suggests these questions. */
+const asks = (questions: () => string[]) =>
+  defineFragment({
+    id: "org.example.asks",
+    contributes: [
+      provide(Questions, {
+        level: "workspace",
+        create: () => ({ suggest: async () => questions() }),
+      }),
+    ],
+  });
+
+test("an empty session's view offers the first questions, new ones when opened again", async () => {
+  let questions = ["a"];
+  const { app, run } = await chatRuntime(
+    agents,
+    asks(() => questions),
+  );
+  const tab = new Subscriber("tab", await app.connect());
+  const { id, surfaceId } = await run(NewSession);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).questions).toEqual(["a"]);
+  questions = ["b", "c"];
+  await run(OpenSession, { id });
+  await tab.until(() => tab.model(surfaceId).questions.length === 2);
+  app.sleep();
+});
+
+test("a session opened while its first turn runs comes to the front; with messages it asks nothing", async () => {
+  let answer = () => {};
+  const said = { role: "user", text: "hello", at: 1 };
+  // the harness stand-in: a turn that lasts until the test ends it
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: () => new Promise((r) => (answer = () => r([said] as never))),
+          }) as never,
+      }),
+    ],
+  });
+  let asked = 0;
+  const { app, run } = await chatRuntime(
+    harness as never,
+    asks(() => [`question ${++asked}`]),
+  );
+  const tab = new Subscriber("tab", await app.connect());
+  const { id, surfaceId } = await run(NewSession);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  const turn = tab.act(surfaceId, "send", { text: "hello" });
+  await tab.until(() => tab.model(surfaceId).busy);
+  await run(ShowSessions);
+  const front = tab.model("workbench")?.focus?.n ?? 0;
+  await run(OpenSession, { id }); // answers though the turn has not ended
+  await tab.until(() => tab.model("workbench").focus.n > front);
+  expect(tab.model("workbench").focus.id).toBe(surfaceId);
+  expect(tab.model(surfaceId).busy).toBe(true);
+  answer();
+  await turn;
+  await tab.until(() => tab.model(surfaceId).events.length === 1);
+  const before = asked;
+  await run(OpenSession, { id });
+  expect(asked).toBe(before);
+  app.sleep();
+});
+
+test("a member finds their own sessions by a part of the title, from the view too", async () => {
+  const { app, run } = await chatRuntime();
+  const { id } = await run(NewSession, { title: "Réunion Dupont" });
+  await run(NewSession, { title: "Trips" });
+  expect(await run(FindSessions, { query: "reunion" })).toEqual({ found: [{ id }] });
+  const tab = new Subscriber("tab", await app.connect());
+  const list = (await run(ShowSessions)).surfaceId;
+  await tab.until(() => tab.model(list)?.sessions);
+  await tab.act(list, "find", { query: "DUPONT" });
+  const found = () => tab.model(list)?.found as Json;
+  await tab.until(() => found()?.query === "DUPONT");
+  expect(found()).toEqual({ query: "DUPONT", sessions: [{ id }] });
 });
 
 test("each member has their own sessions: another member neither lists nor reads nor changes them", async () => {

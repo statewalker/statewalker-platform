@@ -21,7 +21,10 @@ export default defineFragment({
   client: { source: "../client/client.tsx", components: ["ChatSession", "ChatSessions"] },
   contributes: [
     // each member's sessions, as the caller
-    adapter(Chats, forward("list", "create", "find", "rename", "remove", "events", "append")),
+    adapter(
+      Chats,
+      forward("list", "search", "create", "find", "rename", "remove", "events", "append"),
+    ),
     ...views(),
     ...commands(),
   ],

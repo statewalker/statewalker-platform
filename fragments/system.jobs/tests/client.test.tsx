@@ -143,3 +143,43 @@ test("a job waiting on a person says so, in the list and in its panel, in the la
   render(<JobView {...one.props} />);
   expect(screen.getByText("Needs approval")).toBeTruthy();
 });
+
+test("the list is by day, says how long a job took and what is going on", () => {
+  const id = jobsView("alice");
+  const now = Date.now();
+  const old = now - 3 * 24 * 3600_000;
+  const done = (over: object) => ({ ...job, status: "complete", progress: undefined, ...over });
+  const jobs = [
+    { ...job, id: "j1", title: "Still running", created: old },
+    { ...job, id: "j2", title: "Asks", created: now, status: "waiting", waitsOn: "approval" },
+    // an admin sees it, and it waits for bob
+    {
+      ...job,
+      id: "j5",
+      title: "Asks bob",
+      created: now,
+      status: "waiting",
+      waitsOn: "approval",
+      starter: "bob",
+    },
+    done({ id: "j3", title: "Quick", created: now, ended: now + 5_000 }),
+    done({ id: "j4", title: "Slow", created: old, ended: old + 90 * 60_000 }),
+  ];
+  const { props } = clientWith(id, { labels: TEXTS, member: "alice", jobs });
+  render(<JobsList {...props} />);
+  expect(screen.getByText("In progress: 2 · Waiting for you: 1")).toBeTruthy();
+  const rows = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+  const at = (words: string) => rows.findIndex((r) => r.includes(words));
+  // a job still running is today's, whenever it started
+  const order = ["Today", "Still running", "Asks", "Quick", "Earlier", "Slow"].map(at);
+  expect(order).toEqual([1, 2, 3, 5, 6, 7]);
+  expect(rows[5]).toContain("took 5 sec");
+  expect(rows[7]).toContain("took 1.5 hr");
+  expect(rows[2]).not.toContain("took");
+
+  document.body.innerHTML = "";
+  const idle = clientWith(id, { labels: TEXTS, jobs: [jobs[3]] });
+  render(<JobsList {...idle.props} />);
+  expect(screen.getByText("Nothing in progress")).toBeTruthy();
+  expect(screen.queryByText("Earlier")).toBeNull();
+});

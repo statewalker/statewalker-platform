@@ -64,9 +64,10 @@ pnpm screenshots      # its views into tests/screenshots/
   browser host and checks its layout, then runs [scripts/peershare.ts](scripts/peershare.ts):
   Dirk and Claudia, two browser contexts with a runtime each on this process's server, a relay,
   Dirk's local proxy and an app with a WebSocket. Dirk shares the app from his Sharer view and
-  invites Claudia; her Guest view joins, and the app shows in a session origin of its own
+  invites Claudia; her Guest view shows the invite, says so while Dirk is away, and joins once he
+  is back, and the app shows in a session origin of its own
   (`ps-<name>.localhost`, the session shell served by the page server's `hosts`), its WebSocket
-  over the mesh; Dirk revokes her and she is told. Screenshots go to `data/peershare-*.png`.
+  over the mesh; she is told when he pauses it, when it is down and when he is away; Dirk revokes her and she is told. Screenshots go to `data/peershare-*.png`.
 
 The `tests/` files run on Node in the `ci` job. Its fragment is also tested through its commands
 on a test application of its own (`fragments/org.statewalker.peershare/tests/app.test.ts`).

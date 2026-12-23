@@ -36,6 +36,56 @@ async function openJob(page: Page, phone = false) {
   await page.getByText("Result", { exact: true }).waitFor({ timeout: 30_000 });
 }
 
+/** Opens the Team view from the View menu and lets bob in as an editor. */
+async function openTeam(page: Page) {
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Team", exact: true }).click();
+  await page.getByText("Nobody else has access yet.").waitFor();
+  await page.getByLabel("Name", { exact: true }).last().fill("bob");
+  await page.getByText("Editor", { exact: true }).last().click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByText("bob: Editor", { exact: true }).waitFor();
+}
+
+/** Lets bob in, then removes them: the page asks first. */
+async function letIn(page: Page) {
+  await openTeam(page);
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByText("Remove bob from the team?").waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByText("bob no longer has access.").waitFor();
+}
+
+/** Moves the Jobs list from its tab's menu, by the keyboard alone, and opens it again: the choice is
+ * remembered over the layout's place (statewalker/statewalker-root#1060). */
+async function moveJobs(page: Page) {
+  const tab = page
+    .locator(".dv-tab")
+    .filter({ hasText: /^Jobs$/ })
+    .first();
+  const left = async () => (await tab.boundingBox())?.x ?? Number.NaN;
+  const pick = async (entry: string) => {
+    await tab.focus();
+    await page.keyboard.press("Shift+F10");
+    const item = page.getByRole("menuitem", { name: entry, exact: true });
+    await item.waitFor();
+    await item.press("Enter");
+    await item.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.activeElement?.matches(".dv-tab"));
+  };
+  const start = await left();
+  await pick("Move to the left");
+  if ((await left()) !== 0) throw new Error(`Jobs did not move to the left: ${await left()}`);
+  await tab.getByRole("button", { name: "Close", exact: true }).click();
+  await tab.waitFor({ state: "detached" });
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Jobs", exact: true }).click();
+  await tab.waitFor();
+  if ((await left()) !== 0) throw new Error(`Jobs opened again at ${await left()}, not the left`);
+  await pick("Reset location");
+  if (!(start > 0 && (await left()) > 0)) throw new Error("Reset location left Jobs at the left");
+}
+
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if ((HOSTS as readonly string[]).includes(command)) {
   await runOnHost(app, command as Host, async (run) => {
@@ -57,6 +107,12 @@ if ((HOSTS as readonly string[]).includes(command)) {
         .first()
         .waitFor();
       console.log("   and alice's Jobs list beside it (system.jobs)");
+      await moveJobs(run.page.page);
+      console.log(
+        "   moved by its tab's menu with the keyboard, and opened again where it was moved",
+      );
+      await letIn(run.page.page);
+      console.log("   and, from the View menu, the Team view: bob let in, then removed once asked");
       // its brand's page names no platform (statewalker/statewalker-root#917)
       const shown = await run.page.page.evaluate(
         () => `${document.title}\n${document.body.innerText}`,
@@ -105,6 +161,13 @@ else if (command === "screenshots")
       name: "7-job-phone",
       viewport: { width: 390, height: 800 },
       act: (page) => openJob(page, true),
+    },
+    // who may use the workspace: bob let in as an editor (system.members)
+    { name: "9-team", act: (page) => openTeam(page) },
+    {
+      name: "10-team-phone",
+      viewport: { width: 390, height: 800 },
+      act: (page) => openTeam(page),
     },
     // its brand in the dark theme: the dark tokens and logo (statewalker/statewalker-root#915)
     {
