@@ -31,6 +31,12 @@
       "import": "./dist/backends.js",
       "default": "./dist/backends.js"
     },
+    "./applications": {
+      "source": "./src/applications.ts",
+      "types": "./dist/applications.d.ts",
+      "import": "./dist/applications.js",
+      "default": "./dist/applications.js"
+    },
     "./testing": {
       "source": "./src/testing.ts",
       "types": "./dist/testing.d.ts",

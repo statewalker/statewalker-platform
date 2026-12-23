@@ -27,6 +27,11 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
 import { type Call, type Calls, callOf, commandsOf } from "./calls.js";
 import { type Failed, fail, fillParams, isChangeEvent, isFailed } from "./errors.js";
+import type {
+  ApplicationControl,
+  ApplicationHost,
+  ExternalApplication,
+} from "./external-application.js";
 import { checkInstanceKey } from "./instances.js";
 import type { ServerJobs } from "./jobs.js";
 import type { JsonSchema } from "./json-schema.js";
@@ -185,17 +190,22 @@ export interface HostBindings {
   workflows?: Readonly<Record<string, Workflow>>;
   /** The catalog's Durable Object namespaces, by their binding (`objectBindingOf`). */
   objects?: Readonly<Record<string, ObjectNamespace>>;
+  /** The external applications it runs beside the fragments that declare one
+   * (`Fragment.application`; spike, statewalker/statewalker-root#1062). */
+  applications?: ApplicationHost;
 }
 
 /** The host's bindings that `fragment` declares, by name: what its server methods' context holds
  * of them when app runtime `appRuntime` calls. A host's cell spreads this into each call's
  * `ServerContext`. */
 export function bindingsOf(
-  fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
+  fragment:
+    | { id?: string; bindings?: BindingDeclarations; application?: ExternalApplication }
+    | undefined,
   host: HostBindings | undefined,
   appRuntime?: string,
-): Pick<ServerContext, "loader" | "workflows" | "objects"> {
-  const out: Pick<ServerContext, "loader" | "workflows" | "objects"> = {};
+): Pick<ServerContext, "loader" | "workflows" | "objects" | "application"> {
+  const out: Pick<ServerContext, "loader" | "workflows" | "objects" | "application"> = {};
   if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
   const id = fragment?.id;
   const bound = (name: string) => (id ? host?.workflows?.[workflowBindingOf(id, name)] : undefined);
@@ -215,6 +225,10 @@ export function bindingsOf(
       if (binding) objects[o.name] = binding;
     }
   if (Object.keys(objects).length) out.objects = objects;
+  if (id && appRuntime !== undefined && fragment?.application) {
+    const application = host?.applications?.of(appRuntime, id);
+    if (application) out.application = application;
+  }
   return out;
 }
 
@@ -226,6 +240,9 @@ export interface ServerContext<D = {}> {
   /** The host's Worker Loader, when the fragment declares `bindings: { loader: true }` and the
    * host has one (workerd's and Cloudflare's `worker_loaders`, CellB's); undefined otherwise. */
   loader?: WorkerLoader;
+  /** The external application the fragment declares (`Fragment.application`), to manage; undefined
+   * where the host runs none (spike, statewalker/statewalker-root#1062). */
+  application?: ApplicationControl;
   /** The fragment's Workflows, reached by value with `workflowOf(ctx, Flow)` (the class or
    * `workflow(fn)` its server part declares), each with Cloudflare's instance API, its instance
    * ids this app runtime's own; undefined where the host runs none. */
@@ -1163,6 +1180,8 @@ export interface Fragment<
    * from the server part (`defineServer(methods, { workflows })`), never written by hand. */
   bindings?: BindingDeclarations;
   server?: S;
+  /** The external application it manages, as data (spike, statewalker/statewalker-root#1062). */
+  application?: ExternalApplication;
   /** Its adapters, commands, views, menus, settings and texts, as data: read with no link and
    * nothing run (`declaredContributions`). */
   contributes?: readonly Contribution[];
