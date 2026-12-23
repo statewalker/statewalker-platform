@@ -4,11 +4,12 @@
 // `ViewsSurface` (webrun-views-react) draws it with the platform page's registry of components
 // (core.shell.browser's `pageRegistry`, on shadcn/ui), as the platform's page does.
 import { pageRegistry } from "@statewalker/core.shell.browser";
+import { Button } from "@statewalker/core.ui.view-shadcn";
 import { ClientStub } from "@statewalker/webrun-views";
 import { useSurfaceMirror, ViewsSurface } from "@statewalker/webrun-views-react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { TabHost } from "../tab-host.ts";
+import { START_FAILED, type TabHost } from "../tab-host.ts";
 
 /** Loads `/demos.css` once (lib/demo-styles.ts): the utilities the renderer uses. */
 function loadStyles() {
@@ -20,14 +21,41 @@ function loadStyles() {
   document.head.append(link);
 }
 
-/** Renders `node` in a new element, as a demo: returns the element for the cell to display. */
-export function mount(name: string, node: ReactNode): HTMLElement {
+/** What a demo shows when it could not start: a sentence, the reason folded, another try. */
+function Failed({ error, retry }: { error: unknown; retry: () => void }) {
+  return (
+    <div className="grid justify-items-start gap-2 rounded-lg border p-4 text-sm" role="alert">
+      <p>{START_FAILED}</p>
+      <details className="text-xs text-muted-foreground">
+        <summary>The reason</summary>
+        <code>{String((error as Error)?.message ?? error)}</code>
+      </details>
+      <Button variant="outline" onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+/** Starts a demo in a new element and returns the element for the cell to display. */
+export async function mount(
+  name: string,
+  start: () => ReactNode | Promise<ReactNode>,
+): Promise<HTMLElement> {
   loadStyles();
   const element = document.createElement("div");
   // not-content: Starlight's Markdown styles stay out of the demo
   element.className = "swp-demo not-content";
   element.dataset.demo = name;
-  createRoot(element).render(node);
+  const root = createRoot(element);
+  const attempt = async () => {
+    try {
+      root.render(await start());
+    } catch (error) {
+      root.render(<Failed error={error} retry={attempt} />);
+    }
+  };
+  await attempt();
   return element;
 }
 

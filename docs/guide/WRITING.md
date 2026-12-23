@@ -10,8 +10,8 @@ both first. This file is not a page of the site.
   `02-server-part.md`, `03-adapters.md`, `04-commands.md`, `05-views-and-a2ui.md`,
   `06-client-components.md`, `07-runtime-and-server-rpc.md`, `08-loading-and-catalogs.md`,
   `09-testing-and-demos.md`).
-- It starts with front matter: `title` (the page's heading, short) and `description` (one
-  sentence a search result can show), as `docs/architecture.md` does.
+- It starts with front matter: `description`, one sentence a search result can show. The page's
+  title is its `#` heading: a `title` in the front matter would show it twice.
 - Add it to the site: one entry in `site/site.json`, both under `files` (`"docs/guide/<file>":
   "guide/<NN>-<topic>"`) and in the nav group **Fragment guide**, in outline order, after
   *Legend*:
@@ -35,9 +35,9 @@ repeats the inner four (diagram, explanation, code, reference).
 2. **The diagram.** The page's main L2 diagram, right after the purpose, with alt text that says
    what it shows in a sentence or two.
 3. **The explanation.** Prose, in short sections, each starting with its status marker
-   (`Status: today`, `prototype`, `planned`, `in design`: README.md, "Status markers"). Show the
+   (`Status: today` or `planned`: "Status markers" below). Show the
    example before the rule.
-4. **Code.** Snippets copied from real files on this branch, each introduced by its path:
+4. **Code.** Snippets copied from real files, each introduced by its path:
 
    ````md
    From `fragments/org.statewalker.hello/src/server.ts`:
@@ -48,9 +48,9 @@ repeats the inner four (diagram, explanation, code, reference).
    ````
 
    Cut, never rewrite: a snippet may leave lines out (mark the gap with `// …`) but every line it
-   shows is in the file. Code that does not exist yet (planned, in design) is marked as such in
-   the line before it and never presented as working. Before committing, check each snippet still
-   matches: `grep -F` a distinctive line of it in the file.
+   shows is in the file. Code that does not exist yet (planned) is marked as such in
+   the line before it and never presented as working. `tests/guide-snippets.test.ts`
+   compares every snippet introduced by a path with that file.
 5. **Examples.** One or two more cases from other fragments (notes, system.files, fsm-process,
    the build family), each with its path and what it shows that hello does not.
 6. **The demo.** What to run and what to look at:
@@ -63,6 +63,16 @@ repeats the inner four (diagram, explanation, code, reference).
    The site's live demos (*Why*, *Elements*, *Runs everywhere*) are linked by page name.
 7. **Reference.** A table of the interface the page covered: name, signature or shape, where it
    is declared (path), status.
+
+## Status markers
+
+| Marker | Means |
+| --- | --- |
+| **Status: today** | the code does it, and fragments use it |
+| **Status: planned** | decided, not built: say what holds today beside it |
+
+A page never names a decision record, a ticket, a pull request, a branch or a date: a reader of the
+site can't open them, and they go out of date. Say what holds now.
 
 ## Diagrams
 
@@ -116,6 +126,6 @@ no future promises outside a status marker. One name per thing, the legend's.
 ## Before committing
 
 - `node site/scripts/guide-diagrams/index.mjs` and `xmllint --noout docs/diagrams/guide/*.svg`;
-- every snippet found in its file (`grep -F`);
+- `pnpm exec vitest run tests/guide-snippets.test.ts`;
 - the page in `site/site.json` (`files` and the nav group);
 - if the site can be built here, `pnpm exec sw-site check site` (it fails on a broken link).

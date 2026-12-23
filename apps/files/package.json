@@ -2,7 +2,7 @@
   "name": "@statewalker/files.app",
   "private": true,
   "type": "module",
-  "description": "The files application on the platform: the files, the explorer, the viewers and S3 storages, with the old apps/files' data carried over in a browser (statewalker-platform#338).",
+  "description": "The files application on the platform: the files, the explorer, the viewers and S3 storages, with the old apps/files' data carried over in a browser.",
   "engines": {
     "node": ">=24"
   },

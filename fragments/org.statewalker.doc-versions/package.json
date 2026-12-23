@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.doc-versions`: versioned documents, a document (.docx, .odt and other ZIP formats) taken apart into its parts, each version a commit of them in a hidden repository of its instance; versions listed, compared part by part and reconstructed, for people, agents and MCP, and a versions view drawn by its React client half (statewalker-root#863).",
+  "description": "The fragment `org.statewalker.doc-versions`: versioned documents, a document (.docx, .odt and other ZIP formats) taken apart into its parts, each version a commit of them in a hidden repository of its instance; versions listed, compared part by part and reconstructed, for people, agents and MCP, and a versions view drawn by its React client half.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

@@ -93,7 +93,27 @@ export function useModel(client: ClientStub, surfaceId: string): Json {
 
 /** Runs an action of a view object. */
 export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) =>
-  void client.run(surfaceId, { name, context });
+  void client.run(surfaceId, {
+    name,
+    context: name === "run" ? { page: PAGE, ...context } : context,
+  });
+
+/** This page, among its member's: sent with each command it runs (`run`), so that the view the
+ * command shows comes to the front here alone (the workbench's `focus` on a page). */
+export const PAGE = Math.random().toString(36).slice(2);
+
+/** The last request `focusRequest` gave: kept while the page lives, as the dock is drawn again
+ * (another width, another direction), so none is followed twice. */
+let followed = 0;
+
+/** The view the runtime newly asks this page to bring to the front, in a changed model: the
+ * workbench's `focus` (every page's), or the member's own (`own`), when this page asked. */
+export function focusRequest(model: unknown, own: boolean): string | undefined {
+  const focus = (model as Json)?.focus as { id: string; n: number; page?: string } | undefined;
+  if (!focus || focus.n <= followed || (own && focus.page !== PAGE)) return undefined;
+  followed = focus.n;
+  return String(focus.id);
+}
 
 /** Menu entries from items, groups apart. */
 export const entries = (items: MenuItem[], select: (item: MenuItem) => void): PointMenuEntry[] =>

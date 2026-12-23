@@ -13,12 +13,12 @@ hosts and its page fit together.
 
 **Opens on:** `org.statewalker.hello/show`, `system.jobs/show` (aside).
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser`.
 <!-- provides:end -->
 
 It runs the platform's `system.l10n` and `system.workbench`, and one fragment of its own,
 [`org.statewalker.hello`](../../fragments/org.statewalker.hello): a view, commands for people,
-agents and MCP, a setting (the greeting) and a server half that counts greetings in the
+agents and MCP, a setting (the greeting) and a server part that counts greetings in the
 fragment's instance. Agents reach `greet` and `greetings` over MCP, not the view's `show`.
 
 With [`system.jobs`](../../fragments/system.jobs), its Greet later runs as the member's job:
@@ -35,10 +35,10 @@ greeted, the count), [at phone width](tests/screenshots/3-phone.png), and the jo
 [the Jobs list](tests/screenshots/4-jobs.png) with a greeting waiting,
 [a job's view](tests/screenshots/5-job.png) (its progress, log and result, and the notification
 that it is done), and both [at phone width](tests/screenshots/6-jobs-phone.png)
-([the job](tests/screenshots/7-job-phone.png)), the [Team view](tests/screenshots/9-team.png) and it [at phone width](tests/screenshots/10-team-phone.png), and [its brand in the dark theme](tests/screenshots/8-dark.png) (statewalker/statewalker-root#915: its logo, favicon, tokens and font, `branding` in `application.ts`, its files in `web/assets/`). The view is the runtime's view object, drawn from
+([the job](tests/screenshots/7-job-phone.png)), the [Team view](tests/screenshots/9-team.png) and it [at phone width](tests/screenshots/10-team-phone.png), and [its brand in the dark theme](tests/screenshots/8-dark.png) (its logo, favicon, tokens and font, `branding` in `application.ts`, its files in `web/assets/`). The view is the runtime's view object, drawn from
 A2UI; its tab's title and icon come from its view type (`viewType({ title, icon })` in
 `org.statewalker.hello`), which the hub sends with its surface, so a fragment of A2UI views needs
-no client half on the page (statewalker/statewalker-root#1007).
+no client half on the page.
 
 ## Requires
 
@@ -76,8 +76,7 @@ host has a script of its own: `pnpm node`, `pnpm workerd`, `pnpm cloudflare`, `p
 - `tests/scenario.test.ts`: its part of the cross-host scenario, in process.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page, with its assets;
   each fragment's Cloudflare Worker carries the checkers its own schemas need and no other (hello's
-  `s.*`: `@cfworker/json-schema`, no Valibot), since no host or cell installs a validator
-  (statewalker/statewalker-root#1031).
+  `s.*`: `@cfworker/json-schema`, no Valibot), since no host or cell installs a validator.
 
 The `tests/` files run on Node in the `ci` job. `node scripts/run.ts <host>` (the CI jobs
 `template (node)`, `template (workerd)`, `template (cellb)`, `template (bun)`,
@@ -85,11 +84,10 @@ The `tests/` files run on Node in the `ci` job. `node scripts/run.ts <host>` (th
 greet answers with the greeting setting and counts, a blank name is refused, the count survives
 the host's sleep (a restart), the Hello view greets the name typed in it on a subscriber
 connection, and a greeting later runs as a job, the hello fragment's Workflow, which a restart of
-the host while it waits does not stop and which greets once (statewalker/statewalker-root#879;
-under `wrangler dev`, whose Workflows engine does not resume an instance after a restart, without
+the host while it waits does not stop and which greets once (under `wrangler dev`, whose Workflows engine does not resume an instance after a restart, without
 the restart); system.jobs lists that job as the member's, its log and progress read and caught
 up from a stamp, a job that waits is cancelled at once, and a job that ends notifies its starter
-on her own page (statewalker/statewalker-root#880). In the browser it first checks that its page
+on her own page. In the browser it first checks that its page
 opens on the Hello view, with the Jobs list beside it.
 
 ## Layer
@@ -117,7 +115,7 @@ opens on the Hello view, with the Jobs list beside it.
    [`org.statewalker.hello`](../../fragments/org.statewalker.hello) is: `src/api.ts` (`ID` and
    every key built from it), `src/index.ts` (`defineFragment`), one file per role (views,
    commands, server), a client half (`src/client.ts`, `client` in `defineFragment`, a
-   `./client` export; statewalker-platform#342) only where a view needs React components or a
+   `./client` export) only where a view needs React components or a
    tab its view type cannot name (hello has none: its view type names its tab), its README in the platform's module
    template ([docs/module-readme.md](../../docs/module-readme.md)), `tests/` (its commands on a test application of its own, `tests/app.test.ts`). Add
    each to `web/styles.css`'s `@source` list. The repository's
@@ -126,7 +124,7 @@ opens on the Hello view, with the Jobs list beside it.
 4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.shell.browser`
    connects to the app runtime (creating it when new: `onCreate`), draws every surface it sends,
    shows the application's brand in its header, opens the views of the application's `layout`
-   (here: the Hello view; statewalker-platform#340). `web/styles.css`
+   (here: the Hello view). `web/styles.css`
    imports the platform's page styles (`@statewalker/core.shell.browser/styles.css`) and
    names the fragments whose classes it uses; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host,
    one call to `@statewalker/core.host.browser/worker`'s `serveBrowserHost({ name })` (rename the

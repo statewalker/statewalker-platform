@@ -15,7 +15,7 @@ import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { templateApp } from "./application.ts";
 
-// hello's halves are built apart (prototype P1): its runtime half, its server part, its version
+// hello's halves are built apart: its runtime half, its server part, its version
 const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
 
 export const catalog = newCatalog(

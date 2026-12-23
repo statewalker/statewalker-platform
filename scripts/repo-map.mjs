@@ -63,7 +63,7 @@ export function repoMap(root) {
     if (single) add(single[1], [single[2]]);
   }
   return [
-    "**The core** (ADR minimal-core: what every application needs and no fragment can provide):",
+    "**The core** (what every application needs and no fragment can provide):",
     "",
     ...core.map(line),
     "",

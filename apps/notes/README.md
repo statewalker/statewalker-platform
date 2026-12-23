@@ -15,7 +15,7 @@ on notes runtimes, on every host the platform supports.
 
 **Setting defaults:** `org.statewalker.markdown/theme` `"notes-light"`.
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser`.
 <!-- provides:end -->
 
 Quick notes come from [`org.statewalker.notes`](../../fragments/org.statewalker.notes): its
@@ -23,7 +23,7 @@ commands add, list and remove notes (agents and MCP too), and its view lists the
 settings "Sort" and "Copy buttons", in the interface language. The image fragment and
 [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export) are in its
 catalog, offered to add while it runs; notes-export adds an Export action to the notes view, and
-exports the notes as a job (`export-slowly`, statewalker/statewalker-root#881), which
+exports the notes as a job (`export-slowly`), which
 [`system.jobs`](../../fragments/system.jobs) lists, follows and cancels for the member who started
 it.
 
@@ -142,7 +142,7 @@ Cloudflare deployment under `wrangler dev`; the CI jobs `notes (node)`, `notes (
     (the host's alarm set), then restored.
 18. **The notes export as a job** (`scripts/scenario-export.ts`): notes-export installed, its
     `export-slowly` exports three notes as alice's job, a batch per step, across a restart (none
-    under `wrangler dev`, statewalker-platform#442) with no batch run twice; system.jobs gives its
+    under `wrangler dev`) with no batch run twice; system.jobs gives its
     progress and log, a reader catching up from a stamp; a job that pauses is cancelled at once
     and keeps no export.
 
@@ -184,21 +184,15 @@ Its `tests/` run on Node in the `ci` job:
 - Used by: nothing.
 <!-- layer:end -->
 
-## Further reading
-
-The findings of the prototype rounds that this code base began as are
-[docs/platform-notes.md](../../docs/platform-notes.md), and how fragments' contracts are typed is
-[docs/platform-architecture.md](../../docs/platform-architecture.md).
-
 ## The Cloudflare deployment and the bundles
 
-**The Cloudflare deployment** (statewalker/statewalker-root#742) is generated from the catalog,
+**The Cloudflare deployment** is generated from the catalog,
 never written by hand ([core.host.workerd cloudflare.ts](../../packages/core.host.workerd/src/cloudflare.ts)):
 
 - the app runtime's Worker, `notes` ([core.host.workerd worker.ts](../../packages/core.host.workerd/src/worker.ts)): the edge,
   `AppRuntimeDO` and `ProfileDO`, and a service binding (`FRAGMENT__<ID>`, entrypoint
   `FragmentEntrypoint`) to each fragment Worker;
-- one Worker per fragment with a server half, `notes-<id, dots to hyphens>`
+- one Worker per fragment with a server part, `notes-<id, dots to hyphens>`
   ([core.host.workerd fragment-worker.ts](../../packages/core.host.workerd/src/fragment-worker.ts)): its `FragmentDO` instances, one per
   (app runtime, fragment), with no public URL (`workers_dev: false`). Its entrypoint reaches only
   instances of its own fragment.
@@ -231,35 +225,19 @@ which is why esbuild stays in `devDependencies`.
 
 ## Where things live
 
-| Path                                                                                               | What it is                                                                                                                                                                                                                                                                                                                    |
-| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `../../docs/platform-architecture.md` | typed tokens, how fragments register adapters and commands, and how they import each other |
-| `../../packages/core.sdk/src/` (`@statewalker/core.sdk`)                                     | the model, host-free: `tokens.ts`, `registry.ts`, `adaptable.ts`, `workspace.ts` (handles, URIs, views, memo), `fragment.ts` (the format, `contribute`, `checkRequires`), `runtime-api.ts` (`Settings`, `Vault`), `catalog.ts`                                                                                                |
-| `../../packages/core.host/src/` (`@statewalker/core.host`)                           | the three Durable Object bodies: `runtime-cell.ts` (configuration, settings and vault adapters, the client surface), `fragment-cell.ts` (a fragment's instance), `profile-cell.ts`                                                                                                                                            |
-| `../../packages/core.host/src/` (storage)                                                   | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the `sqlite` backend; the registry is `core.sdk/files`), `page-files.ts` / `page.ts` (the page's storages served to the runtime, its `./page` entry)                                                                                                                                    |
-| `../../fragments/system.s3/src/backend.ts` (`@statewalker/system.s3/backend`)                      | the `s3` backend, enabled by `src/hosts/backends.ts` on every host, and a DOMParser for the SDK where there is none                                                                                                                                                                                                           |
-| `../../packages/core.sdk/src/access/` (`@statewalker/core.sdk/access`, `/access/tokens`) | roles and path rules; session tokens (Biscuit), attenuation, the authorizer the app runtime runs (NOTES §21, §28) |
-| `../../packages/core.host/src/edge/` (`@statewalker/core.host/edge`)                                         | `edge.ts` (the one edge every host answers through: sign-in, the token check, the runtime's public methods, the content route, the WebSocket upgrades, the debug routes with `DEBUG_API`), `mcp.ts` (the runtime's `mcp`-exposed commands as an MCP server at `/mcp/<user>/<name>`, NOTES §22)                                |
-| `../../fragments/system.peers/src/mesh/` (`@statewalker/system.peers/mesh`)                             | `peers.ts` (the edge served to HTTPeers peers, `/peers/<peerId>/…` on the calling side, NOTES §23)                                                                                                                                                                                                                            |
-| `../../packages/core.host.node/src/` (`@statewalker/core.host.node`)                               | `local-host.ts` (the cells in one process), `backends.ts` (the `node` files backend)                                                                                                                                                                                                                                          |
-| `../../packages/core.host.workerd/src/` (`@statewalker/core.host.workerd`)                         | `worker.ts` (`runtimeWorker(catalog)`: DO shells over the edge), `fragment-worker.ts` (one fragment's Worker on Cloudflare), `cloudflare.ts` (the deployment's configurations from the catalog)                                                                                                                               |
-| `../../packages/core.host.browser/src/` (`@statewalker/core.host.browser`)                         | `worker.ts` (`serveBrowserHost`: CellB in the page's Dedicated Worker, which `web/cellb-host.ts` calls), `backends.ts` (the `opfs` and `local` files backends), `folder-handles.ts`                                                                                                                                           |
-| `src/hosts/`                                                                                       | the app's entries, its catalog on each host: `entry-workerd.ts`, `entry-node.ts`, `entry-browser.ts`                                                                                                                                                                                                                          |
-| `../../packages/core.sdk/src/` (`@statewalker/core.sdk/a2ui`, `/client`)                     | `a2ui-messages.ts` (the platform's A2UI 1.0 builders, over webrun-views' `ui`), `a2ui-views.ts` (the `Editor` view, editor refs and head), `client-half.ts` (what a client half gets: the instance context, `draftText`)                                                                                                      |
-| `../../fragments/system.files/src/code-editor.ts` (`@statewalker/system.files/code-editor`)        | CodeMirror for the editing fragments' client halves                                                                                                                                                                                                                                                                           |
-| `../../packages/core.host/src/` (views)                                                     | `runtime-views.ts` (the fragments' view types on `@statewalker/webrun-views/declarative`'s hub, with what the runtime adds: callers' tokens, read-only users, connections, component ids, `socketPort`), `subscriber.ts` (a client stub for the scenario and tests)                                                           |
-| `../../packages/core.shell.browser/src/{connection,vault}/` (`@statewalker/core.shell.browser/connection`, `/vault`)                         | the page's runtime without React: transports (`platform.ts`), page storages, page actions, and the vault's client half (WebCrypto, `vaultAgent`, `pageVault`)                                                                                                                                                                 |
-| `../../fragments/<id>/src/` (`@statewalker/<id>`, `@statewalker/fragment.<name>`)                  | every fragment of the catalog, a package of the repository since statewalker-root#759 (S10), with its sidecars; `scripts/build.ts` `fragmentFolder(id)` finds its folder                                                                                                                                                      |
+| Path | What it is |
+| --- | --- |
 | `application.ts`, `catalog.ts` | the notes application (its fragments, brand and setting defaults) and what its hosts run: it, its fragments and those offered to add, their sidecars |
-| `../../fragments/system.files/`                                                                    | the storage behind resources, and every operation on files: opening in the editors each fragment declares (`editors.ts`), create, rename, move, copy, delete, upload, download, mounts (`operations.ts`, `ops.ts`); the text editor                                                                                           |
-| `../../fragments/system.workbench/`, `explorer/`, `s3/`, `l10n/`                                   | the menus, dialogs, notifications and settings dialog; the Explorer (a tree or a list, by keys), File Properties, file panels, which run the files commands on their selection (`FileSelection`); S3 storages; the display language and the texts in it                                                                       |
-| `../../fragments/<id>/src/l10n/`                                                                   | a fragment's translation sidecar, every language in one, its package's `./l10n` entry (`system.explorer.l10n`): `<locale>.json` each, `index.ts` (`defineSidecar({ of, locales, assets })`), and `assets/<locale>/` files replacing the fragment's in that language                                                           |
-| `../../fragments/<name>/assets/`                                                                   | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/`                                                                                                                                                                                                               |
-| `web/` | the Notes application's page: `main.tsx` (`startPage` with its runtime, application and first files), `styles.css` (the platform's page styles and its fragments' sources), `index.html`, and `cellb-host.ts` (CellB in a Dedicated Worker) |
-| `../../packages/core.shell.browser/src/shell/` (`@statewalker/core.shell.browser`) | the platform's page: `page.tsx` (DockView, the phone stack, `startPage`), `components.tsx` (the registry: webrun-views-react's components and the platform's own types), `workbench.tsx`, `files-components.tsx`, `settings-dialog.tsx`, `vault.tsx`, `platform.ts` (the transports), `page-storages.ts`                      |
-| `scripts/` | the application's own: `build.ts` (its folder, catalog, fragment folders and vendored files on `appBuilder`, and the application as devkit's hosts run it), `run.ts` (its hosts, and attach in two tabs), `scenario.ts` (what each host must do); the hosts themselves, the test S3, the CellB project and its server are `@statewalker/devkit.app.node/hosts` |
-| `../../packages/devkit.app.node/src/` (`@statewalker/devkit.app.node`)                 | `build.ts` (`appBuilder`: the Worker, the Cloudflare deployment, the page), `ws-server.ts` (a Node server's WebSocket upgrade and bridge), `file-do-storage.ts` (Durable Object storages in files)                                                                                                                            |
-| `tests/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
+| `src/hosts/` | the app's entries, its catalog on each host: `entry-workerd.ts`, `entry-node.ts`, `entry-browser.ts` |
+| `web/` | the page (`main.tsx`), its styles and the browser host's worker (`cellb-host.ts`) |
+| `scripts/` | the build (`build.ts`), the runner (`run.ts`) and the scenario every host passes (`scenario.ts`) |
+| `tests/` | its tests |
+
+Everything else is a package of its own. Its README says where its code is:
+[`core.sdk`](../../packages/core.sdk), [`core.host`](../../packages/core.host),
+[`core.shell.browser`](../../packages/core.shell.browser), the hosts
+([`node`](../../packages/core.host.node), [`workerd`](../../packages/core.host.workerd),
+[`browser`](../../packages/core.host.browser)) and each [fragment](../../fragments).
 
 ## What will surprise you
 
@@ -278,7 +256,7 @@ which is why esbuild stays in `devDependencies`.
   above the message, says why. `… is served by another process` means another process took that
   port between the moment it was found free and workerd's start: run it again.
 - A panel that stays empty: web_core refused its surface. `pm.mirror.errors` in the page's console
-  says why, for example `Component id 'x.y' must be a valid UAX #31 identifier` ([platform-notes.md](../../docs/platform-notes.md) §13).
+  says why, for example `Component id 'x.y' must be a valid UAX #31 identifier`.
 - A run that prints its last step and never exits: a WebSocket or MessagePort is still open.
   workerd waits for sockets to drain before it stops, and Node stays alive for them; the runner
   closes its connections before each restart and at the end.

@@ -581,7 +581,7 @@ const registryBand = (title, line, o = {}) =>
       { kind: "rpc" },
     ),
     badge(7, 838, 476, "rpc"),
-    note(R.x, 432, ["Planned (ADR generic-fragment-do, point 10): the dashed parts."], {
+    note(R.x, 432, ["Planned: the dashed parts."], {
       fill: "#5236b8",
       size: 12,
     }),
@@ -609,7 +609,7 @@ const registryBand = (title, line, o = {}) =>
     W,
     h,
     "A call that wakes an instance, and a call after a move",
-    "Seven numbered steps across the app runtime, the server parts and the host services lanes; the clients, the edge and the views are dimmed. 1: a command gets the gateway by token; the gateway is a stand-in with no link until its first call. 2: the first call makes the link, the host routes the instance's name and wakes the instance, which was asleep with its storage kept. 3: the instance reads its storage back. 4: the answer returns. 5: later calls go directly to the awake instance. A keyed instance, named with a colon and a key after the fragment id, is linked the same way, through f.instance(key). Dashed, planned by the generic-fragment-do decision, point 10: placement in the host lane gives each name a target node and sends owner events, moved and down, on a move or a failure; 6: the event reaches the runtime's link layer, which drops its link to that instance; 7: the call is retried once, only if it is a read or a write with a call id, and reaches the same instance on its new node with its storage and alarm.",
+    "Seven numbered steps across the app runtime, the server parts and the host services lanes; the clients, the edge and the views are dimmed. 1: a command gets the gateway by token; the gateway is a stand-in with no link until its first call. 2: the first call makes the link, the host routes the instance's name and wakes the instance, which was asleep with its storage kept. 3: the instance reads its storage back. 4: the answer returns. 5: later calls go directly to the awake instance. A keyed instance, named with a colon and a key after the fragment id, is linked the same way, through f.instance(key). Dashed, planned: placement in the host lane gives each name a target node and sends owner events, moved and down, on a move or a failure; 6: the event reaches the runtime's link layer, which drops its link to that instance; 7: the call is retried once, only if it is a read or a write with a call id, and reaches the same instance on its new node with its storage and alarm.",
     content,
   );
 }
@@ -685,40 +685,21 @@ const registryBand = (title, line, o = {}) =>
         "the shared modules (core.sdk's declaration API) and every installed runtime half",
         "a new repository version (install, upgrade, remove) restarts it",
       ],
-      { dashed: true },
     ),
-    part(
-      S.x,
-      100,
-      S.w,
-      110,
-      "server",
-      "Server part",
-      [
-        "a facet of its `FragmentDO`",
-        "code id `<id>@<server hash>`",
-        "one dynamic worker per object",
-      ],
-      { dashed: true },
-    ),
+    part(S.x, 100, S.w, 110, "server", "Server part", [
+      "a facet of its `FragmentDO`",
+      "code id `<id>@<server hash>`",
+      "one dynamic worker per object",
+    ]),
     part(S.x + 20, PLACES.storage, S.w - 20, 54, "storage", "Storage", [
       "kept across code changes",
     ]),
     part(S.x + 20, PLACES.keyed, S.w - 26, 72, "keyed", "Keyed instances", ["the same code id"]),
-    part(
-      S.x,
-      440,
-      S.w,
-      92,
-      "server",
-      "`FragmentDO` keeps",
-      [
-        "the alarm, the envelope and access",
-        "checks, the key registry, the purge;",
-        "a new hash restarts the facet",
-      ],
-      { dashed: true },
-    ),
+    part(S.x, 440, S.w, 92, "server", "`FragmentDO` keeps", [
+      "the alarm, the envelope and access",
+      "checks, the key registry, the purge;",
+      "a new hash restarts the facet",
+    ]),
     part(H.x, 100, H.w, 110, "workflow", "Workflows", ["one class per host"], dim),
     part(H.x, PLACES.catalog, H.w, 54, "registry", "Catalog", ["ids, versions"]),
     part(H.x, PLACES.archive, H.w, 100, "archive", "Archive store", [
@@ -765,7 +746,7 @@ const registryBand = (title, line, o = {}) =>
       { kind: "plain" },
     ),
     note(C.x, 616, [
-      "Dashed: planned (ADR generic-fragment-do). Today the halves are compiled into the host's Worker; the catalog pairs them with `withServer`.",
+      "A fragment built into the application loads nothing here: its halves are in the host's Worker, paired in the catalog with `withServer`.",
     ]),
   ].join("");
   writeSvg(
@@ -774,7 +755,7 @@ const registryBand = (title, line, o = {}) =>
     W,
     h,
     "Where a fragment's code is loaded from",
-    "The host services lane zoomed: the catalog lists fragment ids and versions, and the archive store keeps each fragment's code by id and content hash, with a module per half: the runtime half at the package entry dot, the server part at ./server, the client half at ./client. Three dotted brown load arrows leave the archive store. ./server goes into the server part, which runs in a facet of its FragmentDO, under the code id of its fragment id and server hash, one dynamic worker per object; its storage is kept across code changes, and keyed instances run the same code id. The dot entry goes into the app runtime, whose AppRuntimeDO loads one dynamic worker with the code id runtime at the repository version: the shared modules and every installed runtime half; a new repository version restarts it; each runtime half is contributed to the registry in requires order when the runtime wakes. ./client goes, through the edge, to the page, which imports the client half of each fragment that has one. AI agents load no code. The FragmentDO keeps the alarm, the envelope and access checks, the key registry and the purge, and restarts the facet on a new hash. The dashed parts are planned; today the halves are compiled into the host's Worker and paired by the catalog with withServer.",
+    "The host services lane zoomed: the catalog lists fragment ids and versions, and the archive store keeps each fragment's code by id and content hash, with a module per half: the runtime half at the package entry dot, the server part at ./server, the client half at ./client. Three dotted brown load arrows leave the archive store. ./server goes into the server part, which runs in a facet of its FragmentDO, under the code id of its fragment id and server hash, one dynamic worker per object; its storage is kept across code changes, and keyed instances run the same code id. The dot entry goes into the app runtime, whose AppRuntimeDO loads one dynamic worker with the code id runtime at the repository version: the shared modules and every installed runtime half; a new repository version restarts it; each runtime half is contributed to the registry in requires order when the runtime wakes. ./client goes, through the edge, to the page, which imports the client half of each fragment that has one. AI agents load no code. The FragmentDO keeps the alarm, the envelope and access checks, the key registry and the purge, and restarts the facet on a new hash. A fragment built into the application loads nothing here: its halves are in the host's Worker, paired in the catalog with withServer.",
     content,
   );
 }

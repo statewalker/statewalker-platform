@@ -1,5 +1,4 @@
 ---
-title: Legend
 description: "The colours, glyphs, arrows, lanes and names every diagram of the fragment guide uses, so a part looks and is called the same on every page."
 ---
 
@@ -88,8 +87,8 @@ The guide calls each thing by one name, the platform's (statewalker-root's `GLOS
 | **Contract** | the fragment's `api.ts`: `ID`, its tokens and their types; the only file others import | interface file, manifest |
 | **Token** | a typed string id, `<fragment id>/<local key>`, built by `declare(ID)`: a command token, an adapter token, a change token, a view object | key class, symbol |
 | **Runtime half** | the fragment's `index.ts`: its contributions to the app runtime | client side, front end |
-| **Server part** | the fragment's `server.ts` and the Durable Object (or facet) it runs in: storage, caches, Workflows | server half (older), backend, Fragment DO |
-| **Fragment instance** | the server part's main instance, one per app runtime: `<user>/<app>/<fragment>` | main DO, root object |
+| **Server part** | the fragment's `server.ts` and the Durable Object (or facet) it runs in: storage, caches, Workflows | backend, Fragment DO |
+| **Fragment instance** | the server part's main instance, one per app runtime: `<user>/<name>/<fragment>` | main DO, root object |
 | **Keyed instance** | one more Durable Object of the same fragment per key: `<...>/<fragment>:<key>` | child DO, shard |
 | **Client half** | the fragment's `client.ts`: React components for custom view parts; optional | client plugin |
 | **App runtime** | one Durable Object per user and application: the workspace, the registry, the views, the commands, the adapters | session, environment |

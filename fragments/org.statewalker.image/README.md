@@ -1,6 +1,6 @@
 # @statewalker/fragment.image
 
-Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. It has no commands and no server half: only views of a file, and a client half that draws the viewer's image.
+Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. It has no commands and no server part: only views of a file, and a client half that draws the viewer's image.
 
 ## Provides
 
@@ -28,7 +28,7 @@ Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and
 
 - `resource+meta://<project>/<path>` (the `MetaView` token in `/api`): `{ mime: "application/json", body: { format, width, height } }`. The width and height are read from a PNG's header; a JPEG, GIF or WebP gives its format with a size of 0.
 - `resource+thumb://<project>/<path>?w=128` (`ThumbView`): a PNG decoded, scaled to that width and encoded as a JPEG (`image/jpeg`). A JPEG, GIF or WebP is not decoded: its thumbnail is the text `"<FORMAT> image"`. The PNG decoder handles 8-bit, non-interlaced PNGs and refuses others by name.
-- The viewer (the view type `org.statewalker.image/viewer`, the resource's editor): the file's path as its title, "PNG image, 4 × 2", and the image itself, named by its `uri` (with its `mime`), never its bytes: values on the wire stay small, and large content travels by reference (statewalker-root#907, ADR surface-data-and-editor-races decision 2). It is what system.files' `OpenResource` opens for an image.
+- The viewer (the view type `org.statewalker.image/viewer`, the resource's editor): the file's path as its title, "PNG image, 4 × 2", and the image itself, named by its `uri` (with its `mime`), never its bytes: values on the wire stay small, and large content travels by reference. It is what system.files' `OpenResource` opens for an image.
 - Each view checks the caller's rights on the file through system.files: a stranger opens nothing.
 - The client half (`client/client.tsx`) defines `ImageViewer`: it reads the image's bytes through the runtime's content route, as the page's member, and shows them from a blob URL, as org.statewalker.pdf does. The view's `rev`, a hash of the bytes, changes when the file does, so the page reads it again; a stand-in that is not an image a browser draws has no `uri`, and draws nothing. While it reads it says "Loading the image…"; a read that fails or finds nothing says "The image could not be read." Both texts come translated in the view's `labels` (de, fr, ru in `org.statewalker.image.l10n`).
 
@@ -41,7 +41,9 @@ Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -49,7 +51,12 @@ import image from "@statewalker/fragment.image";
 
 // a 4 × 2 red PNG, base64
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP4z8AARwzIHABvqgf5gNwAKAAAAABJRU5ErkJggg==";
-const app = await testApplication([l10n, workbench, files, image], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  image,
+], { owner: "alice" });
 await app.run(WriteFile, { uri: "resource://notes/pic.png", base64: PNG });
 await app.host.api("runtime", app.runtime, "open", "resource+meta://notes/pic.png");
 // { mime: "application/json", body: { format: "PNG", width: 4, height: 2 } }

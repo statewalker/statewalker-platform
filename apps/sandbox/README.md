@@ -12,7 +12,7 @@ files and the network only through what you grant it on the page, which is nothi
 
 **Opens on:** `org.statewalker.sandbox/show`.
 
-**Hosts:** `browser`, `node`, `workerd`.
+**Hosts:** `browser`.
 <!-- provides:end -->
 
 The sandbox fragment, [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), runs

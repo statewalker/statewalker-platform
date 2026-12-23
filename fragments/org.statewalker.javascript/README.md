@@ -1,6 +1,6 @@
 # @statewalker/fragment.javascript
 
-Gives every JavaScript and TypeScript file four more views: its syntax tree, its JavaScript with the types removed, a minified version, and a Markdown summary of what it declares. They open like any resource and follow the file's writes; the fragment has no commands and no server half.
+Gives every JavaScript and TypeScript file four more views: its syntax tree, its JavaScript with the types removed, a minified version, and a Markdown summary of what it declares. They open like any resource and follow the file's writes; the fragment has no commands and no server part.
 
 ## Provides
 
@@ -37,13 +37,20 @@ A file of another kind has none of these views. system.files' `ViewsOf` lists th
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import javascript from "@statewalker/fragment.javascript";
 
-const app = await testApplication([l10n, workbench, files, javascript], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  javascript,
+], { owner: "alice" });
 const open = (uri: string) => app.host.api("runtime", app.runtime, "open", uri);
 await app.run(WriteFile, { uri: "resource://notes/add.ts", text: "export const add = (a: number, b: number) => a + b;\n" });
 await open("resource+org.statewalker.javascript.javascript://notes/add.ts");

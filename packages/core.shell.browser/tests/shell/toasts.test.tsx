@@ -4,7 +4,7 @@
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Toasts, WorkbenchDialog } from "../../src/shell/workbench.js";
+import { PAGE, Toasts, WorkbenchDialog } from "../../src/shell/workbench.js";
 
 afterEach(cleanup);
 
@@ -66,7 +66,7 @@ it("draws a member's own notifications (their dialogs view, #415) through the wo
   // its button runs on the member's own view, as them, and closes it there
   expect(run).toHaveBeenCalledWith("workbench-dialogs-bob", {
     name: "run",
-    context: { command: "org.statewalker.build/show-problems", args: {} },
+    context: { page: PAGE, command: "org.statewalker.build/show-problems", args: {} },
   });
   await vi.waitFor(() =>
     expect(run).toHaveBeenCalledWith("workbench-dialogs-bob", {

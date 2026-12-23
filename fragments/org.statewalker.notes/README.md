@@ -42,7 +42,7 @@ Quick notes: a Notes view where people write, list, copy and remove short notes,
 
 **Halves**
 
-- Server half (its fragment instance): `list`, `add`, `remove`.
+- Server part (its fragment instance): `list`, `add`, `remove`.
 - Client half (`../client/client.tsx`): the components `NoteEditor`.
 
 **Requires**
@@ -55,7 +55,7 @@ Quick notes: a Notes view where people write, list, copy and remove short notes,
 - The view object `notes` (one per runtime, every connection sees the same list): the notes sorted by the `sort` setting (`added` or `alphabetical`), a Copy button on each when `copy-buttons` is on, and a field to add a note. Its tab's title and icon are its view type's. Every change, from whatever caller, reloads it: the server part announces `NotesChanged`.
 - The actions point `NoteActions` (`/api`): a fragment that provides one on the workspace gets a button on the Notes view, titled by its own messages (`providers.org.statewalker.notes/action`); the button runs it with the notes and shows its message. `@statewalker/fragment.notes-export` is one.
 - The adapter `Notes` (`/api`): the notes, the only gateway to the server part, acting as each call's caller, for this fragment and others.
-- The server half keeps the notes in the fragment's instance, so they survive the runtime's sleep.
+- The server part keeps the notes in the fragment's instance, so they survive the runtime's sleep.
 - The client half (`client/client.tsx`): the component `NoteEditor` (CodeMirror, from `@statewalker/system.files/code-editor`), where the view writes a note (its button or Mod-S runs the view's `add`).
 - Texts: English inline, French in the sidecar `org.statewalker.notes.l10n`.
 
