@@ -102,6 +102,26 @@ export async function filesPageChecks(
   await panel(WELCOME).locator(".cm-activeLine", { hasText: "## Saved from the page" }).waitFor();
   await tab("Outline").getByRole("button", { name: "Close" }).click();
   console.log("   the Outline panel goes to a heading");
+  // while typing in the editor: Ctrl+O finds a file, Ctrl+P a command, by the keyboard alone
+  await code(WELCOME).click();
+  await page.keyboard.press("Control+o");
+  await page.getByPlaceholder("Find a file").waitFor();
+  const first = page.getByRole("option").first();
+  await first.waitFor();
+  if (!(await first.textContent())?.includes("welcome.md"))
+    throw new Error(`the file last opened is not first: ${await first.textContent()}`);
+  await page.keyboard.type("sample");
+  await page.keyboard.press("Enter");
+  await tab("sample.json").waitFor();
+  await code("editor:resource://notes/data/sample.json").click();
+  await page.keyboard.press("Control+p");
+  await page.getByPlaceholder("Find a command").fill("propert");
+  await page.keyboard.press("Enter");
+  await tab("Properties").waitFor();
+  await tab("Properties").getByRole("button", { name: "Close" }).click();
+  await tab("sample.json").getByRole("button", { name: "Close" }).click();
+  await tab("welcome.md").click();
+  console.log("   Ctrl+O opens a file and Ctrl+P runs a command, from the editor");
   await agent.write(WELCOME, "/text", "# From the agent\n");
   await page.waitForFunction(
     (id) =>

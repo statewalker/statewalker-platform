@@ -190,6 +190,9 @@ export interface SurfaceInfo {
 export interface PageItem {
   label: [key: string, english: string];
   icon?: string;
+  /** Its keys ("Ctrl+O"; Ctrl is Cmd on a Mac). They work while typing too, unless the editor
+   * typed in uses them itself. */
+  key?: string;
   /** Whether this page offers it (a browser without folder pickers does not). */
   available?(): boolean;
   run(): void | Promise<void>;

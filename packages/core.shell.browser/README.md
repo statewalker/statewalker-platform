@@ -6,7 +6,7 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 
 | Entry | What you use it for |
 | --- | --- |
-| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens). `CopyValue`, a value with its Copy button |
+| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens). `CopyValue`, a value with its Copy button. `openPicker`, the page's dialog to find one thing by typing, and `recentFiles`, the files last opened on this page |
 | `./connection` | How a page talks to its runtime, without React: `run`, `call`, `content`, `connect`, `narrow`, `servePageStorages` |
 | `./vault` | The user's vault for secrets, on the page's side: `createVault`, `unlockVault`, `seal`, `unseal`, and passkeys. It needs only Web Crypto, so it works outside a page too |
 | `./styles.css` | The page's styles, for the application's Tailwind stylesheet |
@@ -66,6 +66,29 @@ export const notes = {
   fragments: ["system.workbench", "org.example.notes"],
   branding: { title: "Field Notes", accent: "#0f766e", logo: "assets/logo.svg" },
 };
+```
+
+### A list to choose from
+
+Ctrl+P (Cmd+P on a Mac) opens a dialog of the menu bar's commands. A fragment's client half shows a list of its own in the same dialog. The key of a page item works while the user types, unless the editor uses that key itself:
+
+```ts
+import { openPicker } from "@statewalker/core.shell.browser";
+
+renderer.pageItems?.("file", [
+  {
+    label: ["menu.openRecipe", "Open Recipe…"],
+    key: "Ctrl+Shift+R",
+    run: () =>
+      openPicker({
+        title: ["picker.recipes", "Recipes"],
+        placeholder: ["picker.findRecipe", "Find a recipe"],
+        items: async () => [
+          { id: "soup", label: "Soup", choose: { command: "org.example.recipes/show", args: { id: "soup" } } },
+        ],
+      }),
+  },
+]);
 ```
 
 ### A command from a component

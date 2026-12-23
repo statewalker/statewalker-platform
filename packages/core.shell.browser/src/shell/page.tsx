@@ -119,6 +119,7 @@ import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from ".
 import { LinkToast, useLink } from "./link.js";
 import { NewDevice } from "./link-device.js";
 import { pageOutlines } from "./outlines.js";
+import { fileOf, opened } from "./recent.js";
 import { SignIn } from "./sign-in.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { Toolbox } from "./toolbox.js";
@@ -169,6 +170,8 @@ const front = {
     if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id });
     if (id === front.id) return;
     front.id = id;
+    const file = fileOf(id);
+    if (file) opened.add(RUNTIME, file);
     for (const l of front.listeners) l();
   },
   subscribe(l: () => void) {
@@ -657,6 +660,7 @@ function usePageItems(): Record<string, PointMenuEntry[]> {
     (given[menu] ?? []).map((item) => ({
       label: t(...item.label),
       ...(item.icon ? { icon: item.icon } : {}),
+      ...(item.key ? { hint: item.key } : {}),
       onSelect: () => void item.run(),
     }));
   const menus = Object.fromEntries(Object.keys(given).map((menu) => [menu, entries(menu)]));
