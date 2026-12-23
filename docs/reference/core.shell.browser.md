@@ -57,6 +57,10 @@ A person can also take a view out of the dock into a floating window by dragging
 
 The page's language and direction follow the user's language at once. In a right-to-left language the side areas change sides, and menus and arrow keys follow. DockView's own tab bar stays left to right, because its dragging does not work the other way; each tab's title and each panel's content have the right direction.
 
+## Notifications
+
+A notification shows for six seconds, then stays in the list behind the bell in the header. The bell counts those that came since the list was last opened. The list is kept in this browser, for 30 days and at most 100. A notification's buttons are there only while the runtime still holds it (its last 20).
+
 ## What a component can use
 
 | Name | Does |
