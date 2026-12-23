@@ -2,7 +2,9 @@
 
 Shows who may use a workspace and lets its owners change it: a Team view with each person's role
 and whether they are here now, where an owner adds someone, switches their role or takes their
-access back. The list is the app runtime's own access list; this fragment stores nothing.
+access back. On a host that allows it, an owner also invites new people with a link, and follows
+what became of each invite. The access list and the invites' records are the app runtime's own;
+this fragment stores nothing.
 
 ## Provides
 
@@ -15,14 +17,21 @@ access back. The list is the app runtime's own access list; this fragment stores
 | `set-role` | Give a role | admin |  | `fixed`, `self`, `unknown` |
 | `remove` | Remove from the team | admin |  | `fixed`, `self`, `not-found` |
 | `show` | Team | read |  |  |
+| `invitations` | Invitations | admin |  |  |
+| `cancel-invitation` | Cancel an invite | admin |  |  |
+| `show-invitations` | Invitations | admin |  |  |
 
 **View types**
 
-`system.members/team`
+`system.members/team`, `system.members/invitations`
 
 **Menu items and keys**
 
 - View: Team (`show`)
+
+**Halves**
+
+- Client half (`../client/client.tsx`): the components `InviteSomeone`, `InvitationsPanel`.
 
 **Requires**
 
@@ -36,8 +45,11 @@ access back. The list is the app runtime's own access list; this fragment stores
   the caller's own page first, unless `confirm` is false, then takes access back at once: pages
   already open are disconnected. Both refuse the workspace's own owner (`fixed`) and the caller
   themselves (`self`).
+- `invitations` lists the invites made here with their state; `cancel-invitation` (`{ id }`) ends one
+  that waits. No command makes an invite or tells its link: the client half's dialog asks the host
+  for it (`makeInvite`) and shows it once. It is offered only where the host has `AUTH_INVITES`.
 - No command is exposed to agents, and the runtime refuses an agent's token for these changes.
-- The Team view is one per member (`params.user`), all A2UI. It reloads when the list changes,
+- The Team view is one per member (`params.user`), A2UI but for the Invite button. It reloads when the list changes,
   whoever changed it, and when someone's page connects or leaves. A member who is not an owner sees
   the same list with no actions.
 
@@ -73,6 +85,8 @@ An application includes it by listing `system.members` in `Application.fragments
   across a sleep; each refusal, an agent's included; the owner's view (add, switch, ask, remove);
   a viewer's view, which gains the form when they are made an owner elsewhere, and shows people
   coming and leaving.
+- `tests/client.test.tsx` (jsdom): the invite's dialog and the Invitations view.
+- `packages/core.host.node/tests/invites.test.ts`: invites on the host, from the link to the role.
 - `tests/contract.test.ts`: the commands, their access and that no agent gets one.
   `tests/l10n.test.ts`: the sidecar.
 - `packages/core.host.node/tests/members-adapter.test.ts`: the runtime's `Members` itself.
@@ -83,6 +97,6 @@ An application includes it by listing `system.members` in `Application.fragments
 <!-- layer:begin (pnpm run docs) -->
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/template`](../../apps/template).
 <!-- layer:end -->

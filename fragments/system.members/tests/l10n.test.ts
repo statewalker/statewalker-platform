@@ -1,9 +1,10 @@
-// The sidecar system.members.l10n is complete: every text the fragment asks (`ctx.t("<key>", …)`)
-// and the keys its contributions derive (its menu item, its tab), in de, fr and ru.
+// The sidecar system.members.l10n is complete: every text the fragment asks (`ctx.t("<key>", …)`, texts.ts)
+// and the keys its contributions derive (its menu item, its tabs), in de, fr and ru.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { TEXTS } from "../src/texts.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const asked = readdirSync(SRC)
@@ -12,8 +13,13 @@ const asked = readdirSync(SRC)
     ...readFileSync(join(SRC, f), "utf8").matchAll(/\bt\(\s*"([^"]+)",\s*"([^"]+)"/g),
   ])
   .map((m) => [m[1], m[2]] as [string, string]);
-const ENGLISH = new Map(asked);
-const KEYS = [...ENGLISH.keys(), "menus.view.system.members/show", "views.team"].sort();
+const ENGLISH = new Map([...asked, ...Object.entries(TEXTS)]);
+const KEYS = [
+  ...ENGLISH.keys(),
+  "menus.view.system.members/show",
+  "views.invitations",
+  "views.team",
+].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, only those, and their parameters", (locale) => {
   const texts = JSON.parse(readFileSync(join(SRC, "l10n", `${locale}.json`), "utf8")) as Record<

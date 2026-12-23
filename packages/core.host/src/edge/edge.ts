@@ -77,6 +77,8 @@ const CODES: Record<number, string> = {
   403: "forbidden",
   404: "not-found",
   405: "method-not-allowed",
+  409: "conflict",
+  410: "gone",
   500: "internal",
 };
 
@@ -502,6 +504,9 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
       scheme: "bearer",
       ...(DEV_LOGIN && env.AUTH_DEV === "1" && !peer ? { devLogin: "/auth/dev-login" } : {}),
       ...(env.AUTH_SECRET_KEY && !peer ? { signIn: "/auth/sign-in" } : {}),
+      ...(env.AUTH_SECRET_KEY && env.AUTH_INVITES === "1" && !peer
+        ? { invite: "/auth/invite" }
+        : {}),
     },
     ...(caller ? { caller } : {}),
   };
@@ -541,7 +546,9 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
   )
     return devLogin(request, env);
   if (request.method === "POST" && root === "auth") {
-    const reply = await signIn(request, url, env);
+    const reply = await signIn(request, url, env, (token, runtime, method, args) =>
+      enter(env, { token }, runtime, method, args),
+    );
     if (reply)
       return "error" in reply ? failed(reply.error, reply.status) : Response.json(reply.value);
   }

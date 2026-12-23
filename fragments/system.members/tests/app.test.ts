@@ -155,3 +155,48 @@ test("where people sign in with keys, the team shows names and keeps keys", asyn
   expect(await m.removeMember({ name: "bob", confirm: false })).toEqual({ removed: true });
   expect((await m.listMembers({})).members.map((r) => r.name)).toEqual(["alice"]);
 }, 60_000);
+
+test("an owner follows the invites and cancels one; nobody else reads them", async () => {
+  const { app, m, page } = await team();
+  await m.setRole({ name: "bob", role: "editor" });
+  const record = (id: string, name: string) =>
+    app.host.api(
+      "runtime",
+      app.runtime,
+      "recordInvite",
+      { id, name, level: "read", expires: Date.now() + 60_000 },
+      "alice",
+    );
+  await record("i1", "cleo");
+  await record("i2", "dan");
+  const { tab, id, model } = await page("alice");
+  await tab.until(() => model().waiting === 2);
+  expect(model().invites["invite.open"]).toBe("Invite someone");
+  // an editor's view says nothing of them, and the commands refuse them
+  const bob = await page("bob");
+  await bob.tab.until(() => bob.model().fixed?.length === 2);
+  expect(bob.model()).toMatchObject({ invites: null, waiting: 0 });
+  await expect(app.runAs("bob", api.ListInvitations, {})).rejects.toThrow();
+  await expect(app.runAs("bob", api.ShowInvitations, {})).rejects.toThrow();
+
+  expect(await tab.act(id, "invitations", { page: "p1" })).toEqual({ ok: true });
+  const log = () => tab.model(api.invitationsView("alice")) as Json;
+  await tab.until(() => log()?.invitations?.length === 2);
+  await tab.act(api.invitationsView("alice"), "cancel", { id: "i1" });
+  await tab.until(() => model().waiting === 1);
+  await tab.until(() => log().invitations.some((i: Json) => i.state === "cancelled"));
+  expect(log().invitations.find((i: Json) => i.id === "i1")).toMatchObject({
+    name: "cleo",
+    role: "viewer",
+    by: "alice",
+    state: "cancelled",
+    endedBy: "alice",
+  });
+  // another owner reads the same
+  await m.setRole({ name: "carol", role: "owner" });
+  const carol = await page("carol");
+  await carol.tab.act(carol.id, "invitations", {});
+  await carol.tab.until(
+    () => (carol.tab.model(api.invitationsView("carol")) as Json)?.invitations?.length === 2,
+  );
+}, 60_000);

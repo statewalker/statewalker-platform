@@ -245,6 +245,23 @@ export function authorizeProfileWrite(
   return user;
 }
 
+/** Whose page asks for an invite to this host: the user of a person's own token. One narrowed in
+ * any way that names what it is for is refused (403): the token a runtime gets (`forRuntime`), whose
+ * code anybody may have written, and an agent's. */
+export function authorizeInvite(
+  token: string | undefined,
+  publicKey: string,
+  now = Date.now(),
+): string {
+  const { user, agent, verified } = verifyToken(token, publicKey, now);
+  const code = new Datalog().add`operation(${"invite"}); time(${new Date(now)});`.raw(
+    "allow if user($u);",
+  );
+  if (agent !== undefined || verified.authorize(code.source, { params: code.params }).kind !== "ok")
+    throw new AuthError(403, "Only a person's own page invites somebody", user);
+  return user;
+}
+
 /** Verifies the token, then decides the request; returns the user, or throws a 401 or 403. */
 export const authorize = (
   token: string | undefined,
@@ -331,6 +348,8 @@ export interface Invite {
   expires: number;
   /** Whether it gives a taken name to a new key: for a person who lost theirs. */
   recover: boolean;
+  /** The app runtime it was made in, which keeps its record and gives its person a role. */
+  runtime?: string;
 }
 
 /** An invite: whoever opens it first takes `name` on the host whose key signs it. `ttl` in
@@ -341,15 +360,15 @@ export function issueInvite(
   {
     ttl = 7 * DAY,
     recover = false,
+    runtime,
     now = Date.now(),
-  }: { ttl?: number; recover?: boolean; now?: number } = {},
+  }: { ttl?: number; recover?: boolean; runtime?: string; now?: number } = {},
 ): string {
   if (!isUserName(name))
     throw new Error(`"${name}" is not a name (1 to 64 lowercase letters, digits and hyphens)`);
-  return signed(
-    secretKey,
-    datalog`invite(${crypto.randomUUID()}, ${name}, ${new Date(now + ttl)}, ${recover});`,
-  );
+  const code = datalog`invite(${crypto.randomUUID()}, ${name}, ${new Date(now + ttl)}, ${recover});`;
+  if (runtime !== undefined) code.add`invite_to(${runtime});`;
+  return signed(secretKey, code);
 }
 
 /** What an invite gives; throws a 401 for one this host did not make, or that ended. */
@@ -359,7 +378,14 @@ export function readInvite(text: string, publicKey: string, now = Date.now()): I
     throw new AuthError(401, "Not an invite to this host");
   const expires = Number(ends) * 1000; // a date term: seconds since the epoch
   if (expires <= now) throw new AuthError(401, "The invite has expired");
-  return { id, name, expires, recover: recover === true };
+  const [runtime] = factIn(text, publicKey, "invite_to", 1) ?? [];
+  return {
+    id,
+    name,
+    expires,
+    recover: recover === true,
+    ...(typeof runtime === "string" ? { runtime } : {}),
+  };
 }
 
 /** The id and the end of a challenge; throws a 401 for one this host did not make, or that
