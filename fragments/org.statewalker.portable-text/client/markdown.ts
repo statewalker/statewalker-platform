@@ -1,8 +1,8 @@
 // COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/markdown.ts.
 // Markdown ↔ PortableText, through @portabletext/markdown with its default schema (the editor's
-// schema, ./schema.js, declares the same types). A file is loaded as blocks and saved as the
-// Markdown those blocks give: the first save normalises the spelling (`*a*` for `_a_`, `-` for
-// `*` bullets, joined soft wraps), the structure stays.
+// schema, ./schema.js, declares the same types). The Markdown of blocks has one spelling (`_a_` for
+// `*a*`, `-` for `*` bullets, joined soft wraps), so a file is not saved through these alone:
+// ./document.ts keeps the source of what wasn't edited.
 import type { PortableTextBlock } from "@portabletext/editor";
 import { markdownToPortableText, portableTextToMarkdown } from "@portabletext/markdown";
 
@@ -16,9 +16,4 @@ export function blocksToMarkdown(blocks: readonly PortableTextBlock[] | undefine
   if (!blocks || blocks.length === 0) return "";
   const markdown = portableTextToMarkdown(blocks as PortableTextBlock[]).replace(/\n*$/, "");
   return markdown === "" ? "" : `${markdown}\n`;
-}
-
-/** The Markdown a file reads as once loaded and saved: what an unchanged editor holds. */
-export function normalizeMarkdown(markdown: string): string {
-  return blocksToMarkdown(markdownToBlocks(markdown));
 }

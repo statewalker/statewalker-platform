@@ -714,6 +714,11 @@ export interface SettingsGroup {
   id: string;
   title: string;
   description?: string;
+  /** Its icon in the settings' list: a name of the kit's icons ("palette"), as a view's. */
+  icon?: string;
+  /** The part of the settings' list it is in: "options", what everyone sets (appearance, files,
+   * editors), or "features", what a fragment adds. Default "features". */
+  section?: "options" | "features";
   /** Lower first; then by title. */
   order?: number;
   /** A view object the settings dialog shows in this group, below its settings (a table of

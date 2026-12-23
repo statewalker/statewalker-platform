@@ -109,5 +109,12 @@
   "error.move-root": "{uri} est la racine d'un projet",
   "error.into-itself": "Impossible de placer {name} dans lui-même",
   "error.cannot-move": "Impossible de déplacer {from} vers {to}",
-  "error.cannot-copy": "Impossible de copier {from} vers {to}"
+  "error.cannot-copy": "Impossible de copier {from} vers {to}",
+  "explorer.options": "Plus d'options",
+  "explorer.sort": "Trier",
+  "explorer.sort.nameAsc": "Nom (A à Z)",
+  "explorer.sort.nameDesc": "Nom (Z à A)",
+  "explorer.sort.modifiedDesc": "Modification (récente d'abord)",
+  "explorer.sort.modifiedAsc": "Modification (ancienne d'abord)",
+  "explorer.follow": "Suivre le fichier ouvert"
 }

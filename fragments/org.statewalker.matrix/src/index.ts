@@ -80,7 +80,7 @@ export default defineFragment({
       },
     }),
 
-    settingsGroup({ id: `${ID}/matrix`, title: "Matrix", order: 60 }),
+    settingsGroup({ id: `${ID}/matrix`, title: "Matrix", icon: "messages-square", order: 60 }),
     setting({
       key: CLIENT_SETTING,
       group: `${ID}/matrix`,

@@ -104,7 +104,14 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
     api.Properties.id,
     "system.files/configure-default-editor",
   ]);
-  expect(of(api.TITLE_MENU).slice(-2)).toEqual([api.Refresh.id, api.CollapseAll.id]);
+  // the toolbar's buttons, then what its "…" menu holds
+  expect(of(api.TITLE_MENU)).toEqual([
+    "system.files/new-file",
+    "system.files/new-folder",
+    api.CollapseAll.id,
+  ]);
+  expect(of(api.TITLE_MENU, "1")).toEqual(["system.files/upload", "system.files/download"]);
+  expect(of(api.TITLE_MENU, "2")).toEqual([api.Refresh.id]);
 });
 
 // The amended declaration API (statewalker/statewalker-root#1020): its tokens and keys, built by

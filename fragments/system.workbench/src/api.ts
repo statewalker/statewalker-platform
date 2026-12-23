@@ -162,7 +162,7 @@ export interface ComputedSetting {
 export interface MoreSettingsApi {
   settings(): Promise<{
     /** Groups under one already there ("agent-policy.files"), or new ones; in this order. */
-    groups?: readonly { id: string; title: string; description?: string }[];
+    groups?: readonly { id: string; title: string; description?: string; icon?: string }[];
     settings: readonly ComputedSetting[];
   }>;
 }

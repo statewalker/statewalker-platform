@@ -3,9 +3,9 @@
 // the page's React: the page and the client halves are one build, React one chunk of it.
 //
 // The Markdown is the view object's draft field, shared by every connection: the editor's blocks
-// are written back as Markdown (@portabletext/markdown, ./markdown.ts) after a pause in typing,
-// and another connection's text replaces the blocks (unless it is the same document spelled the
-// way these blocks save it). Mod-S runs the object's `save`.
+// are written back as Markdown after a pause in typing, the parts nobody edited letter for letter
+// (./document.ts), and another connection's text replaces the blocks. Mod-S runs the object's
+// `save`.
 //
 // Source: statewalker-platform apps/files fragments/org.statewalker.portable-text/client/index.tsx. Dropped: the
 // status bar's style and word count, the dirty marker and "Save changes?" (the draft is shared and
@@ -27,7 +27,7 @@ import {
 import { useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
-import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "./markdown.js";
+import { type MarkdownDocument, readDocument, writeDocument } from "./document.js";
 import { Content, DocumentUri, nodes } from "./nodes.js";
 import { schemaDefinition } from "./schema.js";
 import { Toolbar } from "./toolbar.js";
@@ -81,7 +81,7 @@ export function publishOutline(
 }
 
 interface Shown {
-  blocks: PortableTextBlock[];
+  document: MarkdownDocument;
   /** Bumped when the blocks come from elsewhere: the editor starts again with them. */
   revision: number;
   uri: string;
@@ -91,10 +91,13 @@ interface Shown {
 function RichText({
   shown,
   context,
+  leaving,
   onChange,
   onSave,
 }: {
   shown: Shown;
+  /** Given what writes at once the edit still waiting for its pause: called as the editor closes. */
+  leaving: { flush?(): void };
   context: InstanceContext;
   onChange(markdown: string): void;
   onSave(): void;
@@ -103,13 +106,17 @@ function RichText({
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // after a burst of operations, the editor's value as Markdown (a toolbar change makes no
   // mutation event until the next typing, so operations are watched too)
+  const write = () => {
+    clearTimeout(pending.current);
+    pending.current = undefined;
+    const value = editor.current?.getSnapshot().context.value;
+    if (value) onChange(writeDocument(shown.document, value));
+  };
   const changed = () => {
     clearTimeout(pending.current);
-    pending.current = setTimeout(() => {
-      const value = editor.current?.getSnapshot().context.value;
-      if (value) onChange(blocksToMarkdown(value));
-    }, 150);
+    pending.current = setTimeout(write, 150);
   };
+  leaving.flush = () => pending.current !== undefined && write();
   // the outline too, after a pause: of a change from anywhere, and of the cursor's moves
   const outlined = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const outline = () => {
@@ -118,7 +125,17 @@ function RichText({
       if (editor.current) publishOutline(editor.current, context);
     }, 150);
   };
-  useEffect(() => () => clearTimeout(outlined.current), []);
+  // An editor belongs to the document it was started with (RichText's key): once another writer's
+  // text has replaced it, what it still reports is dropped, never saved over that text.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      clearTimeout(outlined.current);
+      clearTimeout(pending.current);
+    };
+  }, []);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Mod-S inside the editor saves
     <div
@@ -127,22 +144,18 @@ function RichText({
       onKeyDown={(e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
           e.preventDefault();
-          clearTimeout(pending.current);
-          const value = editor.current?.getSnapshot().context.value;
-          if (value) onChange(blocksToMarkdown(value));
+          write();
           onSave();
         }
       }}
     >
       <Content.Provider value={context.content}>
         <DocumentUri.Provider value={shown.uri}>
-          <EditorProvider
-            key={shown.revision}
-            initialConfig={{ schemaDefinition, initialValue: shown.blocks }}
-          >
+          <EditorProvider initialConfig={{ schemaDefinition, initialValue: shown.document.blocks }}>
             <EditorRefPlugin ref={editor} />
             <EventListenerPlugin
               on={(event) => {
+                if (gone.current) return;
                 if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
                   outline();
                 if (event.type === "mutation") changed();
@@ -177,23 +190,26 @@ export function activate(renderer: ClientRenderer): void {
       const element = document.createElement("div");
       const root = createRoot(element);
       let shown: Shown = {
-        blocks: markdownToBlocks(props.text ?? ""),
+        document: readDocument(props.text ?? ""),
         revision: 0,
         uri: props.uri,
         placeholder: props.placeholder,
       };
-      // the Markdown these blocks save as: a text spelled otherwise but the same is no change
-      let current = normalizeMarkdown(props.text ?? "");
+      // the Markdown these blocks save as
+      let current = props.text ?? "";
       const draft = draftText(context, "text", props.text ?? "", (text) => {
-        if (normalizeMarkdown(text) === current) return;
-        current = normalizeMarkdown(text);
-        shown = { ...shown, blocks: markdownToBlocks(text), revision: shown.revision + 1 };
+        if (text === current) return;
+        current = text;
+        shown = { ...shown, document: readDocument(text), revision: shown.revision + 1 };
         render();
       });
+      const leaving: { flush?(): void } = {};
       const render = () =>
         root.render(
           <RichText
+            key={shown.revision}
             shown={shown}
+            leaving={leaving}
             context={context}
             onChange={(markdown) => {
               if (markdown === current) return;
@@ -214,9 +230,12 @@ export function activate(renderer: ClientRenderer): void {
             shown = { ...shown, placeholder: next.placeholder ?? "" };
             render();
           }
+          // what is typed is a local edit from now on, not after its pause: it is not replaced
+          leaving.flush?.();
           draft.remote(next.text ?? "");
         },
         dispose() {
+          leaving.flush?.();
           draft.flush();
           draft.dispose();
           // not while React renders the page (a surface's update): after it

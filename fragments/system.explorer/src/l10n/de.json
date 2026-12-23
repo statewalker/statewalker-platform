@@ -109,5 +109,12 @@
   "error.move-root": "{uri} ist die Wurzel eines Projekts",
   "error.into-itself": "{name} kann nicht in sich selbst abgelegt werden",
   "error.cannot-move": "{from} kann nicht nach {to} verschoben werden",
-  "error.cannot-copy": "{from} kann nicht nach {to} kopiert werden"
+  "error.cannot-copy": "{from} kann nicht nach {to} kopiert werden",
+  "explorer.options": "Weitere Optionen",
+  "explorer.sort": "Sortieren",
+  "explorer.sort.nameAsc": "Dateiname (A bis Z)",
+  "explorer.sort.nameDesc": "Dateiname (Z bis A)",
+  "explorer.sort.modifiedDesc": "Geändert (neueste zuerst)",
+  "explorer.sort.modifiedAsc": "Geändert (älteste zuerst)",
+  "explorer.follow": "Der offenen Datei folgen"
 }
