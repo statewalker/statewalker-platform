@@ -13,6 +13,12 @@ export const TEXTS: Record<string, string> = {
   "jobs.open": "Open",
   "jobs.cancel": "Cancel",
   "jobs.agent": "by {agent}",
+  "jobs.took": "took {time}",
+  "jobs.today": "Today",
+  "jobs.earlier": "Earlier",
+  "jobs.count.running": "In progress: {count}",
+  "jobs.count.waits": "Waiting for you: {count}",
+  "jobs.count.none": "Nothing in progress",
   "job.log": "Log",
   "job.nolog": "Nothing logged yet.",
   "job.result": "Result",
@@ -27,6 +33,14 @@ export const TEXTS: Record<string, string> = {
   "waits.request": "Needs an answer",
   "waits.ask-user": "Needs an answer",
   "waits.approval": "Needs approval",
+};
+
+/** The question before a job is cancelled from a view. */
+export const ASKED: Record<string, string> = {
+  "cancel.title": "Cancel “{title}”?",
+  "cancel.message": "The work stops. What it has already done stays.",
+  "cancel.yes": "Cancel the job",
+  "cancel.no": "Keep it",
 };
 
 /** The starter's notification when a job ends, by how it ended. */
