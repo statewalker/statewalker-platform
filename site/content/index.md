@@ -35,12 +35,30 @@ commands for agents, and keeps its data apart from the others.
 
 ## One command, for a button, an agent and MCP
 
-This is the public contract of `org.statewalker.hello`, the fragment the template application
-starts from. `Greet` is one command. The Hello view's button calls it, and an AI agent or an MCP
-client calls the same command, under the same access check.
+`org.statewalker.hello` is the fragment the template application starts from. `Greet` is one of its
+commands. The Hello view's button calls it, and an AI agent or an MCP client calls the same command,
+under the same access check. From `fragments/org.statewalker.hello/src/api.ts`:
 
-```ts src="fragments/org.statewalker.hello/src/api.ts"
+```ts
+const Name = s.string({
+  pattern: /\S/,
+  maxLength: MAX_NAME,
+  description: `Who to greet (1 to ${MAX_NAME} characters)`,
+});
+// …
+const Greeting = s.object({ message: s.string(), count: Count });
+
+/** Greets `name` with the greeting setting ("Hello" by default) and counts it. */
+export const Greet = command("greet", {
+  title: "Greet",
+  expose: ["agent", "mcp"],
+  input: { name: Name },
+  output: Greeting,
+});
 ```
+
+[The whole contract](https://github.com/statewalker/statewalker-platform/blob/main/fragments/org.statewalker.hello/src/api.ts)
+is one file.
 
 ## Understand it, then build with it
 

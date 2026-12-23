@@ -61,9 +61,10 @@ a page whose cell throws, so these are checked on every pull request.
 The site is not a workspace package, so its cells reach the platform's packages through
 `site.json` `aliases` (each package's built `dist/`, so every module is loaded once), and
 `tsconfig.json` `paths` gives tsc the same modules' types. Add a package to both when a cell
-needs it, and build it before `dev` or `check`. A page shows a sample only as a whole file
+needs it, and build it before `dev` or `check`. A page shows a sample as a whole file
 (`src="…"`): a file of the repository, which its package's typecheck covers, or a module of
 `lib/`, which `tsc -p site` covers; the workflow's `setup` runs both.
+The home page alone quotes part of one; `tests/guide-snippets.test.ts` keeps it true.
 
 ### Modules: the READMEs, rendered in place
 

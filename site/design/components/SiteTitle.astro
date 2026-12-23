@@ -34,6 +34,9 @@ const current = links
     if (current)
       pane.scrollTop =
         current.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 2;
+    // A code block that scrolls takes the keyboard.
+    for (const pre of document.querySelectorAll(".sl-markdown-content pre"))
+      if (pre.scrollHeight > pre.clientHeight) pre.tabIndex = 0;
     // A diagram opens full size when it is pressed.
     for (const img of document.querySelectorAll(".sl-markdown-content p > img[src*='.svg']")) {
       const link = document.createElement("a");

@@ -1,4 +1,4 @@
-// The fragment guide shows code cut from real files, each introduced by its path (docs/guide/
+// The fragment guide and the site's home page show code cut from real files, each introduced by its path (docs/guide/
 // WRITING.md). Every line a snippet shows must still be in the file it names, so a page fails here
 // when the code it quotes moves on. `// …` marks a cut and is not compared.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 const root = join(import.meta.dirname, "..");
-const guide = join(root, "docs/guide");
 
 interface Snippet {
   line: number;
@@ -17,7 +16,7 @@ interface Snippet {
 /** The fences of `page` whose introduction, the sentence that ends with ":" right before them, names
  * a file of the repository: the last path it names. */
 function snippets(page: string): Snippet[] {
-  const lines = readFileSync(join(guide, page), "utf8").split("\n");
+  const lines = readFileSync(join(root, page), "utf8").split("\n");
   const found: Snippet[] = [];
   for (let i = 0; i < lines.length; i++) {
     if (!/^\s*```(ts|tsx|json)\s*$/.test(lines[i] as string)) continue;
@@ -39,7 +38,12 @@ function snippets(page: string): Snippet[] {
   return found;
 }
 
-const pages = readdirSync(guide).filter((f) => /^\d\d-.*\.md$/.test(f));
+const pages = [
+  ...readdirSync(join(root, "docs/guide"))
+    .filter((f) => /^\d\d-.*\.md$/.test(f))
+    .map((f) => `docs/guide/${f}`),
+  "site/content/index.md",
+];
 
 test.each(pages)("%s quotes the code as it is", (page) => {
   const stale: string[] = [];
@@ -62,6 +66,7 @@ test.each(pages)("%s quotes the code as it is", (page) => {
   expect(stale).toEqual([]);
 });
 
-test("the guide's snippets are found", () => {
+test("the snippets are found", () => {
+  expect(snippets("site/content/index.md")).toHaveLength(1);
   expect(pages.flatMap(snippets).length).toBeGreaterThan(30);
 });
