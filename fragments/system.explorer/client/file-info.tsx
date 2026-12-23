@@ -152,7 +152,7 @@ function Bar({ progress, className }: { progress: Progress; className?: string }
         // no value: how far it is is not known
         value={at === undefined ? null : Math.round(at)}
         className={cn(
-          "h-0.5 bg-muted-foreground/10 transition-all group-hover/bar:h-1 group-hover/bar:bg-sky-600/20",
+          "h-0.5 bg-muted-foreground/10 transition-colors group-hover/bar:bg-sky-600/20",
           "*:data-[slot=progress-indicator]:bg-muted-foreground/35 group-hover/bar:*:data-[slot=progress-indicator]:bg-sky-600 dark:group-hover/bar:*:data-[slot=progress-indicator]:bg-sky-400",
           at === undefined && "animate-pulse *:data-[slot=progress-indicator]:transform-none!",
         )}
@@ -163,7 +163,8 @@ function Bar({ progress, className }: { progress: Progress; className?: string }
 
 /** A row's heaviest status as a badge (a click lists them all) and its progress, a line at the
  * row's foot, beside the name in the row's own flex line: when it gets narrow the progress's words
- * give way first, never the file's name. The row is `relative`. */
+ * give way first, never the file's name. The row is `relative` and says where its icon starts
+ * (`--file-icon`): the line starts there and ends as far from the row's other side. */
 export function RowInfo({
   info,
   name,
@@ -181,18 +182,24 @@ export function RowInfo({
     <>
       {progress ? (
         <>
-          <span
-            className="max-w-32 min-w-0 shrink-[99999] truncate text-xs font-normal text-muted-foreground"
-            title={progress.label}
-          >
-            {progress.label}
-          </span>
+          {/* beside a badge there is no room for words: the line's tooltip says them */}
+          {status ? null : (
+            <span
+              className="max-w-32 min-w-0 shrink-[99999] truncate text-xs font-normal text-muted-foreground"
+              title={progress.label}
+            >
+              {progress.label}
+            </span>
+          )}
           {at === undefined ? null : (
             <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
               {Math.round(at)}%
             </span>
           )}
-          <Bar progress={progress} className="absolute inset-x-2 bottom-px" />
+          <Bar
+            progress={progress}
+            className="absolute inset-x-(--file-icon) bottom-0 min-w-12 pb-0.5"
+          />
         </>
       ) : null}
       {info && status ? (

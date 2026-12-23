@@ -449,7 +449,13 @@ function TreeItem({
         row.root && "font-semibold",
         drop.over && "bg-primary/10 ring-1 ring-primary",
       )}
-      style={{ paddingInlineStart: `${0.25 + depth * 0.875}rem` }}
+      style={
+        {
+          paddingInlineStart: `${0.25 + depth * 0.875}rem`,
+          // after the chevron and its gap, where there is one
+          "--file-icon": `${0.25 + depth * 0.875 + (list ? 0 : 1.125)}rem`,
+        } as React.CSSProperties
+      }
     >
       {list ? null : (
         <Icon
@@ -841,7 +847,7 @@ function PanelRow({
       {...(row.kind === "up" ? {} : dragProps(drag))}
       {...drop.props}
       className={cn(
-        "relative flex cursor-default items-center gap-2 px-2 py-1 select-none hover:bg-accent/60",
+        "relative flex cursor-default items-center gap-2 px-2 py-1 [--file-icon:0.5rem] select-none hover:bg-accent/60",
         selected && "bg-primary/10 font-medium hover:bg-primary/15",
         cursor && "outline outline-1 -outline-offset-1 outline-ring",
         drop.over && "bg-primary/10",
