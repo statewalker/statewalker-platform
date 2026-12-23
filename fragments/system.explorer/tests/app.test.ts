@@ -6,10 +6,23 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.sdk";
+import {
+  type AnyFragment,
+  command,
+  commandToken,
+  defineFragment,
+  provide,
+  withServer,
+} from "@statewalker/core.sdk";
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import filesRuntime from "@statewalker/system.files";
-import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  FileInfoChanged,
+  FileStatus,
+  ListFiles,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -24,8 +37,13 @@ const files = withServer(filesRuntime, filesServer);
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
 
-async function explorerRuntime() {
-  const app = await testApplication([l10n, workbench, files, explorer], { owner: "alice" });
+/** Announces that what a test fragment says about files changed. */
+const Say = commandToken("test.said/say", { title: "Say" });
+
+async function explorerRuntime(more: AnyFragment[] = []) {
+  const app = await testApplication([l10n, workbench, files, explorer, ...more], {
+    owner: "alice",
+  });
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
   await run(WriteFile, { uri: "resource://notes/docs/plan.md", text: "# Plan\n" });
   await run(WriteFile, { uri: "resource://notes/docs/todo.txt", text: "buy bread" });
@@ -167,4 +185,34 @@ test("a context menu's command brings the view it shows to the front, on its pag
   expect(tab.model(own).focus).toMatchObject({ page: "p1" });
   // not on every page
   expect(tab.model(WORKBENCH_VIEW).focus).toBeFalsy();
+}, 60_000);
+
+test("what other fragments say changes `info`, without listing the panel's folder again", async () => {
+  const said = defineFragment({
+    id: "test.said",
+    contributes: [
+      provide(FileStatus, { level: "workspace", create: () => ({ read: async () => ({}) }) }),
+      command(Say, async (ctx) => {
+        ctx.workspace.publish(FileInfoChanged, { uris: [] });
+        return {};
+      }),
+    ],
+  });
+  const quiet = await explorerRuntime();
+  const { surfaceId: none } = await quiet.run(NewPanel, { uri: "resource://notes/docs" });
+  await quiet.tab.until(() => names(quiet.tab.model(none)?.rows).length === 2);
+  expect(quiet.tab.model(none).info).toBe("");
+
+  const { run, tab } = await explorerRuntime([said]);
+  const { surfaceId } = await run(NewPanel, { uri: "resource://notes/docs" });
+  await tab.until(() => tab.model(surfaceId)?.info);
+  const before = tab.model(surfaceId).info;
+  await run(Say);
+  await tab.until(() => tab.model(surfaceId).info !== before);
+  const [listed, spoken] = tab.model(surfaceId).info.split(".");
+  expect(listed).toBe(before.split(".")[0]);
+  expect(Number(spoken)).toBe(Number(before.split(".")[1]) + 1);
+  // a file added is still seen
+  await run(WriteFile, { uri: "resource://notes/docs/new.txt", text: "n" });
+  await tab.until(() => names(tab.model(surfaceId).rows).includes("new.txt"));
 }, 60_000);

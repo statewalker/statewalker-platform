@@ -25,7 +25,7 @@ const commands = Object.values(api)
 
 test("the fragment is system.files, its api's ID; every command is under it", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands.length).toBe(35);
+  expect(commands.length).toBe(37);
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
 });
 

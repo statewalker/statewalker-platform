@@ -127,26 +127,33 @@ export const entries = (items: MenuItem[], select: (item: MenuItem) => void): Po
   }));
 
 /** A context menu of a view object's `/menu` items that apply to `kind`: each runs the object's
- * `run` action with the item's command and the entry's URI. */
-export function useContextMenu(p: Pick<ComponentProps, "client" | "surfaceId">) {
+ * `run` action with the item's command and the entry's URI. `more` gives items asked for when the
+ * menu opens: they come after the others once it answers, and run with their own arguments. */
+export function useContextMenu(
+  p: Pick<ComponentProps, "client" | "surfaceId">,
+  more?: (uri: string, kind: string) => Promise<MenuItem[]>,
+) {
   const t = useT();
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
+  const [offered, setOffered] = useState<{ at: object; items: MenuItem[] }>();
   const menu = ((p.client.model(p.surfaceId) as Json)?.menu ?? []) as MenuItem[];
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
+  const act = (item: MenuItem, context: Json) =>
+    runOn(p.client, p.surfaceId, "run", {
+      command: item.command,
+      ...context,
+      args: item.args ?? {},
+    });
   const element = open ? (
     <PointMenu
       label={t("menu.context", "Context menu")}
       at={open}
-      items={entries(
-        shown,
-        (item) =>
-          runPageItem(item, open.uri) ||
-          runOn(p.client, p.surfaceId, "run", {
-            command: item.command,
-            uri: open.uri,
-            args: item.args ?? {},
-          }),
-      )}
+      items={[
+        ...entries(shown, (item) => runPageItem(item, open.uri) || act(item, { uri: open.uri })),
+        ...(offered?.at === open ? entries(offered.items, (item) => act(item, {})) : []).map(
+          (item, i) => (i === 0 ? { ...item, separator: true } : item),
+        ),
+      ]}
       onClose={() => setOpen(undefined)}
     />
   ) : null;
@@ -158,7 +165,12 @@ export function useContextMenu(p: Pick<ComponentProps, "client" | "surfaceId">) 
       kind: string,
     ) => {
       e.preventDefault();
-      setOpen({ x: e.clientX, y: e.clientY, uri, kind });
+      const at = { x: e.clientX, y: e.clientY, uri, kind };
+      setOpen(at);
+      more?.(uri, kind).then(
+        (items) => setOffered({ at, items }),
+        () => {}, // the menu stays as it is
+      );
     },
   };
 }
