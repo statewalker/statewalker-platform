@@ -1,0 +1,19 @@
+{
+  "viewer.locale": "fr",
+  "viewer.loading": "Chargement du fichier…",
+  "viewer.failed": "Le fichier n’a pas pu être lu.",
+  "viewer.unreadable": "Ce fichier ne peut pas être affiché : il est endommagé, protégé ou non pris en charge.",
+  "viewer.tooLarge": "Ce fichier est trop volumineux pour être affiché.",
+  "viewer.thumbnails": "Miniatures",
+  "viewer.zoomIn": "Zoom avant",
+  "viewer.zoomOut": "Zoom arrière",
+  "viewer.zoom": "Zoom",
+  "viewer.fitWidth": "Ajuster à la largeur",
+  "viewer.fitPage": "Ajuster à la page",
+  "viewer.page": "Page",
+  "viewer.slide": "Diapositive",
+  "viewer.previous": "Précédent",
+  "viewer.next": "Suivant",
+  "viewer.comments": "Commentaires",
+  "viewer.changes": "Suivi des modifications"
+}

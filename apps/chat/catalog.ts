@@ -16,6 +16,8 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import office from "@statewalker/fragment.office";
+import officeTexts from "@statewalker/fragment.office/l10n";
 import pdf from "@statewalker/fragment.pdf";
 import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
@@ -65,6 +67,7 @@ export const catalog = newCatalog(
     chat,
     image,
     markdown,
+    office,
     pdf,
     search,
     wiki,
@@ -74,6 +77,7 @@ export const catalog = newCatalog(
     workbench,
     chatTexts,
     imageTexts,
+    officeTexts,
     markdownTexts,
     searchTexts,
     wikiTexts,
