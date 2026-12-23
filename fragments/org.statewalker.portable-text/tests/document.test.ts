@@ -188,6 +188,15 @@ describe("a list is written as a whole", () => {
     expect(writeDocument(doc, doc.blocks.toSpliced(at, 0, added))).toBe(saved);
   });
 
+  test.each([
+    ["1. a\n- b\n\nend\n", "1. a\n   - b\n\nend\n"],
+    ["1. a\n- b\n- c\n\nend\n", "1. a\n   - b\n- c\n\nend\n"],
+  ])("an item of the list below, nested under this one: %j", (text, saved) => {
+    const doc = readDocument(text);
+    const nested = doc.blocks.map((b, i) => (i === 1 ? { ...b, level: 2 } : b));
+    expect(writeDocument(doc, nested)).toBe(saved);
+  });
+
   test("the list beside an edited one stays as it was", () => {
     const text = "* a\n* b\n\n1. c\n";
     const doc = readDocument(text);

@@ -230,6 +230,8 @@ export function activate(renderer: ClientRenderer): void {
             shown = { ...shown, placeholder: next.placeholder ?? "" };
             render();
           }
+          // what is typed is a local edit from now on, not after its pause: it is not replaced
+          leaving.flush?.();
           draft.remote(next.text ?? "");
         },
         dispose() {

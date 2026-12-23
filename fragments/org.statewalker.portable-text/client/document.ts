@@ -206,13 +206,16 @@ function keptIn(doc: MarkdownDocument, blocks: readonly PortableTextBlock[]): Ma
     i += keys.length - 1;
   }
   // A list is written as a whole: one that an item was added to, at its start or its end, is not
-  // as it was. The list that stood beside it in the file is another one.
+  // as it was. The list that stood beside it in the file is another one, but for an item nested
+  // under this one since.
   const inKept = (i: number) =>
     [...kept].some(
       ([from, piece]) => i >= from && i < from + (doc.pieces[piece]?.keys.length ?? 0),
     );
   const joins = (i: number, piece: number) =>
-    !!blocks[i]?.listItem && !inKept(i) && Math.abs((pieceAt(i) ?? -2) - piece) !== 1;
+    !!blocks[i]?.listItem &&
+    !inKept(i) &&
+    (Number(blocks[i]?.level ?? 1) > 1 || Math.abs((pieceAt(i) ?? -2) - piece) !== 1);
   for (let more = true; more; ) {
     more = false;
     for (const [from, piece] of kept) {

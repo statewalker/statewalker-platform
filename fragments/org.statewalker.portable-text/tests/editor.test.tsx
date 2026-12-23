@@ -123,3 +123,19 @@ test("what is typed in such a field is written without leaving it, and when the 
   dispose = undefined;
   expect(written.at(-1)).toBe(NOTE.replace("plan", "wall"));
 });
+
+test("another writer's text does not replace what is being typed", async () => {
+  const { written, update } = await opened(NOTE);
+  const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Properties" });
+  const typed = "---\ntags: [roof]\n---";
+  await act(async () => {
+    field.focus();
+    field.value = typed;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await update(NOTE.replace("a *star*", "their *star*"));
+  await waitFor(() => expect(written.at(-1)).toBe(NOTE.replace("plan", "roof")), { timeout: 3000 });
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Properties" }).value).toBe(
+    typed,
+  );
+});
