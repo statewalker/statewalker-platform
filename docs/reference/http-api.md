@@ -34,6 +34,16 @@ On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "use
 
 A platform that runs in the browser tab (`?host=browser`) needs no login: the tab holds its key, and only its own page can call it.
 
+### Sharing with a person
+
+An access list and a path rule hold a person's public key, written `key:<public key>`, not their name. `share` and `setRules` accept a name and look the key up, so a page shows names and nobody types a key. They accept a key too: a signed-in person finds theirs in `/.well-known/host.json`, in `caller.teams`.
+
+- **A name nobody has yet** is refused with a 404. Send the person an invite link first. The name of a team is accepted once somebody in that team has tried to open the runtime.
+- **After a recovery**, the person keeps their own runtimes. What others shared with them ends with the lost key: an administrator of each runtime shares with the name again, and the path rules set with `setRules` for that name then apply to the new key.
+- **A path rule that still has a name**, such as one declared with a project, can only narrow what that person may do.
+
+On a host whose people have no keys (a development host, a page that is its own host), an access list holds user names.
+
 ## A runtime's addresses
 
 All are under `/runtimes/<user>/<name>/`.

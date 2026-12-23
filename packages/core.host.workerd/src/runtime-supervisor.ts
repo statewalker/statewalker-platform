@@ -207,7 +207,7 @@ interface Scope {
 
 /** Throws unless a facet of `scope` may call `method` of the object `name`: its runtime's
  * fragment instances, its owner's profile (and its runtime's own entry in the profiles of the
- * people it is shared with), and its owner's archives. */
+ * people it is shared with, and their public keys), and its owner's archives. */
 function checkScope(
   { runtime, owner }: Scope,
   binding: string,
@@ -221,6 +221,7 @@ function checkScope(
       : binding === "PROFILE"
         ? // how a person signs in is the edge's alone: installed code gives nobody's name away
           (name === owner && !isEdgeOnly("profile", method)) ||
+          method === "principal" || // a public key, for whoever the runtime is shared with
           ((method === "listRuntime" || method === "unlistRuntime") && args[0] === runtime)
         : binding === "STORE" &&
           name === STORE_OBJECT &&

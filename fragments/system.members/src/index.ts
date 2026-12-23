@@ -11,7 +11,7 @@ import {
   Members,
   Views,
 } from "@statewalker/core.sdk";
-import { levelOf, roleOf } from "@statewalker/core.sdk/access";
+import { AuthError, levelOf, roleOf } from "@statewalker/core.sdk/access";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -56,8 +56,10 @@ function changeable(
     .get(Members)
     .list(callerOf(ctx))
     .find((m) => m.name === name);
-  if (grant?.owner) return fail(token, "fixed", { name });
-  if (name === whose(ctx)) return fail(token, "self", { name });
+  const refuse = (code: "fixed" | "self") =>
+    token === SetRole ? fail(SetRole, code, { name }) : fail(RemoveMember, code, { name });
+  if (grant?.owner) return refuse("fixed");
+  if (name === whose(ctx)) return refuse("self");
   return grant;
 }
 
@@ -73,7 +75,13 @@ export default defineFragment({
     command(SetRole, async (ctx, { name: given, role }) => {
       const name = given.trim();
       changeable(ctx, SetRole, name);
-      await ctx.get(Members).set(name, levelOf(role), callerOf(ctx));
+      try {
+        await ctx.get(Members).set(name, levelOf(role), callerOf(ctx));
+      } catch (e) {
+        // on a host whose people sign in with keys, a name nobody has
+        if (e instanceof AuthError && e.status === 404) return fail(SetRole, "unknown", { name });
+        throw e;
+      }
       return listOf(ctx);
     }),
     command(RemoveMember, async (ctx, { name: given, confirm = true }) => {
