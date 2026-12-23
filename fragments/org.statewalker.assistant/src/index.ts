@@ -23,7 +23,7 @@ import {
 import { Agents } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { MoreSettings, Workbench } from "@statewalker/system.workbench/api";
-import { ID, Transcripts, TurnStreams, turnStreams } from "./api.js";
+import { ID, Suggested, suggested, Transcripts, TurnStreams, turnStreams } from "./api.js";
 import { commands } from "./commands.js";
 import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
 import { gate, type Settings } from "./session.js";
@@ -50,6 +50,8 @@ export default defineFragment({
     adapter(Transcripts, forward("events", "append", "clear")),
     // a running turn's progress, to the view action that streams it (#908)
     provide(TurnStreams, { level: "workspace", create: () => turnStreams() }),
+    // what each member was last suggested, to their views
+    provide(Suggested, { level: "workspace", create: () => suggested() }),
     ...views(),
     ...commands(),
     settingsGroup({
