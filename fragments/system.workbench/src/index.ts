@@ -65,6 +65,8 @@ export default defineFragment({
     settingsGroup({
       id: NOTICES_GROUP,
       title: "Notifications",
+      icon: "bell",
+      section: "options",
       description: "What shows as it happens, and what the bell only lists",
       order: 8,
     }),
@@ -83,6 +85,8 @@ export default defineFragment({
     settingsGroup({
       id: "appearance",
       title: "Appearance",
+      icon: "palette",
+      section: "options",
       description: "How the workbench looks and speaks",
       order: 5,
     }),
@@ -100,6 +104,8 @@ export default defineFragment({
     settingsGroup({
       id: "browser-data",
       title: "Data kept in this browser",
+      icon: "database",
+      section: "options",
       description:
         "Everything opened from this address shares this space. Data on a server or in your own folders is not counted.",
       order: 90,

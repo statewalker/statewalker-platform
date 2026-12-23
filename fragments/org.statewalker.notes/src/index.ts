@@ -121,7 +121,7 @@ export default defineFragment({
 
     notesView,
 
-    settingsGroup({ id: "notes", title: "Notes", order: 20 }),
+    settingsGroup({ id: "notes", title: "Notes", icon: "notebook-pen", order: 20 }),
     setting({
       key: "sort",
       group: "notes",

@@ -1,0 +1,98 @@
+// The settings: a page for each group, listed with its icon in two parts, and a search over all.
+
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { SettingsDialog } from "../../src/shell/settings-dialog.js";
+
+afterEach(cleanup);
+
+const setting = (key: string, group: string, title: string, more: object = {}) => ({
+  key,
+  group,
+  title,
+  type: "boolean",
+  default: false,
+  user: null,
+  workspace: null,
+  ...more,
+});
+const MODEL = {
+  groups: [
+    { id: "look", title: "Look", icon: "palette", section: "options", description: "How it looks" },
+    { id: "files", title: "Files", section: "options" },
+    { id: "files.tree", title: "Tree", parent: "files", icon: "folder-tree" },
+    { id: "git", title: "Git" },
+  ],
+  settings: [
+    setting("w/dark", "look", "Dark"),
+    setting("e/hidden", "files.tree", "Hidden files", { description: "Show them", user: true }),
+    setting("g/save", "git", "Checkpoints", { workspace: true }),
+  ],
+  pages: [{ command: "s3/show", title: "S3 Storages…" }],
+};
+
+function dialog() {
+  const act = vi.fn();
+  const client = {
+    model: () => MODEL,
+    surface: () => undefined,
+    onChange: () => () => undefined,
+    subscribe: () => () => undefined,
+    run: act,
+  };
+  render(<SettingsDialog {...({ client, surfaceId: "settings" } as never as ComponentProps)} />);
+  const list = screen.getByRole("navigation", { name: "Settings groups" });
+  return { act, list };
+}
+
+it("lists the groups with something to show, each with an icon, in two parts", () => {
+  const { list } = dialog();
+  const part = (name: string) =>
+    within(within(list).getByRole("region", { name }))
+      .getAllByRole("button")
+      .map((b) => [b.textContent, b.querySelector("svg")?.getAttribute("data-icon")]);
+  expect(part("Options")).toEqual([["Look", "palette"]]);
+  expect(part("Features")).toEqual([
+    ["Tree", "folder-tree"],
+    ["Git", "settings"],
+    ["S3 Storages…", "app-window"],
+  ]);
+});
+
+it("shows one group at a time, under its parent's name", () => {
+  const { list } = dialog();
+  expect(screen.getByText("How it looks")).toBeTruthy();
+  expect(screen.queryByText("Hidden files")).toBeNull();
+  fireEvent.click(within(list).getByRole("button", { name: "Tree" }));
+  expect(screen.getByRole("heading", { name: "Files › Tree" })).toBeTruthy();
+  expect(screen.getByText("Also set in User")).toBeTruthy();
+  expect(screen.queryByText("Dark")).toBeNull();
+  expect(screen.getByRole("switch", { name: "Hidden files" }).getAttribute("aria-checked")).toBe(
+    "true",
+  );
+});
+
+it("searches every group, and Enter opens the first one found", () => {
+  dialog();
+  const search = screen.getByRole("textbox", { name: "Search settings" });
+  fireEvent.change(search, { target: { value: "show them" } });
+  expect(screen.getByText("1 found")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Files › Tree" })).toBeTruthy();
+  expect(screen.queryByRole("switch", { name: "Checkpoints" })).toBeNull();
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect((search as HTMLInputElement).value).toBe("");
+  expect(screen.getByRole("switch", { name: "Hidden files" })).toBeTruthy();
+  fireEvent.change(search, { target: { value: "nothing like it" } });
+  expect(screen.getByText("No settings found")).toBeTruthy();
+});
+
+it("sets and resets in the scope on show", () => {
+  const { act, list } = dialog();
+  fireEvent.click(within(list).getByRole("button", { name: "Git" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Checkpoints" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reset Checkpoints" }));
+  const sent = JSON.stringify(act.mock.calls);
+  expect(sent).toContain('{"key":"g/save","value":false,"scope":"workspace"}');
+  expect(sent).toContain('{"key":"g/save","value":null,"scope":"workspace"}');
+});
