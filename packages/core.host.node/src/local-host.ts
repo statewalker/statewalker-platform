@@ -43,7 +43,7 @@ import {
 } from "@statewalker/core.host";
 import { edge } from "@statewalker/core.host/edge";
 import { type Catalog, type HostBindings, workflowsOf } from "@statewalker/core.sdk";
-import { hex, verifyToken } from "@statewalker/core.sdk/access/tokens";
+import { forRuntime, hex, verifyToken } from "@statewalker/core.sdk/access/tokens";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
@@ -361,7 +361,7 @@ export function localHost(
     ): Promise<Port> {
       verifyToken(token, vars.AUTH_PUBLIC_KEY);
       const cell = await cellOf(name);
-      const admitted = cell.admit(token, name, kind);
+      const admitted = cell.admit(await forRuntime(token, name), name, kind);
       if ("status" in admitted)
         throw Object.assign(new Error(admitted.error), { status: admitted.status });
       const c = channel();

@@ -18,13 +18,15 @@ import { useT } from "./workbench.js";
 export interface SignInProps {
   /** The invite the page was opened with. */
   invited?: { name: string; invite: string };
+  /** Who is signed in in this browser already, when the invite gives another name. */
+  current?: SignedIn;
   /** The name whose key this browser holds and the host no longer accepts. */
   refused?: string;
   enroll(invite: { name: string; invite: string }): Promise<SignedIn>;
   onSignedIn(signed: SignedIn): void;
 }
 
-export function SignIn({ invited, refused, enroll, onSignedIn }: SignInProps) {
+export function SignIn({ invited, current, refused, enroll, onSignedIn }: SignInProps) {
   const t = useT();
   const [invite, setInvite] = useState(invited);
   const [link, setLink] = useState("");
@@ -79,6 +81,15 @@ export function SignIn({ invited, refused, enroll, onSignedIn }: SignInProps) {
                   "You need an invite. Ask the person who runs this application for a link, and open it in this browser.",
                 )}
         </p>
+        {invite && current ? (
+          <p className="text-sm">
+            {t(
+              "signIn.replaces",
+              "You are signed in as {name} here. If you continue, this browser signs in as {other} instead, and {name} needs a new link to come back.",
+              { name: current.name, other: invite.name },
+            )}
+          </p>
+        ) : null}
         {error ? (
           <Alert variant="destructive">
             <Icon name="alert" />
@@ -99,6 +110,16 @@ export function SignIn({ invited, refused, enroll, onSignedIn }: SignInProps) {
         <Button type="submit" disabled={busy || (!invite && !link.trim())}>
           {t("signIn.continue", "Continue")}
         </Button>
+        {current ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onSignedIn(current)}
+          >
+            {t("signIn.stay", "Stay signed in as {name}", { name: current.name })}
+          </Button>
+        ) : null}
       </form>
     </main>
   );

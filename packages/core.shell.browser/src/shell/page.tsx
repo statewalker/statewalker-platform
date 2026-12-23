@@ -738,9 +738,17 @@ async function signedIn(): Promise<void> {
   const invited = inviteIn(location.hash);
   if (invited) history.replaceState(null, "", `${location.pathname}${location.search}`);
   const name = await person.name();
+  let current: SignedIn | undefined;
   if (name) {
     try {
-      return signedInAs(await person.signIn());
+      current = await person.signIn();
+      if (!invited) return signedInAs(current);
+      if (invited.name === name) {
+        // their own link: used up here, so that nobody who finds it can take the name. One that
+        // has ended or was used already changes nothing for them.
+        await person.enroll(invited).catch(() => {});
+        return signedInAs(current);
+      }
     } catch (e) {
       // the host refuses this key; anything else (it is away) is not a sign-in's failure
       if ((e as { status?: number }).status !== 401) throw e;
@@ -753,7 +761,8 @@ async function signedIn(): Promise<void> {
     root.render(
       <SignIn
         invited={invited}
-        refused={name}
+        current={current}
+        refused={current ? undefined : name}
         enroll={(invite) => person.enroll(invite)}
         onSignedIn={onSignedIn}
       />,

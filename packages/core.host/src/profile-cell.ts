@@ -56,14 +56,17 @@ export class ProfileCell {
 
   /** Gives this name to `person`, once per `invite`. A name already taken stays with its person,
    * unless the invite recovers it: then the new key replaces the old one. The same person asking
-   * again (the first answer was lost) keeps it. */
+   * again (the first answer was lost) keeps it, and uses the invite up for anybody else. */
   enroll(
     person: string,
     invite: { id: string; expires: number; recover: boolean },
     now = Date.now(),
   ): "enrolled" | "used" | "taken" {
     const known = this.person();
-    if (known === person) return "enrolled";
+    if (known === person) {
+      this.spend(invite.id, invite.expires, now);
+      return "enrolled";
+    }
     if (this.kv.get(`identity/spent/${invite.id}`) !== undefined) return "used";
     if (known !== undefined && !invite.recover) return "taken";
     this.spend(invite.id, invite.expires, now);

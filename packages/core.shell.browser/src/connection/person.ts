@@ -4,7 +4,7 @@
 
 import { failureOf } from "@statewalker/core.sdk";
 import { type ProofSubject, proofOf } from "@statewalker/core.sdk/access/sign-in";
-import { generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
+import { exportPersonKey, generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
 
 /** Who this browser signs in as: the name on this host and the key that opens it. */
 export interface KeptPerson {
@@ -16,6 +16,16 @@ export interface KeptPerson {
 export interface PersonStore {
   get(): Promise<KeptPerson | undefined>;
   put(person: KeptPerson): Promise<void>;
+}
+
+/** A key pair made here whose private key signs but cannot be read back: a script on the page may
+ * use it while it runs there, never carry it away. */
+async function newKey(): Promise<PersonKey> {
+  const made = await generatePersonKey();
+  const pkcs8 = (await exportPersonKey(made)) as Uint8Array<ArrayBuffer>;
+  const kept = await crypto.subtle.importKey("pkcs8", pkcs8, "Ed25519", false, ["sign"]);
+  pkcs8.fill(0);
+  return { ...made, privateKey: kept };
 }
 
 const request = <T>(req: IDBRequest<T>) =>
@@ -85,7 +95,7 @@ export function personAt(
      * kept before the host hears of it: an answer lost on the way loses nothing. */
     async enroll({ name, invite }: { name: string; invite: string }): Promise<SignedIn> {
       const before = await store.get();
-      const key = before?.key ?? (await generatePersonKey());
+      const key = before?.key ?? (await newKey());
       await store.put({ name, key });
       const signed = await prove("/auth/enroll", key, "enroll", invite, { invite }).catch(
         async (e) => {

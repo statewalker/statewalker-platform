@@ -19,6 +19,16 @@ import type { Env } from "../index.js";
 
 type Reply = { value: unknown } | { error: string; status: number };
 
+/** The host a proof must be made for: the one the settings name. A request's own `Host` is taken
+ * only on this machine: anywhere else whoever sends it chooses it, and could pass on a proof that a
+ * person made for another host. */
+function addressOf(url: URL, env: Env): string | undefined {
+  if (env.AUTH_HOST) return env.AUTH_HOST;
+  return /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/.test(url.hostname)
+    ? url.host
+    : undefined;
+}
+
 const REFUSED = "This key does not open that name here";
 
 /** Answers a sign-in route; undefined for any other path under /auth. */
@@ -27,6 +37,9 @@ export async function signIn(request: Request, url: URL, env: Env): Promise<Repl
   if (!["/auth/challenge", "/auth/sign-in", "/auth/enroll"].includes(route)) return undefined;
   const { AUTH_SECRET_KEY: secret, AUTH_PUBLIC_KEY: publicKey } = env;
   if (!secret) return { error: "This host signs nobody in: it has no signing key", status: 500 };
+  const host = addressOf(url, env);
+  if (!host)
+    return { error: "This host signs nobody in: AUTH_HOST does not name its address", status: 500 };
   if (route === "/auth/challenge") return { value: { challenge: issueChallenge(secret) } };
 
   const body = (await request.json().catch(() => undefined)) as Record<string, unknown> | undefined;
@@ -37,7 +50,7 @@ export async function signIn(request: Request, url: URL, env: Env): Promise<Repl
   try {
     const proven = async (purpose: "sign-in" | "enroll", subject: string) => {
       const fresh = readChallenge(challenge, publicKey);
-      const what = { purpose, host: env.AUTH_HOST || url.host, subject, challenge };
+      const what = { purpose, host, subject, challenge };
       if (!(await provedBy(person, signature, what))) throw new AuthError(401, REFUSED);
       return fresh;
     };
