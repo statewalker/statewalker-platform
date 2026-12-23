@@ -190,8 +190,8 @@ catalog:
 # Peer ranges of the React packages (the `*.view-*` packages).
 catalogs:
   peers:
-    "react": ">=18"
-    "react-dom": ">=18"
+    "react": "^19.0.0"
+    "react-dom": "^19.0.0"
     # the schema library a fragment writes its contracts in (statewalker-root#1004, S1)
     "@valibot/to-json-schema": ^1.8.1
     valibot: ^1.6.0

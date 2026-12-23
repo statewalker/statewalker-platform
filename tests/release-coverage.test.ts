@@ -111,6 +111,24 @@ describe("release coverage", () => {
     expect(wrong).toEqual([]);
   });
 
+  // A wider range than webrun-views-react's own lets npm accept a React it then refuses to install
+  // the package with (statewalker/statewalker-platform#626).
+  it("the React peer range is the one webrun-views-react accepts", () => {
+    const yaml = readFileSync(join(ROOT, "pnpm-workspace.yaml"), "utf8");
+    const peers = /^ {2}peers:\n((?: {4}.*\n)+)/m.exec(yaml)?.[1] ?? "";
+    const range = (name: string) =>
+      new RegExp(`^ {4}"${name}": "?([^"\\n]+)"?$`, "m").exec(peers)?.[1];
+    const viewsReact = manifest(
+      "packages/core.shell.browser/node_modules/@statewalker/webrun-views-react",
+    );
+    const accepted = viewsReact.peerDependencies?.react;
+    expect(accepted).toBeDefined();
+    expect({ react: range("react"), "react-dom": range("react-dom") }).toEqual({
+      react: accepted,
+      "react-dom": accepted,
+    });
+  });
+
   // `changeset version` refuses a changeset that names both kinds, and never consumes one that names
   // private packages only (`privatePackages.version` is false): it would stay pending, and ci.yml
   // publishes only when no changeset is (statewalker/statewalker-platform#574).
