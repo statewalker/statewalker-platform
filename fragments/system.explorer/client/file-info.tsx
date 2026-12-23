@@ -166,7 +166,7 @@ function Bar({ progress, className }: { progress: Progress; className?: string }
 /** A row's heaviest status as a badge (a click lists them all) and its progress, a line at the
  * row's foot, beside the name in the row's own flex line: when it gets narrow the progress's words
  * give way first, never the file's name. The row is `relative` and says where its icon starts
- * (`--file-icon`): the line starts there and ends as far from the row's other side. */
+ * (`--file-icon`): the line starts there, and ends at the same margin in every row. */
 export function RowInfo({
   info,
   name,
@@ -200,7 +200,7 @@ export function RowInfo({
           )}
           <Bar
             progress={progress}
-            className="absolute inset-x-(--file-icon) bottom-0 min-w-12 pb-0.5"
+            className="absolute start-(--file-icon) end-2 bottom-0 min-w-12 pb-0.5"
           />
         </>
       ) : null}
