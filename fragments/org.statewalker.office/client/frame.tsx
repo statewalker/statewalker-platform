@@ -99,9 +99,7 @@ export function Failed({ children }: { children: ReactNode }) {
 /** The keys that act on what is selected in the file. The application has the same ones for the file
  * selected in the explorer: pressed on a cell, Delete must not offer to delete the workbook. */
 const ownKey = (e: KeyboardEvent) =>
-  e.ctrlKey || e.metaKey
-    ? /^[acvxyz]$/i.test(e.key)
-    : /^(Delete|Backspace|F2)$/.test(e.key);
+  e.ctrlKey || e.metaKey ? /^[acvxyz]$/i.test(e.key) : /^(Delete|Backspace|F2)$/.test(e.key);
 
 /** The viewer's box: all the height its panel leaves, the bar above, `children` side by side,
  * `foot` below. */
