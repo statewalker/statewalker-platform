@@ -142,7 +142,7 @@ export async function runOnWorkerTab(
       return new Response(r.body, { status: r.status, headers: r.headers });
     };
     // a new worker has new keys (serveBrowserHost makes them): its tokens are new too
-    let tokens = devLogin(fetcher);
+    let tokens = devLogin(fetcher, "/auth/local");
     const login = (user: string) => tokens(user);
     await scenario({
       host: "browser",
@@ -175,7 +175,7 @@ export async function runOnWorkerTab(
       mounts: [],
       restart: async () => {
         await open();
-        tokens = devLogin(fetcher);
+        tokens = devLogin(fetcher, "/auth/local");
       },
       edge: { fetch: fetcher, login },
     });

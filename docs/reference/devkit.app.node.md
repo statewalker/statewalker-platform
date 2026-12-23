@@ -22,6 +22,8 @@ The detail behind [`@statewalker/devkit.app.node`](../../packages/devkit.app.nod
 | `buildWeb()` | `web/build/`: the page, its styles, the fragments' client halves and assets, the application's `web/assets/`, and the Worker for a browser tab |
 | `buildCloudflare(prefix)` | `cloudflare/`: the runtime's Worker and one per fragment with a server part, each with its `wrangler.json`. With `runtimeRelease`, one Worker |
 
+`buildWorkerd` and `buildCloudflare` make what you deploy: people sign in with their key only. The last argument `{ devLogin: true }` (`BuildOptions`) keeps the development sign-in. `runOnHost` and `serve` ask for it, so rebuild before you deploy what they left in `workerd/`.
+
 When fragments declare workflows or Durable Object classes, the build writes a module beside the entry that exports each class by its name. For workflows, the entry must export `workflows`.
 
 An asset that a fragment declares and does not have, or has and does not declare, stops the build.

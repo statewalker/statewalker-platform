@@ -45,6 +45,7 @@ import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueInvite } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
+import type { BuildOptions } from "../build.js";
 import { type ServePageOptions, servePage as serveAppPage } from "../serve-page.js";
 import {
   type Api,
@@ -74,9 +75,9 @@ export interface HostApp {
   /** Its name: the Cloudflare Workers' prefix and the Durable Objects' unique keys. */
   name: string;
   catalog: Catalog;
-  buildWorkerd(): Promise<unknown>;
+  buildWorkerd(options?: BuildOptions): Promise<unknown>;
   buildWeb(): Promise<unknown>;
-  buildCloudflare(prefix: string): Promise<{ folders: string[] }>;
+  buildCloudflare(prefix: string, options?: BuildOptions): Promise<{ folders: string[] }>;
   /** The storage backends the application enables beside the host's own (its
    * src/hosts/backends.ts), imported before an in-process host starts. */
   backends?(): Promise<unknown>;
@@ -243,7 +244,7 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
   const data = freshData(app.root, "workerd");
   // a port of its own: packages' tests run at once, each may start workerd (#545)
   const port = await freePort();
-  await app.buildWorkerd();
+  await app.buildWorkerd({ devLogin: true });
   mkdirSync(`${app.root}workerd`, { recursive: true });
   const { capnp, args, disks } = workerdConfig({
     name: app.name,
@@ -438,7 +439,7 @@ export function wranglerBin(root: string): string {
 async function runCloudflare(app: HostApp, scenario: Scenario) {
   const data = freshData(app.root, "cloudflare");
   const port = await freePort(); // a port of its own, as workerd's (#545)
-  const { folders } = await app.buildCloudflare(app.name);
+  const { folders } = await app.buildCloudflare(app.name, { devLogin: true });
   const bin = wranglerBin(app.root);
   const args = [
     "dev",
@@ -475,7 +476,7 @@ async function runCloudflare(app: HostApp, scenario: Scenario) {
  * backend's folder is written by the Bun process and checked from this one.
  */
 async function runBun(app: HostApp, scenario: Scenario) {
-  await app.buildWorkerd();
+  await app.buildWorkerd({ devLogin: true });
   const data = freshData(app.root, "bun");
   const folder = cellbProject(
     app.root,
@@ -509,7 +510,7 @@ export async function cellbSocket(fetcher: Fetcher, name: string, kind: string, 
 
 async function runCellb(app: HostApp, scenario: Scenario) {
   const { loadProject } = await import("@statewalker/cellb/node");
-  await app.buildWorkerd(); // wrangler.jsonc's main: workerd/worker-node.js
+  await app.buildWorkerd({ devLogin: true }); // wrangler.jsonc's main: workerd/worker-node.js
   const data = freshData(app.root, "cellb");
   const mounts = [nodeMount(`${app.root}data/cellb-folder`)];
   // wrangler.jsonc with the debug routes on (DEBUG_API, for the scenario's inspection), the same
@@ -723,7 +724,7 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     };
   } else if (kind === "cellb") {
     const { loadProject } = await import("@statewalker/cellb/node");
-    await app.buildWorkerd();
+    await app.buildWorkerd({ devLogin: !invited });
     mkdirSync(`${app.root}data/serve-cellb`, { recursive: true });
     const project = await loadProject(
       cellbProject(app.root, `${app.root}data/serve-cellb-project`, auth, app.catalog),

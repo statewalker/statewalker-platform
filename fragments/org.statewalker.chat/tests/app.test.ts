@@ -15,11 +15,15 @@ import agentsRuntime from "@statewalker/system.agents";
 import { Agents } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
+import filesRuntime from "@statewalker/system.files";
+import { WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import {
   DeleteSession,
+  FindFiles,
   FindSessions,
   ListSessions,
   NewSession,
@@ -35,6 +39,7 @@ import {
 
 // each fragment's runtime half and its server part, paired (this one by its package's entries)
 const chat = await fragmentPackage(new URL("..", import.meta.url));
+const files = withServer(filesRuntime, filesServer);
 const assistant = withServer(assistantRuntime, assistantServer);
 
 // system.agents' halves are built apart: its runtime half, its server part, its version
@@ -249,4 +254,30 @@ test("each member has their own sessions: another member neither lists nor reads
   // his own are his
   const his = await run(bob, NewSession, { title: "Bob's" });
   expect((await run(bob, ListSessions)).sessions.map((s: Json) => s.id)).toEqual([his.id]);
+});
+
+test("a message can name the files the member's agent may read, by their names", async () => {
+  const app = await testApplication([l10n, workbench, files, agents, assistant, chat], {
+    owner: "alice",
+  });
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  for (const path of ["Clients/Dupont offer.md", "Clients/secret/Dupont margin.md", "plan.md"])
+    await run(WriteFile, { uri: `resource://notes/${path}`, text: "x" });
+  const names = async (query: string) =>
+    (await run(FindFiles, { query })).files.map((f: { path: string }) => f.path);
+  expect(await names("dupont")).toEqual([
+    "/notes/Clients/Dupont offer.md",
+    "/notes/Clients/secret/Dupont margin.md",
+  ]);
+  expect((await run(FindFiles, { query: "cli" })).files).toEqual([
+    { path: "/notes/Clients", folder: true },
+  ]);
+  // hidden from agents: not offered, though the member reads it
+  await app.call("setRules", [
+    { path: "resource://notes/Clients/secret", mode: "hidden", agent: true },
+  ]);
+  expect(await names("dupont")).toEqual(["/notes/Clients/Dupont offer.md"]);
+  // where no files are, none
+  const bare = await chatRuntime();
+  expect(await bare.run(FindFiles, { query: "" })).toEqual({ files: [] });
 });

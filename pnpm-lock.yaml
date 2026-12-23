@@ -194,7 +194,7 @@ catalogs:
       version: 0.6.0
     '@statewalker/vcs-commands':
       specifier: ^0.23.1
-      version: 0.23.2
+      version: 0.23.3
     '@statewalker/vcs-core':
       specifier: ^0.19.1
       version: 0.19.2
@@ -203,10 +203,10 @@ catalogs:
       version: 0.20.2
     '@statewalker/vcs-transport':
       specifier: ^0.22.1
-      version: 0.22.2
+      version: 0.22.3
     '@statewalker/vcs-transport-httpeers':
       specifier: ^0.20.1
-      version: 0.20.2
+      version: 0.20.3
     '@statewalker/vcs-utils':
       specifier: ^0.15.0
       version: 0.15.0
@@ -1903,12 +1903,18 @@ importers:
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.4.0
@@ -1922,6 +1928,9 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1978,7 +1987,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/vcs-commands':
         specifier: 'catalog:'
-        version: 0.23.2
+        version: 0.23.3
       '@statewalker/vcs-core':
         specifier: 'catalog:'
         version: 0.19.2
@@ -2084,13 +2093,13 @@ importers:
         version: link:../system.peers
       '@statewalker/vcs-commands':
         specifier: 'catalog:'
-        version: 0.23.2
+        version: 0.23.3
       '@statewalker/vcs-store-files':
         specifier: 'catalog:'
         version: 0.20.2
       '@statewalker/vcs-transport':
         specifier: 'catalog:'
-        version: 0.22.2
+        version: 0.22.3
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
@@ -2275,7 +2284,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/vcs-commands':
         specifier: 'catalog:'
-        version: 0.23.2
+        version: 0.23.3
       '@statewalker/vcs-core':
         specifier: 'catalog:'
         version: 0.19.2
@@ -2284,10 +2293,10 @@ importers:
         version: 0.20.2
       '@statewalker/vcs-transport':
         specifier: 'catalog:'
-        version: 0.22.2
+        version: 0.22.3
       '@statewalker/vcs-transport-httpeers':
         specifier: 'catalog:'
-        version: 0.20.2
+        version: 0.20.3
       '@statewalker/vcs-utils':
         specifier: 'catalog:'
         version: 0.15.0
@@ -8118,8 +8127,8 @@ packages:
   '@statewalker/vcs-commands@0.19.0':
     resolution: {integrity: sha512-lCN1ptc7z8Tq6mCYFMN+8A2lLNRQ9klDxoOStEJzajXmwk/8l/N/zW342EFlFQxi8aHWIxSBlE+ya6lYoM19fQ==}
 
-  '@statewalker/vcs-commands@0.23.2':
-    resolution: {integrity: sha512-xoOaUqEoJlqeg2zwtM9Y4U/koEOUtHULIdherdUS1VmC04bMMmCjQgLZ3ByofOmnb9TC2eeyoAqGc0cETeihZw==}
+  '@statewalker/vcs-commands@0.23.3':
+    resolution: {integrity: sha512-XDOaWrHjSXFLclGAsfiLnOulyka1ItfMgiz8F7DvTMvjU7pTy3f4ibdSBOBFHMeVjKeSl92Zp3d03BAJF5D+VA==}
 
   '@statewalker/vcs-core@0.17.0':
     resolution: {integrity: sha512-aXeAWFT/8nYp6sqbyFq25fKYomDAxpVazijB/mhkWG7VUTDr8NE1cScGbi3acUJ8sZ/o3LfGDGhqSs3IseSLSQ==}
@@ -8142,8 +8151,8 @@ packages:
   '@statewalker/vcs-store-mem@0.20.2':
     resolution: {integrity: sha512-gI8S9Kd2T8tt3T0ba6OXZUbX+NpNt47H2zxv938f8Hy4ewtF7HOxnbqOu4uu0UP2ASbS/yxrwO3w/i3U3ngEew==}
 
-  '@statewalker/vcs-transport-httpeers@0.20.2':
-    resolution: {integrity: sha512-IqcYcLcN/IXyozMqCMAX1ARkViUBwCMhO7jkFPt7KVNDsY+xWDzqDklK2BGc0ry+aGhErCfot5UFRH+njKI0og==}
+  '@statewalker/vcs-transport-httpeers@0.20.3':
+    resolution: {integrity: sha512-jV8UFeTKDdiNZi1gjpVAVylfvGXM8zatoC9DKh8Bw/xunef/I+qTrzUzumEh6Vz7ZJ1bZRIL7Ot3pZuOBeqFXw==}
 
   '@statewalker/vcs-transport-lfs@0.15.0':
     resolution: {integrity: sha512-rzimdvI5DzM1US2uRpyJzwAgqknR4oVo7GzPuAOUX017J1Ynq44MJZR4XVX8w18IWnTd3xW/h+mizZNWC6wKEQ==}
@@ -8154,8 +8163,8 @@ packages:
   '@statewalker/vcs-transport@0.19.0':
     resolution: {integrity: sha512-yKWQ2TsmIwjyY+LqAWp28ph5jwHh+3g/nvRcV0wX0F/Rm35rLV89B/QG5elxr7+KQn/q5wm0J6fnPCHbanBQXQ==}
 
-  '@statewalker/vcs-transport@0.22.2':
-    resolution: {integrity: sha512-vNgH4RthGvZbPNzDwfLjS7NJeO2g7EPn5tHsET3MX+OQRvTj3Vo6BZvIxsVrN33mNZpwXoGK5734YMeOKe4Fyg==}
+  '@statewalker/vcs-transport@0.22.3':
+    resolution: {integrity: sha512-c1Qo04ZOBStSETRoZRFxaA9AvD+pEK1UeP8rfqAk4haL9R1q4F+LizXFqleozVbWw7iZBHz2+uHxChuIjirg5g==}
 
   '@statewalker/vcs-utils@0.14.1':
     resolution: {integrity: sha512-ji7Toht2eSSZUjMCpK/eD0inQsZ7OoMe3pclJDEXSLCo61/i41VT2EZyjY+3E3yW5kNXKZp0ft8s0zVfHvm3eA==}
@@ -15699,12 +15708,12 @@ snapshots:
       '@statewalker/vcs-working-tree': 0.17.0
       '@statewalker/webrun-rpc': 0.15.2
 
-  '@statewalker/vcs-commands@0.23.2':
+  '@statewalker/vcs-commands@0.23.3':
     dependencies:
       '@statewalker/vcs-core': 0.19.2
       '@statewalker/vcs-store-files': 0.20.2
       '@statewalker/vcs-store-mem': 0.20.2
-      '@statewalker/vcs-transport': 0.22.2
+      '@statewalker/vcs-transport': 0.22.3
       '@statewalker/vcs-utils': 0.15.0
       '@statewalker/vcs-working-tree': 0.20.2
       '@statewalker/webrun-rpc': 0.15.2
@@ -15749,12 +15758,12 @@ snapshots:
       '@statewalker/vcs-utils': 0.15.0
       '@statewalker/vcs-working-tree': 0.20.2
 
-  '@statewalker/vcs-transport-httpeers@0.20.2':
+  '@statewalker/vcs-transport-httpeers@0.20.3':
     dependencies:
       '@statewalker/httpeers-access': 0.1.5
       '@statewalker/httpeers-core': 0.1.4
       '@statewalker/vcs-core': 0.19.2
-      '@statewalker/vcs-transport': 0.22.2
+      '@statewalker/vcs-transport': 0.22.3
       '@statewalker/vcs-transport-lfs': 0.16.0
       '@statewalker/vcs-utils': 0.15.0
       '@statewalker/webrun-http-streams': 0.8.2
@@ -15780,7 +15789,7 @@ snapshots:
       '@statewalker/webrun-rpc': 0.15.2
       '@statewalker/webrun-streams': 0.6.2
 
-  '@statewalker/vcs-transport@0.22.2':
+  '@statewalker/vcs-transport@0.22.3':
     dependencies:
       '@statewalker/vcs-core': 0.19.2
       '@statewalker/vcs-utils': 0.15.0

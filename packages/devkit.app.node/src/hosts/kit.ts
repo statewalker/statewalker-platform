@@ -18,14 +18,18 @@ export type Fetcher = (request: Request) => Promise<Response>;
 /** The user a runtime belongs to, by the scenarios' names: "<user>/<name>". */
 export const userOf = (runtime: string): string => runtime.split("/")[0] ?? "";
 
-/** Session tokens from an edge's development issuer (POST /auth/dev-login), one per user. */
-export function devLogin(fetcher: Fetcher): (user: string) => Promise<string> {
+/** Session tokens from an edge's development issuer (POST /auth/dev-login), one per user; from a
+ * browser tab's worker, which signs its own page in, at `/auth/local`. */
+export function devLogin(
+  fetcher: Fetcher,
+  path = "/auth/dev-login",
+): (user: string) => Promise<string> {
   const tokens = new Map<string, Promise<string>>();
   return (user) => {
     let token = tokens.get(user);
     if (!token) {
       token = fetcher(
-        new Request("http://local/auth/dev-login", {
+        new Request(`http://local${path}`, {
           method: "POST",
           body: JSON.stringify({ user }),
         }),

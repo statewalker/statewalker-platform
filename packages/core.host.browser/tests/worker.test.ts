@@ -2,6 +2,7 @@
 // scope a fake. serveBrowserHost runs the application's Worker under the pool its name gives,
 // answers the page's requests, relays a connection, and reports a failure instead of throwing.
 
+import { verifyToken } from "@statewalker/core.sdk/access/tokens";
 import { beforeEach, expect, test, vi } from "vitest";
 
 const started: Record<string, unknown>[] = [];
@@ -52,7 +53,7 @@ test("a name gives the application its own pool and files", () => {
   expect(() => storageOf("Two Words")).toThrow(/\[a-z0-9-\]/);
 });
 
-test("runs the Worker under the name's pool, with the development issuer's keys", async () => {
+test("runs the Worker under the name's pool, with keys of its own and no development sign-in", async () => {
   const { scope, posted } = fakeScope();
   await serveBrowserHost({ name: "template", base: "http://app/build/cellb-host.js", scope });
   expect(posted).toEqual([{ ready: true }]);
@@ -65,7 +66,7 @@ test("runs the Worker under the name's pool, with the development issuer's keys"
   };
   expect([options.pool, options.filesDir]).toEqual(["template", "template-files"]);
   expect(options.code.bundle).toBe("export default {}");
-  expect(options.config.vars.AUTH_DEV).toBe("1");
+  expect(options.config.vars.AUTH_DEV).toBe("0");
   expect(options.config.vars.AUTH_PUBLIC_KEY).toMatch(/^[0-9a-f]+$/);
   expect(options.config.vars.DEBUG_API).toBeUndefined();
 });
@@ -76,6 +77,27 @@ test("?debug=1 on its URL turns the debug routes on", async () => {
   expect((started[0] as { config: { vars: Record<string, string> } }).config.vars.DEBUG_API).toBe(
     "1",
   );
+});
+
+test("signs its own page in without a login; the application's Worker never hears of it", async () => {
+  const { scope, posted } = fakeScope();
+  await serveBrowserHost({ name: "app", base: "http://app/cellb-host.js", scope });
+  runtime.fetch.mockClear();
+  const ask = async (user: unknown) => {
+    const body = JSON.stringify({ user });
+    await scope.onmessage?.({
+      data: { id: 1, path: "/auth/local", method: "POST", body },
+      ports: [],
+    });
+    const { status, body: bytes } = posted.at(-1) as { status: number; body: ArrayBuffer };
+    return { status, reply: JSON.parse(new TextDecoder().decode(bytes)) };
+  };
+  const { vars } = (started[0] as { config: { vars: Record<string, string> } }).config;
+  const { status, reply } = await ask("alice");
+  expect(status).toBe(200);
+  expect(verifyToken(reply.token, vars.AUTH_PUBLIC_KEY as string).user).toBe("alice");
+  expect((await ask("Not a name")).status).toBe(400);
+  expect(runtime.fetch).not.toHaveBeenCalled();
 });
 
 test("answers a request with its status, type and bytes", async () => {
