@@ -63,7 +63,7 @@ For the server part:
 
 The runtime half of an installed fragment is different. It runs in the same Worker as the runtime. Of the text variables of the host's Worker, that Worker has only `AUTH_PUBLIC_KEY` and `RUNTIME_REMOVAL_DAYS`. Of the host's objects, it reaches the fragment instances of this runtime, the profile of its owner and the archives of its owner, and is refused any other. Each runtime with installed fragments gets a Worker of its own.
 
-Within its runtime, an installed fragment can do what the runtime can: read its files and data, and see the calls and tokens of the people who use it. Install only fragments you trust as much as the application itself.
+Within its runtime, an installed fragment can do what the runtime can: read its files and data, and see the calls of the people who use it and act there as them. The tokens it sees hold at this runtime only: the edge narrows each caller's token to the runtime it calls, so an installed fragment cannot use one at another runtime. Install only fragments you trust as much as the application itself.
 
 **On CellB, keep the variables out of `process.env`.** With `nodejs_compat`, CellB copies the Worker's text variables, `AUTH_SECRET_KEY` included, into the `process.env` of its process, and loaded code reads the same one. Set `nodejs_compat_do_not_populate_process_env` beside it, as in the configuration below, and don't pass the signing key in the environment of the CellB process.
 

@@ -244,7 +244,7 @@ const user = authorize(bearer(request), publicKeyHex, {
 });
 ```
 
-A token says who its user is, which teams they belong to and when it expires. Whoever holds it can narrow it (`attenuate`, `asAgent`) without the key, and nobody can widen it: rights or teams claimed in an added block count for nothing. `authorize` throws an `AuthError`: 401 for a token that is missing, forged, expired or revoked, 403 for one that is not allowed. `authorized` also returns the teams and the agent. `authorizeProfileWrite` accepts only the owner's own token. `revocationId` names a token so that it, and all those narrowed from it, can be revoked.
+A token says who its user is, which teams they belong to and when it expires. Whoever holds it can narrow it (`attenuate`, `asAgent`) without the key, and nobody can widen it: rights or teams claimed in an added block count for nothing. `authorize` throws an `AuthError`: 401 for a token that is missing, forged, expired or revoked, 403 for one that is not allowed. `authorized` also returns the teams and the agent. `forRuntime` narrows a token to one runtime, as the edge does before a runtime gets it; the same token and runtime always give the same result. `authorizeProfileWrite` accepts only the owner's own token. `revocationId` names a token so that it, and all those narrowed from it, can be revoked.
 
 ### Peers: `./access/peer`
 

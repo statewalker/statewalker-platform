@@ -1,8 +1,8 @@
 // Tokens and the authorizer, on their own: the edge and the app runtime use them through
 // the applications (apps/files's tests/auth.test.ts drives them end to end).
 
-import { generateKeypair } from "@statewalker/webrun-biscuit";
-import { describe, expect, test } from "vitest";
+import { Biscuit, generateKeypair } from "@statewalker/webrun-biscuit";
+import { beforeAll, describe, expect, test } from "vitest";
 import { AuthError } from "../../src/access/index.js";
 import {
   attenuate,
@@ -10,6 +10,7 @@ import {
   authorizeProfileWrite,
   bearer,
   type Facts,
+  forRuntime,
   hex,
   issueToken,
   revocationId,
@@ -119,5 +120,51 @@ describe("authorizeProfileWrite", () => {
   test("a token narrowed to other operations fails its own checks", () => {
     const runOnly = attenuate(alice, 'check if operation("run");');
     expect(status(() => authorizeProfileWrite(runOnly, PUBLIC, "alice", { now: NOW }))).toBe(403);
+  });
+});
+
+describe("forRuntime", () => {
+  const alice = issueToken(SECRET, "alice", { now: NOW });
+  let here: string;
+  beforeAll(async () => {
+    here = await forRuntime(alice, "alice/notes");
+  });
+
+  test("the same token for the same runtime each time, another for another token", async () => {
+    expect(await forRuntime(alice, "alice/notes")).toBe(here);
+    const again = issueToken(SECRET, "alice", { now: NOW });
+    expect(await forRuntime(again, "alice/notes")).not.toBe(here);
+  });
+
+  test("holds at its runtime and is refused at every other", async () => {
+    expect(authorize(here, PUBLIC, facts({ needs: "admin" }), NOW)).toBe("alice");
+    expect(status(() => authorize(here, PUBLIC, facts({ runtime: "alice/other" }), NOW))).toBe(403);
+    // narrowing it again to another runtime opens nothing
+    const moved = await forRuntime(here, "alice/other");
+    expect(status(() => authorize(moved, PUBLIC, facts({ runtime: "alice/other" }), NOW))).toBe(
+      403,
+    );
+    expect(status(() => authorize(moved, PUBLIC, facts(), NOW))).toBe(403);
+  });
+
+  test("writes the owner's profile from its runtime only", () => {
+    const at = (runtime?: string) => () =>
+      authorizeProfileWrite(here, PUBLIC, "alice", { now: NOW, runtime });
+    expect(at("alice/notes")()).toBe("alice");
+    expect(status(at("alice/other"))).toBe(403);
+    expect(status(at())).toBe(403);
+  });
+
+  test("the caller's token revoked, the narrowed one is too", async () => {
+    const now = Date.now();
+    const fresh = issueToken(SECRET, "alice", { now });
+    const id = revocationId(fresh, PUBLIC);
+    const sent = await forRuntime(fresh, "alice/notes");
+    expect(status(() => authorize(sent, PUBLIC, facts({ revoked: [id] }), now))).toBe(401);
+  });
+
+  test("a sealed token takes no narrowing: a 401", async () => {
+    const sealed = Biscuit.fromBase64(alice).seal().toBase64();
+    await expect(forRuntime(sealed, "alice/notes")).rejects.toMatchObject({ status: 401 });
   });
 });
