@@ -48,6 +48,36 @@ export interface InstanceContext extends ClientContext {
    * typing included. The page's Outline view shows it while the instance's view is the one worked
    * in. Optional: a page without that view has none. */
   outline?(outline: DocumentOutline | undefined): void;
+  /** Gives the page the tools of what this instance edits or shows, or undefined when it has none;
+   * called again as they change (Undo has nothing left to undo). The page shows them while the
+   * instance's view is the one worked in: buttons in the toolbox under the menu bar, entries in
+   * the menu bar's menus. Optional: a page without a toolbox has none. */
+  tools?(tools: readonly EditorTool[] | undefined): void;
+}
+
+/** A tool of an editor or a viewer: a button of the page's toolbox, an entry of a menu, or both. */
+export interface EditorTool {
+  /** Its name among the editor's tools. `undo` and `redo` take the place of the Edit menu's. */
+  id: string;
+  /** Its title: a key of the workbench's texts and its English, or a text already translated. */
+  label: string | readonly [key: string, english: string];
+  /** The button's icon (core.ui.view-shadcn's `Icon` names); without one its title is shown. */
+  icon?: string;
+  /** Tools of one group are together, apart from the others. */
+  group?: string;
+  /** The menu that lists it too: one of the menu bar's ("file", "edit", "view"), or one there is
+   * only while the editor is worked in ("format", "insert"). */
+  menu?: string;
+  /** Only in its menu, with no button. */
+  menuOnly?: boolean;
+  /** Its keys ("Ctrl+B"), Ctrl being Cmd on a Mac. The page runs it for them while the focus is in
+   * the editor's view, except in a field or an editable text, which handles its own keys. */
+  key?: string;
+  /** False: shown, and greyed. */
+  enabled?: boolean;
+  /** A switch, and whether it is on. */
+  pressed?: boolean;
+  run(): void;
 }
 
 /** An entry of an outline: a heading, a declaration, a key, an element. */

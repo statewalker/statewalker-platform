@@ -106,7 +106,7 @@ A view reaches the page as [A2UI](https://a2ui.org/) data. The page registry has
 
 `pnpm test`, in jsdom:
 
-- **The shell**: where panels open, layouts kept per device and per direction, menus, bars, notifications, languages and text direction, styles.
+- **The shell**: where panels open, layouts kept per device and per direction, menus, the tools and keys of the document worked in, bars, notifications, languages and text direction, styles.
 - **The connection**: how it starts the browser host, a narrowed token that runs only what it was given, copying, downloading and uploading.
 - **The vault**: the right and the wrong password, passkeys, and asking the user once.
 - **Layering**: the connection and the vault never import React.

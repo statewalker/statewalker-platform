@@ -1,0 +1,81 @@
+// The tools of the document worked in (core.sdk/client's `tools`), which the toolbox (toolbox.tsx)
+// and the menu bar show, and their keys. They follow the document as the Outline does
+// (followed.ts), and go with it: without an editor in front there is no toolbox.
+
+import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
+import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { FollowedViews } from "./followed.js";
+import { matches, typing } from "./keys.js";
+import { pageOutlines } from "./outlines.js";
+
+export class Tools extends FollowedViews<readonly EditorTool[]> {
+  /** Where the followed view's own controls are drawn (`ToolControls`): the toolbox's end. */
+  #slot: HTMLElement | null = null;
+
+  /** `by` is no longer drawn: its tools would act on nothing. */
+  retire(by: object): void {
+    for (const p of [...this.published.values()])
+      if (p.by === by) this.publish(p.surfaceId, by, undefined);
+  }
+
+  slot = (): HTMLElement | null => this.#slot;
+  setSlot = (slot: HTMLElement | null): void => {
+    this.#slot = slot;
+    this.emit();
+  };
+}
+
+export const pageTools = new Tools();
+
+const NONE: readonly EditorTool[] = [];
+
+/** The tools of the document worked in; undefined without one. */
+export function useTools(tools = pageTools): readonly EditorTool[] | undefined {
+  return useSyncExternalStore(tools.subscribe, tools.current)?.value;
+}
+
+/** What a view's component drawn by the page's React tells of the document it shows: its tools and
+ * its outline, as a client half's DOM component does with `context.tools` and `context.outline`.
+ * Give values that change only when what they say does (`useMemo`). */
+export function useDocument(
+  surfaceId: string,
+  { tools = NONE, outline }: { tools?: readonly EditorTool[]; outline?: DocumentOutline },
+): void {
+  const by = useRef({}).current;
+  useEffect(() => pageTools.publish(surfaceId, by, tools), [surfaceId, by, tools]);
+  useEffect(() => pageOutlines.publish(surfaceId, by, outline), [surfaceId, by, outline]);
+  useEffect(
+    () => () => {
+      pageTools.retire(by);
+      pageOutlines.retire(by);
+    },
+    [by],
+  );
+}
+
+/** Controls of a view's own (a page number, a zoom) in the page's toolbox, while its document is the
+ * one worked in: drawn there, in its component's tree. Its component calls `useDocument`. */
+export function ToolControls({ surfaceId, children }: { surfaceId: string; children: ReactNode }) {
+  const slot = useSyncExternalStore(pageTools.subscribe, () =>
+    pageTools.current()?.surfaceId === surfaceId ? pageTools.slot() : null,
+  );
+  return slot ? createPortal(children, slot) : null;
+}
+
+/** What a key pressed at `target` is for: `document`, when the focus is in a view with tools or in
+ * the toolbox, so the keys of what is selected elsewhere (the explorer's Delete) are not for it;
+ * and `tool`, the document's tool it runs. */
+export function keyOwner(e: KeyboardEvent, tools = pageTools) {
+  const at = e.target instanceof Element ? e.target : undefined;
+  const panel = at?.closest<HTMLElement>("[data-panel]")?.dataset.panel;
+  const document = !!at?.closest("[data-toolbox]") || (!!panel && tools.has(panel));
+  const current = tools.current();
+  const mine = document && (!panel || panel === current?.surfaceId) && !typing(e.target);
+  return {
+    document,
+    tool: mine
+      ? current?.value.find((i) => i.key && i.enabled !== false && matches(i.key, e))
+      : undefined,
+  };
+}

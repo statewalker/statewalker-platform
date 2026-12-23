@@ -2,8 +2,10 @@
 // slides one under another, drawn as they come into view.
 
 import { ReactPptxViewer, usePptxViewer, usePptxViewerThumbnails } from "@extend-ai/react-pptx";
+import { useDocument } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useState } from "react";
+import type { ComponentProps as ComponentPropsOf } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Failed,
   Frame,
@@ -28,13 +30,33 @@ export default function SlidesViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
   if (reading.status === "failed") return <Failed>{t("viewer.failed")}</Failed>;
   if (reading.status === "loading") return <Loading t={t} />;
-  return <Slides file={reading.file} t={t} />;
+  return <Slides surfaceId={props.surfaceId} file={reading.file} t={t} />;
 }
 
-function Slides({ file, t }: { file: OfficeFile; t: Translate }) {
+type Slide = Parameters<
+  NonNullable<ComponentPropsOf<typeof ReactPptxViewer>["onLoad"]>
+>[0]["document"]["slides"][number];
+
+/** A slide's title: its title's text, else the first text on it. */
+function titleOf({ nodes }: Slide): string {
+  const texts = nodes.flatMap((node) => {
+    if (node.type !== "shape") return [];
+    const text = (node.paragraphs ?? [])
+      .map((p) => p.runs.map((r) => r.text).join(""))
+      .join(" ")
+      .trim();
+    return text
+      ? [{ text, title: /<p:ph[^>]*type="(ctrT|t)itle"/.test(node.sourceXml ?? "") }]
+      : [];
+  });
+  return (texts.find((x) => x.title) ?? texts[0])?.text ?? "";
+}
+
+function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const { controller, ref } = usePptxViewer();
   const [refused, setRefused] = useState<OfficeFile>();
-  const [count, setCount] = useState(0);
+  const [titles, setTitles] = useState<readonly string[]>([]);
+  const count = titles.length;
   const [slide, setSlide] = useState(1);
   const [zoom, setZoom] = useState<Zoom>("fit-width");
   const [percent, setPercent] = useState(100);
@@ -45,13 +67,29 @@ function Slides({ file, t }: { file: OfficeFile; t: Translate }) {
     renderWindow: { visibleSlideIndexes: inSight },
     disabled: !strip,
   });
-  const go = (to: number) => {
-    setSlide(to);
-    void controller?.goToSlide(to - 1, { behavior: "auto", block: "start" });
-  };
+  const go = useCallback(
+    (to: number) => {
+      setSlide(to);
+      void controller?.goToSlide(to - 1, { behavior: "auto", block: "start" });
+    },
+    [controller],
+  );
+  const outline = useMemo(
+    () => ({
+      entries: titles.map((title, i) => ({
+        id: String(i + 1),
+        label: title ? `${i + 1}. ${title}` : String(i + 1),
+      })),
+      active: String(slide),
+      go: (id: string) => go(Number(id)),
+    }),
+    [titles, slide, go],
+  );
+  useDocument(surfaceId, { outline });
   if (refused === file) return <Failed>{t("viewer.unreadable")}</Failed>;
   return (
     <Frame
+      surfaceId={surfaceId}
       bar={
         <>
           <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />
@@ -93,7 +131,7 @@ function Slides({ file, t }: { file: OfficeFile; t: Translate }) {
           className={LAYOUT}
           viewportClassName={VIEWPORT}
           renderLoading={() => <Loading t={t} />}
-          onLoad={(presentation) => setCount(presentation.document.slides.length)}
+          onLoad={(presentation) => setTitles(presentation.document.slides.map(titleOf))}
           onError={() => setRefused(file)}
           onSlideChange={(index) => setSlide(index + 1)}
           onZoomChange={(z) => setPercent(z.resolvedZoom)}
