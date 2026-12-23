@@ -32,5 +32,9 @@
   "view.noprojects": "Aucun projet ici n’a de compilateur.",
   "view.refresh": "Actualiser",
   "view.title": "Problèmes",
-  "views.problems": "Problèmes"
+  "views.problems": "Problèmes",
+  "settings.notify.title": "Une compilation échoue, ou réussit de nouveau",
+  "settings.notify.choices.toast": "Afficher et lister",
+  "settings.notify.choices.bell": "Lister seulement",
+  "settings.notify.choices.off": "Désactivé"
 }

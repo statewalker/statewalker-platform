@@ -8,6 +8,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { isFail, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
+import { FirstQuestions } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import chatRuntime from "@statewalker/fragment.chat";
 import { server as chatServer } from "@statewalker/fragment.chat/server";
@@ -85,6 +86,17 @@ test("every top-level folder of a project is a wiki; dot folders and files at th
   const { wikis } = await run(ListWikis);
   expect(wikis.map((w: Json) => w.id)).toEqual(["notes/guide", "notes/recipes"]);
   expect(wikis[0]).toMatchObject({ uri: "resource://notes/guide", title: "guide" });
+});
+
+test("a new chat is offered questions about the documents, never about hidden or other files", async () => {
+  const { run } = await wikiRuntime();
+  expect(await run(FirstQuestions)).toEqual({
+    questions: ["What is guide about?", "What is recipes about?"],
+  });
+  for (const uri of ["guide/Dupont - offer.md", "guide/Dupont - notes.md", "guide/.x/Roux - a.md"])
+    await run(WriteFile, { uri: `resource://notes/${uri}`, text: "# x" });
+  await run(WriteFile, { uri: "resource://notes/guide/2026-Q3.pdf", text: "not searched" });
+  expect(await run(FirstQuestions)).toEqual({ questions: ["What's the status of Dupont?"] });
 });
 
 test("a search indexes the wiki first: sections of its Markdown and text files, cited", async () => {
@@ -193,6 +205,11 @@ test("a search answers only what the caller may read: hidden documents and wikis
   await expect(run(bob, SearchWiki, { query: "plan", wiki: "notes/secret" })).rejects.toThrow(
     /no wiki/i,
   );
+  // no first question names a folder hidden from him
+  expect(await run(alice, FirstQuestions)).toEqual({
+    questions: ["What is guide about?", "What is secret about?"],
+  });
+  expect(await run(bob, FirstQuestions)).toEqual({ questions: ["What is guide about?"] });
   // his search did not shrink the index: alice still finds all three
   expect((await run(alice, SearchWiki, { query: "plan" })).results).toHaveLength(3);
   // what alice saved is hers: bob neither lists it nor reads it

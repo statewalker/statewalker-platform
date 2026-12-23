@@ -40,5 +40,9 @@
   "cancel.title": "Annuler « {title} » ?",
   "cancel.message": "Le travail s’arrête. Ce qui est déjà fait est conservé.",
   "cancel.yes": "Annuler la tâche",
-  "cancel.no": "La garder"
+  "cancel.no": "La garder",
+  "settings.notify.title": "Une tâche que vous avez lancée se termine",
+  "settings.notify.choices.toast": "Afficher et lister",
+  "settings.notify.choices.bell": "Lister seulement",
+  "settings.notify.choices.off": "Désactivé"
 }

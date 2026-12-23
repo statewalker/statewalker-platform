@@ -50,6 +50,23 @@ export interface IndexStatus {
   indexed?: number;
 }
 
+/** Why a file is not in its index: it is no text file, or it is too large. */
+export type UnreadReason = "kind" | "size";
+
+/** The files of an index's project it does not hold. */
+export interface UnreadFiles {
+  /** Its project's folder. */
+  project: string;
+  /** The first of them (at most `MAX_UNREAD`), by path in the project. */
+  files: { path: string; reason: UnreadReason }[];
+  /** How many there are. */
+  total: number;
+  /** The project has more files than a scan lists: neither the index nor this list is whole. */
+  partial: boolean;
+}
+/** The most files listed per project. */
+export const MAX_UNREAD = 100;
+
 /** What bringing an index up to date did. */
 export interface IndexReport {
   project: string;
@@ -83,6 +100,12 @@ const IndexStatusSchema = s.object({
   documents: Count,
   blocks: Count,
   indexed: s.optional(s.number()),
+});
+const UnreadFilesSchema = s.object({
+  project: s.string(),
+  files: s.array(s.object({ path: s.string(), reason: s.enum(["kind", "size"]) })),
+  total: Count,
+  partial: s.boolean(),
 });
 const IndexReportSchema = s.object({
   project: s.string(),
@@ -141,6 +164,16 @@ export const Status = command("status", {
   errors: { "nothing-there": NothingThere },
 });
 
+/** The files the indexes leave out, and why, as the caller sees them. Dot folders and
+ * `node_modules` are not listed: they hold tools' files, not the project's. */
+export const Unread = command("unread", {
+  title: "Files Not Read",
+  access: "read",
+  input: { under: Under("Only under this folder") },
+  output: s.object({ indexes: s.array(UnreadFilesSchema) }),
+  errors: { "nothing-there": NothingThere },
+});
+
 /** Brings the indexes (or those of the files under a folder) up to date with their files;
  * `force` reads every file again. */
 export const Reindex = command("reindex", {
@@ -186,5 +219,6 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const same = <_ extends true>() => {};
 same<Same<Infer<typeof HitSchema>, Hit>>();
 same<Same<Infer<typeof IndexStatusSchema>, IndexStatus>>();
+same<Same<Infer<typeof UnreadFilesSchema>, UnreadFiles>>();
 same<Same<Infer<typeof IndexReportSchema>, IndexReport>>();
 same<Same<Infer<typeof BlockTextSchema>, BlockText>>();

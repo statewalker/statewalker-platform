@@ -40,5 +40,9 @@
   "cancel.title": "„{title}“ abbrechen?",
   "cancel.message": "Die Arbeit hält an. Was schon erledigt ist, bleibt erhalten.",
   "cancel.yes": "Aufgabe abbrechen",
-  "cancel.no": "Behalten"
+  "cancel.no": "Behalten",
+  "settings.notify.title": "Ein von Ihnen gestarteter Auftrag endet",
+  "settings.notify.choices.toast": "Anzeigen und auflisten",
+  "settings.notify.choices.bell": "Nur auflisten",
+  "settings.notify.choices.off": "Aus"
 }

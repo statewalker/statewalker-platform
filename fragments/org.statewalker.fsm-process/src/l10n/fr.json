@@ -53,5 +53,9 @@
   "notify.open": "Ouvrir",
   "error.not-found": "{reason}",
   "error.refused": "{reason}",
-  "debug.title": "Débogueur"
+  "debug.title": "Débogueur",
+  "settings.notify.title": "Un processus vous demande quelque chose",
+  "settings.notify.choices.toast": "Afficher et lister",
+  "settings.notify.choices.bell": "Lister seulement",
+  "settings.notify.choices.off": "Désactivé"
 }

@@ -28,5 +28,11 @@
   "viewer.saved": "Enregistrés",
   "viewer.show": "Afficher",
   "viewer.sources": "Sources",
-  "views.viewer": "Wiki"
+  "views.viewer": "Wiki",
+  "question.status": "Où en est {topic} ?",
+  "question.figures": "Résume les chiffres du {quarter}",
+  "question.meeting": "Qu'avons-nous décidé à la réunion du {date} ?",
+  "question.about": "Qu'avons-nous sur {topic} ?",
+  "question.todo": "Que reste-t-il à faire dans ma liste de tâches ?",
+  "question.folder": "De quoi parle {title} ?"
 }

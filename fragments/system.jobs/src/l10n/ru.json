@@ -40,5 +40,9 @@
   "cancel.title": "Отменить «{title}»?",
   "cancel.message": "Работа остановится. Уже сделанное сохранится.",
   "cancel.yes": "Отменить задачу",
-  "cancel.no": "Оставить"
+  "cancel.no": "Оставить",
+  "settings.notify.title": "Запущенное вами задание завершилось",
+  "settings.notify.choices.toast": "Показывать и сохранять в списке",
+  "settings.notify.choices.bell": "Только в списке",
+  "settings.notify.choices.off": "Выключено"
 }

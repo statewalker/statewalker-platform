@@ -4,7 +4,7 @@
 
 import { Delete, MoveTo, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { GetBlock, Reindex, Search, Status } from "../src/api.js";
+import { GetBlock, Reindex, Search, Status, Unread } from "../src/api.js";
 import { LIMITS } from "../src/indexing.js";
 import { type Json, RT, start } from "./app.js";
 
@@ -291,5 +291,62 @@ test("a scan cut off at the file cap drops only what is gone, never what it did 
     expect(await found()).toEqual([]);
   } finally {
     LIMITS.files = 5000;
+  }
+});
+
+test("the files a search does not read, with why, as each caller sees them", async () => {
+  const { ok, run, owner, alice, bob, agent, write } = await seeded();
+  await write("resource://notes/big.txt", "x".repeat(2 * 1024 * 1024 + 1));
+  await write("resource://notes/private/scan.pdf", "scan");
+  const notes = {
+    project: "resource://notes",
+    files: [
+      { path: "big.txt", reason: "size" },
+      { path: "photo.png", reason: "kind" },
+      { path: "private/scan.pdf", reason: "kind" },
+    ],
+    total: 3,
+    partial: false,
+  };
+  // nothing of dot folders, and a nested project's files are its own
+  expect((await ok(alice, Unread)).indexes).toEqual([
+    notes,
+    { project: "resource://notes/site", files: [], total: 0, partial: false },
+  ]);
+  const under = await ok(alice, Unread, { under: "resource://notes/private" });
+  expect(under.indexes[0].files).toEqual([{ path: "private/scan.pdf", reason: "kind" }]);
+  // a file hidden from a caller is neither listed nor counted
+  await owner("setRules", [{ path: "resource://notes/private", mode: "hidden", role: "viewer" }]);
+  const theirs = (await ok(bob, Unread)).indexes[0];
+  expect(theirs).toMatchObject({ total: 2, files: notes.files.slice(0, 2) });
+  // not offered to agents
+  expect((await run(agent, Unread)).status).not.toBe(200);
+});
+
+test("a project with more files than a scan lists says its list is not whole", async () => {
+  const { ok, alice } = await seeded();
+  const before = LIMITS.files;
+  LIMITS.files = 1;
+  try {
+    expect((await ok(alice, Unread)).indexes[0].partial).toBe(true);
+  } finally {
+    LIMITS.files = before;
+  }
+});
+
+test("more files left out than are kept: the list says it is not whole", async () => {
+  const { ok, alice, owner, bob, write } = await seeded();
+  for (const n of [1, 2, 3]) await write(`resource://notes/scans/a/${n}.png`, "x");
+  await write("resource://notes/scans/b/seen.png", "x");
+  await owner("setRules", [{ path: "resource://notes/scans/a", mode: "hidden", role: "viewer" }]);
+  const before = LIMITS.files;
+  LIMITS.files = 3;
+  try {
+    const under = { under: "resource://notes/scans" };
+    expect((await ok(alice, Unread, under)).indexes[0]).toMatchObject({ total: 3, partial: true });
+    // what is hidden may fill the list: its reader is told there may be more
+    expect((await ok(bob, Unread, under)).indexes[0]).toMatchObject({ partial: true });
+  } finally {
+    LIMITS.files = before;
   }
 });

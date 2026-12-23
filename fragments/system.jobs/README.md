@@ -23,6 +23,12 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 
 - View: Jobs (`show`)
 
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `system.jobs/notify` | `"toast"` | A job you started ends (choice, group `notifications`) |
+
 **Halves**
 
 - Client half (`../client/client.tsx`): the components `JobsList`, `JobView`.
