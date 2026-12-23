@@ -72,6 +72,15 @@ catalogs:
     '@emnapi/runtime':
       specifier: 1.11.3
       version: 1.11.3
+    '@extend-ai/react-docx':
+      specifier: 0.15.5
+      version: 0.15.5
+    '@extend-ai/react-pptx':
+      specifier: 0.6.5
+      version: 0.6.5
+    '@extend-ai/react-xlsx':
+      specifier: 0.24.4
+      version: 0.24.4
     '@flue/runtime':
       specifier: 2.3.0
       version: 2.3.0
@@ -264,6 +273,9 @@ catalogs:
     '@tailwindcss/cli':
       specifier: ^4.3.5
       version: 4.3.5
+    '@tanstack/react-virtual':
+      specifier: ^3.13.12
+      version: 3.15.4
     '@testing-library/react':
       specifier: ^16.3.3
       version: 16.3.3
@@ -589,6 +601,9 @@ importers:
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.markdown
+      '@statewalker/fragment.office':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.office
       '@statewalker/fragment.pdf':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.pdf
@@ -913,6 +928,9 @@ importers:
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.markdown
+      '@statewalker/fragment.office':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.office
       '@statewalker/fragment.pdf':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.pdf
@@ -2758,6 +2776,91 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  fragments/org.statewalker.office:
+    dependencies:
+      '@extend-ai/react-docx':
+        specifier: 'catalog:'
+        version: 0.15.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@extend-ai/react-pptx':
+        specifier: 'catalog:'
+        version: 0.6.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@extend-ai/react-xlsx':
+        specifier: 'catalog:'
+        version: 0.24.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+      '@statewalker/core.shell.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.shell.browser
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/webrun-views-react':
+        specifier: 'catalog:'
+        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-virtual':
+        specifier: 'catalog:'
+        version: 3.15.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
+    devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.4.0
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5
@@ -4826,6 +4929,9 @@ packages:
     resolution: {integrity: sha512-IZOnD8uQMPUmVSYZcr7wKtZ31xDFuI1ftpAqZ7oHkKmy681jJstugmVqL/mlKU6s4CjC3r3gv2W9go6wancHPA==}
     engines: {node: ^22.11 || ^24 || >=26}
 
+  '@chenglou/pretext@1.0.0':
+    resolution: {integrity: sha512-BxKiDMxWJhyzL8asvcgg3T9YnUU7OUFsKO8oRaR2SYAPX4Sh2wM9gqTBjrBaZ4fnl84cEQ8czC0Q1M83z3chsA==}
+
   '@clack/core@1.5.1':
     resolution: {integrity: sha512-iHTrHA8MtVuLl2TfZySmcKv1qO2PoyC9Z7pfSDozEuV5vtY3/wcOPKJXlqJ5Oq2Cx5DDGQGAMVx6HZfRRoVEbQ==}
     engines: {node: '>= 20.12.0'}
@@ -5566,6 +5672,34 @@ packages:
       '@noble/hashes': ^1.8.0 || ^2.0.0
     peerDependenciesMeta:
       '@noble/hashes':
+        optional: true
+
+  '@extend-ai/react-docx@0.15.5':
+    resolution: {integrity: sha512-GKPuPbHxjQo+TEuCKdtmp9LK/RameUy7SLoCHJM2xPRS5Fo6OuuOMUJHNROaNVBMuwMa+wO3MMa8P2HN4bQMZg==}
+    peerDependencies:
+      react: '>=18'
+      react-dom: '>=18'
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
+
+  '@extend-ai/react-pptx@0.6.5':
+    resolution: {integrity: sha512-vEc+a4L7/yb1NfBtNi82hMoRajFZ5h67S6gznGOqzTQ23uIwjkmBTEpkq2qCZ27yvxVo1/gVU0FRGXlefFlk+A==}
+    peerDependencies:
+      react: '>=18.2 <20'
+      react-dom: '>=18.2 <20'
+
+  '@extend-ai/react-xlsx@0.24.4':
+    resolution: {integrity: sha512-KgKt+nbLVMFh2ba8W4PUhnAQ4EpgN59/+SHVgzd2kAWyF6TFDB+o9wliQjF+a6vJrZHaYsYmp8e4pL9oXNsC1A==}
+    peerDependencies:
+      react: '>=18'
+      react-dom: '>=18'
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
         optional: true
 
   '@floating-ui/core@1.8.0':
@@ -8424,6 +8558,15 @@ packages:
     resolution: {integrity: sha512-PynqGLZsZvwM9tqD/CUxkOIfyd6K5elZ2MooauzJryP/UqXYgi3yYbtt3N0Xe+MHV/eFKPFQCEfIKAqlAS1CBg==}
     engines: {node: '>= 20'}
 
+  '@tanstack/react-virtual@3.15.4':
+    resolution: {integrity: sha512-8rUSxvSzWmIAHYgPx+7aQ1TKOSdHw3WfqU71Z385vBo+z8doMopmnTSqIvLw4oHIJ5Cb1R5U82f7Q1TqoikXjQ==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
+  '@tanstack/virtual-core@3.22.2':
+    resolution: {integrity: sha512-z/4l0ofpCPSTQPOlKp7BEzCr0ojvKwjJ1RYadtgILUqhTM15hsRPJ5nCKCWRiphZzqT9tBJjBD+Ol81FgK+PCg==}
+
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
     engines: {node: '>=18'}
@@ -9414,6 +9557,9 @@ packages:
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
+  fast-png@8.0.0:
+    resolution: {integrity: sha512-gCysNasJ8KEMgfdYIKd/wTDo6ENK1PWT0RJO7O+0pgmuHPw2O6tA1WvdxFRJoLf9V8yFYpG0FA1YgI8X97OhJA==}
+
   fast-string-truncated-width@3.0.3:
     resolution: {integrity: sha512-0jjjIEL6+0jag3l2XWWizO64/aZVtpiGE3t0Zgqxv0DPuxiMjvB3M24fCyhZUO4KomJQPj3LTSUnDP3GpdwC0g==}
 
@@ -9646,6 +9792,9 @@ packages:
 
   interface-store@8.0.0:
     resolution: {integrity: sha512-e2+s3EEROzM+Wlas4hU3zveTUscvVMf1BOvdsJfpzFm19SoEXLVadpACjWOnM491HqGpvtfFnevyiaN8W+I6Eg==}
+
+  iobuffer@6.0.2:
+    resolution: {integrity: sha512-8mz68JGQGY0HMoh3l5HlV1WT1X0Ulb2HBxxU0mjBWa5cyAQPck36ykMjAKdZsco3ycil2TP0Ap7+PWsqgTHYng==}
 
   ipaddr.js@2.2.0:
     resolution: {integrity: sha512-Ag3wB2o37wslZS19hZqorUnrnzSkpOVy+IiiDEiTqNubEYpYuHWIf6K4psgN2ZWKExS4xhVCrRVfb/wfW8fWJA==}
@@ -10276,6 +10425,9 @@ packages:
 
   package-manager-detector@1.8.0:
     resolution: {integrity: sha512-yQA4H19AmPEoMUeavPMDIe1higySl/gH/yaQrkT/s07Qp+7pp2hYz30N3z2l5BkjVkF9Ow6o0wjJamm2y7Sn0A==}
+
+  pako@1.0.11:
+    resolution: {integrity: sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw==}
 
   pako@3.0.3:
     resolution: {integrity: sha512-tmrebBBYI5FOw8QICGwJNqE8fotC8R+gwcxOvoFNv+GKehOI6Lc6YBolNcQNnC4v96l1wt7rh102ifD4kVeZAQ==}
@@ -11014,6 +11166,9 @@ packages:
 
   utf8-codec@1.0.0:
     resolution: {integrity: sha512-S/QSLezp3qvG4ld5PUfXiH7mCFxLKjSVZRFkB3DOjgwHuJPFDkInAXc/anf7BAbHt/D38ozDzL+QMZ6/7gsI6w==}
+
+  utif@3.1.0:
+    resolution: {integrity: sha512-WEo4D/xOvFW53K5f5QTaTbbiORcm2/pCL9P6qmJnup+17eYfKaEhDeX9PeQkuyEoIxlbGklDuGl8xwuXYMrrXQ==}
 
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
@@ -11783,6 +11938,8 @@ snapshots:
       '@changesets/types': 7.1.0
       human-id: 4.2.2
       yaml: 2.9.1
+
+  '@chenglou/pretext@1.0.0': {}
 
   '@clack/core@1.5.1':
     dependencies:
@@ -12569,6 +12726,29 @@ snapshots:
   '@exodus/bytes@1.16.0(@noble/hashes@2.4.0)':
     optionalDependencies:
       '@noble/hashes': 2.4.0
+
+  '@extend-ai/react-docx@0.15.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@chenglou/pretext': 1.0.0
+      csstype: 3.2.4
+      fast-png: 8.0.0
+      utif: 3.1.0
+    optionalDependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@extend-ai/react-pptx@0.6.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@extend-ai/react-xlsx@0.24.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      csstype: 3.2.4
+      fflate: 0.8.4
+    optionalDependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/core@1.8.0':
     dependencies:
@@ -16118,6 +16298,14 @@ snapshots:
       '@tailwindcss/oxide-win32-arm64-msvc': 4.3.5
       '@tailwindcss/oxide-win32-x64-msvc': 4.3.5
 
+  '@tanstack/react-virtual@3.15.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tanstack/virtual-core': 3.22.2
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@tanstack/virtual-core@3.22.2': {}
+
   '@testing-library/dom@10.4.2':
     dependencies:
       '@babel/code-frame': 7.29.20
@@ -16986,6 +17174,11 @@ snapshots:
 
   fast-deep-equal@3.1.3: {}
 
+  fast-png@8.0.0:
+    dependencies:
+      fflate: 0.8.4
+      iobuffer: 6.0.2
+
   fast-string-truncated-width@3.0.3: {}
 
   fast-string-width@3.0.2:
@@ -17253,6 +17446,8 @@ snapshots:
   interface-store@8.0.0:
     dependencies:
       abort-error: 1.0.2
+
+  iobuffer@6.0.2: {}
 
   ipaddr.js@2.2.0: {}
 
@@ -17931,6 +18126,8 @@ snapshots:
   package-json-from-dist@1.0.1: {}
 
   package-manager-detector@1.8.0: {}
+
+  pako@1.0.11: {}
 
   pako@3.0.3: {}
 
@@ -18816,6 +19013,10 @@ snapshots:
   utf8-byte-length@1.0.5: {}
 
   utf8-codec@1.0.0: {}
+
+  utif@3.1.0:
+    dependencies:
+      pako: 1.0.11
 
   util-deprecate@1.0.2:
     optional: true

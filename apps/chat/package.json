@@ -28,6 +28,7 @@
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
+    "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
