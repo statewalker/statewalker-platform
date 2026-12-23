@@ -188,7 +188,8 @@ export interface InstallProposal {
   at: number;
 }
 
-/** A caller as a runtime knows it: the token's user, the teams it names, and its level on the
+/** A caller as a runtime knows it: the token's user, the teams it names (with the key the user
+ * signed in with, `key:<public key>`), and its level on the
  * runtime (owner "admin", editor "write", viewer "read"). */
 export interface Principal {
   user: string;
@@ -239,8 +240,8 @@ export interface AccessApi {
 
 export const Access = adapterToken<AccessApi>("runtime/access");
 
-/** A name of the runtime's access list, or its owner: a user or a team (the list does not tell
- * them apart), and its level. */
+/** A name of the runtime's access list, or its owner: a user, a team or a person's key
+ * (`key:<public key>`; the list does not tell them apart), and its level. */
 export interface MemberGrant {
   name: string;
   level: CommandAccess;

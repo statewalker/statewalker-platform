@@ -27,7 +27,7 @@ import {
 } from "@statewalker/webrun-biscuit";
 import { AuthError } from "./errors.js";
 import { type Level, levelOf, type Role } from "./levels.js";
-import { isUserName } from "./sign-in.js";
+import { isUserName, principalOf } from "./sign-in.js";
 
 export const hex = (bytes: Uint8Array) =>
   [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -37,7 +37,10 @@ const unhex = (text: string) =>
 
 /** A session token for `user`, signed with the root key; `ttl` in milliseconds. `teams`: the
  * teams the issuer knows the user is a member of (the identity layer's, HTTPeers teams): a team
- * holds a place in an access list like a user, and its membership is never copied into a runtime. */
+ * holds a place in an access list like a user, and its membership is never copied into a runtime.
+ * `person`: the public key the user proved. It stands beside the teams, as one more principal the
+ * user is (`principalOf`), so what an access list or a path rule gives to a key reaches them
+ * wherever a team's would. */
 export function issueToken(
   secretKey: string,
   user: string,
@@ -45,11 +48,12 @@ export function issueToken(
     ttl = 3_600_000,
     now = Date.now(),
     teams = [],
-  }: { ttl?: number; now?: number; teams?: readonly string[] } = {},
+    person,
+  }: { ttl?: number; now?: number; teams?: readonly string[]; person?: string } = {},
 ): string {
   const code = datalog`user(${user});`.add`session(${crypto.randomUUID()});`
     .add`expires(${new Date(now + ttl)});`;
-  for (const team of teams) code.add`team(${team});`;
+  for (const team of person ? [...teams, principalOf(person)] : teams) code.add`team(${team});`;
   code.raw("check if time($t), expires($e), $t < $e;");
   return Biscuit.build(unhex(secretKey), code.source, { params: code.params }).toBase64();
 }

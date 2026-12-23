@@ -89,7 +89,8 @@ export interface Envelope {
   appRuntime: string;
   /** The caller's user; absent for the runtime's own work. */
   principal?: string;
-  /** The caller's teams, as their token names them. */
+  /** The caller's teams, as their token names them, and the key they signed in with
+   * (`key:<public key>`). */
   teams?: string[];
   role?: "owner" | "editor" | "viewer";
   /** The agent acting for the principal, when its token was narrowed for one

@@ -2,8 +2,8 @@
 // then on, and nothing else does (statewalker/statewalker-platform#242).
 
 import { newCatalog } from "@statewalker/core.sdk";
-import { type ProofSubject, proofOf } from "@statewalker/core.sdk/access/sign-in";
-import { issueInvite, verifyToken } from "@statewalker/core.sdk/access/tokens";
+import { type ProofSubject, principalOf, proofOf } from "@statewalker/core.sdk/access/sign-in";
+import { asAgent, attenuate, issueInvite, verifyToken } from "@statewalker/core.sdk/access/tokens";
 import { generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
 import { afterAll, expect, it } from "vitest";
 import { localHost } from "../src/index.js";
@@ -131,6 +131,52 @@ it("a proof made for another host opens nothing, whatever Host the request names
   } finally {
     await unnamed.close();
   }
+});
+
+it("access given to a key is that person's, whatever their name, and ends with the key", async () => {
+  const owner = (await enroll(await generatePersonKey(), invite("kim"))).body.token as string;
+  const at = (method: string, args: unknown[], token: string) =>
+    post(`/runtimes/kim/home/api/${method}`, { args }, token);
+  await at("create", [{ id: "kim/home", owner: "kim", application: "test.app" }], owner);
+  const [key, other] = [await generatePersonKey(), await generatePersonKey()];
+  const lee = (await enroll(key, invite("lee"))).body.token as string;
+  const max = (await enroll(other, invite("max"))).body.token as string;
+  expect((await at("describe", [], lee)).status).toBe(403);
+
+  await at("share", [principalOf(key.id), "editor"], owner);
+  expect((await at("describe", [], lee)).status).toBe(200);
+  expect((await at("describe", [], max)).status).toBe(403);
+  // the runtime is among those they reach, and an agent of theirs is them, narrowed
+  const about = await host.fetch(
+    new Request("http://app.example/.well-known/host.json", {
+      headers: { authorization: `Bearer ${lee}` },
+    }),
+  );
+  const { runtimes, caller } = await about.json();
+  expect(runtimes.reachable.map((r: { id: string }) => r.id)).toEqual(["kim/home"]);
+  expect(caller).toEqual({ user: "lee", teams: [principalOf(key.id)] });
+  expect((await at("describe", [], asAgent(lee, "helper"))).status).toBe(200);
+  // nobody adds a key to a token they hold
+  const forged = attenuate(max, "team({key});", { key: principalOf(key.id) });
+  expect((await at("describe", [], forged)).status).toBe(403);
+
+  // a path rule names the key too
+  const write = async () => {
+    const uri = "http://app.example/runtimes/kim/home/content?uri=resource://notes/kept/a.md";
+    const headers = { authorization: `Bearer ${lee}` };
+    return (await host.fetch(new Request(uri, { method: "PUT", headers, body: "x" }))).status;
+  };
+  expect(await write()).not.toBe(403);
+  const kept = { path: "resource://notes/kept", mode: "read", user: principalOf(key.id) };
+  await at("setRules", [[kept]], owner);
+  expect(await write()).toBe(403);
+
+  // the name recovered by another key: what the lost key had does not follow
+  const found = await generatePersonKey();
+  const again = (await enroll(found, invite("lee", { recover: true }))).body.token as string;
+  expect((await at("describe", [], again)).status).toBe(403);
+  await at("share", ["lee", "viewer"], owner);
+  expect((await at("describe", [], again)).status).toBe(200);
 });
 
 it("a person creates runtimes under their own name only", async () => {

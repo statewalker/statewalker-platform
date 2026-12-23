@@ -25,6 +25,10 @@ import {
 export const isUserName = (name: unknown): name is string =>
   typeof name === "string" && /^[a-z0-9-]{1,64}$/.test(name);
 
+/** A person as an access list and a path rule may name them: by their public key, whatever name they
+ * have on the host. No user or team name has a colon. */
+export const principalOf = (person: string): string => `key:${person}`;
+
 /** The link that brings an invite to a person. The invite is in the part after `#`, which a
  * browser never sends to a server; the name is there only to be shown. */
 export function inviteLink(address: string | URL, name: string, invite: string): string {

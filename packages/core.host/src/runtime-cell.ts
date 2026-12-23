@@ -2822,7 +2822,7 @@ export class RuntimeCell {
     return this.config.consent;
   }
 
-  /** Gives `user` (a user or a team) a role (or a level) on this runtime, or (null) takes it
+  /** Gives `user` (a user, a team, or a person's key: core.sdk/access/sign-in `principalOf`) a role (or a level) on this runtime, or (null) takes it
    * back. */
   async share(user: string, role: Role | Level | null) {
     const config = this.config;
