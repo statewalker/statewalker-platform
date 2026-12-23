@@ -13,7 +13,7 @@
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
 import type { Workspace } from "@statewalker/core.sdk";
-import { declare, Views } from "@statewalker/core.sdk";
+import { declare, Settings, Views } from "@statewalker/core.sdk";
 import {
   type DialogAnswer,
   type DialogSpec,
@@ -47,6 +47,8 @@ export interface Notification {
   at: number;
   /** Its buttons, each running a command (absent when none). */
   actions?: NotificationAction[];
+  /** Listed by the page's bell, with no toast. */
+  quiet?: true;
 }
 
 type Dialog = { id: string; spec: DialogSpec; resolve(a: DialogAnswer): void };
@@ -96,27 +98,42 @@ export class WorkbenchState implements WorkbenchApi {
 
   notify(level: Level, message: string | MemberText, options?: NotifyOptions): void {
     const actions = options?.actions?.length ? { actions: options.actions } : {};
-    const note = (text: string): Notification => ({
-      id: `note-${++this.#next}`,
-      level,
-      message: text,
-      at: Date.now(),
-      ...actions,
-    });
     const user = options?.user || undefined;
-    if (typeof message === "string" && !user) {
-      this.notifications = [...this.notifications, note(message)].slice(-KEEP);
-      this.#show();
-      return;
-    }
-    const to = (member: string, text: string) => {
-      this.#mine.set(member, [...(this.#mine.get(member) ?? []), note(text)].slice(-KEEP));
-      this.#show(member);
+    // the texts are worked out now, whatever the setting says: a sender may count on its
+    // function having been called
+    const notes: { member?: string; note: Notification }[] = [];
+    const to = (member: string | undefined, text: string) =>
+      notes.push({
+        member,
+        note: { id: `note-${++this.#next}`, level, message: text, at: Date.now(), ...actions },
+      });
+    if (typeof message === "string") to(user, message);
+    else this.#each(message, user, to);
+    if (!notes.length) return;
+    const add = (quiet: boolean) => {
+      for (const { member, note } of notes) this.#add(quiet ? { ...note, quiet } : note, member);
     };
-    if (typeof message === "string") {
-      to(user as string, message);
+    if (!options?.setting) {
+      add(false);
       return;
     }
+    this.#workspace
+      .require(Settings)
+      .get(options.setting)
+      .catch((e) => console.error(`${ID}: ${options.setting} was not read:`, e))
+      .then((shown) => {
+        if (shown !== "off") add(shown === "bell");
+      });
+  }
+
+  #add(note: Notification, member?: string): void {
+    if (member === undefined) this.notifications = [...this.notifications, note].slice(-KEEP);
+    else this.#mine.set(member, [...(this.#mine.get(member) ?? []), note].slice(-KEEP));
+    this.#show(member);
+  }
+
+  /** The text `message` gives each member served now (or `user` alone). */
+  #each(message: MemberText, user: string | undefined, to: (member: string, text: string) => void) {
     for (const member of this.#members(user)) {
       let text: string | undefined;
       try {

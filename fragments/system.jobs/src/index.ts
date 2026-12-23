@@ -5,9 +5,9 @@
 // a Jobs list and a job view per member, drawn by its React client half; the starter notified
 // through the workbench when a job ends.
 
-import { defineFragment, Jobs, Views } from "@statewalker/core.sdk";
+import { defineFragment, Jobs, setting, Views } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { NOTICE_CHOICES, NOTICES_GROUP, Workbench } from "@statewalker/system.workbench/api";
 import { ID, JOB_PANEL, JOBS_PANEL } from "./api.js";
 import { commands } from "./commands.js";
 import { start } from "./start.js";
@@ -19,6 +19,17 @@ export default defineFragment({
   requires: [L10n, Views, Workbench, Jobs],
   // its client half: the Jobs list's and a job's panels (client/client.tsx)
   client: { source: "../client/client.tsx", components: [JOBS_PANEL, JOB_PANEL] },
-  contributes: [...commands(), ...views()],
+  settings: { notify: "toast" },
+  contributes: [
+    ...commands(),
+    ...views(),
+    setting({
+      key: "notify",
+      group: NOTICES_GROUP,
+      title: "A job you started ends",
+      type: "choice",
+      choices: NOTICE_CHOICES,
+    }),
+  ],
   start,
 });

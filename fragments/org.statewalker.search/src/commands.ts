@@ -10,14 +10,16 @@ import {
   GetBlock,
   type IndexReport,
   LIMIT,
+  MAX_UNREAD,
   Reindex,
   SEARCH_TYPE,
   Search,
   ShowSearch,
   Status,
   searchView,
+  Unread,
 } from "./api.js";
-import { type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
+import { filesOf, type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
 import type { Scope } from "./server.js";
 
 /** Whose view a command opens: its caller's; the runtime's own work has its own, "". */
@@ -29,7 +31,7 @@ export const whose = (scope: CommandScope): string =>
  * the caller may not see is nothing to them: `token`'s `nothing-there`. */
 export async function scopesFor(
   ctx: Ctx,
-  token: typeof Search | typeof Status | typeof Reindex,
+  token: typeof Search | typeof Status | typeof Unread | typeof Reindex,
   under?: string,
 ): Promise<{ scope: ProjectScope; prefix: string }[]> {
   const all = await scopesOf(ctx.workspace);
@@ -70,6 +72,23 @@ export const commands = () => [
   command(Status, async (ctx, { under }) => {
     const found = await scopesFor(ctx, Status, under);
     return { indexes: await ctx.get(SearchIndex).status(plain(found)) };
+  }),
+  command(Unread, async (ctx, { under }) => {
+    const index = ctx.get(SearchIndex);
+    const indexes = [];
+    for (const { scope, prefix } of await scopesFor(ctx, Unread, under)) {
+      const { unread, truncated, more } = await filesOf(scope, prefix);
+      // listed as the runtime, answered as the caller sees them
+      const seen = new Set(await index.visible(unread.map((f) => `${scope.project}/${f.path}`)));
+      const files = unread.filter((f) => seen.has(`${scope.project}/${f.path}`));
+      indexes.push({
+        project: scope.project,
+        files: files.slice(0, MAX_UNREAD),
+        total: files.length,
+        partial: truncated || more,
+      });
+    }
+    return { indexes };
   }),
   command(Reindex, async (ctx, { under, force }) => {
     // indexing runs as the runtime: never for an agent, which gets search and status only

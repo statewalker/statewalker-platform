@@ -8,6 +8,7 @@
 
 import type { SurfaceGroup, SurfaceInfo } from "@statewalker/core.sdk/client";
 import type { TextDirection } from "./direction.js";
+import { CHOSEN_ZONES, type ChosenZone } from "./view-place.js";
 
 /** The device mode: a phone (the narrow stack, #635), a tablet (a touch screen wide enough to
  * dock), or a desktop. */
@@ -39,34 +40,88 @@ export const layouts = {
   },
 };
 
+const choicesKey = (runtime: string, mode: DeviceMode) => `statewalker.places:${runtime}:${mode}`;
+
+/** Where the person moved the views of a type, in this browser, per runtime and mode: a view type's
+ * name to the zone chosen for it. Zones are logical, so both directions share them. */
+export const choices = {
+  load(runtime: string, mode: DeviceMode): Record<string, ChosenZone> {
+    try {
+      const saved = JSON.parse(localStorage.getItem(choicesKey(runtime, mode)) ?? "{}");
+      return Object.fromEntries(
+        Object.entries(saved ?? {}).filter(([, zone]) => CHOSEN_ZONES.includes(zone as ChosenZone)),
+      ) as Record<string, ChosenZone>;
+    } catch {
+      return {};
+    }
+  },
+  /** Remembers `zone` for a type, or forgets the type's (undefined). */
+  save(runtime: string, mode: DeviceMode, type: string, zone: ChosenZone | undefined): void {
+    const { [type]: _, ...rest } = this.load(runtime, mode);
+    try {
+      localStorage.setItem(
+        choicesKey(runtime, mode),
+        JSON.stringify(zone ? { ...rest, [type]: zone } : rest),
+      );
+    } catch {
+      // storage refused or full: the choice is not remembered
+    }
+  },
+};
+
 // biome-ignore lint/suspicious/noExplicitAny: DockView's serialized layout, walked as JSON
 type Json = any;
 
-/** A DockView layout (`toJSON()`) with only the panels of `open` surfaces, its emptied groups and
- * branches dropped; undefined when none is left. */
-export function pruneLayout(layout: Json, open: readonly string[]): Json | undefined {
+/** A DockView layout (`toJSON()`) with only the panels of `open` surfaces, its emptied groups,
+ * branches and floating windows dropped; undefined when none is left. A view that shows an
+ * embedded page (`embeds`) stays put in the document, also in a layout saved before it said so. */
+export function pruneLayout(
+  layout: Json,
+  open: readonly string[],
+  embeds: (id: string) => boolean = () => false,
+): Json | undefined {
   if (!layout?.grid?.root || !layout.panels) return undefined;
   const keep = new Set(open);
   const groups = new Set<string>();
+  const pruneGroup = (group: Json): Json | undefined => {
+    const views = (group?.views ?? []).filter((v: string) => keep.has(v));
+    if (!views.length) return undefined;
+    groups.add(group.id);
+    const activeView = views.includes(group.activeView) ? group.activeView : views[0];
+    return { ...group, views, activeView };
+  };
   const prune = (node: Json): Json | undefined => {
     if (node.type === "leaf") {
-      const views = (node.data?.views ?? []).filter((v: string) => keep.has(v));
-      if (!views.length) return undefined;
-      groups.add(node.data.id);
-      const activeView = views.includes(node.data.activeView) ? node.data.activeView : views[0];
-      return { ...node, data: { ...node.data, views, activeView } };
+      const data = pruneGroup(node.data);
+      return data && { ...node, data };
     }
     const data = (node.data ?? []).map(prune).filter(Boolean);
     return data.length ? { ...node, data } : undefined;
   };
-  const root = prune(layout.grid.root);
-  if (!root) return undefined;
-  const panels = Object.fromEntries(Object.entries(layout.panels).filter(([id]) => keep.has(id)));
-  const { activeGroup, ...rest } = layout;
+  // a floating window holds one group (`data`) or a grid of its own
+  const floating = (layout.floatingGroups ?? []).flatMap((window: Json) => {
+    if (window.grid) {
+      const root = prune(window.grid.root);
+      return root ? [{ ...window, grid: { ...window.grid, root } }] : [];
+    }
+    const data = pruneGroup(window.data);
+    return data ? [{ ...window, data }] : [];
+  });
+  const docked = prune(layout.grid.root);
+  if (!docked && !floating.length) return undefined;
+  // every view floats: the grid is there, empty
+  const root = docked ?? { ...layout.grid.root, type: "branch", data: [] };
+  const panels = Object.fromEntries(
+    Object.entries(layout.panels as Record<string, Json>)
+      .filter(([id]) => keep.has(id))
+      .map(([id, panel]) => [id, embeds(id) ? { ...panel, renderer: "always" } : panel]),
+  );
+  const { activeGroup, floatingGroups: _, ...rest } = layout;
   return {
     ...rest,
     grid: { ...layout.grid, root },
     panels,
+    ...(floating.length ? { floatingGroups: floating } : {}),
     ...(groups.has(activeGroup) ? { activeGroup } : {}),
   };
 }
@@ -150,4 +205,22 @@ export function placeOf(
   }
   if (editor) return { referencePanel: editor.id, direction: "within" };
   return home && { referencePanel: home.id, direction: end };
+}
+
+/** Where a panel goes when `placeOf` finds no view to go by, so never a tab of whichever group is
+ * in front (which may float): with the views of its zone, else at the zone's side of the dock; a
+ * main view next to the side columns. */
+export function edgeOf(
+  zone: NonNullable<SurfaceInfo["zone"]>,
+  panels: readonly PlacedPanel[],
+  dir: TextDirection = "ltr",
+): { referencePanel: string; direction: "within" } | { direction: "left" | "right" } {
+  const mate = zone === "side" ? undefined : panels.findLast((p) => p.zone === zone);
+  if (mate) return { referencePanel: mate.id, direction: "within" };
+  const atStart =
+    zone === "side" ||
+    (zone === "main" &&
+      panels.some((p) => p.zone === "aside") &&
+      !panels.some((p) => p.zone === "side"));
+  return { direction: atStart === (dir === "ltr") ? "left" : "right" };
 }
