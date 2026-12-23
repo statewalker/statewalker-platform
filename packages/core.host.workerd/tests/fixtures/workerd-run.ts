@@ -26,6 +26,8 @@ const freePort = () =>
 
 export interface WorkerdRun {
   base: string;
+  /** The gateway's key, which signs invites. */
+  secretKey: string;
   start(): Promise<void>;
   stop(): Promise<void>;
   /** A runtime method through the edge, as alice. */
@@ -115,5 +117,5 @@ export async function workerdRun(
       throw new Error(body.error?.message ?? `HTTP ${res.status}`);
     return body.value;
   };
-  return { base, start, stop, call };
+  return { base, secretKey: hex(keys.secretKey), start, stop, call };
 }

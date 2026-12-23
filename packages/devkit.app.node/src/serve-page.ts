@@ -87,7 +87,8 @@ export async function servePage({
       let response: Response;
       try {
         response = await fetch(
-          new Request(url, {
+          // under the host the page is on, which a person's sign-in names
+          new Request(new URL(req.url ?? "/", `http://${req.headers.host ?? "local"}`), {
             method: req.method,
             headers,
             body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),

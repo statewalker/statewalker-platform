@@ -61,6 +61,12 @@
       "import": "./dist/access/tokens.js",
       "default": "./dist/access/tokens.js"
     },
+    "./access/sign-in": {
+      "source": "./src/access/sign-in.ts",
+      "types": "./dist/access/sign-in.d.ts",
+      "import": "./dist/access/sign-in.js",
+      "default": "./dist/access/sign-in.js"
+    },
     "./access/peer": {
       "source": "./src/access/peer.ts",
       "types": "./dist/access/peer.d.ts",
@@ -90,6 +96,7 @@
   },
   "dependencies": {
     "@cfworker/json-schema": "catalog:",
+    "@statewalker/httpeers-person": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:"
