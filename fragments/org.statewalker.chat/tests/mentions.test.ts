@@ -41,3 +41,11 @@ test("a project's files and folders, no dot files, as the agent's tools name the
     "/notes/todo.md",
   ]);
 });
+
+test("a large dot folder, listed first, does not hide the project's files", async () => {
+  const git = Object.fromEntries(
+    Array.from({ length: 5100 }, (_, i) => [`/.git/objects/${i}`, "x"] as const),
+  );
+  const files = new MemFilesApi({ initialFiles: { ...git, "/plan.md": "x" } });
+  expect(matching(await entriesOf("notes", files), "plan")).toEqual([{ path: "/notes/plan.md" }]);
+});

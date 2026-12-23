@@ -40,9 +40,10 @@ export async function entriesOf(name: string, files: FilesApi): Promise<NamedFil
   const found = new Map<string, NamedFile>([[`/${name}`, { path: `/${name}`, folder: true }]]);
   let seen = 0;
   for await (const e of files.list("/", { recursive: true })) {
-    if (++seen > MAX_ENTRIES) break;
     const parts = e.path.split("/").filter(Boolean);
     if (parts.some((p) => p.startsWith("."))) continue;
+    // counted once kept: a large `.git`, listed first, must not hide the files
+    if (++seen > MAX_ENTRIES) break;
     // a storage of files alone lists no folders
     for (let n = 1; n < parts.length; n++) {
       const path = `/${name}/${parts.slice(0, n).join("/")}`;
