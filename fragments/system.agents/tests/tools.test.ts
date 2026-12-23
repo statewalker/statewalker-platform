@@ -220,6 +220,17 @@ test("CellB on Node: an agent's calls pass the runtime entry's checks; a failing
     );
     await run(alice, SetSetting, { key: `${ASSISTANT}/policy-read`, value: "allow" });
 
+    // the owner's choice for one command wins over its level (blocked here)
+    const wipe = `${ASSISTANT}/policy-command-${Wipe.id.replace("/", ":")}`;
+    const wiped = (await run(alice, ProbeLog)).wipes;
+    await run(bob, SetSetting, { key: wipe, value: "allow" });
+    expect(await said(alice, call(Wipe.id))).toMatch(/blocked/i);
+    await run(bob, SetSetting, { key: wipe, value: null });
+    await run(alice, SetSetting, { key: wipe, value: "allow", scope: "user" });
+    expect(await said(alice, call(Wipe.id))).toMatch(/wiped/);
+    expect((await run(alice, ProbeLog)).wipes).toBe(wiped + 1);
+    await run(alice, SetSetting, { key: wipe, value: null, scope: "user" });
+
     // the policy is the owner's: allowed, an editor's agent still runs no admin's command
     await run(alice, SetSetting, {
       key: `${ASSISTANT}/policy-admin`,

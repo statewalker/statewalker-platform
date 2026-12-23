@@ -1,5 +1,5 @@
 // The sidecar org.statewalker.build.l10n is complete (statewalker/statewalker-root#859): every
-// text of the client half, the notifications and the menus, in French, German and Russian (whose
+// text of the client half, the notifications, their setting and the menus, in French, German and Russian (whose
 // plurals have their own forms). Read from its files: the sidecar depends on this fragment, not
 // the other way round.
 
@@ -17,6 +17,10 @@ const KEYS = [
   // the declared error and the view type's tab title (statewalker/statewalker-root#1011)
   "error.not-found",
   "views.problems",
+  "settings.notify.title",
+  "settings.notify.choices.toast",
+  "settings.notify.choices.bell",
+  "settings.notify.choices.off",
 ];
 const PLURALS: Record<string, string[]> = { ru: ["notify.failed.few", "notify.failed.many"] };
 

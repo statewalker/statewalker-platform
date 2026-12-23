@@ -368,6 +368,36 @@ page reads them from the surface, the tab's title and icon come from a client ha
 `renderer.surface(...)`: hello still has a three-line client half for that alone
 ([client components](06-client-components.md)).
 
+## Where a view opens
+
+**Status: today.** `place` says where the type's views would like to open: one wish, or a list of
+which the first that can be met is used.
+
+```ts
+    viewType({
+      type: "org.example.notes/outline",
+      title: "Outline",
+      place: [
+        { beside: "org.example.notes/note", side: "end", width: 280 },
+        { zone: "aside" },
+      ],
+      // …
+    }),
+```
+
+- **`{ zone }`**: `main`, the centre, with the editors; `side`, the column at its start; `aside`,
+  the column at its end; `floating`, a window over the dock, in a `corner` (`top-start`, `top-end`,
+  the default, `bottom-start`, `bottom-end`).
+- **`{ beside, side }`**: next to an open view of the type `beside` names, at its `start`, `end`,
+  `above`, `below`, or as a `tab` of its group. Of several, the last one in front. The wish can't be
+  met while no view of the type is open.
+- **`width`, `height`**: the size in pixels, optional. A view that joins a group keeps the group's.
+
+Start and end are the reading direction's: the page mirrors them under a right-to-left locale.
+What the person last chose for the type (the tab's menu) goes first, then an application's layout,
+then `place`, then a client half's `zone`, and the centre is last. A place is where a view opens the first time: a saved arrangement brings it back where the
+person left it. A phone shows one view at a time, so nothing is placed there.
+
 ## Examples
 
 - **Notes** (`fragments/org.statewalker.notes/src/views.ts`): a list drawn from the data model,
@@ -416,7 +446,7 @@ The second tab, after the first typed "Grace" and pressed Greet; it typed and pr
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `viewType` | `viewType({ type, title?, icon?, on?, fields?, data?, load?, components, actions?, watches?, autosave? })` | `packages/core.sdk/src/fragment.ts` | today |
+| `viewType` | `viewType({ type, title?, icon?, place?, on?, fields?, data?, load?, components, actions?, watches?, autosave? })` | `packages/core.sdk/src/fragment.ts` | today |
 | `viewObject` | `declare(ID).viewObject(local)`: `{ id, type }` | `packages/core.sdk/src/tokens.ts` | prototype |
 | `change` / `changeToken` | `change<T>(local)`: a typed change id | `packages/core.sdk/src/tokens.ts` | today |
 | `changed` | `emit(changed(Token, payload))` in the server part | `packages/core.sdk/src/errors.ts` | today |

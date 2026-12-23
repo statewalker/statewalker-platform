@@ -28,7 +28,7 @@ import {
 } from "@statewalker/fragment.peershare/session";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { PREVIEW_PANEL } from "../src/api.js";
+import { PREVIEW_PANEL, PREVIEW_VIEW_PREFIX } from "../src/api.js";
 import { serveOutput } from "./serve.js";
 
 interface Model {
@@ -198,6 +198,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
  * its surface (ADR fragment-declaration-api, point 5). */
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(PREVIEW_PANEL, PreviewPanel);
+  renderer.surface?.({ match: (id) => id.startsWith(PREVIEW_VIEW_PREFIX), embeds: true });
 }
 
 export function start(context: ClientContext): void {

@@ -243,6 +243,35 @@ test("on the wire: a write under Ask asks its approval first, and runs only once
   app.sleep();
 });
 
+test("a choice for one command wins over its level; the workspace's can only be stricter", async () => {
+  const { app, rpc } = await setUp();
+  const add = async (text: string) => rpc("tools/call", { name: ADD, arguments: { text } });
+  const POLICY = "org.statewalker.assistant";
+  const key = `${POLICY}/policy-command-${AddNote.id.replace("/", ":")}`;
+  const set = (key: string, value: string | null, scope: "user" | "workspace") =>
+    app.run(SetSetting, { key, value, scope });
+
+  // the workspace cannot allow what the owner's level asks about
+  await set(key, "allow", "workspace");
+  expect((await add("a")).resultType).toBe("input_required");
+  await set(key, null, "workspace");
+  // the owner can, for this command alone
+  await set(key, "allow", "user");
+  expect((await add("bread")).structuredContent).toEqual({ items: ["bread"] });
+  // even where they block its level …
+  await set(`${POLICY}/policy-write`, "block", "user");
+  expect((await add("milk")).structuredContent).toEqual({ items: ["bread", "milk"] });
+  // … and the workspace may still tighten it
+  await set(key, "block", "workspace");
+  expect((await add("x")).content[0].text).toMatch(/blocked/i);
+  // "as its level" is no choice: the level decides again
+  await set(key, null, "workspace");
+  await set(key, "level", "user");
+  expect((await add("x")).content[0].text).toMatch(/blocked/i);
+  expect(await app.run(ListNotes)).toEqual({ items: ["bread", "milk"] });
+  app.sleep();
+});
+
 test("the official client: ask-user and an approval complete through its elicitation handler", async () => {
   const { app, client } = await setUp();
   const { c, asked } = await client((message) =>

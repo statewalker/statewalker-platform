@@ -30,6 +30,12 @@ Builds Projects as their files change: builder fragments (a server bundle, clien
 | --- | --- | --- | --- |
 | `org.statewalker.build/jobs` | workspace | any |  |
 
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.build/notify` | `"toast"` | A build fails, or works again (choice, group `notifications`) |
+
 **Halves**
 
 - Server half (its fragment instance): `start`, `active`, `ended`.

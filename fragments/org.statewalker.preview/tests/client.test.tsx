@@ -54,7 +54,8 @@ test("the fragment declares PreviewPanel; activate registers it, the view type g
   activate({ component, surface } as never);
   expect(component).toHaveBeenCalledWith(PREVIEW_PANEL, PreviewPanel);
   // the tab's title and icon are the view type's (ADR fragment-declaration-api, point 5)
-  expect(surface).not.toHaveBeenCalled();
+  // it only says that its views show an embedded page
+  expect(surface.mock.calls).toEqual([[{ match: expect.any(Function), embeds: true }]]);
   const type = fragment.contributes?.find((c) => c.kind === "viewType") as
     | { title?: string; icon?: string }
     | undefined;

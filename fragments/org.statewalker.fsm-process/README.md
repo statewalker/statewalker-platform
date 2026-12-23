@@ -45,6 +45,7 @@ Runs state-machine processes in an application: people and agents start a proces
 | --- | --- | --- |
 | `org.statewalker.fsm-process/library` | `"apps"` | no |
 | `org.statewalker.fsm-process/agents` | `"scripted"` | no |
+| `org.statewalker.fsm-process/notify` | `"toast"` | A process asks you something (choice, group `notifications`) |
 
 **Halves**
 
