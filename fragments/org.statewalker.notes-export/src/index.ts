@@ -21,7 +21,7 @@ import {
   viewType,
 } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
-import { NoteActions, Notes } from "@statewalker/fragment.notes/api";
+import { NOTES_TYPE, NoteActions, Notes } from "@statewalker/fragment.notes/api";
 import { OpenJob } from "@statewalker/system.jobs/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
@@ -98,6 +98,11 @@ export default defineFragment({
       type: EXPORTS_TYPE,
       title: "Exports",
       icon: "download",
+      // under the notes it exports: both keep their width
+      place: [
+        { beside: NOTES_TYPE, side: "below" },
+        { zone: "aside", width: 360 },
+      ],
       on: [ExportsChanged],
       data: ["exports", "empty", "exportNow", "exportJob", "error"],
       async load(object, ctx) {

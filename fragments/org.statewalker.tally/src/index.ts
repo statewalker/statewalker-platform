@@ -40,6 +40,7 @@ export default defineFragment({
       type: TallyView.type,
       title: "Tally",
       icon: "check",
+      place: { zone: "aside", width: 320 },
       on: [TallyChanged],
       data: ["count", "shown", "labels"],
       async load(object, ctx) {
