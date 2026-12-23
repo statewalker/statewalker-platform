@@ -52,6 +52,7 @@ export default defineFragment({
       type: TodosView.type,
       title: "Todos",
       icon: "list",
+      place: { zone: "aside", width: 320 },
       on: [TodosChanged],
       fields: ["text"],
       data: ["labels", "items", "rows", "empty", "status"],

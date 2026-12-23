@@ -398,6 +398,17 @@ What the person last chose for the type (the tab's menu) goes first, then an app
 then `place`, then a client half's `zone`, and the centre is last. A place is where a view opens the first time: a saved arrangement brings it back where the
 person left it. A phone shows one view at a time, so nothing is placed there.
 
+Choose the place by what the view is for:
+
+| The view | Its place | Examples |
+|---|---|---|
+| is worked in: an editor, a document, a conversation | none: the centre | Notes, Wiki, a chat, Preview |
+| finds or picks what the centre shows | `side`, or a tab of the explorer | Git, Search |
+| follows or describes the work | `aside` | Jobs, Todos, Tally, Versions |
+| details another view | `beside` it, then a zone | a job under Jobs, Exports under Notes |
+
+End a list with a zone: the view it goes beside may be closed, or its fragment not installed.
+
 ## Examples
 
 - **Notes** (`fragments/org.statewalker.notes/src/views.ts`): a list drawn from the data model,

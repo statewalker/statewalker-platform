@@ -15,6 +15,11 @@ export const views = () => [
     type: SEARCH_TYPE,
     title: "Search",
     icon: "search",
+    // with the explorer: a found document opens in the centre, the results stay in view
+    place: [
+      { beside: "system.explorer/explorer", side: "tab" },
+      { zone: "side", width: 340 },
+    ],
     data: ["query", "under", "results", "busy", "status", "labels"],
     async load(object, ctx) {
       object.data.query ??= "";
