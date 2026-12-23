@@ -3,7 +3,7 @@
 // the surfaces still open.
 
 import { beforeEach, expect, it } from "vitest";
-import { deviceMode, layouts, pruneLayout, stackFront } from "../../src/shell/layouts.js";
+import { choices, deviceMode, layouts, pruneLayout, stackFront } from "../../src/shell/layouts.js";
 
 const leaf = (views: string[], id: string) => ({
   type: "leaf",
@@ -161,6 +161,24 @@ it("the phone's first surfaces bring the layout's first view to the front (state
   ).toBe("explorer");
   // later changes are as before: a surface opened comes to the front
   expect(stackFront({ ...first, ids: [...ids, "x"], seen: ids, active: "chat" })).toBe("x");
+});
+
+it("remembers where the person moved a type's views, per runtime and mode (statewalker/statewalker-root#1060)", () => {
+  expect(choices.load("alice/notes", "desktop")).toEqual({});
+  choices.save("alice/notes", "desktop", "system.jobs/jobs", "floating");
+  choices.save("alice/notes", "desktop", "org.example/list", "side");
+  expect(choices.load("alice/notes", "desktop")).toEqual({
+    "system.jobs/jobs": "floating",
+    "org.example/list": "side",
+  });
+  expect(choices.load("alice/notes", "tablet")).toEqual({});
+  choices.save("alice/notes", "desktop", "org.example/list", undefined);
+  expect(choices.load("alice/notes", "desktop")).toEqual({ "system.jobs/jobs": "floating" });
+  // a zone this page doesn't know, and a value that isn't JSON, are no choice
+  localStorage.setItem("statewalker.places:bob/notes:desktop", '{"a":"moon","b":"aside"}');
+  expect(choices.load("bob/notes", "desktop")).toEqual({ b: "aside" });
+  localStorage.setItem("statewalker.places:bob/notes:desktop", "{");
+  expect(choices.load("bob/notes", "desktop")).toEqual({});
 });
 
 it("a view that shows an embedded page stays put, also from a layout saved before it said so", () => {

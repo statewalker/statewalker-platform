@@ -40,6 +40,7 @@ import {
   cn,
   fileIconName,
   Icon,
+  PointMenu,
   setAssetBase,
 } from "@statewalker/core.ui.view-shadcn";
 import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -90,7 +91,17 @@ import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
-import { placingOrder, sizeTo, spotFor } from "./dock.js";
+import {
+  chosenFor,
+  followMoves,
+  homeInPlace,
+  moveEntries,
+  moveTo,
+  placingOrder,
+  rememberChoice,
+  sizeTo,
+  spotFor,
+} from "./dock.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
@@ -166,7 +177,9 @@ const iconOf = (surfaceId: string, client?: ClientStub) =>
   pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
   fileIconName(surfaceId.replace(/#.*$/, ""));
 
-/** A panel's tab: DockView's default tab (its classes), with the surface's icon. */
+/** A panel's tab: DockView's default tab (its classes), with the surface's icon and the menu that
+ * moves the view, opened by its button, a right click or a long press, or, on the tab, by the menu
+ * key or Shift+F10. */
 function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
   const [title, setTitle] = useState(api.title);
   const [icon, setIcon] = useState(() => iconOf(params.surfaceId, pageClient));
@@ -182,12 +195,29 @@ function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: stri
       }),
     [params.surfaceId],
   );
+  const t = useT();
+  const openMenu = useContext(TabMenu);
   return (
-    <div className="dv-default-tab gap-1.5" title={title}>
+    <div className="dv-default-tab gap-1.5" title={title} data-tab={params.surfaceId}>
       <Icon name={icon} className="size-3.5" />
       <span className="dv-default-tab-content" dir="auto">
         {title}
       </span>
+      <button
+        type="button"
+        className="dv-default-tab-action"
+        tabIndex={-1}
+        aria-haspopup="menu"
+        aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.preventDefault();
+          const { left, bottom } = e.currentTarget.getBoundingClientRect();
+          openMenu(params.surfaceId, { x: left, y: bottom });
+        }}
+      >
+        <Icon name="chevron-down" plain className="size-3.5" />
+      </button>
       <button
         type="button"
         className="dv-default-tab-action"
@@ -278,6 +308,10 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
+type Point = { x: number; y: number };
+/** Opens the menu of a surface's tab at a point. */
+const TabMenu = createContext<(surfaceId: string, at: Point) => void>(() => {});
+
 /** The panels brought to the front, the last one first; kept as the dock is drawn again (another
  * device mode or direction, the explorer opened again). */
 let recent: readonly string[] = [];
@@ -301,6 +335,63 @@ function Dock({
   const [closing] = useState(() => new Set<string>());
   const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
+
+  const [menu, setMenu] = useState<{ id: string; at: Point }>();
+  const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
+  const dock = useRef<HTMLDivElement>(null);
+  // the tab that takes the focus, and the click around its text, is DockView's, made again when
+  // the panel changes group: the dock listens for them all
+  useEffect(() => {
+    const element = dock.current;
+    if (!element) return;
+    const open = (e: Event, at?: Point) => {
+      const tab = (e.target as Element).closest(".dv-tab");
+      const id = tab?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab;
+      if (!tab || !id) return;
+      e.preventDefault();
+      const { left, bottom } = tab.getBoundingClientRect();
+      openMenu(id, at ?? { x: left, y: bottom });
+    };
+    // the menu key's own event gives no point to open at
+    const onMenu = (e: MouseEvent) =>
+      open(e, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) open(e);
+    };
+    element.addEventListener("contextmenu", onMenu);
+    element.addEventListener("keydown", onKey);
+    return () => {
+      element.removeEventListener("contextmenu", onMenu);
+      element.removeEventListener("keydown", onKey);
+    };
+  }, [openMenu]);
+  const closeMenu = (id: string) => {
+    setMenu(undefined);
+    // the focus goes back to the tab, wherever it is by then
+    setTimeout(() =>
+      dock.current
+        ?.querySelector(`[data-tab="${CSS.escape(id)}"]`)
+        ?.closest<HTMLElement>(".dv-tab")
+        ?.focus(),
+    );
+  };
+  const menuItems = (id: string): PointMenuEntry[] => {
+    const panel = api?.getPanel(id);
+    if (!api || !panel) return [];
+    return moveEntries(panel.group.api.location.type === "floating", dir).map(({ text, zone }) => ({
+      label: t(...text),
+      separator: !zone,
+      onSelect() {
+        rememberChoice(client, RUNTIME, mode, id, zone);
+        moveTo(api, panel, spotFor(api, client, dir, recent, id, zone), dir);
+      },
+    }));
+  };
+  // a tab the person drags takes the place it is dropped at
+  useEffect(() => {
+    const off = api && followMoves(api);
+    return () => off?.dispose();
+  }, [api]);
 
   // This mode's arrangement, kept as it changes (N7).
   useEffect(() => {
@@ -342,7 +433,7 @@ function Dock({
     for (const id of placingOrder(fresh, client)) {
       const homeId = pageSurfaces.home();
       const home = homeId ? api.getPanel(homeId) : undefined;
-      const spot = spotFor(api, client, dir, recent, id);
+      const spot = spotFor(api, client, dir, recent, id, chosenFor(client, RUNTIME, mode, id));
       api.addPanel({
         id,
         component: "surface",
@@ -358,8 +449,9 @@ function Dock({
             : {}),
       });
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
-      if (homeId && homeWidth && (id === homeId || (!spot.editor && home)))
-        api.getPanel(homeId)?.group.api.setSize({ width: homeWidth });
+      const homePanel = homeId ? api.getPanel(homeId) : undefined;
+      if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
+        homePanel?.group.api.setSize({ width: homeWidth });
       sizeTo(api.getPanel(id), spot);
     }
     for (const panel of api.panels)
@@ -367,7 +459,7 @@ function Dock({
         closing.add(panel.id);
         panel.api.close();
       }
-  }, [api, ids, ready, closing, t, client, dir]);
+  }, [api, ids, ready, closing, t, client, dir, mode]);
 
   // A change of language retitles the panels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
@@ -402,14 +494,24 @@ function Dock({
   // targets, tab reordering and tab overflow break under dir="rtl"); only the zones are mirrored.
   // `isolate`: the floating windows' layers stay inside the dock, under dialogs and menus.
   return (
-    <div dir="ltr" className="isolate min-w-0 flex-1">
-      <DockviewReact
-        floatingGroupBounds="boundedWithinViewport"
-        theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
-        components={{ surface: SurfacePanel }}
-        tabComponents={{ surface: SurfaceTab }}
-        onReady={(e: DockviewReadyEvent) => setApi(e.api)}
-      />
+    <div ref={dock} dir="ltr" className="isolate min-w-0 flex-1">
+      <TabMenu.Provider value={openMenu}>
+        <DockviewReact
+          floatingGroupBounds="boundedWithinViewport"
+          theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
+          components={{ surface: SurfacePanel }}
+          tabComponents={{ surface: SurfaceTab }}
+          onReady={(e: DockviewReadyEvent) => setApi(e.api)}
+        />
+      </TabMenu.Provider>
+      {menu ? (
+        <PointMenu
+          at={menu.at}
+          items={menuItems(menu.id)}
+          label={t("tab.menu", "Move {title}", { title: titleOf(menu.id, t, client) })}
+          onClose={() => closeMenu(menu.id)}
+        />
+      ) : null}
     </div>
   );
 }
