@@ -9,6 +9,7 @@ export {
   DRAG_TYPE,
   dragProps,
   type MenuItem,
+  PAGE,
   runOn,
   useCoarse,
   useContextMenu,

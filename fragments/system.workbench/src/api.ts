@@ -107,6 +107,12 @@ export interface NotifyOptions {
   setting?: string;
 }
 
+/** One page of a member: `page` is what the page sends with each `run` action. */
+export interface FocusedPage {
+  user: string;
+  page: string;
+}
+
 export interface WorkbenchApi {
   /** Shows a dialog to every connection; the first answer wins. Dialogs queue. */
   ask(dialog: DialogSpec): Promise<DialogAnswer>;
@@ -116,8 +122,12 @@ export interface WorkbenchApi {
    * own pages alone, and nothing where it gives undefined: a notice about what some members may
    * not see (statewalker-platform#415). Each member keeps their last 20. */
   notify(level: Level, message: string | MemberText, options?: NotifyOptions): void;
-  /** Brings a view to the front on every connection's page (an editor opened again). */
-  focus(surfaceId: string): void;
+  /** Brings a view to the front on every connection's page (an editor opened again); with `on`,
+   * on that page of that member alone, and no other member is told the view's id. */
+  focus(surfaceId: string, on?: FocusedPage): void;
+  /** After a command a page ran (`run`, with the page's `page`) for `user`: the view it opened or
+   * found open, if its output names one (`surfaceId`), comes to the front on that page. */
+  focusOutput(output: unknown, on: { user: string | undefined; page: unknown }): void;
   /** The view a page shows in front, as the page last reported it (its `activate` action). */
   readonly active: string | null;
   /** Called with each view a page brings to the front; returns what stops it. */

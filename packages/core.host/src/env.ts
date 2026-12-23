@@ -39,6 +39,9 @@ export interface Env {
   AUTH_SECRET_KEY?: string;
   /** "1": POST /auth/dev-login { user } signs anyone in (the development issuer, Q1). */
   AUTH_DEV?: string;
+  /** The host people see in their browser's address (`app.example.org`): what they sign when they
+   * sign in names it. Without it, they sign in on this machine only (`localhost`, `127.0.0.1`). */
+  AUTH_HOST?: string;
   /** The host's policy: days a removed app runtime stays restorable, at most (and by default) 30. */
   RUNTIME_REMOVAL_DAYS?: string;
 }

@@ -171,7 +171,6 @@ export const commands = () => [
       // reveal just made.
       ctx.workspace.publish(ShownChanged, { view: state.active });
       const surfaceId = await ctx.get(Views).open({ id: PROPERTIES_VIEW, type: PROPERTIES_TYPE });
-      ctx.get(Workbench).focus(surfaceId);
       return { surfaceId };
     },
     {

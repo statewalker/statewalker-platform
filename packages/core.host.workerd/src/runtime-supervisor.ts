@@ -32,6 +32,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import {
   type AlarmPort,
   type AnyStub,
+  isEdgeOnly,
   type Repository,
   type RepositoryPort,
   repositoryVersion,
@@ -218,7 +219,8 @@ function checkScope(
     binding === "FRAGMENT"
       ? instanceOf(name)?.appRuntime === runtime
       : binding === "PROFILE"
-        ? name === owner ||
+        ? // how a person signs in is the edge's alone: installed code gives nobody's name away
+          (name === owner && !isEdgeOnly("profile", method)) ||
           ((method === "listRuntime" || method === "unlistRuntime") && args[0] === runtime)
         : binding === "STORE" &&
           name === STORE_OBJECT &&

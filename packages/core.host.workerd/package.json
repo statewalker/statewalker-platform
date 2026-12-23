@@ -58,6 +58,7 @@
     "@statewalker/db-sqlite-do": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/httpeers-person": "catalog:",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
