@@ -18,7 +18,13 @@
 //
 // Every value goes in as a parameter (the `datalog` template), never into the Datalog text.
 
-import { Biscuit, Datalog, datalog, type VerifiedBiscuit } from "@statewalker/webrun-biscuit";
+import {
+  Biscuit,
+  Datalog,
+  datalog,
+  thirdPartyBlock,
+  type VerifiedBiscuit,
+} from "@statewalker/webrun-biscuit";
 import { AuthError } from "./errors.js";
 import { type Level, levelOf, type Role } from "./levels.js";
 
@@ -62,6 +68,42 @@ export const attenuate = (token: string, code: string, params?: Datalog["params"
 export const asAgent = (token: string, name: string): string =>
   attenuate(token, "agent({name});", { name });
 
+/** A key pair only a holder of `token` can make, the same each time for the same `purpose`: a
+ * token holds a secret (its proof), so its digest is one too. */
+async function keypairOf(token: string, purpose: string) {
+  const text = new TextEncoder().encode(JSON.stringify([purpose, token]));
+  const secretKey = new Uint8Array(await crypto.subtle.digest("SHA-256", text));
+  // the public key of a secret, as webrun-biscuit gives it: that of a block signed with it
+  const { publicKey } = thirdPartyBlock(
+    { previousSignature: new Uint8Array() },
+    secretKey,
+    "check if true;",
+  );
+  return { secretKey, publicKey: publicKey.key };
+}
+
+/** `token` narrowed to one runtime: the edge sends a runtime only such a token, so the code that
+ * runs there (an installed fragment's) can use the caller's token at no other runtime. The same
+ * token and runtime always give the same narrowed token, on every edge: a runtime tells callers
+ * and connections apart by their tokens. A token that takes no more blocks (sealed) cannot be
+ * narrowed: a 401. */
+export async function forRuntime(token: string, runtime: string): Promise<string> {
+  const nextKeypair = await keypairOf(token, `runtime ${runtime}`);
+  try {
+    return Biscuit.fromBase64(token)
+      .attenuate("check if runtime({runtime});", { params: { runtime }, nextKeypair })
+      .toBase64();
+  } catch {
+    throw new AuthError(401, "A token that cannot be narrowed to a runtime");
+  }
+}
+
+/** What revokes a token: its last block's id, and when the token expires (ms since the epoch). */
+export interface Revocation {
+  id: string;
+  expires: number;
+}
+
 /** The id that revokes this token and every token narrowed from it: its last block's. */
 export function revocationId(token: string, publicKey: string): string {
   const ids = verifyToken(token, publicKey).verified.revocationIds;
@@ -70,7 +112,7 @@ export function revocationId(token: string, publicKey: string): string {
 
 /** `revocationId`, with the time (ms since the epoch) the token expires: its first block's
  * expiry, which no token narrowed from it outlives. Once past it, the id revokes nothing. */
-export function revocationOf(token: string, publicKey: string): { id: string; expires: number } {
+export function revocationOf(token: string, publicKey: string): Revocation {
   const { verified } = verifyToken(token, publicKey);
   const ids = verified.revocationIds;
   const expires = read(verified, "e($e) <- expires($e)");
@@ -173,13 +215,18 @@ allow if holds($u, $l), needs($n), covers($l, $n);
 /** May `token` write `owner`'s profile (a user-scope setting)? Only a token of that owner: the
  * caller's own token, carried with the call on the server (`CommandScope.caller`), never the
  * runtime's authority. The fact is `operation("profile-write")`, so a token narrowed to other
- * operations (an agent's, a peer's grant) fails its own checks here. Returns the user, or throws
- * a 401 (no token, forged, expired, revoked) or a 403. */
+ * operations (an agent's, a peer's grant) fails its own checks here. `runtime`: the runtime that
+ * writes, which a token narrowed to one runtime (`forRuntime`) must name. Returns the user, or
+ * throws a 401 (no token, forged, expired, revoked) or a 403. */
 export function authorizeProfileWrite(
   token: string | undefined,
   publicKey: string,
   owner: string,
-  { revoked, now = Date.now() }: { revoked?: readonly string[]; now?: number } = {},
+  {
+    revoked,
+    runtime,
+    now = Date.now(),
+  }: { revoked?: readonly string[]; runtime?: string; now?: number } = {},
 ): string {
   if (!token) throw new AuthError(401, `No caller to write ${owner}'s profile`);
   const { user, verified } = verifyToken(token, publicKey, now);
@@ -187,6 +234,7 @@ export function authorizeProfileWrite(
     throw new AuthError(401, "The token was revoked");
   const code = new Datalog().add`operation(${"profile-write"}); profile(${owner});`
     .add`time(${new Date(now)});`.raw("allow if user($u), profile($u);");
+  if (runtime !== undefined) code.add`runtime(${runtime});`;
   if (verified.authorize(code.source, { params: code.params }).kind !== "ok")
     throw new AuthError(403, `${user} may not write ${owner}'s profile`, user);
   return user;

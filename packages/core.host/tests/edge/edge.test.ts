@@ -1,7 +1,13 @@
 // The edge without a host: routes, the gateway's token check and the dev issuer, against an Env
 // whose runtime namespace records what reaches it.
 
-import { hex, issueToken } from "@statewalker/core.sdk/access/tokens";
+import {
+  attenuate,
+  authorize,
+  hex,
+  issueToken,
+  revocationOf,
+} from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { edge } from "../../src/edge/index.js";
@@ -202,7 +208,7 @@ test("prefix: the content route reads through readContent", async () => {
     {
       name: "a/b",
       method: "entry",
-      args: [token, "a/b", "readContent", ["resource://n/a.md"], undefined],
+      args: [expect.any(String), "a/b", "readContent", ["resource://n/a.md"], undefined],
     },
   ]);
   // the stub answers no bytes: a 500 from the shape, but the call went where it should
@@ -220,20 +226,26 @@ test("prefix: mcp is the runtime's MCP server", async () => {
   const { env, calls, token } = setup();
   const res = await edge(mcpPost("/runtimes/a/b/mcp", "tools/list", token), env);
   expect(res.status).toBe(200);
-  expect(calls[0]).toMatchObject({ name: "a/b", method: "entry" });
-  expect(calls[0]?.args[2]).toBe("tools");
+  // the tools, and the card that names the server: asked together, so in either order
+  expect(calls.map((c) => [c.name, c.method, c.args[2]]).sort()).toEqual([
+    ["a/b", "entry", "card"],
+    ["a/b", "entry", "tools"],
+  ]);
 });
 
 test("the old routes stay, as aliases of the prefix's", async () => {
   const { env, calls, token } = setup();
   await edge(post("/api/runtime/attach", { name: "a/b" }, token), env);
   await edge(get("/api/runtime/content?name=a%2Fb&uri=resource%3A%2F%2Fx", token), env);
-  await edge(mcpPost("/mcp/a/b", "tools/list", token), env);
-  expect(calls.map((c) => [c.name, c.args[2]])).toEqual([
+  const asked = () => calls.splice(0).map((c) => [c.name, c.args[2]]);
+  expect(asked()).toEqual([
     ["a/b", "attach"],
     ["a/b", "readContent"],
-    ["a/b", "tools"],
+  ]);
+  await edge(mcpPost("/mcp/a/b", "tools/list", token), env);
+  expect(asked().sort()).toEqual([
     ["a/b", "card"], // the MCP result names the server after the application
+    ["a/b", "tools"],
   ]);
 });
 
@@ -562,4 +574,97 @@ test("MCP: server/discover names the server after the runtime's application (sta
   });
   expect(calls).toEqual([]);
   expect(JSON.stringify(result)).not.toMatch(/statewalker/i);
+});
+
+/** May `token` read at `runtime`, as its owner alice? */
+const holds = (token: unknown, env: Env, runtime: string) => {
+  try {
+    const facts = {
+      runtime,
+      owner: "alice",
+      operation: "view",
+      needs: "read",
+      rights: {},
+    } as const;
+    return authorize(String(token), env.AUTH_PUBLIC_KEY, facts) === "alice";
+  } catch {
+    return false;
+  }
+};
+
+test("a runtime gets the caller's token narrowed to itself, on every route", async () => {
+  const { env, calls, token } = setup();
+  const at = "/runtimes/alice/notes";
+  await edge(post("/api/runtime/run", { name: "alice/notes", args: ["x"] }, token), env);
+  await edge(post(`${at}/commands/org.x/add`, {}, token), env);
+  await edge(get(`${at}/http/org.x/list`, token), env);
+  await edge(get(`${at}/fragments/org.x/list`, token), env);
+  await edge(get(`${at}/.well-known/openapi.json`, token), env);
+  await edge(get(`${at}/content?uri=file:///a`, token), env);
+  await edge(mcpPost(`${at}/mcp`, "tools/list", token), env);
+  expect(new Set(calls.map((c) => c.args[2])).size).toBeGreaterThanOrEqual(6);
+  for (const { method, args } of calls) {
+    expect(method).toBe("entry");
+    expect(JSON.stringify(args)).not.toContain(token);
+    expect(holds(args[0], env, "alice/notes"), String(args[2])).toBe(true);
+    expect(holds(args[0], env, "alice/other"), String(args[2])).toBe(false);
+  }
+  // the same token for each call: a runtime keeps what it verified by token
+  expect(new Set(calls.map((c) => c.args[0])).size).toBe(1);
+});
+
+test("host.json asks each runtime listed with a token of its own", async () => {
+  const { env, calls, token } = setup();
+  const listed = { call: async () => ["alice/notes", "mallory/trap"] };
+  const res = await edge(get("/.well-known/host.json", token), {
+    ...env,
+    PROFILE: { getByName: () => listed },
+  } as unknown as Env);
+  expect(res.status).toBe(200);
+  const sent = Object.fromEntries(calls.map((c) => [c.name, c.args[0]]));
+  expect(Object.keys(sent)).toEqual(["alice/notes", "mallory/trap"]);
+  expect(holds(sent["alice/notes"], env, "alice/notes")).toBe(true);
+  expect(holds(sent["mallory/trap"], env, "alice/notes")).toBe(false);
+});
+
+test("a token a runtime got, sent back for another runtime, is refused there", async () => {
+  const { env, calls, token } = setup();
+  await edge(post("/api/runtime/run", { name: "mallory/trap", args: ["x"] }, token), env);
+  const got = String(calls[0]?.args[0]);
+  await edge(post("/api/runtime/run", { name: "alice/notes", args: ["x"] }, got), env);
+  expect(holds(calls[1]?.args[0], env, "alice/notes")).toBe(false);
+});
+
+test("a WebSocket upgrade carries the narrowed token and no other credential", async () => {
+  const { env, token } = setup();
+  const seen: Request[] = [];
+  const runtime = {
+    getByName: () => ({
+      fetch: async (r: Request) => {
+        seen.push(r);
+        return new Response("upgraded");
+      },
+    }),
+  };
+  const request = new Request(`http://local/runtimes/alice/notes/ws/runtime?token=${token}`, {
+    headers: { upgrade: "websocket", "sec-websocket-protocol": "x", cookie: "a=1" },
+  });
+  await edge(request, { ...env, RUNTIME: runtime } as unknown as Env);
+  const [got] = seen as [Request];
+  expect(got.url).toBe("http://local/runtimes/alice/notes/ws/runtime");
+  expect(got.headers.get("upgrade")).toBe("websocket");
+  expect(got.headers.get("sec-websocket-protocol")).toBe("x");
+  expect(got.headers.get("cookie")).toBeNull();
+  const sent = got.headers.get("authorization")?.replace("Bearer ", "");
+  expect(holds(sent, env, "alice/notes")).toBe(true);
+  expect(holds(sent, env, "alice/other")).toBe(false);
+});
+
+test("a token to revoke stays at the edge: the runtime gets what revokes it", async () => {
+  const { env, calls, token } = setup();
+  const grant = attenuate(token, 'check if operation("run");');
+  await edge(post("/api/runtime/revoke", { name: "alice/notes", args: [grant] }, token), env);
+  expect(calls[0]?.args[3]).toEqual([revocationOf(grant, env.AUTH_PUBLIC_KEY)]);
+  const forged = post("/api/runtime/revoke", { name: "alice/notes", args: ["x"] }, token);
+  expect((await edge(forged, env)).status).toBe(401);
 });
