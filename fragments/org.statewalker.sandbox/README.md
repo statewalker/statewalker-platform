@@ -30,7 +30,7 @@ Runs code nobody has reviewed, such as a user's or an agent's script, in an isol
 
 **Halves**
 
-- Server half (its fragment instance): `grant`, `setGrant`.
+- Server part (its fragment instance): `grant`, `setGrant`.
 - Client half (`../client/client.tsx`): the components `SandboxGrant`, `SandboxScript`; pages `runtime`.
 - Assets: `frame.html`.
 
@@ -83,13 +83,20 @@ import sandboxRuntime from "@statewalker/fragment.sandbox";
 import { GetGrant, SetGrant } from "@statewalker/fragment.sandbox/api";
 import { server as sandboxServer } from "@statewalker/fragment.sandbox/server";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
 // each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
 const notes = withServer(notesRuntime, notesServer);
 const sandbox = withServer(sandboxRuntime, sandboxServer);
-const app = await testApplication([l10n, workbench, files, notes, sandbox], { owner: "alice" });
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  notes,
+  sandbox,
+], { owner: "alice" });
 await app.run(GetGrant); // { grant: { commands: [], network: [] }, revision: 0, offered: [{ id: "org.statewalker.notes/add", … }, …] }
 await app.run(SetGrant, { folder: "resource://notes/demo", commands: [ListNotes.id], network: [] });
 // { grant: { folder: "resource://notes/demo", commands: ["org.statewalker.notes/list"], network: [] }, revision: 1, … }

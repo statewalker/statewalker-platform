@@ -2,7 +2,7 @@
   "name": "@statewalker/template.app",
   "private": true,
   "type": "module",
-  "description": "The template application on the platform: an application definition with its brand, one fragment (org.statewalker.hello) with a view, commands and a server half, its hosts and its page. Copy it to start an application.",
+  "description": "The template application on the platform: an application definition with its brand, one fragment (org.statewalker.hello) with a view, commands and a server part, its hosts and its page. Copy it to start an application.",
   "engines": {
     "node": ">=24"
   },

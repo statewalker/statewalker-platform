@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.file-sync`: a project shared with a peer of an HTTPeers mesh and kept in sync by git (org.statewalker.git's push and pull through `GitMesh`), each share bound to its peer and its grant, and a Sync view per member (statewalker-root#861). Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.file-sync`: a project shared with a peer of an HTTPeers mesh and kept in sync by git (org.statewalker.git's push and pull through `GitMesh`), each share bound to its peer and its grant, and a Sync view per member. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

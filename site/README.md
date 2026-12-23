@@ -61,9 +61,10 @@ a page whose cell throws, so these are checked on every pull request.
 The site is not a workspace package, so its cells reach the platform's packages through
 `site.json` `aliases` (each package's built `dist/`, so every module is loaded once), and
 `tsconfig.json` `paths` gives tsc the same modules' types. Add a package to both when a cell
-needs it, and build it before `dev` or `check`. A page shows a sample only as a whole file
+needs it, and build it before `dev` or `check`. A page shows a sample as a whole file
 (`src="…"`): a file of the repository, which its package's typecheck covers, or a module of
 `lib/`, which `tsc -p site` covers; the workflow's `setup` runs both.
+The home page alone quotes part of one; `tests/guide-snippets.test.ts` keeps it true.
 
 ### Modules: the READMEs, rendered in place
 
@@ -104,7 +105,7 @@ the A2UI view reference. `llms-full.txt` holds every page's Markdown. A module p
 which has no front matter, so the kit takes its first paragraph after the title as its summary
 (statewalker-knowledge#120): the lead the README template asks for. `sw-site check` fails when either file is missing or a link in `llms.txt` is broken.
 
-### The live demos (statewalker-root#894)
+### The live demos
 
 Four demos run the platform in the reader's tab, on CellB, each a module of `lib/demos/` embedded
 in its concept page by a cell, drawn with the platform's own renderer (`core.shell.browser`
@@ -113,7 +114,7 @@ over `webrun-views-react` and `core.ui.view-shadcn`):
 | Demo | Page | What the reader does |
 | --- | --- | --- |
 | `composition.tsx` | Why | adds and removes tally and todos in a running template application; its fragments, commands and views follow |
-| `commands.tsx` | Elements | picks any contributed command from a palette, runs it, or asks the agent to call it over MCP |
+| `commands.tsx` | Elements | runs a command of hello, tally or todos as the reader, or sends the call an agent would send over MCP |
 | `two-views.tsx` | Elements | types and greets in one of two panes, each its own connection to one view object |
 | `isomorphism.tsx` | Runs everywhere | replays a recorded workerd run (`hello-workerd.json`) in the tab, answer by answer |
 

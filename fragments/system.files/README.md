@@ -79,7 +79,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`, `poll`, `unwatch`, `export`, `import`.
+- Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `export`, `import`.
 - Client half (`client.ts`): the components `CodeEditor`.
 
 **Requires**
@@ -107,12 +107,14 @@ The files of every application: reading and writing the storage behind each Moun
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { withServer } from "@statewalker/core.sdk";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { Changes, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
-const app = await testApplication([l10n, workbench, files]);
+const app = await testApplication([l10n, workbench, withServer(files, filesServer)]);
 const { seq } = await app.run(Changes, {});
 await app.run(WriteFile, { uri: "resource://notes/a.md", text: "# A" }); // { uri, size: 3 }
 await app.run(ReadFile, { uri: "resource://notes/a.md" }); // { text: "# A", mimeType: "text/markdown", … }

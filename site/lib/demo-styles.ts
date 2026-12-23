@@ -85,7 +85,15 @@ export default function demoStyles({
     "  .swp-demo button, .swp-demo input, .swp-demo textarea, .swp-demo select {",
     "    font: inherit; color: inherit; background: transparent;",
     "  }",
-    "  .swp-demo button { cursor: pointer; }",
+    "  .swp-demo button, .swp-demo summary { cursor: pointer; }",
+    "  .swp-demo [aria-disabled=true] { opacity: 0.6; }",
+    "  .swp-demo :is(p, dl, dd, ul, fieldset, pre) { margin: 0; padding: 0; }",
+    "  .swp-demo ul { list-style: none; }",
+    "  .swp-demo fieldset { min-width: 0; }",
+    "  @media (pointer: coarse) {",
+    "    .swp-demo :is(button, input, summary) { min-height: 2.75rem; }",
+    "    .swp-demo summary { align-content: center; }",
+    "  }",
     "}",
   ].join("\n");
   const work = join(siteDir, ".cache", "demo-styles");

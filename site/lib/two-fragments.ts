@@ -1,6 +1,6 @@
 // Two fragments and the platform's model, with nothing else: no host, no Durable Object. The
 // greeter fragment provides an adapter; the welcome fragment requires it, keeps a count in its
-// server half and offers a command. The Elements page runs this in the reader's tab.
+// server part and offers a command. The Elements page runs this in the reader's tab.
 import {
   type AnyFragment,
   adapter,
@@ -39,7 +39,7 @@ export const greeter = defineFragment({
   ],
 });
 
-// --- the welcome fragment: a command for people, agents and MCP, a server half with a count ---
+// --- the welcome fragment: a command for people, agents and MCP, a server part with a count ---
 
 export const Welcome = commandToken("org.example.welcome/welcome", {
   title: "Welcome",
@@ -48,10 +48,10 @@ export const Welcome = commandToken("org.example.welcome/welcome", {
   output: s.object({ message: s.string(), count: s.integer() }),
 });
 
-/** The welcome fragment's gateway to its server half: the only way its command reaches it. */
+/** The welcome fragment's gateway to its server part: the only way its command reaches it. */
 export const Counter = adapterToken<{ bump(): Promise<number> }>("org.example.welcome/counter");
 
-// What the server half stores: the count, kept in the fragment's instance (its own Durable Object).
+// What the server part stores: the count, kept in the fragment's instance (its own Durable Object).
 const state = { count: s.integer({ default: 0 }) };
 type Ctx = ServerContext<typeof state>;
 

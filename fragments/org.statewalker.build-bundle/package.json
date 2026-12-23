@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.build-bundle`: a builder of server bundles (statewalker-root#859): a project's entry module bundled with its imports by webrun-bundler on esbuild-wasm into the manifest's output folder, rebuilt when a file it read changes, esbuild's errors as problems. Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.build-bundle`: a builder of server bundles: a project's entry module bundled with its imports by webrun-bundler on esbuild-wasm into the manifest's output folder, rebuilt when a file it read changes, esbuild's errors as problems. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

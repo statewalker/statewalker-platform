@@ -1,5 +1,5 @@
-// Commands, the model: every command the running fragments contribute (the template application
-// with tally and todos added, on CellB in this tab), run as the reader through the runtime's JSON
+// Commands, the model: the commands of hello, tally and todos (the template application with the
+// last two added, on CellB in this tab), run as the reader through the runtime's JSON
 // API, and the ones exposed to MCP called as an agent would call them: `tools/call` on the
 // runtime's MCP server, under the same access check.
 import { toolName } from "@statewalker/core.sdk";
@@ -12,25 +12,41 @@ export interface PaletteEntry {
   id: string;
   /** The fragment that contributes it. */
   source: string;
-  title?: string;
+  /** The title its contract gives it. */
+  title: string;
   /** Its MCP tool's name, when it is exposed to agents. */
   tool?: string;
-  /** Arguments to start from: one example value per required string of its input schema. */
+  /** Arguments it answers as they are. */
   example: Json;
+  /** Its answer in one sentence. */
+  say: (value: Json) => string;
 }
 
-/** Example values for the strings the template's commands take. */
-const SAMPLES: Record<string, string> = { name: "Ada", text: "Write the docs" };
+const todos = (v: Json) => {
+  const items = v.items as string[];
+  return items.length ? `The list has: ${items.join(", ")}.` : "The list is empty.";
+};
+const tally = (v: Json) => `The count is ${v.count}.`;
 
-function exampleOf(schema: Json | undefined): Json {
-  const properties = (schema?.properties ?? {}) as Record<string, { type?: string }>;
-  const required = (schema?.required ?? []) as string[];
-  return Object.fromEntries(
-    required
-      .filter((k) => properties[k]?.type === "string")
-      .map((k) => [k, SAMPLES[k] ?? "example"]),
-  );
-}
+/** The commands the demo offers, in this order. The runtime answers more: the ones that open a
+ * view or ask on the workbench's page are left out, as the demo does not draw that page. */
+const OFFERED: Record<string, Pick<PaletteEntry, "example" | "say">> = {
+  "org.statewalker.todos/add": { example: { text: "Write the docs" }, say: todos },
+  "org.statewalker.todos/list": { example: {}, say: todos },
+  "org.statewalker.todos/clear": { example: {}, say: () => "The list is empty." },
+  "org.statewalker.tally/increment": { example: {}, say: tally },
+  "org.statewalker.tally/count": { example: {}, say: tally },
+  "org.statewalker.tally/reset": { example: {}, say: () => "The count is back to 0." },
+  "org.statewalker.hello/greet": { example: { name: "Ada" }, say: (v) => String(v.message) },
+  "org.statewalker.hello/greetings": {
+    example: {},
+    say: (v) => (v.count ? `${v.count} so far, the last to ${v.last}.` : "Nobody greeted yet."),
+  },
+  "org.statewalker.hello/greet-later": {
+    example: { name: "Grace", seconds: 3 },
+    say: () => "A job has started. Run Greetings when the wait is over: the count is one higher.",
+  },
+};
 
 export async function startCommands() {
   const app = await startComposition();
@@ -40,16 +56,14 @@ export async function startCommands() {
   const commands = (await host.api("runtime", runtime, "commands")) as {
     id: string;
     source: string;
-    title?: string;
+    title: string;
   }[];
-  const tools = (await host.api("runtime", runtime, "tools")) as {
-    name: string;
-    inputSchema?: Json;
-  }[];
+  const tools = (await host.api("runtime", runtime, "tools")) as { name: string }[];
   const toolOf = (id: string) => tools.find((t) => t.name === toolName(id));
-  const palette: PaletteEntry[] = commands.map((c) => {
-    const tool = toolOf(c.id);
-    return { ...c, tool: tool?.name, example: exampleOf(tool?.inputSchema) };
+  const palette: PaletteEntry[] = Object.entries(OFFERED).map(([id, offered]) => {
+    const command = commands.find((c) => c.id === id);
+    if (!command) throw new Error(`The runtime has no command "${id}"`);
+    return { ...command, ...offered, tool: toolOf(id)?.name };
   });
 
   let rpc = 0;

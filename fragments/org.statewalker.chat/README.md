@@ -38,7 +38,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 **Halves**
 
-- Server half (its fragment instance): `list`, `search`, `create`, `get`, `find`, `rename`, `remove`, `events`, `append`.
+- Server part (its fragment instance): `list`, `search`, `create`, `get`, `find`, `rename`, `remove`, `events`, `append`.
 - Client half (`../client/client.tsx`): the components `ChatSession`, `ChatSessions`.
 
 **Requires**
@@ -48,13 +48,13 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 - `NewSession` (`{ title? }`) creates a session and opens its view; an untitled one is named by its first message's first line (at most 60 characters). `ListSessions` answers the sessions, the last changed first; `FindSessions` (`{ query }`) answers those whose title or messages hold a text, case and accents ignored, each with the newest passage that does (a tool call's arguments are not searched); `StopSession` (`{ id }`) stops the turn a session runs, and only that one: what was said so far stays; `FindFiles` (`{ query }`) answers the files and folders whose name holds a text, those the caller's agent may read, as the paths its file tools take (`/<project>/<path>`; at most 5000 entries of a project are looked at, the best 8 answered); `SendMessage` (`{ id, text }`) runs a turn and answers the events it added; `SessionHistory`, `RenameSession`, `DeleteSession` (which closes its view) and `OpenSession` act on one session; `ShowSessions` opens the Sessions view. None is exposed to agents: no agent drives a chat.
 - Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins; it runs on statewalker-ai's agents (`system.agents`) under the model the owner chose. Where no agents run (plain Node, or before the owner chose a model), `SendMessage` fails `unavailable` with why (the assistant's code, which it declares) and the session's view shows it. A command on a session that is not the caller's fails `not-found`; an empty message `empty`; an empty title `no-title`.
-- Each session is a harness session of its member (statewalker/statewalker-root#943): `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session's turns from before it had a thread (on the retired fake model or model proxy, statewalker/statewalker-root#945) stay readable in its view, and its next turn starts its thread without them.
+- Each session is a harness session of its member: `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session's turns from before it had a thread (on the retired fake model or model proxy) stay readable in its view, and its next turn starts its thread without them.
 - Sessions are each member's own: a command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `sessionsView(user)` (`chat-list-<user>`) and `sessionView(user, id)` (`chat-session-<user>-<id>`), each loading as the member it was opened for.
 - The views' tabs are their view types' ("Chats" and "Chat", a session's tab its title); the client half places the Sessions view in the aside column. The server part announces each change of a member's sessions (`ChatsChanged`), which reloads both views; the commands and views reach the sessions only through the `Chats` adapter.
 - The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line). While a turn runs, Stop ends it and what is sent waits in the page, removable, until the turn ends; a message whose turn failed, or that the runtime did not take, stays under the conversation (`unsent`; `lost` in the page) with Retry and Remove, and holds the waiting ones back. None of these is stored: closing the chat's tab, a reload of the page (for those only the page holds) or the runtime's sleep drops them. Typing `@` lists files by name (`FindFiles`); picking one writes its path into the message, quoted when it holds a space. Nothing is attached: the agent reads the path with its own tools; `ChatSessions` draws the list by day (Today, Yesterday, Previous 7 days, Earlier), with a search in what was said, New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `core.ui.view-shadcn`, inside `webrun-views-react`'s tree.
 - An empty session offers the assistant's `FirstQuestions` as buttons; one that is clicked is sent as if typed. They are asked when the session is opened, as its member.
-- A turn streams into its session's view while it runs (statewalker/statewalker-root#908): `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events. Its Stop button runs the command `StopSession` (`{ id }`), which ends that session's turn alone (the assistant's `StopTurn` with the session's thread) and keeps what the turn added so far; it is no action of the view, whose actions run one at a time and would wait for `send`.
-- The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's sessions and each one's last 500 events across the runtime's sleep; its methods are checked against `ChatsApi` (`ServerOf<ChatsApi>`), and the `Chats` adapter forwards to them (`forward(...)`).
+- A turn streams into its session's view while it runs: `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events. Its Stop button runs the command `StopSession` (`{ id }`), which ends that session's turn alone (the assistant's `StopTurn` with the session's thread) and keeps what the turn added so far; it is no action of the view, whose actions run one at a time and would wait for `send`.
+- The server part (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's sessions and each one's last 500 events across the runtime's sleep; its methods are checked against `ChatsApi` (`ServerOf<ChatsApi>`), and the `Chats` adapter forwards to them (`forward(...)`).
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Its texts in other languages are in the sidecar `org.statewalker.chat.l10n`.
 
@@ -74,13 +74,20 @@ import chatRuntime from "@statewalker/fragment.chat";
 import { ListSessions, NewSession, SendMessage } from "@statewalker/fragment.chat/api";
 import { server as chatServer } from "@statewalker/fragment.chat/server";
 import agents from "@statewalker/system.agents";
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
 // each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
 const assistant = withServer(assistantRuntime, assistantServer);
 const chat = withServer(chatRuntime, chatServer);
-const app = await testApplication([l10n, workbench, agents, assistant, chat]);
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(agents, agentsServer),
+  assistant,
+  chat,
+]);
 const { id } = await app.run(NewSession, { title: "Plans" }); // { id: "s1", surfaceId: … }
 await app.run(ListSessions); // { sessions: [{ id: "s1", title: "Plans", … }] }
 await app.run(SendMessage, { id, text: "hello" });

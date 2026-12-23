@@ -8,11 +8,26 @@ export const badge = "main · not yet released";
 
 export const header = [
   { label: "Why", link: "/why/" },
+  { label: "The parts", link: "/parts/" },
+  { label: "Guide", link: "/guide/" },
+  { label: "Modules", link: "/modules/" },
+  { label: "Demos", link: "/demos/" },
+];
+
+/** The home page's menu, where the top bar has no room: the home page has no sidebar. */
+export const menu = [
+  { label: "Why", link: "/why/" },
+  { label: "The parts", link: "/parts/" },
   { label: "Architecture", link: "/architecture/" },
   { label: "Runs everywhere", link: "/runs-everywhere/" },
   { label: "Elements", link: "/elements/" },
   { label: "Compared", link: "/compared/" },
+  { label: "Demos", link: "/demos/" },
+  { label: "Build a fragment", link: "/build-a-fragment/" },
+  { label: "Fragment guide", link: "/guide/" },
+  { label: "Package reference", link: "/reference/" },
   { label: "Modules", link: "/modules/" },
+  { label: "GitHub", link: repo },
 ];
 
 export const footer: { title: string; text?: string; links?: { label: string; link: string }[] }[] =
@@ -21,6 +36,7 @@ export const footer: { title: string; text?: string; links?: { label: string; li
       title: "Learn",
       links: [
         { label: "Why", link: "/why/" },
+        { label: "The parts", link: "/parts/" },
         { label: "Architecture", link: "/architecture/" },
         { label: "Runs everywhere", link: "/runs-everywhere/" },
         { label: "Elements", link: "/elements/" },
@@ -30,8 +46,10 @@ export const footer: { title: string; text?: string; links?: { label: string; li
     {
       title: "Build",
       links: [
-        { label: "Modules", link: "/modules/" },
         { label: "Build a fragment", link: "/build-a-fragment/" },
+        { label: "Fragment guide", link: "/guide/" },
+        { label: "Package reference", link: "/reference/" },
+        { label: "Modules", link: "/modules/" },
         { label: "Demos", link: "/demos/" },
       ],
     },
@@ -47,6 +65,6 @@ export const footer: { title: string; text?: string; links?: { label: string; li
 
 /** The home page's hero: the pill above the headline and its second, gradient line. */
 export const hero = {
-  eyebrow: "Isomorphic · people and AI agents · MIT",
+  eyebrow: "Open source, MIT · not yet released",
   subtitle: "features come to your context",
 };

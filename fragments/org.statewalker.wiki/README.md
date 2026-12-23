@@ -38,9 +38,9 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 
 **Halves**
 
-- Server half (its fragment instance): `startReindex`, `requestIndex`, `indexed`, `visible`, `saveSnapshot`, `snapshots`, `snapshot`, `deleteSnapshot`.
+- Server part (its fragment instance): `startReindex`, `requestIndex`, `indexed`, `visible`, `saveSnapshot`, `snapshots`, `snapshot`, `deleteSnapshot`.
 - Client half (`../client/client.tsx`): the components `WikiViewer`.
-- Host bindings (its server half's context): `ctx.workflows`.
+- Host bindings (its server part's context): `ctx.workflows`.
 
 **Requires**
 
@@ -51,9 +51,11 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 - `ask` (`{ question, wiki? }`) answers from the sections a search finds: retrieve, compose, verify. When the owner has chosen a model and set its key (system.agents' `Model`), one request goes to that model through the harness's model gateway, with the sources as the system prompt and the question as the user's message. Without it, the answer quotes the best sections. Either way only the citations that resolve to a section found are kept, and an unresolved one leaves the text. It is exposed to agents and MCP as a read.
 - Snapshots: `save-answer` (`{ answer }`), `run-report` (`{ title, questions, wiki? }`: each question asked, the answers saved as one report), `snapshots`, `snapshot` (`{ id }`), `delete-snapshot`. They are frozen: a later change of the wiki leaves them as they were. They are each member's own. On a read, an answer that cites what the caller may no longer read is left out. None is exposed.
 - The index is the search fragment's: one index per Project, fed by the change stream, filtered per caller at query time. A wiki is searched under its folder, its Markdown and text files only (`extensions`), with each section's text; its sections are the search's blocks (Markdown at its headings, text in paragraph chunks), a section's key its block's. Search ranks them by BM25 (SQLite FTS5). `wikis` counts what the index holds under each wiki's folder, `reindex` brings that part of the index up to date (`org.statewalker.search/reindex`), and a cited section's text is the search's block (`org.statewalker.search/block`), as the caller may read it.
-- The background re-index (statewalker-platform#323). A change to a wiki's pages re-indexes it as a job, so the first search after a large change is fast. The runtime half (`background.ts`, the fragment's `start`) hears the change stream (`ProjectChanges`): a change under a top-level folder of a mount (not a dot folder, not a file at the top) marks that wiki. One job at a time indexes the marked wikis, the Workflow `reindex` (`workflow.ts`, `REINDEX_FLOW`): changes that come while it runs wait for it to end, and then one job takes them all. Each wiki is one step: the step asks the fragment's instance, the instance tells the runtime half (`emit`), the runtime half brings that wiki's part of the search index up to date (`org.statewalker.search/reindex` under its folder; only the runtime reaches the files) and answers with an event the step waits for. The job then logs `<wiki>: <n> added, <n> updated, <n> removed` and its progress (one unit per wiki), and its result lists each wiki's report. When it ends, the index holds the change: `wikis` counts it and a search finds it without indexing first.
+- **The background re-index.** A change to a wiki's pages re-indexes it as a job, so the first search after a large change is fast. Dot folders and files at the top of a mount are left out. One job runs at a time; changes that come meanwhile go into the next one.
+- **How a re-index runs.** The runtime half (`background.ts`) hears the change stream (`ProjectChanges`) and starts the Workflow `reindex` (`workflow.ts`), one step per wiki. Each step asks the runtime half, which alone reaches the files, to run `org.statewalker.search/reindex` on the wiki's folder, and waits for its answer.
+- **What the job shows.** When it ends, a search finds the change without indexing first. It logs `<wiki>: <n> added, <n> updated, <n> removed` and one unit of progress per wiki. Its result lists each wiki's report.
 - Who starts it: the runtime, never a member. Re-indexing is system work, so only admins see the job. A change batch names no author, and the index is the runtime's: it reads every file as the runtime, and every search filters what it answers per caller (`access.check`, agents included). So the job is the runtime's own work (starter `""`): the Jobs views (`system.jobs`) list it, its log and its result for admins (the owner) only, because the log names the wikis, and nobody is notified when it ends. An admin can cancel it: a waiting step ends at once, and no next wiki starts. A host that runs no Workflows indexes the wikis in the runtime half, without a job. If the runtime restarts while it indexes, the step's answer never comes: the job ends as errored after 10 minutes, the next change starts another, and a search brings the index up to date anyway.
-- A server half (`server.ts`) keeps the snapshots, so they survive the runtime's sleep, tells which resources a caller may read (`access.check`), starts the re-index jobs (`startReindex`, `ctx.jobs`) and carries their steps to the runtime half and back (`requestIndex`, `indexed`).
+- A server part (`server.ts`) keeps the snapshots, so they survive the runtime's sleep, tells which resources a caller may read (`access.check`), starts the re-index jobs (`startReindex`, `ctx.jobs`) and carries their steps to the runtime half and back (`requestIndex`, `indexed`).
 - The wiki viewer. The view object `wiki-<user>` (one per member) is opened by `show`, with the wikis as its caller sees them. Its client half (`client/client.tsx`, `WikiViewer`) draws it with `core.ui.view-shadcn` inside `webrun-views-react`'s tree: a wiki picker, an ask field, the answer with its citations as numbered chips and its sources, a cited section's text, and the saved answers and reports in tabs. A source opens in its editor (`system.files/open`); a section shows only if the caller may read it.
 - An agent plugin on the assistant's `AgentPlugin` point. It tells every session to search the wikis before reading files and to cite what it uses.
 - First questions for a new session, on the assistant's `Questions` point. They come from the documents' names alone (a client or a job several of them name, the latest quarter, the latest meeting, a todo list), so they are ready before anything is indexed. Names that say nothing give one question about each folder.
@@ -72,17 +74,25 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import search from "@statewalker/fragment.search";
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import runtimeHalf from "@statewalker/fragment.wiki";
 import { Ask, SearchWiki } from "@statewalker/fragment.wiki/api";
 import { server } from "@statewalker/fragment.wiki/server";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
 // its two halves are built and loaded apart: pair them (a host's loader does the same)
 const wiki = withServer(runtimeHalf, server);
-const app = await testApplication([l10n, workbench, files, search, wiki]);
+const app = await testApplication([
+  l10n,
+  workbench,
+  withServer(files, filesServer),
+  withServer(search, searchServer),
+  wiki,
+]);
 await app.run(WriteFile, { uri: "resource://notes/guide/setup.md", text: "# Vector index\nThe vector index persists embeddings to disk.\n" });
 await app.run(SearchWiki, { query: "vector index" });
 // { results: [{ wiki: "notes/guide", path: "setup.md", section: "vector-index", cite: "[[/setup.md#vector-index]]", … }] }

@@ -249,7 +249,7 @@
 <text x="887" y="502" font-size="13.5" font-weight="650" fill="#8f5306" text-anchor="start">Run …</text>
 <text x="887" y="522" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">one per run</text>
 <text x="855" y="566" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">A run's alarm calls <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">alarm</tspan> there,</text>
-<text x="855" y="582.5" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">with <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">ctx.key</tspan>; it emits <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">RUNS_MOVED</tspan>.</text>
+<text x="855" y="582.5" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">with <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">ctx.key</tspan>; it emits a change.</text>
 <text x="855" y="599" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">
 <tspan font-family="ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="10.5">instances.delete(key)</tspan> purges one.</text>
 <g opacity="0.32">

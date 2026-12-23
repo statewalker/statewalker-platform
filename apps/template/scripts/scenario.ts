@@ -1,11 +1,11 @@
-// The template's part of the cross-host scenario (statewalker-platform#338): what every host must do
+// The template's part of the cross-host scenario: what every host must do
 // for its application, as an application copied from this one starts its own. Greet answers with
 // the greeting setting and counts; the count survives a sleep (on the hosts in a process of their
 // own, a restart); the Hello view greets the name typed in it on a subscriber connection; a
 // greeting later is a job, the fragment's Workflow, which a restart while it waits does not stop
-// and which greets once (statewalker/statewalker-root#879); system.jobs lists that job as alice's,
+// and which greets once; system.jobs lists that job as alice's,
 // with its log and progress, a reader catching up from a stamp; a job that waits is cancelled at
-// once; a job that ends tells its starter, on her own pages (statewalker/statewalker-root#880).
+// once; a job that ends tells its starter, on her own pages.
 
 import assert from "node:assert/strict";
 import { Subscriber } from "@statewalker/core.host/testing";

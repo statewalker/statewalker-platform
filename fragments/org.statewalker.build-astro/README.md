@@ -15,8 +15,8 @@ Builds an Astro site from a Project's sources into what Astro's Cloudflare build
 
 **Halves**
 
-- Server half (its fragment instance): `rpc`, `isolated`, `build`.
-- Host bindings (its server half's context): `ctx.loader`.
+- Server part (its fragment instance): `rpc`, `isolated`, `build`.
+- Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**
 
@@ -30,7 +30,7 @@ Builds an Astro site from a Project's sources into what Astro's Cloudflare build
   - **When the build fails**: a failure, such as esbuild's error at its file and line, is a problem, and the last good site stays.
 - **Configuration**, from the manifest's entry for it (`AstroConfig`): `npm`, packages from the npm registry after the project's `node_modules` (default true: Astro itself is a package).
 - **Where and with whose authority it builds**: the build runs the project's `astro.config.*`, its integrations' hooks and their Vite plugins.
-  - **In an isolate, where the host gives a Worker Loader.** The fragment declares one (`bindings: { loader: true }`), and its server half (`src/isolate.ts`) gets it as `ctx.loader`: workerd's and Cloudflare's `worker_loaders`, and CellB's on Node, Bun and in the browser, bound as `LOADER` on the Worker (the Cloudflare deployment binds it on this fragment's Worker by itself). The server half bundles the config with esbuild, which runs none of it, and loads a Worker that holds the builder (cellb.dev's `loaded-builder.ts`, vendored, bundled by `scripts/build-loaded-builder.mjs`), the config, esbuild's and Astro's WebAssembly, and nothing else: its env is empty, so the project's code reaches none of the host's bindings, no Durable Object storage and no files but the project's, which it is sent. It reaches the network (Astro's packages come from the npm registry). There the build needs no trust: the isolate is the boundary. Every file of the project is the site's dependency (the isolate is sent them all).
+  - **In an isolate, where the host gives a Worker Loader.** The fragment declares one (`bindings: { loader: true }`), and its server part (`src/isolate.ts`) gets it as `ctx.loader`: workerd's and Cloudflare's `worker_loaders`, and CellB's on Node, Bun and in the browser, bound as `LOADER` on the Worker (the Cloudflare deployment binds it on this fragment's Worker by itself). The server part bundles the config with esbuild, which runs none of it, and loads a Worker that holds the builder (cellb.dev's `loaded-builder.ts`, vendored, bundled by `scripts/build-loaded-builder.mjs`), the config, esbuild's and Astro's WebAssembly, and nothing else: its env is empty, so the project's code reaches none of the host's bindings, no Durable Object storage and no files but the project's, which it is sent. It reaches the network (Astro's packages come from the npm registry). There the build needs no trust: the isolate is the boundary. Every file of the project is the site's dependency (the isolate is sent them all).
   - **Else in the realm that builds**, with that realm's authority (on Node, the runtime's process: its files, environment and builtins; in a page, the building member's). So it builds only on a host whose entry calls `trustProjectCode()` (`./trust`), saying every writer of its projects is trusted with that; elsewhere the build is one problem at the config, and nothing runs. The in-process Node host (`localHost`) has no Worker Loader of its own, so it builds this way. Builds run one at a time, and each restores the globals it set (the working directory, the project's files for the `fs` shim). The realm must evaluate code (a `data:` import) and Astro's compiler (compiler-rs as wasm32-wasi WebAssembly, fetched from the registry) needs a shared WebAssembly memory:
     - Node and CellB allow both.
     - So does a browser page, as long as it is cross-origin isolated. This is the application's `hosting.crossOriginIsolated`, which every host serves. Firefox and Safari share no memory otherwise; Chromium does.
@@ -58,6 +58,7 @@ import astroRuntime from "@statewalker/fragment.build-astro";
 import { server as astroServer } from "@statewalker/fragment.build-astro/server";
 import { trustProjectCode } from "@statewalker/fragment.build-astro/trust";
 import files from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -66,7 +67,7 @@ trustProjectCode(); // the host's entry: every writer of its projects is trusted
 // each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
 const build = withServer(buildRuntime, buildServer);
 const astro = withServer(astroRuntime, astroServer);
-const app = await testApplication([l10n, workbench, files, build, astro]);
+const app = await testApplication([l10n, workbench, withServer(files, filesServer), build, astro]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/site/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "site" }));
 await write("package.json", JSON.stringify({ type: "module", dependencies: { astro: "7.5.2" } }));

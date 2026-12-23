@@ -375,7 +375,7 @@ const changeRoute = (label, dim = false) =>
     ]),
     // the server part
     part(S.x, 100, S.w, 110, "server", "Fragment instance", [
-      "`<user>/<app>/<fragment>`",
+      "`<user>/<name>/<fragment>`",
       "`defineServer(methods)`",
       "caches while awake",
     ]),
@@ -399,7 +399,7 @@ const changeRoute = (label, dim = false) =>
       "`alarm` · `fetch`",
       "`export` · `import`",
     ]),
-    part(S.x, 676, S.w, 66, "server", "`FragmentDO` supervisor", ["planned: its code in a facet"], {
+    part(S.x, 676, S.w, 66, "server", "`FragmentDO` supervisor", ["its code, in a facet"], {
       dashed: true,
     }),
     // host services
@@ -466,7 +466,7 @@ const changeRoute = (label, dim = false) =>
     W,
     h,
     "The server part, zoomed: its instance, storage, keyed instances, context and reserved methods",
-    "The server parts lane in detail; the other lanes are dimmed in their places. The fragment instance, named <user>/<app>/<fragment>, runs the methods of defineServer and keeps caches while it is awake. Under it: its storage, ctx.state and ctx.storage (its declared stored state and SQLite tables of its own), and its keyed instances, reached with ctx.instances.get(key). Below: what each method gets as ctx (state, storage, files, watch; the envelope and access.check; emit and ask towards its runtime; alarm.set and key; instances; jobs.start and workflows; the declared loader and objects), the reserved methods alarm, fetch, export and import, and the FragmentDO supervisor, planned to run the fragment's code in a facet. Its gateway in the runtime calls it over RPC as the caller and hears its events; it starts Workflows in the host lane; its code, the ./server entry, loads from the archive store. A note says the runtime half reaches its server part only through its gateway and imports server.ts as a type only.",
+    "The server parts lane in detail; the other lanes are dimmed in their places. The fragment instance, named <user>/<name>/<fragment>, runs the methods of defineServer and keeps caches while it is awake. Under it: its storage, ctx.state and ctx.storage (its declared stored state and SQLite tables of its own), and its keyed instances, reached with ctx.instances.get(key). Below: what each method gets as ctx (state, storage, files, watch; the envelope and access.check; emit and ask towards its runtime; alarm.set and key; instances; jobs.start and workflows; the declared loader and objects), the reserved methods alarm, fetch, export and import, and the FragmentDO supervisor, which runs the code of a fragment loaded at run time in a facet. Its gateway in the runtime calls it over RPC as the caller and hears its events; it starts Workflows in the host lane; its code, the ./server entry, loads from the archive store. A note says the runtime half reaches its server part only through its gateway and imports server.ts as a type only.",
     content,
   );
 }
@@ -524,7 +524,7 @@ const changeRoute = (label, dim = false) =>
     part(S.x + 20, 480, S.w - 26, 56, "keyed", "Run …", ["one per run"], { dashed: true }),
     note(S.x, 566, [
       "A run's alarm calls `alarm` there,",
-      "with `ctx.key`; it emits `RUNS_MOVED`.",
+      "with `ctx.key`; it emits a change.",
       "`instances.delete(key)` purges one.",
     ]),
     dimHost(),
@@ -844,13 +844,13 @@ const changeRoute = (label, dim = false) =>
       ["of `AppRuntimeDO`: allowed", "one machine, about 0.3 ms", "a call on workerd"],
       { dashed: true },
     ),
-    part(S.x, 516, S.w, 120, "server", "C · today", [
+    part(S.x, 516, S.w, 120, "server", "C · built in", [
       "`FragmentDO` over `FragmentCell`,",
       "code compiled into the host;",
       "on Cloudflare a Worker per",
       "fragment, service bindings",
     ]),
-    part(H.x, 100, H.w, 110, "workflow", "Workflows", ["one generic class", "per host (planned)"], {
+    part(H.x, 100, H.w, 110, "workflow", "Workflows", ["one generic class", "per host"], {
       dim: true,
     }),
     part(H.x, PLACES.catalog, H.w, 54, "registry", "Catalog", ["fragments on offer"], {
@@ -899,7 +899,7 @@ const changeRoute = (label, dim = false) =>
       ],
       { kind: "plain" },
     ),
-    // code loaded at run time into A and B (planned); C is compiled in
+    // code loaded at run time into A and B ; C is compiled in
     arrow(
       [
         [H.x, 320],
@@ -927,7 +927,7 @@ const changeRoute = (label, dim = false) =>
     W,
     h,
     "Placement: where a fragment's server part runs",
-    "The same gateway call from the Greeter adapter in the app runtime reaches the server part in three placements, drawn in the server parts lane. A, its own object, the default: a FragmentDO supervisor keeps the alarm, the envelope, the key registry and the purge, and runs the fragment's code, loaded by hash from the archive store, in a facet; its storage is kept when the code changes. B, a facet of the app runtime's own Durable Object, AppRuntimeDO, allowed: its own isolate and SQLite on the runtime's machine, about 0.3 ms a call on workerd; its code loads from the archive store too. C, today: FragmentDO over FragmentCell with the code compiled into the host, and on Cloudflare a Worker per fragment joined by service bindings. Keyed instances are always objects of their own. A note says no fragment code may depend on where its server part runs.",
+    "The same gateway call from the Greeter adapter in the app runtime reaches the server part in three placements, drawn in the server parts lane. A, its own object, the default: a FragmentDO supervisor keeps the alarm, the envelope, the key registry and the purge, and runs the fragment's code, loaded by hash from the archive store, in a facet; its storage is kept when the code changes. B, a facet of the app runtime's own Durable Object, AppRuntimeDO, allowed: its own isolate and SQLite on the runtime's machine, about 0.3 ms a call on workerd; its code loads from the archive store too. C, for a fragment built into the application: FragmentDO over FragmentCell with the code compiled into the host, and on Cloudflare a Worker per fragment joined by service bindings. Keyed instances are always objects of their own. A note says no fragment code may depend on where its server part runs.",
     content,
   );
 }

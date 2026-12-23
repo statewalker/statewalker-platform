@@ -1,5 +1,4 @@
 ---
-title: Client components
 description: "A fragment's optional client half: React components on shadcn/ui that draw parts of its views, DOM components, client adapters and page-only menu items, how the page loads them, and what they must respect (one React, shared styles, right-to-left, branding)."
 ---
 
@@ -31,13 +30,12 @@ and resources' bytes.
 | text, fields, buttons, lists, images | no: base A2UI components | hello, system.l10n, image |
 | a component the basics lack (an editor, a table, a tree, a chart) | yes: `renderer.component` (React) or `renderer.define` (DOM) | notes' `NoteEditor`, fsm-process's panels, markdown's editor |
 | its tab's title and icon | no: from `viewType({ title, icon })`, sent by the hub with the surface | hello |
-| its tab's zone or width | yes: `renderer.surface` | notes |
+| its tab's zone or width | no: from the view's `place` ([views](05-views-and-a2ui.md)); `renderer.surface` for surfaces matched by prefix | fsm-process |
 | a menu item that needs a user gesture in the page (a folder picker) | yes: `renderer.pageItems` | system.explorer |
 | an adapter on the page's workspace | yes: `contributes(link)` | markdown's `Outline` |
 
-**Status: today** (statewalker/statewalker-root#1007). ADR *fragment-declaration-api* (point 5) has the hub send
-a view type's `title` and `icon` with its surface, and the page reads them: a fragment whose views
-are all A2UI, as hello, has no client half.
+**Status: today.** The hub sends a view type's `title` and `icon` with its surface, and the page
+reads them: a fragment whose views are all A2UI, as hello, has no client half.
 
 ## Declaring the client half
 
@@ -54,8 +52,7 @@ lists the client halves of its fragments in the snapshot a page gets when it att
 
 ## `activate(renderer)`
 
-**Status: today** (the contract, `packages/core.sdk/src/client-half.ts`, is on `main`; its
-header still calls it a prototype, as it may change before 0.1.0).
+**Status: today.**
 
 A client module exports up to three functions. From `packages/core.sdk/src/client-half.ts`:
 
@@ -101,13 +98,6 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("NoteEditor", NoteEditor);
-  // the tab says the view's own title, already in the interface language
-  renderer.surface?.({
-    match: NOTES_VIEW,
-    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Notes"),
-    icon: "notebook-pen",
-    zone: "main",
-  });
 }
 ```
 
@@ -124,8 +114,8 @@ The pattern every React client component follows:
 
 `define` wraps plain DOM in a React component of the registry; the page builds the element once
 and calls `update` when a property changes, so an editor keeps its cursor while its text echoes
-back. Markdown's editor binds its text with `draftText` (unsent typing wins over another writer,
-ADR *surface-data-and-editor-races*). From `fragments/org.statewalker.markdown/src/client.ts`:
+back. Markdown's editor binds its text with `draftText` (unsent typing wins over another writer).
+From `fragments/org.statewalker.markdown/src/client.ts`:
 
 ```ts
 export function activate(renderer: ClientRenderer): void {
@@ -190,16 +180,14 @@ whose utilities it uses. From `apps/template/web/styles.css`:
 So a client half imports `react`, `@statewalker/core.ui.view-shadcn` and
 `@statewalker/core.shell.browser` (`useModel`, `runOn`) and bundles none of them.
 
-**Status: planned, under review.** ADR *react-only-shell-with-shared-modules* decided an import map
-for the shared modules and prebuilt CSS per fragment, so a fragment's client half can be built and
-installed on its own. The code has one build per application instead; whether the ADR is amended
-or the code follows it is open with fragment archives and versions (statewalker-root #644, #842;
-research *fragment-ui-delivery*, §5). Write client halves that only import the shared modules and
-use only Tailwind utilities over the shared tokens: they work either way.
+**Status: planned.** Today an application's build bundles the client halves of all its fragments.
+An import map for the shared modules and prebuilt CSS per fragment would let a client half be built
+and installed on its own. Write client halves that import only the shared modules and use only
+Tailwind utilities over the shared tokens: they work either way.
 
 ## Right-to-left and branding
 
-**Status: today** (ADR *rtl-and-white-labelling*).
+**Status: today.**
 
 - **Logical CSS only.** Use `ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `text-start`, never `ml-`,
   `pl-`, `left-`, `text-left`. `tests/architecture.test.ts` refuses new physical utilities in our
@@ -268,6 +256,6 @@ builds the application's web code.
 | `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.sdk/src/client-half.ts` | today |
 | `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.sdk/src/client.ts` | today |
 | `useModel`, `runOn` | a view object's data model; run its action | `packages/core.shell.browser` | today |
-| `pageRegistry` | the page's component registry | `packages/core.shell.browser/src/components.tsx` | today |
-| Tab title and icon from `viewType` | no client half for A2UI-only fragments | ADR *fragment-declaration-api*, point 5 | planned |
-| Shared modules by import map, CSS per fragment | client halves built and installed apart | ADR *react-only-shell-with-shared-modules* | planned, under review |
+| `pageRegistry` | the page's component registry | `packages/core.shell.browser/src/shell/components.tsx` | today |
+| Tab title and icon from `viewType` | no client half for A2UI-only fragments | `packages/core.host/src/runtime-views.ts` | today |
+| Shared modules by import map, CSS per fragment | client halves built and installed apart | not built | planned |

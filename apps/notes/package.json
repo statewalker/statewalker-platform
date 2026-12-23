@@ -2,7 +2,7 @@
   "name": "@statewalker/notes.app",
   "private": true,
   "type": "module",
-  "description": "The notes application on the platform: the files, the explorer, Markdown and PDF, and quick notes (org.statewalker.notes), as a configuration of fragments; its part of the cross-host scenario runs the platform's model on notes runtimes on every host. Formerly apps/platform-model (statewalker-platform#338). See README.md.",
+  "description": "The notes application on the platform: the files, the explorer, Markdown and PDF, and quick notes (org.statewalker.notes), as a configuration of fragments; its part of the cross-host scenario runs the platform's model on notes runtimes on every host. Formerly apps/platform-model. See README.md.",
   "engines": {
     "node": ">=24"
   },
