@@ -1,5 +1,5 @@
 // Whose facet a runtime's supervisor runs, over stand-ins for the loader and the facets: recorded
-// at the first archive, the same for good, and forgotten with the runtime. What a facet reaches on
+// at the first archive, and the same for good, also once the runtime is deleted. What a facet reaches on
 // a real host is devkit.app.node's tests/runtime-supervisor.test.ts.
 
 import { expect, test } from "vitest";
