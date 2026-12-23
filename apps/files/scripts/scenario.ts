@@ -144,11 +144,8 @@ export async function filesScenario(
     "welcome.md",
   ]);
   await run(OpenResource, { uri: `${S3_ROOT}/team/welcome.md` }, F);
-  await ftab.until(() => ftab.model(`editor:${S3_ROOT}/team/welcome.md`)?.outline);
-  show(
-    "an S3 file in the Markdown editor",
-    ftab.model(`editor:${S3_ROOT}/team/welcome.md`).outline,
-  );
+  await ftab.until(() => ftab.model(`editor:${S3_ROOT}/team/welcome.md`)?.text);
+  show("an S3 file in the Markdown editor", ftab.model(`editor:${S3_ROOT}/team/welcome.md`).text);
 
   // after a sleep the runtime holds no key: a page holding the vault unseals it again
   await restart();
