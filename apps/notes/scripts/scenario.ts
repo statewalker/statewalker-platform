@@ -572,6 +572,7 @@ export async function scenario({
       "editor",
       "editor.markdown",
       "notes",
+      "browser-data",
     ],
   );
   show(
