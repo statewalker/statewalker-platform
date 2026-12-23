@@ -11,6 +11,7 @@ import {
   INVITATIONS_PANEL,
   INVITATIONS_TYPE,
   INVITE_BUTTON,
+  LeaveTeam,
   ListInvitations,
   ListMembers,
   type Member,
@@ -53,7 +54,18 @@ export const teamType = viewType({
   icon: "users",
   on: [MembersChanged],
   fields: ["name", "role"],
-  data: ["labels", "intro", "fixed", "others", "alone", "form", "status", "invites", "waiting"],
+  data: [
+    "labels",
+    "intro",
+    "you",
+    "fixed",
+    "others",
+    "alone",
+    "form",
+    "status",
+    "invites",
+    "waiting",
+  ],
   async load({ data, fields, params }, ctx) {
     const user = String(params?.user ?? "");
     const level = levelNow(ctx, user);
@@ -70,6 +82,7 @@ export const teamType = viewType({
       role: await ctx.t("view.role", "Role"),
       add: await ctx.t("view.add", "Add"),
       remove: await ctx.t("view.remove", "Remove"),
+      leave: await ctx.t("view.leave", "Leave"),
       ...roles,
     };
     data.intro = admin
@@ -82,7 +95,11 @@ export const teamType = viewType({
       return { name: m.name, detail: detail.join(" · "), next, switch: make[next] };
     };
     const may = (m: Member) => admin && !m.fixed && m.name !== user;
-    data.fixed = members.filter((m) => !may(m)).map(line);
+    // the member's own row: they may leave, unless the workspace is theirs. Not offered to a viewer,
+    // whose page only reads: the runtime refuses every action of a view there
+    const leaves = (m: Member) => m.name === user && !m.fixed && level !== "read";
+    data.you = members.filter(leaves).map(line);
+    data.fixed = members.filter((m) => !may(m) && !leaves(m)).map(line);
     data.others = members.filter(may).map(line);
     data.alone =
       members.length === 1 ? await ctx.t("view.alone", "Nobody else has access yet.") : "";
@@ -98,10 +115,25 @@ export const teamType = viewType({
     fields.role ??= ["viewer"];
   },
   components: () => [
-    column("root", ["title", "intro", "invite", "fixed", "others", "alone", "form", "status"]),
+    column("root", [
+      "title",
+      "intro",
+      "invite",
+      "you",
+      "fixed",
+      "others",
+      "alone",
+      "form",
+      "status",
+    ]),
     { id: "invite", component: INVITE_BUTTON },
     text("title", bind("/title"), "h4"),
     text("intro", bind("/intro"), "caption"),
+    list("you", "youRow", "/you"),
+    row("youRow", ["youName", "youDetail", "leave"]),
+    text("youName", bind("name")),
+    text("youDetail", bind("detail"), "caption"),
+    ...act("leave", bind("/labels/leave"), "leave"),
     list("fixed", "fixedRow", "/fixed"),
     row("fixedRow", ["fixedName", "fixedDetail"]),
     text("fixedName", bind("name")),
@@ -146,6 +178,11 @@ export const teamType = viewType({
     /** The row's other role. */
     async role({ object, input, ctx }) {
       object.data.status = await give(ctx, String(input.name), pickedRole(input.role));
+    },
+    /** Asks, then gives up the member's own access: their page closes with it. */
+    async leave({ object, ctx }) {
+      const r = await ctx.command(LeaveTeam).settle({});
+      if (!("value" in r)) object.data.status = r.error.message;
     },
     /** Asks, then takes the row's access back. */
     async remove({ object, input, ctx }) {

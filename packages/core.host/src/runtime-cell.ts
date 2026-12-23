@@ -733,6 +733,8 @@ export class RuntimeCell {
   /** The members' view connections: each one's token, and how to end it once the token no longer
    * holds (access taken back). */
   #viewers = new Set<{ user: string; readOnly: boolean; token: string; close: () => void }>();
+  /** The admins whose pages serve their storages here, each with how to end that. */
+  #lenders = new Set<{ user: string; token: string; close: () => void }>();
   /** Who hears the members change (`Members.onChange`). */
   #membersListeners = new Set<() => void>();
   /** The last entry-point decisions (in memory; a real host ships them to its logs). */
@@ -1277,15 +1279,32 @@ export class RuntimeCell {
 
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
-   * storages (`storage`) or an attached client's events (`events`). `revoked` ends a member's view
-   * or events connection when its access is taken back. Returns what stops it. */
+   * storages (`storage`) or an attached client's events (`events`). `revoked` ends a member's
+   * connection when its access is taken back. Returns what stops it. */
   connect(
     kind: ConnectionKind,
     port: Port & FramePort,
     as?: { user: string; readOnly: boolean; token?: string },
     revoked?: () => void,
   ): () => void {
-    if (kind === "storage") return this.serveStorage(port);
+    if (kind === "storage") {
+      const stop = this.serveStorage(port);
+      if (as?.token === undefined) return stop;
+      const lent = {
+        user: as.user,
+        token: as.token,
+        close: () => {
+          end();
+          revoked?.();
+        },
+      };
+      const end = () => {
+        this.#lenders.delete(lent);
+        stop();
+      };
+      this.#lenders.add(lent);
+      return end;
+    }
     if (kind === "events")
       return this.serveEvents(
         port,
@@ -1335,18 +1354,18 @@ export class RuntimeCell {
     return () => void this.#events.delete(send);
   }
 
-  /** Whether the member behind an open connection only reads, as things stand; throws the refusal
-   * of one who may not be here any more. A token that expired since it connected takes nothing
-   * from a member: their level then speaks for it. */
-  #readsOnly(token: string, user: string, kind: "view" | "events"): boolean {
+  /** The level of the member behind an open connection, as things stand; throws the refusal of one
+   * who may not be here any more. A token that expired since it connected takes nothing from a
+   * member: their level then speaks for it. */
+  #levelNow(token: string, user: string, kind: "view" | "events" | "storage"): Level | undefined {
     try {
       const { user: name, teams } = this.#authorize(token, this.config.id, kind, "read");
       const { owner, access = {} } = this.config;
-      return memberLevel({ user: name, teams }, owner, access) === "read";
+      return memberLevel({ user: name, teams }, owner, access);
     } catch (e) {
       if (!(e instanceof AuthError)) throw e;
       if (!this.#expired(token)) throw e;
-      return this.member(user).level === "read";
+      return this.member(user).level;
     }
   }
 
@@ -1360,13 +1379,25 @@ export class RuntimeCell {
     }
   }
 
-  /** Access changed: the view and events connections of those who may not be here any more are
-   * closed, and the view connections of those who read only and now write, or the reverse (their
+  /** Access changed: the connections of those who may not be here any more are closed, the storages
+   * of those who are no admins any more, and the view connections of those who read only and now write, or the reverse (their
    * pages connect again, under the new level). */
   #recheckConnections(): void {
     for (const { user, readOnly, token, close } of [...this.#viewers]) {
       try {
-        if (this.#readsOnly(token, user, "view") === readOnly) continue;
+        if ((this.#levelNow(token, user, "view") === "read") === readOnly) continue;
+      } catch (e) {
+        if (!(e instanceof AuthError)) throw e;
+      }
+      try {
+        close();
+      } catch {
+        // already closed
+      }
+    }
+    for (const { user, token, close } of [...this.#lenders]) {
+      try {
+        if (this.#levelNow(token, user, "storage") === "admin") continue;
       } catch (e) {
         if (!(e instanceof AuthError)) throw e;
       }
@@ -1379,7 +1410,7 @@ export class RuntimeCell {
     for (const [send, { user, token, close }] of this.#events) {
       if (user === undefined || token === undefined) continue; // in process, unchecked (the tests' own `connect`)
       try {
-        this.#readsOnly(token, user, "events");
+        this.#levelNow(token, user, "events");
       } catch (e) {
         if (!(e instanceof AuthError)) throw e;
         this.#events.delete(send);
@@ -3068,6 +3099,21 @@ export class RuntimeCell {
       },
       set: (name, level, { caller }) => share(name, levelOf(level), caller),
       remove: (name, { caller }) => share(name, null, caller),
+      leave: async ({ caller }) => {
+        if (!caller) throw new AuthError(401, "No caller");
+        const { id, owner, access = {} } = this.config;
+        const peer = this.#peerOf.get(caller);
+        const who = this.#authorize(caller, id, "share", "read", peer ? { peer } : {});
+        const refuse = (why: string) => new AuthError(403, why, who.user);
+        if (who.agent !== undefined) throw refuse(`${who.user}'s agent may not leave ${id}`);
+        if (who.user === owner) throw refuse(`${owner} owns ${id} and cannot leave it`);
+        // among the teams a token acts through, its person's own key is themselves
+        const team = who.teams.find(
+          (t) => !t.startsWith(KEY_PREFIX) && (t === owner || Object.hasOwn(access, t)),
+        );
+        if (team) throw refuse(`${who.user} is here through the team "${team}"`);
+        await this.share(who.user, null);
+      },
       invites: (o) => {
         if (o?.caller) {
           const { level, user } = this.#callerSubject(o.caller);

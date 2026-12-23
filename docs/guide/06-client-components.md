@@ -122,6 +122,19 @@ the outline stays in the page, and **View > Outline** shows it while that view i
 An editor on `createCodeEditor` (`@statewalker/system.files/code-editor`) passes its `outline`
 option along (`{ outline: (o) => context.outline?.(o) }`) and has it from the text's syntax; one of
 blocks makes its entries from its headings with `headingEntries`.
+
+It gives its tools the same way, with `context.tools([...])`: each an `EditorTool` with an id, a
+label, an icon, a key and what it `run`s, whether it is `enabled` or `pressed`, and the `menu` it is
+also in (`edit`, `format`, ...; `menuOnly` keeps it out of the toolbox). While that view is the one
+worked in, the page draws them in the toolbox under the menu bar and in the menus, and runs their
+keys; with another document they are that one's, and with none the toolbox and the editor's own
+menus are gone, and Undo and Redo are greyed. A click in a side panel changes nothing. A key pressed
+in a document is never the shortcut of a file selected in the explorer. `createCodeEditor` has a
+`tools` option for Undo, Redo, Find and Save, and `more` for an editor's own. A React component of
+the page's tree calls `useDocument(surfaceId, { tools, outline })` instead, and puts controls that
+are more than buttons (a zoom, a page number) in `<ToolControls surfaceId={surfaceId}>`, both from
+`@statewalker/core.shell.browser`.
+
 From `fragments/org.statewalker.markdown/src/client.ts`:
 
 ```ts
@@ -259,7 +272,7 @@ builds the application's web code.
 | `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)` | `packages/core.sdk/src/client-half.ts` | today |
 | `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home?, embeds? }` | `packages/core.sdk/src/client-half.ts` | today |
 | `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.sdk/src/client-half.ts` | today |
-| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)`, `outline(outline)` | `packages/core.sdk/src/client-half.ts` | today |
+| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)`, `outline(outline)`, `tools(tools)` | `packages/core.sdk/src/client-half.ts` | today |
 | `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.sdk/src/client-half.ts` | today |
 | `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.sdk/src/client.ts` | today |
 | `useModel`, `runOn` | a view object's data model; run its action | `packages/core.shell.browser` | today |

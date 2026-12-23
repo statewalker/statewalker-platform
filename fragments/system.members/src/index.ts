@@ -21,6 +21,7 @@ import {
   INVITATIONS_TYPE,
   INVITE_BUTTON,
   invitationsView,
+  LeaveTeam,
   ListInvitations,
   ListMembers,
   type MemberList,
@@ -140,6 +141,31 @@ export default defineFragment({
       }
       await ctx.get(Members).remove(name, callerOf(ctx));
       return { removed: true };
+    }),
+    command(LeaveTeam, async (ctx, { confirm = true }) => {
+      const name = whose(ctx);
+      const own = ctx
+        .get(Members)
+        .list(callerOf(ctx))
+        .some((m) => m.owner && m.name === name);
+      if (own) return fail(LeaveTeam, "fixed", { name });
+      if (confirm) {
+        const answer = await ctx.get(Workbench).ask({
+          ...(name ? { answeredBy: name } : {}),
+          title: await ctx.t("leave.title", "Leave this workspace?"),
+          message: await ctx.t(
+            "leave.message",
+            "You lose access at once, on your other pages too. What you made stays here. To come back, ask an owner to add you again.",
+          ),
+          choices: [
+            { id: "leave", label: await ctx.t("view.leave", "Leave"), variant: "destructive" },
+            { id: "cancel", label: await ctx.t("remove.cancel", "Cancel") },
+          ],
+        });
+        if (answer.choice !== "leave") return { left: false };
+      }
+      await ctx.get(Members).leave(callerOf(ctx));
+      return { left: true };
     }),
     command(
       ShowTeam,

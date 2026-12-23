@@ -3,8 +3,8 @@
 // how they stand together, for the page to show.
 
 /** `connecting`: a connection closed and is being opened again; `offline`: that did not work, and
- * the page keeps trying. */
-export type LinkState = "connected" | "connecting" | "offline";
+ * the page keeps trying; `ended`: the server answers, and says this person has no access any more. */
+export type LinkState = "connected" | "connecting" | "offline" | "ended";
 
 const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 10_000;
@@ -50,9 +50,10 @@ export class PageLink {
         try {
           await open(closed, true);
           this.set(line, "connected");
-        } catch {
-          this.set(line, "offline");
-          later();
+        } catch (e) {
+          const ended = (e as { status?: number }).status === 403;
+          this.set(line, ended ? "ended" : "offline");
+          if (!ended) later();
         } finally {
           trying = false;
         }
@@ -75,7 +76,8 @@ export class PageLink {
 
   private update(): void {
     const states = new Set([...this.lines].map((line) => line.state));
-    const state = (["offline", "connecting"] as const).find((s) => states.has(s)) ?? "connected";
+    const state =
+      (["ended", "offline", "connecting"] as const).find((s) => states.has(s)) ?? "connected";
     if (state === this.state) return;
     this.state = state;
     for (const listener of this.listeners) listener();

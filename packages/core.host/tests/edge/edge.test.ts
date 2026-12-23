@@ -510,7 +510,11 @@ test("a ?token= never reaches a server half or a command's arguments; nor the me
   const { env, calls, token } = setup();
   await edge(
     new Request(`http://local/runtimes/a/b/fragments/org.x/p?token=${token}&v=1`, {
-      headers: { "x-httpeers-token": "mesh", "proxy-authorization": "p" },
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-httpeers-token": "mesh",
+        "proxy-authorization": "p",
+      },
     }),
     env,
   );
@@ -521,8 +525,21 @@ test("a ?token= never reaches a server half or a command's arguments; nor the me
   expect(forwarded.query).toEqual({ v: "1" });
   expect(forwarded.headers["x-httpeers-token"]).toBeUndefined();
   expect(forwarded.headers["proxy-authorization"]).toBeUndefined();
-  await edge(get(`/runtimes/a/b/http/org.x/p?token=${token}&v=1`), env);
+  await edge(get(`/runtimes/a/b/http/org.x/p?token=${token}&v=1`, token), env);
   expect((calls[1]?.args[3] as unknown[] | undefined)?.[3]).toEqual({ v: "1" });
+});
+
+test("a link with a token opens nothing: only a WebSocket's address carries one", async () => {
+  const { env, calls, token } = setup();
+  for (const path of [
+    "/runtimes/a/b/content?uri=resource://p/a.html",
+    "/api/runtime/content?name=a/b&uri=resource://p/a.html",
+    "/runtimes/a/b/fragments/org.x/page.html?",
+    "/runtimes/a/b/http/org.x/p?",
+    "/runtimes/a/b/.well-known/openapi.json?",
+  ])
+    expect((await edge(get(`${path}&token=${token}`), env)).status, path).toBe(401);
+  expect(calls).toHaveLength(0);
 });
 
 test("a server half cannot set cookies on the platform's origin", async () => {
