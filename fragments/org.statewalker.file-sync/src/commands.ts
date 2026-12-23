@@ -8,7 +8,7 @@
 
 import { CommandFailure, type CommandScope, type Ctx, command, fail } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { attenuate } from "@statewalker/core.sdk/access/tokens";
+import { attenuate, forRuntime } from "@statewalker/core.sdk/access/tokens";
 import {
   AddRemote,
   GetStatus,
@@ -157,7 +157,8 @@ export const commands = (mesh: () => MeshLink | undefined) => {
         { peer },
       );
       const share: Share = { id: randomId(), project, peer, mode, at: Date.now() };
-      await ctx.get(SyncStore).addShare(share, grant);
+      // the serve commands get the grant as the edge sends it here: narrowed to this runtime
+      await ctx.get(SyncStore).addShare(share, await forRuntime(grant, ctx.workspace.id));
       return {
         share,
         link: `httpeers://${link.self}/${ctx.workspace.id}/${share.id}#${grant}`,
