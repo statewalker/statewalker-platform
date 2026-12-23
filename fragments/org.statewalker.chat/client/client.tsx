@@ -34,6 +34,7 @@ import {
   type ChatSession as Session,
   type SessionEvent,
   StopSession,
+  type Unsent,
 } from "../src/api.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
@@ -84,10 +85,38 @@ function Message({ event, labels }: { event: SessionEvent; labels: Labels }) {
   );
 }
 
+/** A message of the user's that is not in the conversation (queued, or not answered): why, and
+ * what can be done with it. */
+function Waiting({
+  text,
+  note,
+  actions,
+}: {
+  text: string;
+  note?: string;
+  actions: { label?: string; disabled?: boolean; run: () => void }[];
+}) {
+  return (
+    <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
+      <div className="whitespace-pre-wrap break-words rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground opacity-60">
+        {text}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
+        {note}
+        {actions.map((a) => (
+          <Button key={a.label} size="sm" variant="ghost" disabled={a.disabled} onClick={a.run}>
+            {a.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** A session: its events, oldest first, the newest in sight, then the turn running now
- * (`current`, its text growing as it streams); a composer that runs `send`,
- * and in its place Stop while a turn runs: the command, not an action of the view, which would
- * wait for `send` to end. */
+ * (`current`, its text growing as it streams), then what is not answered or waits its turn; a
+ * composer that runs `send`, and beside it Stop while a turn runs: the command, not an action of
+ * the view, which would wait for `send` to end. */
 export function ChatSession({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
@@ -98,19 +127,59 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
   // the agent's text of the running turn, once it starts to come
   const answering = current.some((e) => e.role !== "user" && e.text);
   const streamed = current.map((e) => e.text).join("\n").length;
+  const stopped = model.stopped === true;
+  const unsent = (model.unsent ?? []) as Unsent[];
   const [text, setText] = useState("");
   const [failed, setFailed] = useState("");
+  // what was sent while a turn runs waits here, in the page, so that it can still be taken back
+  const [queue, setQueue] = useState<{ id: number; text: string }[]>([]);
+  const nextId = useRef(0);
+  // a message on its way, until its turn ends
+  const [sending, setSending] = useState(false);
+  // what the runtime did not take: refused, or (`since`: the last event then) the connection was
+  // lost before its outcome came, and it may have been sent
+  const [lost, setLost] = useState<{ id: number; text: string; since?: number }[]>([]);
+  const sent = (m: { text: string; since?: number }) => {
+    const { text: said, since } = m;
+    if (since === undefined) return false;
+    const same = (other: string) => other.trim() === said.trim();
+    return (
+      unsent.some((u) => same(u.text)) ||
+      current.some((e) => e.role === "user" && same(e.text)) ||
+      events.some((e) => e.role === "user" && e.at > since && same(e.text))
+    );
+  };
+  useEffect(() => {
+    if (lost.some(sent)) setLost((all) => all.filter((m) => !sent(m)));
+  });
   const end = useRef<HTMLDivElement>(null);
   // scrolls to the newest when the events change
   useEffect(() => {
     // a block, not an expression: Chromium's scrollIntoView answers a promise, which React would
     // take for the effect's cleanup
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [events.length, busy, streamed]);
-  const send = () => {
-    if (busy || !text.trim()) return;
+  }, [events.length, busy, streamed, queue.length, unsent.length, lost.length]);
+  const post = (context: { text: string; retry?: string }) => {
     setFailed("");
-    runOn(client, surfaceId, "send", { text });
+    setSending(true);
+    const since = events.at(-1)?.at ?? 0;
+    void client.run(surfaceId, { name: "send", context }).then((outcome) => {
+      setSending(false);
+      if (outcome.accepted) return;
+      const interrupted = "interrupted" in outcome;
+      if (!interrupted) setFailed(outcome.detail ?? outcome.refusal);
+      // one sent again and refused is still among those not answered
+      if (interrupted || context.retry === undefined)
+        setLost((all) => [
+          ...all,
+          { id: nextId.current++, text: context.text, ...(interrupted ? { since } : {}) },
+        ]);
+    });
+  };
+  const send = () => {
+    if (!text.trim()) return;
+    if (busy || sending || queue.length) setQueue((q) => [...q, { id: nextId.current++, text }]);
+    else post({ text });
     setText("");
   };
   const stop = () => {
@@ -119,6 +188,13 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
       .then(() => setFailed(""))
       .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
   };
+  // the next in the queue once the turn ends; one not answered holds the rest back
+  const [next] = queue;
+  useEffect(() => {
+    if (busy || sending || unsent.length || lost.length || !next) return;
+    setQueue((q) => q.filter((m) => m.id !== next.id));
+    post({ text: next.text });
+  });
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -129,35 +205,98 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
     <div className="flex h-full min-h-64 flex-col gap-2">
       <ScrollArea className="min-h-0 flex-1 rounded-md border">
         <div className="flex flex-col gap-3 p-3">
-          {events.length === 0 && !busy && current.length === 0 && (
-            <div className="flex flex-col items-center gap-2 py-8 text-center text-sm">
-              <p className="text-muted-foreground">
-                {questions.length ? labels.suggest : labels.empty}
-              </p>
-              {questions.map((question) => (
-                <Button
-                  key={question}
-                  size="sm"
-                  variant="outline"
-                  className="h-auto max-w-full whitespace-normal py-1.5"
-                  onClick={() => runOn(client, surfaceId, "send", { text: question })}
-                >
-                  {question}
-                </Button>
-              ))}
-            </div>
-          )}
+          {events.length === 0 &&
+            !busy &&
+            current.length === 0 &&
+            !unsent.length &&
+            !lost.length && (
+              <div className="flex flex-col items-center gap-2 py-8 text-center text-sm">
+                <p className="text-muted-foreground">
+                  {questions.length ? labels.suggest : labels.empty}
+                </p>
+                {questions.map((question) => (
+                  <Button
+                    key={question}
+                    size="sm"
+                    variant="outline"
+                    className="h-auto max-w-full whitespace-normal py-1.5"
+                    disabled={sending}
+                    onClick={() => post({ text: question })}
+                  >
+                    {question}
+                  </Button>
+                ))}
+              </div>
+            )}
           {events.map((event, i) => (
             <Message key={`${event.at}-${i}`} event={event} labels={labels} />
           ))}
           {current.map((event, i) => (
             <Message key={`current-${i}`} event={event} labels={labels} />
           ))}
+          {stopped && !busy && (
+            <p className="self-start text-xs text-muted-foreground">{labels.stopped}</p>
+          )}
+          {unsent.map((m) => (
+            <Waiting
+              key={m.id}
+              text={m.text}
+              note={labels.unsent}
+              actions={[
+                {
+                  label: labels.retry,
+                  disabled: busy || sending,
+                  run: () => post({ text: m.text, retry: m.id }),
+                },
+                {
+                  label: labels.remove,
+                  // the view's actions run one at a time: it would wait for the turn
+                  disabled: busy || sending,
+                  run: () => runOn(client, surfaceId, "forget", { id: m.id }),
+                },
+              ]}
+            />
+          ))}
+          {!busy &&
+            lost.map((m) => {
+              const drop = () => setLost((all) => all.filter((other) => other.id !== m.id));
+              return (
+                <Waiting
+                  key={m.id}
+                  text={m.text}
+                  note={labels.unsent}
+                  actions={[
+                    {
+                      label: labels.retry,
+                      disabled: sending,
+                      run: () => {
+                        drop();
+                        post({ text: m.text });
+                      },
+                    },
+                    { label: labels.remove, run: drop },
+                  ]}
+                />
+              );
+            })}
           {busy && !answering && (
             <p className="animate-pulse self-start text-sm text-muted-foreground">
               {labels.thinking}
             </p>
           )}
+          {queue.map((m) => (
+            <Waiting
+              key={m.id}
+              text={m.text}
+              note={labels.queued}
+              actions={[
+                {
+                  label: labels.remove,
+                  run: () => setQueue((q) => q.filter((other) => other.id !== m.id)),
+                },
+              ]}
+            />
+          ))}
           <div ref={end} />
         </div>
       </ScrollArea>
@@ -176,15 +315,14 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
         />
-        {busy ? (
+        {busy && (
           <Button aria-label={labels.stop} variant="outline" onClick={stop}>
             <Icon name="square" plain />
           </Button>
-        ) : (
-          <Button aria-label={labels.send} disabled={!text.trim()} onClick={send}>
-            <Icon name="send" plain />
-          </Button>
         )}
+        <Button aria-label={labels.send} disabled={!text.trim()} onClick={send}>
+          <Icon name="send" plain />
+        </Button>
       </div>
     </div>
   );
