@@ -34,6 +34,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 | --- | --- | --- | --- |
 | `org.statewalker.wiki/store` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
+| `org.statewalker.assistant/questions` | workspace | any |  |
 
 **Halves**
 
@@ -55,6 +56,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 - A server half (`server.ts`) keeps the snapshots, so they survive the runtime's sleep, tells which resources a caller may read (`access.check`), starts the re-index jobs (`startReindex`, `ctx.jobs`) and carries their steps to the runtime half and back (`requestIndex`, `indexed`).
 - The wiki viewer. The view object `wiki-<user>` (one per member) is opened by `show`, with the wikis as its caller sees them. Its client half (`client/client.tsx`, `WikiViewer`) draws it with `core.ui.view-shadcn` inside `webrun-views-react`'s tree: a wiki picker, an ask field, the answer with its citations as numbered chips and its sources, a cited section's text, and the saved answers and reports in tabs. A source opens in its editor (`system.files/open`); a section shows only if the caller may read it.
 - An agent plugin on the assistant's `AgentPlugin` point. It tells every session to search the wikis before reading files and to cite what it uses.
+- First questions for a new session, on the assistant's `Questions` point. They come from the documents' names alone (a client or a job several of them name, the latest quarter, the latest meeting, a todo list), so they are ready before anything is indexed. Names that say nothing give one question about each folder.
 
 ## Requires
 

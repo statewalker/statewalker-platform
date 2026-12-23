@@ -3241,6 +3241,9 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
@@ -3263,9 +3266,6 @@ importers:
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../../packages/core.host.workerd
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1

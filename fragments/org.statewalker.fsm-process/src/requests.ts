@@ -80,6 +80,7 @@ async function sync(scope: Ctx) {
       }),
       {
         user: q.owner,
+        setting: `${ID}/notify`,
         actions: [
           {
             label: t("notify.open", "Open"),

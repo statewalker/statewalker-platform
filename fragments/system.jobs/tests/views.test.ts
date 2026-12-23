@@ -5,7 +5,7 @@
 // ends, its starter alone is notified, with a button that opens its view.
 
 import { Subscriber } from "@statewalker/core.host/testing";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
 import { GetJob, type JobDetail, jobsView, jobView, OpenJob, ShowJobs } from "../src/api.js";
 import { start, until } from "./app.js";
@@ -85,8 +85,53 @@ test("a job's view shows its progress and log, catches up from its stamp, and ca
   const other = await work(alice, { title: "Wait", gate: true });
   const view = (await ok<{ surfaceId: string }>(alice, OpenJob, { job: other })).surfaceId;
   await a.until(() => a.model(view)?.job?.id === other);
+  // asked first, on alice's own page: "Keep it" leaves the job alone, "Cancel the job" ends it
+  await ok(alice, ShowWorkbench);
+  const mine = dialogsView("alice");
+  const answer = async (choice: string) => {
+    await a.until(() => a.model(mine)?.dialog);
+    const { id, title } = a.model(mine).dialog;
+    expect(title).toBe("Cancel “Wait”?");
+    expect(b.model(mine)).toBeUndefined();
+    await a.act(mine, "answer", { id, choice });
+    await a.until(() => !a.model(mine)?.dialog);
+  };
   expect(await a.act(view, "cancel")).toEqual({ ok: true });
+  // the view goes on while the question is open: the job's next step is read
+  await a.until(() => a.model(mine)?.dialog);
+  await ok(alice, Go, { job: other });
+  await until(async () => (await get(alice, other)).log.length === 1);
+  expect(await a.act(view, "refresh")).toEqual({ ok: true });
+  await a.until(() => a.model(view).job.log.length === 1);
+  await answer("cancel");
+  expect((await get(alice, other)).status).not.toBe("cancelled");
+  expect(await a.act(view, "cancel")).toEqual({ ok: true });
+  await answer("yes");
+  await until(async () => (await get(alice, other)).status === "cancelled");
+  expect(await a.act(view, "refresh")).toEqual({ ok: true });
   await a.until(() => a.model(view).job.status === "cancelled");
+}, 60_000);
+
+test("the list asks about the job of its row, and cancels that one alone", async () => {
+  const { alice, ok, a, work, get } = await pages();
+  await ok(alice, ShowWorkbench);
+  const first = await work(alice, { title: "First", gate: true });
+  const second = await work(alice, { title: "Second", gate: true });
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowJobs);
+  await a.until(() => a.model(surfaceId)?.jobs?.length === 2);
+  expect(a.model(surfaceId).member).toBe("alice");
+  const mine = dialogsView("alice");
+  for (const choice of ["cancel", "yes"]) {
+    expect(await a.act(surfaceId, "cancel", { job: second })).toEqual({ ok: true });
+    await a.until(() => a.model(mine)?.dialog);
+    const { id, title } = a.model(mine).dialog;
+    expect(title).toBe("Cancel “Second”?");
+    expect((await get(alice, second)).status).not.toBe("cancelled");
+    await a.act(mine, "answer", { id, choice });
+    await a.until(() => !a.model(mine)?.dialog);
+  }
+  await until(async () => (await get(alice, second)).status === "cancelled");
+  expect((await get(alice, first)).status).not.toBe("cancelled");
 }, 60_000);
 
 test("when a job ends, its starter alone is notified, with a button that opens it", async () => {
@@ -110,6 +155,24 @@ test("when a job ends, its starter alone is notified, with a button that opens i
   expect(notes(b, "bob").find((n) => n.message.includes("Doomed"))).toMatchObject({
     level: "error",
   });
+}, 60_000);
+
+test("a job's end follows its setting: not told, or in the bell's list alone", async () => {
+  const { alice, bob, ok, b, work, get } = await pages();
+  await ok(alice, ShowWorkbench);
+  const notes = () => ((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[];
+  const ended = async (title: string, value: string) => {
+    await ok(alice, SetSetting, { key: "system.jobs/notify", value });
+    const job = await work(bob, { title, steps: 1 });
+    await until(async () => (await get(bob, job)).status === "complete");
+    await new Promise((r) => setTimeout(r, 300)); // the notification follows the end
+  };
+  await ended("Dropped", "off");
+  await ended("Listed", "bell");
+  await b.until(() => notes().length > 0);
+  expect(notes()).toHaveLength(1);
+  expect(notes()[0]).toMatchObject({ quiet: true });
+  expect(notes()[0].message).toContain("Listed");
 }, 60_000);
 
 // Each view reloads on `JobsChanged` (no `Views.list` by hand): a job's view is marked stale when

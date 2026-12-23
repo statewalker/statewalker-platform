@@ -1,4 +1,4 @@
-// The workbench's two view objects:
+// The workbench's view objects:
 //
 //   workbench (one per workspace)  data: menus (the menu bar's menus, the status bar's and the
 //            activity bar's items, and every other menu, for the views whose context menus name
@@ -23,17 +23,28 @@
 //            of the menu "settings": a fragment's own page, the S3 storages say).
 //            actions: set {key, value, scope} (null resets), run {command}; close (every view's)
 //            closes the dialog. The page draws it as a modal, not a panel (SettingsDialog).
+//   browser-data (a group of the settings dialog)  no data: what the page's browser keeps, which
+//            the page alone can read and draws (BrowserData).
 //
 // Source: statewalker-platform system.workbench (menus, the menu bar, dialogs, notifications) and
 // system.settings (categories, the settings page), as apps/files uses them; the settings dialog
 // after Theia's preferences view (groups as a tree, search, User and Workspace scopes, reset).
 
-import type { CommandToken, Ctx, Workspace } from "@statewalker/core.sdk";
+import type {
+  CommandToken,
+  Ctx,
+  SettingSpec,
+  SettingsGroup,
+  Workspace,
+} from "@statewalker/core.sdk";
 import { declare, Settings, Views, viewType } from "@statewalker/core.sdk";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import {
   ACTIVITYBAR,
+  type ComputedSetting,
   DialogsChanged,
+  MoreSettings,
+  type MoreSettingsApi,
   SetSetting,
   STATUSBAR,
   THEME_SETTING,
@@ -44,6 +55,7 @@ import {
 import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
+export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow. */
 const BAR: Record<string, string> = { file: "File", edit: "Edit", view: "View", help: "Help" };
@@ -54,6 +66,30 @@ const pageKeys = (workspace: Workspace) =>
     .bundles()
     .filter((b) => b.namespace === WORKBENCH)
     .flatMap((b) => Object.keys(b.messages).filter((k) => k.startsWith("page.")));
+
+type Group = SettingsGroup & { parent?: string; source?: string };
+
+/** The settings the runtime's fragments declare, then those they work out now (`MoreSettings`),
+ * each group of theirs after its parent's others. */
+async function everySetting(workspace: Workspace) {
+  const declared = workspace.registry.settings();
+  const groups: Group[] = [...declared.groups];
+  const settings: ((SettingSpec | ComputedSetting) & { source: string; default?: unknown })[] = [
+    ...declared.settings,
+  ];
+  for (const p of workspace.registry.match(workspace, MoreSettings.id)) {
+    const more = await (p.create(workspace) as MoreSettingsApi).settings();
+    for (const group of more.groups ?? []) {
+      const parent = group.id.includes(".") ? group.id.slice(0, group.id.lastIndexOf(".")) : "";
+      const last = groups.findLastIndex((g) => g.id === parent || g.id.startsWith(`${parent}.`));
+      const at = parent && last >= 0 ? last + 1 : groups.length;
+      groups.splice(at, 0, { ...group, ...(parent ? { parent } : {}), source: p.source });
+    }
+    for (const spec of more.settings)
+      settings.push({ ...spec, key: `${p.source}/${spec.key}`, source: p.source });
+  }
+  return { groups, settings };
+}
 
 const stateOf = (ctx: Ctx) => ctx.get(Workbench) as WorkbenchState;
 
@@ -180,7 +216,7 @@ export const views = () => [
       const { workspace } = ctx;
       const settings = ctx.get(Settings);
       const l10n = ctx.get(L10n);
-      const { groups, settings: specs } = workspace.registry.settings();
+      const { groups, settings: specs } = await everySetting(workspace);
       // each group and setting in its contributor's texts
       const texts = new Map<string, Translate>();
       const tOf = async (source = WORKBENCH) => {
@@ -219,9 +255,9 @@ export const views = () => [
                   })),
                 }
               : {}),
-            value: value ?? null,
+            value: value ?? spec.default ?? null,
             from,
-            default: scopes.default ?? null,
+            default: scopes.default ?? spec.default ?? null,
             user: scopes.user ?? null,
             workspace: scopes.workspace ?? null,
           };
@@ -251,5 +287,11 @@ export const views = () => [
           .catch((e) => state.notify("error", message(e)));
       },
     },
+  }),
+  viewType({
+    type: BROWSER_DATA_TYPE,
+    title: "Data kept in this browser",
+    data: [],
+    components: () => [{ id: "root", component: "BrowserData" }],
   }),
 ];

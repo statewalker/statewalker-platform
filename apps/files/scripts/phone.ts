@@ -161,9 +161,10 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       }
       await bar.getByRole("menuitem", { name: "View", exact: true }).tap();
       await page.getByRole("menuitem", { name: /File Properties/ }).tap();
+      // the sixth view's tab: Properties comes from the runtime, and to the front when it does
+      await tabs.nth(5).waitFor();
       await files.tap();
       await page.locator('[role="treeitem"][data-kind="mount"]').first().waitFor();
-      await tabs.nth(5).waitFor(); // the sixth view's tab (Properties comes from the runtime)
       check((await tabs.first().textContent())?.trim() === "Files", "Files is not the first tab");
       await touchSized(tabs, "tabs");
       await shot("5-views");

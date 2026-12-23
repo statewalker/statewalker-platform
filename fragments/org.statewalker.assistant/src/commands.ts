@@ -14,12 +14,16 @@ import {
   CHAT_TYPE,
   ClearSession,
   chatView,
+  FirstQuestions,
   GetContext,
   History,
+  Questions,
+  type QuestionsApi,
   RunTurn,
   Send,
   ShowChat,
   StopTurn,
+  Suggested,
   Transcripts,
 } from "./api.js";
 import { modeOf, progressOf, turnHost } from "./session.js";
@@ -58,6 +62,16 @@ function memberOf(scope: CommandScope): AgentMember {
 /** The answers to `names`, from what the person gave. */
 const answersOf = (names: string[], values: Record<string, unknown>) =>
   Object.fromEntries(names.map((n) => [n, String(values[n] ?? "")]));
+
+/** At most this many first questions: a glance, not a list to read. */
+const MAX_QUESTIONS = 4;
+
+/** One question of each fragment in turn, so the first one does not fill the list. */
+export const interleave = (lists: readonly string[][], max: number): string[] => {
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  const mixed = Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1)));
+  return [...new Set(mixed.flat())].slice(0, max);
+};
 
 export const commands = () => [
   command(Send, async (ctx, { text, stream }) => {
@@ -142,6 +156,19 @@ export const commands = () => [
       ),
     };
   }),
+  command(FirstQuestions, async (ctx) => {
+    const { workspace } = ctx;
+    const lists = await Promise.all(
+      workspace.registry
+        .match(workspace, Questions.id)
+        .map((p) => p.create(workspace) as QuestionsApi)
+        // one that fails suggests nothing: the session opens all the same
+        .map((q) => q.suggest(ctx).catch(() => [])),
+    );
+    const questions = interleave(lists, MAX_QUESTIONS);
+    ctx.get(Suggested).set(whose(ctx), questions);
+    return { questions };
+  }),
   command(RunTurn, async (ctx, { text, stream, thread }) => {
     const said = text.trim();
     const agents = await ready(ctx, RunTurn);
@@ -176,11 +203,16 @@ export const commands = () => [
     ShowChat,
     async (ctx) => {
       const user = whose(ctx);
-      return {
-        surfaceId: await ctx
-          .get(Views)
-          .open({ id: chatView(user), type: CHAT_TYPE, params: { user } }),
-      };
+      // asked here, as the caller: a view loads as the runtime, which sees every file
+      const { questions } = await ctx.runtime.run(FirstQuestions, {});
+      const views = ctx.get(Views);
+      const id = chatView(user);
+      const open = (await views.list()).includes(id);
+      const surfaceId = await views.open({ id, type: CHAT_TYPE, params: { user, questions } });
+      // open already: it takes the new questions. Not awaited: a view reloads after the action it
+      // runs, and `send` runs for a whole turn
+      if (open) void views.reload(surfaceId);
+      return { surfaceId };
     },
     { menu: { menu: "view", group: "5", icon: "book-open" } },
   ),

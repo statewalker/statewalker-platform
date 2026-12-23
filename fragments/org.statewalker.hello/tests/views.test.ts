@@ -10,7 +10,7 @@ import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
-import { Greet, GreetLater, ShowHello } from "../src/api.js";
+import { Greet, GreetLater, Hello, ShowHello } from "../src/api.js";
 
 // its halves paired by its entries (`.` and `./server`), as the host pairs them
 const hello = await fragmentPackage(new URL("..", import.meta.url));
@@ -29,7 +29,11 @@ async function opened() {
 test("the fragment has no client half: its tab's title and icon come with its surface", async () => {
   expect(hello.client).toBeUndefined();
   const { tab, surfaceId } = await opened();
-  expect(tab.model(surfaceId).surface).toEqual({ title: "Hello", icon: "info" });
+  expect(tab.model(surfaceId).surface).toEqual({
+    type: Hello.type,
+    title: "Hello",
+    icon: "info",
+  });
 }, 60_000);
 
 test("the open view reloads on a greeting by a command", async () => {

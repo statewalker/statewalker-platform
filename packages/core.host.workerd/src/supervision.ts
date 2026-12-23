@@ -18,7 +18,7 @@ export const COMPATIBILITY_DATE = "2026-11-01";
 export interface Facets<F = unknown> {
   get(name: string, start: () => Promise<{ class: unknown; id?: unknown }>): F;
   abort(name: string, reason: unknown): void;
-  delete?(name: string): void;
+  delete?(name: string): void | Promise<void>;
 }
 
 /** What a supervising object loaded since it woke: the code its facet runs, how often the facet
@@ -63,13 +63,13 @@ export class FacetSlot<F = unknown> {
   }
 
   /** Deletes the facet and its storage, whichever code it ran. */
-  delete(): void {
+  async delete(): Promise<void> {
     if (this.#running !== undefined) {
       this.#facets.abort(this.#name, new Error(`${this.#name}: deleted`));
       this.#workers.delete(this.#running);
     }
-    this.#facets.delete?.(this.#name);
     this.#running = undefined;
+    await this.#facets.delete?.(this.#name);
   }
 
   stats(): SlotStats {

@@ -5,7 +5,12 @@
 // is a notification to each member, naming no project, counting the errors they see (#415).
 
 import { Subscriber } from "@statewalker/core.host/testing";
-import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
+import {
+  dialogsView,
+  SetSetting,
+  ShowWorkbench,
+  WORKBENCH_VIEW,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { Build, problemsView, ShowProblems } from "../src/api.js";
 import { start, until } from "./app.js";
@@ -117,6 +122,32 @@ test("a build that starts failing, and one that recovers, is a notification to i
   expect(notes().find((n) => n.level === "success").message).toBe(
     "Upper case: the build succeeded",
   );
+});
+
+test("a build's notifications follow their setting: failing and recovering, not told or listed alone", async () => {
+  const app = await project();
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  const notes = () => ((tab.model(dialogsView("alice")) as Json)?.notifications ?? []) as Json[];
+  const set = (value: string) =>
+    app.ok(app.alice, SetSetting, { key: "org.statewalker.build/notify", value });
+  const fixed = async (text: string) => {
+    await app.write(app.alice, `${SITE}/a.txt`, text);
+    await app.write(app.alice, `${SITE}/secret/s.txt`, text);
+    await app.ok(app.alice, Build, { project: "site" });
+    await new Promise((r) => setTimeout(r, 500)); // the notification follows the build
+  };
+  await set("off");
+  await fixed("an ERROR\n");
+  expect(notes()).toEqual([]);
+  await fixed("fixed\n");
+  expect(notes()).toEqual([]);
+  await set("bell");
+  await fixed("an ERROR\n");
+  await tab.until(() => notes().some((n) => n.level === "error"));
+  await fixed("fixed\n");
+  await tab.until(() => notes().some((n) => n.level === "success"));
+  expect(notes()).toHaveLength(2);
+  expect(notes().every((n) => n.quiet === true)).toBe(true);
 });
 
 test("each member is notified of the errors they see: none of a file hidden from them (#415)", async () => {

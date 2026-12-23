@@ -28,6 +28,7 @@ The user's todo list: a Todos view where they add items and clear the list, and 
 | --- | --- | --- | --- |
 | `org.statewalker.todos/todos` | workspace | any |  |
 | `org.statewalker.assistant/context` | workspace | any |  |
+| `org.statewalker.assistant/questions` | workspace | any |  |
 
 **Halves**
 

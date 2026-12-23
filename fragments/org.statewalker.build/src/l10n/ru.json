@@ -34,5 +34,9 @@
   "view.noprojects": "Ни у одного проекта здесь нет сборщика.",
   "view.refresh": "Обновить",
   "view.title": "Проблемы",
-  "views.problems": "Проблемы"
+  "views.problems": "Проблемы",
+  "settings.notify.title": "Сборка не удалась или снова проходит",
+  "settings.notify.choices.toast": "Показывать и сохранять в списке",
+  "settings.notify.choices.bell": "Только в списке",
+  "settings.notify.choices.off": "Выключено"
 }
