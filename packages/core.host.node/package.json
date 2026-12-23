@@ -64,6 +64,7 @@
     "esbuild": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/httpeers-person": "catalog:",
     "@types/node": "catalog:",
     "@valibot/to-json-schema": "catalog:",
     "ajv": "catalog:",

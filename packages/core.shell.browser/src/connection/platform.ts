@@ -7,9 +7,10 @@
 //
 // The runtime's edge (@statewalker/core.host/edge): POST /api/runtime/<method> { name, args } -> { value } |
 // { error: { code, message, data? } } (thrown as a `CommandFailure`); a resource's bytes by GET and PUT /api/runtime/content; with `?debug=1` (the
-// scenario's run in a tab), the debug routes too. Every call carries a session token of the
-// runtime's user ("<user>/<name>"), from the development issuer (POST /auth/dev-login, Q1): a
-// header on requests, `?token=` on the WebSocket's URL.
+// scenario's run in a tab), the debug routes too. Every call carries a session token: a header on
+// requests, `?token=` on the WebSocket's URL. It is the token of the person signed in to the host
+// with this browser's key (person.ts); on a development host, of the runtime's user
+// ("<user>/<name>"), from its development issuer (POST /auth/dev-login, Q1).
 
 import {
   apiPath,
@@ -21,6 +22,7 @@ import {
 } from "@statewalker/core.host/page";
 import { type CommandToken, failureOf } from "@statewalker/core.sdk";
 import { narrower } from "./narrow.js";
+import { personAt, type SignedIn } from "./person.js";
 import { workerUrl } from "./worker-url.js";
 
 const params = new URLSearchParams(location.search);
@@ -98,24 +100,57 @@ const send: Send = (path, init) =>
   worker()?.send(path, init) ??
   fetch(path, { method: init.method, body: init.body as BodyInit, headers: init.headers });
 
-const tokens = new Map<string, Promise<string>>();
+/** The person of this browser, on a host where people sign in with their key. */
+export const person = personAt((path, body) =>
+  send(path, { method: "POST", body: JSON.stringify(body) }),
+);
 
-/** A session token of the user runtime `name` belongs to ("<user>/<name>"), signed in once. */
-function tokenFor(name: string): Promise<string> {
-  const user = name.split("/")[0] ?? "";
+/** Whether this host signs people in by name, for development: asked once. */
+let development: Promise<boolean> | undefined;
+export function isDevelopment(): Promise<boolean> {
+  development ??= send("/.well-known/host.json", { method: "GET" }).then(async (res) => {
+    const { auth } = (await res.json()) as { auth?: { devLogin?: string; signIn?: string } };
+    return !!auth?.devLogin || !auth?.signIn;
+  });
+  development.catch(() => {
+    development = undefined; // away: asked again
+  });
+  return development;
+}
+
+const tokens = new Map<string, Promise<string>>();
+/** Whose token a call to runtime `name` carries: the person's own, whoever owns the runtime; on
+ * a development host, its owner's. */
+const PERSON = "";
+const holder = async (name: string) =>
+  (await isDevelopment()) ? (name.split("/")[0] ?? "") : PERSON;
+
+/** The session token for a call to runtime `name`, signed in once. */
+async function tokenFor(name: string): Promise<string> {
+  const user = await holder(name);
   let token = tokens.get(user);
   if (!token) {
-    token = send("/auth/dev-login", { method: "POST", body: JSON.stringify({ user }) }).then(
-      async (res) => {
-        const reply = await res.json();
-        if (!reply.token) throw failureOf(reply, res.status);
-        return reply.token as string;
-      },
-    );
+    token =
+      user === PERSON
+        ? person.signIn().then((signed) => signed.token)
+        : send("/auth/dev-login", { method: "POST", body: JSON.stringify({ user }) }).then(
+            async (res) => {
+              const reply = await res.json();
+              if (!reply.token) throw failureOf(reply, res.status);
+              return reply.token as string;
+            },
+          );
     tokens.set(user, token);
     token.catch(() => tokens.delete(user));
   }
   return token;
+}
+
+/** The page runs as `signed` from now on: its own runtime is theirs, unless the address names
+ * another. */
+export function signedInAs({ name, token }: SignedIn): void {
+  tokens.set(PERSON, Promise.resolve(token));
+  if (!params.get("runtime")) RUNTIME = `${name}/${RUNTIME.split("/").slice(1).join("/")}`;
 }
 
 const auth = async (name: string) => ({ authorization: `Bearer ${await tokenFor(name)}` });
@@ -219,7 +254,7 @@ export async function connect(
     ws.onerror = () => resolve(false);
   });
   if (!opened) {
-    if (await refused(name, token)) tokens.delete(name.split("/")[0] ?? "");
+    if (await refused(name, token)) tokens.delete(await holder(name));
     throw new Error(`no connection to ${name}`);
   }
   ws.onclose = () => onClose?.();

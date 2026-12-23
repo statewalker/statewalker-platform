@@ -2451,6 +2451,10 @@ export class RuntimeCell {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
         who = this.#authorize(token, name, method, "admin", { owner: options.owner, peer });
+        // an address starts with its owner's name: nobody takes one under somebody else's
+        const [under = ""] = name.split("/");
+        if (under !== who.user && !who.teams.includes(under))
+          throw new AuthError(403, `${who.user} may not ${method} ${name}`, who.user);
       } else if (removed && method !== "restoreRuntime") {
         return notFound(name);
       } else if (method === "forward") {
