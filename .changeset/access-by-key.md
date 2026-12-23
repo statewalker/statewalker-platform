@@ -2,7 +2,6 @@
 "@statewalker/core.sdk": minor
 "@statewalker/core.host": minor
 "@statewalker/core.host.workerd": minor
-"@statewalker/system.members": minor
 ---
 
 Access lists and path rules hold people's keys, not their names.
