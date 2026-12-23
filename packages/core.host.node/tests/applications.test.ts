@@ -8,9 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineFragment, type ExternalApplication, newCatalog } from "@statewalker/core.sdk";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { WebSocket } from "ws";
 import {
   answerHeaders,
   applicationLabel,
+  lacking,
   type NodeApplications,
   nodeApplications,
   withAncestors,
@@ -28,6 +30,12 @@ export default {
       ...env, KV: undefined, url: request.url, cookie: request.headers.get("cookie"),
       authorization: request.headers.get("authorization"), leaked: process.env.PLATFORM_KEY ?? null });
     if (url.pathname === "/echo") return new Response(request.body);
+    if (url.pathname === "/ws") {
+      const [client, server] = Object.values(new WebSocketPair());
+      server.accept();
+      server.addEventListener("message", (e) => e.data === "bye" ? server.close(4001, "asked") : server.send("got " + e.data));
+      return new Response(null, { status: 101, webSocket: client });
+    }
     if (url.pathname === "/count") {
       const n = Number(await env.KV.get("n") ?? 0) + 1;
       await env.KV.put("n", String(n));
@@ -234,4 +242,103 @@ test("a crash, a missing secret and a missing build are said, not thrown at the 
   });
   const unbuilt = await host({ ...application, workers: { app: { config: "dist/none.json" } } });
   expect((await control(unbuilt).start()).error).toContain("build the application first");
+});
+
+// CamelRun's needs (statewalker/statewalker-root#1065)
+const service: ExternalApplication = {
+  ...application,
+  workers: {
+    app: {
+      config: "source/wrangler.jsonc",
+      main: "worker.js",
+      values: {
+        ADMIN: { generated: "admin" },
+        SIGNING: { generated: "signing", as: "p256-jwk" },
+      },
+    },
+  },
+  credentials: {
+    admin: { header: "x-admin-key", value: { generated: "admin" } },
+    tenant: { header: "authorization", prefix: "Bearer ", value: { kept: "tenantKey" } },
+  },
+};
+const sources = () => {
+  mkdirSync(join(dir, "app/source"));
+  const config = readFileSync(join(dir, "app/wrangler.json"), "utf8").replace("worker.js", "x.ts");
+  writeFileSync(join(dir, "app/source/wrangler.jsonc"), `// for wrangler dev\n${config}`);
+};
+
+test("its built entry and its configuration may be apart; a signing key is made once", async () => {
+  sources();
+  const h = await host(service);
+  const { origin, state } = await control(h).start();
+  expect(state).toBe("running");
+  const signing = JSON.parse((await get(origin, "/env")).text).SIGNING;
+  const key = JSON.parse(signing);
+  expect(key).toMatchObject({ kty: "EC", crv: "P-256", d: expect.any(String) });
+  await crypto.subtle.importKey("jwk", key, { name: "ECDSA", namedCurve: "P-256" }, false, [
+    "sign",
+  ]);
+  await h.close();
+  const again = control(await host(service));
+  const kept = await get((await again.status()).origin, "/env");
+  expect(JSON.parse(kept.text).SIGNING).toBe(signing);
+});
+
+test("its manager calls its API with credentials it never holds", async () => {
+  sources();
+  const h = await host(service);
+  const c = control(h);
+  await expect(c.fetch("admin", "/env")).rejects.toThrow("not running");
+  const { origin } = await c.start();
+  const as = async (name: string) => (await c.fetch(name, "/env")).json();
+  expect(await as("admin")).toMatchObject({ url: `${origin}/env`, authorization: null });
+  await expect(c.fetch("tenant", "/env")).rejects.toThrow('No credential "tenant" yet');
+  expect(await c.has("tenantKey")).toBe(false);
+  await c.keep("tenantKey", "issued");
+  expect(await c.has("tenantKey")).toBe(true);
+  expect(await as("tenant")).toMatchObject({ authorization: "Bearer issued" });
+  expect(await (await c.fetch("admin", "/echo", { method: "POST", body: "a body" })).text()).toBe(
+    "a body",
+  );
+  await expect(c.keep("other", "x")).rejects.toThrow('no kept credential "other"');
+  await expect(c.fetch("other", "/")).rejects.toThrow('no credential "other"');
+  await expect(c.fetch("admin", "http://elsewhere/")).rejects.toThrow("Not a path");
+});
+
+test("a WebSocket passes both ways and closes with its code", async () => {
+  const h = await host();
+  const c = control(h);
+  const { origin } = await c.start();
+  const open = (path: string) =>
+    new WebSocket(`ws://127.0.0.1:${h.port}${path}`, { headers: { host: new URL(origin).host } });
+  const socket = open("/ws");
+  const answers: string[] = [];
+  socket.on("open", () => socket.send("one"));
+  socket.on("message", (data) => {
+    answers.push(String(data));
+    socket.send("bye");
+  });
+  const closed = await new Promise((ok, fail) => {
+    socket.on("close", (code, reason) => ok([code, String(reason)]));
+    socket.on("error", fail);
+  });
+  expect(answers).toEqual(["got one"]);
+  expect(closed).toEqual([4001, "asked"]);
+  const refused = await new Promise((ok) => open("/count").on("error", (e) => ok(e.message)));
+  expect(refused).toContain("200");
+  // one left open does not hold the host
+  await new Promise((ok) =>
+    open("/ws")
+      .on("error", () => {})
+      .on("open", ok),
+  );
+  await h.close();
+});
+
+test("what the host lacks is told apart from what the application can do without", () => {
+  const config = { durable_objects: { bindings: [{ name: "BOX", class_name: "BoxObject" }] } };
+  const unsupported = ["containers[BoxObject] (no engine)", "images[IMAGES]"];
+  expect(lacking(unsupported, { BOX: "a shell" }, config)).toEqual(["images[IMAGES]"]);
+  expect(lacking(unsupported, undefined, config)).toEqual(unsupported);
 });

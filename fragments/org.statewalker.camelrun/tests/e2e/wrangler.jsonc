@@ -1,0 +1,16 @@
+// The CamelRun spike's test application as one Worker (src/hosts/entry-node.ts, bundled into
+// workerd/worker-node.js by build.ts), as the devkit's builder reads it for the page's build.
+{
+  "name": "camelrun-tests",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] }]
+}

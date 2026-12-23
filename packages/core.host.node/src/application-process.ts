@@ -9,7 +9,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { withUpgrade } from "@statewalker/cellb";
 import { loadProject } from "@statewalker/cellb/node";
+import { type WebSocket, WebSocketServer } from "ws";
 
 export interface StartMessage {
   /** The wrangler configuration, its paths absolute, its `vars` complete. */
@@ -17,6 +19,31 @@ export interface StartMessage {
   data: string;
 }
 export type Answer = { port: number; unsupported: readonly string[] } | { error: string };
+
+interface WorkerSocket {
+  accept(): void;
+  send(data: string | ArrayBuffer): void;
+  close(code?: number, reason?: string): void;
+  addEventListener(
+    type: "message" | "close",
+    listener: (event: { data?: unknown; code?: number; reason?: string }) => void,
+  ): void;
+}
+
+/** A close code as `close()` takes it: 1000 or an application's own. */
+const closeCode = (code = 1000) => (code >= 3000 && code <= 4999 ? code : 1000);
+
+function splice(client: WebSocket, worker: WorkerSocket) {
+  client.on("message", (data: Buffer, binary: boolean) =>
+    worker.send(binary ? (new Uint8Array(data).buffer as ArrayBuffer) : data.toString()),
+  );
+  client.on("close", (code, reason) => worker.close(closeCode(code), reason.toString()));
+  client.on("error", () => client.terminate());
+  worker.addEventListener("message", ({ data }) =>
+    client.send(data instanceof ArrayBuffer ? Buffer.from(data) : (data as string)),
+  );
+  worker.addEventListener("close", ({ code, reason }) => client.close(closeCode(code), reason));
+}
 
 const answer = (a: Answer) => process.send?.(a);
 
@@ -62,12 +89,36 @@ async function start({ config, data }: StartMessage) {
     }
   });
 
+  // WebSockets (#1065): the Worker's end of its 101 answer, joined with the client's
+  const wss = new WebSocketServer({ noServer: true });
+  server.on("upgrade", async (req, socket, head) => {
+    const refuse = (status: number) =>
+      socket.end(`HTTP/1.1 ${status} Refused\r\nconnection: close\r\n\r\n`);
+    socket.on("error", () => socket.destroy());
+    try {
+      const headers = new Headers();
+      for (let i = 0; i < req.rawHeaders.length; i += 2)
+        headers.append(req.rawHeaders[i] as string, req.rawHeaders[i + 1] as string);
+      const answer = (await project.fetch(
+        withUpgrade(new Request(`http://${req.headers.host}${req.url}`, { headers }), "websocket"),
+      )) as Response & { webSocket?: WorkerSocket | null };
+      const worker = answer.webSocket;
+      if (answer.status !== 101 || !worker) return void refuse(answer.status);
+      worker.accept();
+      wss.handleUpgrade(req, socket, head, (client) => splice(client, worker));
+    } catch (e) {
+      console.error(e);
+      refuse(500);
+    }
+  });
+
   let closing = false;
   const close = async () => {
     if (closing) return;
     closing = true;
     server.close();
     server.closeAllConnections();
+    for (const client of wss.clients) client.terminate();
     await project.close();
     process.exit(0);
   };

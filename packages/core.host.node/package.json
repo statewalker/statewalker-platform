@@ -67,10 +67,12 @@
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-node": "catalog:",
     "@statewalker/webrun-views": "catalog:",
-    "esbuild": "catalog:"
+    "esbuild": "catalog:",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/ws": "^8.18.2",
     "@valibot/to-json-schema": "catalog:",
     "ajv": "catalog:",
     "rimraf": "catalog:",

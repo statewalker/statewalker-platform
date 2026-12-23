@@ -10,12 +10,14 @@
 //   answers it takes a cookie's `Domain` (which would reach the workbench), and on the pages the
 //   declaration says are framed it names the workbench, and nobody else, in `frame-ancestors`.
 // - Secrets are the host's: generated ones and the owner's are in `<data>/<name>/secrets.json`,
-//   readable by the host's user only, not encrypted. A fragment gives one and never reads it.
+//   readable by the host's user only, not encrypted. A fragment gives one and never reads it; it
+//   calls the application's API through `fetch`, which adds the credential (#1065).
+// - WebSockets pass through the front server as they are (#1065).
 //
-// Not here: applications of several Workers, services, WebSockets, removal with the app runtime.
+// Not here: applications of several Workers, services, removal with the app runtime.
 
 import { type ChildProcess, fork } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import {
   createServer,
@@ -25,11 +27,15 @@ import {
   type ServerResponse,
 } from "node:http";
 import { dirname, join, resolve } from "node:path";
+import { type Duplex, Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { parseJsonc } from "@statewalker/cellb";
 import type {
   ApplicationControl,
   ApplicationHost,
+  ApplicationRequest,
   ApplicationStatus,
+  ApplicationValue,
   Catalog,
   ExternalApplication,
 } from "@statewalker/core.sdk";
@@ -116,11 +122,43 @@ const childScript = () =>
     ),
   );
 
+interface WranglerConfig extends Record<string, unknown> {
+  main?: string;
+  assets?: { directory?: string };
+  vars?: Record<string, unknown>;
+  durable_objects?: { bindings?: { name: string; class_name: string }[] };
+}
+
+/** What `config` lacks on this host that the declaration does not call optional. CellB names a
+ * container by its Durable Object's class, the declaration by its binding. */
+export function lacking(
+  unsupported: readonly string[],
+  optional: Readonly<Record<string, string>> | undefined,
+  config: WranglerConfig,
+): string[] {
+  const names = Object.keys(optional ?? {}).flatMap((name) => {
+    const object = config.durable_objects?.bindings?.find((b) => b.name === name);
+    return object ? [name, object.class_name] : [name];
+  });
+  return unsupported.filter((u) => !names.some((n) => u.includes(n)));
+}
+
 interface Kept {
   /** Generated secrets by name, and the owner's by theirs. */
   generated: Record<string, string>;
   owner: Record<string, string>;
+  /** What the application issued to its manager. */
+  issued?: Record<string, string>;
 }
+
+type Generated = Extract<ApplicationValue, { generated: string }>;
+
+const generate = (v: Generated): string =>
+  "as" in v
+    ? JSON.stringify(
+        generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" }),
+      )
+    : `${v.prefix ?? ""}${randomBytes(v.bytes ?? 32).toString("base64url")}`;
 
 class HostedApplication implements ApplicationControl {
   #child: ChildProcess | undefined;
@@ -179,7 +217,7 @@ class HostedApplication implements ApplicationControl {
       } else if ("generated" in v) {
         let secret = kept.generated[v.generated];
         if (secret === undefined) {
-          secret = `${v.prefix ?? ""}${randomBytes(v.bytes ?? 32).toString("base64url")}`;
+          secret = generate(v);
           kept.generated[v.generated] = secret;
           made = true;
         }
@@ -195,18 +233,17 @@ class HostedApplication implements ApplicationControl {
     return vars;
   }
 
-  #config(): Record<string, unknown> {
+  #config(): WranglerConfig {
     const file = resolve(this.folder, this.#declared().config);
     if (!existsSync(file)) throw new Error(`No ${file}: build the application first`);
-    const config = JSON.parse(readFileSync(file, "utf8")) as {
-      main?: string;
-      assets?: { directory?: string };
-      vars?: Record<string, unknown>;
-    };
+    const config = parseJsonc(readFileSync(file, "utf8")) as WranglerConfig;
     const at = (path: string) => resolve(dirname(file), path);
+    const { main } = this.#declared();
+    const entry = main ? resolve(this.folder, main) : config.main && at(config.main);
+    if (entry && !existsSync(entry)) throw new Error(`No ${entry}: build the application first`);
     return {
       ...config,
-      ...(config.main ? { main: at(config.main) } : {}),
+      ...(entry ? { main: entry } : {}),
       ...(config.assets?.directory
         ? { assets: { ...config.assets, directory: at(config.assets.directory) } }
         : {}),
@@ -286,9 +323,9 @@ class HostedApplication implements ApplicationControl {
         child.send(message);
       });
       if ("error" in answer) throw new Error(answer.error);
-      const optional = Object.keys(this.#declared().optional ?? {});
-      const lacking = answer.unsupported.filter((u) => !optional.some((o) => u.includes(o)));
-      if (lacking.length) throw new Error(`This host lacks: ${lacking.join("; ")}`);
+      const { optional } = this.#declared();
+      const missing = lacking(answer.unsupported, optional, message.config);
+      if (missing.length) throw new Error(`This host lacks: ${missing.join("; ")}`);
       await this.#healthy(answer.port, deadline);
       this.port = answer.port;
       this.#state = "running";
@@ -379,6 +416,69 @@ class HostedApplication implements ApplicationControl {
     return this.status();
   }
 
+  #issued(name: string): string | undefined {
+    const declared = Object.values(this.app.credentials ?? {}).some(
+      ({ value }) => "kept" in value && value.kept === name,
+    );
+    if (!declared) throw new Error(`The application declares no kept credential "${name}"`);
+    return this.#kept().issued?.[name];
+  }
+
+  has = async (name: string) => this.#issued(name) !== undefined;
+
+  async keep(name: string, value: string | null): Promise<void> {
+    this.#issued(name);
+    const kept = this.#kept();
+    kept.issued ??= {};
+    if (value === null) delete kept.issued[name];
+    else kept.issued[name] = value;
+    this.#write("secrets.json", kept);
+  }
+
+  /** Straight to the application's process, as its own origin: a manager's call does not go round
+   * by the front server. */
+  async fetch(credential: string, path: string, init: ApplicationRequest = {}): Promise<Response> {
+    const declared = this.app.credentials?.[credential];
+    if (!declared) throw new Error(`The application declares no credential "${credential}"`);
+    if (!path.startsWith("/")) throw new Error(`Not a path of the application: ${path}`);
+    const { port } = this;
+    if (port === undefined) throw new Error("The application is not running");
+    const { value } = declared;
+    const secret =
+      "kept" in value ? this.#issued(value.kept) : this.#kept().generated[value.generated];
+    if (secret === undefined) throw new Error(`No credential "${credential}" yet`);
+    return new Promise((ok, fail) => {
+      const req = request(
+        {
+          host: "127.0.0.1",
+          port,
+          method: init.method ?? "GET",
+          path,
+          headers: {
+            ...init.headers,
+            host: new URL(this.origin).host,
+            [declared.header]: `${declared.prefix ?? ""}${secret}`,
+          },
+        },
+        (res) => {
+          const status = res.statusCode ?? 502;
+          const headers = new Headers();
+          for (const [name, v] of Object.entries(res.headers))
+            for (const one of [v ?? []].flat()) headers.append(name, one);
+          const empty = status === 204 || status === 304;
+          if (empty) res.resume();
+          ok(
+            new Response(empty ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
+              status,
+              headers,
+            }),
+          );
+        },
+      );
+      req.on("error", fail).end(init.body);
+    });
+  }
+
   log = async () => [...this.#log];
 }
 
@@ -432,6 +532,53 @@ export async function nodeApplications({
     res.on("close", () => out.destroy());
     req.pipe(out);
   };
+  // A WebSocket (#1065): the two connections joined, nothing read of what passes.
+  const joined = new Set<Duplex>();
+  front.on("upgrade", (req, socket, head) => {
+    const app = appOf(req);
+    const refuse = (status: string) =>
+      socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\n\r\n`);
+    socket.on("error", () => socket.destroy());
+    if (!app) return void refuse("404 Not Found");
+    if (app.port === undefined) return void refuse("503 Service Unavailable");
+    const out = request({
+      host: "127.0.0.1",
+      port: app.port,
+      method: req.method,
+      path: req.url,
+      headers: req.headers,
+    });
+    const raw = (answer: IncomingMessage) => {
+      const lines = [`HTTP/1.1 ${answer.statusCode} ${answer.statusMessage}`];
+      for (let i = 0; i < answer.rawHeaders.length; i += 2)
+        lines.push(`${answer.rawHeaders[i]}: ${answer.rawHeaders[i + 1]}`);
+      return `${lines.join("\r\n")}\r\n\r\n`;
+    };
+    out.on("upgrade", (answer, far, farHead) => {
+      socket.write(raw(answer));
+      if (farHead.length) socket.write(farHead);
+      if (head.length) far.write(head);
+      for (const [one, other] of [
+        [socket, far],
+        [far, socket],
+      ] as const) {
+        joined.add(one);
+        one.on("error", () => one.destroy());
+        one.on("close", () => {
+          joined.delete(one);
+          other.destroy();
+        });
+        one.pipe(other);
+      }
+    });
+    out.on("response", (answer) => {
+      answer.resume();
+      refuse(`${answer.statusCode} ${answer.statusMessage}`);
+    });
+    out.on("error", () => refuse("502 Bad Gateway"));
+    socket.on("close", () => out.destroy());
+    out.end();
+  });
   await new Promise<void>((ok) => front.listen(port, "127.0.0.1", ok));
   const at = (front.address() as { port: number }).port;
 
@@ -470,6 +617,7 @@ export async function nodeApplications({
     async close() {
       await Promise.all([...byLabel.values()].map((a) => a.close()));
       front.closeAllConnections();
+      for (const socket of joined) socket.destroy();
       await new Promise<void>((ok) => front.close(() => ok()));
     },
   };
