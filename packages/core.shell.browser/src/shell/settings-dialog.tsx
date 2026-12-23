@@ -1,23 +1,25 @@
 // PROTOTYPE: the settings dialog, the page's drawing of the workbench's `settings` view object
 // (@statewalker/system.workbench views.ts): a modal with the settings every fragment registered, by group.
 //
-//   - the left: the groups as a tree; a click scrolls to the group, the group on top is marked;
-//   - the top: a search (title, description, key) that keeps only the groups with matches, and
-//     the scope: User (the profile, every runtime of the user's) or Workspace (this runtime);
-//   - each setting: "Group: Title", its description, a control per type; a bar at the left when
-//     the scope sets it, with a reset button; a note when another scope sets it too;
-//   - a group that names a view object (Files › Mounts) shows that object's surface;
-//   - the "settings" menu's items (a fragment's own page: the S3 storages) under the tree.
+//   - the left: a search over every group (title, description, key), then the groups as a list,
+//     each with its icon, in two parts: the options everyone sets, and the features fragments add;
+//     the "settings" menu's items (a fragment's own page: the S3 storages) end it;
+//   - the right: one group at a time, or what the search found, group by group; and the scope:
+//     User (the profile, every runtime of the user's) or Workspace (this runtime);
+//   - each setting: its title and description, its control at the end of the row; a reset button
+//     when the scope sets it, and a note when the other scope sets it too;
+//   - a group that names a view object (Files › Mounts) shows that object's surface.
 //
-// Search, scope and the group on top are this page's own: only what is set goes to the object.
+// Below 768 px wide the list and a group are two screens, with a button back.
+//
+// Search, scope and the group shown are this page's own: only what is set goes to the object.
 // Escape or the close button runs the object's `close`, which closes it for every connection.
 //
-// Source: after Theia's preferences view (packages/preferences: the tree, the search, the scope
-// tabs, the modified bar and its reset), in shadcn/ui on Tailwind. Simplified: no folder scope,
-// no "Commonly Used" group, no JSON editing.
+// Source: the scopes and the reset are after Theia's preferences view, the pages after
+// Obsidian's settings, in shadcn/ui on Tailwind. No folder scope and no JSON editing.
 
 import {
-  Checkbox,
+  Button,
   cn,
   Dialog,
   DialogContent,
@@ -29,12 +31,13 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Switch,
   Tabs,
   TabsList,
   TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { runOn, useModel, useT } from "./workbench.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -55,56 +58,60 @@ const valueIn = (s: Json, scope: Scope) =>
 const matches = (s: Json, q: string) =>
   !q || [s.title, s.description, s.key].some((t) => str(t).toLowerCase().includes(q));
 
+/** The parts of the list, in its order. */
+const SECTIONS = [
+  { id: "options", label: "Options" },
+  { id: "features", label: "Features" },
+] as const;
+
+/** The group shown last, shown again when the settings open again on this page. */
+let last: string | undefined;
+
 export function SettingsDialog({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const mirror = useContext(SurfaceCtx)?.mirror;
   const t = useT();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>("workspace");
-  const [top, setTop] = useState<string>();
-  const main = useRef<HTMLDivElement>(null);
+  const [chosen, setChosen] = useState(last);
+  // on a narrow page: the group is on show, not the list
+  const [opened, setOpened] = useState(false);
   const close = () => runOn(client, surfaceId, "close");
 
-  const groups: Json[] = model.groups ?? [];
+  const all: Json[] = model.groups ?? [];
+  const settings: Json[] = model.settings ?? [];
+  // a group is a page when it has something to show: a parent of others alone is not
+  const groups = all.filter((g) => g.view || settings.some((s) => s.group === g.id));
+  const groupOf = (id: string) => all.find((g) => g.id === id) ?? { id, title: id };
+  const path = (g: Json): string =>
+    g.parent ? `${path(groupOf(g.parent))} › ${g.title}` : str(g.title);
+  // a group with no icon has its parent's
+  const iconOf = (g: Json): string => g.icon ?? (g.parent ? iconOf(groupOf(g.parent)) : "settings");
+  // The list is flat: a group names its parent when its own title and icon do not tell it apart
+  // (what agents may do with Git, beside Git's own settings).
+  const parentOf = (g: Json): string | undefined =>
+    g.parent && (!g.icon || groups.some((o) => o.id !== g.id && o.title === g.title))
+      ? path(groupOf(g.parent))
+      : undefined;
   const q = query.trim().toLowerCase();
-  const found: Json[] = (model.settings ?? []).filter((s: Json) => matches(s, q));
-  // a group shows when it or a group under it has a setting found
-  const count = useMemo(() => {
-    const n: Record<string, number> = {};
-    const up = (group: string) => {
-      for (let g = group; g; g = g.includes(".") ? g.slice(0, g.lastIndexOf(".")) : "")
-        n[g] = (n[g] ?? 0) + 1;
-    };
-    for (const s of found) up(s.group);
-    // a group showing a view (the mounts) counts as one, found by its title
-    for (const g of groups) if (g.view && matches(g, q)) up(g.id);
-    return n;
-  }, [found, groups, q]);
-  const shown = groups.filter((g) => count[g.id]);
-  const titleOf = (id: string) => groups.find((g) => g.id === id)?.title ?? id;
-  const path = (g: Json): string[] => [...(g.parent ? path(groupOf(g.parent)) : []), g.title];
-  const groupOf = (id: string) => groups.find((g) => g.id === id) ?? { id, title: id };
-  const depth = (g: Json) => g.id.split(".").length - 1;
+  const found = settings.filter((s) => matches(s, q));
+  // a group showing a view (the mounts) is found by its title
+  const hits = groups.filter((g) => found.some((s) => s.group === g.id) || matches(g, q));
+  const current = groups.find((g) => g.id === chosen) ?? groups[0];
+  const shown = q ? hits : current ? [current] : [];
 
-  // the group on top of the list is the tree's marked one
-  const onScroll = () => {
-    const box = main.current;
-    if (!box) return;
-    const sections = [...box.querySelectorAll<HTMLElement>("[data-group]")];
-    const at = sections.find((el) => el.offsetTop + el.offsetHeight > box.scrollTop + 8);
-    setTop(at?.dataset.group);
+  const show = (id: string) => {
+    last = id;
+    setChosen(id);
+    setQuery("");
+    setOpened(true);
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the marked group follows the search
-  useEffect(onScroll, [q, shown.length]);
-  const reveal = (id: string) => {
-    const box = main.current;
-    const el = box?.querySelector<HTMLElement>(`[data-group="${CSS.escape(id)}"]`);
-    if (box && el) box.scrollTo({ top: el.offsetTop, behavior: "smooth" });
-    setTop(id);
-  };
-
   const set = (key: string, value: unknown) =>
     runOn(client, surfaceId, "set", { key, value, scope });
+
+  const entry =
+    "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11";
+  const icon = "size-4 text-muted-foreground";
 
   // shadcn's Dialog: Escape and a click outside close it (Radix's dismissable layer, which a
   // dialog above it, the vault's, takes first), its close button, focus kept inside
@@ -112,13 +119,18 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
         aria-describedby={undefined}
-        className="flex h-[min(44rem,90dvh)] w-full max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
+        className="flex h-[min(44rem,90dvh)] w-full max-w-5xl gap-0 overflow-hidden p-0 max-md:flex-col sm:max-w-5xl"
       >
-        <div className="flex items-center gap-3 border-b py-3 pe-12 ps-4">
-          <DialogTitle className="text-lg leading-none font-semibold">
+        <div
+          className={cn(
+            "flex w-60 shrink-0 flex-col gap-3 bg-sidebar p-3 max-md:w-full",
+            q ? "max-md:pb-0" : opened ? "max-md:hidden" : "max-md:min-h-0 max-md:flex-1",
+          )}
+        >
+          <DialogTitle className="px-2 pt-1 text-base font-semibold md:sr-only">
             {t("settings.title", "Settings")}
           </DialogTitle>
-          <div className="relative ms-4 flex-1">
+          <div className="relative">
             <Icon
               name="search"
               className="pointer-events-none absolute top-1/2 inset-s-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -130,107 +142,145 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
               className="ps-8"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && q && hits[0]) show(hits[0].id);
+              }}
             />
           </div>
-          <span className="text-xs text-muted-foreground max-sm:hidden" aria-live="polite">
-            {q ? t("settings.found", "{count} found", { count: found.length }) : null}
-          </span>
-        </div>
-        <Tabs
-          value={scope}
-          onValueChange={(v) => setScope(v as Scope)}
-          className="border-b px-4 py-2"
-        >
-          <TabsList aria-label={t("settings.scope", "Scope")}>
-            {SCOPES.map((s) => (
-              <TabsTrigger key={s.id} value={s.id}>
-                {scopeLabel(t, s.id)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="flex min-h-0 flex-1">
           <nav
             aria-label={t("settings.groups", "Settings groups")}
-            className="flex w-56 shrink-0 flex-col gap-0.5 overflow-auto border-e p-2 max-md:hidden"
+            className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-auto", q && "max-md:hidden")}
           >
-            {shown.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                aria-current={top === g.id ? "true" : undefined}
-                className={cn(
-                  "flex items-center rounded-sm py-1 pe-2 text-start text-sm hover:bg-accent",
-                  depth(g) === 0 && "font-medium",
-                  top === g.id && "bg-accent text-accent-foreground",
-                )}
-                style={{ paddingInlineStart: `${0.5 + depth(g) * 0.875}rem` }}
-                onClick={() => reveal(g.id)}
-              >
-                <span className="flex-1 truncate">{g.title}</span>
-                {q ? <span className="text-xs text-muted-foreground">{count[g.id]}</span> : null}
-              </button>
-            ))}
-            {(model.pages ?? []).length ? (
-              <div className="mt-auto flex flex-col gap-0.5 border-t pt-2">
-                {model.pages.map((page: Json) => (
-                  <button
-                    key={page.command}
-                    type="button"
-                    className="rounded-sm px-2 py-1 text-start text-sm text-primary hover:bg-accent"
-                    onClick={() => {
-                      runOn(client, surfaceId, "run", { command: page.command });
-                      close();
-                    }}
-                  >
-                    {page.title}
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            {SECTIONS.map((section) => {
+              const own = groups.filter((g) => (g.section ?? "features") === section.id);
+              const pages: Json[] = section.id === "features" ? (model.pages ?? []) : [];
+              if (!own.length && !pages.length) return null;
+              const title = `settings-${section.id}`;
+              return (
+                <section key={section.id} aria-labelledby={title}>
+                  <h2 id={title} className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+                    {t(`settings.${section.id}`, section.label)}
+                  </h2>
+                  {own.map((g) => {
+                    const active = !q && g.id === current?.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        aria-current={active ? "page" : undefined}
+                        className={cn(entry, active && "bg-accent font-medium")}
+                        onClick={() => show(g.id)}
+                      >
+                        <Icon plain name={iconOf(g)} className={icon} />
+                        <span className="truncate">
+                          {g.title}
+                          {parentOf(g) ? (
+                            <span className="text-muted-foreground"> · {parentOf(g)}</span>
+                          ) : null}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {pages.map((page) => (
+                    <button
+                      key={page.command}
+                      type="button"
+                      className={entry}
+                      onClick={() => {
+                        runOn(client, surfaceId, "run", { command: page.command });
+                        close();
+                      }}
+                    >
+                      <Icon plain name={page.icon ?? "app-window"} className={icon} />
+                      <span className="truncate">{page.title}</span>
+                    </button>
+                  ))}
+                </section>
+              );
+            })}
           </nav>
+        </div>
+        <div
+          className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !opened && !q && "max-md:hidden")}
+        >
+          <div className="flex items-center gap-2 py-2.5 ps-6 pe-12 max-md:flex-wrap max-md:ps-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn("md:hidden", q && "hidden")}
+              aria-label={t("settings.all", "All settings")}
+              onClick={() => {
+                setOpened(false);
+                setQuery("");
+              }}
+            >
+              <Icon name="chevron-right" className="-scale-x-100 rtl:scale-x-100" />
+            </Button>
+            {q ? (
+              <p className="flex-1 text-sm text-muted-foreground max-md:ps-2" aria-live="polite">
+                {t("settings.found", "{count} found", { count: found.length })}
+              </p>
+            ) : (
+              <h3 className="flex-1 truncate text-lg font-semibold max-md:basis-3/5">
+                {current ? path(current) : null}
+              </h3>
+            )}
+            <Tabs
+              value={scope}
+              onValueChange={(v) => setScope(v as Scope)}
+              className="max-md:order-last max-md:ms-2"
+            >
+              <TabsList aria-label={t("settings.scope", "Scope")}>
+                {SCOPES.map((s) => (
+                  <TabsTrigger key={s.id} value={s.id}>
+                    {scopeLabel(t, s.id)}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
           <div
-            ref={main}
-            className="relative min-w-0 flex-1 overflow-auto px-6 pb-6"
-            onScroll={onScroll}
+            key={q ? "found" : current?.id}
+            className="min-h-0 flex-1 overflow-auto px-6 pb-6 max-md:px-4"
           >
             {shown.length ? null : (
               <p className="py-10 text-center text-sm text-muted-foreground">
                 {t("settings.none", "No settings found")}
               </p>
             )}
-            {shown.map((g) => {
-              const own = found.filter((s) => s.group === g.id);
-              return (
-                <section key={g.id} data-group={g.id} className="pt-5">
-                  <h3
-                    className={cn(
-                      "font-semibold",
-                      depth(g) === 0 ? "text-lg" : "text-base text-foreground/90",
-                    )}
-                  >
-                    {path(g).join(" › ")}
+            {shown.map((g) => (
+              <section key={g.id} data-group={g.id} className={q ? "pb-4" : undefined}>
+                {q ? (
+                  <h3 className="-ms-2">
+                    <button
+                      type="button"
+                      className={cn(entry, "w-auto font-semibold")}
+                      onClick={() => show(g.id)}
+                    >
+                      <Icon plain name={iconOf(g)} className={icon} />
+                      {path(g)}
+                    </button>
                   </h3>
-                  {g.description ? (
-                    <p className="text-sm text-muted-foreground">{g.description}</p>
-                  ) : null}
-                  {own.map((s) => (
+                ) : g.description ? (
+                  <p className="pb-2 text-sm text-muted-foreground">{g.description}</p>
+                ) : null}
+                {(q ? found : settings)
+                  .filter((s) => s.group === g.id)
+                  .map((s) => (
                     <SettingRow
                       key={s.key}
                       s={s}
                       scope={scope}
-                      group={titleOf(s.group)}
                       set={(value) => set(s.key, value)}
                     />
                   ))}
-                  {g.view && mirror && client.surface(g.view.id) ? (
-                    <div className="mt-3" data-settings-view={g.view.id}>
-                      <ViewsSurface mirror={mirror} surfaceId={g.view.id} />
-                    </div>
-                  ) : null}
-                </section>
-              );
-            })}
+                {!q && g.view && mirror && client.surface(g.view.id) ? (
+                  <div className="mt-3" data-settings-view={g.view.id}>
+                    <ViewsSurface mirror={mirror} surfaceId={g.view.id} />
+                  </div>
+                ) : null}
+              </section>
+            ))}
           </div>
         </div>
       </DialogContent>
@@ -238,17 +288,7 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
   );
 }
 
-function SettingRow({
-  s,
-  scope,
-  group,
-  set,
-}: {
-  s: Json;
-  scope: Scope;
-  group: string;
-  set(value: unknown): void;
-}) {
+function SettingRow({ s, scope, set }: { s: Json; scope: Scope; set(value: unknown): void }) {
   const t = useT();
   const modified = s[scope] !== null;
   const other = scope === "user" ? "workspace" : "user";
@@ -262,34 +302,28 @@ function SettingRow({
     <div
       data-setting={s.key}
       data-modified={modified ? "true" : undefined}
-      className={cn(
-        "group/setting relative mt-2 -ms-3 border-s-2 py-2 ps-3",
-        modified ? "border-primary" : "border-transparent hover:border-border",
-      )}
+      className="flex items-center gap-x-4 gap-y-2 py-3 max-sm:flex-wrap"
     >
-      <div className="flex items-center gap-2">
-        <p className="text-sm">
-          <span className="text-muted-foreground">{group}: </span>
-          <span className="font-semibold">{s.title}</span>
+      <div className="min-w-0 flex-1 max-sm:min-w-48">
+        <p className="text-sm font-medium" title={s.key}>
+          {s.title}
         </p>
-        {modified ? (
-          <button
-            type="button"
-            aria-label={t("settings.reset", "Reset {title}", { title: s.title })}
-            title={t("settings.resetIn", "Reset ({scope})", { scope: scopeLabel(t, scope) })}
-            className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            onClick={() => set(null)}
-          >
-            <Icon name="rotate-ccw" className="size-3.5" />
-          </button>
-        ) : null}
-        {note ? <span className="text-xs text-muted-foreground italic">({note})</span> : null}
+        {s.description ? <p className="text-sm text-muted-foreground">{s.description}</p> : null}
+        {note ? <p className="text-xs text-muted-foreground italic">{note}</p> : null}
       </div>
-      {s.description && s.type !== "boolean" ? (
-        <p className="mb-1.5 text-sm text-muted-foreground">{s.description}</p>
+      {modified ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 text-muted-foreground"
+          aria-label={t("settings.reset", "Reset {title}", { title: s.title })}
+          title={t("settings.resetIn", "Reset ({scope})", { scope: scopeLabel(t, scope) })}
+          onClick={() => set(null)}
+        >
+          <Icon name="rotate-ccw" className="size-3.5" />
+        </Button>
       ) : null}
       <SettingControl s={s} value={valueIn(s, scope)} set={set} />
-      <p className="mt-1 font-mono text-[11px] text-muted-foreground/70">{s.key}</p>
     </div>
   );
 }
@@ -299,19 +333,12 @@ function SettingControl({ s, value, set }: { s: Json; value: unknown; set(value:
   useEffect(() => setDraft(str(value)), [value]);
   if (s.type === "boolean")
     return (
-      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-        <Checkbox
-          checked={value === true}
-          onCheckedChange={() => set(value !== true)}
-          aria-label={s.title}
-        />
-        {s.description ?? s.title}
-      </label>
+      <Switch checked={value === true} onCheckedChange={(on) => set(on)} aria-label={s.title} />
     );
   if (s.type === "choice")
     return (
       <Select value={str(value)} onValueChange={(v) => set(v)}>
-        <SelectTrigger aria-label={s.title} className="w-64 max-w-full">
+        <SelectTrigger aria-label={s.title} className="w-56 max-w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -326,7 +353,7 @@ function SettingControl({ s, value, set }: { s: Json; value: unknown; set(value:
   return (
     <Input
       aria-label={s.title}
-      className="w-96 max-w-full"
+      className="w-64 max-w-full"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft !== str(value) && set(draft)}

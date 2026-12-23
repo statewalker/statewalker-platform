@@ -260,6 +260,8 @@ export async function filesPageChecks(
   // The settings dialog: groups, a search, the User scope; a setting set there and reset.
   await menu("View", "Settings");
   const settings = page.getByRole("dialog", { name: "Settings" });
+  const group = (name: string) => settings.getByRole("button", { name, exact: true });
+  await group("Files").click();
   await settings.getByText("Confirm delete").waitFor();
   await shot("6-settings");
   await settings.getByLabel("Search settings").fill("theme");
@@ -271,9 +273,10 @@ export async function filesPageChecks(
     throw new Error("the search kept a group without matches");
   await shot("6-settings-search");
   await settings.getByLabel("Search settings").fill("");
+  await group("Explorer").click();
   await settings.getByRole("tab", { name: "User" }).click();
   const hidden = settings.locator('[data-setting="system.explorer/show-hidden"]');
-  await hidden.getByRole("checkbox").click();
+  await hidden.getByRole("switch").click();
   await hidden.and(page.locator("[data-modified]")).waitFor();
   await shot("6-settings-user");
   await hidden.getByRole("button", { name: "Reset Show hidden files" }).click();
@@ -302,7 +305,7 @@ export async function filesPageChecks(
   await shot("6-french-view-menu"); // the language item's badge: the French sidecar's asset
   await page.getByRole("menuitem", { name: "Paramètres" }).click();
   const parametres = page.getByRole("dialog", { name: "Paramètres" });
-  await parametres.getByText("Confirmer la suppression").waitFor();
+  await parametres.getByRole("button", { name: "Apparence" }).click();
   await parametres.getByRole("tab", { name: "Utilisateur" }).click();
   await parametres.locator('[data-setting="system.l10n/locale"][data-modified]').waitFor();
   await shot("6-french-settings");
@@ -467,7 +470,7 @@ export async function filesPageChecks(
   await tree.locator('[data-uri="resource://browser/hello.md"]').waitFor();
   console.log("   Browser Storage mounted at /browser; a file written there through the page");
   await menu("View", "Settings");
-  await settings.getByRole("button", { name: "Mounts" }).click();
+  await group("Mounts").click();
   await settings.getByLabel("Mount point: browser").waitFor();
   await shot("15-mounts");
   await page.keyboard.press("Escape");
