@@ -4,9 +4,19 @@
 // `resource+thumb:`, the runtime's `open`), its viewer opened by system.files' Open, and a
 // stranger refused.
 
+import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import "@statewalker/core.host.node/backends";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.sdk";
+import {
+  type AnyFragment,
+  command,
+  commandToken,
+  defineFragment,
+  withServer,
+} from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { FilesInfo, OpenResource, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -26,8 +36,10 @@ const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP4z8AARwzIHABvqgf5gNwAKAAAAABJRU5ErkJggg==";
 const PIC = "resource://notes/pic.png";
 
-async function imageRuntime() {
-  const app = await testApplication([l10n, workbench, files, image], { owner: "alice" });
+const AddDisk = commandToken("test.disk/add", { title: "Add a folder of the disk" });
+
+async function imageRuntime(more: AnyFragment[] = []) {
+  const app = await testApplication([l10n, workbench, files, image, ...more], { owner: "alice" });
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
   const open = (uri: string) => app.host.api("runtime", app.runtime, "open", uri) as Promise<Json>;
   return { app, run, open };
@@ -108,6 +120,29 @@ test("an image's details give its format, its dimensions and a preview; a list, 
     },
   ]);
   expect((await run(FilesInfo, { uris })).files).toEqual([]);
+}, 60_000);
+
+test("a very large image gives its format and dimensions, its header alone read, and no preview", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "image-"));
+  writeFileSync(join(dir, "huge.png"), Buffer.from(PNG, "base64"));
+  truncateSync(join(dir, "huge.png"), 400 * 1024 * 1024);
+  const addDisk = defineFragment({
+    id: "test.disk",
+    contributes: [
+      command(AddDisk, async (ctx) => {
+        await ctx.runtime.addMount({ name: "disk", files: { backend: "node", root: dir } });
+        return {};
+      }),
+    ],
+  });
+  const { run } = await imageRuntime([addDisk]);
+  await run(AddDisk);
+  const before = process.memoryUsage().arrayBuffers;
+  const { files } = await run(FilesInfo, { uris: ["resource://disk/huge.png"], detailed: true });
+  expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(50 * 1024 * 1024);
+  expect(files[0].fields.map((f: Json) => f.value)).toEqual(["PNG", "4 × 2"]);
+  expect(files[0].preview).toBeUndefined();
+  rmSync(dir, { recursive: true });
 }, 60_000);
 
 test("a stranger opens no image", async () => {

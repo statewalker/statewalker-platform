@@ -1,5 +1,5 @@
 // What the explorer shows of an image in its details (statewalker/statewalker-root#1075): its
-// format, its dimensions, and the image itself. Its bytes are read for that, so a list is told
+// format, its dimensions, and the image itself. Its header is read for that, so a list is told
 // nothing.
 
 import { provide, type Workspace } from "@statewalker/core.sdk";
@@ -13,7 +13,7 @@ import {
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID } from "./api.js";
-import { formatOf, IMAGES, meta } from "./meta.js";
+import { formatOf, headerOf, IMAGES, meta } from "./meta.js";
 import { FILES } from "./texts.js";
 
 /** The largest image shown as its own preview (bytes): the page reads all of it. */
@@ -59,8 +59,10 @@ export const fileInfo = () => [
       async read(uris, asked) {
         const out: Record<string, Preview> = {};
         for (const resource of imagesOf(workspace, uris, asked)) {
-          const bytes = await resource.require(FileContent).bytes();
-          if (bytes && bytes.length <= MAX_PREVIEW && formatOf(bytes))
+          const { files, path } = resource.require(FileContent);
+          const stats = await files.stats(path);
+          const size = stats?.kind === "file" ? stats.size : 0;
+          if (size > 0 && size <= MAX_PREVIEW && formatOf(await headerOf(resource, 16)))
             out[resource.uri] = { uri: resource.uri, mime: resource.mime };
         }
         return out;

@@ -3,9 +3,11 @@
 // worst of those inside it, with their count. Only for those who may read the project's `.git`,
 // and counting only the entries they see.
 //
-// A repository's status takes reading its whole tree, so one answer serves everybody (computed as
-// the runtime, narrowed for each caller) until the project's files change, git writes, or it is
-// `MAX_AGE` old: a commit made outside the runtime is on no change stream.
+// A repository's status takes reading its whole tree, in the queue git's own commands wait in. So
+// one answer serves everybody (computed as the runtime, narrowed for each caller) until the
+// project's files change, git writes, or it is `MAX_AGE` old: a commit made outside the runtime is
+// on no change stream. One reading at a time, with a rest after a long one: whoever asks meanwhile
+// gets the answer before it, and is told to ask again once it is there.
 
 import { Access, provide, type Workspace } from "@statewalker/core.sdk";
 import {
@@ -23,15 +25,22 @@ import { FILES } from "./texts.js";
 
 /** How long an answer serves when nothing is heard to have changed (ms). */
 export const MAX_AGE = 10_000;
-/** An answer that took longer may have come too late for whoever asked: they are told to ask
- * again (system.files waits 5 s). */
-const LATE = 4_000;
+/** How long a question waits for a new answer (ms): when there is none yet (system.files gives a
+ * source 5 s), and when an older one can be given. */
+const WAIT = { first: 3_000, again: 500 };
 
+/** One repository's status, as last read and as being read. */
 interface Known {
-  version: number;
-  /** When it was answered; undefined while it is being computed. */
-  at?: number;
-  entries: Promise<StatusEntry[]>;
+  /** Undefined until it is read, and once git wrote. A repository that cannot be read has no
+   * entries. */
+  answer?: { version: number; at: number; entries: StatusEntry[] };
+  /** The next answer, while it is waited for or read. */
+  next?: Promise<void>;
+  /** How long the last reading took, and when it ended (ms). */
+  took: number;
+  ended: number;
+  /** Somebody was given an older answer, or none: they are told when the next one is there. */
+  owed: boolean;
 }
 const known = new WeakMap<Workspace, Map<string, Known>>();
 
@@ -39,34 +48,66 @@ const tell = (workspace: Workspace, root: string) =>
   workspace.publish(FileInfoChanged, { uris: [root] });
 
 onRepositoryWritten((workspace, root) => {
-  known.get(workspace)?.delete(root);
+  const of = known.get(workspace)?.get(root);
+  if (of) {
+    of.answer = undefined;
+    of.took = 0;
+  }
   tell(workspace, root);
 });
 
-/** The changed entries of the repository at `root`, every one of them. */
-function entriesOf(workspace: Workspace, root: string): Promise<StatusEntry[]> {
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+const versionOf = (workspace: Workspace, root: string) =>
+  workspace.registry.has(ProjectChanges.id) ? workspace.require(ProjectChanges).version(root) : 0;
+
+/** Reads the status of the repository at `root`, once it rested as long as the last reading
+ * took: git's commands get their turn, however often the files change. */
+async function readStatus(workspace: Workspace, root: string, of: Known) {
+  const rest = of.ended + Math.min(of.took, MAX_AGE) - Date.now();
+  if (rest > 0) await sleep(rest);
+  let started = Date.now();
+  let version = 0;
+  let entries: StatusEntry[] = [];
+  try {
+    const status = await withRepo({ workspace }, root, "read", (repo) => {
+      started = Date.now();
+      version = versionOf(workspace, root);
+      return statusOf(repo);
+    });
+    entries = status.entries;
+  } catch (e) {
+    version = versionOf(workspace, root);
+    console.error(`${ID}: the status of ${root} could not be read:`, e);
+  }
+  of.ended = Date.now();
+  of.took = of.ended - started;
+  of.answer = { version, at: of.ended, entries };
+  of.next = undefined;
+  if (of.owed) tell(workspace, root);
+  of.owed = false;
+}
+
+/** The changed entries of the repository at `root`, every one of them, as far as they are known
+ * in time. */
+async function entriesOf(workspace: Workspace, root: string): Promise<StatusEntry[]> {
   const byRoot = known.get(workspace) ?? new Map<string, Known>();
   known.set(workspace, byRoot);
-  const version = workspace.registry.has(ProjectChanges.id)
-    ? workspace.require(ProjectChanges).version(root)
-    : 0;
-  const hit = byRoot.get(root);
-  if (hit?.version === version && (hit.at === undefined || Date.now() - hit.at < MAX_AGE))
-    return hit.entries;
-  const started = Date.now();
-  const entries = withRepo({ workspace }, root, "read", statusOf).then((s) => s.entries);
-  const mine: Known = { version, entries };
-  byRoot.set(root, mine);
-  entries.then(
-    () => {
-      mine.at = Date.now();
-      if (mine.at - started > LATE && byRoot.get(root) === mine) tell(workspace, root);
-    },
-    () => {
-      if (byRoot.get(root) === mine) byRoot.delete(root);
-    },
-  );
-  return entries;
+  const of: Known = byRoot.get(root) ?? { took: 0, ended: 0, owed: false };
+  byRoot.set(root, of);
+  const fresh = () =>
+    of.answer?.version === versionOf(workspace, root) && Date.now() - of.answer.at < MAX_AGE;
+  if (fresh()) return of.answer?.entries ?? [];
+  of.next ??= readStatus(workspace, root, of);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((done) => {
+    timer = setTimeout(done, of.answer ? WAIT.again : WAIT.first);
+  });
+  await Promise.race([of.next, late]);
+  clearTimeout(timer);
+  // (read before the last change, or still being read)
+  if (!fresh()) of.owed = true;
+  return of.answer?.entries ?? [];
 }
 
 const above = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
@@ -153,8 +194,9 @@ export const fileStatus = () =>
         await Promise.all(
           [...byRoot].map(async ([root, asked]) => {
             const all = await entriesOf(workspace, root);
-            const { visible } = accessOf({ workspace, caller }, projectOf({ workspace }, root));
-            const entries = caller ? all.filter((e) => visible(e.path)) : all;
+            const { tells } = accessOf({ workspace, caller }, projectOf({ workspace }, root));
+            const told = await Promise.all(all.map((e) => tells(e.path)));
+            const entries = all.filter((_, i) => told[i]);
             if (!entries.length) return;
             const states = new Map(entries.map((e) => [e.path, e.state]));
             const counts = countsOf(entries);

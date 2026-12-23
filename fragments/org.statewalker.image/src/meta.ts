@@ -22,10 +22,33 @@ const SIGNATURES: [string, number[]][] = [
 export const formatOf = (b: Uint8Array) =>
   SIGNATURES.find(([, sig]) => sig.every((x, i) => b[i] === x))?.[0];
 
+/** How much of a file is read for its header (bytes): a JPEG's size may come after a colour profile
+ * and a thumbnail. */
+const HEADER = 1024 * 1024;
+
+/** The first `most` bytes of a file: whatever its size, no more is held. */
+export async function headerOf(resource: Resource, most = HEADER): Promise<Uint8Array> {
+  const { files, path } = resource.require(FileContent);
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for await (const chunk of files.read(path, { length: most })) {
+    chunks.push(chunk);
+    length += chunk.length;
+    if (length >= most) break;
+  }
+  const out = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out.subarray(0, most);
+}
+
 /** The image's format and size (0 × 0 when its header does not hold one). */
 export const meta = (resource: Resource) =>
   resource.memo(key("meta"), async (): Promise<ImageMeta> => {
-    const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
+    const bytes = await headerOf(resource);
     const format = formatOf(bytes);
     if (format) return { format, ...(sizeOf(format, bytes) ?? { width: 0, height: 0 }) };
     const content = new TextDecoder().decode(bytes);
