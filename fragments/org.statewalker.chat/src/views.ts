@@ -23,10 +23,20 @@ import {
   SESSION_TYPE,
   SESSIONS_TYPE,
   SendMessage,
+  type Unsent,
 } from "./api.js";
-import { whose } from "./commands.js";
+import { takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** The messages of a session's view that got no answer, oldest first. */
+const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as Unsent[];
+/** Drops the one with this id, never another one in its place; whether it was there. */
+const forget = (data: Record<string, unknown>, id: unknown): boolean => {
+  const all = unsentOf(data);
+  data.unsent = all.filter((m) => m.id !== id);
+  return unsentOf(data).length < all.length;
+};
 
 export const views = () => [
   viewType({
@@ -113,7 +123,19 @@ export const views = () => [
     title: "Chat",
     icon: "messages-square",
     on: [ChatsChanged],
-    data: ["session", "events", "questions", "current", "labels", "status", "busy"],
+    data: [
+      "session",
+      "events",
+      "questions",
+      "current",
+      "labels",
+      "status",
+      // each is its own frame, in this order: `busy` last, so that the page never sees a turn ended
+      // without what became of it (it would send the next waiting message)
+      "stopped",
+      "unsent",
+      "busy",
+    ],
     async load(object, ctx) {
       const params = object.params as {
         user?: string;
@@ -140,15 +162,28 @@ export const views = () => [
         you: await ctx.t("session.you", "You"),
         agent: await ctx.t("session.agent", "Agent"),
         tool: await ctx.t("session.tool", "Tool"),
+        stopped: await ctx.t("session.stopped", "Stopped"),
+        queued: await ctx.t("session.queued", "Will be sent after this answer"),
+        unsent: await ctx.t("session.unsent", "Not answered"),
+        retry: await ctx.t("session.retry", "Retry"),
+        remove: await ctx.t("session.remove", "Remove"),
       };
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;
+      object.data.stopped ??= false;
+      object.data.unsent ??= [];
     },
     components: () => [{ id: "root", component: CHAT_SESSION }],
     actions: {
       async send({ object, input, ctx, flush }) {
         const id = String(object.data.session ?? "");
+        const said = String(input.text ?? "");
+        // a message sent again leaves those not answered; one gone from there was sent again or
+        // removed already, from another tab
+        if (input.retry !== undefined && !forget(object.data, input.retry)) return;
+        object.data.stopped = false;
+        takeStopped(ctx, id);
         const stream = streamKey();
         const shown = throttled(flush);
         const stop = ctx.workspace.registry.has(TurnStreams.id)
@@ -160,10 +195,14 @@ export const views = () => [
         object.data.busy = true;
         await flush();
         try {
-          await ctx.runtime.run(SendMessage, { id, text: String(input.text ?? ""), stream });
+          await ctx.runtime.run(SendMessage, { id, text: said, stream });
           object.data.status = "";
+          object.data.stopped = takeStopped(ctx, id);
         } catch (e) {
           object.data.status = failure(e);
+          // kept, to send again or remove: its text is nowhere else
+          if (said.trim())
+            object.data.unsent = [...unsentOf(object.data), { id: stream, text: said }];
         } finally {
           stop();
           shown.stop();
@@ -171,6 +210,11 @@ export const views = () => [
           object.data.current = null;
           object.data.busy = false;
         }
+      },
+      /** Drops a message that was not answered. */
+      async forget({ object, input }) {
+        forget(object.data, input.id);
+        if (!unsentOf(object.data).length) object.data.status = "";
       },
       // no `stop`: an object's actions run one at a time, so one would wait for `send`; the client
       // half runs the StopSession command

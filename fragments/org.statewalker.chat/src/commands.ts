@@ -3,7 +3,14 @@
 // is exposed to agents. A command on one session fails `not-found` for one that is not the
 // caller's.
 
-import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
+import {
+  type CommandScope,
+  type Ctx,
+  command,
+  fail,
+  Views,
+  type Workspace,
+} from "@statewalker/core.sdk";
 import { FirstQuestions, RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { Agents } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -40,6 +47,14 @@ export const whose = (scope: CommandScope): string =>
 /** A session's thread on the agents' harness (statewalker/statewalker-root#943): each chat session
  * is a harness session of its member, which keeps its history. */
 export const threadOf = (id: string) => `${ID}/${id}`;
+
+/** The sessions whose running turn was stopped, until the view that sent it has read so: a
+ * stopped turn ends as any other, with what was said so far. */
+const stopped = new WeakMap<Workspace, Set<string>>();
+const stopKey = (scope: CommandScope, id: string) => JSON.stringify([whose(scope), id]);
+/** Whether session `id`'s turn was stopped, forgetting it. */
+export const takeStopped = (scope: CommandScope, id: string): boolean =>
+  stopped.get(scope.workspace)?.delete(stopKey(scope, id)) ?? false;
 
 type OnOne =
   | typeof SendMessage
@@ -105,7 +120,17 @@ export const commands = () => [
   }),
   command(StopSession, async (ctx, { id }) => {
     await theirs(ctx, StopSession, id);
-    return ctx.runtime.run(StopTurn, { thread: threadOf(id) });
+    const marks = stopped.get(ctx.workspace) ?? new Set();
+    stopped.set(ctx.workspace, marks);
+    // marked first: the turn may end before the stop answers
+    marks.add(stopKey(ctx, id));
+    let done = false;
+    try {
+      done = (await ctx.runtime.run(StopTurn, { thread: threadOf(id) })).stopped;
+    } finally {
+      if (!done) takeStopped(ctx, id);
+    }
+    return { stopped: done };
   }),
   command(SessionHistory, async (ctx, { id }) => {
     await theirs(ctx, SessionHistory, id);

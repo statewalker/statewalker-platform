@@ -226,15 +226,21 @@ test.each(HOSTS)(
       await sendingA;
       await tab.until(() => !tab.model(viewA)?.busy);
       expect(tab.model(viewA)?.status).toBe("");
+      expect(tab.model(viewA)?.stopped).toBe(true);
       expect(tab.model(viewB)?.busy).toBe(true);
       model.release(holdA);
       model.release(holdB);
       await sendingB;
       await tab.until(() => !tab.model(viewB)?.busy);
+      expect(tab.model(viewB)?.stopped).toBe(false);
       const last = async (id: string) =>
         texts((await run(SessionHistory, { id })).events).slice(-1)[0];
       expect(await last(a.id)).toBe(`user: HOLD ${holdA}`);
       expect(await last(b.id)).toMatch(/^agent: /);
+      // the mark is of the stopped turn: the next one's end is not marked
+      await tab.act(viewA, "send", { text: "fig" });
+      await tab.until(() => !tab.model(viewA)?.busy && !tab.model(viewA)?.stopped);
+      expect(await last(a.id)).toBe("agent: OK");
 
       // a session past the harness's budget (100k tokens, a token about 4 characters) is
       // compacted: its oldest messages become a summary, the last 8 stay whole, and it keeps
