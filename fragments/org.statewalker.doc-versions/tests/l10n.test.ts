@@ -7,11 +7,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import { TEXTS } from "../src/texts.js";
+import { FILES, TEXTS } from "../src/texts.js";
 
 const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const KEYS = [
   ...Object.keys(TEXTS),
+  ...Object.keys(FILES),
   "menus.system.explorer/context.org.statewalker.doc-versions/show",
   "settingsGroups.doc-versions.title",
   "settings.auto.title",

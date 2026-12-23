@@ -18,7 +18,7 @@ import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { DocumentFormat } from "./api.js";
 import { blobId } from "./diff.js";
-import { documentOf, keepOf, type VersionStore, withStore } from "./documents.js";
+import { announce, documentOf, keepOf, type VersionStore, withStore } from "./documents.js";
 import { AUTO, hasVersions, saveVersion } from "./store.js";
 
 /** How long a burst of changes is waited out (ms). */
@@ -85,4 +85,5 @@ async function take(workspace: Workspace, storage: FilesApi, uri: string, keep: 
   await withStore(storage, doc, false, (store) =>
     store ? saveVersion(store, parts, "Changed", AUTO, { keep }) : Promise.resolve(undefined),
   );
+  announce(doc);
 }

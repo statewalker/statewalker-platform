@@ -36,3 +36,11 @@ export const TEXTS = {
 } as const;
 
 export type TextKey = keyof typeof TEXTS;
+
+/** What the explorer shows of a document with versions (file-info.ts). */
+export const FILES = {
+  "files.versions": "Versions",
+  "files.changed": "Not saved",
+  "files.changed.text": "The document changed since its last version.",
+  "files.open": "Show versions",
+};

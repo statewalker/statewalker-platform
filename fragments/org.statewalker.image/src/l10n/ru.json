@@ -3,5 +3,7 @@
   "viewer.info": "Изображение {format}",
   "viewer.thumbnail": "Миниатюра: {thumb}",
   "viewer.loading": "Изображение загружается…",
-  "viewer.failed": "Не удалось прочитать изображение."
+  "viewer.failed": "Не удалось прочитать изображение.",
+  "files.format": "Формат",
+  "files.dimensions": "Размеры"
 }

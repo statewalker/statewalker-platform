@@ -55,5 +55,16 @@
   "error.push-refused": "Push отклонён: {updates}",
   "error.not-merged": "Pull не слит: {status}",
   "error.unknown-checkpoint": "Нет контрольной точки «{id}» проекта {project}",
-  "error.no-project": "Нет проекта для показа"
+  "error.no-project": "Нет проекта для показа",
+  "files.changed": "Изменён",
+  "files.changed.text": "Изменён после последнего коммита.",
+  "files.new": "Новый",
+  "files.new.text": "Ещё не входит ни в один коммит.",
+  "files.conflict": "Конфликт",
+  "files.conflict.text": "Две версии этого файла не удалось слить.",
+  "files.changes": "Изменено: {count}",
+  "files.changes.text": "Файлов вне коммитов: {count}.",
+  "files.conflicts": "Конфликтов: {count}",
+  "files.conflicts.text": "Файлов, которые не удалось слить: {count}. Всего вне коммитов: {all}.",
+  "files.open": "Показать в Git"
 }

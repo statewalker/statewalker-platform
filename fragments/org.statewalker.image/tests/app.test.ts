@@ -8,7 +8,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
-import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import { FilesInfo, OpenResource, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -88,6 +88,26 @@ test("an image opens in its viewer: its size, and the image by its uri, never it
   expect(typeof rev).toBe("string");
   await run(WriteFile, { uri: PIC, base64: PNG.replace(/gg==$/, "gA==") });
   await tab.until(() => tab.model(surfaceId)?.rev !== rev);
+}, 60_000);
+
+test("an image's details give its format, its dimensions and a preview; a list, none", async () => {
+  const { run } = await imageRuntime();
+  await run(WriteFile, { uri: PIC, base64: PNG });
+  await run(WriteFile, { uri: "resource://notes/fake.png", text: "not an image" });
+  const uris = [PIC, "resource://notes/fake.png", "resource://notes"];
+  const { files } = await run(FilesInfo, { uris, detailed: true });
+  expect(files).toEqual([
+    {
+      uri: PIC,
+      statuses: [],
+      fields: [
+        { id: "org.statewalker.image/format", title: "Format", value: "PNG" },
+        { id: "org.statewalker.image/dimensions", title: "Dimensions", value: "4 × 2" },
+      ],
+      preview: { uri: PIC, mime: "image/png" },
+    },
+  ]);
+  expect((await run(FilesInfo, { uris })).files).toEqual([]);
 }, 60_000);
 
 test("a stranger opens no image", async () => {

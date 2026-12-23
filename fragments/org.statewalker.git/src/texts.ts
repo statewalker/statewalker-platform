@@ -56,3 +56,18 @@ export const TEXTS = {
 } as const;
 
 export type TextKey = keyof typeof TEXTS;
+
+/** What the explorer shows of a changed file or a folder holding some (file-status.ts). */
+export const FILES = {
+  "files.changed": "Changed",
+  "files.changed.text": "Changed since the last commit.",
+  "files.new": "New",
+  "files.new.text": "Not in a commit yet.",
+  "files.conflict": "Conflict",
+  "files.conflict.text": "Two versions of this file could not be merged.",
+  "files.changes": "{count} changed",
+  "files.changes.text": "Files not committed: {count}.",
+  "files.conflicts": "{count} in conflict",
+  "files.conflicts.text": "Files that could not be merged: {count}. Not committed in all: {all}.",
+  "files.open": "Show in Git",
+};

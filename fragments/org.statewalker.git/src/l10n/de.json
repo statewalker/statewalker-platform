@@ -55,5 +55,16 @@
   "error.push-refused": "Der Push wurde abgelehnt: {updates}",
   "error.not-merged": "Der Pull wurde nicht zusammengeführt: {status}",
   "error.unknown-checkpoint": "Kein Prüfpunkt „{id}“ von {project}",
-  "error.no-project": "Kein Projekt zum Anzeigen"
+  "error.no-project": "Kein Projekt zum Anzeigen",
+  "files.changed": "Geändert",
+  "files.changed.text": "Seit dem letzten Commit geändert.",
+  "files.new": "Neu",
+  "files.new.text": "Noch in keinem Commit.",
+  "files.conflict": "Konflikt",
+  "files.conflict.text": "Zwei Versionen dieser Datei konnten nicht zusammengeführt werden.",
+  "files.changes": "{count} geändert",
+  "files.changes.text": "Nicht committete Dateien: {count}.",
+  "files.conflicts": "{count} im Konflikt",
+  "files.conflicts.text": "Dateien, die nicht zusammengeführt werden konnten: {count}. Insgesamt nicht committet: {all}.",
+  "files.open": "In Git anzeigen"
 }

@@ -60,6 +60,17 @@ export interface Repo {
   visible(path: string): boolean;
 }
 
+type Written = (workspace: Workspace, root: string) => void;
+const written = new Set<Written>();
+/** Hears that git wrote in the repository of the project at `root`: its index, refs or working
+ * tree. The change stream tells of the project's files only. */
+export function onRepositoryWritten(listener: Written) {
+  written.add(listener);
+}
+const tellWritten = (project: GitProject) => {
+  for (const listener of written) listener(project.workspace, project.root);
+};
+
 const queues = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
 
 /** Runs `fn` after every earlier operation on `project`'s repository (and its checkpoints, which
@@ -118,7 +129,7 @@ function projectIn(workspace: Workspace, name: string): GitProject {
 
 /** The caller's access over the project: a predicate of what they see, and a check that the
  * repository's `.git` is theirs to `need`. Without a caller (the runtime's own work), all. */
-export function accessOf(scope: CommandScope, project: GitProject) {
+export function accessOf(scope: Pick<CommandScope, "workspace" | "caller">, project: GitProject) {
   const caller = scope.caller;
   const access = caller ? scope.workspace.require(Access).of({ caller }) : undefined;
   const uriOf = (path: string) => (path ? `${project.root}/${path}` : project.root);
@@ -187,7 +198,7 @@ export async function openRepository(
  * that every entry of the project may be written.
  */
 export async function withRepo<T>(
-  scope: CommandScope,
+  scope: Pick<CommandScope, "workspace" | "caller">,
   name: string,
   need: "read" | "write" | "tree",
   fn: (repo: Repo) => Promise<T>,
@@ -206,6 +217,8 @@ export async function withRepo<T>(
       throw refusal(e, project.name);
     } finally {
       await git.close?.();
+      // refused or not: a pull that ends in a conflict wrote too
+      if (need !== "read") tellWritten(project);
     }
   });
 }
@@ -245,6 +258,7 @@ export async function initRepository(
       .setInitialBranch(branch)
       .call();
     await result.git.close?.();
+    tellWritten(project);
     return { created: true };
   });
 }
