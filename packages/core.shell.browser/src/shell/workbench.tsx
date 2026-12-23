@@ -401,6 +401,7 @@ export function useToasts(
     for (const n of notes)
       if (!seen.current.has(noticeKey(n))) {
         seen.current.add(noticeKey(n));
+        if (n.quiet) continue; // the bell's list alone
         const show =
           n.level === "error"
             ? toast.error

@@ -30,5 +30,9 @@
   "notify.open": "Öffnen",
   "menus.view.system.jobs/show": "Aufträge",
   "views.jobs": "Aufträge",
-  "views.job": "Auftrag"
+  "views.job": "Auftrag",
+  "settings.notify.title": "Ein von Ihnen gestarteter Auftrag endet",
+  "settings.notify.choices.toast": "Anzeigen und auflisten",
+  "settings.notify.choices.bell": "Nur auflisten",
+  "settings.notify.choices.off": "Aus"
 }

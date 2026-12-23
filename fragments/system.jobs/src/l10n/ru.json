@@ -30,5 +30,9 @@
   "notify.open": "Открыть",
   "menus.view.system.jobs/show": "Задания",
   "views.jobs": "Задания",
-  "views.job": "Задание"
+  "views.job": "Задание",
+  "settings.notify.title": "Запущенное вами задание завершилось",
+  "settings.notify.choices.toast": "Показывать и сохранять в списке",
+  "settings.notify.choices.bell": "Только в списке",
+  "settings.notify.choices.off": "Выключено"
 }

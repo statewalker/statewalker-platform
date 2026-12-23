@@ -564,6 +564,7 @@ export async function scenario({
     prefs().groups.map((g: Json) => g.id),
     [
       "appearance",
+      "notifications",
       "files",
       "files.mounts",
       "files.editors",

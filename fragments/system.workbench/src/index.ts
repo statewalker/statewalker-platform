@@ -17,6 +17,7 @@ import {
 } from "@statewalker/core.sdk";
 import { L10n, LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
+  NOTICES_GROUP,
   Notify,
   SETTINGS_VIEW,
   SetLanguage,
@@ -57,6 +58,12 @@ export default defineFragment({
     command(Notify, async (ctx, { level = "info", message }) => {
       ctx.get(Workbench).notify(level, message);
       return { ok: true as const };
+    }),
+    settingsGroup({
+      id: NOTICES_GROUP,
+      title: "Notifications",
+      description: "What shows as it happens, and what the bell only lists",
+      order: 8,
     }),
     command(
       ToggleTheme,

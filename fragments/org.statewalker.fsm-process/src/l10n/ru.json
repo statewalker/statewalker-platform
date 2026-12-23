@@ -53,5 +53,9 @@
   "notify.open": "Открыть",
   "error.not-found": "{reason}",
   "error.refused": "{reason}",
-  "debug.title": "Отладчик"
+  "debug.title": "Отладчик",
+  "settings.notify.title": "Процесс задаёт вам вопрос",
+  "settings.notify.choices.toast": "Показывать и сохранять в списке",
+  "settings.notify.choices.bell": "Только в списке",
+  "settings.notify.choices.off": "Выключено"
 }

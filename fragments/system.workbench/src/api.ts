@@ -75,6 +75,16 @@ export interface NotificationAction {
   args?: Record<string, unknown>;
 }
 
+/** The settings group where a fragment declares how each kind of its notifications shows. */
+export const NOTICES_GROUP = "notifications";
+/** The choices of such a setting: a toast (and the bell's list), the bell's list alone, or
+ * nothing. */
+export const NOTICE_CHOICES = [
+  { value: "toast", label: "Show and list" },
+  { value: "bell", label: "List only" },
+  { value: "off", label: "Off" },
+] as const;
+
 /** A member the workbench is sending a notification of their own (`notify` with a function):
  * their user, and whether they may see a URI, under every token their connections hold (the
  * narrowest wins: a page signed in with a narrowed token sees no more than it may). */
@@ -90,6 +100,9 @@ export interface NotifyOptions {
   actions?: NotificationAction[];
   /** Only this member: their own pages show it, nobody else's. */
   user?: string;
+  /** The setting that says how this kind shows (its full key; `NOTICES_GROUP`, `NOTICE_CHOICES`).
+   * A toast when absent. */
+  setting?: string;
 }
 
 export interface WorkbenchApi {

@@ -64,5 +64,7 @@
   "page.vault.usePasskey": "استخدام مفتاح المرور",
   "page.vault.remember": "التذكر على هذا الجهاز بمفتاح مرور",
   "error.not-a-language": "ليس وسم لغة: «{locale}»",
-  "error.no-page": "لا توجد صفحة مفتوحة للسؤال عن اللغة: حدِّد اللغة"
+  "error.no-page": "لا توجد صفحة مفتوحة للسؤال عن اللغة: حدِّد اللغة",
+  "settingsGroups.notifications.title": "الإشعارات",
+  "settingsGroups.notifications.description": "ما يظهر فور حدوثه، وما يُدرج في قائمة الجرس فقط"
 }
