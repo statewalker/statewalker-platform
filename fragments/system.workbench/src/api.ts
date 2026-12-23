@@ -5,6 +5,7 @@
 // not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
 // `@statewalker/core.sdk`), the workbench shows them.
 
+import type { Ctx } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
@@ -107,6 +108,12 @@ export interface NotifyOptions {
   setting?: string;
 }
 
+/** One page of a member: `page` is what the page sends with each `run` action. */
+export interface FocusedPage {
+  user: string;
+  page: string;
+}
+
 export interface WorkbenchApi {
   /** Shows a dialog to every connection; the first answer wins. Dialogs queue. */
   ask(dialog: DialogSpec): Promise<DialogAnswer>;
@@ -116,8 +123,9 @@ export interface WorkbenchApi {
    * own pages alone, and nothing where it gives undefined: a notice about what some members may
    * not see (statewalker-platform#415). Each member keeps their last 20. */
   notify(level: Level, message: string | MemberText, options?: NotifyOptions): void;
-  /** Brings a view to the front on every connection's page (an editor opened again). */
-  focus(surfaceId: string): void;
+  /** Brings a view to the front on every connection's page (an editor opened again); with `on`,
+   * on that page of that member alone, and no other member is told the view's id. */
+  focus(surfaceId: string, on?: FocusedPage): void;
   /** The view a page shows in front, as the page last reported it (its `activate` action). */
   readonly active: string | null;
   /** Called with each view a page brings to the front; returns what stops it. */
@@ -125,6 +133,15 @@ export interface WorkbenchApi {
 }
 
 export const Workbench = adapter<WorkbenchApi>("api");
+
+/** After a command a page ran (`run`, with the page's `page`): the view it opened or found open,
+ * if its output names one (`surfaceId`), comes to the front on that page. */
+export function focusOutput(ctx: Ctx, output: unknown, page: unknown): void {
+  const surfaceId = (output as { surfaceId?: unknown } | null | undefined)?.surfaceId;
+  if (typeof surfaceId !== "string" || typeof page !== "string" || !page || !ctx.caller) return;
+  const { user } = ctx.runtime.principal({ caller: ctx.caller });
+  if (user) ctx.get(Workbench).focus(surfaceId, { user, page });
+}
 
 /** A setting known only once the runtime runs, declared as `setting()` declares one. */
 export interface ComputedSetting {

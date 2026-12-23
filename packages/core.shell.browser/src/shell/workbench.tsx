@@ -93,7 +93,21 @@ export function useModel(client: ClientStub, surfaceId: string): Json {
 
 /** Runs an action of a view object. */
 export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) =>
-  void client.run(surfaceId, { name, context });
+  void client.run(surfaceId, {
+    name,
+    context: name === "run" ? { page: PAGE, ...context } : context,
+  });
+
+/** This page, among its member's: sent with each command it runs (`run`), so that the view the
+ * command shows comes to the front here alone (the workbench's `focus` on a page). */
+export const PAGE = Math.random().toString(36).slice(2);
+
+/** The view the runtime asks this page to bring to the front, in a changed model: the
+ * workbench's `focus` (every page's), or the member's own (`own`), when this page asked. */
+export function focusIn(model: unknown, own: boolean): { id: string; n: number } | undefined {
+  const focus = (model as Json)?.focus as { id: string; n: number; page?: string } | undefined;
+  return focus && (!own || focus.page === PAGE) ? focus : undefined;
+}
 
 /** Menu entries from items, groups apart. */
 export const entries = (items: MenuItem[], select: (item: MenuItem) => void): PointMenuEntry[] =>

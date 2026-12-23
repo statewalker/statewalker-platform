@@ -8,13 +8,16 @@
 //            theme. Every title is in the interface language (fragments/l10n).
 //            actions: run {command, args}  runs a command WITHOUT waiting for it (a command may
 //                                          ask a dialog, answered by this object's own action);
-//                                          its failure becomes an error notification
+//                                          its failure becomes an error notification; the view
+//                                          it opened comes to the front on the page that ran it
+//                                          (its `page`)
 //                     answer {id, choice, values}, dismiss {id}
 //            The page draws it as the menu bar, a modal dialog and toasts (one app component,
 //            `Workbench`, core.shell.browser/src/components.tsx), not as a panel. Its
 //            dialog is one anyone connected answers: a dialog `answeredBy` a member shows in
 //   dialogs (one per member, `params.user`: served to that member alone, #328)  data: dialog (the
-//            oldest waiting for them), notifications (their own, #415); actions: answer {id,
+//            oldest waiting for them), notifications (their own, #415), focus (the
+//            view last brought to the front on one of their pages, `page`); actions: answer {id,
 //            choice, values}, run {command, args}, dismiss {id}. The page draws it as a modal
 //            (`WorkbenchDialog`) and toasts, not as a panel.
 //   settings (open while the settings dialog shows)  data: groups (the settings groups as a tree,
@@ -43,6 +46,7 @@ import {
   ACTIVITYBAR,
   type ComputedSetting,
   DialogsChanged,
+  focusOutput,
   MoreSettings,
   type MoreSettingsApi,
   SetSetting,
@@ -167,6 +171,7 @@ export const views = () => [
         const state = stateOf(ctx);
         void ctx.runtime
           .run(byId(String(input.command)), (input.args ?? {}) as object)
+          .then((output) => focusOutput(ctx, output, input.page))
           .catch((e) => state.notify("error", message(e)));
       },
       answer,
@@ -183,13 +188,14 @@ export const views = () => [
   viewType({
     type: DIALOGS_TYPE,
     on: [DialogsChanged],
-    data: ["dialog", "notifications"],
+    data: ["dialog", "notifications", "focus"],
     async load(object, ctx) {
       const user = object.params.user;
       const state = stateOf(ctx);
       const member = typeof user === "string" && user ? user : undefined;
       object.data.dialog = member ? state.current(member) : null;
       object.data.notifications = member ? state.notificationsOf(member) : [];
+      object.data.focus = member ? state.focusedOf(member) : null;
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
     actions: {
@@ -200,6 +206,7 @@ export const views = () => [
         const state = stateOf(ctx);
         void ctx.runtime
           .run(byId(String(input.command)), (input.args ?? {}) as object)
+          .then((output) => focusOutput(ctx, output, input.page))
           .catch((e) => state.notify("error", message(e), { user: memberOf(object) }));
       },
       async dismiss({ input, ctx, object }) {
@@ -284,6 +291,7 @@ export const views = () => [
         const state = stateOf(ctx);
         void ctx.runtime
           .run(byId(String(input.command)), {})
+          .then((output) => focusOutput(ctx, output, input.page))
           .catch((e) => state.notify("error", message(e)));
       },
     },
