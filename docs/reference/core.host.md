@@ -23,7 +23,7 @@ Each cell is one Durable Object with its own SQLite storage.
 | --- | --- |
 | `AUTH_PUBLIC_KEY` | Checks session tokens |
 | `AUTH_SECRET_KEY` | Signs them. Only the edge uses it |
-| `AUTH_DEV` | `"1"` allows signing in by name, for development |
+| `AUTH_DEV` | `"1"` allows signing in by name, for development. A build for a deployment does not have it: see [`BuildOptions`](devkit.app.node.md) |
 | `AUTH_HOST` | The host people see in their browser's address (`app.example.org`). Needed only behind a proxy that changes the `Host` header |
 | `DEBUG_API` | `"1"` opens the debug routes |
 | `RUNTIME_REMOVAL_DAYS` | How long a removed runtime can be restored: 0 to 30, 30 by default |

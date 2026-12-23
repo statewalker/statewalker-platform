@@ -311,6 +311,12 @@ async function content(
   return failed(`content: ${request.method}`, 405);
 }
 
+/** False in a production build (devkit.app.node's `appBuilder`), whose bundler then drops the
+ * development sign-in; undefined, so on, where the sources run as they are. */
+declare const STATEWALKER_DEV_LOGIN: boolean | undefined;
+
+const DEV_LOGIN = typeof STATEWALKER_DEV_LOGIN === "undefined" || STATEWALKER_DEV_LOGIN;
+
 async function devLogin(request: Request, env: Env) {
   const { user } = (await request.json()) as { user?: unknown };
   if (typeof user !== "string" || !/^[a-z0-9-]+$/.test(user)) return failed("dev-login: user", 400);
@@ -449,7 +455,7 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
     },
     auth: {
       scheme: "bearer",
-      ...(env.AUTH_DEV === "1" && !peer ? { devLogin: "/auth/dev-login" } : {}),
+      ...(DEV_LOGIN && env.AUTH_DEV === "1" && !peer ? { devLogin: "/auth/dev-login" } : {}),
       ...(env.AUTH_SECRET_KEY && !peer ? { signIn: "/auth/sign-in" } : {}),
     },
     ...(caller ? { caller } : {}),
@@ -482,7 +488,12 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
   // sign-in, no debug route, no old alias; the WebSockets are refused below
   if (peer && !runtimeRoute(url.pathname))
     return failed(`No route ${request.method} ${url.pathname} across peers`, 404);
-  if (request.method === "POST" && url.pathname === "/auth/dev-login" && env.AUTH_DEV === "1")
+  if (
+    DEV_LOGIN &&
+    request.method === "POST" &&
+    url.pathname === "/auth/dev-login" &&
+    env.AUTH_DEV === "1"
+  )
     return devLogin(request, env);
   if (request.method === "POST" && root === "auth") {
     const reply = await signIn(request, url, env);

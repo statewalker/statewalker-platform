@@ -120,12 +120,20 @@ function wasmBeside(dir: string) {
   };
 }
 
+/** What a Worker's build may hold beyond a deployment's. */
+export interface BuildOptions {
+  /** Keeps the development sign-in (`POST /auth/dev-login`, which `AUTH_DEV` turns on), for a host
+   * run on this machine. A build has none unless asked: no setting opens it on a deployment. */
+  devLogin?: boolean;
+}
+
 async function bundle(
   input: string,
   file: string,
   platform: "browser" | "neutral",
   external: (string | RegExp)[] = [],
   wasm: "by-path" | "beside" = "by-path",
+  { devLogin = false }: BuildOptions = {},
 ) {
   const build = await rolldown({
     input,
@@ -136,7 +144,10 @@ async function bundle(
     // React's JSX runtime, and its production build
     transform: {
       jsx: { runtime: "automatic" },
-      define: { "process.env.NODE_ENV": JSON.stringify("production") },
+      define: {
+        "process.env.NODE_ENV": JSON.stringify("production"),
+        STATEWALKER_DEV_LOGIN: String(devLogin), // core.host's edge
+      },
     },
   });
   await build.write({ file, format: "esm", codeSplitting: false });
@@ -297,7 +308,7 @@ export { default } from "${entry}";
   /** The one Worker of a supervised application on Cloudflare, in `<out>/<prefix>/`: the
    * application's own configuration, under the deployment's name. A Workflow's name is the
    * account's, so the deployment's name goes before it. */
-  async function buildOneWorker(prefix: string, out: string) {
+  async function buildOneWorker(prefix: string, out: string, options?: BuildOptions) {
     const own = wranglerJson();
     const workflows = [...(own.workflows ?? []), ...wranglerWorkflows(catalog)];
     const runtime = {
@@ -319,11 +330,12 @@ export { default } from "${entry}";
       "browser",
       ["cloudflare:workers"],
       "beside",
+      options,
     );
     return { config: { runtime, fragments: [] }, folders: [folder] };
   }
 
-  async function buildWorkerd(): Promise<void> {
+  async function buildWorkerd(options?: BuildOptions): Promise<void> {
     await writeRelease();
     await bundle(
       workerModule(`${root}src/hosts/entry-workerd.ts`),
@@ -331,12 +343,15 @@ export { default } from "${entry}";
       "browser",
       ["cloudflare:workers"],
       "beside",
+      options,
     );
     await bundle(
       workerModule(`${root}src/hosts/entry-node.ts`),
       `${root}workerd/worker-node.js`,
       "browser",
       ["cloudflare:workers", /^node:/],
+      "by-path",
+      options,
     );
   }
 
@@ -344,10 +359,11 @@ export { default } from "${entry}";
    * and each Worker's folder. */
   async function buildCloudflare(
     prefix: string,
+    options?: BuildOptions,
   ): Promise<{ config: CloudflareConfig; folders: string[] }> {
     const out = `${root}cloudflare`;
     rmSync(out, { recursive: true, force: true });
-    if (app.runtimeRelease) return buildOneWorker(prefix, out);
+    if (app.runtimeRelease) return buildOneWorker(prefix, out, options);
     const config = cloudflareConfig(catalog, { prefix, compatibilityDate: "2026-11-01" });
     const write = (name: string, wrangler: object) => {
       mkdirSync(`${out}/${name}`, { recursive: true });
@@ -355,9 +371,14 @@ export { default } from "${entry}";
       return `${out}/${name}`;
     };
     const folders = [write(config.runtime.name, config.runtime)];
-    await bundle(`${root}src/hosts/entry-workerd.ts`, `${folders[0]}/index.js`, "browser", [
-      "cloudflare:workers",
-    ]);
+    await bundle(
+      `${root}src/hosts/entry-workerd.ts`,
+      `${folders[0]}/index.js`,
+      "browser",
+      ["cloudflare:workers"],
+      "by-path",
+      options,
+    );
     for (const { id, config: worker } of config.fragments) {
       const folder = write(worker.name, worker);
       folders.push(folder);
