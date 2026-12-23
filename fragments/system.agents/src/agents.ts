@@ -127,12 +127,21 @@ const eventsOf = (items: Item[], at: number) =>
 interface AgentsState {
   /** Scratch projects, per member. */
   scratch: Map<string, FilesApi>;
-  /** The turn each member's agent runs now. */
+  /** The turn each member's agent runs now: their latest, and each thread's (`turnKeys`). */
   turns: Map<string, string>;
   /** A message being posted: its turn id once the harness accepts it, so that a stop asked while
    * the post is on its way (the model may already run) still finds the turn. */
   posting: Map<string, Promise<string | undefined>>;
 }
+/** Where a member's turn is kept: as their latest, and as its thread's when it is in one. */
+const turnKeys = (user: string, thread?: string) => [
+  JSON.stringify([user]),
+  ...(thread ? [JSON.stringify([user, thread])] : []),
+];
+/** Forgets `value` under `keys`, unless a later turn took its place. */
+const forget = <T>(kept: Map<string, T>, keys: string[], value: T) => {
+  for (const key of keys) if (kept.get(key) === value) kept.delete(key);
+};
 const states = new WeakMap<Workspace, AgentsState>();
 const stateOf = (workspace: Workspace): AgentsState => {
   let state = states.get(workspace);
@@ -285,6 +294,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     before: AgentEvent[],
     progress?: (events: AgentEvent[]) => void,
     host?: AgentTurnHost,
+    thread?: string,
   ): Promise<AgentEvent[]> {
     const answered = await ok<{ accepted?: { turn_id?: string } }>({
       method: "POST",
@@ -294,7 +304,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     });
     const next = answered.accepted?.turn_id;
     if (!next) return [];
-    return follow(member, token, String(next), at, before, progress, host);
+    return follow(member, token, String(next), at, before, progress, host, thread);
   }
 
   /** Follows a turn to its end, its events (no user message); a turn that waits on approvals asks
@@ -307,8 +317,10 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     before: AgentEvent[],
     progress?: (events: AgentEvent[]) => void,
     host?: AgentTurnHost,
+    thread?: string,
   ): Promise<AgentEvent[]> {
-    turns.set(member.user, turnId);
+    const keys = turnKeys(member.user, thread);
+    for (const key of keys) turns.set(key, turnId);
     const deadline = Date.now() + TURN_MS;
     let shown = 0;
     let events: AgentEvent[] = [];
@@ -331,7 +343,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       if (Date.now() > deadline) return events;
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
-    if (turns.get(member.user) === turnId) turns.delete(member.user);
+    forget(turns, keys, turnId);
     if (turn.status === "failed") throw new Error(String(turn.error ?? "the agent's turn failed"));
     const waiting: string[] =
       turn.status === "waiting" ? (turn.stop_reason?.approval_ids ?? []) : [];
@@ -350,6 +362,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         [...before, ...events],
         progress,
         host,
+        thread,
       );
       return [...events, ...more];
     }
@@ -385,7 +398,9 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
           body: { content: text },
         });
       let posted!: (turnId: string | undefined) => void;
-      posting.set(member.user, new Promise((r) => (posted = r)));
+      const accepting = new Promise<string | undefined>((r) => (posted = r));
+      const keys = turnKeys(member.user, thread);
+      for (const key of keys) posting.set(key, accepting);
       let accepted: Awaited<ReturnType<typeof post>> | undefined;
       try {
         accepted = session ? await post(session) : undefined;
@@ -396,7 +411,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       } finally {
         const id = (accepted?.body as { turn_id?: string } | undefined)?.turn_id;
         posted(accepted && accepted.status < 400 && id ? String(id) : undefined);
-        posting.delete(member.user);
+        forget(posting, keys, accepting);
       }
       if (!accepted || accepted.status >= 400)
         throw new Error(
@@ -406,7 +421,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
           ),
         );
       const turnId = String((accepted.body as { turn_id: string }).turn_id);
-      return [mine, ...(await follow(member, token, turnId, at, [mine], progress, host))];
+      return [mine, ...(await follow(member, token, turnId, at, [mine], progress, host, thread))];
     },
 
     async approvals(member) {
@@ -421,13 +436,14 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       return answerOne(member, token, approval, allow, at, [], progress, host);
     },
 
-    async stop(member) {
+    async stop(member, thread) {
       if (!member.user || !(await server.available())) return false;
       const { token } = await grant(member);
       // the turn this runtime follows, else the session's last one: the harness keeps it, so a
       // stop finds the turn even when the send was followed elsewhere (another wake, another call)
-      let current = (await posting.get(member.user)) ?? turns.get(member.user);
-      const session = await server.session(member.user);
+      const key = turnKeys(member.user, thread).at(-1) as string;
+      let current = (await posting.get(key)) ?? turns.get(key);
+      const session = await server.session(member.user, thread);
       if (!current && session) {
         const last = await call({
           method: "GET",

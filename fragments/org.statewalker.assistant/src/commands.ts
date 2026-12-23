@@ -102,10 +102,10 @@ export const commands = () => [
     await ctx.get(Transcripts).append(user, events);
     return { events };
   }),
-  command(StopTurn, async (ctx) => {
+  command(StopTurn, async (ctx, { thread }) => {
     const { agents } = await agentsOf(ctx);
     if (!agents || !ctx.caller) return { stopped: false };
-    return { stopped: await agents.stop(memberOf(ctx)) };
+    return { stopped: await agents.stop(memberOf(ctx), thread) };
   }),
   command(AskUser, async (ctx, { title, question, fields }) => {
     const names = fields?.length ? fields : ["answer"];

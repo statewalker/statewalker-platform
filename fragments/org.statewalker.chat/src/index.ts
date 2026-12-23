@@ -8,7 +8,7 @@
 // never imports the server part (src/server.ts, the `./server` entry): the host pairs the halves.
 
 import { adapter, defineFragment, forward, Views } from "@statewalker/core.sdk";
-import { RunTurn } from "@statewalker/fragment.assistant/api";
+import { RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Chats, ID } from "./api.js";
 import { commands } from "./commands.js";
@@ -17,7 +17,7 @@ import { views } from "./views.js";
 export default defineFragment({
   id: ID,
   title: "Chat",
-  requires: [L10n, Views, RunTurn],
+  requires: [L10n, Views, RunTurn, StopTurn],
   client: { source: "../client/client.tsx", components: ["ChatSession", "ChatSessions"] },
   contributes: [
     // each member's sessions, as the caller
