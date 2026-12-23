@@ -253,7 +253,7 @@ const service: ExternalApplication = {
       main: "worker.js",
       values: {
         ADMIN: { generated: "admin" },
-        SIGNING: { generated: "signing", as: "p256-jwk" },
+        SIGNING: { generated: "signing", as: "ed25519-jwk" },
       },
     },
   },
@@ -275,10 +275,13 @@ test("its built entry and its configuration may be apart; a signing key is made 
   expect(state).toBe("running");
   const signing = JSON.parse((await get(origin, "/env")).text).SIGNING;
   const key = JSON.parse(signing);
-  expect(key).toMatchObject({ kty: "EC", crv: "P-256", d: expect.any(String) });
-  await crypto.subtle.importKey("jwk", key, { name: "ECDSA", namedCurve: "P-256" }, false, [
-    "sign",
-  ]);
+  expect(key).toMatchObject({
+    kty: "OKP",
+    crv: "Ed25519",
+    d: expect.any(String),
+    kid: expect.stringMatching(/^[\w-]{43}$/),
+  });
+  await crypto.subtle.importKey("jwk", key, { name: "Ed25519" }, false, ["sign"]);
   await h.close();
   const again = control(await host(service));
   const kept = await get((await again.status()).origin, "/env");

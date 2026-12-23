@@ -104,6 +104,8 @@ try {
   check(!platform, "the tenant's key is nowhere in the platform's own data");
 
   step("From outside, on CamelRun's own origin");
+  const jwks = await outside("GET", "/v2/.well-known/jwks.json");
+  check(JSON.parse(jwks).keys[0].kid, "it publishes the signing key the host made");
   const events = "/v2/agents/workbench/events?after=0";
   check((await outside("GET", events, undefined, "42")).includes("42"), "the event stream (SSE)");
   await outside("PUT", "/v2/agents/caller", {

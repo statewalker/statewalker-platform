@@ -153,12 +153,16 @@ interface Kept {
 
 type Generated = Extract<ApplicationValue, { generated: string }>;
 
+/** An Ed25519 private key as a JWK, its `kid` the key's thumbprint (RFC 7638). */
+function signingJwk(): string {
+  const jwk = generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" });
+  const named = JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x });
+  const kid = createHash("sha256").update(named).digest("base64url");
+  return JSON.stringify({ ...jwk, kid });
+}
+
 const generate = (v: Generated): string =>
-  "as" in v
-    ? JSON.stringify(
-        generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" }),
-      )
-    : `${v.prefix ?? ""}${randomBytes(v.bytes ?? 32).toString("base64url")}`;
+  "as" in v ? signingJwk() : `${v.prefix ?? ""}${randomBytes(v.bytes ?? 32).toString("base64url")}`;
 
 class HostedApplication implements ApplicationControl {
   #child: ChildProcess | undefined;

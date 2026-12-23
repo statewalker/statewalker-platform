@@ -18,7 +18,7 @@ export const camelrun: ExternalApplication = {
         ADMIN_SECRET: { generated: "admin" },
         // what it stored (its tenants' provider keys) opens again only with the same one
         VAULT_SECRET: { generated: "vault" },
-        TOOL_IDENTITY_PRIVATE_JWK: { generated: "tool-identity", as: "p256-jwk" },
+        TOOL_IDENTITY_PRIVATE_JWK: { generated: "tool-identity", as: "ed25519-jwk" },
         TOOL_IDENTITY_ISSUER: { origin: "url", path: "/v2" },
         BRAVE_SEARCH_API_KEY: { secret: "braveSearchKey", optional: "web search" },
       },

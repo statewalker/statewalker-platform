@@ -70,8 +70,9 @@ export type ApplicationValue =
   /** A random secret the host makes once and keeps: `bytes` (32) of them, base64url, after
    * `prefix` (#1062: an application may check its key's form, as EmDash's `emdash_enc_v1_`). */
   | { generated: string; bytes?: number; prefix?: string }
-  /** #1065: a signing key the host makes once and keeps: a P-256 private key, as a JWK's JSON. */
-  | { generated: string; as: "p256-jwk" }
+  /** #1065: a signing key the host makes once and keeps: an Ed25519 private key, as a JWK's
+   * JSON, its `kid` the key's thumbprint (RFC 7638). */
+  | { generated: string; as: "ed25519-jwk" }
   /** The application's public address, or a path under it. */
   | { origin: "url" | "host"; path?: string };
 
