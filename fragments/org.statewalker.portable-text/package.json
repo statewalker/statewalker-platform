@@ -30,7 +30,8 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
-    }
+    },
+    "./styles.css": "./client/styles.css"
   },
   "files": [
     "dist",
@@ -50,12 +51,11 @@
   "dependencies": {
     "@portabletext/editor": "catalog:",
     "@portabletext/markdown": "catalog:",
-    "@portabletext/toolbar": "catalog:",
+    "@portabletext/plugin-table": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "lucide-react": "catalog:",
     "marked": "catalog:"
   },
   "devDependencies": {

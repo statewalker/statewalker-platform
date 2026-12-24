@@ -165,9 +165,9 @@ catalogs:
     '@portabletext/markdown':
       specifier: ^2.9.7
       version: 2.9.7
-    '@portabletext/toolbar':
-      specifier: ^9.0.32
-      version: 9.0.32
+    '@portabletext/plugin-table':
+      specifier: ^2.0.31
+      version: 2.0.31
     '@radix-ui/react-alert-dialog':
       specifier: ^1.1.23
       version: 1.2.1
@@ -1144,6 +1144,9 @@ importers:
       '@statewalker/fragment.pdf':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.pdf
+      '@statewalker/fragment.portable-text':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.portable-text
       '@statewalker/system.explorer':
         specifier: workspace:^
         version: link:../../fragments/system.explorer
@@ -3383,9 +3386,9 @@ importers:
       '@portabletext/markdown':
         specifier: 'catalog:'
         version: 2.9.7
-      '@portabletext/toolbar':
+      '@portabletext/plugin-table':
         specifier: 'catalog:'
-        version: 9.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
+        version: 2.0.31(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -3398,9 +3401,6 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
-      lucide-react:
-        specifier: 'catalog:'
-        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
       marked:
         specifier: 'catalog:'
         version: 16.4.2
@@ -6605,6 +6605,14 @@ packages:
     resolution: {integrity: sha512-Qlp/605kEv6RUiSrDHz0kCyzwOKqzM9QMa68ZR4d1zZ1TCRI82y1Xu3n1g8wupqpNCC0GvVp7+OlzvVZCnGXAw==}
     engines: {node: '>=22.12'}
 
+  '@portabletext/plugin-table@2.0.31':
+    resolution: {integrity: sha512-Kdz7QiNDGSepjoVk5HKBddoc9bLWaVo/LWJYeSm0+CmYN32R6pR3cV3nz6M+EySUaPg2XlgQPLkgGuUr0kbTfg==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@portabletext/editor': ^8.3.0
+      react: ^19.2
+      react-dom: ^19.2
+
   '@portabletext/repair@1.0.6':
     resolution: {integrity: sha512-T5n1lC4I3qv/u04jjfXctnQSxIU8hcW9Le8DkU63dK40XzJC05l0dap2kwpjeo/8ohqzjbLmDtQvwT6wJygAmQ==}
     engines: {node: '>=22.12'}
@@ -6616,13 +6624,6 @@ packages:
   '@portabletext/to-html@6.0.0':
     resolution: {integrity: sha512-kMqr55pJDBsIyOHLeVccFMFfJxSdozS+A1TeYhiihIinSDhb6ibUxpQIpg0B1n54vZJJW8rDs+QayP3vQqLKUg==}
     engines: {node: '>=22.12'}
-
-  '@portabletext/toolbar@9.0.32':
-    resolution: {integrity: sha512-tBfHfE3+yGVH8AaZflV8HyKU/JDcZ06PWhuvNbBasqVUIuFbgJfW8DxfMda7gFPurqoysEHcyfqZE/WbdbGKTg==}
-    engines: {node: '>=22.12'}
-    peerDependencies:
-      '@portabletext/editor': ^8.3.0
-      react: ^19.3.1
 
   '@portabletext/toolkit@6.1.1':
     resolution: {integrity: sha512-W04MbBkgcbRVNW3/01rs6hKbpwiDgKw8w1AGouVwG/If4gW6yrPMeYVQ0K5UfOnZztMJ3DQJQZ5CUWZ+GsuOCQ==}
@@ -13677,6 +13678,14 @@ snapshots:
     dependencies:
       '@sanity/diff-match-patch': 3.2.1
 
+  '@portabletext/plugin-table@2.0.31(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@floating-ui/dom': 1.8.0
+      '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
+      '@portabletext/keyboard-shortcuts': 3.0.2
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
   '@portabletext/repair@1.0.6':
     dependencies:
       '@portabletext/patches': 4.0.0
@@ -13688,16 +13697,6 @@ snapshots:
     dependencies:
       '@portabletext/toolkit': 6.1.1
       '@portabletext/types': 4.0.3
-
-  '@portabletext/toolbar@9.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
-    dependencies:
-      '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
-      '@portabletext/keyboard-shortcuts': 3.0.2
-      '@xstate/react': 6.1.0(@types/react@19.3.0)(react@19.3.1)(xstate@5.33.5)
-      react: 19.3.1
-      xstate: 5.33.5
-    transitivePeerDependencies:
-      - '@types/react'
 
   '@portabletext/toolkit@6.1.1':
     dependencies:

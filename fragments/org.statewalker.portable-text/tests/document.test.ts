@@ -230,3 +230,29 @@ test("an edit in a file with both line ends keeps each of the others", () => {
   const one = readDocument("a\n\nb\n\nc\r\n\nd\n");
   expect(writeDocument(one, edit(one, "b", "B"))).toBe("a\n\nB\n\nc\r\n\nd\n");
 });
+
+test("an edited table is one Markdown can hold: a header, a line of text in each cell", () => {
+  const doc = readDocument("| A | B |\n| --- | ---: |\n| a | b |\n");
+  const [table] = doc.blocks as unknown as [
+    { headerRows: number; rows: { cells: { value: object[] }[] }[] },
+  ];
+  const line = (text: string, more = {}) => ({
+    _type: "block",
+    _key: text,
+    style: "normal",
+    markDefs: [],
+    children: [{ _type: "span", _key: `${text}-`, text, marks: [] }],
+    ...more,
+  });
+  const edited = structuredClone(table);
+  edited.headerRows = 0;
+  const cell = edited.rows[1]?.cells[0] as { value: object[] };
+  cell.value = [
+    line("one"),
+    line("two", { listItem: "bullet", level: 1 }),
+    line("x", { style: "h2" }),
+  ];
+  expect(writeDocument(doc, [edited] as never)).toBe(
+    "| A | B |\n| --- | ---: |\n| one<br />two<br />x | b |\n",
+  );
+});

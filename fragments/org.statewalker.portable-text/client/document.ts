@@ -98,6 +98,19 @@ const sourceBlock = (markdown: string, properties?: true): PortableTextBlock => 
   ...(properties ? { properties } : {}),
 });
 
+/** The front matter `markdown` as a block to write, in the place of the one it was read as. */
+export const propertiesBlock = (
+  markdown: string,
+  was: PortableTextBlock = sourceBlock("", true),
+): PortableTextBlock => ({ ...was, markdown });
+
+/** Whether a block is the file's front matter. */
+export const isProperties = (block: PortableTextBlock) => !!asSource(block)?.properties;
+
+/** The front matter a block holds; "" for no block. */
+export const frontMatter = (block: PortableTextBlock | undefined) =>
+  (block && asSource(block)?.markdown) ?? "";
+
 /** Math, which the editor has no blocks for: `$$`, or `$…$` with a backslash, which a paragraph
  * loses. */
 const hasMath = (markdown: string) =>
@@ -156,6 +169,32 @@ interface Written {
   piece?: number;
 }
 
+interface Table {
+  headerRows?: number;
+  rows?: { cells?: { value?: PortableTextBlock[] }[] }[];
+}
+
+/** A table as Markdown can hold it: its first row the header, a line of text in each cell, where
+ * what was written on several lines is apart by line breaks. */
+function plainTable(block: PortableTextBlock): PortableTextBlock {
+  if (block._type !== "table") return block;
+  const cell = (value: PortableTextBlock[] = []) => {
+    const texts = value.filter((b) => b._type === "block");
+    if (texts.length !== value.length || !texts.length) return value;
+    const children = texts.flatMap((b, i) => [
+      ...(i ? [{ _type: "span", _key: newKey(), text: "\n", marks: [] }] : []),
+      ...(b.children as object[]),
+    ]);
+    const markDefs = texts.flatMap((b) => (b.markDefs as object[] | undefined) ?? []);
+    return [{ _type: "block", _key: newKey(), style: "normal", markDefs, children }];
+  };
+  const rows = (block as Table).rows?.map((row) => ({
+    ...row,
+    cells: row.cells?.map((c) => ({ ...c, value: cell(c.value) })),
+  }));
+  return { ...block, headerRows: 1, rows } as PortableTextBlock;
+}
+
 /** Blocks as Markdown, the `source` blocks among them as they are. */
 function write(blocks: readonly PortableTextBlock[]): string {
   const parts: string[] = [];
@@ -167,7 +206,7 @@ function write(blocks: readonly PortableTextBlock[]): string {
   };
   for (const block of blocks) {
     const source = asSource(block);
-    if (!source) run.push(block);
+    if (!source) run.push(plainTable(block));
     else {
       end();
       if (source.markdown?.trim()) parts.push(source.markdown);

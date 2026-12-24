@@ -1,0 +1,281 @@
+// The editor's tools, given to its page (`context.tools`): buttons of the toolbox under the menu
+// bar and entries of its menus. The keys are handled here while the text is typed in, by the page
+// elsewhere in the view. Their titles are the workbench's texts.
+import { type Editor, useEditor, useEditorSelector } from "@portabletext/editor";
+import {
+  getActiveAnnotations,
+  getActiveListItem,
+  getActiveStyle,
+  isActiveDecorator,
+} from "@portabletext/editor/selectors";
+import type { EditorTool, InstanceContext } from "@statewalker/core.sdk/client";
+import { useEffect, useRef } from "react";
+import { t } from "./i18n.js";
+import { table } from "./table.js";
+
+const MARKS = [
+  { name: "strong", id: "bold", title: "Bold", icon: "bold", key: "Ctrl+B" },
+  { name: "em", id: "italic", title: "Italic", icon: "italic", key: "Ctrl+I" },
+  {
+    name: "strike-through",
+    id: "strikethrough",
+    title: "Strikethrough",
+    icon: "strikethrough",
+    key: "Ctrl+Shift+X",
+  },
+  // Ctrl+E is the reading view's, as in Obsidian
+  { name: "code", id: "code", title: "Code", icon: "code", key: "Ctrl+Shift+E" },
+] as const;
+
+const STYLES = [
+  { name: "normal", id: "paragraph", title: "Paragraph", key: "Ctrl+Alt+0" },
+  { name: "h1", id: "heading-1", title: "Heading 1", key: "Ctrl+Alt+1" },
+  { name: "h2", id: "heading-2", title: "Heading 2", key: "Ctrl+Alt+2" },
+  { name: "h3", id: "heading-3", title: "Heading 3", key: "Ctrl+Alt+3" },
+  { name: "h4", id: "heading-4", title: "Heading 4", key: "Ctrl+Alt+4" },
+  { name: "h5", id: "heading-5", title: "Heading 5", key: "Ctrl+Alt+5" },
+  { name: "h6", id: "heading-6", title: "Heading 6", key: "Ctrl+Alt+6" },
+] as const;
+
+const LISTS = [
+  { name: "bullet", id: "bulleted-list", title: "Bulleted List", icon: "list" },
+  { name: "number", id: "numbered-list", title: "Numbered List", icon: "list-ordered" },
+  { name: "task", id: "task-list", title: "Task List", icon: "list-checks" },
+] as const;
+
+const BLOCKS = [
+  {
+    id: "table",
+    title: "Table",
+    icon: "table",
+    block: table.createBlock({ rows: 3, columns: 2, headerRows: 1 }),
+  },
+  {
+    id: "code-block",
+    title: "Code Block",
+    icon: "code-xml",
+    block: { _type: "code", language: "", code: "" },
+  },
+  { id: "rule", title: "Horizontal Rule", icon: "minus", block: { _type: "horizontal-rule" } },
+] as const;
+
+const apple = () =>
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "");
+
+/** Whether a key press is `key` ("Ctrl+Shift+E", Ctrl being ⌘ on a Mac). */
+export function isKey(
+  key: string,
+  e: Pick<KeyboardEvent, "key" | "code" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">,
+): boolean {
+  const parts = key.split("+");
+  const name = (parts.pop() ?? "").toLowerCase();
+  const [mod, other] = apple() ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
+  return (
+    mod === parts.includes("Ctrl") &&
+    !other &&
+    e.shiftKey === parts.includes("Shift") &&
+    e.altKey === parts.includes("Alt") &&
+    // the key's place too: with Alt or another layout it types something else
+    (e.key.toLowerCase() === name ||
+      e.code.toLowerCase() === `key${name}` ||
+      e.code.toLowerCase() === `digit${name}`)
+  );
+}
+
+/** Asks for the address of the link at the cursor, or of the one to make of the selection. */
+function editLink(editor: Editor) {
+  const snapshot = editor.getSnapshot();
+  const at = snapshot.context.selection;
+  if (!at) return;
+  const link = getActiveAnnotations(snapshot).find((a) => a._type === "link");
+  // the browser's prompt: empty removes the link
+  const answer = prompt(
+    t("link.prompt", {}, "Link (empty removes it)"),
+    typeof link?.href === "string" ? link.href : "",
+  );
+  if (answer === null) return;
+  const href = answer.trim();
+  if (link && href)
+    editor.send({
+      type: "annotation.set",
+      at: [...at.focus.path.slice(0, -2), "markDefs", { _key: link._key }] as never,
+      props: { href },
+    });
+  else if (link) editor.send({ type: "annotation.remove", annotation: { name: "link" }, at });
+  else if (href)
+    editor.send({ type: "annotation.add", annotation: { name: "link", value: { href } }, at });
+}
+
+/** Runs the tool of a key pressed in the text, or in a field of the note, where only those of the
+ * whole note act; false when there is none. */
+export interface Keys {
+  press?(e: KeyboardEvent, where: "text" | "field"): boolean;
+}
+
+/** Gives the page the tools, again as the cursor moves: what is on at the cursor is pressed. */
+export function PageTools({
+  context,
+  reading,
+  setReading,
+  addProperty,
+  onSave,
+  keys,
+}: {
+  context: InstanceContext;
+  reading: boolean;
+  setReading(on: boolean): void;
+  addProperty(): void;
+  onSave(): void;
+  keys: Keys;
+}) {
+  const editor = useEditor();
+  // one text, so that the tools are told again only when it changes
+  const on = useEditorSelector(editor, (snapshot) =>
+    [
+      ...MARKS.filter((m) => isActiveDecorator(m.name)(snapshot)).map((m) => m.id),
+      ...(getActiveAnnotations(snapshot).some((a) => a._type === "link") ? ["link"] : []),
+      STYLES.find((s) => s.name === getActiveStyle(snapshot))?.id ??
+        (getActiveStyle(snapshot) === "blockquote" ? "quote" : ""),
+      LISTS.find((l) => l.name === getActiveListItem(snapshot))?.id ?? "",
+    ].join(" "),
+  );
+  const now = useRef({ setReading, addProperty, onSave });
+  now.current = { setReading, addProperty, onSave };
+  useEffect(() => {
+    const active = new Set(on.split(" "));
+    const act = (run: () => void) => () => {
+      run();
+      editor.send({ type: "focus" });
+    };
+    const view: EditorTool = {
+      id: "reading",
+      label: ["tools.reading", "Reading View"],
+      icon: "book-open",
+      group: "reading",
+      menu: "view",
+      key: "Ctrl+E",
+      pressed: reading,
+      run: () => now.current.setReading(!reading),
+    };
+    const writing: EditorTool[] = [
+      {
+        id: "undo",
+        label: ["tools.undo", "Undo"],
+        icon: "undo-2",
+        group: "undo",
+        menu: "edit",
+        key: "Ctrl+Z",
+        run: act(() => editor.send({ type: "history.undo" })),
+      },
+      {
+        id: "redo",
+        label: ["tools.redo", "Redo"],
+        icon: "redo-2",
+        group: "undo",
+        menu: "edit",
+        key: "Ctrl+Shift+Z",
+        run: act(() => editor.send({ type: "history.redo" })),
+      },
+      ...MARKS.map(
+        (mark): EditorTool => ({
+          id: mark.id,
+          label: [`tools.${mark.id}`, mark.title],
+          icon: mark.icon,
+          group: "marks",
+          menu: "format",
+          key: mark.key,
+          pressed: active.has(mark.id),
+          run: act(() => editor.send({ type: "decorator.toggle", decorator: mark.name })),
+        }),
+      ),
+      {
+        id: "link",
+        label: ["tools.link", "Link"],
+        icon: "link",
+        group: "marks",
+        menu: "format",
+        key: "Ctrl+K",
+        pressed: active.has("link"),
+        run: act(() => editLink(editor)),
+      },
+      ...STYLES.map(
+        (style): EditorTool => ({
+          id: style.id,
+          label: [`tools.${style.id}`, style.title],
+          group: "styles",
+          menu: "format",
+          menuOnly: true,
+          key: style.key,
+          pressed: active.has(style.id) && !(style.id === "paragraph" && active.has("quote")),
+          run: act(() => editor.send({ type: "style.toggle", style: style.name })),
+        }),
+      ),
+      ...LISTS.map(
+        (list): EditorTool => ({
+          id: list.id,
+          label: [`tools.${list.id}`, list.title],
+          icon: list.icon,
+          group: "lists",
+          menu: "format",
+          pressed: active.has(list.id),
+          run: act(() => editor.send({ type: "list item.toggle", listItem: list.name })),
+        }),
+      ),
+      {
+        id: "quote",
+        label: ["tools.quote", "Quote"],
+        icon: "quote",
+        group: "lists",
+        menu: "format",
+        key: "Ctrl+Alt+Q",
+        pressed: active.has("quote"),
+        run: act(() => editor.send({ type: "style.toggle", style: "blockquote" })),
+      },
+      ...BLOCKS.map(
+        ({ id, title, icon, block }): EditorTool => ({
+          id,
+          label: [`tools.${id}`, title],
+          icon,
+          group: "insert",
+          menu: "insert",
+          run: act(() =>
+            editor.send({
+              type: "insert.block",
+              block: structuredClone(block) as never,
+              placement: "auto",
+            }),
+          ),
+        }),
+      ),
+      {
+        id: "property",
+        label: ["tools.property", "Property"],
+        icon: "list-tree",
+        group: "insert",
+        menu: "insert",
+        menuOnly: true,
+        run: () => now.current.addProperty(),
+      },
+    ];
+    const save: EditorTool = {
+      id: "save",
+      label: ["tools.save", "Save"],
+      icon: "save",
+      menu: "file",
+      menuOnly: true,
+      key: "Ctrl+S",
+      run: () => now.current.onSave(),
+    };
+    const tools = reading ? [view] : [...writing, save, view];
+    // Undo and Redo are the editor's own keys
+    const pressed = tools.filter((tool) => tool.key && tool.group !== "undo");
+    keys.press = (e, where) => {
+      const tool = pressed.find((x) => isKey(x.key as string, e));
+      if (where === "field" && tool !== save && tool !== view) return false;
+      if (tool) tool.run();
+      return !!tool;
+    };
+    context.tools?.(tools);
+  }, [editor, context, keys, on, reading]);
+  return null;
+}

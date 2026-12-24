@@ -1,6 +1,6 @@
 # Notes
 
-A notes application: browse files in the explorer, write Markdown with its preview, read PDFs,
+A notes application: browse files in the explorer, write notes as rich text saved as Markdown, read PDFs,
 and keep quick notes in a list. Its cross-host scenario also runs the platform's whole model
 on notes runtimes, on every host the platform supports.
 
@@ -13,7 +13,7 @@ on notes runtimes, on every host the platform supports.
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.notes/show`.
 
-**Setting defaults:** `org.statewalker.markdown/theme` `"notes-light"`.
+**Setting defaults:** `org.statewalker.markdown/theme` `"notes-light"`, `system.files/markdown-editor` `"org.statewalker.portable-text/editor"`.
 
 **Hosts:** `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser`.
 <!-- provides:end -->
@@ -27,11 +27,16 @@ exports the notes as a job (`export-slowly`), which
 [`system.jobs`](../../fragments/system.jobs) lists, follows and cancels for the member who started
 it.
 
+A Markdown file opens as rich text
+([`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text)): its properties
+above the text, tables and code edited in place, and a reading view (Ctrl+E). Open With in the
+explorer opens its Markdown source beside a preview.
+
 Its page opens on the explorer and the notes. `node scripts/run.ts screenshots` takes its views
 on the browser host at deviceScaleFactor 2: [at start](tests/screenshots/1-start.png),
 [in use](tests/screenshots/2-in-use.png) (two notes in the notes view) and
 [at phone width](tests/screenshots/3-phone.png). Every view is a view object of the runtime: the
-explorer drawn from A2UI with the page's tree, the notes and the Markdown editor by their
+explorer drawn from A2UI with the page's tree, the notes and the rich-text editor by their
 fragments' client halves.
 
 ## Requires
@@ -97,7 +102,7 @@ Cloudflare deployment under `wrangler dev`; the CI jobs `notes (node)`, `notes (
    wakes only the files instance.
 10. **UI as view objects**: two connections to one runtime (a "tab" and an "agent"):
     - `ShowExplorer` publishes the explorer: both get its surface;
-    - the tab clicks `readme.md`: both get the markdown editor;
+    - the tab clicks `readme.md`: both get the rich-text editor;
     - the tab types (a `setData` write): the agent sees the draft; the agent saves: the tab sees
       it, and the note's outline follows;
     - a write through the JSON API reloads the open editor;
