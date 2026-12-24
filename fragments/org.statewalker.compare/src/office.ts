@@ -7,67 +7,9 @@
 // A document is untrusted: what is unpacked (archive.ts) and the text made of it are bounded, and
 // no pattern looks for a closing tag that may not be there.
 
-import { strFromU8 } from "fflate";
 import { MAX_TEXT } from "./api.js";
 import { type Archive, openArchive, TooLarge } from "./archive.js";
-
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-function decode(text: string): string {
-  // no longer than what is shown: a pattern keeps all it finds in a text at once
-  if (text.length > MAX_TEXT) throw new TooLarge();
-  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => {
-    if (name) return NAMED[name] ?? all;
-    const code = hex ? Number.parseInt(hex, 16) : Number(dec);
-    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
-  });
-}
-
-interface Tag {
-  /** The element's name with its prefix (`w:p`), and without (`p`). */
-  name: string;
-  local: string;
-  /** All between `<` and `>`. */
-  tag: string;
-  opens: boolean;
-  closes: boolean;
-  /** The text up to the next tag, still escaped. */
-  words: string;
-}
-
-/** The tags of a part, in order: an empty element's opens and closes. The document's time is looked
- * at all along, so nothing a reader does with a tag can hold the host for long. */
-function* tagsOf({ read, tick }: Archive, part: string): Generator<Tag> {
-  const bytes = read(part);
-  const xml = bytes ? strFromU8(bytes) : "";
-  let at = xml.indexOf("<");
-  let looked = 0;
-  for (let count = 0; at >= 0; count++) {
-    if (count % 16 === 0 || at - looked > 65_536) {
-      looked = at;
-      tick();
-    }
-    const end = xml.indexOf(">", at);
-    if (end < 0) return;
-    const next = xml.indexOf("<", end);
-    const tag = xml.slice(at + 1, end);
-    const name = /^\/?([^\s/>]*)/.exec(tag)?.[1] ?? "";
-    const ending = tag.startsWith("/");
-    yield {
-      name,
-      local: name.slice(name.indexOf(":") + 1),
-      tag,
-      opens: !ending,
-      closes: ending || tag.endsWith("/"),
-      words: xml.slice(end + 1, next < 0 ? undefined : next),
-    };
-    at = next;
-  }
-}
-
-const attribute = (tag: string, name: string) => {
-  const found = new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
-  return found === undefined ? undefined : decode(found);
-};
+import { attribute, decode, tagsOf, targets } from "./xml.js";
 
 /** Lines of text, no more of them than a comparison shows. */
 class Lines {
@@ -132,30 +74,6 @@ function linesOf(archive: Archive, part: string, { text, skip, line }: Reading):
 const WORD: Reading = { text: /^w:t$/, skip: /^(mc:Fallback|w:del)$/, line: /^w:p$/ };
 const DRAWING: Reading = { text: /^a:t$/, skip: /^mc:Fallback$/, line: /^a:p$/ };
 const OPEN: Reading = { skip: /^text:tracked-changes$/, line: /^(text:p|text:h)$/ };
-
-/** The longest path of a part: a longer one names none. */
-const MAX_PATH = 1000;
-
-/** The targets of a part's relationships, by id, as paths in the archive. */
-function targets(archive: Archive, part: string): Map<string, string> {
-  const at = part.lastIndexOf("/");
-  const folder = part.slice(0, at);
-  const found = new Map<string, string>();
-  for (const { local, tag } of tagsOf(archive, `${folder}/_rels/${part.slice(at + 1)}.rels`)) {
-    // a link to a page is no part, and may be no address at all
-    if (local !== "Relationship" || attribute(tag, "TargetMode") === "External") continue;
-    const target = attribute(tag, "Target") ?? "";
-    if (target.length > MAX_PATH) continue;
-    // each path begins with the folder, however short its target
-    archive.tick(folder.length + target.length);
-    const path = [];
-    for (const step of (target.startsWith("/") ? target : `${folder}/${target}`).split("/"))
-      if (step === "..") path.pop();
-      else if (step && step !== ".") path.push(step);
-    found.set(attribute(tag, "Id") ?? "", path.join("/"));
-  }
-  return found;
-}
 
 function word(archive: Archive): string[] {
   const lines = new Lines();

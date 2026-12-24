@@ -12,6 +12,9 @@ catalog:
   # @cfworker/json-schema behind core.sdk's `validate`.
   "@cfworker/json-schema": ^4.1.9
   "@valibot/to-json-schema": ^1.8.1
+  # PDF.js for every host. patches/unpdf.patch limits what one stream of a PDF unpacks to
+  # (32 MB), which PDF.js does not: a new version needs the patch again.
+  unpdf: 3.1.0
   # the parser of @portabletext/markdown, at its version
   markdown-it: ^15.0.3
   valibot: ^1.6.0

@@ -256,8 +256,16 @@ export const ReadFile = command("read", {
   errors: { ...storage, "not-a-file": NotAFile },
 });
 const From1 = s.optional(s.integer({ minimum: 1 }));
-/** Why a file can't be read as a document. */
-export const UNREADABLE = ["not-text", "too-large", "damaged", "protected"] as const;
+/** Why a file can't be read as a document: `busy`, not now, as too many are being read;
+ * `not-on-this-host`, as its host lacks what the reading needs. */
+export const UNREADABLE = [
+  "not-text",
+  "too-large",
+  "damaged",
+  "protected",
+  "busy",
+  "not-on-this-host",
+] as const;
 export type UnreadableReason = (typeof UNREADABLE)[number];
 
 /** The longest text `read-document` answers with, in characters. */

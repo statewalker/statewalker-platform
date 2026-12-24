@@ -53,6 +53,7 @@ import {
   OpenWith,
   Paste,
   ProjectFiles,
+  ReadDocument,
   ReadFile,
   Rename,
   StatFile,
@@ -318,6 +319,10 @@ export async function scenario({
     ),
     /^%PDF-1\.4/,
   );
+  const reading = rt(A, "run", ReadDocument.id, { uri: "resource://notes/paper.pdf" });
+  // its text, read in a Worker the host's Worker Loader loads: the in-process host has none
+  if (host === undefined || host === "node") await assert.rejects(reading, /not-on-this-host/);
+  else assert.equal((await reading).markdown, "Hello from a PDF");
   show(
     "client halves the page loads",
     (await rt(A, "clientModules")).map((m: Json) => m.id),

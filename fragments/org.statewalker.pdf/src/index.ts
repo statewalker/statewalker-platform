@@ -1,4 +1,5 @@
-// PROTOTYPE fragment: PDF. Opens `application/pdf` resources in a PDF viewer. Two halves:
+// PROTOTYPE fragment: PDF. Opens `application/pdf` resources in a PDF viewer, and reads them as
+// documents (document.ts, in the app runtime, from what server.ts reads in a Worker of its own). The viewer has two halves:
 //   - views.ts (runs in the app runtime): the "editor" view, a surface with a `PdfViewer`;
 //   - client.ts (runs in the page): `PdfViewer` itself, on EmbedPDF.
 // The page learns which client halves to load from runtime.clientModules(); a runtime without this
@@ -7,15 +8,41 @@
 // Source of the pattern: statewalker-platform fragments/system.a2ui (a fragment contributes a
 // catalog component to the `catalog` point) and apps/files' editors chosen by MIME type.
 
-import { defineFragment } from "@statewalker/core.sdk";
-import { FileContent } from "@statewalker/system.files/api";
-import { ID as PDF, PDF_VIEWER } from "./api.js";
+import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
+import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
+import { readBytes, Unreadable } from "@statewalker/system.files/content";
+import { ID as PDF, PDF_VIEWER, PdfReader, type PdfReaderApi } from "./api.js";
+import { pdfDocument } from "./document.js";
+import { LIMITS } from "./pages.js";
+import type { server } from "./server.js";
 import { views } from "./views.js";
 
 export default defineFragment({
   id: PDF,
   title: "PDF",
   requires: [FileContent],
+  bindings: { loader: true },
   client: { source: "client.ts", components: [PDF_VIEWER] },
-  contributes: views(),
+  contributes: [
+    ...views(),
+    // its server part, as the runtime: the file's bytes come from the resource
+    adapter<PdfReaderApi, typeof server>(PdfReader, (f) => {
+      const runtime = f.asRuntime();
+      return { read: (bytes, limits) => runtime.server.read(bytes, limits) };
+    }),
+    provide(MarkdownAdapter, {
+      level: "resource",
+      mime: ["application/pdf"],
+      extensions: [".pdf"],
+      create: (resource) => ({
+        async document() {
+          const bytes = await readBytes(resource.require(FileContent), LIMITS.size);
+          if (!bytes) return undefined;
+          const text = await resource.mount.workspace.requireFor(PdfReader, undefined).read(bytes);
+          if ("reason" in text) throw new Unreadable(text.reason);
+          return pdfDocument(text);
+        },
+      }),
+    }),
+  ],
 });

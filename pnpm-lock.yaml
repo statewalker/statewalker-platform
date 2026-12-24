@@ -399,6 +399,9 @@ catalogs:
     typescript-js:
       specifier: npm:typescript@6.0.3
       version: 6.0.3
+    unpdf:
+      specifier: 3.1.0
+      version: 3.1.0
     valibot:
       specifier: ^1.6.0
       version: 1.6.0
@@ -432,6 +435,11 @@ overrides:
   '@cloudflare/sandbox>zod': ^4.6.6
   '@statewalker/fsm.process': file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
   '@statewalker/fsm.process>@statewalker/webrun-views': ^0.4.0
+
+patchedDependencies:
+  unpdf:
+    hash: 1a3b0702d74be9fe1dd8ef49f980c6f2aa4fdf9e5f6924833209bcbe0abb9b1f
+    path: patches/unpdf.patch
 
 importers:
 
@@ -2924,6 +2932,9 @@ importers:
       '@statewalker/core.ui.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.ui.view-shadcn
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../org.statewalker.compare
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -2997,6 +3008,9 @@ importers:
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
+      unpdf:
+        specifier: 'catalog:'
+        version: 3.1.0(patch_hash=1a3b0702d74be9fe1dd8ef49f980c6f2aa4fdf9e5f6924833209bcbe0abb9b1f)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3004,18 +3018,27 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/core.host.workerd':
+        specifier: workspace:^
+        version: link:../../packages/core.host.workerd
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@statewalker/webrun-biscuit':
+        specifier: catalog:platform
+        version: 0.3.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.5.0
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
@@ -3025,6 +3048,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261210.1
 
   fragments/org.statewalker.peershare:
     dependencies:
@@ -11254,6 +11280,17 @@ packages:
     resolution: {integrity: sha512-D4g+mxFeQGQHzCfnvij+R35ukJ0658Zzudw7j16p4tBBbNasKkKM4SocYxqhwT5xA7a9JYWDzKkEFyMlRi5sng==}
     engines: {node: '>=20'}
 
+  unpdf@3.1.0:
+    resolution: {integrity: sha512-QR8UEfSvfKoj6dJ94p9Ao91ozcyGQlUHwYs3/ev0fYXW++WMBo7KFQYQ9VAvnDzbx+WHeaf/ZsacUaUqnWfhYg==}
+    peerDependencies:
+      '@napi-rs/canvas': ^0.1.69 || ^1.0.0
+      pdfjs-dist: '*'
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+      pdfjs-dist:
+        optional: true
+
   use-callback-ref@1.3.3:
     resolution: {integrity: sha512-jQL3lRnocaFtu3V00JToYz/4QkNWswxijDaCVNZRiRTO3HQDLsdu1ZtmIUvV4yPp+rvWm5j0y0TG/S61cuijTg==}
     engines: {node: '>=10'}
@@ -19119,6 +19156,8 @@ snapshots:
       pathe: 2.0.3
 
   unlimited-timeout@0.1.0: {}
+
+  unpdf@3.1.0(patch_hash=1a3b0702d74be9fe1dd8ef49f980c6f2aa4fdf9e5f6924833209bcbe0abb9b1f): {}
 
   use-callback-ref@1.3.3(@types/react@19.3.0)(react@19.3.1):
     dependencies:

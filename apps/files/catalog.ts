@@ -18,7 +18,9 @@ import markdownPackage from "@statewalker/fragment.markdown/package.json" with {
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import office from "@statewalker/fragment.office";
 import officeTexts from "@statewalker/fragment.office/l10n";
-import pdf from "@statewalker/fragment.pdf";
+import pdfRuntime from "@statewalker/fragment.pdf";
+import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
+import { server as pdfServer } from "@statewalker/fragment.pdf/server";
 import portableText from "@statewalker/fragment.portable-text";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
@@ -39,6 +41,8 @@ import { filesApp } from "./application.ts";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+// the PDF fragment's server part reads a PDF in a Worker of its own
+const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 // so are the versioned documents'
