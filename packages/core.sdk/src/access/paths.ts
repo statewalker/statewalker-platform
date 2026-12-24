@@ -53,7 +53,7 @@ const lower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b);
  * reads it (core.sdk's `parseUri`: `.` and `..` resolved, `%xx` decoded, then the files
  * layer's normalisation of that decoded path), without a trailing slash. Any other string is returned as it is. */
 export function resourceOf(uri: string): string {
-  if (!/^resource(?:\+[\w.-]+)?:\/\//i.test(uri)) return uri;
+  if (!/^ *resource(?:\+[\w.-]+)?:\/\//i.test(uri)) return uri;
   try {
     const url = new URL(uri);
     // then as the files layer reads the decoded path (webrun-files' normalizePath): empty and `.`

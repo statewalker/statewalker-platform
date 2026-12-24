@@ -65,7 +65,10 @@ function guard(
   }
   let out = byFiles.get(files);
   if (!out) {
-    const uriOf = (path: string) => (path === "/" ? root : `${root}${path}`);
+    // the path is a name as it is: what an address reads otherwise is escaped
+    const uriOf = (path: string) =>
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: an address drops them
+      path === "/" ? root : root + path.replace(/[\u0000-\u001f%#?]| $/g, encodeURIComponent);
     const guarded = new GuardedFilesApi(
       new FilteredFilesApi(files, (path) => access(uriOf(path)) !== "hidden"),
       [

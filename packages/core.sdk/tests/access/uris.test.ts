@@ -8,7 +8,8 @@ import { parseUri } from "../../src/workspace.js";
 test.each([
   "resource://notes/private/plan.md",
   "resource://notes/private/my plan.md",
-  "  resource://notes/private/plan.md  ",
+  "resource://notes/private/plan.md%20",
+  "resource://notes/private /plan.md",
   "Resource://notes/private/plan.md",
   "RESOURCE+html://notes/private/plan.md?w=1",
   "resource://notes/pri%76ate/plan.md",
@@ -40,6 +41,19 @@ test.each([
   "resource+html+x://notes/private/plan.md",
 ])("%s opens nothing", (uri) => {
   expect(() => parseUri(uri)).toThrow("Unknown URI scheme");
+});
+
+test.each([
+  " resource://notes/private/plan.md",
+  "resource://notes/private/plan.md ",
+  "resource://notes/private/plan.md #part",
+  "resource+html://notes/private/plan.md ?w=1",
+])("%j opens nothing: the parser drops the space, another reader may not", (uri) => {
+  expect(() => parseUri(uri)).toThrow("Not a resource URI");
+});
+
+test("an address with a space before it is held to the rules of what it names", () => {
+  expect(resourceOf(" resource://notes/private/plan.md")).toBe("resource://notes/private/plan.md");
 });
 
 test("an id names its URI, spaces and all; a text names none", () => {

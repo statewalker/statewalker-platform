@@ -1,7 +1,7 @@
 // A file hidden from a member is not read by them, however its address is written.
 
 import { expect, test } from "vitest";
-import { ListFiles, ReadFile, WriteFile } from "../src/api.js";
+import { ListFiles, ReadFile, SaveFile, WriteFile } from "../src/api.js";
 import { testRuntime } from "./app.js";
 
 test("a hidden file is missing under every spelling of its address", async () => {
@@ -40,4 +40,46 @@ test("a hidden file is missing under every spelling of its address", async () =>
       status: 200,
       value: { entries: [{ uri: "resource://notes/open.md", name: "open.md" }] },
     });
+});
+
+test("a read-only file is not written under any spelling of its address", async () => {
+  const s = await testRuntime();
+  await s.run(WriteFile, { uri: "resource://notes/locked/a.md", text: "TEXT" });
+  await s.api("share", "bob", "editor");
+  await s.api("setRules", [{ path: "resource://notes/locked", mode: "read", user: "bob" }]);
+  const bob = await s.h.login("bob");
+  for (const uri of [
+    "resource://notes/locked/a.md",
+    " resource://notes/locked/a.md",
+    "resource://notes/locked/a.md ",
+    "Resource://notes/locked/a.md",
+  ]) {
+    expect((await s.request(WriteFile, { uri, text: "NEW" }, bob)).status, uri).not.toBe(200);
+    expect((await s.request(SaveFile, { uri, text: "NEW" }, bob)).status, uri).not.toBe(200);
+  }
+  expect(
+    (await s.request(ReadFile, { uri: "resource://notes/locked/a.md" }, bob)).value?.text,
+  ).toBe("TEXT");
+});
+
+test("a rule on a name with signs an address reads otherwise is about that name", async () => {
+  const s = await testRuntime();
+  const names = ["a#b.md", "a", "100%25.md", "end "];
+  const uri = (name: string) => `resource://notes/${encodeURIComponent(name)}`;
+  for (const name of names) await s.run(WriteFile, { uri: uri(name), text: "TEXT" });
+  await s.api("share", "bob", "editor");
+  await s.api(
+    "setRules",
+    names
+      .filter((name) => name !== "a")
+      .map((name) => ({ path: uri(name), mode: "hidden", user: "bob" })),
+  );
+  const bob = await s.h.login("bob");
+  expect(await s.request(ListFiles, { uri: "resource://notes" }, bob)).toMatchObject({
+    value: { entries: [{ name: "a" }] },
+  });
+  for (const name of names)
+    expect((await s.request(ReadFile, { uri: uri(name) }, bob)).value?.text, name).toBe(
+      name === "a" ? "TEXT" : undefined,
+    );
 });
