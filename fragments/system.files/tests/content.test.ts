@@ -73,7 +73,7 @@ test("Markdown: a fence is closed by its own kind only, and an empty text has no
 test("Markdown: headings are those the blocks have", () => {
   const document = markdownDocument(
     "a.md",
-    "- ```sh\n  # comment\n  ```\n\n# Real\n\nTitle\n=====\n\nSub\n---\n\n> # quoted\n\n# Last\n\n```\nopen",
+    "- ```sh\n  # comment\n  ```\n\n# Real\n\nTitle\n=====\n\nSub\n---\n\n> # quoted\n\n<!--\n# hidden\n-->\n\n<pre>\n# comment\n</pre>\n\n# Last\n\n```\nopen",
   );
   expect(document.sections.map(({ title, level }) => [title, level])).toEqual([
     ["a.md", 0],
@@ -119,9 +119,20 @@ test("crafted text is read in time, or refused", () => {
   );
   expect(many.blocks()).toHaveLength(6000);
   expect(markdownDocument("a.md", `# ${"x".repeat(1000)}`).sections[0]?.title).toHaveLength(300);
+  const table = `${"a|".repeat(200)}\n${"-|".repeat(200)}\n${"a\n".repeat(330)}\n`;
+  for (const text of [
+    table.repeat(1000),
+    `${">".repeat(99)}a\n${"a\n".repeat(900_000)}`,
+    "#\n".repeat(900_000),
+  ])
+    expect(() => markdownDocument("a.md", text)).toThrow(Unreadable);
+  expect(markdownDocument("a.md", "\\[".repeat(500_000)).blocks()).toHaveLength(1);
+  const shared = `[a]: http://a.example/${"x".repeat(1900)}\n\n${"# h\n[a]\n".repeat(5000)}`;
+  expect(() => markdownDocument("a.md", shared).blocks()).toThrow(Unreadable);
   const said = (text: string) => () =>
     blocksToMarkdown([{ _type: "block", _key: "a", children: [{ _type: "span", text }] }]);
   expect(said(`${"\\".repeat(200_000)}.`)).toThrow(Unreadable);
+  expect(said(`${"\\".repeat(900)}x.`.repeat(2000))).toThrow(Unreadable);
   expect(said("*_[`".repeat(490_000))).toThrow(Unreadable);
   expect(performance.now() - start).toBeLessThan(15_000);
 }, 30_000);
