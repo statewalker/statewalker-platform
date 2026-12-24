@@ -11,10 +11,8 @@ import { type EmbeddingModel, openModel } from "@statewalker/indexer-model2vec";
 const FOLDER = "model";
 /** How much of the model's table an isolate keeps: all its instances share it. */
 const CACHE_BYTES = 16 * 1024 * 1024;
-/** How many parts of the table are read at once, and the letters embedded at once. What a text needs
- * is all in memory until it is embedded, a host may read a whole file for a part of it, and a
- * Worker has 128 MB: anyone who writes a note, or searches, chooses the text. */
-const READS = 6;
+/** The letters embedded at once. What a text needs of the table is all in memory until it is
+ * embedded, and a Worker has 128 MB: anyone who writes a note, or searches, chooses the text. */
 const PIECE = 2000;
 
 /** The least similarity (cosine) that counts as found. With both published models, in English,
@@ -39,35 +37,16 @@ export function modelOf(shipped: ShippedFiles | undefined): Promise<EmbeddingMod
 
 async function open(shipped: ShippedFiles): Promise<EmbeddingModel | undefined> {
   if (!(await shipped.read(`${FOLDER}/manifest.json`))) return undefined;
-  const read = few(READS, shipped.read);
   return openModel(
     {
       async read(file, range) {
-        const bytes = await read(`${FOLDER}/${file}`, range);
+        const bytes = await shipped.read(`${FOLDER}/${file}`, range);
         if (!bytes) throw new Error(`The model's file ${file} is missing`);
         return bytes;
       },
     },
     { cacheBytes: CACHE_BYTES },
   );
-}
-
-/** `call`, at most `most` at a time; the others wait their turn. */
-function few<A extends unknown[], T>(most: number, call: (...args: A) => Promise<T>) {
-  let running = 0;
-  const waiting: (() => void)[] = [];
-  return async (...args: A): Promise<T> => {
-    if (running >= most) await new Promise<void>((turn) => waiting.push(turn));
-    else running++;
-    try {
-      return await call(...args);
-    } finally {
-      // its place goes to the next one waiting
-      const next = waiting.shift();
-      if (next) next();
-      else running--;
-    }
-  };
 }
 
 /** Where to end the piece of `text` that starts at `from`: after a word, when it has some. */

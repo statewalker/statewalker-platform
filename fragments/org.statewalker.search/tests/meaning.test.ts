@@ -169,23 +169,15 @@ test("several folders are searched in one order, each block once", async () => {
   await expect(search(at("a", "nowhere-else/x")).then((r) => r.length)).resolves.toBe(1);
 }, 60_000);
 
-test("a long text reads little of the model at once, on a host that answers whole files", async () => {
+test("a long text is embedded a piece at a time, all of it", async () => {
   const files = await modelFiles();
-  let now = 0;
-  let most = 0;
   const model = await modelOf({
-    async read(file) {
-      most = Math.max(most, ++now);
-      await new Promise((r) => setTimeout(r, 1));
-      now--;
-      return files.get(file.replace("model/", ""));
-    },
+    read: async (file) => files.get(file.replace("model/", "")),
   });
   if (!model) throw new Error("no model");
   const all = "car automobile auto doctor physician arzt money salary gehalt garden flowers ";
   const embed = vi.spyOn(model, "embed");
   const long = await embedText(model, all.repeat(100));
-  expect(most).toBeLessThanOrEqual(6);
   // a piece at a time, and the same vector as the short text that says the same
   for (const [text] of embed.mock.calls) expect(text.length).toBeLessThanOrEqual(2000);
   const short = await model.embed(all);

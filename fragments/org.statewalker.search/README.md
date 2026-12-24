@@ -98,7 +98,7 @@ A search finds texts that say the same in other words, or in another language: "
 node ../../fragments/org.statewalker.search/scripts/ship-model.ts .
 ```
 
-It downloads `minishlab/blink-multilingual-64M` (MIT license) at a fixed revision, checks it, and writes 67 MB to `shipped/org.statewalker.search/model/`, which git ignores. `MODEL_DIR=<folder>` takes the model's files from a folder instead. Then build or serve the application. Nothing is downloaded while it runs, and an application without the model searches by words only. The table is cut into files of 64 KB and read a few at a time, a long text in pieces, so that a note or a query of any kind stays well within a Cloudflare Worker's memory.
+It downloads `minishlab/blink-multilingual-64M` (MIT license) at a fixed revision, checks it, and writes 67 MB to `shipped/org.statewalker.search/model/`, which git ignores. `MODEL_DIR=<folder>` takes the model's files from a folder instead. Then build or serve the application. Nothing is downloaded while it runs, and an application without the model searches by words only. The table is cut into files of 64 KB, what is read of it at once, and a long text is embedded in pieces, so that a note or a query of any kind stays well within a Cloudflare Worker's memory.
 
 ## Test
 
