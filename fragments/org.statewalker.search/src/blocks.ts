@@ -57,6 +57,21 @@ const slug = (title: string) =>
     .trim()
     .replace(/[\s-]+/g, "-");
 
+/** A Markdown heading's title, without the hashes that may close it; undefined for another line. Its
+ * time grows with the line's length only, whatever the line holds. */
+export function headingOf(line: string): string | undefined {
+  const marks = /^#{1,6}(?=\s)/.exec(line);
+  if (!marks) return undefined;
+  const text = line.slice(marks[0].length).trim();
+  if (!text) return undefined;
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  // hashes only are a title of one
+  const title = text.slice(0, end).trimEnd() || "#";
+  // U+2028 and U+2029 end a line too
+  return /[\u2028\u2029]/.test(title) ? undefined : title;
+}
+
 function markdownBlocks(path: string, lines: string[]): TextBlock[] {
   const blocks: TextBlock[] = [];
   const seen = new Map<string, number>();
@@ -81,13 +96,12 @@ function markdownBlocks(path: string, lines: string[]): TextBlock[] {
   let fence = false;
   lines.forEach((line, i) => {
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-    const heading = fence ? null : /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
-    if (!heading) {
+    const title = fence ? undefined : headingOf(line);
+    if (title === undefined) {
       current.body.push(line);
       return;
     }
     close(i);
-    const title = heading[2] ?? "";
     const base = slug(title) || "section";
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);

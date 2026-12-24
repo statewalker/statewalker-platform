@@ -3,7 +3,7 @@
 // and a stable hash.
 
 import { describe, expect, test } from "vitest";
-import { blocksOf, hashOf, indexable } from "../src/blocks.js";
+import { blocksOf, hashOf, headingOf, indexable } from "../src/blocks.js";
 
 describe("blocksOf", () => {
   test("splits Markdown at its headings, with 1-based line ranges and unique keys", () => {
@@ -46,6 +46,32 @@ describe("blocksOf", () => {
     expect(sections.every((s) => s.text.length <= 1600)).toBe(true);
     expect(sections.at(-1)?.endLine).toBe(59);
   });
+});
+
+test("headingOf: the title of a heading, without its closing hashes", () => {
+  const titles = {
+    "# Title": "Title",
+    "###### Deep ##  ": "Deep",
+    "#\tC# ": "C",
+    "# a # b # #": "a # b #",
+    "# ###": "#",
+    "####### Seven": undefined,
+    "#Title": undefined,
+    "# ": undefined,
+    " # Indented": undefined,
+  };
+  for (const [line, title] of Object.entries(titles))
+    expect([line, headingOf(line)]).toEqual([line, title]);
+});
+
+test("a long heading is split in no time, whatever it holds", () => {
+  const gap = " ".repeat(200_000);
+  const start = performance.now();
+  expect(headingOf(`# a${gap}b`)).toBe(`a${gap}b`);
+  expect(headingOf(`# a${gap}b\u2028x`)).toBeUndefined();
+  expect(headingOf(`# a${" #".repeat(100_000)}b`)).toMatch(/^a # .*b$/);
+  expect(blocksOf("a.md", `# a${gap}b\nText.`)).toHaveLength(1);
+  expect(performance.now() - start).toBeLessThan(1000);
 });
 
 test("indexable: text files, prose, data and code, never in dot folders or node_modules", () => {
