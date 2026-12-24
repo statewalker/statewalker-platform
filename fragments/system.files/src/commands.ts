@@ -2,7 +2,6 @@
 // URI. Each goes through `FileContent` / `ProjectFiles` (so writes mark the resource changed and
 // open views follow); none knows a backend.
 
-import type { Workspace } from "@statewalker/core.sdk";
 import { Access, command, fail, fromBase64, toBase64 } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
@@ -54,16 +53,6 @@ async function filePaths(
   return { paths, truncated: false };
 }
 
-/** The project and path a resource URI names ("" for a project's root). */
-const locate = (workspace: Workspace, uri: string) => {
-  const resource = resourceAt(workspace, uri);
-  return {
-    resource,
-    files: resource.mount.require(ProjectFiles).files,
-    path: `/${resource.path}`,
-  };
-};
-
 /** A file's size, MIME type and modification time, as an entry has them (none undefined). */
 const fileFields = (size: number, mimeType: string, mtime: number | undefined) => ({
   size,
@@ -83,8 +72,8 @@ export const commands = () => [
 
   command(
     ReadFile,
-    refusing(ReadFile, async ({ workspace }, { uri, encoding = "text" }) => {
-      const { resource, files, path } = locate(workspace, uri);
+    refusing(ReadFile, async (ctx, { uri, encoding = "text" }) => {
+      const { resource, files, path } = located(ctx, uri);
       const stats = await files.stats(path);
       if (stats?.kind !== "file") return fail(ReadFile, "not-a-file", { uri });
       const content = resource.require(FileContent);
@@ -112,8 +101,8 @@ export const commands = () => [
 
   command(
     StatFile,
-    refusing(StatFile, async ({ workspace }, { uri }) => {
-      const { resource, files, path } = locate(workspace, uri);
+    refusing(StatFile, async (ctx, { uri }) => {
+      const { resource, files, path } = located(ctx, uri);
       const stats = await files.stats(path);
       if (!stats) return { uri, exists: false as const };
       return {
@@ -128,15 +117,15 @@ export const commands = () => [
 
   command(
     ListFiles,
-    refusing(ListFiles, async ({ workspace }, { uri }) => {
+    refusing(ListFiles, async (ctx, { uri }) => {
       if (!uri)
         return {
-          entries: workspace
+          entries: ctx.workspace
             .mounts()
             .map((p): Entry => ({ uri: p.root, name: p.title, kind: "directory" })),
         };
-      const { resource, files, path } = locate(workspace, uri);
-      const base = uri.replace(/\/$/, "");
+      // as the caller: what is hidden from them is not listed
+      const { uri: base, resource, files, path } = located(ctx, uri);
       const entries: Entry[] = [];
       for await (const e of files.list(path)) {
         const child = resource.mount.resource(e.path.slice(1));

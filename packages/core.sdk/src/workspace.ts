@@ -120,7 +120,9 @@ export function parseUri(uri: string): ParsedUri {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused
   if (/[\u0000-\u001f]/.test(uri)) throw new Error(`Not a resource URI: ${uri}`);
   const url = new URL(uri);
-  const [scheme, view] = url.protocol.slice(0, -1).split("+");
+  const [scheme, view, more] = url.protocol.slice(0, -1).split("+");
+  // `resource+://` and `resource+html+x://` are no other names of what `resource://` opens
+  if (view === "" || more !== undefined) throw new Error(`Unknown URI scheme: ${uri}`);
   if (scheme === "workspace") return { kind: "workspace", id: `${url.hostname}${url.pathname}` };
   if (scheme === "mount") return { kind: "mount", mount: url.hostname };
   if (scheme === "project") return { kind: "project", project: decodeURIComponent(url.hostname) };

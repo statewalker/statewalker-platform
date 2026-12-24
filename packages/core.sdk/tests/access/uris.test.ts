@@ -33,6 +33,15 @@ test.each(["\t", "\n", "\r", "\0", "\u001f"])("a URI with %j in it opens nothing
     expect(() => parseUri(uri)).toThrow("Not a resource URI");
 });
 
+test.each([
+  "resource+://notes/private/plan.md",
+  "resource++://notes/private/plan.md",
+  "Resource+://notes/private/plan.md",
+  "resource+html+x://notes/private/plan.md",
+])("%s opens nothing", (uri) => {
+  expect(() => parseUri(uri)).toThrow("Unknown URI scheme");
+});
+
 test("an id names its URI, spaces and all; a text names none", () => {
   expect(urisIn("editor:resource://notes/a.md#2")).toEqual(["resource://notes/a.md"]);
   expect(urisIn("editor:resource://notes/my plan.md#2")).toEqual(["resource://notes/my plan.md"]);
