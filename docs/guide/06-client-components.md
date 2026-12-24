@@ -70,8 +70,8 @@ export interface ClientModule {
 
 | Method | Registers | Used by |
 | --- | --- | --- |
-| `component(name, Component)` | a React component of the page's registry; it gets webrun-views-react's `ComponentProps` (`client`, `surfaceId`, `props`, `write`) and draws its view object's data model | notes, fsm-process, chat, wiki, explorer |
-| `define(name, render, props)` | a plain-DOM component: `render(props, context)` returns an element or `{ element, update, dispose }`; `props` are its bindable properties | markdown, system.files (`CodeEditor`), pdf |
+| `component(name, Component)` | a React component of the page's registry; it gets webrun-views-react's `ComponentProps` (`client`, `surfaceId`, `props`, `write`) and draws its view object's data model | notes, fsm-process, chat, wiki, explorer, pdf |
+| `define(name, render, props)` | a plain-DOM component: `render(props, context)` returns an element or `{ element, update, dispose }`; `props` are its bindable properties | markdown, system.files (`CodeEditor`) |
 | `surface(info)` | a surface's tab: `match`, `title`, `shortTitle`, `icon`, `zone` (`main`, `side`, `aside`, `settings`), `width`, `group`, `home` | most client halves |
 | `pageItems(menu, items)` | menu items only a page can run | system.explorer |
 

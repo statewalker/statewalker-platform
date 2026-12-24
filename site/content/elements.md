@@ -109,7 +109,7 @@ app runtime. The other two are:
   (`viewType({ title, icon })`), and the hub sends the title, translated, and the icon with each
   surface. The PDF fragment's client half draws its viewer:
 
-```ts src="fragments/org.statewalker.pdf/src/client.ts"
+```tsx src="fragments/org.statewalker.pdf/client/client.tsx"
 ```
 
 ## HTTP and RPC
