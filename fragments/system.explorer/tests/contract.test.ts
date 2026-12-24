@@ -66,13 +66,20 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
       .filter((m) => m.command === id)
       .map(({ menu, title, group, key, icon, when }) => ({ menu, title, group, key, icon, when }));
   expect(own(api.ShowExplorer.id)).toEqual([
-    { menu: "view", title: "Explorer", group: "1", key: "Alt+E", icon: "files", when: undefined },
+    {
+      menu: "view",
+      title: "Explorer",
+      group: "files",
+      key: "Alt+E",
+      icon: "files",
+      when: undefined,
+    },
   ]);
   expect(own(api.Properties.id)).toEqual([
     {
       menu: "view",
       title: "File Properties",
-      group: "1",
+      group: "files",
       key: "Alt+Enter",
       icon: "info",
       when: undefined,
@@ -80,7 +87,7 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
     {
       menu: api.CONTEXT_MENU,
       title: "Properties",
-      group: "5",
+      group: "about",
       key: undefined,
       icon: "info",
       when: ["file", "directory", "mount"],
@@ -90,17 +97,16 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
     ["file", "New Explorer"],
     [api.CONTEXT_MENU, "Open in New Explorer"],
   ]);
-  // the context menu's first group and the toolbar keep their order
+  // the context menu's groups and the toolbar keep their order
   const of = (menu: string, group?: string) =>
     items.filter((m) => m.menu === menu && m.group === group).map((m) => m.command);
-  expect(of(api.CONTEXT_MENU, "1")).toEqual([
+  expect(of(api.CONTEXT_MENU, "open")).toEqual([
     "system.files/open",
     "system.files/open-with",
     api.OpenPanel.id,
     api.NewExplorer.id,
   ]);
-  expect(of(api.CONTEXT_MENU, "5")).toEqual([
-    "system.files/copy-path",
+  expect(of(api.CONTEXT_MENU, "about").sort()).toEqual([
     api.Properties.id,
     "system.files/configure-default-editor",
   ]);
@@ -110,8 +116,8 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
     "system.files/new-folder",
     api.CollapseAll.id,
   ]);
-  expect(of(api.TITLE_MENU, "1")).toEqual(["system.files/upload", "system.files/download"]);
-  expect(of(api.TITLE_MENU, "2")).toEqual([api.Refresh.id]);
+  expect(of(api.TITLE_MENU, "transfer")).toEqual(["system.files/upload", "system.files/download"]);
+  expect(of(api.TITLE_MENU, "refresh")).toEqual([api.Refresh.id]);
 });
 
 // The amended declaration API (statewalker/statewalker-root#1020): its tokens and keys, built by

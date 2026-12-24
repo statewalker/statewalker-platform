@@ -41,7 +41,7 @@ export default defineFragment({
     command(AddTodo, async (ctx, { text }) => ({ items: await ctx.get(Todos).add(text) })),
     command(ClearTodos, async (ctx) => ({ items: await ctx.get(Todos).clear() })),
     command(ShowTodos, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TodosView) }), {
-      menu: { menu: "view", group: "5", icon: "list" },
+      menu: { menu: "view", group: "notes", order: 2, icon: "list" },
     }),
 
     // the Todos view: one object per runtime. The text typed (a field subscribers write) and Add

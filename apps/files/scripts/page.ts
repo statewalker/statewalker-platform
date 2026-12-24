@@ -64,12 +64,15 @@ export async function filesPageChecks(
   const row = (name: string) => tree.getByRole("treeitem", { name, exact: false }).first();
   // the editors are CodeMirror: its content element takes fill() and shows the text
   const code = (surfaceId: string) => panel(surfaceId).locator(".cm-content").first();
-  const menu = async (bar: string, item: string) => {
+  /** Opens a menu of the bar, then its submenus, and runs the last entry named. */
+  const menu = async (bar: string, ...items: string[]) => {
     await page
       .getByRole("menubar", { name: "Menu bar" })
       .getByRole("menuitem", { name: bar })
       .click();
-    await page.getByRole("menuitem", { name: item }).click();
+    // a submenu by its whole name: "New" is also the start of "New Explorer"; an entry's has its key
+    for (const [i, name] of items.entries())
+      await page.getByRole("menuitem", { name, exact: i < items.length - 1 }).click();
   };
   const dialog = page.getByRole("dialog");
   const shot = async (name: string) => {
@@ -173,12 +176,12 @@ export async function filesPageChecks(
   console.log("   Keep mine: the typing saved over theirs, the conflict is gone");
 
   await tree.locator('[data-uri="resource://notes"]').click(); // the project's root: new entries go there
-  await menu("File", "New File…");
+  await menu("File", "New", "New File…");
   await dialog.getByLabel("Name").fill("ideas.md");
   await dialog.getByRole("button", { name: "OK" }).click();
   await row("ideas.md").waitFor();
   await tab("ideas.md").waitFor();
-  console.log("   File > New File…, answered in the dialog: ideas.md listed and opened");
+  console.log("   File > New > New File…, answered in the dialog: ideas.md listed and opened");
   await row("ideas.md").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rename…" }).click();
   await dialog.getByLabel("Name").fill("plans.md");
@@ -257,7 +260,7 @@ export async function filesPageChecks(
   await page.getByRole("menuitem", { name: "Open in File Panel" }).waitFor();
   await shot("2-context-menu");
   await page.keyboard.press("Escape");
-  await menu("File", "New Folder…");
+  await menu("File", "New", "New Folder…");
   await dialog.getByLabel("Name").fill("drafts");
   await shot("3-dialog");
   await page.keyboard.press("Escape");
@@ -278,7 +281,7 @@ export async function filesPageChecks(
   await filePanel.getByText("2 of 3 selected").waitFor();
   await shot("5-file-panel");
   // The settings dialog: groups, a search, the User scope; a setting set there and reset.
-  await menu("View", "Settings");
+  await menu("File", "Settings");
   const settings = page.getByRole("dialog", { name: "Settings" });
   const group = (name: string) => settings.getByRole("button", { name, exact: true });
   await group("Files").click();
@@ -303,13 +306,14 @@ export async function filesPageChecks(
   await hidden.and(page.locator(":not([data-modified])")).waitFor();
   await page.keyboard.press("Escape");
   await settings.waitFor({ state: "detached" });
-  // The display language from View > Display Language…: the menus, the dialogs, the page's own
+  // The display language from View > Appearance > Display Language…: the menus, the dialogs, the page's own
   // texts and the settings follow at once. It is the user's setting (the profile), so a reload
   // keeps it; dark mode the same way. Both reset at the end, for the steps after.
-  await menu("View", "Display Language…");
+  await menu("View", "Appearance", "Display Language…");
   await dialog.getByRole("button", { name: "Français" }).click();
   const bar = page.getByRole("menubar", { name: "Barre de menus" });
   await bar.getByRole("menuitem", { name: "Fichier" }).click();
+  await page.getByRole("menuitem", { name: "Nouveau", exact: true }).click();
   await page.getByRole("menuitem", { name: "Nouveau fichier…" }).waitFor();
   await shot("6-french-menu");
   // the French sidecar's asset, served beside the page as an SVG
@@ -321,8 +325,11 @@ export async function filesPageChecks(
   if (badge !== "image/svg+xml true") throw new Error(`the French badge: ${badge}`);
   await page.keyboard.press("Escape");
   await bar.getByRole("menuitem", { name: "Affichage" }).click();
+  await page.getByRole("menuitem", { name: "Apparence" }).click();
   await page.getByRole("menuitem", { name: "Langue d'affichage…" }).waitFor();
   await shot("6-french-view-menu"); // the language item's badge: the French sidecar's asset
+  await page.keyboard.press("Escape");
+  await bar.getByRole("menuitem", { name: "Fichier" }).click();
   await page.getByRole("menuitem", { name: "Paramètres" }).click();
   const parametres = page.getByRole("dialog", { name: "Paramètres" });
   await parametres.getByRole("button", { name: "Apparence" }).click();
@@ -335,6 +342,7 @@ export async function filesPageChecks(
   await bar.getByRole("menuitem", { name: "Affichage" }).click();
   if ((await page.evaluate(() => document.documentElement.lang)) !== "fr")
     throw new Error("the reloaded page lost the language");
+  await page.getByRole("menuitem", { name: "Apparence" }).click();
   await page.getByRole("menuitem", { name: "Basculer le mode sombre" }).click();
   await page.locator("html.dark").waitFor({ state: "attached" });
   await page.reload();
@@ -349,7 +357,7 @@ export async function filesPageChecks(
   // the page turns to dir="rtl" at once, without a reload, and back to dir="ltr" with English.
   if ((await page.evaluate(() => document.documentElement.dir)) !== "ltr")
     throw new Error("the English page is not left-to-right");
-  await menu("View", "Display Language…");
+  await menu("View", "Appearance", "Display Language…");
   await dialog.getByRole("button", { name: "العربية" }).click();
   await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
   await page.locator('html[lang="ar"][dir="rtl"]').waitFor({ state: "attached" });
@@ -381,7 +389,7 @@ export async function filesPageChecks(
   );
   const s3 = await s3Target("page");
   if (s3) {
-    await menu("File", "Add S3 Storage…");
+    await menu("File", "Storage", "Add S3 Storage…");
     await dialog.getByLabel("Name", { exact: true }).fill("Team bucket");
     await dialog.getByLabel("Endpoint").fill(s3.endpoint);
     await dialog.getByLabel("Bucket", { exact: true }).fill(s3.bucket);
@@ -420,9 +428,9 @@ export async function filesPageChecks(
   await code("editor:resource://notes/docs/specs/api.md").waitFor();
   await shot("10-phone-editor");
   await page.setViewportSize({ width: 1280, height: 800 });
-  await menu("View", "Toggle Dark Mode");
+  await menu("View", "Appearance", "Toggle Dark Mode");
   await shot("11-dark");
-  await menu("View", "Toggle Dark Mode");
+  await menu("View", "Appearance", "Toggle Dark Mode");
   await page.locator("html:not(.dark)").waitFor({ state: "attached" });
 
   console.log("\n19. Icons, a big folder, several explorers, the editors, mount points");
@@ -484,12 +492,12 @@ export async function filesPageChecks(
     scope: "workspace",
   });
   // a storage kept by this page (its OPFS), whatever the host; listed in Settings > Mounts
-  await menu("File", "Mount Browser Storage");
+  await menu("File", "Storage", "Mount Browser Storage");
   await tree.locator('[data-uri="resource://browser"]').waitFor();
   await call("system.files/write", { uri: "resource://browser/hello.md", text: "# Hello\n" });
   await tree.locator('[data-uri="resource://browser/hello.md"]').waitFor();
   console.log("   Browser Storage mounted at /browser; a file written there through the page");
-  await menu("View", "Settings");
+  await menu("File", "Settings");
   await group("Mounts").click();
   await settings.getByLabel("Mount point: browser").waitFor();
   await shot("15-mounts");

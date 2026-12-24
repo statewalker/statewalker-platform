@@ -62,4 +62,27 @@ describe("PointMenu", () => {
     expect(withIcon?.querySelector("svg")).toBeTruthy();
     expect(without?.firstElementChild?.tagName).toBe("SPAN");
   });
+
+  it("titles a group and opens a submenu", async () => {
+    const chosen = vi.fn();
+    render(
+      <PointMenu
+        at={{ x: 0, y: 0 }}
+        label="View"
+        onClose={() => {}}
+        items={[
+          { label: "Jobs", heading: "Activity", onSelect: () => {} },
+          {
+            label: "Appearance",
+            onSelect: () => {},
+            items: [{ label: "Dark", onSelect: chosen }],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Activity").closest("[role=menuitem]")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Appearance" }), { key: "ArrowRight" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Dark" }));
+    expect(chosen).toHaveBeenCalledTimes(1);
+  });
 });

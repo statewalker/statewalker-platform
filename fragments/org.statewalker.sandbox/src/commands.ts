@@ -63,7 +63,7 @@ export const commands = () => [
     }),
     {
       menu: [
-        { menu: "view", group: "5", icon: "app-window" },
+        { menu: "view", group: "development", order: 3, icon: "app-window" },
         { menu: ACTIVITYBAR, icon: "app-window" },
       ],
     },

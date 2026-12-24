@@ -37,3 +37,25 @@ it("draws the menus as a Menubar whose triggers open their entries and run them"
   fireEvent.click(screen.getByRole("menuitem", { name: /New File/ }));
   expect(run).toHaveBeenCalledWith(menus[0]?.items[0]);
 });
+
+it("titles a menu's groups, and opens a submenu to run its entries", async () => {
+  const run = vi.fn();
+  const items = [
+    { command: "v/dark", title: "Dark", group: "look" },
+    { command: "v/lang", title: "Language", group: "look" },
+    { command: "v/jobs", title: "Jobs", group: "activity" },
+  ];
+  const groups = [
+    { id: "activity", title: "Activity" },
+    { id: "look", title: "Appearance", submenu: true },
+  ];
+  render(<MenuBar menus={[{ id: "view", title: "Views", items, groups }]} run={run} />);
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "Views" }), { key: "Enter" });
+  const menu = await screen.findByRole("menu");
+  expect(menu.textContent).toBe("ActivityJobsAppearance");
+  const sub = screen.getByRole("menuitem", { name: "Appearance" });
+  expect(sub.getAttribute("aria-haspopup")).toBe("menu");
+  fireEvent.keyDown(sub, { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Language" }));
+  expect(run).toHaveBeenCalledWith(items[1]);
+});

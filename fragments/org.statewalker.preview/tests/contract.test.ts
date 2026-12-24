@@ -48,7 +48,8 @@ test("its menu item is its command's declaration: View > Preview", () => {
       command: api.ShowPreview.id,
       menu: "view",
       title: "Preview",
-      group: "5",
+      group: "development",
+      order: 1,
       icon: "play",
     },
   ]);

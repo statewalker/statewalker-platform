@@ -101,7 +101,7 @@ export const commands = () => [
       const session = await ctx.get(Chats).create(whose(ctx), (title ?? "").trim(), Date.now());
       return { id: session.id, ...(await openSession(ctx, session.id)) };
     },
-    { menu: { menu: "file", group: "2", key: "Ctrl+Alt+C" } },
+    { menu: { menu: "file", group: "new", order: 3, key: "Ctrl+Alt+C" } },
   ),
   command(ListSessions, async (ctx) => ({ sessions: await ctx.get(Chats).list(whose(ctx)) })),
   command(FindSessions, async (ctx, { query }) => ({
@@ -179,6 +179,6 @@ export const commands = () => [
         params: { user: whose(ctx) },
       }),
     }),
-    { menu: { menu: "view", group: "5", icon: "messages-square" } },
+    { menu: { menu: "view", group: "assistant", order: 1, icon: "messages-square" } },
   ),
 ];

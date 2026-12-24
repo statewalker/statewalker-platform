@@ -42,7 +42,7 @@ test("the folder commands declare nothing-there, its message naming no URI", () 
     expect(token.errors?.["nothing-there"]?.description).toBe("Nothing to search there");
 });
 
-test("the search view's opener keeps its menu item (View, group 5, the search icon)", () => {
+test("the search view's opener keeps its menu item (View, with the files, the search icon)", () => {
   const show = fragment.contributes?.find(
     (c) => c.kind === "command" && c.id === api.ShowSearch.id,
   ) as { title?: string; menus?: unknown[] } | undefined;
@@ -52,7 +52,8 @@ test("the search view's opener keeps its menu item (View, group 5, the search ic
       kind: "menu",
       command: api.ShowSearch.id,
       menu: "view",
-      group: "5",
+      group: "files",
+      order: 3,
       icon: "search",
       title: "Search",
     },

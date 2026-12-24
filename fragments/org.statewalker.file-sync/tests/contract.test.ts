@@ -44,7 +44,8 @@ test("its menu item is its command's declaration: View > File sync; no client ha
       command: api.ShowSync.id,
       menu: "view",
       title: "File sync",
-      group: "5",
+      group: "sharing",
+      order: 1,
       icon: "refresh-cw",
     },
   ]);

@@ -241,8 +241,8 @@ export const commands = () => [
     },
     {
       menu: [
-        { menu: "file", group: "4" },
-        { menu: TITLE_MENU, title: "Add S3 Storage…", group: "3", icon: "cloud" },
+        { menu: "file", group: "open.storage", order: 1 },
+        { menu: TITLE_MENU, title: "Add S3 Storage…", group: "project", icon: "cloud" },
       ],
     },
   ),
@@ -342,7 +342,7 @@ export const commands = () => [
     }),
     {
       menu: [
-        { menu: "view", group: "3" },
+        { menu: "view", group: "files", order: 4 },
         { menu: "settings", title: "S3 Storages…" },
       ],
     },

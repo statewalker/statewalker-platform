@@ -33,7 +33,7 @@ export default defineFragment({
     command(ResetTally, async (ctx) => ({ count: await ctx.get(Tally).reset() })),
     command(CountTally, async (ctx) => ({ count: await ctx.get(Tally).count() })),
     command(ShowTally, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TallyView) }), {
-      menu: { menu: "view", group: "5", icon: "check" },
+      menu: { menu: "view", group: "notes", order: 3, icon: "check" },
     }),
 
     viewType({

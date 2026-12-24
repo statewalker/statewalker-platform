@@ -90,9 +90,19 @@ test("its commands carry their menu items, as before", () => {
   );
   expect(items.map(({ menu, command, title, group }) => ({ menu, command, title, group }))).toEqual(
     [
-      { menu: "file", command: api.AddConnection.id, title: "Add S3 Storage…", group: "4" },
-      { menu: TITLE_MENU, command: api.AddConnection.id, title: "Add S3 Storage…", group: "3" },
-      { menu: "view", command: api.ShowStorages.id, title: "S3 Storages", group: "3" },
+      {
+        menu: "file",
+        command: api.AddConnection.id,
+        title: "Add S3 Storage…",
+        group: "open.storage",
+      },
+      {
+        menu: TITLE_MENU,
+        command: api.AddConnection.id,
+        title: "Add S3 Storage…",
+        group: "project",
+      },
+      { menu: "view", command: api.ShowStorages.id, title: "S3 Storages", group: "files" },
       { menu: "settings", command: api.ShowStorages.id, title: "S3 Storages…", group: undefined },
     ],
   );
