@@ -3,7 +3,7 @@
   "menus.edit.title": "Bearbeiten",
   "menus.view.title": "Ansicht",
   "menus.help.title": "Hilfe",
-  "menus.view.system.workbench/settings": "Einstellungen",
+  "menus.file.system.workbench/settings": "Einstellungen",
   "menus.view.system.workbench/toggle-theme": "Dunkelmodus umschalten",
   "settingsGroups.appearance.title": "Darstellung",
   "settingsGroups.appearance.description": "Wie die Arbeitsfläche aussieht und spricht",
@@ -182,5 +182,16 @@
   "page.you.out.linked": "Dieser Browser wird aus Ihren Geräten entfernt. Um „{name}“ hier wieder zu verwenden, verknüpfen Sie ihn von einem anderen Ihrer Geräte aus.",
   "page.you.out.yes": "Abmelden",
   "settingsGroups.you.title": "Sie",
-  "settingsGroups.you.description": "Wer Sie auf diesem Server sind, für alle, mit denen Sie arbeiten"
+  "settingsGroups.you.description": "Wer Sie auf diesem Server sind, für alle, mit denen Sie arbeiten",
+  "menuGroups.file.new": "Neu",
+  "menuGroups.file.open": "Öffnen",
+  "menuGroups.file.open.storage": "Speicher",
+  "menuGroups.file.exchange": "Import und Export",
+  "menuGroups.view.files": "Dateien",
+  "menuGroups.view.notes": "Notizen",
+  "menuGroups.view.assistant": "Assistent",
+  "menuGroups.view.sharing": "Freigabe",
+  "menuGroups.view.development": "Entwicklung",
+  "menuGroups.view.activity": "Aktivität",
+  "menuGroups.view.appearance": "Darstellung"
 }

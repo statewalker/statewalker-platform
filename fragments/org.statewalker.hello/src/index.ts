@@ -60,7 +60,7 @@ export default defineFragment({
     }),
     command(GreetingJob, via(Greeter, "greetingJob"), { args: ({ job }) => [job] }),
     command(ShowHello, async (ctx) => ({ surfaceId: await ctx.get(Views).open(Hello) }), {
-      menu: { menu: "view", group: "5", icon: "info" },
+      menu: { menu: "view", group: "development", order: 4, icon: "info" },
     }),
 
     // the Hello view: one object per runtime, every connection sees it. A name typed in its field

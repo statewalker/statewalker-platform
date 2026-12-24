@@ -62,7 +62,7 @@ A **command** is the one way anything acts on a fragment: a view's button, a men
 
    Done when step 2's test passes unchanged.
 
-4. **Menu** (when people start it from the menu bar): the third argument, `{ menu: { menu: "view", group: "5", key?, icon: "link" } }`, one item or a list; an item's `title` defaults to the token's. Done when the menu item is declared and its derived key `menus.<menu>.<command id>` is in the sidecar.
+4. **Menu** (when people start it from the menu bar): the third argument, `{ menu: { menu: "view", group: "notes", key?, icon: "link" } }`, one item or a list. The group is a declared one (`fragments/system.workbench/src/menus.ts`), or the fragment's own `menuGroup(…)`: `tests/menu-groups.test.ts` refuses any other. An item's `title` defaults to the token's. Done when the menu item is declared and its derived key `menus.<menu>.<command id>` is in the sidecar.
 
 5. **Views it changes.** Nothing to call: the server method that changes the data emits the fragment's change token (`add-server-part`), and every open view whose type lists it in `on` reloads (`add-view`). Done when a view test shows a change made by this command, run from elsewhere.
 

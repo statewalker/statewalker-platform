@@ -11,6 +11,7 @@
 // the contributor's namespace:
 //   menus.<menu>.<command>                 a menu item's title
 //   menus.<menu>.title                     a menu bar menu's title (the workbench's)
+//   menuGroups.<menu>.<id>                 a menu group's title
 //   settings.<key>.title | .description    a setting (`key` without the fragment id)
 //   settings.<key>.choices.<value>         a choice's label
 //   settingsGroups.<id>.title | .description
@@ -48,6 +49,10 @@ export interface L10nApi {
    * "asset:<file>" icons turned into URLs. */
   menus<T extends { menu: string; command: string; title: string; source: string; icon?: string }>(
     items: T[],
+  ): Promise<T[]>;
+  /** Menu groups with their titles translated (each by its contributor's texts). */
+  menuGroups<T extends { menu: string; id: string; title?: string; source: string }>(
+    groups: T[],
   ): Promise<T[]>;
   /** The URL of `namespace`'s asset `file` in the interface language, relative to the page's
    * modules (as a client half's `module` is: web/build/): a

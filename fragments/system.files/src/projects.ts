@@ -331,7 +331,7 @@ export const projects = (describe?: Describe, suggest?: SuggestNatures) => {
       {
         menu: {
           menu: "system.explorer/context",
-          group: "6",
+          group: "project",
           when: ["directory", "mount"],
         },
       },

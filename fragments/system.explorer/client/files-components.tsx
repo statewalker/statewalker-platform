@@ -19,6 +19,7 @@ import { connectionViewOf } from "@statewalker/core.sdk/views";
 import {
   dragProps,
   type MenuItem,
+  menuEntries,
   runOn,
   useCoarse,
   useContextMenu,
@@ -315,9 +316,7 @@ function Tools({
   );
   const run = (item: MenuItem) => tool(str(item.icon), item.title, () => perform(item));
   const buttons = items.filter(button);
-  const others = items
-    .filter((item) => !button(item))
-    .sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
+  const others = items.filter((item) => !button(item));
   const mode = model.mode === "list" ? "list" : "tree";
   const sort = model.sort ?? { by: "name", desc: false };
   return (
@@ -355,12 +354,7 @@ function Tools({
                 ...(m === mode ? { hint: "✓" } : {}),
                 onSelect: () => act("mode", { mode: m }),
               })),
-              ...others.map((item, i) => ({
-                label: item.title,
-                icon: item.icon,
-                separator: item.group !== others[i - 1]?.group || i === 0,
-                onSelect: () => perform(item),
-              })),
+              ...menuEntries(others, model.toolbarGroups, perform),
             ]),
           { "aria-haspopup": "menu" },
         )}

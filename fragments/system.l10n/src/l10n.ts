@@ -137,4 +137,22 @@ export class WorkspaceL10n implements L10nApi {
         : {}),
     }));
   }
+
+  async menuGroups<T extends { menu: string; id: string; title?: string; source: string }>(
+    groups: T[],
+  ) {
+    return Promise.all(
+      groups.map(async (group) =>
+        group.title
+          ? {
+              ...group,
+              title: (await this.translator(group.source))(
+                `menuGroups.${group.menu}.${group.id}`,
+                group.title,
+              ),
+            }
+          : group,
+      ),
+    );
+  }
 }

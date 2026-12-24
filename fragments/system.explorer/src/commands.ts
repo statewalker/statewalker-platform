@@ -80,7 +80,7 @@ async function folderOf(token: typeof NewExplorer | typeof OpenPanel, ctx: Ctx, 
 
 export const commands = () => [
   command(ShowExplorer, async (ctx) => ({ surfaceId: await showExplorer(ctx.workspace) }), {
-    menu: { menu: "view", group: "1", key: "Alt+E", icon: "files" },
+    menu: { menu: "view", group: "files", key: "Alt+E", icon: "files" },
   }),
 
   command(Drop, async (ctx, { from, to, op, onClash }) => {
@@ -127,8 +127,8 @@ export const commands = () => [
     },
     {
       menu: [
-        { menu: "file", group: "8", icon: "refresh-cw" },
-        { menu: TITLE_MENU, group: "2", icon: "asset:refresh.svg" },
+        { menu: "commands", icon: "refresh-cw" },
+        { menu: TITLE_MENU, group: "refresh", icon: "asset:refresh.svg" },
       ],
     },
   ),
@@ -147,7 +147,7 @@ export const commands = () => [
     },
     {
       menu: [
-        { menu: "view", group: "2", icon: "chevrons-down-up" },
+        { menu: "commands", icon: "chevrons-down-up" },
         { menu: TITLE_MENU, icon: "asset:collapse.svg" },
       ],
     },
@@ -175,8 +175,15 @@ export const commands = () => [
     },
     {
       menu: [
-        { menu: "view", title: "File Properties", group: "1", key: "Alt+Enter", icon: "info" },
-        { menu: CONTEXT_MENU, group: "5", when: ANY, icon: "info" },
+        {
+          menu: "view",
+          title: "File Properties",
+          group: "files",
+          order: 1,
+          key: "Alt+Enter",
+          icon: "info",
+        },
+        { menu: CONTEXT_MENU, group: "about", order: 1, when: ANY, icon: "info" },
       ],
     },
   ),
@@ -186,7 +193,7 @@ export const commands = () => [
     async (ctx, { uri }) => ({
       surfaceId: await openPanel(ctx, await folderOf(OpenPanel, ctx, uri)),
     }),
-    { menu: { menu: CONTEXT_MENU, group: "1", when: FOLDERS, icon: "columns-2" } },
+    { menu: { menu: CONTEXT_MENU, group: "open", when: FOLDERS, icon: "columns-2" } },
   ),
 
   command(
@@ -196,11 +203,11 @@ export const commands = () => [
     }),
     {
       menu: [
-        { menu: "file", group: "3", icon: "folder-tree" },
+        { menu: "file", group: "open", icon: "folder-tree" },
         {
           menu: CONTEXT_MENU,
           title: "Open in New Explorer",
-          group: "1",
+          group: "open",
           when: FOLDERS,
           icon: "folder-tree",
         },
@@ -216,6 +223,6 @@ export const commands = () => [
         : (ctx.workspace.mounts()[0]?.root ?? fail(NewPanel, "no-mount", {}));
       return { surfaceId: await openPanel(ctx, folder) };
     },
-    { menu: { menu: "file", group: "3", icon: "columns-2" } },
+    { menu: { menu: "file", group: "open", icon: "columns-2" } },
   ),
 ];

@@ -165,7 +165,7 @@ differs from the token's, and its menu items, in one declaration. From
     }),
     // …
     command(ShowHello, async (ctx) => ({ surfaceId: await ctx.get(Views).open(Hello) }), {
-      menu: { menu: "view", group: "5", icon: "info" },
+      menu: { menu: "view", group: "development", order: 4, icon: "info" },
     }),
 ```
 
@@ -187,21 +187,29 @@ A handler never calls the server part: it reaches state through an adapter, here
 ### Menus, keys and icons
 
 **Status: today.** `menu` takes one item or a list. An item names its menu (`file`, `edit`,
-`view`, `help` in the menu bar; `system.explorer/context` and other menus views define), a
-`group`, an `icon` (a name the page draws, or `asset:<file>`), a `key` the page binds, fixed
+`view`, `help` in the menu bar; `system.explorer/context` and other menus views define;
+`commands` for the list of every command, Ctrl+P, alone), its `group` there and its `order` in it
+(0 by default), an `icon` (a name the page draws, or `asset:<file>`), a `key` the page binds, fixed
 `args`, `when` for a context menu, `page` for what only a page can do (`"upload"`,
 `"download"`, `"copy"`) and `destructive`. Its title is the command's unless the item gives its
 own.
+
+A group is declared once, `menuGroup({ menu, id, title, submenu, order })`: those of the menu bar in
+`fragments/system.workbench/src/menus.ts`, those of the explorer's menus in
+`fragments/system.explorer/src/menus.ts`. View has `files`, `notes`, `assistant`, `sharing`,
+`development`, `activity` and `appearance`. A title is written over the group; a `submenu` opens
+from one entry, or shows its only item. An id is a dotted path: `open.storage` is inside `open`. A
+fragment whose items fit none declares its own.
 
 A menu item for another fragment's command is declared apart, as the explorer does in
 `fragments/system.explorer/src/menus.ts`:
 
 ```ts
-  menu(Rename, { menu: "edit", title: "Rename…", group: "2", key: "F2", icon: "pencil" }),
+  menu(Rename, { menu: "edit", title: "Rename…", group: "change", key: "F2", icon: "pencil" }),
   menu(Delete, {
     menu: "edit",
     title: "Delete",
-    group: "2",
+    group: "change",
     key: "Delete",
     icon: "trash-2",
     destructive: true,
@@ -516,7 +524,7 @@ to see the count move again. On every other host the template's scenario runs th
 | `expose` | `"agent"`, `"mcp"`, `"http"` | `packages/core.sdk/src/tokens.ts` | today |
 | `HttpRoute` | `{ method, path }`, `path` with `:name` parameters | `packages/core.sdk/src/tokens.ts` | today |
 | `command` | `command(Token, run, { title?, menu? })` | `packages/core.sdk/src/fragment.ts` | today |
-| `MenuOptions` | `{ menu, group?, key?, icon?, args?, when?, align?, page?, destructive?, title? }` | `packages/core.sdk/src/fragment.ts` | today |
+| `MenuOptions` | `{ menu, group?, order?, key?, icon?, args?, when?, align?, page?, destructive?, title? }` | `packages/core.sdk/src/fragment.ts` | today |
 | `Ctx` | `get`, `t`, `setting`, `runtime`, `workspace`, `caller`, `ask` | `packages/core.sdk/src/fragment.ts` | today |
 | `fail` | `fail(Token, code, data): never` | `packages/core.sdk/src/errors.ts` | today |
 | `CommandFailure` | `{ command, code, message, data }` | `packages/core.sdk/src/errors.ts` | today |

@@ -23,7 +23,8 @@ The workbench every application's page shows: the menu bar, the status and activ
 
 **Menu items and keys**
 
-- View: Toggle Dark Mode (`toggle-theme`); Display Language… (`set-language`); Outline (`outline`); Settings (`settings`, key `Ctrl+,`)
+- View: Toggle Dark Mode (`toggle-theme`); Display Language… (`set-language`); Outline (`outline`)
+- File: Settings (`settings`, key `Ctrl+,`)
 
 **Adapters and resource views**
 
@@ -54,7 +55,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 - The adapter `MoreSettings` (on the workspace, provided by any number of fragments): settings and groups a fragment works out when the settings dialog loads, one per command say, beside those it declares with `setting()`. They are stored and set as any other (`SetSetting`), under the fragment's id; a group whose id extends another's (`agent-policy.files`) nests under it. The assistant's policy per command is made so.
 - The settings group `appearance` and the setting `system.workbench/theme`, set in the User scope.
 - Two bars other fragments put menu items in (`command(Token, run, { menu })`): `STATUSBAR` (buttons at the page's foot, at the item's `align` end; an item with `when` only while one of those surfaces is in front) and `ACTIVITYBAR` (icon buttons at the page's side). The workbench view's `menus` carries them as `status` and `activity`.
-- The badge on View › Display Language… is the asset `language.svg`; each language sidecar gives its own.
+- The badge on View › Appearance › Display Language… is the asset `language.svg`; each language sidecar gives its own.
 - No client half: `@statewalker/core.shell.browser` draws its surfaces.
 
 ## Requires

@@ -34,6 +34,7 @@ import {
   Workbench,
   YOU_VIEW,
 } from "./api.js";
+import { menuGroups } from "./menus.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
 import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
 
@@ -43,11 +44,12 @@ export default defineFragment({
   id: WORKBENCH,
   title: "Workbench",
   settings: defaults,
-  // the badge on View > Display Language… ("EN"); each sidecar gives its own ("FR", "DE", "RU")
+  // the badge on View > Appearance > Display Language… ("EN"); each sidecar gives its own ("FR", "DE", "RU")
   assets: ["language.svg"],
   requires: [Views, Settings, L10n],
   contributes: [
     provide(Workbench, { level: "workspace", create: (ws) => new WorkbenchState(ws) }),
+    ...menuGroups(),
     ...views(),
     command(ShowWorkbench, async (ctx) => ({
       surfaceId: await ctx.get(Views).open({ id: WORKBENCH_VIEW, type: WORKBENCH_TYPE }),
@@ -81,7 +83,7 @@ export default defineFragment({
         await ctx.runtime.run(SetSetting, { key: THEME_SETTING, value: theme, scope: "user" });
         return { theme };
       },
-      { menu: { menu: "view", title: "Toggle Dark Mode", group: "8" } },
+      { menu: { menu: "view", title: "Toggle Dark Mode", group: "appearance" } },
     ),
     settingsGroup({
       id: "appearance",
@@ -155,7 +157,12 @@ export default defineFragment({
         return { locale: tag };
       },
       {
-        menu: { menu: "view", title: "Display Language…", group: "9", icon: "asset:language.svg" },
+        menu: {
+          menu: "view",
+          title: "Display Language…",
+          group: "appearance",
+          icon: "asset:language.svg",
+        },
       },
     ),
     command(
@@ -168,15 +175,14 @@ export default defineFragment({
             .open({ id: outlineView(user), type: OUTLINE_TYPE, params: user ? { user } : {} }),
         };
       },
-      { menu: { menu: "view", group: "5", icon: "list-tree" } },
+      { menu: { menu: "view", group: "files", order: 2, icon: "list-tree" } },
     ),
-    // after Display Language…, in the same group of the View menu
     command(
       ShowSettings,
       async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: SETTINGS_VIEW, type: SETTINGS_TYPE }),
       }),
-      { menu: { menu: "view", group: "9", key: "Ctrl+," } },
+      { menu: { menu: "file", group: "settings", key: "Ctrl+,", icon: "settings" } },
     ),
   ],
 });

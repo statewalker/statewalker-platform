@@ -3,7 +3,7 @@
   "menus.edit.title": "Édition",
   "menus.view.title": "Affichage",
   "menus.help.title": "Aide",
-  "menus.view.system.workbench/settings": "Paramètres",
+  "menus.file.system.workbench/settings": "Paramètres",
   "menus.view.system.workbench/toggle-theme": "Basculer le mode sombre",
   "settingsGroups.appearance.title": "Apparence",
   "settingsGroups.appearance.description": "L'aspect et la langue de l'atelier",
@@ -182,5 +182,16 @@
   "page.you.out.linked": "Ce navigateur quitte vos appareils. Pour réutiliser « {name} » ici, associez-le depuis un autre de vos appareils.",
   "page.you.out.yes": "Se déconnecter",
   "settingsGroups.you.title": "Vous",
-  "settingsGroups.you.description": "Qui vous êtes sur ce serveur, pour toutes les personnes avec qui vous travaillez"
+  "settingsGroups.you.description": "Qui vous êtes sur ce serveur, pour toutes les personnes avec qui vous travaillez",
+  "menuGroups.file.new": "Nouveau",
+  "menuGroups.file.open": "Ouvrir",
+  "menuGroups.file.open.storage": "Stockage",
+  "menuGroups.file.exchange": "Import et export",
+  "menuGroups.view.files": "Fichiers",
+  "menuGroups.view.notes": "Notes",
+  "menuGroups.view.assistant": "Assistant",
+  "menuGroups.view.sharing": "Partage",
+  "menuGroups.view.development": "Développement",
+  "menuGroups.view.activity": "Activité",
+  "menuGroups.view.appearance": "Apparence"
 }

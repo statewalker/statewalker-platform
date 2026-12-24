@@ -46,7 +46,7 @@ Either way the view object is what an agent, a test and the page read: design it
    command(
      ShowBookmarks,
      async (ctx) => ({ surfaceId: await ctx.get(Views).open(BookmarksView) }),
-     { menu: { menu: "view", group: "5", icon: "link" } },
+     { menu: { menu: "view", group: "notes", icon: "link" } },
    ),
    ```
 

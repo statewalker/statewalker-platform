@@ -67,7 +67,12 @@ it("a view's own controls are drawn in the toolbox while it is the one worked in
 it("the Edit menu always has Undo and Redo; an editor brings its own menus", () => {
   const menus = [
     { id: "file", title: "File", items: [{ title: "New", command: "new" }] },
-    { id: "edit", title: "Edit", items: [{ title: "Cut", command: "cut" }] },
+    {
+      id: "edit",
+      title: "Edit",
+      items: [{ title: "Cut", command: "cut", group: "clipboard" }],
+      groups: [{ id: "undo" }, { id: "clipboard" }],
+    },
     { id: "view", title: "View", items: [{ title: "Files", command: "files" }] },
   ];
   const open = (name: string) =>

@@ -114,7 +114,7 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
 
-      // the menu bar's View menu: 44 px entries, no shortcuts (Settings has Ctrl+,)
+      // the menu bar's View menu: 44 px entries, no shortcuts (Explorer has Alt+E)
       await bar.getByRole("menuitem", { name: "View", exact: true }).tap();
       await menu.waitFor();
       await touchSized(menu.getByRole("menuitem"), "View menu entries");

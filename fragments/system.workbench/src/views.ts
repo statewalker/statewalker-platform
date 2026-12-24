@@ -65,7 +65,8 @@ export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
 export const OUTLINE_TYPE = declare(WORKBENCH).key("outline");
 
-/** The menu bar's menus, in this order; other menus without a "/" follow. */
+/** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
+ * elsewhere: the settings' pages, and what only the list of commands (Ctrl+P) has. */
 const BAR: Record<string, string> = { file: "File", edit: "Edit", view: "View", help: "Help" };
 
 /** The `page.*` keys of the workbench's bundles: the page's texts. */
@@ -139,18 +140,22 @@ export const views = () => [
       const names = [...new Set(items.map((m) => m.menu))];
       const bar = [
         ...Object.keys(BAR),
-        ...names.filter((n) => !(n in BAR) && !n.includes("/") && n !== "settings"),
+        ...names.filter(
+          (n) => !(n in BAR) && !n.includes("/") && !["settings", "commands"].includes(n),
+        ),
       ];
       object.data.menus = {
-        bar: bar
-          .map((id) => ({
-            id,
-            title: t(`menus.${id}.title`, BAR[id] ?? id[0]?.toUpperCase() + id.slice(1)),
-            items: items
-              .filter((m) => m.menu === id)
-              .sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "")),
-          }))
-          .filter((m) => m.items.length),
+        bar: (
+          await Promise.all(
+            bar.map(async (id) => ({
+              id,
+              title: t(`menus.${id}.title`, BAR[id] ?? id[0]?.toUpperCase() + id.slice(1)),
+              items: items.filter((m) => m.menu === id),
+              groups: await l10n.menuGroups(workspace.registry.menuGroups(id)),
+            })),
+          )
+        ).filter((m) => m.items.length),
+        commands: items.filter((m) => m.menu === "commands"),
         context: items.filter(
           (m) => m.menu.includes("/") && m.menu !== STATUSBAR && m.menu !== ACTIVITYBAR,
         ),

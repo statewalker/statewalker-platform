@@ -1,13 +1,12 @@
 // The explorer's menu items for the files fragment's commands (its own commands' items are in
 // their declarations, commands.ts): the menu bar's File and Edit, the explorer's toolbar
 // (`system.explorer/title`: an item with a group is in its "…" menu) and the context menu of its rows and of the file panels' rows
-// (`system.explorer/context`, `when` the entry is a file, a folder or a project's root). The keys
-// run on the selection of the view last used. A command of another fragment has no declaration
-// here to put them in, so they stay `menu(...)` items: `menus()` before the explorer's commands,
-// `laterMenus()` after them, which keeps each group's order. Source: statewalker-platform
+// (`system.explorer/context`, `when` the entry is a file, a folder or a project's root), and the
+// groups of both, in one order. The keys run on the selection of the view last used. A command of
+// another fragment has no declaration here to put them in, so they stay `menu(...)` items. Source: statewalker-platform
 // apps/files fragments/system.files/fragment.client.jsonc (menus, keybindings).
 
-import { menu } from "@statewalker/core.sdk";
+import { menu, menuGroup } from "@statewalker/core.sdk";
 import {
   ConfigureDefaultEditor,
   Copy,
@@ -32,51 +31,65 @@ const FOLDERS = ["directory", "mount"];
 const ENTRIES = ["file", "directory"];
 const ANY = ["file", "directory", "mount"];
 
+/** The groups of the explorer's "…" menu and of its rows' context menu, in the same order. */
+const GROUPS = ["open", "new", "clipboard", "change", "transfer", "project", "about", "refresh"];
+
+export const menuGroups = () =>
+  [CONTEXT_MENU, TITLE_MENU].flatMap((menu) =>
+    GROUPS.map((id, i) => menuGroup({ menu, id, order: (i + 1) * 10 })),
+  );
+
 export const menus = () => [
   menu(NewFile, {
     menu: "file",
     title: "New File…",
-    group: "1",
+    group: "new",
     key: "Alt+N",
     icon: "asset:new-file.svg",
   }),
   menu(NewFolder, {
     menu: "file",
     title: "New Folder…",
-    group: "1",
+    group: "new",
     key: "Alt+Shift+N",
     icon: "asset:new-folder.svg",
   }),
   menu(Upload, {
     menu: "file",
     title: "Upload Files…",
-    group: "2",
+    group: "exchange",
     icon: "upload",
     page: "upload",
   }),
   menu(Download, {
     menu: "file",
     title: "Download",
-    group: "2",
+    group: "exchange",
     icon: "download",
     page: "download",
   }),
 
-  menu(Cut, { menu: "edit", title: "Cut", group: "1", key: "Ctrl+X", icon: "scissors" }),
-  menu(Copy, { menu: "edit", title: "Copy", group: "1", key: "Ctrl+C", icon: "copy" }),
-  menu(Paste, { menu: "edit", title: "Paste", group: "1", key: "Ctrl+V", icon: "clipboard-paste" }),
+  menu(Cut, { menu: "edit", title: "Cut", group: "clipboard", key: "Ctrl+X", icon: "scissors" }),
+  menu(Copy, { menu: "edit", title: "Copy", group: "clipboard", key: "Ctrl+C", icon: "copy" }),
+  menu(Paste, {
+    menu: "edit",
+    title: "Paste",
+    group: "clipboard",
+    key: "Ctrl+V",
+    icon: "clipboard-paste",
+  }),
   menu(Duplicate, {
     menu: "edit",
     title: "Duplicate",
-    group: "2",
+    group: "change",
     key: "Ctrl+D",
     icon: "copy-plus",
   }),
-  menu(Rename, { menu: "edit", title: "Rename…", group: "2", key: "F2", icon: "pencil" }),
+  menu(Rename, { menu: "edit", title: "Rename…", group: "change", key: "F2", icon: "pencil" }),
   menu(Delete, {
     menu: "edit",
     title: "Delete",
-    group: "2",
+    group: "change",
     key: "Delete",
     icon: "trash-2",
     destructive: true,
@@ -84,7 +97,7 @@ export const menus = () => [
   menu(CopyPath, {
     menu: "edit",
     title: "Copy Path",
-    group: "3",
+    group: "clipboard",
     key: "Alt+C",
     icon: "link",
     page: "copy",
@@ -95,14 +108,14 @@ export const menus = () => [
   menu(Upload, {
     menu: TITLE_MENU,
     title: "Upload Files…",
-    group: "1",
+    group: "transfer",
     icon: "upload",
     page: "upload",
   }),
   menu(Download, {
     menu: TITLE_MENU,
     title: "Download",
-    group: "1",
+    group: "transfer",
     icon: "download",
     page: "download",
   }),
@@ -110,23 +123,23 @@ export const menus = () => [
   menu(OpenResource, {
     menu: CONTEXT_MENU,
     title: "Open",
-    group: "1",
+    group: "open",
     when: FILE,
     icon: "file-input",
   }),
   menu(OpenWith, {
     menu: CONTEXT_MENU,
     title: "Open With…",
-    group: "1",
+    group: "open",
     when: FILE,
     icon: "file-pen",
   }),
-  menu(NewFile, { menu: CONTEXT_MENU, title: "New File…", group: "2", when: FOLDERS }),
-  menu(NewFolder, { menu: CONTEXT_MENU, title: "New Folder…", group: "2", when: FOLDERS }),
+  menu(NewFile, { menu: CONTEXT_MENU, title: "New File…", group: "new", when: FOLDERS }),
+  menu(NewFolder, { menu: CONTEXT_MENU, title: "New Folder…", group: "new", when: FOLDERS }),
   menu(Upload, {
     menu: CONTEXT_MENU,
     title: "Upload Files…",
-    group: "2",
+    group: "transfer",
     when: FOLDERS,
     icon: "upload",
     page: "upload",
@@ -134,7 +147,7 @@ export const menus = () => [
   menu(Download, {
     menu: CONTEXT_MENU,
     title: "Download",
-    group: "2",
+    group: "transfer",
     when: FILE,
     icon: "download",
     page: "download",
@@ -142,7 +155,7 @@ export const menus = () => [
   menu(Cut, {
     menu: CONTEXT_MENU,
     title: "Cut",
-    group: "3",
+    group: "clipboard",
     when: ENTRIES,
     key: "Ctrl+X",
     icon: "scissors",
@@ -150,7 +163,7 @@ export const menus = () => [
   menu(Copy, {
     menu: CONTEXT_MENU,
     title: "Copy",
-    group: "3",
+    group: "clipboard",
     when: ENTRIES,
     key: "Ctrl+C",
     icon: "copy",
@@ -158,7 +171,7 @@ export const menus = () => [
   menu(Paste, {
     menu: CONTEXT_MENU,
     title: "Paste",
-    group: "3",
+    group: "clipboard",
     when: FOLDERS,
     key: "Ctrl+V",
     icon: "clipboard-paste",
@@ -166,14 +179,14 @@ export const menus = () => [
   menu(Duplicate, {
     menu: CONTEXT_MENU,
     title: "Duplicate",
-    group: "3",
+    group: "change",
     when: ENTRIES,
     icon: "copy-plus",
   }),
   menu(Rename, {
     menu: CONTEXT_MENU,
     title: "Rename…",
-    group: "4",
+    group: "change",
     when: ENTRIES,
     key: "F2",
     icon: "pencil",
@@ -181,7 +194,7 @@ export const menus = () => [
   menu(Delete, {
     menu: CONTEXT_MENU,
     title: "Delete",
-    group: "4",
+    group: "change",
     when: ENTRIES,
     key: "Delete",
     icon: "trash-2",
@@ -190,25 +203,21 @@ export const menus = () => [
   menu(CopyPath, {
     menu: CONTEXT_MENU,
     title: "Copy Path",
-    group: "5",
+    group: "clipboard",
     when: ANY,
     icon: "link",
     page: "copy",
   }),
-];
-
-/** The context menu's items after the explorer's own (Properties). */
-export const laterMenus = () => [
   menu(ConfigureDefaultEditor, {
     menu: CONTEXT_MENU,
     title: "Configure Default Editor…",
-    group: "5",
+    group: "about",
     when: FILE,
   }),
   menu(Unmount, {
     menu: CONTEXT_MENU,
     title: "Unmount…",
-    group: "6",
+    group: "project",
     when: ["mount"],
     icon: "unplug",
   }),

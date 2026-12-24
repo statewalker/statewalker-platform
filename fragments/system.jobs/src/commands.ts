@@ -38,7 +38,7 @@ export const commands = () => [
       await views.update(id, await listOf(ctx));
       return { surfaceId: id };
     },
-    { menu: { menu: "view", group: "5", icon: "list" } },
+    { menu: { menu: "view", group: "activity", icon: "list" } },
   ),
   command(OpenJob, async (ctx, { job }) => {
     const user = whose(ctx);

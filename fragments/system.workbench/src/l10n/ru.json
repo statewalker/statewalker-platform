@@ -3,7 +3,7 @@
   "menus.edit.title": "Правка",
   "menus.view.title": "Вид",
   "menus.help.title": "Справка",
-  "menus.view.system.workbench/settings": "Настройки",
+  "menus.file.system.workbench/settings": "Настройки",
   "menus.view.system.workbench/toggle-theme": "Тёмная тема вкл./выкл.",
   "settingsGroups.appearance.title": "Внешний вид",
   "settingsGroups.appearance.description": "Как выглядит и на каком языке говорит приложение",
@@ -182,5 +182,16 @@
   "page.you.out.linked": "Этот браузер будет удалён из ваших устройств. Чтобы снова использовать «{name}» здесь, свяжите его с другого своего устройства.",
   "page.you.out.yes": "Выйти",
   "settingsGroups.you.title": "Вы",
-  "settingsGroups.you.description": "Кто вы на этом сервере для всех, с кем вы работаете"
+  "settingsGroups.you.description": "Кто вы на этом сервере для всех, с кем вы работаете",
+  "menuGroups.file.new": "Создать",
+  "menuGroups.file.open": "Открыть",
+  "menuGroups.file.open.storage": "Хранилище",
+  "menuGroups.file.exchange": "Импорт и экспорт",
+  "menuGroups.view.files": "Файлы",
+  "menuGroups.view.notes": "Заметки",
+  "menuGroups.view.assistant": "Ассистент",
+  "menuGroups.view.sharing": "Общий доступ",
+  "menuGroups.view.development": "Разработка",
+  "menuGroups.view.activity": "Активность",
+  "menuGroups.view.appearance": "Внешний вид"
 }

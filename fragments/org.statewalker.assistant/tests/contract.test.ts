@@ -46,8 +46,8 @@ test("its menu items are as before; no client half: the Chat tab is the view typ
   const contributions = fragment.contributes ?? [];
   const menus = contributions.flatMap((c) => (c as { menus?: MenuContribution[] }).menus ?? []);
   expect(menus.map((m) => [m.menu, m.title, m.command, m.icon, m.group])).toEqual([
-    ["file", "New Session", api.ClearSession.id, undefined, "2"],
-    ["view", "Chat", api.ShowChat.id, "book-open", "5"],
+    ["file", "New Session", api.ClearSession.id, undefined, "new"],
+    ["view", "Chat", api.ShowChat.id, "book-open", "assistant"],
   ]);
   expect(fragment.client).toBeUndefined();
   const type = contributions.find((c): c is ViewTypeContribution => c.kind === "viewType");
