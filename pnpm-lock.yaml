@@ -2935,6 +2935,9 @@ importers:
       '@statewalker/fragment.compare':
         specifier: workspace:^
         version: link:../org.statewalker.compare
+      '@statewalker/fragment.doc-versions':
+        specifier: workspace:^
+        version: link:../org.statewalker.doc-versions
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
