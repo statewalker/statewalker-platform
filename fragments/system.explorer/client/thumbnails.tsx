@@ -10,8 +10,11 @@ import type { Preview } from "@statewalker/system.files/api";
 import { useEffect, useRef, useState } from "react";
 import { readContent } from "./content.js";
 
-/** The largest picture, in pixels: a tile's, on a screen of two pixels a point. */
-const SIZE = { width: 320, height: 224 };
+/** The largest picture, in pixels: it fills its card's width on a screen of two pixels a point, and
+ * what is higher than the card is cut off. */
+const SIZE = { width: 400, height: 600 };
+/** A picture smaller than this both ways (an icon) is shown as it is, not enlarged to its card (pixels). */
+const SMALL = 120;
 /** How many are drawn at once. */
 const AT_ONCE = 2;
 /** How long one may take, reading its file included (ms). */
@@ -126,7 +129,8 @@ function usePicture(preview: Preview | undefined, version: string, wanted: boole
   return url;
 }
 
-/** A file's picture once it is in sight, else `children`, its icon. */
+/** A file's card, of one size whatever the file: its picture once it is in sight, filling the card
+ * from the top, else `children`, its icon. */
 export function Thumbnail(p: {
   preview: Preview | undefined;
   /** Another one: the file changed. */
@@ -135,6 +139,7 @@ export function Thumbnail(p: {
 }) {
   const box = useRef<HTMLSpanElement>(null);
   const [inSight, setInSight] = useState(false);
+  const [small, setSmall] = useState(false);
   useEffect(() => {
     if (!box.current) return;
     const observer = new IntersectionObserver((seen) =>
@@ -145,13 +150,19 @@ export function Thumbnail(p: {
   }, []);
   const url = usePicture(p.preview, p.version, inSight);
   return (
-    <span ref={box} className="flex h-28 w-full items-center justify-center">
+    <span
+      ref={box}
+      className="flex h-28 w-full items-center justify-center overflow-hidden rounded-md border border-border/60 bg-muted/40"
+    >
       {url ? (
         <img
           src={url}
           alt=""
           draggable={false}
-          className="max-h-full max-w-full rounded-xs object-contain shadow-xs"
+          className={small ? "max-h-full max-w-full" : "size-full object-cover object-top"}
+          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
+            setSmall(Math.max(naturalWidth, naturalHeight) < SMALL)
+          }
         />
       ) : (
         p.children
