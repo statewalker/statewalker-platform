@@ -43,7 +43,7 @@ reads them: a fragment whose views are all A2UI, as hello, has no client half.
 types it registers. From `fragments/org.statewalker.notes/src/index.ts`:
 
 ```ts
-  client: { source: "../client/client.tsx", components: ["NoteEditor"] },
+  client: { source: "../client/client.tsx", components: ["NoteEditor", LINKS_PANEL] },
 ```
 
 React client halves live in `client/client.tsx`, plain DOM ones in `src/client.ts`. The runtime
