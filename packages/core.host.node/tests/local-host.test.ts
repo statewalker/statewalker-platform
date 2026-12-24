@@ -226,7 +226,8 @@ test("a fragment instance's server half keeps tables of its own in its own SQL s
 });
 
 // A turn's writes are committed after it. A host that closes between the two drops them, and the
-// commit left over must not throw: nothing could catch it, and the process would end with it.
+// commit left over must not throw: nothing could catch it, and the process would end with it. The
+// call that wrote fails, though: it must not say that its writes are saved.
 // CellB 0.30 and 0.31 let it throw; `patches/cellb.patch` holds the fix until a CellB has it.
 const Busy = commandToken("org.example.busy/work", {
   title: "Work",
@@ -236,9 +237,13 @@ const Busy = commandToken("org.example.busy/work", {
 const busyServer = defineServer({
   work: async ({ storage }) => {
     storage.sql.exec("CREATE TABLE IF NOT EXISTS hits (n INTEGER)");
-    for (;;) {
-      storage.sql.exec("INSERT INTO hits (n) VALUES (1)"); // throws once the host is closed
-      await new Promise((resolve) => setImmediate(resolve)); // so a commit always waits
+    try {
+      for (;;) {
+        storage.sql.exec("INSERT INTO hits (n) VALUES (1)"); // throws once the host is closed
+        await new Promise((resolve) => setImmediate(resolve)); // so a commit always waits
+      }
+    } catch {
+      return null; // as if all were saved: the call must fail all the same
     }
   },
 });
@@ -254,7 +259,7 @@ const busy = defineFragment({
 });
 const busyApp: Application = { id: "org.example.app.busy", version: "1.0.0", fragments: [busy.id] };
 
-test("a host closes while its objects still write: no commit is left to throw", async () => {
+test("a host closes while its objects still write: their calls fail, and nothing else throws", async () => {
   const failed: unknown[] = [];
   const seen = (e: unknown) => void failed.push(e);
   const others = process.listeners("uncaughtException");

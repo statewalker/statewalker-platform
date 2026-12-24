@@ -48,7 +48,7 @@
       "@statewalker/fsm.process>@statewalker/webrun-views": "^0.4.0"
     },
     "patchedDependencies": {
-      "@statewalker/cellb": "patches/cellb.patch",
+      "@statewalker/cellb@0.30.0": "patches/cellb.patch",
       "unpdf": "patches/unpdf.patch"
     }
   }
