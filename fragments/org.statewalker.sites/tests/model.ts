@@ -1,0 +1,126 @@
+// A model with rules instead of a mind, in place of system.agents: it takes every line of a passage
+// that shares a word with the topic for a fact, writes one sentence per fact (and what a test
+// plants), and calls a sentence supported when each of its words stands in the texts beside it.
+// Every request is kept, so a test counts them.
+
+import { defineFragment, provide } from "@statewalker/core.sdk";
+import { ID, Model, type ModelStep } from "@statewalker/system.agents/api";
+
+interface Planted {
+  text: string;
+  /** The facts it names; the first one when absent. */
+  facts?: number[];
+  computed?: object;
+}
+export const model = {
+  ready: true,
+  /** The tools answered, in order, each with its topic. */
+  asked: [] as string[],
+  /** Sentences added to the section of a topic, by its title. */
+  plant: {} as Record<string, Planted[]>,
+  /** What a sentence that failed is written again as; nothing: left out. */
+  again: {} as Record<string, Planted>,
+  /** Pairs of sentences that disagree. */
+  disagree: [] as [string, string][],
+  /** Throws for the requests it returns true for. */
+  fails: (_tool: string, _user: string): boolean => false,
+  /** Every request waits for it. */
+  gate: Promise.resolve(),
+};
+export function reset(): void {
+  Object.assign(model, {
+    ready: true,
+    asked: [],
+    plant: {},
+    again: {},
+    disagree: [],
+    fails: () => false,
+    gate: Promise.resolve(),
+  });
+}
+
+const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const files = (text: string) =>
+  [...text.matchAll(/<file [^>]*>\n([\s\S]*?)\n<\/file>/g)].map((m) => m[1] as string);
+const topicOf = (user: string) => /^Topic: (.*)$/m.exec(user)?.[1] ?? "";
+
+export function answer(tool: string, user: string): object {
+  const topic = topicOf(user);
+  if (tool === "facts") {
+    const wanted = new Set(words(topic).filter((w) => w.length > 3));
+    const facts = files(user).flatMap((passage, i) =>
+      passage
+        .split("\n")
+        .filter((line) => line && !line.startsWith("#") && words(line).some((w) => wanted.has(w)))
+        .map((line) => ({ passage: i + 1, statement: line, quote: line })),
+    );
+    return { facts, missing: [] };
+  }
+  if (tool === "section") {
+    const facts = [...user.matchAll(/^Fact (\d+): (.*)$/gm)].map((m) => ({
+      text: m[2],
+      facts: [Number(m[1])],
+    }));
+    const planted = (model.plant[topic] ?? []).map((p) => ({ facts: [1], ...p }));
+    return { paragraphs: [{ statements: [...facts, ...planted] }] };
+  }
+  if (tool === "statements")
+    return {
+      statements: [...user.matchAll(/^Sentence (\d+): (.*)$/gm)].flatMap((m) => {
+        const next = model.again[m[2] as string];
+        return next ? [{ sentence: Number(m[1]), facts: [1], ...next }] : [];
+      }),
+    };
+  if (tool === "verdicts")
+    return {
+      verdicts: user.split(/\n\n(?=Sentence \d+: )/).map((part, i) => {
+        const said = words(/^Sentence \d+: (.*)$/m.exec(part)?.[1] ?? "");
+        const known = new Set(files(part).flatMap(words));
+        const missing = said.filter((w) => !known.has(w));
+        return missing.length
+          ? { sentence: i + 1, verdict: "silent", reason: `Nothing says ${missing[0]}` }
+          : { sentence: i + 1, verdict: "supported", reason: "" };
+      }),
+    };
+  if (tool === "conflicts")
+    return {
+      conflicts: user
+        .split("\n\n")
+        .flatMap((pair, i) =>
+          model.disagree.some(([a, b]) => pair.includes(a) && pair.includes(b))
+            ? [{ pair: i + 1, reason: "They differ" }]
+            : [],
+        ),
+    };
+  if (tool === "contents")
+    return {
+      pages: [
+        {
+          title: "Budget",
+          description: "What was agreed",
+          sections: [{ title: "Payments", description: "What was paid" }],
+        },
+      ],
+    };
+  return { problems: [] };
+}
+
+export default defineFragment({
+  id: ID,
+  contributes: [
+    provide(Model, {
+      level: "workspace",
+      create: () => ({
+        ready: async () => model.ready,
+        async step({ messages, tools }: ModelStep) {
+          const tool = tools?.[0]?.name ?? "";
+          const user = messages.find((m) => m.role === "user")?.text ?? "";
+          await model.gate;
+          model.asked.push([tool, topicOf(user)].filter(Boolean).join(" "));
+          if (model.fails(tool, user)) throw new Error("The model is away");
+          return { toolCalls: [{ name: tool, args: answer(tool, user) }] };
+        },
+      }),
+    }),
+  ],
+});

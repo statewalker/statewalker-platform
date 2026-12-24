@@ -111,5 +111,5 @@ An application includes it by listing `system.jobs` in `Application.fragments`, 
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`apps/notes`](../../apps/notes), [`apps/processes`](../../apps/processes), [`apps/template`](../../apps/template).
+- Used by: [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`org.statewalker.sites`](../org.statewalker.sites), [`apps/chat`](../../apps/chat), [`apps/notes`](../../apps/notes), [`apps/processes`](../../apps/processes), [`apps/template`](../../apps/template).
 <!-- layer:end -->
