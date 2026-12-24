@@ -4,11 +4,13 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { OpenResource } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { activate, NoteEditor } from "../client/client.js";
-import { NOTES_TYPE } from "../src/api.js";
+import { activate, NoteEditor, start } from "../client/client.js";
+import { LinksOf } from "../client/links.js";
+import { ListLinks, ListMentions, NOTES_TYPE } from "../src/api.js";
 import fragment from "../src/index.js";
 
 it("is the client half the fragment declares, and in the package", () => {
@@ -47,4 +49,36 @@ it("adds what is written with its button, then empties itself", async () => {
   fireEvent.click(add);
   expect(run).toHaveBeenCalledWith("notes", { name: "add", context: { text: "buy bread" } });
   expect(view?.state.doc.toString()).toBe("");
+});
+
+it("the Links panel shows the links of the note worked in, and opens one", async () => {
+  const client = new ClientStub("test");
+  const answers: Record<string, unknown> = {
+    [ListLinks.id]: {
+      backlinks: [{ uri: "resource://w/My%231.md", line: 3, text: "see [a](a.md)" }],
+      links: [
+        { href: "b.md", uri: "resource://w/b.md", line: 1, text: "", exists: true },
+        { href: "no.md", uri: "resource://w/no.md", line: 1, text: "", exists: false },
+      ],
+    },
+    [ListMentions.id]: { mentions: [], more: true },
+  };
+  const run = vi.fn(async (id: string) => answers[id]);
+  start({ run } as never);
+  const panel = (file?: string) => <LinksOf client={client} surfaceId="links" file={file} />;
+  const { rerender } = render(panel());
+  screen.getByText("Open a Markdown note to see what links to it.");
+  const uri = "resource://w/a.md";
+  rerender(panel(uri));
+  await screen.findByText("My#1");
+  screen.getByText("see [a](a.md)");
+  screen.getByText("Not found");
+  // nobody looked for the mentions yet
+  expect(run.mock.calls).toEqual([[ListLinks.id, { uri }]]);
+  fireEvent.click(screen.getByText("Named without a link"));
+  await screen.findByText("There may be more.");
+  fireEvent.click(screen.getByText("b"));
+  expect(run).toHaveBeenCalledWith(OpenResource.id, { uri: "resource://w/b.md" });
+  rerender(panel("resource://w/pic.png"));
+  screen.getByText("Open a Markdown note to see what links to it.");
 });

@@ -1,7 +1,7 @@
 # Notes
 
-A notes application: browse files in the explorer, write notes as rich text saved as Markdown, read PDFs,
-and keep quick notes in a list. Its cross-host scenario also runs the platform's whole model
+A notes application: browse files in the explorer, write notes as rich text saved as Markdown, see
+what links to a note, read PDFs, and keep quick notes in a list. Its cross-host scenario also runs the platform's whole model
 on notes runtimes, on every host the platform supports.
 
 ## Provides
@@ -107,6 +107,7 @@ Cloudflare deployment under `wrangler dev`; the CI jobs `notes (node)`, `notes (
       it, and the note's outline follows;
     - a write through the JSON API reloads the open editor;
     - `todo.txt` opens in the plain editor, a PNG in the image viewer, a PDF in the PDF viewer;
+    - the links to a note are listed, and follow it when it is renamed;
     - attach: a client's snapshot, and the runtime's events on its own connection.
 11. **The files commands**, by URI:
     - new folder; new file (opened and revealed);

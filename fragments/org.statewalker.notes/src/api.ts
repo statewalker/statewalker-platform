@@ -3,6 +3,8 @@
 // fragment-declaration-api, statewalker/statewalker-root#1012): its id, its commands with their
 // title, input, output and errors (in core.sdk's schema API, plain JSON Schema as they are), its
 // adapter (the only gateway to its server part), its actions point, its typed change and its view.
+// It also tells what links to what among the Markdown files, where the application has the build
+// fragment, whose chain keeps the index.
 // Every key is `<id>/<local>`, built by `declare(ID)` from the id written once. It imports only
 // core.sdk's declaration and schema API, so a build can evaluate it into `api.json`.
 
@@ -110,3 +112,63 @@ export const ShowNotes = command("show", {
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });
+
+// ---- links between notes ----
+
+const NoteUri = s.string({ description: "The note's file: resource://<project>/<path>" });
+const linkPlace = {
+  uri: s.string({ description: "The note's file" }),
+  line: s.integer({ minimum: 1, description: "Its line, from 1" }),
+  text: s.string({ description: "The line, shortened when it is long" }),
+};
+const LinkPlaceSchema = s.object(linkPlace);
+/** A line of a note that links to another, or names it. */
+export type LinkPlace = Infer<typeof LinkPlaceSchema>;
+const NoteLinkSchema = s.object({
+  href: s.string({ description: "The link as it is written" }),
+  line: linkPlace.line,
+  text: linkPlace.text,
+  uri: s.optional(s.string({ description: "The file it leads to; none for a web address" })),
+  exists: s.boolean({ description: "Whether that file is there, for the caller" }),
+});
+/** A link written in a note. */
+export type NoteLink = Infer<typeof NoteLinkSchema>;
+const NoIndex = s.object({}, { description: "This application keeps no index of links" });
+
+/** The links to a note, and those in it: only of files the caller may read. */
+export const ListLinks = command("links", {
+  title: "Links of a Note",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { uri: NoteUri },
+  output: s.object({
+    backlinks: s.array(LinkPlaceSchema, { description: "Where other notes link to it" }),
+    links: s.array(NoteLinkSchema, { description: "The links written in it" }),
+    more: s.boolean({ description: "Whether there may be others" }),
+  }),
+  errors: { "no-index": NoIndex },
+});
+/** Where other notes name a note without linking to it. */
+export const ListMentions = command("mentions", {
+  title: "Mentions of a Note",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { uri: NoteUri },
+  output: s.object({
+    mentions: s.array(LinkPlaceSchema, { description: "Lines with its name and no link to it" }),
+    more: s.boolean({ description: "Whether there may be others" }),
+  }),
+  errors: { "no-index": NoIndex },
+});
+/** Opens the Links panel, which follows the note worked in. */
+export const ShowLinks = command("show-links", {
+  title: "Links",
+  access: "read",
+  input: {},
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
+});
+/** The notes' links may have changed. */
+export const LinksChanged = change<{ version: number }>("links-changed");
+/** The Links view's type (one object per member) and the client half's component that draws it. */
+export const LINKS_TYPE = viewObject("links-panel").type;
+export const LINKS_PANEL = "NoteLinks";

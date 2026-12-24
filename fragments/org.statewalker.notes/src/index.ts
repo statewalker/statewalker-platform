@@ -26,24 +26,39 @@ import {
   AddNote,
   CopyNote,
   ID,
+  LINKS_PANEL,
+  ListLinks,
+  ListMentions,
   ListNotes,
   NewNote,
   NOTES_VIEW,
   Notes,
   NotesView,
   RemoveNote,
+  ShowLinks,
   ShowNotes,
 } from "./api.js";
 import { notesHelp } from "./help.js";
-import { notesView } from "./views.js";
+import {
+  followFrom,
+  indexed,
+  linksOf,
+  linksStep,
+  mentionsOf,
+  noteMoves,
+  UPDATE_LINKS,
+} from "./links.js";
+import { linksView, notesView, showLinks } from "./views.js";
 
 export default defineFragment({
   id: ID,
   title: "Notes",
-  settings: { sort: "added", "copy-buttons": true },
+  settings: { sort: "added", "copy-buttons": true, [UPDATE_LINKS]: true },
   requires: [L10n, Views, Workbench],
-  // its client half: NoteEditor (client/client.tsx)
-  client: { source: "../client/client.tsx", components: ["NoteEditor"] },
+  // the links of files that move are followed on, whichever workspace the runtime has by then
+  start: (scope) => followFrom(scope),
+  // its client half: NoteEditor (client/client.tsx) and the Links panel (client/links.tsx)
+  client: { source: "../client/client.tsx", components: ["NoteEditor", LINKS_PANEL] },
   contributes: [
     // the notes, as the caller: forwards these methods to the server part
     adapter(Notes, forward("list", "add", "remove")),
@@ -124,6 +139,20 @@ export default defineFragment({
     notesView,
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => notesHelp }) }),
 
+    // what links to what, kept by the build fragment's chain where the application has it
+    linksStep,
+    noteMoves,
+    command(ListLinks, (ctx, { uri }) =>
+      indexed(ctx.workspace) ? linksOf(ctx, uri) : fail(ListLinks, "no-index", {}),
+    ),
+    command(ListMentions, (ctx, { uri }) =>
+      indexed(ctx.workspace) ? mentionsOf(ctx, uri) : fail(ListMentions, "no-index", {}),
+    ),
+    command(ShowLinks, showLinks, {
+      menu: { menu: "view", group: "files", order: 3, icon: "link" },
+    }),
+    linksView,
+
     settingsGroup({ id: "notes", title: "Notes", icon: "notebook-pen", order: 20 }),
     setting({
       key: "sort",
@@ -142,6 +171,14 @@ export default defineFragment({
       group: "notes",
       title: "Copy buttons",
       description: "A Copy button on each note",
+      type: "boolean",
+    }),
+    setting({
+      key: UPDATE_LINKS,
+      group: "notes",
+      title: "Update links when files move",
+      description:
+        "Changes the links to a file, in the notes you may write, when you rename or move it",
       type: "boolean",
     }),
   ],

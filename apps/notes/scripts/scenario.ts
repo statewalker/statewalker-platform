@@ -29,6 +29,7 @@ import {
   OutlineOf,
   RecentNotes,
 } from "@statewalker/fragment.markdown/api";
+import { ListLinks } from "@statewalker/fragment.notes/api";
 import {
   Drop,
   ID as EXPLORER,
@@ -131,6 +132,7 @@ export async function scenario({
     "system.jobs",
     "org.statewalker.markdown",
     "org.statewalker.portable-text",
+    "org.statewalker.build",
     "system.explorer",
     "org.statewalker.pdf",
     "org.statewalker.notes",
@@ -331,6 +333,18 @@ export async function scenario({
     "client halves the page loads",
     (await rt(A, "clientModules")).map((m: Json) => m.id),
   );
+
+  // what links to what, kept by the build fragment's chain; a renamed note's links follow it
+  const [LAMP, HOUSE] = ["resource://notes/Lamp room.md", "resource://notes/house.md"];
+  await rt(A, "run", WriteFile.id, { uri: LAMP, text: "# Lamp room\n" });
+  await rt(A, "run", WriteFile.id, { uri: HOUSE, text: "The [lamp](Lamp%20room.md#top).\n" });
+  const { backlinks } = await rt(A, "run", ListLinks.id, { uri: LAMP });
+  show("the links to Lamp room.md", backlinks);
+  assert.deepEqual(backlinks, [{ uri: HOUSE, line: 1, text: "The [lamp](Lamp%20room.md#top)." }]);
+  await rt(A, "run", Rename.id, { uri: LAMP, name: "Attic.md" });
+  const moved = (await rt(A, "run", ReadFile.id, { uri: HOUSE })).text;
+  show("house.md once the note is renamed", moved);
+  assert.equal(moved, "The [lamp](Attic.md#top).\n");
 
   step("10b. Attach: a client's snapshot, and the runtime's events on its own connection (#739)");
   const snapshot = await rt(A, "attach");

@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { FollowedViews } from "./followed.js";
 import { matches, typing } from "./keys.js";
 import { pageOutlines } from "./outlines.js";
+import { fileOf } from "./recent.js";
 
 export class Tools extends FollowedViews<readonly EditorTool[]> {
   /** Where the followed view's own controls are drawn (`ToolControls`): the toolbox's end. */
@@ -33,6 +34,15 @@ const NONE: readonly EditorTool[] = [];
 /** The tools of the document worked in; undefined without one. */
 export function useTools(tools = pageTools): readonly EditorTool[] | undefined {
   return useSyncExternalStore(tools.subscribe, tools.current)?.value;
+}
+
+/** The file whose editor or viewer is the one worked in (`resource://…`), for a panel that tells of
+ * it; undefined without one. */
+export function useWorkedFile(tools = pageTools): string | undefined {
+  return useSyncExternalStore(tools.subscribe, () => {
+    const shown = tools.followed();
+    return shown === undefined ? undefined : fileOf(shown);
+  });
 }
 
 /** What a view's component drawn by the page's React tells of the document it shows: its tools and

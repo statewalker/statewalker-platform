@@ -57,6 +57,7 @@ import {
   parseAssociations,
 } from "./editors.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
+import { tellMoved } from "./moves.js";
 import {
   ask,
   childUri,
@@ -361,6 +362,7 @@ export const operations = () => [
       to.resource.changed();
       await selectionOf(ctx)?.moved(from.uri, to.uri);
       await reveal(ctx, to.uri);
+      await tellMoved(ctx, [{ from: from.uri, to: to.uri }]);
       return { uri: to.uri };
     }),
   ),
@@ -384,6 +386,7 @@ export const operations = () => [
       await followEditors(ctx.workspace, source.uri, target.uri);
       source.resource.changed();
       target.resource.changed();
+      await tellMoved(ctx, [{ from: source.uri, to: target.uri }]);
       return { uri: target.uri };
     }),
   ),
