@@ -38,14 +38,14 @@ test("its tokens are plain data: api.json is them as JSON", () => {
     if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
-test("its menu item is the Show command's own: Versions… in the explorer's context menu", () => {
+test("no menu lists Versions… for every file: it is offered on documents (file-info.ts)", () => {
   const show = (declaredContributions(fragment) ?? []).find(
     (c) => c.kind === "command" && c.id === api.ShowVersions.id,
   );
   expect(show).toMatchObject({
     title: "Versions…",
-    menus: [{ menu: "system.explorer/context", group: "5", when: ["file"], title: "Versions…" }],
   });
+  expect((show as { menus?: unknown[] }).menus ?? []).toEqual([]);
   expect((declaredContributions(fragment) ?? []).some((c) => c.kind === "menu")).toBe(false);
 });
 

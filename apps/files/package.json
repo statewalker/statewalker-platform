@@ -29,6 +29,8 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/fragment.compare": "workspace:^",
+    "@statewalker/fragment.doc-versions": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.javascript": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",

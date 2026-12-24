@@ -33,16 +33,16 @@ async function documents() {
   return { ...t, dir, info, offered };
 }
 
-test("a document's details say how many versions it has and whether it differs from the newest", async () => {
+test("a document's details say its newest version and whether it differs from the newest", async () => {
   const { dir, alice, ok, info } = await documents();
   expect(await info(alice)).toEqual([]);
   await ok(alice, SaveVersion, { uri: DOC });
-  expect(await info(alice)).toEqual([[DOC, ["Versions 1"], []]]);
+  expect(await info(alice)).toEqual([[DOC, ["Version 1"], []]]);
   put(dir, "report.docx", docx("two"));
   expect(await info(alice)).toEqual([
     [
       DOC,
-      ["Versions 1"],
+      ["Version 1"],
       [
         {
           severity: "changed",
@@ -59,8 +59,8 @@ test("a document's details say how many versions it has and whether it differs f
   ]);
   // reading whole documents is not for a list
   expect(await info(alice, false)).toEqual([]);
-  await ok(alice, SaveVersion, { uri: DOC });
-  expect(await info(alice)).toEqual([[DOC, ["Versions 2"], []]]);
+  await ok(alice, SaveVersion, { uri: DOC, name: "Sent" });
+  expect(await info(alice)).toEqual([[DOC, ["Version 2 · Sent"], []]]);
 });
 
 test("a change to a part hidden from a member is not told to them", async () => {
@@ -74,14 +74,15 @@ test("a change to a part hidden from a member is not told to them", async () => 
   expect((await info(bob))[0]?.[2]).toHaveLength(0);
 });
 
-test("saving a version is offered on one document, to those who may write it", async () => {
+test("a document's versions are offered to whoever reads it, saving one to those who may write it", async () => {
   const { alice, carol, run, ok, offered } = await documents();
-  const [action, ...more] = await offered(alice, DOC);
+  const [show, action, ...more] = await offered(alice, DOC);
   expect(more).toEqual([]);
+  expect(show).toMatchObject({ title: "Versions…", args: { uri: DOC } });
   expect(action).toMatchObject({ title: "Save a version" });
   expect(await offered(alice, DOC, OTHER)).toEqual([]);
   expect(await offered(alice, "resource://p/notes.md")).toEqual([]);
-  expect(await offered(carol, DOC)).toEqual([]);
+  expect((await offered(carol, DOC)).map((a) => a.title)).toEqual(["Versions…"]);
   expect((await run(alice, { id: action?.command ?? "" }, action?.args ?? {})).status).toBe(200);
   const { versions } = await ok<{ versions: unknown[] }>(alice, ListVersions, { uri: DOC });
   expect(versions).toHaveLength(1);

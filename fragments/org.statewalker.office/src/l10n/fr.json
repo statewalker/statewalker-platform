@@ -15,5 +15,6 @@
   "viewer.previous": "Précédent",
   "viewer.next": "Suivant",
   "viewer.comments": "Commentaires",
-  "viewer.changes": "Suivi des modifications"
+  "viewer.changes": "Suivi des modifications",
+  "viewer.more": "Plus"
 }

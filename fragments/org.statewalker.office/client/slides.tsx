@@ -90,6 +90,8 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   return (
     <Frame
       surfaceId={surfaceId}
+      t={t}
+      uri={file.uri}
       bar={
         <>
           <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />

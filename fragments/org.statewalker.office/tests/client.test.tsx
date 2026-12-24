@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ComponentType } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, start } from "../client/client.js";
-import { PageControl, ZoomControl } from "../client/frame.js";
+import { OfferedActions, PageControl, ZoomControl } from "../client/frame.js";
 import { SHEET_VIEWER } from "../src/api.js";
 import fragment from "../src/index.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -88,4 +88,31 @@ test("zooming goes to the next step from the level in force, a fitted one's too"
   expect(zoom).toHaveBeenLastCalledWith(100);
   fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
   expect(zoom).toHaveBeenLastCalledWith(75);
+});
+
+test("the menu lists what other fragments offer on the file, and runs the chosen one", async () => {
+  const uri = "resource://n/a.docx";
+  const versions = { title: "Versions…", command: "x/versions", args: { uri } };
+  const run = vi.fn(async (command: string) =>
+    command === "x/versions" ? undefined : { actions: [versions] },
+  );
+  start({ run } as never);
+  render(<OfferedActions t={t} uri={uri} />);
+  fireEvent.keyDown(await screen.findByRole("button", { name: "More" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Versions…" }));
+  expect(run).toHaveBeenLastCalledWith("x/versions", { uri });
+});
+
+test("without an offer, or when asking fails, there is no menu", async () => {
+  for (const run of [
+    vi.fn(async () => ({ actions: [] })),
+    vi.fn(async () => Promise.reject(new Error("no such command"))),
+  ]) {
+    start({ run } as never);
+    render(<OfferedActions t={t} uri="resource://n/a.docx" />);
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+  }
 });
