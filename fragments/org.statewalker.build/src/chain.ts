@@ -186,6 +186,8 @@ interface Entry {
   defs: BuilderDef[];
   /** Which step each builder is of. */
   stepOf: Map<string, string>;
+  /** How many tasks of a step run at once, where it says so. */
+  batches: Map<string, number>;
   /** What to sync before the next batch: every file, or these paths. */
   dirty: Set<string> | "all";
   scanned: number;
@@ -355,6 +357,7 @@ export class Chain {
         place,
         defs: [],
         stepOf: new Map(),
+        batches: new Map(),
         dirty: "all",
         scanned: 0,
         waiters: new Set(),
@@ -546,7 +549,7 @@ export class Chain {
       for (const w of waiting) w.synced = true;
       let queued = await this.#settle(entry, engine);
       if (!queued.size) return { more: this.#left(entry), count: 0, queued: 0 };
-      const steps = engine.steps();
+      const steps = engine.steps({ maxTasks: await this.#batchOf(entry) });
       let count = 0;
       try {
         const next = await steps.next();
@@ -569,6 +572,13 @@ export class Chain {
       const left = [...queued.values()].reduce((n, q) => n + q, 0);
       return { more: left > 0 || this.#left(entry), count, queued: left };
     });
+  }
+
+  /** How many tasks run next: as many as the step of the first one queued allows. */
+  async #batchOf(entry: Entry): Promise<number> {
+    const [next] = await queuedIn(entry.kv as KV, 1);
+    const batch = entry.batches.get(entry.stepOf.get(next?.[0] ?? "") ?? "");
+    return Math.min(BATCH, Math.max(1, Math.floor(batch ?? BATCH) || 1));
   }
 
   #left = (entry: Entry) =>
@@ -608,7 +618,9 @@ export class Chain {
     const versions: Record<string, string> = {};
     const defs: BuilderDef[] = [];
     entry.stepOf = new Map();
+    entry.batches = new Map();
     for (const { spec, version } of this.#steps(entry)) {
+      if (spec.batch !== undefined) entry.batches.set(spec.id, spec.batch);
       const target: StepTarget = {
         project: { name: entry.place.name, uri: entry.place.uri },
         storage: new CompositeFilesApi(folder, stepFolder(spec.id)),
@@ -834,10 +846,10 @@ function upstream(entry: Entry, steps: readonly string[]): Set<string> {
 }
 
 /** The tasks queued in an engine's store, `[builder, task]`: its rows "q", rank, builder, task
- * (webrun-builder's keys, which it reads out as counts only). */
-async function queuedIn(kv: KV): Promise<[builder: string, task: string][]> {
+ * (webrun-builder's keys, which it reads out as counts only), in the order they run. */
+async function queuedIn(kv: KV, limit?: number): Promise<[builder: string, task: string][]> {
   const tasks: [string, string][] = [];
-  for await (const [key] of kv.scan("q\u0001")) {
+  for await (const [key] of kv.scan("q\u0001", limit ? { limit } : undefined)) {
     const [, , builder, task] = key.split("\u0001");
     if (builder && task !== undefined) tasks.push([builder, task]);
   }
