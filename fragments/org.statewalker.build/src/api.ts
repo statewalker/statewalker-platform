@@ -7,6 +7,7 @@
 // status. What a caller reads (status, problems) is only what they see.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import type { SectionPlace, UnreadableReason } from "@statewalker/system.files/api";
 import type { BuilderDef } from "@statewalker/webrun-builder";
 import type { FilesApi } from "@statewalker/webrun-files";
 
@@ -242,3 +243,103 @@ export const ShowProblems = command("show", {
   input: {},
   output: s.object({ surfaceId: s.string() }),
 });
+
+// ---- the chain: what is derived from every project's files, step by step ----------------------
+//
+// A builder makes a project's output; the chain makes what the platform itself derives from the
+// files: their text, its pieces, an index of them. One webrun-builder engine per project runs the
+// steps of every fragment (`Step`), so a step reads what the ones before it made, and a changed
+// file runs only what depends on it. This fragment gives the first two, "extract" and "split".
+
+/** The collection "extract" writes: one row per file, keyed by its path (`ContentRow`). */
+export const CONTENT = "content";
+/** The collection "split" writes: one row per file read, keyed by its path (`PiecesRow`). */
+export const PIECES = "pieces";
+/** The chain's own steps. */
+export const EXTRACT = "org.statewalker.build/extract";
+export const SPLIT = "org.statewalker.build/split";
+
+/** What "extract" found of a file: its text's fingerprint, or why it has none ("kind": no
+ * `MarkdownAdapter` reads such a file). */
+export type ContentRow = { hash: string; sections: number } | { unread: UnreadableReason | "kind" };
+/** What "split" made of a file: its pieces' fingerprint and how many there are. */
+export type PiecesRow = { hash: string; pieces: number };
+
+/** A section of a file as "extract" keeps it. */
+export interface StoredSection {
+  /** Its key in the document, and in a citation of it. */
+  key: string;
+  title: string;
+  level: number;
+  place: SectionPlace;
+  markdown: string;
+}
+
+/** A piece of a section, short enough for an index or a model. */
+export interface DocumentPiece {
+  section: string;
+  /** Its number in its section, from 0. */
+  part: number;
+  title: string;
+  /** Where its section is in the file. */
+  place: SectionPlace;
+  text: string;
+}
+
+/** One project (or a mount's files outside its projects) as a step works on it. It is the
+ * runtime's own work: what it makes may come from files a member can't read, and whoever shows it
+ * to someone leaves those out. */
+export interface StepTarget {
+  project: { name: string; uri: string };
+  /** A folder of the step's own for this project, for what is too large for a row; emptied when
+   * the step's version changes. */
+  storage: FilesApi;
+  /** What "extract" and "split" kept of a file (read the row of `CONTENT` or `PIECES` first, so
+   * that the engine knows the task depends on it). */
+  sections(path: string): Promise<StoredSection[] | undefined>;
+  pieces(path: string): Promise<DocumentPiece[] | undefined>;
+}
+
+/**
+ * What a fragment adds to the chain: `provide(Step, { level: "workspace", create: () => spec })`.
+ * Its builders read the collections of the steps before it (`CONTENT`, `PIECES`, another
+ * fragment's), never the files, and emit their own. They run in the order of what they read; of
+ * two that could both run, that of the fragment declared first does. Up to 32 of a builder's tasks
+ * run as one piece of work, which the next change of the project waits for: a task that may take
+ * minutes (a model's answer) belongs in a job of the fragment's own, which listens to
+ * `Products.onChange`.
+ */
+export interface StepSpec {
+  /** Its fragment's id, or "<fragment id>/<name>". */
+  id: string;
+  /** Its code's version (and its settings'): a new one runs its builders again, and what depends
+   * on them only where the result is another. */
+  version?: string;
+  /** Its webrun-builder builders, each id its own or "<id>/<name>". */
+  builders(target: StepTarget): BuilderDef[];
+}
+export const Step = adapter<StepSpec>("step");
+
+/** A step that failed on a file: tried again when the file changes or the runtime wakes. */
+export interface StepFailure {
+  step: string;
+  path: string;
+  error: string;
+}
+
+/** The chain's products as a caller reads them: rows and files they may not see left out. A
+ * project is named by its folder's URI, a mount's files outside its projects by the mount's. */
+export interface ProductsApi {
+  /** Brings a project's products up to date with its files, and waits for `steps` (their ids; all
+   * when absent) and those they build on: a slower step goes on by itself. From then on the
+   * project follows its changes while the runtime is awake. */
+  ready(project: string, steps?: readonly string[]): Promise<void>;
+  /** The rows of a collection keyed by file paths. */
+  rows<T = unknown>(project: string, collection: string): Promise<{ path: string; value: T }[]>;
+  sections(project: string, path: string): Promise<StoredSection[] | undefined>;
+  pieces(project: string, path: string): Promise<DocumentPiece[] | undefined>;
+  failures(project: string): Promise<StepFailure[]>;
+  /** Hears each time a project's products moved on (its URI). */
+  onChange(listener: (project: string) => void): () => void;
+}
+export const Products = adapter<ProductsApi>("products");

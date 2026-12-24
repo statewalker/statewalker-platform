@@ -6,6 +6,10 @@ import { newCatalog, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import buildRuntime from "@statewalker/fragment.build";
+import buildTexts from "@statewalker/fragment.build/l10n";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
 import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
@@ -26,6 +30,10 @@ import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
 import { server as searchServer } from "@statewalker/fragment.search/server";
+import sitesRuntime from "@statewalker/fragment.sites";
+import sitesTexts from "@statewalker/fragment.sites/l10n";
+import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
+import { server as sitesServer } from "@statewalker/fragment.sites/server";
 import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
@@ -39,6 +47,8 @@ import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
 import { server as filesServer } from "@statewalker/system.files/server";
+import jobs from "@statewalker/system.jobs";
+import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
@@ -58,6 +68,9 @@ const assistant = withServer(assistantRuntime, assistantServer, {
 const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
 // wiki's halves are built apart: its runtime half, its server part, its package's version
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
+// the chain and the sites, whose Workflows run as jobs
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
 
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
@@ -69,15 +82,18 @@ export const catalog = newCatalog(
   [
     agents,
     assistant,
+    build,
     chat,
     image,
     markdown,
     office,
     pdf,
     search,
+    sites,
     wiki,
     explorer,
     files,
+    jobs,
     l10n,
     workbench,
     chatTexts,
@@ -86,6 +102,9 @@ export const catalog = newCatalog(
     pdfTexts,
     markdownTexts,
     searchTexts,
+    buildTexts,
+    sitesTexts,
+    jobsTexts,
     wikiTexts,
     explorerTexts,
     filesTexts,

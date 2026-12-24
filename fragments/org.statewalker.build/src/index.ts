@@ -14,8 +14,24 @@ import { adapter, defineFragment, Jobs, setting, Views } from "@statewalker/core
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { NOTICE_CHOICES, NOTICES_GROUP } from "@statewalker/system.workbench/api";
-import { BuildJobs, type BuildJobsApi, ID, PROBLEMS_PANEL } from "./api.js";
+import {
+  BuildJobs,
+  type BuildJobsApi,
+  ID,
+  PROBLEMS_PANEL,
+  Products,
+  type ProductsApi,
+} from "./api.js";
+import { instanceStorage } from "./builder.js";
 import { buildsOf } from "./builds.js";
+import {
+  CHAIN,
+  ChainStorage,
+  type ChainStore,
+  chainOf,
+  productsOf,
+  startedChain,
+} from "./chain.js";
 import { commands } from "./commands.js";
 import type { server } from "./server.js";
 import { views } from "./views.js";
@@ -30,13 +46,20 @@ export default defineFragment({
   // a build is a job (statewalker/statewalker-root#882): its Workflow "build", declared and
   // started by its server half (`./server`), its steps run here, in the runtime (builds.ts)
   // each as the job's starter (`caller`: theirs for that step), none for the runtime's own
+  // (the chain's jobs, `CHAIN`, are the runtime's own: only it starts them)
   steps: {
     begin: ({ workspace, job, caller }, params: BuildParams) =>
-      buildsOf(workspace).begin(job.id, params, caller),
+      params.builder === CHAIN
+        ? { ok: !caller }
+        : buildsOf(workspace).begin(job.id, params, caller),
     task: ({ workspace, job, caller }, params: BuildParams) =>
-      buildsOf(workspace).task(job.id, params, caller),
+      params.builder === CHAIN
+        ? chainOf(workspace).task(job.id, params.project)
+        : buildsOf(workspace).task(job.id, params, caller),
     finish: ({ workspace, job, caller }, params: BuildParams) =>
-      buildsOf(workspace).finish(job.id, params, caller),
+      params.builder === CHAIN
+        ? chainOf(workspace).finish(job.id, params.project)
+        : buildsOf(workspace).finish(job.id, params, caller),
   },
   settings: { notify: "toast" },
   contributes: [
@@ -47,6 +70,12 @@ export default defineFragment({
       active: (key) => f.asRuntime().server.active(key),
       ended: (key, id) => f.asRuntime().server.ended(key, id),
     })),
+    // what the chain makes of the projects' files: worked on as the runtime, read as the caller
+    adapter<ChainStore, typeof server>(ChainStorage, (f) => ({
+      files: instanceStorage(f.asRuntime()),
+      put: (texts) => f.asRuntime().server.put(texts),
+    })),
+    adapter<ProductsApi>(Products, (f) => productsOf(f.workspace, f.caller)),
     ...commands(),
     ...views(),
     setting({
@@ -60,7 +89,11 @@ export default defineFragment({
   // the builds hear how their jobs end (a cancel, an error)
   start: ({ workspace }) => {
     const builds = buildsOf(workspace);
-    if (!workspace.registry.has(Jobs.id)) return undefined;
+    const release = () => {
+      builds.release();
+      startedChain(workspace)?.release();
+    };
+    if (!workspace.registry.has(Jobs.id)) return release;
     const jobs = workspace.require(Jobs);
     // its builds that have not ended, read once the runtime wakes: reading one asks its Workflow's
     // engine where it stands, which wakes an engine that did not resume it after a host restart
@@ -76,12 +109,14 @@ export default defineFragment({
       )
       .catch((e) => console.error(`${ID}: its jobs were not read:`, e));
     const stop = jobs.onChange(({ job, ended }) => {
-      if (ended && job.fragment === ID) builds.jobEnded(job);
+      if (!ended || job.fragment !== ID) return;
+      builds.jobEnded(job);
+      startedChain(workspace)?.jobEnded(job);
     });
     // a workspace replaced: its builds' waiters are answered (their jobs go on in the next one's)
     return () => {
       stop();
-      builds.release();
+      release();
     };
   },
 });
