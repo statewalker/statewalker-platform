@@ -176,6 +176,9 @@ export class Writer {
   async #onPage(page: SitePage): Promise<"more" | "again"> {
     const run = this.#run;
     const topic = page.topics[run.topic];
+    // its evidence went while it is written, and may be back before the end: the page lacks it
+    if (run.phase !== "gather" && run.phase !== "put" && run.phase !== "yours")
+      if (run.key !== pageKey(page, this.#record(page), this.#o.corpus)) run.key = "";
     switch (run.phase) {
       case "gather":
         // a file of that name nobody wrote here is a person's: only asked for by itself
@@ -497,8 +500,8 @@ export class Writer {
       ([key, d]) =>
         [key, d.written.map((p) => p.filter(stands)).filter((p) => p.length)] as [string, Written],
     );
-    const whole = drafts.every(([, d]) => statementsOf(d.written).every(stands));
-    if (!whole) record.mark = "outdated";
+    // another evidence than it was begun with
+    if (!run.key) record.mark = "outdated";
     const present = await this.#o.read(page.file);
     const kept = this.#kept(record, present);
     const text = this.#render(page, record, new Map(written), kept);
@@ -521,7 +524,7 @@ export class Writer {
       blocks: blockHashes(this.#render(page, record, new Map(written), []), texts.sources),
       // its evidence as it was when it was written: what went since makes it out of date, and
       // should it come back, the page still lacks it
-      key: whole ? run.key : "",
+      key: run.key,
       sources: texts.sources,
       topics: page.topics.map((t) => t.key),
       written,
@@ -529,7 +532,6 @@ export class Writer {
     };
     record.checked = drafts.reduce((n, [, d]) => n + d.checked, 0);
     record.changes = drafts.flatMap(([, d]) => d.changes);
-    record.unsupported = [];
     run.written.push(page.file);
     run.failures = 0;
     const said = new Set(written.flatMap(([, w]) => statementsOf(w).map((s) => s.text)));
@@ -582,6 +584,7 @@ export class Writer {
     const { corpus, model, caller, texts } = this.#o;
     const run = this.#run;
     const record = this.#record(page);
+    if (!run.topic) record.unsupported = [];
     const text = (await this.#o.read(page.file)) ?? "";
     const own = keptBlocks(text, record.saved?.blocks ?? [], texts.sources)
       .filter(says)

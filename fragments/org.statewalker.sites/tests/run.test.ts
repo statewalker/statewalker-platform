@@ -57,8 +57,8 @@ const writer = (
     save: save ?? (async (file, page) => void files.set(file, page)),
     log: () => {},
   });
-const begin = (state: SiteState) => {
-  state.run = newRun("job", contents, WRITE);
+const begin = (state: SiteState, tree = contents) => {
+  state.run = newRun("job", tree, WRITE);
 };
 const go = async (state: SiteState, text: string, params = WRITE, tree = contents) => {
   while ((await writer(state, text, undefined, params, tree).step()) !== "done");
@@ -202,6 +202,7 @@ test("a person's text stays however often the page is written", async () => {
     begin(state);
     await go(state, "The budget is 1200 euros.", WRITE, renamed);
     expect(files.get("budget.md")).toBe(before.replace("# Budget", "# Money"));
+    expect(state.pages["budget.md"]?.unsupported).toHaveLength(2);
   }
 });
 
@@ -212,4 +213,29 @@ test("a statement left out while its file was gone comes back with it", async ()
   await go(state, "The budget is 1500 euros.");
   expect(files.get("budget.md")).toContain("1500");
   expect(state.pages["budget.md"]?.mark).toBeUndefined();
+});
+
+test("evidence that went while the page was written, and came back before its end, is not missed", async () => {
+  const text = "The budget is 1200 euros.\n\nPayments of 300 euros in May.";
+  const tree = parseContents(
+    "---\nsources: [a.md]\n---\n# Works\n\n- [Budget](budget.md)\n  - Payments\n",
+  );
+  for (const [topic, phase] of [
+    [0, "support"],
+    [0, "coherence"],
+    [1, "support"],
+  ] as const) {
+    files.clear();
+    const state = emptyState();
+    begin(state, tree);
+    while (state.run?.phase !== phase || state.run.topic !== topic)
+      await writer(state, text, undefined, WRITE, tree).step();
+    await writer(state, "The budget is 1200 euros.", undefined, WRITE, tree).step();
+    await go(state, text, WRITE, tree);
+    expect(state.pages["budget.md"]?.mark, `${topic} ${phase}`).toBe("outdated");
+    begin(state, tree);
+    await go(state, text, WRITE, tree);
+    expect(files.get("budget.md"), `${topic} ${phase}`).toContain("300");
+    expect(state.pages["budget.md"]?.mark, `${topic} ${phase}`).toBeUndefined();
+  }
 });
