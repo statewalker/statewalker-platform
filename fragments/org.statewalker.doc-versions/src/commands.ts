@@ -21,6 +21,7 @@ import {
   ListParts as ListPartsToken,
   ListVersions,
   MAX_VERSIONS,
+  NameVersion,
   type PartInfo,
   type Parts,
   ReconstructVersion,
@@ -49,6 +50,8 @@ import {
   type Author,
   bytesOf,
   compareParts,
+  namesOf,
+  nameVersion,
   partsOfVersion,
   readVersion,
   type Store,
@@ -97,6 +100,20 @@ async function numberOf(store: Store | undefined, doc: Doc, id: string): Promise
   return found?.number ?? fail(ListPartsToken, "unknown-version", { id, name: doc.name });
 }
 
+/** What the fragment itself writes as the message of the versions a restore saves. */
+const RESTORES = { before: "Before restoring version", restored: "Restored version" } as const;
+
+/** How a version came to be, by the message and the author it was saved with. */
+export function cameFrom(message: string, author: string): Pick<Version, "kind" | "of"> {
+  for (const kind of ["before", "restored"] as const) {
+    const of = message.startsWith(`${RESTORES[kind]} `)
+      ? Number(message.slice(RESTORES[kind].length))
+      : 0;
+    if (of > 0) return { kind, of };
+  }
+  return { kind: author === AUTO.name ? "auto" : "saved" };
+}
+
 /** Where `reconstruct` writes: `to`, a path beside the document ("old/first.docx") or a URI in
  * the document's own mount, never outside it (an absolute path, `..`, `\`, another mount);
  * beside the document as "report (v3).docx" by default. */
@@ -118,10 +135,11 @@ export function targetOf(doc: Doc, to: unknown, n: number): string {
   return uri;
 }
 
-/** "report.docx" -> "report (v3).docx" */
-const versionName = (name: string, n: number) => {
+/** "report.docx" -> "report (v3).docx", its second copy "report (v3, 2).docx" */
+export const versionName = (name: string, n: number, copy = 1) => {
   const dot = name.lastIndexOf(".");
-  return dot > 0 ? `${name.slice(0, dot)} (v${n})${name.slice(dot)}` : `${name} (v${n})`;
+  const mark = copy > 1 ? ` (v${n}, ${copy})` : ` (v${n})`;
+  return dot > 0 ? `${name.slice(0, dot)}${mark}${name.slice(dot)}` : `${name}${mark}`;
 };
 
 /** The version `id` of the document put together again, and its number; refused while it holds
@@ -148,12 +166,15 @@ export const commands = () => {
       files: storageOf(link.asRuntime().server),
       setting: (key) => link.setting(key),
     })),
-    command(SaveVersion, async (scope, { uri, message }) => {
+    command(SaveVersion, async (scope, { uri, message, name }) => {
       const { doc, storage, versions } = documentOf(scope, uri, "write");
       const parts = await currentParts(doc);
       const keep = await keepOf(versions);
       const saved = await withStore(storage, doc, true, (store) =>
-        saveVersion(store as Store, parts, message ?? "", authorOf(scope), { keep }),
+        saveVersion(store as Store, parts, message ?? "", authorOf(scope), {
+          keep,
+          ...(name ? { name } : {}),
+        }),
       );
       announce(doc);
       return saved;
@@ -162,25 +183,45 @@ export const commands = () => {
       const { doc, storage } = documentOf(scope, uri, "read");
       // 1 to MAX_VERSIONS: the input's schema says so
       const n = Math.min(max ?? 100, MAX_VERSIONS);
-      const now = await currentParts(doc).catch(() => undefined);
+      let unreadable = false;
+      const now = await currentParts(doc).catch((e) => {
+        unreadable = (e as { code?: string })?.code === "not-a-document";
+        return undefined;
+      });
+      const damaged = unreadable ? { unreadable } : {};
       return withStore(storage, doc, false, async (store) => {
-        if (!store) return { versions: [] as Version[], changed: now !== undefined };
+        if (!store) return { versions: [] as Version[], changed: now !== undefined, ...damaged };
         const all = await versionsOf(store);
+        const names = await namesOf(store);
         const versions: Version[] = [];
         for (const { id, number } of all.slice(0, n)) {
           const c = await store.history.commits.load(id);
           if (!c) continue;
+          const message = c.message.trim();
+          const name = names.get(number);
           versions.push({
             id,
             number,
-            message: c.message.trim(),
+            message,
+            ...(name ? { name } : {}),
+            ...cameFrom(message, c.author.name),
             author: c.author.name,
             at: c.author.timestamp * 1000,
           });
         }
         const changed = !!now && (await differs(store, doc, now, all[0]?.id));
-        return { versions, changed };
+        return { versions, changed, ...damaged };
       });
+    }),
+    command(NameVersion, async (scope, { uri, id, name }) => {
+      const { doc, storage } = documentOf(scope, uri, "write");
+      const named = await withStore(storage, doc, false, async (store) => {
+        const number = await numberOf(store, doc, id);
+        await nameVersion(store as Store, { id, number }, name, authorOf(scope));
+        return { id, number };
+      });
+      announce(doc);
+      return named;
     }),
     command(ListParts, async (scope, { uri, id }) => {
       const { doc, storage } = documentOf(scope, uri, "read");
@@ -298,7 +339,7 @@ async function restoreOnce(
     const store = s as Store;
     if (now) assertWhole(doc, Object.keys(now));
     const before = now
-      ? await saveVersion(store, now, `Before restoring version ${n}`, author, { keep })
+      ? await saveVersion(store, now, `${RESTORES.before} ${n}`, author, { keep })
       : { id: (await store.head()) as string };
     const bytes = await doc.format.reconstruct(parts);
     // the change stream reports this write: the fragment's own, no version of its own. Marked
@@ -311,7 +352,7 @@ async function restoreOnce(
       return undefined;
     }
     await doc.resource.require(FileContent).write(bytes);
-    const restored = await saveVersion(store, parts, `Restored version ${n}`, author, { keep });
+    const restored = await saveVersion(store, parts, `${RESTORES.restored} ${n}`, author, { keep });
     return { before: before.id, id: restored.id };
   });
 }

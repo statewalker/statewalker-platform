@@ -313,6 +313,16 @@
               "message": {
                 "type": "string"
               },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["saved", "auto", "before", "restored"],
+                "type": "string"
+              },
+              "of": {
+                "type": "number"
+              },
               "author": {
                 "type": "string"
               },
@@ -320,10 +330,13 @@
                 "type": "number"
               }
             },
-            "required": ["id", "number", "message", "author", "at"]
+            "required": ["id", "number", "message", "kind", "author", "at"]
           }
         },
         "changed": {
+          "type": "boolean"
+        },
+        "unreadable": {
           "type": "boolean"
         }
       },
@@ -519,6 +532,11 @@
         "message": {
           "type": "string",
           "description": "What changed"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "A name for this version, which keeps it for good"
         }
       },
       "required": ["uri"],

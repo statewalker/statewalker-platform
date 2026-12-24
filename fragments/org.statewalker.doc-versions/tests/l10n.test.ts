@@ -1,5 +1,5 @@
 // The sidecar org.statewalker.doc-versions.l10n is complete (statewalker/statewalker-root#863):
-// every text of the client half, the menu, the settings, the view's tab and every declared error,
+// every text of the client half, the settings, the view's tab and every declared error,
 // in French, German and Russian. Read
 // from its files: the sidecar depends on this fragment, not the other way round.
 
@@ -13,7 +13,6 @@ const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const KEYS = [
   ...Object.keys(TEXTS),
   ...Object.keys(FILES),
-  "menus.system.explorer/context.org.statewalker.doc-versions/show",
   "settingsGroups.doc-versions.title",
   "settings.auto.title",
   "settings.auto.description",

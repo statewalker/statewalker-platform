@@ -20,6 +20,7 @@ export const LABELS = {
   "viewer.next": "Next",
   "viewer.comments": "Comments",
   "viewer.changes": "Tracked changes",
+  "viewer.more": "More",
 } as const;
 
 export type LabelKey = keyof typeof LABELS;

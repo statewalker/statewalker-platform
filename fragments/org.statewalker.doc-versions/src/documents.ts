@@ -118,6 +118,15 @@ export function documentOf(
   };
 }
 
+/** Whether the caller may write the document. */
+export function writes(
+  { workspace, caller }: Pick<CommandScope, "workspace" | "caller">,
+  uri: string,
+) {
+  const mode = caller ? workspace.require(Access).of({ caller })(uri) : "admin";
+  return mode === "write" || mode === "admin";
+}
+
 /** The document's parts as its file holds them now (read from its storage, not the resource's
  * cached content: a change from outside may not have reached the change stream yet). */
 export async function currentParts(doc: Doc): Promise<Parts> {

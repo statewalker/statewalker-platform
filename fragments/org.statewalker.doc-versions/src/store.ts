@@ -10,17 +10,23 @@
 // which `prune` deletes what no other version holds, while every kept version keeps its id and its
 // number. `refs/heads/versions` (HEAD) points at the newest, for the git CLI.
 //
+// A version's name is an annotated tag of its commit, `refs/names/<number>`: the retention passes a
+// named version over.
+//
 // It never touches a project's files or its `.git`: the parts are derived state (the projects
 // ADR's decision 4), and the user's `.git` keeps tracking the document as one file.
 
-import { type Commit, FileMode, type History } from "@statewalker/vcs-core";
+import { type Commit, FileMode, type History, ObjectType } from "@statewalker/vcs-core";
 import { createGitFilesBackend, prune } from "@statewalker/vcs-store-files";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { PartChange, PartInfo, Parts } from "./api.js";
 
 export const BRANCH = "refs/heads/versions";
 const VERSIONS = "refs/versions/";
-const refOf = (n: number) => `${VERSIONS}${String(n).padStart(8, "0")}`;
+const NAMES = "refs/names/";
+const digits = (n: number) => String(n).padStart(8, "0");
+const refOf = (n: number) => `${VERSIONS}${digits(n)}`;
+const nameRefOf = (n: number) => `${NAMES}${digits(n)}`;
 
 /** A part as a tree holds it. */
 export interface Stored {
@@ -165,20 +171,55 @@ export async function versionsOf(store: Store): Promise<Numbered[]> {
   return out.sort((a, b) => b.number - a.number);
 }
 
+/** The names given to versions, by their number. */
+export async function namesOf(store: Store): Promise<Map<number, string>> {
+  const { refs, tags } = store.history;
+  const names = new Map<number, string>();
+  for await (const ref of refs.list(NAMES)) {
+    const tag = "objectId" in ref && ref.objectId ? await tags.load(ref.objectId) : undefined;
+    if (tag) names.set(Number(ref.name.slice(NAMES.length)), tag.message.trim());
+  }
+  return names;
+}
+
+/** Names a version; an empty name takes it away. */
+export async function nameVersion(
+  { history }: Store,
+  { id, number }: Numbered,
+  name: string,
+  author: Author,
+): Promise<void> {
+  const text = name.replace(/\s+/g, " ").trim();
+  if (!text) {
+    await history.refs.remove(nameRefOf(number));
+    return;
+  }
+  const tag = await history.tags.store({
+    object: id,
+    objectType: ObjectType.COMMIT,
+    tag: `version-${number}`,
+    tagger: { ...author, timestamp: Math.floor(Date.now() / 1000), tzOffset: "+0000" },
+    message: `${text}\n`,
+  });
+  await history.refs.set(nameRefOf(number), tag);
+}
+
 /** Records the parts as a new version, unless they are the newest version's already (`taken`
- * false, its id); then drops the oldest versions beyond `keep` (0: keep all). */
+ * false, its id); names it `name`; then drops the oldest versions beyond `keep` (0: keep all). */
 export async function saveVersion(
   store: Store,
   parts: Parts,
   message: string,
   author: Author,
-  options: { now?: number; keep?: number } = {},
+  options: { now?: number; keep?: number; name?: string } = {},
 ): Promise<{ id: string; taken: boolean; number: number }> {
   const { history } = store;
   const tree = await storeTree(history, parts);
   const [newest] = await versionsOf(store);
-  if (newest && (await history.commits.getTree(newest.id)) === tree)
+  if (newest && (await history.commits.getTree(newest.id)) === tree) {
+    if (options.name) await nameVersion(store, newest, options.name, author);
     return { ...newest, taken: false };
+  }
   const who = {
     ...author,
     timestamp: Math.floor((options.now ?? Date.now()) / 1000),
@@ -195,14 +236,17 @@ export async function saveVersion(
   const number = (newest?.number ?? 0) + 1;
   await history.refs.set(refOf(number), id);
   await history.refs.set(BRANCH, id);
+  if (options.name) await nameVersion(store, { id, number }, options.name, author);
   if (options.keep) await retain(store, options.keep);
   return { id, number, taken: true };
 }
 
-/** Drops every version but the newest `keep`, and what only they held. */
+/** Drops every version but the newest `keep` and the named ones, and what only they held. */
 export async function retain(store: Store, keep: number): Promise<number> {
   const all = await versionsOf(store);
-  const dropped = all.slice(Math.max(1, keep));
+  if (all.length <= Math.max(1, keep)) return 0;
+  const names = await namesOf(store);
+  const dropped = all.slice(Math.max(1, keep)).filter((v) => !names.has(v.number));
   if (!dropped.length) return 0;
   for (const v of dropped) await store.history.refs.remove(refOf(v.number));
   const later = Date.now() + 365 * 24 * 3600 * 1000;

@@ -8,6 +8,7 @@ import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   ListVersions,
+  NameVersion,
   ReconstructVersion,
   RestoreVersion,
   SaveVersion,
@@ -99,4 +100,34 @@ test("a document keeps its newest `keep` versions; the older are gone, the kept 
   );
   const gone = await run(alice, RestoreVersion, { uri: DOC, id: saved[0]?.id });
   expect(gone.error).toMatch(/No version/);
+});
+
+test("a named version is kept for good, until its name is taken away", async () => {
+  const { dir, ok, run, alice, bob, carol, versionsOf } = await withDocument();
+  await ok(alice, SetSetting, { key: "org.statewalker.doc-versions/keep", value: "10" });
+  const save = async (i: number, name?: string) => {
+    put(dir, "report.docx", docx(`text ${i}`));
+    return ok<{ id: string }>(alice, SaveVersion, { uri: DOC, ...(name ? { name } : {}) });
+  };
+  const first = await save(1, "Sent");
+  const second = await save(2);
+  await ok(bob, NameVersion, { uri: DOC, id: second.id, name: "Approved" });
+  expect((await run(carol, NameVersion, { uri: DOC, id: second.id, name: "x" })).status).toBe(403);
+  for (let i = 3; i <= 14; i++) await save(i);
+  const kept = await versionsOf();
+  expect(kept.map((v) => v.number)).toEqual([14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
+  expect(kept.slice(-2).map((v) => [v.id, v.name])).toEqual([
+    [second.id, "Approved"],
+    [first.id, "Sent"],
+  ]);
+  // what a kept version holds is all there
+  await ok(alice, RestoreVersion, { uri: DOC, id: first.id });
+  expect((await versionsOf())[0]).toMatchObject({ kind: "restored", of: 1 });
+  await ok(alice, NameVersion, { uri: DOC, id: first.id, name: "" });
+  await save(15);
+  expect((await versionsOf()).map((v) => v.number)).not.toContain(1);
+  // saving what the newest version holds already names that one
+  const again = await ok<{ taken: boolean }>(alice, SaveVersion, { uri: DOC, name: "Final" });
+  expect(again.taken).toBe(false);
+  expect((await versionsOf())[0]?.name).toBe("Final");
 });
