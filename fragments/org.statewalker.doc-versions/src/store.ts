@@ -84,7 +84,7 @@ async function storeTree(history: History, parts: Parts): Promise<string> {
     if (at < 0) files.set(path, bytes);
     else {
       const name = path.slice(0, at);
-      const sub = folders.get(name) ?? {};
+      const sub: Parts = folders.get(name) ?? Object.create(null);
       folders.set(name, sub);
       sub[path.slice(at + 1)] = bytes;
     }
@@ -140,7 +140,7 @@ export async function bytesOf(store: Store, blob: string): Promise<Uint8Array> {
 
 /** A version's parts with their bytes. */
 export async function readVersion(store: Store, id: string): Promise<Parts> {
-  const out: Parts = {};
+  const out: Parts = Object.create(null);
   for (const [path, part] of await partsOfVersion(store, id))
     out[path] = await bytesOf(store, part.id);
   return out;

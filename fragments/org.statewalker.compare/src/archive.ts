@@ -3,12 +3,19 @@
 // part named many times counts each time it is asked for, there or not. Packed bytes can also be made
 // slow to unpack while giving nothing, so the reading as a whole has a time.
 
-import { Inflate } from "fflate";
+import { Inflate, strFromU8 } from "fflate";
 
 /** The most read from one document: bytes, packed or unpacked, parts, and milliseconds, which only a
  * file made to be slow needs (a host whose clock stands still during a computation has a limit of
  * its own on it). A test lowers them. */
-export const LIMITS = { size: 32 * 1024 * 1024, parts: 10_000, time: 2000 };
+export interface Limits {
+  size: number;
+  parts: number;
+  time: number;
+  /** The most one part unpacks to; as much as the whole when absent. */
+  part?: number;
+}
+export const LIMITS: Limits = { size: 32 * 1024 * 1024, parts: 10_000, time: 2000 };
 export class TooLarge extends Error {}
 
 /** What asking for a part costs at least, in bytes. */
@@ -25,6 +32,8 @@ interface Entry {
 
 export interface Archive {
   names: string[];
+  /** The names as the directory lists them: one named twice is there twice. */
+  listed: string[];
   /** A part's bytes; undefined when there is none. */
   read(name: string): Uint8Array | undefined;
   /** Refuses to go on once the document's time is up: called all along the reading of its parts.
@@ -32,38 +41,54 @@ export interface Archive {
   tick(made?: number): void;
 }
 
+/** A part's name: UTF-8, or Latin-1 where it is no UTF-8. */
+function nameOf(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return strFromU8(bytes, true);
+  }
+}
+
 /** The archive in `bytes`; undefined when they are none. */
-export function openArchive(bytes: Uint8Array): Archive | undefined {
+export function openArchive(bytes: Uint8Array, limits = LIMITS): Archive | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   // the end record is last, before a comment of at most 64 KB
   let end = bytes.length - 22;
   const first = Math.max(0, end - 0xffff);
   while (end >= first && view.getUint32(end, true) !== 0x06054b50) end--;
   if (end < first) return undefined;
-  const until = performance.now() + LIMITS.time;
+  const until = performance.now() + limits.time;
   const count = view.getUint16(end + 10, true);
-  if (count > LIMITS.parts) throw new TooLarge();
+  if (count > limits.parts) throw new TooLarge();
   const entries = new Map<string, Entry>();
-  const text = new TextDecoder();
+  const listed: string[] = [];
   let at = view.getUint32(end + 16, true);
+  let all = 0;
   for (let i = 0; i < count; i++) {
     if (at + 46 > bytes.length || view.getUint32(at, true) !== 0x02014b50) return undefined;
-    const name = at + 46;
+    const start = at + 46;
     const length = view.getUint16(at + 28, true);
-    entries.set(text.decode(bytes.subarray(name, name + length)), {
+    const name = nameOf(bytes.subarray(start, start + length));
+    listed.push(name);
+    entries.set(name, {
       method: view.getUint16(at + 10, true),
       packed: view.getUint32(at + 20, true),
       at: view.getUint32(at + 42, true),
     });
-    at = name + length + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    all += view.getUint32(at + 20, true);
+    at = start + length + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
-  let left = LIMITS.size;
+  // parts that share their packed bytes: a small file made to be a large document
+  if (all > bytes.length) throw new TooLarge();
+  let left = limits.size;
   const spend = (size: number) => {
     left -= size;
     if (left < 0 || performance.now() > until) throw new TooLarge();
   };
   return {
     names: [...entries.keys()].sort(),
+    listed,
     tick: (made = 0) => spend(made),
     read(name) {
       spend(ASKED + name.length);
@@ -78,15 +103,18 @@ export function openArchive(bytes: Uint8Array): Archive | undefined {
       if (method === 0) return data;
       if (method !== 8) throw new Error(`The part ${name} is packed in an unknown way`);
       const chunks: Uint8Array[] = [];
+      let size = 0;
       const inflate = new Inflate((chunk) => {
         spend(chunk.length);
+        size += chunk.length;
+        if (size > (limits.part ?? limits.size)) throw new TooLarge();
         chunks.push(chunk);
       });
       for (let i = 0; i < data.length; i += STEP) {
         spend(0);
         inflate.push(data.subarray(i, i + STEP), i + STEP >= data.length);
       }
-      const whole = new Uint8Array(chunks.reduce((sum, c) => sum + c.length, 0));
+      const whole = new Uint8Array(size);
       let to = 0;
       for (const chunk of chunks) {
         whole.set(chunk, to);

@@ -3,7 +3,7 @@
 import { strToU8, zipSync } from "fflate";
 import { afterEach, expect, test } from "vitest";
 import { MAX_TEXT } from "../src/api.js";
-import { LIMITS } from "../src/archive.js";
+import { LIMITS, openArchive, TooLarge } from "../src/archive.js";
 import { officeText } from "../src/office.js";
 import { textOf } from "../src/sides.js";
 
@@ -233,6 +233,18 @@ test("what an archive says of its sizes is not believed", () => {
   expect(officeText(doc)).toHaveLength(5000);
   LIMITS.size = 4000;
   expect(textOf("a.docx", doc)).toEqual({ kind: "too-large" });
+});
+
+test("parts that share their packed bytes are too large, before any is read", () => {
+  const shared = zipSync({ a: new Uint8Array(1000).map((_, i) => i * 7), b: new Uint8Array(0) });
+  const view = new DataView(shared.buffer, shared.byteOffset);
+  const first = view.getUint32(shared.length - 6, true);
+  const second = first + 46 + view.getUint16(first + 28, true) + view.getUint16(first + 30, true);
+  expect(openArchive(shared)?.names).toEqual(["a", "b"]);
+  // the second part: the first one's packed bytes
+  view.setUint32(second + 20, view.getUint32(first + 20, true), true);
+  view.setUint32(second + 42, view.getUint32(first + 42, true), true);
+  expect(() => openArchive(shared)).toThrow(TooLarge);
 });
 
 test("cells are counted once, and a sheet's own closing tag is no sheet", () => {
