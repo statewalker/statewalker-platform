@@ -1,0 +1,231 @@
+// A page as it is saved: its statements, each with the numbers of its sources, then the sources
+// with the exact words. A number links the file and shows the words. What a person wrote on the page
+// is kept where it is: under its heading, with the headings of its own.
+
+import type { SectionPlace } from "@statewalker/system.files/api";
+import type { SitePage, Topic } from "./contents.js";
+import { hashOf } from "./words.js";
+
+/** What a source says: one short statement, and the exact words it rests on. */
+export interface Fact {
+  /** The same words in the same file are the same fact. */
+  id: string;
+  statement: string;
+  quote: string;
+  /** The file, its path in the project, and where in it. */
+  path: string;
+  section: string;
+  place: SectionPlace;
+}
+
+/** A total or a difference that stands in no file: code works it out again. */
+export interface Computed {
+  op: "sum" | "difference" | "count";
+  of: string[];
+  result: string;
+}
+
+/** A sentence of a page, with the facts it rests on. */
+export interface Statement {
+  text: string;
+  facts: string[];
+  computed?: Computed;
+}
+
+/** What is written of a topic: paragraphs of statements. */
+export type Written = Statement[][];
+
+/** A person's own paragraph, and the heading it is under ("": the page's first part). */
+export interface Kept {
+  heading: string;
+  /** Before the page's title (its properties), or after its list of sources. */
+  at?: "top" | "end";
+  text: string;
+}
+
+/** The words of the page that are not the model's. */
+export interface PageTexts {
+  sources: string;
+  nothing: string;
+  place(place: SectionPlace): string;
+}
+
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Text the model wrote, as text: it may repeat what a file says, an image's address say. */
+export const escaped = (text: string) =>
+  oneLine(text)
+    .replace(/[\\`*_[\]<>|~]/g, "\\$&")
+    .replace(/&(?=#?\w+;)/g, "\\&")
+    .replace(/^([#+-]|\d+[.)])(?=\s|$)/, (m) => `\\${m}`.replace(/^\\(\d+)/, "$1\\"));
+
+/** The address of `path` from a page in `folder` (both in the project). */
+export function linkTo(folder: string, path: string): string {
+  const from = folder.split("/").filter(Boolean);
+  const to = path.split("/");
+  while (from.length && to.length > 1 && from[0] === to[0]) {
+    from.shift();
+    to.shift();
+  }
+  return [
+    ...from.map(() => ".."),
+    ...to.map((p) =>
+      encodeURIComponent(p).replace(/[()']/g, (c) => `%${c.charCodeAt(0).toString(16)}`),
+    ),
+  ].join("/");
+}
+
+/** A link's title: the words a number shows. */
+const titleText = (text: string) => oneLine(text).replace(/[\\"]/g, "\\$&");
+const QUOTE_SHOWN = 300;
+const short = (text: string) =>
+  text.length > QUOTE_SHOWN ? `${text.slice(0, QUOTE_SHOWN).trimEnd()}…` : text;
+
+export function renderPage(o: {
+  page: SitePage;
+  folder: string;
+  written: ReadonlyMap<string, Written>;
+  facts: ReadonlyMap<string, Fact>;
+  kept: readonly Kept[];
+  texts: PageTexts;
+}): string {
+  const { page, folder, written, facts, texts } = o;
+  const numbers = new Map<string, number>();
+  const reference = (id: string) => {
+    const fact = facts.get(id);
+    if (!fact) return "";
+    const n = numbers.get(id) ?? numbers.size + 1;
+    numbers.set(id, n);
+    return `[${n}](${linkTo(folder, fact.path)} "${titleText(short(fact.quote))}")`;
+  };
+  const kept = [...o.kept];
+  const keptUnder = (heading: string) => {
+    const own = kept.filter((k) => !k.at && k.heading === heading);
+    for (const k of own) kept.splice(kept.indexOf(k), 1);
+    return own.map((k) => k.text);
+  };
+  const blocks = [
+    ...kept.filter((k) => k.at === "top").map((k) => k.text),
+    `# ${escaped(page.title)}`,
+  ];
+  const add = (topic: Topic) => {
+    if (topic.depth)
+      blocks.push(`${"#".repeat(Math.min(6, topic.depth + 1))} ${escaped(topic.title)}`);
+    const paragraphs = written.get(topic.key) ?? [];
+    for (const paragraph of paragraphs) {
+      const text = paragraph
+        .map((s) => `${escaped(s.text)} ${s.facts.map(reference).filter(Boolean).join(" ")}`.trim())
+        .join(" ");
+      if (text) blocks.push(text);
+    }
+    const own = keptUnder(topic.depth ? topic.title : "");
+    blocks.push(...own);
+    // a page that only holds sections has no text of its own to miss
+    if (!paragraphs.length && !own.length && (topic.depth || page.topics.length === 1))
+      blocks.push(`*${texts.nothing}*`);
+  };
+  for (const topic of page.topics) add(topic);
+  // a person's, whose heading is gone
+  blocks.push(...kept.filter((k) => !k.at).map((k) => k.text));
+  if (numbers.size) {
+    blocks.push(`## ${texts.sources}`);
+    blocks.push(
+      [...numbers]
+        .map(([id, n]) => {
+          const fact = facts.get(id) as Fact;
+          const where = texts.place(fact.place);
+          const name = escaped(`${fact.path}${where ? `, ${where}` : ""}`);
+          return `${n}. [${name}](${linkTo(folder, fact.path)}): “${escaped(short(fact.quote))}”`;
+        })
+        .join("\n"),
+    );
+  }
+  blocks.push(...kept.filter((k) => k.at === "end").map((k) => k.text));
+  return `${blocks.join("\n\n")}\n`;
+}
+
+/** One line, as it is compared with those saved. */
+const hashLine = (line: string) => hashOf(line.trim());
+
+interface Block extends Kept {
+  /** A heading's own title. */
+  title?: string;
+}
+
+/** A page's blocks, its headings among them. `known`: the fingerprints of the headings that are the
+ * page's own; the others are text like any, under the one before. */
+function blocksOf(text: string, sources: string, known?: ReadonlySet<string>): Block[] {
+  const blocks: Block[] = [];
+  let rest = text.replace(/\r\n?/g, "\n");
+  const front = /^---[ \t]*\n(?:[\s\S]*?\n)?---[ \t]*(?:\n|$)/.exec(rest)?.[0];
+  if (front) {
+    blocks.push({ heading: "", at: "top", text: front.trimEnd() });
+    rest = rest.slice(front.length);
+  }
+  let place: Pick<Kept, "heading" | "at"> = { heading: "" };
+  let block: string[] = [];
+  let fence = "";
+  const close = () => {
+    if (block.length) blocks.push({ ...place, text: block.join("\n") });
+    block = [];
+  };
+  for (const line of rest.split("\n")) {
+    // "```note```" is code within a line, no fence
+    const mark = /^\s{0,3}(```+(?=[^`]*$)|~~~+)/.exec(line)?.[1];
+    if (fence) {
+      block.push(line);
+      if (mark?.startsWith(fence)) fence = "";
+      continue;
+    }
+    if (mark) fence = mark;
+    const [, level, written] = /^(#{1,6})\s+(\S.*)$/.exec(line) ?? [];
+    if (level && written) {
+      close();
+      const title = written.replace(/\\(?=[^\p{L}\p{N}\s])/gu, "").trim();
+      if (!known || known.has(hashLine(line)))
+        place =
+          level === "##" && title === sources
+            ? { heading: "", at: "end" }
+            : { heading: level === "#" ? "" : title };
+      blocks.push({ ...place, text: line.trimEnd(), title });
+    } else if (line.trim()) block.push(line.trimEnd());
+    else close();
+  }
+  // left open, it would take in what is written after it
+  if (fence) block = [...block.join("\n").trimEnd().split("\n"), fence];
+  close();
+  return blocks;
+}
+
+/** The list of sources is known by its lines: a person may write between them. */
+const hashesOf = (b: Block): string[] =>
+  b.title !== undefined
+    ? [hashLine(b.text)]
+    : b.at === "end"
+      ? b.text.split("\n").map(hashLine)
+      : [hashOf(b.text)];
+
+/** The fingerprints of a page's blocks, as it is written. */
+export const blockHashes = (text: string, sources: string) => [
+  ...new Set(blocksOf(text, sources).flatMap(hashesOf)),
+];
+
+/** What a person wrote on the page since: what was not there when it was saved, headings too. */
+export function keptBlocks(text: string, saved: readonly string[], sources: string): Kept[] {
+  const known = new Set(saved);
+  return blocksOf(text, sources, known).flatMap(({ title, ...block }) => {
+    const own =
+      title === undefined && block.at === "end"
+        ? block.text
+            .split("\n")
+            .filter((line) => !known.has(hashLine(line)))
+            .join("\n")
+        : hashesOf({ ...block, ...(title !== undefined && { title }) }).every((h) => known.has(h))
+          ? ""
+          : block.text;
+    return own ? [{ ...block, text: own }] : [];
+  });
+}
+
+/** Whether a person's block says something: a heading or the page's properties do not. */
+export const says = (kept: Kept) => kept.at !== "top" && !/^#{1,6}\s.*$/.test(kept.text);
