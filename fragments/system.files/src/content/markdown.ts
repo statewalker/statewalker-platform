@@ -52,7 +52,7 @@ const parser = new MarkdownIt({ html: true });
 /** What the parser keeps of a text grows with its lines, and with the pieces it finds: a table
  * completes each of its rows. */
 const MAX_LINES = 100_000;
-const MAX_PIECES = 300_000;
+const MAX_PIECES = 1_000_000;
 parser.block.State = class extends parser.block.State {
   override push(...piece: Parameters<InstanceType<typeof parser.block.State>["push"]>) {
     if (this.tokens.length > MAX_PIECES) throw new Unreadable("too-large");
