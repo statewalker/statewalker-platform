@@ -22,5 +22,8 @@
   "viewer.locked": "Diese Datei ist durch ein Passwort geschützt.",
   "viewer.wrongPassword": "Das ist nicht das richtige Passwort.",
   "viewer.password": "Passwort",
-  "viewer.open": "Öffnen"
+  "viewer.open": "Öffnen",
+  "help.pdf.title": "PDF-Dateien",
+  "help.pdf.text": "Eine PDF-Datei öffnet sich in Seiten. Die Werkzeuge unter der Menüleiste springen zu einer Seite, zoomen und zeigen oder verbergen die Miniaturen.\n\n- `Ctrl+F` sucht ein Wort. Die Pfeile daneben führen von einem Treffer zum nächsten.\n- Text lässt sich mit der Maus auswählen und mit `Ctrl+C` kopieren.\n- Die Gliederung im Menü Ansicht listet die Lesezeichen der Datei; ein Klick führt dorthin.\n- Das Menü **„…“** dreht die Seiten.\n\nEine mit Passwort geschützte Datei fragt danach. Der Betrachter zeigt die Datei nur, er ändert sie nicht.",
+  "help.pdf.keywords": "pdf, Seite, Miniaturen, Zoom, suchen, Lesezeichen, drehen, Passwort"
 }

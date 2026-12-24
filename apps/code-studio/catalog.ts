@@ -1,6 +1,5 @@
 // What the code studio's hosts can run: the application, every fragment it names, with their
 // languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
-
 import { newCatalog, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
@@ -60,6 +59,10 @@ import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
 import { server as filesServer } from "@statewalker/system.files/server";
+import helpRuntime from "@statewalker/system.help";
+import helpTexts from "@statewalker/system.help/l10n";
+import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
+import { server as helpServer } from "@statewalker/system.help/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peersRuntime from "@statewalker/system.peers";
@@ -102,6 +105,8 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
+// so are the help's
+const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
 export const catalog = newCatalog(
   [codeStudioApp],
@@ -109,6 +114,7 @@ export const catalog = newCatalog(
     files,
     l10n,
     workbench,
+    help,
     explorer,
     typescript,
     markdown,
@@ -128,6 +134,7 @@ export const catalog = newCatalog(
     filesTexts,
     l10nTexts,
     workbenchTexts,
+    helpTexts,
     explorerTexts,
     typescriptTexts,
     markdownTexts,

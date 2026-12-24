@@ -30,6 +30,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.doc-versions/storage` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 | `system.files/file-fields` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |

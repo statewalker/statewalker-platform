@@ -7,6 +7,7 @@
 
 import type { Application } from "@statewalker/core.sdk";
 import { ID as FSM_PROCESS, ShowProcesses, ShowRuns } from "@statewalker/fragment.fsm-process/api";
+import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as JOBS } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -16,7 +17,7 @@ export const processesApp: Application = {
   version: "1.0.0",
   title: "Processes",
   // with the Jobs views: a member's runs are their jobs there (statewalker/statewalker-root#885)
-  fragments: [L10N, WORKBENCH, JOBS, FSM_PROCESS],
+  fragments: [L10N, WORKBENCH, HELP, JOBS, FSM_PROCESS],
   branding: { title: "Processes", accent: "#b45309" },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)
@@ -31,7 +32,7 @@ export const processExamplesApp: Application = {
   id: "org.statewalker.app.process-examples",
   version: "1.0.0",
   title: "Process examples",
-  fragments: [L10N, WORKBENCH, FSM_PROCESS],
+  fragments: [L10N, WORKBENCH, HELP, FSM_PROCESS],
   branding: { title: "Process examples", accent: "#b45309" },
   settings: { [`${FSM_PROCESS}/library`]: "examples" },
   // its initial layout: the views its page opens, in order (statewalker-platform#340)

@@ -14,6 +14,7 @@ Opens PDF files in a viewer in the page: thumbnails, bookmarks, find, zoom, rota
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.pdf/viewer` | resource | application/pdf, ..pdf | `editor` |
+| `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.pdf/reader` | workspace | any |  |
 | `system.files/markdown` | resource | application/pdf, ..pdf |  |
 
@@ -39,11 +40,12 @@ Opens PDF files in a viewer in the page: thumbnails, bookmarks, find, zoom, rota
   - `workerd` run by yourself ends no loaded Worker and enforces no such limit: one Worker reads all PDFs, and a crafted PDF blocks the server. Give it no `LOADER` when its projects have writers you don't trust.
   - A host without a Worker Loader (the in-process host of tests) reads no PDF and says so (`not-on-this-host`).
 - Reading stops at 30 MB, 5,000 pages, 50,000 paragraphs, 2 million characters or 10 seconds, and says the PDF is too large; one with a password says it is protected. PDF.js does not limit what a stream of a small file unpacks to: `patches/unpdf.patch` does, at 32 MB. A new version of `unpdf` needs the patch again, and a test fails without it.
+- Its help page, "PDF files", is among the files' pages.
 - No commands or settings. A runtime without this fragment opens a PDF in the plain text editor, like any unknown type.
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`; `MarkdownAdapter` and its library `/content`), `@statewalker/system.l10n`, `unpdf`, and `@statewalker/core.sdk` (with `./a2ui`). The client half draws with `@statewalker/core.ui.view-shadcn` and `@statewalker/fragment.office/frame` in `@statewalker/core.shell.browser`'s tree, React being the page's.
+- `@statewalker/system.files` (`FileContent`; `MarkdownAdapter` and its library `/content`), `@statewalker/system.l10n`, `@statewalker/system.workbench` (`HelpSource`), `unpdf`, and `@statewalker/core.sdk` (with `./a2ui`). The client half draws with `@statewalker/core.ui.view-shadcn` and `@statewalker/fragment.office/frame` in `@statewalker/core.shell.browser`'s tree, React being the page's.
 - To read PDFs, a Worker Loader bound as `LOADER` (`worker_loaders` in the application's `wrangler.jsonc`), and the fragment's server part (`withServer(pdf, server)`). On Cloudflare this is Dynamic Workers. The viewer needs neither.
 - The application's page build copies the `pdfium.wasm` of `@embedpdf/pdfium` to `build/vendor/embedpdf`, through the `vendor` option of `@statewalker/devkit.app.node`'s build (as `apps/notes/scripts/build.ts` does).
 
@@ -90,6 +92,6 @@ An application includes it by listing `org.statewalker.pdf` in its `Application.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.office`](../org.statewalker.office), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.office`](../org.statewalker.office), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

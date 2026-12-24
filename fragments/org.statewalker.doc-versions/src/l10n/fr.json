@@ -50,5 +50,12 @@
   "files.changed": "Non enregistré",
   "files.changed.text": "Le document a changé depuis sa dernière version.",
   "files.open": "Afficher les versions",
-  "files.show": "Versions…"
+  "files.show": "Versions…",
+  "help.groups.documents": "Documents Office",
+  "help.versions.title": "Versions d’un document",
+  "help.versions.text": "Les fichiers Word, Excel, PowerPoint et OpenDocument peuvent garder leurs versions antérieures. Faites un clic droit sur l’un d’eux dans l’explorateur et choisissez **Versions…**.\n\n- **Enregistrer une version** garde le document tel qu’il est, avec un nom si vous en donnez un.\n- Dès qu’un document a une version, chaque modification suivante est gardée aussi.\n- Un clic sur une version la compare au document actuel.\n- Le menu **« … »** d’une version la compare à une autre, la nomme, en enregistre une copie, la télécharge ou la restaure.\n\nRestaurer enregistre d’abord le document actuel comme version : vous pouvez donc revenir en arrière. Les versions anciennes sont supprimées au-delà du nombre fixé dans les paramètres, mais jamais celles qui ont un nom.",
+  "help.versions.keywords": "historique, restaurer, comparer, annuler, antérieure, sauvegarde, révision",
+  "help.terms.version.term": "Version",
+  "help.terms.version.definition": "Un document tel qu’il était à un moment, gardé pour le comparer ou le restaurer.",
+  "help.terms.version.synonyms": "révision, historique, instantané, sauvegarde"
 }

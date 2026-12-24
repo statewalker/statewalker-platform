@@ -22,5 +22,8 @@
   "viewer.locked": "Ce fichier est protégé par un mot de passe.",
   "viewer.wrongPassword": "Ce n’est pas le bon mot de passe.",
   "viewer.password": "Mot de passe",
-  "viewer.open": "Ouvrir"
+  "viewer.open": "Ouvrir",
+  "help.pdf.title": "Fichiers PDF",
+  "help.pdf.text": "Un PDF s’ouvre en pages. Les outils sous la barre de menus vont à une page, zooment, et affichent ou cachent les miniatures.\n\n- `Ctrl+F` cherche un mot. Les flèches à côté vont d’un résultat à l’autre.\n- Sélectionnez du texte à la souris et copiez-le avec `Ctrl+C`.\n- Le plan, dans le menu Affichage, liste les signets du fichier ; un clic y mène.\n- Le menu **« … »** fait pivoter les pages.\n\nUn fichier protégé par un mot de passe le demande. La visionneuse montre le fichier sans le modifier.",
+  "help.pdf.keywords": "pdf, page, miniatures, zoom, rechercher, signet, pivoter, mot de passe"
 }

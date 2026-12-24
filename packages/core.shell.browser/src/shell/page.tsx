@@ -105,6 +105,7 @@ import {
   chosenFor,
   followMoves,
   homeInPlace,
+  isWorkedIn,
   moveEntries,
   moveTo,
   placingOrder,
@@ -112,7 +113,6 @@ import {
   sizeTo,
   spotFor,
   workedIn,
-  zoneOf,
 } from "./dock.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
@@ -128,6 +128,7 @@ import { pageTools } from "./tools.js";
 import { VaultDialog } from "./vault-dialog.js";
 import {
   ActivityBar,
+  argsOf,
   focusRequest,
   type MenuItem,
   PageItems,
@@ -444,7 +445,7 @@ function Dock({
     const off = api?.onDidActivePanelChange(({ panel }) => {
       if (!panel) return;
       recent = [panel.id, ...recent.filter((id) => id !== panel.id)];
-      inFront(panel.id, zoneOf(panel) === "main");
+      inFront(panel.id, isWorkedIn(panel));
       front.set(client, panel.id);
     });
     return () => off?.dispose();
@@ -467,7 +468,7 @@ function Dock({
         const document = workedIn(api, recent);
         if (document) inFront(document, true);
         const active = api.activePanel;
-        if (active) inFront(active.id, zoneOf(active) === "main");
+        if (active) inFront(active.id, isWorkedIn(active));
         // titled in today's language, not the saved one
         for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
       }
@@ -632,7 +633,7 @@ function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity"
   const items = (wb.menus?.[kind] ?? []) as MenuItem[];
   const run = (item: MenuItem) =>
     runPageItem(item) ||
-    runOn(client, WORKBENCH, "run", { command: item.command, args: item.args ?? {} });
+    runOn(client, WORKBENCH, "run", { command: item.command, args: argsOf(item) });
   return kind === "status" ? (
     <StatusBar items={items} active={active} run={run} />
   ) : (

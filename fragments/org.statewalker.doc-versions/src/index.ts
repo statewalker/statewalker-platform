@@ -8,12 +8,14 @@
 import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { DocumentFormat, ID, VERSIONS_PANEL } from "./api.js";
 import { versionSource } from "./beside.js";
 import { commands } from "./commands.js";
 import { SETTINGS, type Settings } from "./documents.js";
 import { fileActions, fileFields, fileStatus } from "./file-info.js";
 import { FORMATS } from "./formats.js";
+import { versionsHelp } from "./help.js";
 import { views } from "./views.js";
 
 /** The choices of `keep`. */
@@ -30,6 +32,7 @@ export default defineFragment({
   contributes: [
     ...commands(),
     ...views(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => versionsHelp }) }),
     // what the explorer shows of a document with versions, and offers on one (#1075)
     fileFields(),
     fileStatus(),

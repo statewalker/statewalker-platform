@@ -121,6 +121,11 @@ it("knows the document worked in when a side panel is in front, as after a reloa
     position: { referencePanel: "n1", direction: "below" },
   });
   expect(workedIn(api, ["props", "n2", "n1"])).toBe("n2");
+  // a window over them is beside the work, unless it shows a file
+  for (const id of ["help", "editor:a"])
+    api.addPanel({ id, component: "view", params: { surfaceId: id }, floating: true });
+  expect(workedIn(api, ["help", "n2"])).toBe("n2");
+  expect(workedIn(api, ["editor:a", "n2"])).toBe("editor:a");
   api.clear();
   open("nav");
   expect(workedIn(api, ["n1"])).toBeUndefined();

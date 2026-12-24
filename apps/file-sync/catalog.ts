@@ -3,7 +3,6 @@
 // Worker. `catalogWith(fileSync)` puts another file-sync fragment in it (`fileSync({ mesh })`:
 // several machines in one process, each on its own side of a mesh); the default one uses the
 // mesh the host's entry joined (@statewalker/fragment.file-sync/host).
-
 import { type AnyFragment, newCatalog, withServer } from "@statewalker/core.sdk";
 import compare from "@statewalker/fragment.compare";
 import compareTexts from "@statewalker/fragment.compare/l10n";
@@ -25,6 +24,10 @@ import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
 import { server as filesServer } from "@statewalker/system.files/server";
+import helpRuntime from "@statewalker/system.help";
+import helpTexts from "@statewalker/system.help/l10n";
+import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
+import { server as helpServer } from "@statewalker/system.help/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peersRuntime from "@statewalker/system.peers";
@@ -46,6 +49,8 @@ const peershare = withServer(peershareRuntime, peershareServer, {
 });
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
+// so are the help's
+const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
 export const catalogWith = (sync: AnyFragment) =>
   newCatalog(
@@ -60,6 +65,7 @@ export const catalogWith = (sync: AnyFragment) =>
       files,
       l10n,
       workbench,
+      help,
       fileSyncTexts,
       gitTexts,
       compareTexts,
@@ -68,6 +74,7 @@ export const catalogWith = (sync: AnyFragment) =>
       filesTexts,
       l10nTexts,
       workbenchTexts,
+      helpTexts,
     ],
   );
 
