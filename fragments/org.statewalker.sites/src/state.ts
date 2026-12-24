@@ -28,6 +28,8 @@ export interface SavedPage {
   blocks: string[];
   /** The fingerprint of its topics and their evidence: another one, and it is out of date. */
   key: string;
+  /** The heading of its list of sources, in the language it was written in. */
+  sources: string;
   topics: string[];
   written: [topic: string, Written][];
   at: number;
@@ -64,7 +66,15 @@ export interface Draft {
   changes: Change[];
 }
 
-export type Phase = "gather" | "write" | "support" | "coherence" | "rewrite" | "save" | "yours";
+export type Phase =
+  | "gather"
+  | "write"
+  | "support"
+  | "coherence"
+  | "rewrite"
+  | "save"
+  | "put"
+  | "yours";
 
 export interface Run {
   job: string;
@@ -75,7 +85,12 @@ export interface Run {
   topic: number;
   round: number;
   searches: string[];
+  /** What the page is written from (`SavedPage.key`), as it was when its writing began. */
+  key: string;
   drafts: Record<string, Draft>;
+  /** The page's new text, kept before it is written: a run cut there writes it again, and never
+   * takes its own text for a person's. With what was saved before, should writing fail. */
+  put?: { text: string; before?: SavedPage };
   /** The pages written, and how many were left for the next run. */
   written: string[];
   left: number;
@@ -134,6 +149,15 @@ const statement = has({
 const written = each(each(statement));
 const changes = each(has({ from: str, to: maybe(str), reason: str }));
 const end = has({ file: str, text: str });
+const savedShape = has({
+  hash: str,
+  blocks: each(str),
+  key: str,
+  sources: str,
+  topics: each(str),
+  written: each((v) => Array.isArray(v) && str(v[0]) && written(v[1])),
+  at: num,
+});
 const pageShape = has({
   topics: record(has({ searches: each(str), seen: each(str), facts: each(str) })),
   facts: record(
@@ -146,16 +170,7 @@ const pageShape = has({
       place: record(() => true),
     }),
   ),
-  saved: maybe(
-    has({
-      hash: str,
-      blocks: each(str),
-      key: str,
-      topics: each(str),
-      written: each((v) => Array.isArray(v) && str(v[0]) && written(v[1])),
-      at: num,
-    }),
-  ),
+  saved: maybe(savedShape),
   mark: maybe(str),
   error: maybe(str),
   checked: num,
@@ -170,6 +185,7 @@ const runShape = has({
   topic: num,
   round: num,
   searches: each(str),
+  key: str,
   drafts: record(
     has({
       written,
@@ -179,6 +195,7 @@ const runShape = has({
       changes,
     }),
   ),
+  put: maybe(has({ text: str, before: maybe(savedShape) })),
   written: each(str),
   left: num,
   tries: num,

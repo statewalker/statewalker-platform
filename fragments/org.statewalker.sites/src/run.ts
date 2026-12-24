@@ -97,6 +97,7 @@ export function newRun(job: string, contents: Contents, params: WriteParams): Ru
     topic: 0,
     round: 0,
     searches: [],
+    key: "",
     drafts: {},
     written: [],
     left: 0,
@@ -137,6 +138,7 @@ export class Writer {
           continue;
         }
         const record = this.#record(page);
+        if (run.put) record.saved = run.put.before;
         record.mark = "failed";
         record.error = error;
         this.#o.log(`${page.title}: ${error}`);
@@ -165,6 +167,7 @@ export class Writer {
   #next(): void {
     const run = this.#run;
     Object.assign(run, { phase: "gather", topic: 0, round: 0, searches: [], drafts: {} });
+    run.put = undefined;
     run.at++;
   }
 
@@ -176,6 +179,8 @@ export class Writer {
         return topic ? this.#gather(page, topic) : this.#decide(page);
       case "save":
         return this.#save(page);
+      case "put":
+        return this.#put(page);
       case "yours":
         return this.#yours(page);
       default:
@@ -200,6 +205,9 @@ export class Writer {
       return "again" as const;
     };
     if (run.round === 0) {
+      // what its files no longer hold, or not for all its readers: judged anew if it comes back
+      own.seen = own.seen.filter(corpus.has);
+      own.facts = factsOf(record, topic, corpus).map((f) => f.id);
       const asked = [topic.title, topic.description ?? "", ...topic.context].join(" ");
       run.searches = [...new Set([asked, ...own.searches])];
     }
@@ -238,7 +246,7 @@ export class Writer {
   }
 
   /** What to do with a page whose evidence is known. */
-  async #decide(page: SitePage): Promise<"again"> {
+  async #decide(page: SitePage): Promise<"more" | "again"> {
     const { corpus, params, limit, texts } = this.#o;
     const run = this.#run;
     const record = this.#record(page);
@@ -256,9 +264,12 @@ export class Writer {
       if (!edited && saved) {
         const again = this.#render(page, record, new Map(saved.written), []);
         if (hashOf(again) !== saved.hash) {
-          await this.#o.save(page.file, again);
+          run.put = { text: again, before: { ...saved } };
+          run.phase = "put";
           saved.hash = hashOf(again);
           saved.blocks = blockHashes(again, texts.sources);
+          saved.sources = texts.sources;
+          return "more";
         }
       }
       this.#next();
@@ -271,6 +282,7 @@ export class Writer {
       return "again";
     }
     run.topic = 0;
+    run.key = key;
     run.phase = empty ? "save" : "write";
     return "again";
   }
@@ -442,7 +454,8 @@ export class Writer {
   async #kept(page: SitePage, record: PageRecord): Promise<Kept[]> {
     const text = await this.#o.read(page.file);
     if (text === undefined || hashOf(text) === record.saved?.hash) return [];
-    return keptBlocks(text, record.saved?.blocks ?? [], this.#o.texts.sources);
+    const { saved } = record;
+    return keptBlocks(text, saved?.blocks ?? [], saved?.sources ?? this.#o.texts.sources);
   }
 
   #render(
@@ -461,8 +474,8 @@ export class Writer {
     });
   }
 
-  async #save(page: SitePage): Promise<"again"> {
-    const { corpus, state, texts } = this.#o;
+  async #save(page: SitePage): Promise<"more"> {
+    const { state, texts } = this.#o;
     const run = this.#run;
     const record = this.#record(page);
     const drafts = page.topics.flatMap((t) => {
@@ -472,18 +485,23 @@ export class Writer {
     const written = drafts.map(([key, d]) => [key, d.written] as [string, Written]);
     const kept = await this.#kept(page, record);
     const text = this.#render(page, record, new Map(written), kept);
-    await this.#o.save(page.file, text);
     // only its topics' evidence is kept
     const keys = new Set(page.topics.map((t) => t.key));
     for (const key of Object.keys(record.topics)) if (!keys.has(key)) delete record.topics[key];
-    const used = new Set(Object.values(record.topics).flatMap((t) => t.facts));
+    const used = new Set([
+      ...Object.values(record.topics).flatMap((t) => t.facts),
+      ...written.flatMap(([, w]) => statementsOf(w).flatMap((s) => s.facts)),
+    ]);
     for (const id of Object.keys(record.facts)) if (!used.has(id)) delete record.facts[id];
     const own = new Set(kept.map((k) => hashOf(k.text)));
+    run.put = { text, ...(record.saved && { before: record.saved }) };
     record.saved = {
       hash: hashOf(text),
       // a person's stay theirs
       blocks: blockHashes(text, texts.sources).filter((h) => !own.has(h)),
-      key: pageKey(page, record, corpus),
+      // its evidence as it was when it was written: what went since makes it out of date
+      key: run.key,
+      sources: texts.sources,
       topics: page.topics.map((t) => t.key),
       written,
       at: Date.now(),
@@ -499,6 +517,14 @@ export class Writer {
       ({ a, b }) =>
         (a.file !== page.file || said.has(a.text)) && (b.file !== page.file || said.has(b.text)),
     );
+    run.phase = "put";
+    return "more";
+  }
+
+  async #put(page: SitePage): Promise<"again"> {
+    const run = this.#run;
+    if (run.put) await this.#o.save(page.file, run.put.text);
+    run.put = undefined;
     run.topic = 0;
     run.phase = "yours";
     return "again";

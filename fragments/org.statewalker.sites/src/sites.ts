@@ -1,0 +1,455 @@
+// The sites of a workspace: where each stands, and the jobs that write them. A person's Write acts
+// as them; what a change of files starts is the runtime's own work. One job writes a site at a
+// time: what changes meanwhile starts another when it ends.
+
+import { Access, type JobInfo, Jobs, Settings, type Workspace } from "@statewalker/core.sdk";
+import { Model, type ModelApi } from "@statewalker/system.agents/api";
+import { FileContent, FileInfoChanged, ProjectChanges } from "@statewalker/system.files/api";
+import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
+import { ID, type PageState, SiteJobs, type SiteJobsApi, type WriteParams } from "./api.js";
+import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from "./contents.js";
+import { addressOf, corpusOf, type SitePlace, siteAt, textAt } from "./corpus.js";
+import { chosen } from "./masks.js";
+import type { PageTexts } from "./page.js";
+import { renderReport } from "./report.js";
+import { newRun, Writer } from "./run.js";
+import { emptyState, type PageRecord, readState, type SiteState, statementsOf } from "./state.js";
+import { type Say, TEXTS, type TextKey } from "./texts.js";
+import { hashOf } from "./words.js";
+import type { Begun, Worked } from "./workflow.js";
+
+const STATE = ".site/state.json";
+/** The settings, and what they are when nobody set them. */
+export const QUIET = { key: "quiet", default: "5" } as const;
+export const LIMIT = { key: "limit", default: "20" } as const;
+export const NOTIFY = "notify";
+/** Its waits (ms): a minute of the files' rest, and between a change and a look at it. */
+export const TIMES = { minute: 60_000, look: 1000 };
+
+const under = (uri: string, folder: string) => uri === folder || uri.startsWith(`${folder}/`);
+const failure = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export interface PageStatus {
+  page: { file: string; title: string };
+  state: PageState;
+  statements: number;
+  files: number;
+  error?: string;
+}
+
+/** The texts in the workspace's language. */
+export async function sayIn(ws: Workspace): Promise<Say> {
+  const t = ws.registry.has(L10n.id) ? await ws.require(L10n).translator(ID) : undefined;
+  return (key: TextKey, vars = {}) =>
+    t
+      ? t(key, TEXTS[key], vars)
+      : TEXTS[key].replace(/\{(\w+)\}/g, (whole, name) => String(vars[name] ?? whole));
+}
+
+const pageTexts = (say: Say): PageTexts => ({
+  sources: say("page.sources"),
+  nothing: say("page.nothing"),
+  place(p) {
+    if (p.page !== undefined) return say("place.page", { page: p.page });
+    if (p.slide !== undefined) return say("place.slide", { slide: p.slide });
+    if (p.sheet !== undefined)
+      return p.startRow === undefined
+        ? p.sheet
+        : say("place.sheet", { sheet: p.sheet, from: p.startRow, to: p.endRow ?? p.startRow });
+    if (p.startLine !== undefined)
+      return say("place.lines", { from: p.startLine, to: p.endLine ?? p.startLine });
+    return "";
+  },
+});
+
+export class Sites {
+  #ws: Workspace;
+  /** The states read, by site, with the text they come from. */
+  #states = new Map<string, { text: string | undefined; state: SiteState }>();
+  /** When a file of each site changed last. */
+  #touched = new Map<string, number>();
+  /** When its last job started: it reads what changed before. */
+  #started = new Map<string, number>();
+  /** The sites to look at once their running job ends. */
+  #pending = new Set<string>();
+
+  constructor(ws: Workspace) {
+    this.#ws = ws;
+  }
+
+  #jobs = (): SiteJobsApi => this.#ws.requireFor(SiteJobs, undefined);
+  #file = (site: string, name: string) =>
+    this.#ws.resource(addressOf(`${site}/${name}`)).requireFor(FileContent, undefined);
+
+  async setting(key: string, fallback: string): Promise<string> {
+    const ws = this.#ws;
+    const value = ws.registry.has(Settings.id)
+      ? await ws.require(Settings).get(`${ID}/${key}`)
+      : undefined;
+    return typeof value === "string" ? value : fallback;
+  }
+
+  /** The owner's model, when there is one and its key can be had now. */
+  async model(): Promise<ModelApi | undefined> {
+    const ws = this.#ws;
+    if (!ws.registry.has(Model.id)) return undefined;
+    const model = ws.require(Model);
+    return (await model.ready()) ? model : undefined;
+  }
+
+  async contents(site: SitePlace): Promise<Contents> {
+    return parseContents((await textAt(this.#ws, `${site.uri}/${CONTENTS}`)) ?? "");
+  }
+
+  async state(site: string): Promise<SiteState> {
+    const text = await textAt(this.#ws, `${site}/${STATE}`);
+    const kept = this.#states.get(site);
+    if (kept && kept.text === text) return kept.state;
+    const state = text === undefined ? emptyState() : readState(text);
+    this.#states.set(site, { text, state });
+    return state;
+  }
+
+  async #keep(site: string, state: SiteState): Promise<void> {
+    const text = JSON.stringify(state);
+    await this.#file(site, STATE).write(text);
+    this.#states.set(site, { text, state });
+  }
+
+  /** The job that writes a site now, as the index has it. */
+  async active(site: string): Promise<JobInfo | undefined> {
+    const ws = this.#ws;
+    const id = await this.#jobs().active(site);
+    if (!id || !ws.registry.has(Jobs.id)) return undefined;
+    const job = await ws
+      .require(Jobs)
+      .get(id)
+      .catch(() => undefined);
+    if (job && job.ended === undefined) return job;
+    await this.#jobs().ended(site, id);
+    return undefined;
+  }
+
+  // ---- where its pages stand ----
+
+  /** Where each page of a site stands, those no longer in its contents last. */
+  async status(site: SitePlace): Promise<{ contents: Contents; pages: PageStatus[] }> {
+    const [contents, state, job] = await Promise.all([
+      this.contents(site),
+      this.state(site.uri),
+      this.active(site.uri),
+    ]);
+    const { run } = state;
+    const writing = run && job?.id === run.job ? run.pages[run.at] : undefined;
+    const pages = await Promise.all(
+      contents.pages.map(async (page): Promise<PageStatus> => {
+        const record = state.pages[page.file];
+        const text = await textAt(this.#ws, `${site.uri}/${page.file}`);
+        const said = (record?.saved?.written ?? []).flatMap(([, w]) => statementsOf(w));
+        const files = new Set(
+          said.flatMap((s) => s.facts.flatMap((id) => record?.facts[id]?.path ?? [])),
+        );
+        return {
+          page,
+          state: page.file === writing ? "writing" : this.#standing(page, record, text),
+          statements: said.length,
+          files: files.size,
+          ...(record?.mark === "failed" && record.error && { error: record.error }),
+        };
+      }),
+    );
+    const listed = new Set(contents.pages.map((p) => p.file));
+    for (const file of Object.keys(state.pages)) {
+      if (listed.has(file) || !state.pages[file]?.saved) continue;
+      if ((await textAt(this.#ws, `${site.uri}/${file}`)) === undefined) continue;
+      pages.push({ page: { file, title: file }, state: "left", statements: 0, files: 0 });
+    }
+    return { contents, pages };
+  }
+
+  #standing(page: SitePage, record: PageRecord | undefined, text: string | undefined): PageState {
+    if (record?.mark === "failed") return "failed";
+    const saved = record?.saved;
+    if (text === undefined) return "planned";
+    // a file of that name nobody wrote here is a person's
+    if (!saved) return "edited";
+    if (record?.mark === "outdated") return "outdated";
+    if (JSON.stringify(saved.topics) !== JSON.stringify(page.topics.map((t) => t.key)))
+      return "outdated";
+    if (hashOf(text) !== saved.hash) return "edited";
+    return record?.mark === "nothing" ? "nothing" : "current";
+  }
+
+  // ---- the jobs ----
+
+  /** Starts writing a site: the job, or the one that writes it already. A job that waits for the
+   * files to rest gives way to a person's. */
+  async start(
+    title: string,
+    params: WriteParams,
+    jobs: SiteJobsApi = this.#jobs(),
+  ): Promise<{ job: string } | { busy: string }> {
+    const ws = this.#ws;
+    const job = await this.active(params.site);
+    if (job) {
+      const begun = (await this.state(params.site)).run?.job === job.id;
+      if (params.auto || begun || job.starter) return { busy: job.id };
+      await ws.require(Jobs).cancel(job.id);
+      await this.#jobs().ended(params.site, job.id);
+    }
+    this.#started.set(params.site, Date.now());
+    const id = await jobs.start(title, params);
+    this.#tell(params.site);
+    return { job: id };
+  }
+
+  /** Whether `job` writes the site: another one may have taken its place. */
+  async #owns(site: string, job: string): Promise<boolean> {
+    const active = await this.#jobs().active(site);
+    return !active || active === job;
+  }
+
+  async begin(job: string, params: WriteParams): Promise<Begun> {
+    if (!(await this.#owns(params.site, job))) return { ok: false };
+    const state = await this.state(params.site);
+    // the step ran before, and its answer was lost
+    if (state.run?.job === job) return { ok: true };
+    if (params.auto) {
+      const quiet = Number(await this.setting(QUIET.key, QUIET.default)) * TIMES.minute;
+      const left = (this.#touched.get(params.site) ?? 0) + quiet - Date.now();
+      if (left > 0) return { ok: true, wait: Math.ceil(left / 1000) };
+    }
+    const site = await siteAt(this.#ws, addressOf(params.site));
+    if (!site) return { ok: false };
+    state.run = newRun(job, await this.contents(site), params);
+    await this.#keep(site.uri, state);
+    this.#tell(site.uri);
+    return { ok: true };
+  }
+
+  async work(job: string, params: WriteParams, caller: string | undefined, user: string) {
+    const log: string[] = [];
+    const over = (error?: string): Worked => ({
+      done: true,
+      pages: 0,
+      total: 0,
+      log,
+      ...(error !== undefined && { error }),
+    });
+    const ws = this.#ws;
+    const state = await this.state(params.site);
+    const { run } = state;
+    if (run?.job !== job) return over();
+    const before = this.#states.get(params.site)?.text;
+    try {
+      const site = await siteAt(ws, addressOf(params.site));
+      if (!site) return over();
+      const [contents, model, limit, say] = await Promise.all([
+        this.contents(site),
+        this.model(),
+        this.setting(LIMIT.key, LIMIT.default),
+        sayIn(ws),
+      ]);
+      if (!model) throw new Error("No model answers");
+      const at = run.at;
+      const writer = new Writer({
+        site,
+        contents,
+        corpus: await corpusOf(ws, site, contents.sources),
+        state,
+        params,
+        model,
+        caller: user,
+        texts: pageTexts(say),
+        limit: Number(limit),
+        read: (file) => textAt(ws, `${site.uri}/${file}`),
+        save: async (file, text) => {
+          const uri = addressOf(`${site.uri}/${file}`);
+          if (caller) ws.require(Access).assert(uri, "write", { caller });
+          await this.#file(site.uri, file).write(text);
+        },
+        log: (line) => log.push(line),
+      });
+      const next = await writer.step();
+      // the same step ran elsewhere meanwhile (this runtime was given up for asleep): its word
+      // stands, and the run goes on from there
+      if ((await textAt(ws, `${site.uri}/${STATE}`)) !== before) {
+        this.#states.delete(site.uri);
+        return { done: false, pages: at, total: run.pages.length, log };
+      }
+      await this.#keep(site.uri, state);
+      if (run.at !== at) this.#tell(site.uri);
+      return {
+        done: next === "done",
+        pages: Math.min(run.at, run.pages.length),
+        total: run.pages.length,
+        log,
+      };
+    } catch (e) {
+      await this.#keep(params.site, state).catch(() => {});
+      return over(failure(e));
+    }
+  }
+
+  async finish(job: string, params: WriteParams & { error?: string }, user: string) {
+    const ws = this.#ws;
+    const state = await this.state(params.site);
+    const { run } = state;
+    if (run?.job !== job) return null;
+    const site = await siteAt(ws, addressOf(params.site));
+    if (!site) return null;
+    const say = await sayIn(ws);
+    state.run = undefined;
+    state.checked = Date.now();
+    await this.#keep(site.uri, state);
+    await this.#jobs().ended(site.uri, job);
+    const { contents, pages } = await this.status(site);
+    const marked = pages.filter((p) => p.state === "outdated").length;
+    const title = contents.title || site.name;
+    if (params.mode === "write") {
+      const corpus = await corpusOf(ws, site, contents.sources);
+      await this.#file(site.uri, REPORT).write(
+        renderReport({
+          title,
+          folder: site.folder,
+          contents,
+          state,
+          waiting: pages.flatMap(({ page, state, error }) =>
+            ["planned", "outdated", "failed", "edited"].includes(state)
+              ? [{ ...page, why: say(`state.${state}.text` as TextKey, { error }) }]
+              : [],
+          ),
+          unread: corpus.unread,
+          say,
+        }),
+      );
+    }
+    const count = run.written.length;
+    const text = params.error
+      ? say("notice.failed", { site: title, error: params.error })
+      : params.mode === "mark"
+        ? marked && say("notice.marked", { site: title, count: marked })
+        : run.left
+          ? say("notice.left", { site: title, count, left: run.left })
+          : count
+            ? say("notice.written", { site: title, count })
+            : !params.auto && say("notice.current", { site: title });
+    if (text && ws.registry.has(Workbench.id))
+      ws.require(Workbench).notify(
+        params.error ? "error" : params.mode === "mark" ? "info" : "success",
+        ({ sees }) => (sees(addressOf(site.uri)) ? text : undefined),
+        {
+          setting: `${ID}/${NOTIFY}`,
+          ...(user && { user }),
+          ...(params.mode === "write" && {
+            actions: [
+              {
+                label: say("notice.report"),
+                command: "system.files/open",
+                args: { uri: addressOf(`${site.uri}/${REPORT}`) },
+              },
+            ],
+          }),
+        },
+      );
+    this.#tell(site.uri);
+    return { written: count, left: run.left };
+  }
+
+  /** The explorer asks again about a site's pages. */
+  #tell(site: string): void {
+    const uris = [addressOf(site), addressOf(`${site}/${CONTENTS}`)];
+    const pages = Object.keys(this.#states.get(site)?.state.pages ?? {});
+    uris.push(...pages.map((file) => addressOf(`${site}/${file}`)));
+    this.#ws.publish(FileInfoChanged, { uris });
+  }
+
+  // ---- what a change of files starts ----
+
+  /** Follows the files of the sites written here; returns what stops it. */
+  follow(): () => void {
+    const ws = this.#ws;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /** What changed, and when. */
+    const uris = new Map<string, number>();
+    const look = async () => {
+      const changed = [...uris];
+      uris.clear();
+      for (const uri of await this.#jobs().known()) {
+        if (stopped) return;
+        const site = await siteAt(ws, addressOf(uri));
+        if (!site) {
+          await this.#jobs().forget(uri);
+          continue;
+        }
+        const { sources } = await this.contents(site);
+        const mine = changed.filter(
+          ([u]) =>
+            under(u, site.project) &&
+            !under(u, site.uri) &&
+            // a folder moved or removed: any file of it
+            (chosen(sources, u.slice(site.project.length + 1)) || !/\.[^./]+$/.test(u)),
+        );
+        const last = Math.max(0, ...mine.map(([, at]) => at));
+        if (last <= (this.#started.get(site.uri) ?? 0)) continue;
+        this.#touched.set(site.uri, last);
+        await this.#update(site);
+      }
+    };
+    const offChanges = ws.registry.has(ProjectChanges.id)
+      ? ws.require(ProjectChanges).subscribe((batch) => {
+          for (const uri of batch.uris) if (!uri.includes("/.site/")) uris.set(uri, Date.now());
+          if (!uris.size) return;
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            look().catch((e) => console.error(`${ID}: a change was not followed:`, e));
+          }, TIMES.look);
+        })
+      : () => {};
+    const offJobs = ws.registry.has(Jobs.id)
+      ? ws.require(Jobs).onChange(({ job, ended }) => {
+          if (!ended || job.fragment !== ID) return;
+          const [site] = job.resources ?? [];
+          if (!site) return;
+          void (async () => {
+            await this.#jobs().ended(site, job.id);
+            this.#tell(site);
+            if (stopped || !this.#pending.delete(site)) return;
+            const place = await siteAt(ws, addressOf(site));
+            if (place) await this.#update(place);
+          })().catch((e) => console.error(`${ID}: a job's end was not followed:`, e));
+        })
+      : () => {};
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      offChanges();
+      offJobs();
+    };
+  }
+
+  async #update(site: SitePlace): Promise<void> {
+    const [contents, model, say] = await Promise.all([
+      this.contents(site),
+      this.model(),
+      sayIn(this.#ws),
+    ]);
+    // no page of the owner's holds the model's key now: the next change, or Write, does it
+    if (!model) return;
+    const started = await this.start(say("job.auto", { site: contents.title || site.name }), {
+      site: site.uri,
+      mode: contents.onChange === "mark" ? "mark" : "write",
+      auto: true,
+    });
+    if ("busy" in started) this.#pending.add(site.uri);
+  }
+}
+
+const all = new WeakMap<Workspace, Sites>();
+export function sitesOf(ws: Workspace): Sites {
+  const own = all.get(ws) ?? new Sites(ws);
+  all.set(ws, own);
+  return own;
+}

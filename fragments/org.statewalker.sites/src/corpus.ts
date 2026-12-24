@@ -45,9 +45,9 @@ export interface Corpus {
   files: string[];
   /** Chosen, and not read: no text can be had from them, or the limit was reached. */
   unread: string[];
-  /** Chosen, and left out: fewer people may read them than the site. */
-  narrower: number;
   finder: Finder<PassageOf>;
+  /** Whether a passage, by its fingerprint, is still in it. */
+  has(passage: string): boolean;
   /** Whether a fact's file still holds its words. */
   stands(fact: Pick<Fact, "path" | "section" | "quote">): boolean;
 }
@@ -137,20 +137,15 @@ export async function corpusOf(
   ]);
   const own = [...sites.map((s) => s.uri), site.uri].map((u) => u.slice(site.project.length + 1));
   const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-  let narrower = 0;
   const wanted = content.filter(({ path }) => {
     if (own.some((folder) => under(path, folder)) || !chosen(sources, path)) return false;
     const from = addressOf(`${site.project}/${path}`);
-    if (!access?.covers || access.covers(from, addressOf(site.uri))) return true;
-    narrower++;
-    return false;
+    return !access?.covers || access.covers(from, addressOf(site.uri));
   });
   const hashes = new Map(rows.map((r) => [r.path, r.value.hash]));
   const readable = wanted.filter((r) => hashes.has(r.path)).map((r) => r.path);
   const files = readable.slice(0, LIMITS.files);
-  const key = hashOf(
-    JSON.stringify([files.map((f) => [f, hashes.get(f)]), wanted.length, narrower]),
-  );
+  const key = hashOf(JSON.stringify([files.map((f) => [f, hashes.get(f)]), wanted.length]));
   const cache = keptOf(ws, site.project);
   const before = cache.corpora.get(site.uri);
   if (before?.key === key) return before;
@@ -177,11 +172,12 @@ export async function corpusOf(
   });
   const read = new Set(taken);
   const passages = taken.flatMap((path) => cache.pieces.get(path)?.passages ?? []);
+  const hashesOf = new Set(passages.map((p) => p.hash));
   const corpus: Corpus = {
     key,
     files: taken,
     unread: wanted.map((r) => r.path).filter((path) => !read.has(path)),
-    narrower,
+    has: (passage) => hashesOf.has(passage),
     finder: new Finder(passages, (p) => `${p.path} ${p.piece.title} ${p.piece.text}`),
     stands({ path, section, quote }) {
       if (!read.has(path)) return false;

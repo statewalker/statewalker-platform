@@ -3598,6 +3598,9 @@ importers:
         specifier: workspace:^
         version: link:../system.workbench
     devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node

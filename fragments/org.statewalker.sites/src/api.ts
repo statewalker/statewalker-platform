@@ -145,6 +145,9 @@ export interface SiteJobsApi {
   /** The job that writes a site now. */
   active(site: string): Promise<string | null>;
   ended(site: string, job: string): Promise<null>;
+  /** The sites written here once: those whose files are followed. */
+  known(): Promise<string[]>;
+  forget(site: string): Promise<null>;
 }
 export const SiteJobs = adapter<SiteJobsApi>("jobs");
 

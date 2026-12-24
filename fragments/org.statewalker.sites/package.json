@@ -69,6 +69,7 @@
     "@statewalker/system.workbench": "workspace:^"
   },
   "devDependencies": {
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
