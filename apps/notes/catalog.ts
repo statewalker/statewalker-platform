@@ -4,6 +4,10 @@
 // PeerShare apps/peershare, the sandbox apps/sandbox, the processes
 // apps/processes, the files apps/files.
 import { newCatalog, withServer } from "@statewalker/core.sdk";
+import buildRuntime from "@statewalker/fragment.build";
+import buildTexts from "@statewalker/fragment.build/l10n";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import markdownRuntime from "@statewalker/fragment.markdown";
@@ -44,6 +48,7 @@ import { notesApp } from "./application.ts";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
 // the PDF fragment's server part reads a PDF in a Worker of its own
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
 // the notes fragments' halves are built apart: each runtime half, its server part, its version
@@ -56,6 +61,7 @@ const markdown = withServer(markdownRuntime, markdownServer, { version: markdown
 
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
 const sidecars = [
+  buildTexts,
   imageTexts,
   pdfTexts,
   markdownTexts,
@@ -79,6 +85,7 @@ export const catalog = newCatalog(
     workbench,
     help,
     jobs,
+    build,
     markdown,
     image,
     explorer,

@@ -2,6 +2,7 @@
 // application-level setting defaults. An app runtime is created from it (runtime-cell.ts create).
 
 import type { Application } from "@statewalker/core.sdk";
+import { ID as BUILD } from "@statewalker/fragment.build/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as NOTES, ShowNotes } from "@statewalker/fragment.notes/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
@@ -17,7 +18,8 @@ export const notesApp: Application = {
   version: "1.0.0",
   title: "Notes",
   // system.jobs: the jobs of its fragments (notes-export's, once installed) for their starters
-  fragments: [FILES, L10N, WORKBENCH, HELP, JOBS, MARKDOWN, EXPLORER, PDF, NOTES],
+  // org.statewalker.build: its chain keeps what links to what among the notes
+  fragments: [FILES, L10N, WORKBENCH, HELP, JOBS, MARKDOWN, BUILD, EXPLORER, PDF, NOTES],
   branding: { title: "Notes", accent: "#2f6fde" },
   settings: { [`${MARKDOWN}/theme`]: "notes-light" },
   // its initial layout: the views its page opens, in order (statewalker-platform#340)

@@ -98,6 +98,7 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("NoteEditor", NoteEditor);
+  // …
 }
 ```
 
@@ -119,6 +120,7 @@ back. Markdown's editor binds its text with `draftText` (unsent typing wins over
 An editor or a viewer gives the page the outline of what it shows with `context.outline(...)`: its
 entries as a tree, the one the cursor is in, and `go(id)`. It calls it again as the text is typed;
 the outline stays in the page, and **View > Outline** shows it while that view is the one worked in.
+A panel of a fragment that tells of the file worked in finds which one with `useWorkedFile()`.
 An editor on `createCodeEditor` (`@statewalker/system.files/code-editor`) passes its `outline`
 option along (`{ outline: (o) => context.outline?.(o) }`) and has it from the text's syntax; one of
 blocks makes its entries from its headings with `headingEntries`.

@@ -5,7 +5,14 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Toolbox } from "../../src/shell/toolbox.js";
-import { keyOwner, pageTools, ToolControls, Tools, useDocument } from "../../src/shell/tools.js";
+import {
+  keyOwner,
+  pageTools,
+  ToolControls,
+  Tools,
+  useDocument,
+  useWorkedFile,
+} from "../../src/shell/tools.js";
 import { MenuBar } from "../../src/shell/workbench.js";
 
 afterEach(() => {
@@ -41,6 +48,18 @@ it("the toolbox follows the document worked in, and is gone without one", () => 
   expect(screen.getByRole("button", { name: "undo" }).hasAttribute("disabled")).toBe(true);
   act(() => tools.inFront("image", true));
   expect(document.querySelector("[data-toolbox]")).toBeNull();
+});
+
+it("a panel follows the file worked in, whether or not its editor has tools", () => {
+  const tools = new Tools();
+  const File = () => <p>{useWorkedFile(tools) ?? "none"}</p>;
+  render(<File />);
+  act(() => tools.inFront("editor:resource://w/a b.md#notes/rich-text", true));
+  screen.getByText("resource://w/a b.md");
+  act(() => tools.inFront("links", false)); // the panel itself, at the side
+  screen.getByText("resource://w/a b.md");
+  act(() => tools.inFront("settings", true));
+  screen.getByText("none");
 });
 
 it("a view's own controls are drawn in the toolbox while it is the one worked in", () => {
