@@ -606,6 +606,9 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.assistant
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.build
       '@statewalker/fragment.chat':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.chat
@@ -624,6 +627,9 @@ importers:
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.search
+      '@statewalker/fragment.sites':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.sites
       '@statewalker/fragment.wiki':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.wiki
@@ -636,6 +642,9 @@ importers:
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../../fragments/system.files
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../../fragments/system.jobs
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../../fragments/system.l10n

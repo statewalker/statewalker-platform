@@ -1,0 +1,109 @@
+# @statewalker/fragment.sites
+
+Sites the assistant writes from your files: you choose the files and a tree of topics, and it writes a folder of Markdown pages where every statement links the exact words it rests on. Nothing is kept that the files do not say: each statement is verified before its page is saved, and a report lists what was rewritten, removed or found to disagree.
+
+## Provides
+
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.sites/<name>`)
+
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `new` | Write a Site from Files… | write | agent, mcp | `no-folder`, `no-files`, `not-a-name`, `exists`, `read-only`, `no-model` |
+| `write` | Write the Site | write | agent, mcp | `no-site`, `read-only`, `no-model`, `busy` |
+| `rewrite` | Rewrite with a Remark… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
+| `status` | Site Status | read | agent, mcp | `no-site` |
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.sites/jobs` | workspace | any |  |
+| `system.files/file-status` | workspace | any |  |
+| `system.files/file-actions` | workspace | any |  |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.sites/notify` | `"toast"` | A site is written, or out of date (choice, group `notifications`) |
+| `org.statewalker.sites/quiet` | `"5"` | After its files change, a site is brought up to date once they rest for (choice, group `org.statewalker.sites`) |
+| `org.statewalker.sites/limit` | `"20"` | Pages written at most when files change (choice, group `org.statewalker.sites`) |
+
+**Halves**
+
+- Server part (its fragment instance): `start`, `active`, `ended`, `known`, `forget`.
+- Host bindings (its server part's context): `ctx.workflows`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `system.agents/model` (adapter), `org.statewalker.build/products` (adapter), `system.files/project` (adapter), `system.workbench/api` (adapter)
+<!-- provides:end -->
+
+- **A site** is a folder of the project. Its `contents.md` says all there is to choose:
+
+  ```md
+  ---
+  sources:
+    - clients/dupont/**
+    - "!**/drafts/**"
+  when-files-change: rewrite
+  ---
+  # Dupont renovation
+
+  - [Budget](budget.md): what was agreed, and what was spent
+    - Agreed amounts: from the signed contracts only
+  - [Planning](planning.md)
+  ```
+
+  `sources` are paths and masks in the project (`*`, `?`, `**`; `!` first leaves files out; a folder's name takes all it holds). A topic with a link is a page, one without is a section of the page above it, and what follows the title tells the model what should go in it. `when-files-change: mark` only marks the pages that are out of date. A line that cannot be followed is told on the contents page's row in the explorer.
+- **Its sources** are read through the build fragment's `Products`, so whatever a fragment can read as a document (Markdown, text, Word, Excel, PowerPoint, OpenDocument, PDF) can be a source. A site's own folder and other sites' never are. Neither is a file that fewer people may read than the site: the site would show it to them. At most 1,000 files and 20 million characters are read.
+- **Its pages** are Markdown files anyone can read, move and version. A number after a statement links the file and shows the words. What a person writes on a page stays, under its heading, whenever the page is written again; paragraphs the files do not support are listed in the report.
+- `new` asks for a name and the sources, proposes the contents from the files' headings, writes `contents.md`, opens it and asks whether to write the pages. With `name`, it asks nothing. `write` writes every page that is not current, or the one `uri` names (`page`), with a `remark`. `rewrite` asks for the remark. `status` says where each page stands. Writing needs write access to the site's folder, and is a job of its caller: they follow and stop it as any other.
+- **In the explorer**: where each page stands (planned, writing, out of date, nothing found, failed) and, in the context menus, Write a Site from This Folder…, Write the Site, Write This Page Again, Rewrite with a Remark… and Stop Writing.
+- **When a source changes**, the pages of the sites written here are brought up to date by a job of the runtime's own once the files rest (setting `quiet`), at most `limit` pages at a time. A page a person edited is then only marked. With no model answering (its key is held by a page of the owner's), nothing starts until the next change or Write.
+
+## Requires
+
+- `@statewalker/fragment.build` (`Products`): the files' text, cut in pieces, kept up to date.
+- `@statewalker/system.agents` (`Model`): the owner's model.
+- `@statewalker/system.files`, `@statewalker/system.jobs`, `@statewalker/system.workbench`, `@statewalker/system.l10n`; a host that runs Workflows.
+
+## Use
+
+```ts
+const app = await testApplication([l10n, workbench, files, jobs, build, agents, sites]);
+await app.run(WriteFile, { uri: "resource://notes/src/contract.md", text: "The budget agreed is 1200 euros." });
+const { uri, job } = await app.run(NewSite, { from: "resource://notes/src", name: "Works", write: true });
+await app.run(SiteStatus, { uri }); // { title: "Works", pages: [{ title: "Budget", state: "writing", … }] }
+```
+
+An application includes it by listing `org.statewalker.sites` and `org.statewalker.build` in `Application.fragments`.
+
+## How a page is written
+
+1. **Evidence.** For each topic, its pieces are searched by their words, and the model judges the best of them: which speak of the topic, what each says, and which words prove it. A fact is kept only when its file holds those words exactly. What the topic still misses is searched again, three times at most. A piece judged once is not judged again until its text changes.
+2. **Nothing new, nothing written.** A page is written only when its topics or its evidence are others than it was written from.
+3. **Writing.** Each topic is written from its facts alone, and each sentence names those it rests on. Facts that disagree are both given.
+4. **Verification.** Code checks that each reference holds its words, that every number stands in them, and that a total is what its numbers make. Another request, which sees only the sentences and the words they rest on, judges whether they say it. A third looks at the section as a whole for sentences off the topic, repeated or contradicting each other. One that fails is written again once, checked again, and removed if it fails again.
+5. **Between pages.** Sentences of different topics that speak of the same things are compared, and those that cannot both be true are listed in the report, `verification.md`, with twenty statements picked at random for a person to check.
+
+The model does part of the verification, and can be wrong: the report says so. Where a run stands is kept in the site's `.site/state.json` after each request, so a run cut by a restart goes on from there. That file is the members' like the pages: evidence in it is checked against the files again before it is used.
+
+## Test
+
+- `tests/sites.test.ts`, with a model that follows rules: planted statements without support, with a wrong number, a wrong total or a wrong reference are removed; a change rewrites its pages only; a person's paragraph stays; pages that only get marked; failures; a new site.
+- `tests/access.test.ts`: a file hidden from some of the site's readers is never used; states and actions per member; a run that goes on after the runtime slept; the dialogs.
+- `tests/run.test.ts`: a run cut between a page and its state; a page that cannot be written.
+- `tests/core.test.ts`: contents, masks, words, pages and the checks of code. `tests/contract.test.ts`: the contract and the texts in every language (de, fr, ru).
+
+They run in the Node host. `pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/chat`](../../apps/chat).
+<!-- layer:end -->
