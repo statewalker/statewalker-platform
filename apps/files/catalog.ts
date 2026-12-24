@@ -3,6 +3,12 @@
 // fragment, with every locale), bundled with the Worker.
 
 import { newCatalog, withServer } from "@statewalker/core.sdk";
+import compare from "@statewalker/fragment.compare";
+import compareTexts from "@statewalker/fragment.compare/l10n";
+import versionsRuntime from "@statewalker/fragment.doc-versions";
+import versionsTexts from "@statewalker/fragment.doc-versions/l10n";
+import versionsPackage from "@statewalker/fragment.doc-versions/package.json" with { type: "json" };
+import { server as versionsServer } from "@statewalker/fragment.doc-versions/server";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -35,12 +41,16 @@ import { filesApp } from "./application.ts";
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
+// so are the versioned documents'
+const versions = withServer(versionsRuntime, versionsServer, { version: versionsPackage.version });
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 
 export const catalog = newCatalog(
   [filesApp],
   [
+    compare,
+    versions,
     image,
     javascript,
     markdown,
@@ -53,6 +63,8 @@ export const catalog = newCatalog(
     s3,
     workbench,
     peers,
+    compareTexts,
+    versionsTexts,
     imageTexts,
     officeTexts,
     markdownTexts,

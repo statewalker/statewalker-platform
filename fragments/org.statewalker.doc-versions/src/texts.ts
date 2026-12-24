@@ -4,43 +4,44 @@
 
 export const TEXTS = {
   "view.title": "Versions",
-  "view.refresh": "Refresh",
-  "view.changed": "The document changed since its last version.",
+  "view.changed": "Changed since the last version.",
+  "view.same": "Nothing changed since the last version.",
+  "view.unreadable":
+    "This file isn't a readable document now. Its earlier versions are still here.",
+  "view.empty":
+    "No versions yet. Save one, and later changes to the document are kept as versions too.",
+  "view.copied": "Saved as {name}.",
   // versions
-  "versions.empty": "No versions yet.",
-  "versions.number": "Version",
-  "versions.message": "Message",
-  "versions.author": "Author",
-  "versions.date": "Date",
-  "versions.placeholder": "What changed",
+  "versions.number": "Version {n}",
+  "versions.placeholder": "Name (optional)",
   "versions.save": "Save a version",
-  "versions.compare": "Compare",
-  "versions.beside": "Side by side",
-  "versions.now": "Now",
-  "versions.reconstruct": "Reconstruct",
-  "versions.restore": "Restore",
-  "versions.confirm":
-    "Restore this version? The document goes back as it holds it; a version of the present state is saved first.",
+  "versions.auto": "Saved automatically",
+  "versions.before": "Before version {n} was restored",
+  "versions.restored": "Version {n} restored",
+  "versions.more": "More",
+  "versions.compare": "Compare with the document now",
+  "versions.previous": "Compare with the version before",
+  "versions.with": "Compare with…",
+  "versions.pick": "Choose the version to compare with {name}.",
+  "versions.name": "Name…",
+  "versions.name.label": "Name of the version",
+  "versions.name.hint": "A named version is never removed.",
+  "versions.copy": "Save a copy",
+  "versions.download": "Download",
+  "versions.restore": "Restore…",
+  "versions.restore.title": "Restore {name}?",
+  "versions.restore.text":
+    "The document goes back to this version. Its present state is saved as a version first, so you can undo this.",
+  "versions.restore.run": "Restore",
   "versions.cancel": "Cancel",
-  // comparison
-  "compare.title": "Changes",
-  "compare.none": "No part differs.",
-  "compare.pick": "Select two versions to compare their parts.",
-  "compare.part": "Part",
-  "compare.change": "Change",
-  "compare.size": "Size",
-  "compare.diff": "Diff",
-  "compare.nodiff": "Select a part to see its diff.",
-  "change.added": "added",
-  "change.removed": "removed",
-  "change.modified": "modified",
 } as const;
 
 export type TextKey = keyof typeof TEXTS;
 
 /** What the explorer shows of a document with versions (file-info.ts). */
 export const FILES = {
-  "files.versions": "Versions",
+  "files.versions": "Version",
+  "files.show": "Versions…",
   "files.changed": "Not saved",
   "files.changed.text": "The document changed since its last version.",
   "files.open": "Show versions",

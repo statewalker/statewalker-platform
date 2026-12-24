@@ -51,6 +51,12 @@ const VersionSchema = s.object({
   /** 1 for the first version. */
   number: s.number(),
   message: s.string(),
+  /** The name a member gave it; a named version is never dropped. */
+  name: s.optional(s.string()),
+  /** How it came to be: a member saved it, the file changed (`auto`), it is the state a restore
+   * replaced (`before`) or put back (`restored`), of the version `of`. */
+  kind: s.enum(["saved", "auto", "before", "restored"]),
+  of: s.optional(s.number()),
   /** Who saved it: a member's name, or `auto` for a version the change stream took. */
   author: s.string(),
   /** When (ms). */
@@ -119,16 +125,33 @@ const errors = {
 const pick = <K extends keyof typeof errors>(...codes: K[]) =>
   Object.fromEntries(codes.map((code) => [code, errors[code]])) as Pick<typeof errors, K>;
 
+/** The longest name of a version. */
+export const MAX_NAME = 200;
+const name = (description: string) => s.string({ maxLength: MAX_NAME, description });
+
 /** Records the document as it is now as a new version; `taken` false when its parts are the
- * newest version's already (its id). */
+ * newest version's already (its id), which `name` then names. */
 export const SaveVersion = command("save", {
   title: "Versions: Save a Version",
   ...tools,
-  input: { uri, message: s.optional(s.string({ description: "What changed" })) },
+  input: {
+    uri,
+    message: s.optional(s.string({ description: "What changed" })),
+    name: s.optional(name("A name for this version, which keeps it for good")),
+  },
   output: s.object({ id: s.string(), taken: s.boolean(), number: s.number() }),
   errors: pick("no-format", "no-file", "not-a-document"),
 });
-/** The document's versions, the newest first; `changed`: the file differs from the newest. */
+/** Names a version, or takes its name away (an empty one). A named version is never dropped. */
+export const NameVersion = command("name", {
+  title: "Versions: Name a Version",
+  ...tools,
+  input: { uri, id: version(), name: name("Its name; empty to take the name away") },
+  output: s.object({ id: s.string(), number: s.number() }),
+  errors: pick("no-format", "unknown-version"),
+});
+/** The document's versions, the newest first; `changed`: the file differs from the newest;
+ * `unreadable`: there is a file, and it cannot be taken apart now. */
 export const ListVersions = command("versions", {
   title: "Versions: List",
   access: "read",
@@ -143,7 +166,11 @@ export const ListVersions = command("versions", {
       }),
     ),
   },
-  output: s.object({ versions: s.array(VersionSchema), changed: s.boolean() }),
+  output: s.object({
+    versions: s.array(VersionSchema),
+    changed: s.boolean(),
+    unreadable: s.optional(s.boolean()),
+  }),
   errors: pick("no-format"),
 });
 /** A version's parts (the file as it is now without `id`). */
@@ -223,4 +250,28 @@ export const ShowVersions = command("show", {
   input: { uri: s.optional(uri) },
   output: s.object({ surfaceId: s.string() }),
   errors: pick("no-format", "no-selection"),
+});
+/** Reads the caller's open versions view of a document again, as them: its panel asks, once it is
+ * there and after each change. A command, as a member who may only read runs no view's action. */
+export const RefreshVersions = command("refresh", {
+  title: "Versions: Refresh",
+  access: "read",
+  input: { uri },
+  output: s.object({}),
+});
+/** Opens the caller's comparison of the version `from` with the version `to` (none: the document
+ * as it is now), side by side. */
+export const ShowBeside = command("beside", {
+  title: "Versions: Compare side by side",
+  access: "read",
+  input: {
+    uri,
+    from: version(),
+    to: s.optional(version()),
+    page: s.optional(
+      s.string({ description: "The page that asks: the comparison comes to the front there" }),
+    ),
+  },
+  output: s.object({}),
+  errors: pick("no-format", "unknown-version"),
 });
