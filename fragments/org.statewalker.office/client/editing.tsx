@@ -330,6 +330,7 @@ const LOST: Record<Kept, LabelKey> = {
   break: "edit.lostBreak",
   symbol: "edit.lostSymbol",
   shape: "edit.lostShape",
+  picture: "edit.lostPicture",
   object: "edit.lostObject",
   binding: "edit.lostBinding",
   other: "edit.lostOther",

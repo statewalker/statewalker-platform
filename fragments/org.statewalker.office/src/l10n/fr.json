@@ -68,6 +68,7 @@
   "edit.lostBreak": "des sauts de page",
   "edit.lostSymbol": "des symboles",
   "edit.lostShape": "des formes",
+  "edit.lostPicture": "des images",
   "edit.lostObject": "des objets incorporés",
   "edit.lostBinding": "le lien d’un champ de formulaire avec les données du document",
   "edit.lostOther": "d’autres contenus",

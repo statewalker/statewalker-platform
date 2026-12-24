@@ -73,6 +73,7 @@ export const LABELS = {
   "edit.lostBreak": "page breaks",
   "edit.lostSymbol": "symbols",
   "edit.lostShape": "shapes",
+  "edit.lostPicture": "pictures",
   "edit.lostObject": "embedded objects",
   "edit.lostBinding": "the link of a form field to the document’s data",
   "edit.lostOther": "other content",

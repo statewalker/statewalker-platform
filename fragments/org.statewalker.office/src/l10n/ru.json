@@ -68,6 +68,7 @@
   "edit.lostBreak": "разрывы страниц",
   "edit.lostSymbol": "символы",
   "edit.lostShape": "фигуры",
+  "edit.lostPicture": "изображения",
   "edit.lostObject": "внедрённые объекты",
   "edit.lostBinding": "связь поля формы с данными документа",
   "edit.lostOther": "другое содержимое",

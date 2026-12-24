@@ -68,6 +68,7 @@
   "edit.lostBreak": "Seitenumbrüche",
   "edit.lostSymbol": "Symbole",
   "edit.lostShape": "Formen",
+  "edit.lostPicture": "Bilder",
   "edit.lostObject": "eingebettete Objekte",
   "edit.lostBinding": "die Verknüpfung eines Formularfelds mit den Daten des Dokuments",
   "edit.lostOther": "andere Inhalte",

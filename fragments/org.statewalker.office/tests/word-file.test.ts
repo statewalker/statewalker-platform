@@ -284,6 +284,95 @@ test("what cannot be compared is told, and not taken for deleted", () => {
   expect(lost).toEqual({ note: 1 });
 });
 
+test("of two text boxes the one whose line is formatted stays a text box", () => {
+  const RELS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const box = (text: string) =>
+    `<w:r><w:drawing xmlns:wp="wp" xmlns:wps="wps"><wp:anchor><wp:extent cx="900000" cy="400000"/><wps:wsp>${text}</wps:wsp></wp:anchor></w:drawing></w:r>`;
+  // the engine writes an image of it, numbered by how many it writes
+  const image = (n: number, cx = 899996) =>
+    `<w:r><w:drawing xmlns:wp="wp" xmlns:a="a" xmlns:r="${RELS}"><wp:anchor><wp:extent cx="${cx}" cy="400002"/><wp:docPr id="${n}" name="Picture ${n}"/><a:blip r:embed="rId${n}"/></wp:anchor></w:drawing></w:r>`;
+  const file = (body: string, images: Record<string, string> = {}) =>
+    word(body, {
+      "word/_rels/document.xml.rels": `<Relationships>${Object.keys(images)
+        .map((id) => `<Relationship Id="${id}" Target="media/${id}.svg"/>`)
+        .join("")}</Relationships>`,
+      ...Object.fromEntries(
+        Object.entries(images).map(([id, svg]) => [`word/media/${id}.svg`, svg]),
+      ),
+    });
+  const original = p(run("A"), box("ONE")) + p(run("B"), box("TWO"));
+  const rewritten = file(p(run("A"), image(1)) + p(run("B"), image(2)), {
+    rId1: "<one/>",
+    rId2: "<two/>",
+  });
+  const edit = (last: string, images: Record<string, string>) => {
+    const { bytes, lost } = mergeWord(
+      file(original),
+      { exported: file(original), rewritten },
+      file(p(run("A"), box("ONE")) + p(run("B", "<w:b/>"), last), images),
+    );
+    return { saved: strFromU8(unzipSync(bytes)["word/document.xml"] as Uint8Array), lost };
+  };
+  const bold = edit(image(1), { rId1: "<two/>" });
+  expect(bold.saved).toContain("TWO");
+  expect(bold.saved).not.toContain("blip");
+  expect(bold.saved).toContain(`cx="900000"`);
+  expect(bold.lost).toEqual({});
+  const wider = edit(image(1, 1800000), { rId1: "<two/>" });
+  expect(wider.saved).toContain("TWO");
+  expect(wider.saved).toContain(`cx="1800000"`);
+  // a picture where it was: the box is gone, and a picture is no shape
+  const other = edit(image(1), { rId1: "<other/>" });
+  expect(other.saved).toContain("blip");
+  expect(other.lost).toEqual({ shape: 1 });
+});
+
+test("a footnote whose mark is still there stays when the text around it is deleted", () => {
+  const mark = `<w:r><w:footnoteReference w:id="2"/></w:r>`;
+  const block = (inner: string) =>
+    `<w:sdt><w:sdtPr><w:id w:val="9"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+  const read = p(run("Start"), run("one"), mark, run("two"));
+  const both = save(read, read, p(run("Start"), mark));
+  expect(both.saved.match(/<w:footnoteReference/g)).toHaveLength(1);
+  expect(both.lost).toEqual({});
+  const own = p(run("Start"), block(run("one") + mark));
+  const control = save(own, p(run("Start"), run("one"), mark), p(run("Start"), mark));
+  expect(control.saved.match(/<w:footnoteReference/g)).toHaveLength(1);
+  // deleted with the text, it goes
+  const gone = save(read, read, p(run("Start")));
+  expect(gone.saved).not.toContain("footnoteReference");
+  expect(gone.lost).toEqual({});
+});
+
+test("a paragraph after a content control stays after it", () => {
+  const block = (...inner: string[]) =>
+    `<w:sdt><w:sdtPr><w:id w:val="9"/></w:sdtPr><w:sdtContent>${inner.join("")}</w:sdtContent></w:sdt>`;
+  const { saved, lost } = save(
+    block(p(run("Title")), p(run("Date"))) + p(run("Text")) + p(run("End")),
+    p(run("Title")) + p(run("Date")) + p(run("Text")) + p(run("End")),
+    ["Title", "Date", "Text", "End"].map((text) => p(`<w:pPr><w:jc/></w:pPr>`, run(text))).join(""),
+  );
+  const inside = /<w:sdtContent>.*<\/w:sdtContent>/.exec(saved)?.[0] ?? "";
+  expect(
+    inside
+      .replace(/<[^>]*>/g, " ")
+      .trim()
+      .split(/ +/),
+  ).toEqual(["Title", "Date"]);
+  expect(saved.match(/<w:jc/g)).toHaveLength(4);
+  expect(lost).toEqual({});
+});
+
+test("a paragraph begun before a form field that is filled in begins there", () => {
+  const { saved, paragraphs } = save(
+    p(run("Name: "), control("", "<w:text/>")),
+    p(run("Name: "), control("", "<w:text/>")),
+    p(run("Name: ")) + p(control("Mary", "<w:text/>")),
+  );
+  expect(paragraphs).toEqual(["Name: ", "Mary"]);
+  expect(saved.match(/<w:sdt>/g)).toHaveLength(1);
+});
+
 const control = (text: string, props: string, id = 5) =>
   `<w:sdt><w:sdtPr><w:id w:val="${id}"/><w:tag w:val="T"/>${props}</w:sdtPr><w:sdtContent>${text && run(text)}</w:sdtContent></w:sdt>`;
 

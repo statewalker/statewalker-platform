@@ -26,6 +26,7 @@ export type Kept =
   | "break"
   | "symbol"
   | "shape"
+  | "picture"
   | "object"
   | "binding"
   | "other";
@@ -69,7 +70,8 @@ export function mergeWord(
     } else if (was && same(was, is)) parts[name] = bytes;
     else if (was && /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(name)) {
       const merged = mergePart(
-        ...([bytes, was, anew[name] ?? was, is].map((b) => strFromU8(b)) as Texts),
+        [bytes, was, anew[name] ?? was, is].map((b) => strFromU8(b)) as Texts,
+        [base, anew, now].map((parts) => imagesOf(parts, name)) as Images,
       );
       parts[name] = strToU8(merged.xml);
       for (const [kind, n] of merged.lost) add(lost, kind, n);
@@ -93,7 +95,36 @@ const parse = (xml: string) => {
 };
 const xmlOf = (node: Node) => new XMLSerializer().serializeToString(node);
 
-function mergePart(...[original, exported, rewritten, edited]: Texts) {
+/** The image a drawing shows, by its number in the part: the engine numbers those it writes anew. */
+type ImageOf = (id: string) => string;
+/** Of the engine's two unedited files, and of the edited one. */
+type Images = [ImageOf, ImageOf, ImageOf];
+function imagesOf(parts: Record<string, Uint8Array>, name: string): ImageOf {
+  const file = parts[name.replace(/([^/]+)$/, "_rels/$1.rels")];
+  const targets = new Map(
+    file &&
+      [...parse(strFromU8(file)).getElementsByTagName("Relationship")].map((e) => [
+        e.getAttribute("Id"),
+        e.getAttribute("Target") ?? "",
+      ]),
+  );
+  const known = new Map<string, string>();
+  return (id) => {
+    const target = targets.get(id) ?? id;
+    const bytes = parts[target.startsWith("/") ? target.slice(1) : `word/${target}`];
+    const image = known.get(id) ?? (bytes ? strFromU8(bytes, true) : target);
+    known.set(id, image);
+    return image;
+  };
+}
+
+/** What a merge goes by, and what it finds that the person deleted. */
+interface Merging {
+  dropped: Count;
+  images: Images;
+}
+
+function mergePart([original, exported, rewritten, edited]: Texts, images: Images) {
   const before = parse(original);
   const had = inventory(before.documentElement);
   const bound = boundTexts(before);
@@ -104,7 +135,7 @@ function mergePart(...[original, exported, rewritten, edited]: Texts) {
     const [o, b, a, n] = [before, parse(exported), parse(rewritten), parse(edited)].map(
       (d) => child(d.documentElement, "body") ?? d.documentElement,
     ) as [Element, Element, Element, Element];
-    mergeBlocks(o, [b, a], n, dropped);
+    mergeBlocks(o, [b, a], n, { dropped, images });
     if (!balanced(before.documentElement)) throw new Unlike();
     unbind(before, bound);
     xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${xmlOf(before.documentElement)}`;
@@ -168,6 +199,7 @@ const WHOLE = /^(object|pict|drawing|AlternateContent|ruby)$/;
 function kindOf(e: Element): Kept | undefined {
   if (e.namespaceURI === MATH) return e.localName === "oMath" ? "formula" : undefined;
   if (e.localName === "AlternateContent") return "shape";
+  if (isW(e, "drawing") && isPicture(e)) return "picture";
   if (e.localName === "dataBinding") return "binding";
   if (e.namespaceURI !== W) return undefined;
   if (e.localName === "sectPr")
@@ -217,7 +249,7 @@ function blocksOf(container: Element): Element[] {
 type Was = [Element, Element];
 
 /** Makes `o` (the original's container) say what `n` says, given what it was unedited. */
-function mergeBlocks(o: Element, was: Was, n: Element, dropped: Count): void {
+function mergeBlocks(o: Element, was: Was, n: Element, merging: Merging): void {
   const [os, bs, as, ns] = [o, ...was, n].map(blocksOf) as [
     Element[],
     Element[],
@@ -249,12 +281,12 @@ function mergeBlocks(o: Element, was: Was, n: Element, dropped: Count): void {
         ns.slice(k, stop.k),
         last,
         o,
-        dropped,
+        merging,
       );
       const [block, before, is] = [os[stop.i], were[stop.i], ns[stop.k]];
       if (stop.i < gap.to && block && before && is)
         last = isW(block, "tbl")
-          ? mergeTable(block, before, is, dropped)
+          ? mergeTable(block, before, is, merging)
           : mergeSection(block, before, is);
       [i, k] = [stop.i + 1, stop.k + 1];
     }
@@ -268,21 +300,34 @@ function replace(
   ns: Element[],
   last: Element | undefined,
   container: Element,
-  dropped: Count,
+  merging: Merging,
 ): Element | undefined {
   const paragraphs = [...os, ...ns].every((e) => e.localName === "p");
-  const made =
+  const made: Made[] =
     paragraphs && os.length && ns.length
-      ? paragraphsOn(os, were, ns, dropped)
-      : ns.map((e) => container.ownerDocument.importNode(e, true));
+      ? paragraphsOn(os, were, ns, merging)
+      : ns.map((e) => ({ paragraph: container.ownerDocument.importNode(e, true) }));
   // blocks taken out by the person: what they held went with them
-  if (!ns.length) for (const e of os) inventory(e, dropped);
+  if (!ns.length) for (const e of os) inventory(e, merging.dropped);
+  // each where the original's own one is, in the same control or out of it
+  let waiting: Element[] = [];
+  let placed: Element | undefined;
+  for (const { paragraph, of } of made) {
+    waiting.push(paragraph);
+    if (!of) continue;
+    of.before(...waiting);
+    placed = paragraph;
+    waiting = [];
+  }
   const first = os[0];
-  // a paragraph added at the end of a section is in it
-  if (!first && last?.localName === "p") sectionsLast([last, ...made], [last]);
-  if (first) first.before(...made);
-  else if (last) last.after(...made);
-  else container.prepend(...made);
+  if (waiting.length) {
+    // a paragraph added at the end of a section is in it
+    if (!first && last?.localName === "p") sectionsLast([last, ...waiting], [last]);
+    if (placed) placed.after(...waiting);
+    else if (first) first.before(...waiting);
+    else if (last) last.after(...waiting);
+    else container.prepend(...waiting);
+  }
   for (const e of os) {
     const parent = e.parentElement;
     e.remove();
@@ -290,7 +335,7 @@ function replace(
     if (parent && isW(parent, "sdtContent") && !parent.children.length)
       parent.parentElement?.remove();
   }
-  return made.at(-1) ?? last;
+  return made.at(-1)?.paragraph ?? last;
 }
 
 /** The body's last section: its properties, those the person changed. */
@@ -303,24 +348,24 @@ function mergeSection(o: Element, was: Was, n: Element): Element {
 
 /** The engine's table (it writes all of one it changed anew), each row and cell that is still there
  * with the original's properties and content. */
-function mergeTable(o: Element, was: Was, n: Element, dropped: Count): Element {
+function mergeTable(o: Element, was: Was, n: Element, merging: Merging): Element {
   const made = o.ownerDocument.importNode(n, true);
   const part = (e: Element, name: string) => [...e.children].filter((c) => isW(c, name));
   const both = (name: string) => was.map((t) => part(t, name)) as [Element[], Element[]];
   const [or, wr, nr] = [part(o, "tr"), both("tr"), part(made, "tr")];
   if (wr.some((rows) => rows.length !== or.length)) throw new Unlike();
   keepProperties(o, was, made);
-  for (const [i, k] of pairs(or, wr[0], nr, dropped)) {
+  for (const [i, k] of pairs(or, wr[0], nr, merging.dropped)) {
     const [from, to] = [or[i] as Element, nr[k] as Element];
     const rows = wr.map((r) => r[i]) as Was;
     keepProperties(from, rows, to);
     const [oc, wc, nc] = [part(from, "tc"), rows.map((r) => part(r, "tc")), part(to, "tc")];
     if (wc.some((cells) => cells.length !== oc.length)) throw new Unlike();
-    for (const [x, y] of pairs(oc, wc[0] as Element[], nc, dropped)) {
+    for (const [x, y] of pairs(oc, wc[0] as Element[], nc, merging.dropped)) {
       const [cell, into] = [oc[x] as Element, nc[y] as Element];
       const cells = wc.map((c) => c[x]) as Was;
       keepProperties(cell, cells, into);
-      mergeBlocks(cell, cells, into, dropped);
+      mergeBlocks(cell, cells, into, merging);
       for (const e of [...into.children]) if (!isW(e, "tcPr")) e.remove();
       into.append(...[...cell.children].filter((e) => !isW(e, "tcPr")));
     }
@@ -659,9 +704,20 @@ function controlsOf(tokens: Token[]): Controls {
 
 const listOf = (paragraphs: Element[]) => paragraphs.flatMap(tokensOf).filter(isChar);
 
+/** A paragraph as merged, and the original's that it is, if it is one. */
+interface Made {
+  paragraph: Element;
+  of?: Element;
+}
+
 /** The paragraphs `ns` on the structure of `os`: the text and its formatting are `ns`', the marks
  * and the wrappers `os`'. `were` are `os` as the engine writes them unedited. */
-function paragraphsOn(os: Element[], were: Was[], ns: Element[], dropped: Count): Element[] {
+function paragraphsOn(
+  os: Element[],
+  were: Was[],
+  ns: Element[],
+  { dropped, images }: Merging,
+): Made[] {
   const doc = (os[0] as Element).ownerDocument;
   const tokens = os.flatMap(tokensOf);
   const old = tokens.filter(isChar);
@@ -709,16 +765,26 @@ function paragraphsOn(os: Element[], were: Was[], ns: Element[], dropped: Count)
       const own = from?.type === "end" ? child(from.paragraph, "pPr") : undefined;
       const styles = was.flatMap((w) => (w?.type === "end" ? [child(w.paragraph, "pPr")] : []));
       const now = child(t.paragraph, "pPr");
-      out.end(from ? propertiesOf(own, styles, now) : now);
+      out.end(
+        from ? propertiesOf(own, styles, now) : now,
+        from?.type === "end" ? from.paragraph : undefined,
+      );
       return;
     }
     if (from?.type !== "char") return out.char(t.char, t.node, t.run, linkOf(t));
     // a picture may have been changed; what else is one character is the original's
-    const changed =
-      t.char === PICTURE && !was.some((w) => w?.type === "char" && drawingOf(w) === drawingOf(t));
+    const drawn = was.map((w, x) =>
+      w?.type === "char" ? drawingOf(w.node, images[x] as ImageOf) : undefined,
+    );
+    const is = t.char === PICTURE ? drawingOf(t.node, images[2]) : undefined;
+    const changed = is && !drawn.some((d) => d?.xml === is.xml);
+    // the engine's unedited drawing of the same image: what differs from it is the person's
+    const same = was.find((_, x) => is?.image !== undefined && drawn[x]?.image === is.image);
     out.char(
       t.char,
-      changed ? pictureOf(from.node, t.node) : from.node,
+      changed
+        ? pictureOf(from.node, same?.type === "char" ? same.node : undefined, t.node)
+        : from.node,
       runOf(from.run, was, t.run),
       linkOf(t),
     );
@@ -750,15 +816,18 @@ function paragraphsOn(os: Element[], were: Was[], ns: Element[], dropped: Count)
     }
     x = next + 1;
   }
-  return sectionsLast(out.paragraphs, os);
+  sectionsLast(
+    out.made.map((m) => m.paragraph),
+    os,
+  );
+  return out.made;
 }
 
 /** A section break is on the last of the paragraphs its own was made into. */
-function sectionsLast(made: Element[], os: Element[]): Element[] {
+function sectionsLast(made: Element[], os: Element[]): void {
   const only = os.at(-1);
   const last = made.at(-1);
-  if (!only || !last || !child(only, "pPr")?.getElementsByTagNameNS(W, "sectPr").length)
-    return made;
+  if (!only || !last || !child(only, "pPr")?.getElementsByTagNameNS(W, "sectPr").length) return;
   const holders = made.filter((p) => {
     const style = child(p, "pPr");
     return style && child(style, "sectPr");
@@ -768,7 +837,7 @@ function sectionsLast(made: Element[], os: Element[]): Element[] {
     const style = child(p, "pPr");
     return style && child(style, "sectPr");
   }).length;
-  if (!from || from === last || holders.length <= earlier) return made;
+  if (!from || from === last || holders.length <= earlier) return;
   const section = child(child(from, "pPr") as Element, "sectPr") as Element;
   let style = child(last, "pPr");
   if (!style) {
@@ -778,35 +847,39 @@ function sectionsLast(made: Element[], os: Element[]): Element[] {
   const change = child(style, "pPrChange");
   if (change) change.before(section);
   else style.append(section);
-  return made;
 }
 
-/** A drawing as text, without the numbers the engine gives anew. */
-const drawingOf = (t: Extract<Char, { type: "char" }>) => xmlOf(t.node).replace(/ id="\d+"/g, "");
+/** A drawing as text, without the numbers and the names the engine gives anew, and its image. */
+function drawingOf(node: Element, imageOf: ImageOf): { xml: string; image?: string } {
+  const id = partOf(node, "blip")?.getAttributeNS(R, "embed");
+  const image = id ? imageOf(id) : undefined;
+  const xml = xmlOf(node).replace(/ (id|name|r:embed)="[^"]*"/g, "");
+  return { xml: `${xml}${image ?? ""}`, image };
+}
 
 /** The parts of a drawing by name, wherever they are in it. */
 const partOf = (e: Element, name: string) => e.getElementsByTagNameNS("*", name)[0];
+/** Whether a drawing is an image, and not a shape, which may have text in it. */
+const isPicture = (e: Element) => !!partOf(e, "blip") && !partOf(e, "wsp") && !partOf(e, "wgp");
 /** Half a pixel, in a drawing's units: the engine rounds a size it writes. */
 const ROUNDED = 9525 / 2;
 
 /**
  * A picture as edited. The engine writes one anew without its crop, outline or effects, also when
- * only the text around it changed; so the original is kept, with the size, the place and the
- * description that are different now. Another image, or another way to place it, is the new drawing.
+ * only the text around it changed, and a shape as an image of it; so the original is kept, with the
+ * size, the place and the description that are different now. Another image, or another way to place
+ * it, is the new drawing. `was`: the engine's unedited one, of the same image.
  */
-function pictureOf(own: Element, now: Element): Element {
-  const [image, other] = [partOf(own, "blip"), partOf(now, "blip")].map((b) =>
-    b?.getAttributeNS(R, "embed"),
-  );
+function pictureOf(own: Element, was: Element | undefined, now: Element): Element {
   const kind = (e: Element) => (partOf(e, "inline") ? "inline" : "anchor");
-  if (!image || image !== other || own.localName !== "drawing" || kind(own) !== kind(now))
-    return now;
+  if (!was) return now;
+  if (isW(own, "drawing") && isPicture(own) && kind(was) !== kind(now)) return now;
   const kept = own.cloneNode(true) as Element;
   const size = (e: Element | undefined, side: string) =>
     Number(e?.getAttribute(side) ?? Number.NaN);
   const [extent, asked] = [partOf(kept, "extent"), partOf(now, "extent")];
   const resized = ["cx", "cy"].some(
-    (side) => Math.abs(size(extent, side) - size(asked, side)) > ROUNDED,
+    (side) => Math.abs(size(partOf(was, "extent"), side) - size(asked, side)) > ROUNDED,
   );
   if (resized && extent && asked) {
     const inner = partOf(partOf(kept, "spPr") ?? kept, "ext");
@@ -815,12 +888,15 @@ function pictureOf(own: Element, now: Element): Element {
   }
   for (const name of ["positionH", "positionV"]) {
     const [place, moved] = [partOf(kept, name), partOf(now, name)];
-    const [from, to] = [place, moved].map((e) => e && partOf(e, "posOffset")?.textContent);
+    const [from, to] = [partOf(was, name), moved].map(
+      (e) => e && partOf(e, "posOffset")?.textContent,
+    );
     if (place && moved && from && to && Math.abs(Number(from) - Number(to)) > ROUNDED)
       place.replaceWith(kept.ownerDocument.importNode(moved, true));
   }
   const [about, said] = [partOf(kept, "docPr"), partOf(now, "docPr")?.getAttribute("descr")];
-  if (said) about?.setAttribute("descr", said);
+  if (said && said !== partOf(was, "docPr")?.getAttribute("descr"))
+    about?.setAttribute("descr", said);
   return kept;
 }
 
@@ -853,6 +929,8 @@ interface Compared {
   /** What is typed, by the place in the original's characters before which it is. */
   typed: Map<number, Char[]>;
   unseen: Set<Char>;
+  /** The notes whose marks the engine has: they are there, whatever became of the text around. */
+  present: Set<Element>;
   filled: Filled;
   /** Too unlike: what seems deleted may not be. */
   cut: boolean;
@@ -893,6 +971,17 @@ function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]): Compa
     at++;
   }
 
+  const isNote = (e: Element) => /^(footnote|endnote)Reference$/.test(e.localName);
+  const noteOf = (e: Element) => `${e.localName} ${attr(e, "id")}`;
+  const notes = new Set(
+    ns.flatMap((p) => [...p.getElementsByTagNameNS(W, "*")].filter(isNote).map(noteOf)),
+  );
+  const present = new Set(
+    tokens.flatMap((t) =>
+      t.type === "mark" && isNote(t.node) && notes.has(noteOf(t.node)) ? [t.node] : [],
+    ),
+  );
+
   // the original with that text in it
   const mine = controlsOf(tokens);
   const tokensNow = ns.flatMap(tokensOf);
@@ -927,14 +1016,31 @@ function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]): Compa
   const placed = (char: string, key: string | undefined, prompt = false) =>
     key === undefined ? char : `${char} ${key}${prompt ? " prompt" : ""}`;
 
+  /** The last control that both have in each paragraph: its end is not that of one made before. */
+  const lasts = (list: Token[], controls: Controls, other: Controls) => {
+    const found = new Map<Char, string>();
+    let key: string | undefined;
+    for (const t of list) {
+      if (t.type === "open") {
+        const own = controls.keys.get(t.wrapper);
+        if (own !== undefined && other.byKey.has(own)) key = own;
+      } else if (t.type === "end") {
+        if (key !== undefined) found.set(t, key);
+        key = undefined;
+      }
+    }
+    return found;
+  };
+  const [endsMine, endsTheirs] = [lasts(tokens, mine, theirs), lasts(tokensNow, theirs, mine)];
+
   const whole: { char: string; of?: Char; group?: object }[] = [];
   old.forEach((of, i) => {
     for (const text of drawn.get(i) ?? []) {
       const group = {};
       for (const char of text) whole.push({ char, group });
     }
-    const key = sharedBy(mine, theirs, of);
-    whole.push({ char: placed(charOf(of), key, prompts.has(key ?? "")), of });
+    const key = sharedBy(mine, theirs, of) ?? endsMine.get(of);
+    whole.push({ char: placed(charOf(of), key, of.type === "char" && prompts.has(key ?? "")), of });
   });
   const now = tokensNow.filter(isChar);
   const kept = new Map<Char, Char>();
@@ -943,7 +1049,7 @@ function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]): Compa
   let [i, k] = [0, 0];
   const gaps = gapsOf(
     whole.map((w) => w.char),
-    now.map((t) => placed(charOf(t), sharedBy(theirs, mine, t))),
+    now.map((t) => placed(charOf(t), sharedBy(theirs, mine, t) ?? endsTheirs.get(t))),
   );
   for (const gap of [
     ...gaps,
@@ -1011,7 +1117,7 @@ function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]): Compa
     } else if (!w?.group || !full(w.group)) waiting.push(t);
   });
   if (waiting.length) type(old.length, waiting);
-  return { kept, typed, unseen, filled, cut: gaps.some((gap) => gap.cut) };
+  return { kept, typed, unseen, present, filled, cut: gaps.some((gap) => gap.cut) };
 }
 
 /** A control's properties once it has another value: it shows no prompt, and what they say of the
@@ -1043,7 +1149,7 @@ function drawnAs(node: Element): string {
  * and those in the middle of it. Counted in `dropped`. */
 function emptied(
   tokens: Token[],
-  { kept, typed, unseen, filled, cut }: Compared,
+  { kept, typed, unseen, present, filled, cut }: Compared,
   known: Controls,
   counted: Count,
 ): Set<Token> {
@@ -1052,7 +1158,7 @@ function emptied(
   /** `told`: it is not sure that the person deleted it, so it is not counted as that. */
   const drop = (from: number, to: number, told = false) => {
     for (const t of tokens.slice(from, to + 1)) {
-      if (isChar(t) || gone.has(t)) continue;
+      if (isChar(t) || gone.has(t) || (t.type === "mark" && present.has(t.node))) continue;
       gone.add(t);
       if (t.type === "close") continue;
       const e = t.type === "mark" ? t.node : t.wrapper;
@@ -1143,7 +1249,7 @@ function emptied(
 // ---- writing paragraphs ------------------------------------------------------------------------
 
 class Writer {
-  paragraphs: Element[] = [];
+  made: Made[] = [];
   #doc: Document;
   #styles: Map<Element, Element>;
   #paragraph: Element;
@@ -1201,11 +1307,11 @@ class Writer {
   }
 
   /** Ends the paragraph; a wrapper still open goes on in the next one. */
-  end(style: Element | undefined): void {
+  end(style: Element | undefined, of?: Element): void {
     this.#leave();
     if (style) this.#paragraph.prepend(this.#doc.importNode(style, true));
     this.#paragraph.normalize();
-    this.paragraphs.push(this.#paragraph);
+    this.made.push({ paragraph: this.#paragraph, of });
     this.#paragraph = this.#doc.createElementNS(W, "w:p");
     const open = this.#open.map((w) => w.of);
     this.#open = [];
