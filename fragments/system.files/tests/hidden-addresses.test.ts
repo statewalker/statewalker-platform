@@ -1,7 +1,7 @@
 // A file hidden from a member is not read by them, however its address is written.
 
 import { expect, test } from "vitest";
-import { ListFiles, ReadFile, SaveFile, WriteFile } from "../src/api.js";
+import { ListFiles, ReadDocument, ReadFile, SaveFile, WriteFile } from "../src/api.js";
 import { testRuntime } from "./app.js";
 
 test("a hidden file is missing under every spelling of its address", async () => {
@@ -28,8 +28,14 @@ test("a hidden file is missing under every spelling of its address", async () =>
     const { status, value } = await read(uri);
     expect(status, uri).not.toBe(200);
     expect(value, uri).toBeUndefined();
+    const document = await s.request(ReadDocument, { uri }, bob);
+    expect(document.status, uri).not.toBe(200);
+    expect(document.value, uri).toBeUndefined();
   }
   expect((await read("resource://notes/open.md")).value?.text).toBe("TEXT");
+  expect(
+    (await s.request(ReadDocument, { uri: "resource://notes/open.md" }, bob)).value?.markdown,
+  ).toContain("TEXT");
   for (const uri of [
     "resource://notes",
     "resource://notes/",

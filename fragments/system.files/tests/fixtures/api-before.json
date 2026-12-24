@@ -3395,5 +3395,161 @@
       },
       "required": ["files"]
     }
+  },
+  "MarkdownAdapter": {
+    "kind": "adapter",
+    "id": "system.files/markdown"
+  },
+  "ReadDocument": {
+    "kind": "command",
+    "id": "system.files/read-document",
+    "title": "Read a document",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        },
+        "section": {
+          "type": "string",
+          "description": "A section's key; the whole document when absent"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "markdown": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Whether the text was cut at 100000 characters: read it section by section"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "level": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "place": {
+                "type": "object",
+                "properties": {
+                  "startLine": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "endLine": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "sheet": {
+                    "type": "string"
+                  },
+                  "startRow": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "endRow": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "slide": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": []
+              }
+            },
+            "required": ["key", "title", "level", "place"]
+          },
+          "description": "The document's sections, in order, with their places in the file; the first 1000"
+        },
+        "sectionCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many sections the document has"
+        }
+      },
+      "required": ["markdown", "truncated", "sections", "sectionCount"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "not-a-file": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a file: {uri}"
+      },
+      "no-section": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          }
+        },
+        "required": ["uri", "section"],
+        "description": "No section \"{section}\" in {uri}"
+      },
+      "unreadable": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": ["not-text", "too-large", "damaged", "protected"],
+            "type": "string"
+          }
+        },
+        "required": ["uri", "reason"],
+        "description": "{uri} can't be read as text ({reason})"
+      }
+    }
   }
 }

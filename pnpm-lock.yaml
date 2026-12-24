@@ -348,6 +348,9 @@ catalogs:
     lucide-react:
       specifier: ^1.51.0
       version: 1.78.0
+    markdown-it:
+      specifier: ^15.0.3
+      version: 15.0.3
     marked:
       specifier: ^16.0.0
       version: 16.4.2
@@ -3976,6 +3979,9 @@ importers:
       '@lezer/highlight':
         specifier: 'catalog:'
         version: 1.2.5
+      '@portabletext/markdown':
+        specifier: 'catalog:'
+        version: 2.9.7
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -3994,6 +4000,9 @@ importers:
       '@statewalker/webrun-files-rpc':
         specifier: 'catalog:'
         version: 0.3.1
+      markdown-it:
+        specifier: 'catalog:'
+        version: 15.0.3
     devDependencies:
       '@statewalker/core.host.node':
         specifier: workspace:^

@@ -16,7 +16,9 @@ import {
 } from "@statewalker/core.sdk";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
-import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.js";
+import { FileContent, type FilesSpec, ID, MarkdownAdapter, ProjectFiles } from "./api.js";
+import { decodeText, readBytes } from "./content/document.js";
+import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
@@ -130,6 +132,19 @@ export const adapters = () => [
         exists: () => files.exists(path),
       };
     },
+  }),
+
+  // Any file as text, when no fragment knows its type better.
+  provide(MarkdownAdapter, {
+    level: "resource",
+    priority: -100,
+    create: (resource) => ({
+      async document() {
+        const bytes = await readBytes(resource.require(FileContent));
+        const name = resource.path.split("/").pop() ?? resource.path;
+        return bytes && textDocument(name, decodeText(bytes));
+      },
+    }),
   }),
 
   // What the runtime serves to clients by URI (its content route) is this resource's FileContent.

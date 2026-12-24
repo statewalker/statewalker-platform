@@ -3,7 +3,8 @@
 // its own data (the recent list).
 
 import { adapter, declare, forward, provide, type Resource } from "@statewalker/core.sdk";
-import { FileContent } from "@statewalker/system.files/api";
+import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
+import { decodeText, markdownDocument, readBytes } from "@statewalker/system.files/content";
 import { type Heading, ID, Outline, RecentNotes } from "./api.js";
 
 export const outline = (resource: Resource) =>
@@ -23,6 +24,19 @@ export const adapters = () => [
     create: (resource) => ({
       headings: async (): Promise<Heading[]> =>
         (await outline(resource)).map(({ level, text }) => ({ level, text })),
+    }),
+  }),
+  // a note as a document: a section for each of its headings, in Portable Text or as it is written
+  provide(MarkdownAdapter, {
+    level: "resource",
+    mime: ["text/markdown"],
+    extensions: [".mdx"],
+    create: (resource) => ({
+      async document() {
+        const bytes = await readBytes(resource.require(FileContent));
+        const name = resource.path.split("/").pop() ?? resource.path;
+        return bytes && markdownDocument(name, decodeText(bytes));
+      },
     }),
   }),
   // the recent notes, as the caller: the server part checks the list for them

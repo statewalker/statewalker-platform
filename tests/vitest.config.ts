@@ -9,6 +9,8 @@ export default defineConfig({
     // architecture) must never see it (statewalker-platform#459's CI: modules-doc.test.ts found
     // "__no-react-probe__"). The suite takes about a second longer.
     fileParallelism: false,
+    // their packages name TypeScript sources under "source", which Node refuses in node_modules
+    server: { deps: { inline: [/@portabletext\//, "@sanity/diff-match-patch"] } },
   },
   // tests/module-docs.test.ts reads the fragments' and applications' definitions from their sources
   resolve: { conditions: ["source", "import", "module", "default"] },

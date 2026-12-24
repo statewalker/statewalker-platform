@@ -17,6 +17,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `natures` | Natures | read | agent, mcp | `bad-uri`, `storage-unavailable` |
 | `save` | Save | write |  | `bad-uri`, `storage-unavailable` |
 | `read` | Read a file | read | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-file` |
+| `read-document` | Read a document | read | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-file`, `no-section`, `unreadable` |
 | `write` | Write a file | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-content` |
 | `stat` | What is at a URI | read | agent, mcp | `bad-uri`, `storage-unavailable` |
 | `list` | List a folder | read | agent, mcp | `bad-uri`, `storage-unavailable` |
@@ -63,6 +64,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `system.files/storage` | workspace | any |  |
 | `system.files/project` | mount | any |  |
 | `system.files/content` | resource | any |  |
+| `system.files/markdown` | resource | any |  |
 | `runtime/content` | resource | any |  |
 | `system.files/changes` | workspace | any |  |
 | `runtime/projects` | workspace | any |  |
@@ -91,6 +93,8 @@ The files of every application: reading and writing the storage behind each Moun
 <!-- provides:end -->
 
 - Adapters (`@statewalker/system.files/api`): `ProjectFiles` (a Mount's `FilesApi`, each call travelling to the fragment's instance), `FileContent` (a resource's text and bytes; a write marks it changed), `FileSelection` (the point the explorer provides); it also provides the runtime's `Content` per resource, and the view `Text` (`resource+text://…`).
+- A file's content as a document: the adapter `MarkdownAdapter` (a resource's, chosen by its MIME type or extension) gives a `ContentDocument`: its sections, each with its place in the file (lines, a page, a sheet, a slide), and the Portable Text blocks or the Markdown of one section or of all. The same content gives the same sections, blocks and keys. Fragments provide it for the types they know; any other file is read here as text, code in a fence. A file that can't be read throws `Unreadable` with its reason (`not-text`, `too-large`, `damaged`, `protected`). It only reads: to change a Markdown file, edit its source. The command `read-document` answers a document's Markdown, cut at 100,000 characters, with the list of its first 1,000 sections. It reads the file as its caller may, and no file of more than 8 MB is read as text, nor Markdown of more than 100,000 lines.
+- `./content`, for the fragments that provide a `MarkdownAdapter`: `documentOf` (a document made of its sections), `markdownDocument`, `textDocument`, `blocksToMarkdown`, `decodeText` (UTF-8, UTF-16, Windows-1252; at most 2 million characters), `readBytes` (a file's bytes, refused before they are read when there are too many), `sectionKeys`, `Unreadable`.
 - The file commands: without a `uri`, a command acts on the `FileSelection`; an answer a dialog would ask (a name, Copy or Move, what to do on a clash) can be passed as an argument. The reading and writing commands, the projects and the changes are exposed to agents and MCP.
 - The change stream `ProjectChanges`: batches of resource URIs (`ChangeBatch`, origin `runtime` or `outside`); the command `changes` reads them since a `seq`. Writes inside the runtime feed it at once (one batch per microtask). Changes from outside arrive while a storage is open (`open(uri)`, or the command `watch`), from the host's watcher of its backend (`fs.watch` on Node, `FileSystemObserver` in a browser), else from a scan by size and modification time every `system.files/scan-interval` ms (storages a page holds are scanned through the page). An echo of the runtime's own write is dropped. Each reader gets only the URIs its caller sees; `version(uri)` is the seq of the last batch under a folder.
 - Projects (core.sdk's `Projects` adapter and `Project` handles): a folder holding `.project/manifest.json` (`MANIFEST`: name, natures, fragments, builders, output, settings) anywhere in the composite file system. Each Mount is scanned when first asked, down to `system.files/project-depth` levels, never inside a project, never into dot folders or `node_modules`; the result is cached, published to the workspace (`project://<name>`), and scanned again when a change touches a `.project` folder or anything outside the projects found. The runtime configuration may declare projects (`projects: [{ path, … }]`): they exist without a manifest, and their fields win over it. A caller gets only the projects whose folders they see, and no manifest they may not read; nothing in a manifest is read as access. `open-as-project` ("Open as Project…" on the explorer's folders) writes the manifest, asking the name; it is refused inside a project or over one.
@@ -104,6 +108,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 - `@statewalker/core.sdk` (`./a2ui`: surfaces; `./client`: `draftText`), `@statewalker/core.sdk/access` (path access).
 - `@statewalker/system.l10n` (`L10n`) and `@statewalker/system.workbench` (`Workbench`, for its dialogs); the runtime's `Settings` and `Views`.
+- `@portabletext/markdown`, and its parser `markdown-it` for the headings, for `./content` alone: the runtime half does not load it.
 - `@statewalker/webrun-files`, `webrun-files-composite`, `webrun-files-rpc` (the storage, served from its instance); `@codemirror/*` and `@lezer/highlight` for the editor.
 - The storage backends come from the hosts (`node`, `opfs`, `local`) and from `system.s3`.
 
@@ -154,6 +159,7 @@ provide(FileStatus, {
 - `tests/move-refused.test.ts`: a folder holding an entry the caller may not write (hidden or read-only) is neither moved nor copied to another project.
 - `tests/file-info.test.ts`: every source's answers merged, the heaviest status first; a file hidden from the caller neither asked about nor told of; a source that fails or never answers left out; the actions on several files together.
 - `tests/files.test.ts`: the fragment and its api, commands under its id, its client half in the package.
+- `tests/content.test.ts`: the sections, blocks and Markdown of notes, prose and code; `read-document` with a fragment's own adapter, and its refusals.
 - `tests/outline.test.ts` (jsdom): what an outline lists in each language, and that it follows typing and the cursor.
 - `tests/code-editor.test.ts` (jsdom): a file's language; remote text applied, typing reported; an editing fragment's own extensions; its tools, told again as there is something to undo.
 

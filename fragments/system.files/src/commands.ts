@@ -9,12 +9,17 @@ import {
   FileContent,
   FindFiles,
   ListFiles,
+  MAX_ANSWER,
+  MAX_SECTIONS,
+  MarkdownAdapter,
   MimeType,
+  ReadDocument,
   ReadFile,
   SaveFile,
   StatFile,
   WriteFile,
 } from "./api.js";
+import { unreadableReason } from "./content/document.js";
 import { refusing, resourceAt } from "./failures.js";
 import { locate as located } from "./ops.js";
 
@@ -84,6 +89,33 @@ export const commands = () => [
         size: stats.size,
         ...(stats.lastModified ? { mtime: stats.lastModified } : {}),
       };
+    }),
+  ),
+
+  command(
+    ReadDocument,
+    refusing(ReadDocument, async (ctx, { uri, section }) => {
+      // the files as the caller may reach them
+      const { resource, files, path } = located(ctx, uri);
+      if ((await files.stats(path))?.kind !== "file") fail(ReadDocument, "not-a-file", { uri });
+      try {
+        const document = await resource.require(MarkdownAdapter).document();
+        if (!document) return fail(ReadDocument, "not-a-file", { uri });
+        const { sections } = document;
+        if (section !== undefined && !sections.some(({ key }) => key === section))
+          return fail(ReadDocument, "no-section", { uri, section });
+        const markdown = document.markdown(section);
+        return {
+          markdown: markdown.slice(0, MAX_ANSWER),
+          truncated: markdown.length > MAX_ANSWER,
+          sections: sections.slice(0, MAX_SECTIONS),
+          sectionCount: sections.length,
+        };
+      } catch (e) {
+        const reason = unreadableReason(e);
+        if (!reason) throw e;
+        return fail(ReadDocument, "unreadable", { uri, reason });
+      }
     }),
   ),
 
