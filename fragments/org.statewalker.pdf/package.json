@@ -48,7 +48,8 @@
   },
   "dependencies": {
     "@statewalker/core.sdk": "workspace:^",
-    "@statewalker/system.files": "workspace:^"
+    "@statewalker/system.files": "workspace:^",
+    "unpdf": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",
