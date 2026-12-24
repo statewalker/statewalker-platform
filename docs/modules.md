@@ -12,7 +12,7 @@ each ships inside its fragment's package.
 | --- | --- | --- |
 | Applications | `apps/`: files, notes, chat, assistant, sandbox, peershare, processes, file-sync, code-studio, template | each a catalog of fragments, its hosts, a page and tests |
 | Features | `system.files`, `system.explorer`, `system.s3`, `system.peers`, `org.statewalker.*` | the fragments applications are made of |
-| Core fragments | `system.workbench`, `system.l10n` | in every application with a page |
+| Core fragments | `system.workbench`, `system.l10n`, `system.help` | in every application with a page |
 | Page | `core.shell.browser` (`./connection` and `./vault` without React), `core.ui.view-shadcn` | the React workbench and its components |
 | Hosts | `core.host.node`, `core.host.workerd`, `core.host.browser` | one package per kind of host |
 | Runtime | `core.host`, `core.host/edge` | the Durable Object classes, RPC, the view hub, and the HTTP and MCP entry |
@@ -222,7 +222,8 @@ server part exports `./server` too, and a catalog pairs the two with `withServer
 | Fragment | Meaning | Provides (to other modules) | Requires | Used by |
 |---|---|---|---|---|
 | `system.l10n` | The runtime's language and the `L10n` adapter that translates every fragment's keys from the bundles fragments and sidecars contribute. | `L10n`, `LOCALE_SETTING`, `DEFAULT_LOCALE` (`./api`) | `Settings` | 27 fragments; every application |
-| `system.workbench` | The workbench and settings view objects; dialogs and notifications through the `Workbench` adapter; theme and language picker; the status and activity bars. No client half: the page draws it. | `Workbench`, `WORKBENCH_VIEW`, `SETTINGS_VIEW`, `STATUSBAR`, `ACTIVITYBAR` (`./api`) | `system.l10n`; `Views`, `Settings` | 15 fragments; every application |
+| `system.workbench` | The workbench and settings view objects; dialogs and notifications through the `Workbench` adapter; theme and language picker; the status and activity bars. No client half: the page draws it. | `Workbench`, `HelpSource`, `WORKBENCH_VIEW`, `SETTINGS_VIEW`, `STATUSBAR`, `ACTIVITYBAR` (`./api`) | `system.l10n`; `Views`, `Settings` | 15 fragments; every application |
+| `system.help` | The Help window: the pages, terms and groups every fragment gives through the workbench's `HelpSource`, in the interface language, searched in its instance's SQLite full-text index with the synonyms of its vocabulary, with related pages and the page of the view in front (F1); its client half draws it. | `ShowHelp`, `ShowViewHelp` (`./api`) | `system.workbench`, `system.l10n`; `Views`, `Settings`; client half: `core.shell.browser`, `core.ui.view-shadcn` | every application |
 | `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); the project change stream (runtime writes, hosts' watchers, scans); projects found by `.project/manifest.json`, their natures (contributed by fragments as detectors) and their settings scope; `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource`, `ProjectChanges`, `Nature` (`./api`); core.sdk's `Projects` adapter; `./code-editor` | `system.l10n`, `system.workbench`, `core.sdk/access`; `Settings`, `Views` | 21 fragments; `apps/chat`, `apps/code-studio`, `apps/file-sync`, `apps/files`, `apps/notes`, `apps/peershare`, `apps/sandbox` |
 | `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.shell.browser` (with `./connection`), `core.host.browser`, `core.ui.view-shadcn` | `system.s3`; `apps/chat`, `apps/code-studio`, `apps/file-sync`, `apps/files`, `apps/notes`, `apps/peershare` |
 | `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport, over the library `./mesh`: a host serves its edge to a mesh's members, and a peer's fetch reaches another peer's platform. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host`; `./mesh` (`servePlatform`, `peersFetch`), `./mesh/libp2p` | `core.sdk/access/peer`; `httpeers-core`, `-bridge`, `-access`, `-libp2p` | `.file-sync`; `apps/code-studio`, `apps/file-sync`, `apps/files` |
@@ -285,7 +286,7 @@ job.
 browser; `serve`), `tests/`.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
 `devkit.app.node`, `system.files`, `system.explorer`,
-`system.l10n`, `system.workbench`, `system.jobs` (with their sidecars), `org.statewalker.markdown`,
+`system.l10n`, `system.workbench`, `system.help`, `system.jobs` (with their sidecars), `org.statewalker.markdown`,
 `.pdf`, `.notes`; `.image` and `.notes-export` offered to add.
 **Used by.** Nobody: an application.
 
@@ -298,7 +299,7 @@ configuration of fragments (`application.ts`, `catalog.ts`) with its hosts, its 
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
 (`serve`), `tests/`.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
-`devkit.app.node`, `system.l10n`, `system.workbench` (with their sidecars),
+`devkit.app.node`, `system.l10n`, `system.workbench`, `system.help` (with their sidecars),
 `system.agents`, `org.statewalker.assistant`, `.planner`, `.tally`, `.todos`.
 **Used by.** Nobody: an application.
 
@@ -312,7 +313,7 @@ its page and its tests.
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
 (`serve`), `tests/` (`agents.test.ts`: chat sessions on the harness, whose agent searches a wiki).
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
-`devkit.app.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`
+`devkit.app.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`, `system.help`
 (with their sidecars), `system.agents`, `org.statewalker.markdown`, `.image`, `.pdf`,
 `.assistant`, `.chat`, `.wiki`.
 **Used by.** Nobody: an application.
@@ -329,7 +330,7 @@ the old app's data over) and its tests: most of the platform's end-to-end tests 
 and `scripts/phone.ts`, the page by clicks; `serve`), `tests/` (22 files).
 **Uses.** `core.sdk`, `core.host`, the three hosts,
 `core.shell.browser`, `devkit.app.node`, `system.files`,
-`system.explorer`, `system.s3`, `system.peers`, `system.l10n`, `system.workbench` (with their
+`system.explorer`, `system.s3`, `system.peers`, `system.l10n`, `system.workbench`, `system.help` (with their
 sidecars), `org.statewalker.markdown`, `.portable-text`, `.image`, `.javascript`, `.pdf`.
 **Used by.** Nobody: an application.
 
@@ -342,7 +343,7 @@ each of its runs. A project can be shared and kept in sync with peers.
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
 (`browser`, `node`, `serve`, `screenshots`), `tests/`.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`, `devkit.app.node`,
-`system.files`, `system.explorer`, `system.l10n`, `system.workbench`, `system.agents`,
+`system.files`, `system.explorer`, `system.l10n`, `system.workbench`, `system.help`, `system.agents`,
 `system.peers`, `org.statewalker.typescript`, `.markdown`, `.build`, `.build-bundle`,
 `.build-modules`, `.preview`, `.assistant`, `.chat`, `.git`, `.search`, `.peershare`, `.file-sync`.
 **Used by.** Nobody: an application.
@@ -359,7 +360,7 @@ its page and its tests.
 `node`: `scripts/file-sync.ts`, two peers' pages in Chromium on their Node hosts; `serve`;
 `screenshots`), `tests/`.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
-`devkit.app.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`,
+`devkit.app.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`, `system.help`,
 `system.peers`, `org.statewalker.git`, `org.statewalker.peershare` (with their sidecars),
 `org.statewalker.file-sync`; `httpeers-access`, `httpeers-bridge` (the machines' mesh).
 **Used by.** Nobody: an application.
@@ -374,7 +375,7 @@ fragment's session origins) and its tests.
 (`browser`: `scripts/peershare.ts`, its scenario in Chromium: two members, a relay, a local proxy,
 a Service in a session origin of its own; `serve`), `tests/`.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
-`devkit.app.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`
+`devkit.app.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`, `system.help`
 (with their sidecars), `org.statewalker.peershare`; `httpeers-share`, `libp2p` (the scenario's
 relay and bridge).
 **Used by.** Nobody: an application.
@@ -391,7 +392,7 @@ its tests.
 and view hub, and the page by clicks in the browser; `serve`), `tests/` (`processes-app.test.ts`,
 `process-examples.test.ts`, `docsite.test.ts`, `fsm-process.test.ts`).
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
-`devkit.app.node`, `system.l10n`, `system.workbench` (with their sidecars),
+`devkit.app.node`, `system.l10n`, `system.workbench`, `system.help` (with their sidecars),
 `org.statewalker.fsm-process`; `fsm.process` (vendored, its tests).
 **Used by.** Nobody: an application.
 
@@ -405,7 +406,7 @@ configuration of fragments with its hosts, its page and its tests.
 (`browser`: `scripts/sandbox.ts`, its scenario in Chromium; `serve`), `tests/`.
 **Uses.** `core.sdk`, `core.sdk/access`, the three hosts,
 `core.shell.browser`, `devkit.app.node`, `system.files`, `system.l10n`,
-`system.workbench` (with their sidecars), `org.statewalker.notes`, `.sandbox`.
+`system.workbench`, `system.help` (with their sidecars), `org.statewalker.notes`, `.sandbox`.
 **Used by.** Nobody: an application.
 
 ### apps/template
@@ -418,7 +419,7 @@ configuration of fragments with its hosts, its page and its tests.
 `serveBrowserHost`), `scripts/build.ts`, `scripts/run.ts` (`<host>`: `scripts/scenario.ts` on
 every host; `serve`), `tests/hello.test.ts`.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
-`devkit.app.node`, `system.l10n`, `system.workbench`, `system.jobs`, `system.members` (with their
+`devkit.app.node`, `system.l10n`, `system.workbench`, `system.help`, `system.jobs`, `system.members` (with their
 sidecars), `org.statewalker.hello`.
 **Used by.** Nobody: copied to start an application.
 
@@ -438,6 +439,7 @@ A sidecar for one more language (`<host id>.l10n-<locale>`) stays a package of i
 | `system.workbench` | `system.workbench.l10n` | `@statewalker/system.workbench/l10n` | ar, de, fr, ru | every application |
 | `system.jobs` | `system.jobs.l10n` | `@statewalker/system.jobs/l10n` | de, fr, ru | `apps/notes`, `apps/processes`, `apps/template` |
 | `system.members` | `system.members.l10n` | `@statewalker/system.members/l10n` | de, fr, ru | `apps/template` |
+| `system.help` | `system.help.l10n` | `@statewalker/system.help/l10n` | de, fr, ru | every application |
 | `system.files` | `system.files.l10n` | `@statewalker/system.files/l10n` | de, fr, ru | `apps/chat`, `apps/code-studio`, `apps/file-sync`, `apps/files`, `apps/notes`, `apps/peershare`, `apps/sandbox` |
 | `system.explorer` | `system.explorer.l10n` | `@statewalker/system.explorer/l10n` | de, fr, ru | `apps/chat`, `apps/code-studio`, `apps/file-sync`, `apps/files`, `apps/notes`, `apps/peershare` |
 | `system.s3` | `system.s3.l10n` | `@statewalker/system.s3/l10n` | de, fr, ru | `apps/files` |

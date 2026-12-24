@@ -1,7 +1,6 @@
 // What the Files application's hosts can run: the application, every fragment it names (and
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
-
 import { newCatalog, withServer } from "@statewalker/core.sdk";
 import compare from "@statewalker/fragment.compare";
 import compareTexts from "@statewalker/fragment.compare/l10n";
@@ -28,6 +27,10 @@ import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
 import { server as filesServer } from "@statewalker/system.files/server";
+import helpRuntime from "@statewalker/system.help";
+import helpTexts from "@statewalker/system.help/l10n";
+import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
+import { server as helpServer } from "@statewalker/system.help/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peersRuntime from "@statewalker/system.peers";
@@ -49,6 +52,8 @@ const markdown = withServer(markdownRuntime, markdownServer, { version: markdown
 const versions = withServer(versionsRuntime, versionsServer, { version: versionsPackage.version });
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
+// so are the help's
+const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
 export const catalog = newCatalog(
   [filesApp],
@@ -66,6 +71,7 @@ export const catalog = newCatalog(
     l10n,
     s3,
     workbench,
+    help,
     peers,
     compareTexts,
     versionsTexts,
@@ -77,5 +83,6 @@ export const catalog = newCatalog(
     l10nTexts,
     s3Texts,
     workbenchTexts,
+    helpTexts,
   ],
 );

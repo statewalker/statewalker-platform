@@ -9,7 +9,7 @@ hosts and its page fit together.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.template`, "Template", version 1.0.0.
 
-**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.jobs`](../../fragments/system.jobs), [`system.members`](../../fragments/system.members), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
+**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.members`](../../fragments/system.members), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
 
 **Opens on:** `org.statewalker.hello/show`, `system.jobs/show` (aside).
 
@@ -95,7 +95,7 @@ opens on the Hello view, with the Jobs list beside it.
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.members`](../../fragments/system.members), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.members`](../../fragments/system.members), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

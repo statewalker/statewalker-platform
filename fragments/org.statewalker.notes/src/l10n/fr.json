@@ -26,5 +26,9 @@
   "settings.sort.choices.added": "Dans l'ordre d'ajout",
   "settings.sort.choices.alphabetical": "Alphabétique",
   "settings.copy-buttons.title": "Boutons Copier",
-  "settings.copy-buttons.description": "Un bouton Copier sur chaque note"
+  "settings.copy-buttons.description": "Un bouton Copier sur chaque note",
+  "help.groups.notes": "Notes",
+  "help.notes.title": "Notes rapides",
+  "help.notes.text": "La vue Notes garde de courts textes, tous dans une liste. Tout le monde dans l’espace de travail voit la même liste.\n\n- Écrivez dans le champ de la vue et ajoutez la note avec son bouton.\n- La nouvelle note du menu Fichier en ajoute une de n’importe où. Le message qui suit a un bouton pour annuler.\n- Chaque note peut être copiée ou supprimée.\n\nLes paramètres des notes trient la liste par ordre d’ajout ou alphabétique, et cachent les boutons de copie.",
+  "help.notes.keywords": "mémo, liste, noter, copier, retenir"
 }

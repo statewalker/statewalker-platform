@@ -26,6 +26,7 @@
     "@statewalker/fragment.notes": "workspace:^",
     "@statewalker/fragment.sandbox": "workspace:^",
     "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.help": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^"
   },

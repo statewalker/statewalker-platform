@@ -214,3 +214,16 @@ it("lists and runs the commands no menu of the bar has", async () => {
     context: expect.objectContaining({ command: "x/refresh" }),
   });
 });
+
+it("the key of an item about the view in front works while typing, and passes that view", () => {
+  const items = [{ command: "h/view", title: "Help", key: "F1", page: "view" }];
+  workbench({ menus: { bar: [{ id: "help", title: "Help", items }] } });
+  const field = screen.getByLabelText("field");
+  act(() => pageTools.inFront("notes", true));
+  // the browser would open its own help
+  expect(fireEvent.keyDown(field, { key: "F1" })).toBe(false);
+  expect(run).toHaveBeenLastCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining({ command: "h/view", args: { view: "notes" } }),
+  });
+});

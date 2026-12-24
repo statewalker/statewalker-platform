@@ -47,10 +47,24 @@ A fragment package exports each half as an entry of its own. From
   ```ts
   // hello's halves are built apart: its runtime half, its server part, its version
   const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
+  // so are the help's
+  const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
   export const catalog = newCatalog(
     [templateApp],
-    [l10n, workbench, jobs, members, hello, l10nTexts, workbenchTexts, jobsTexts, membersTexts],
+    [
+      l10n,
+      workbench,
+      help,
+      jobs,
+      members,
+      hello,
+      l10nTexts,
+      workbenchTexts,
+      helpTexts,
+      jobsTexts,
+      membersTexts,
+    ],
   );
   ```
 

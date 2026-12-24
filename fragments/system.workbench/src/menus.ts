@@ -25,4 +25,5 @@ export const menuGroups = () => [
     { id: "activity", title: "Activity" },
     { id: "appearance", title: "Appearance", submenu: true, icon: "palette" },
   ]),
+  ...groups("help", [{ id: "help" }]),
 ];

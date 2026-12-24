@@ -16,9 +16,10 @@ import {
 } from "@statewalker/core.sdk";
 import { FileContent, FileSelection, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import { ID as EXPLORER, MOUNTS_VIEW } from "./api.js";
 import { commands } from "./commands.js";
+import { explorerHelp } from "./help.js";
 import { menuGroups, menus } from "./menus.js";
 import { FilesState, MOUNTS_TYPE, State } from "./state.js";
 import { views } from "./views.js";
@@ -86,6 +87,7 @@ export default defineFragment({
     ...menus(),
     ...commands(),
     ...settings(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => explorerHelp }) }),
     // its own texts: English plural forms (the inline text is "other"); the other languages are
     // its sidecars (fragments/explorer.de, .fr, .ru)
     messages("en", { "items.one": "{count} item" }),
