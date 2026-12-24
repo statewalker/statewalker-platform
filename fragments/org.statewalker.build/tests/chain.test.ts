@@ -42,7 +42,7 @@ beforeEach(() => {
   ran.length = 0;
   heard.length = 0;
   stored.clear();
-  Object.assign(gate, { open: Promise.resolve(), version: "1", delay: 0 });
+  Object.assign(gate, { open: Promise.resolve(), version: "1", delay: 0, batch: undefined });
 });
 afterEach(async () => {
   Object.assign(LIMITS, limits);
@@ -134,6 +134,29 @@ test("a wait for some steps is not held up by a slower one", async () => {
   open();
   await ready(a, [LETTERS]);
   expect(ran).toEqual(["words a.md", "letters a.md"]);
+});
+
+test("a slow step's small batches let a change through between them", async () => {
+  gate.batch = 1;
+  const names = ["a", "b", "c", "d", "e", "f"].map((n) => `${n}.md`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, `# ${n}\n`])));
+  let open = () => {};
+  gate.open = new Promise<void>((r) => {
+    open = r;
+  });
+  await ready(a, [WORDS]);
+  // the first "letters" runs, and waits; a file changes meanwhile
+  ran.length = 0;
+  await a.write(a.alice, `${SITE}/f.md`, "# f\n\nmore\n");
+  const words = ready(a, [WORDS]);
+  open();
+  await words;
+  await ready(a);
+  const letters = (r: string) => r.startsWith("letters");
+  expect(ran.filter((r) => !letters(r))).toEqual(["words f.md"]);
+  // one or two of them, whether the change came before the second began
+  expect(ran.indexOf("words f.md")).toBeLessThanOrEqual(2);
+  expect(ran.filter(letters)).toHaveLength(6);
 });
 
 test("each caller reads what they see, and a project hidden from them does not exist", async () => {

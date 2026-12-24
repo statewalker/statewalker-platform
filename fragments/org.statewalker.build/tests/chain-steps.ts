@@ -16,7 +16,12 @@ const own = declare(WORDS);
 
 /** The tasks that ran ("words a.md"), and what the tests change of the steps. */
 export const ran: string[] = [];
-export const gate = { open: Promise.resolve(), version: "1", delay: 0 };
+export const gate = {
+  open: Promise.resolve(),
+  version: "1",
+  delay: 0,
+  batch: undefined as number | undefined,
+};
 /** What "words" finds in its storage, and the projects `Listen`'s caller heard of. */
 export const stored = new Set<string>();
 export const heard: string[] = [];
@@ -112,6 +117,7 @@ export default defineFragment({
       level: "workspace",
       create: () => ({
         id: LETTERS,
+        ...(gate.batch !== undefined && { batch: gate.batch }),
         builders: ({ pieces }) => [
           {
             id: LETTERS,
