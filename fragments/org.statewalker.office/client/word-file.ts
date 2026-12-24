@@ -2,19 +2,40 @@
 //
 // The engine writes a paragraph it changed from its own model, and its model has no place for much
 // of what Word puts in one: formatting a paragraph takes its footnotes, comments, bookmarks, fields,
-// formulas, content controls and tracked changes out of the file. So its file is not the one saved.
-// Three files are compared: the one on disk (`original`), what the engine writes of it unedited
-// (`exported`), and what it writes now (`edited`). Where the last two agree nothing was edited, and
-// the original's own bytes stay; a paragraph that differs is written again on the original's
-// structure, with the engine's text and formatting.
+// section break and more out of the file. So its file is not the one saved. The person's edits are
+// what differs between the engine's file and what the engine writes of the same document unedited,
+// both when it leaves a paragraph alone (`exported`) and when it writes it anew (`rewritten`). Those
+// go into the file on disk (`original`), on its own structure; all else stays as it is there.
 
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
 /** What a document would lose: shown to the person before the file is written. */
-export type Kept = "comment" | "note" | "field" | "bookmark" | "control" | "change" | "formula";
+export type Kept =
+  | "comment"
+  | "note"
+  | "field"
+  | "bookmark"
+  | "control"
+  | "change"
+  | "formula"
+  | "section"
+  | "break"
+  | "symbol"
+  | "shape"
+  | "object"
+  | "other";
+
+/** What the engine writes of a document nobody edited. */
+export interface Unedited {
+  /** As it does it: what it did not touch is what it read. */
+  exported: Uint8Array;
+  /** With every paragraph and table written anew, as those it changed are. */
+  rewritten: Uint8Array;
+}
 
 export interface MergedWord {
   bytes: Uint8Array;
@@ -23,15 +44,19 @@ export interface MergedWord {
 }
 
 /** The parts cannot be compared one to one. */
-class Unlike extends Error {}
+class Unlike extends Error {
+  override message = "The document cannot be compared with the one edited";
+}
+type Texts = [original: string, exported: string, rewritten: string, edited: string];
 
 export function mergeWord(
   original: Uint8Array,
-  exported: Uint8Array,
+  { exported, rewritten }: Unedited,
   edited: Uint8Array,
 ): MergedWord {
   const before = unzipSync(original);
   const base = unzipSync(exported);
+  const anew = unzipSync(rewritten);
   const now = unzipSync(edited);
   const parts: Record<string, Uint8Array> = {};
   const lost: Count = new Map();
@@ -42,7 +67,9 @@ export function mergeWord(
       if (!was) parts[name] = bytes;
     } else if (was && same(was, is)) parts[name] = bytes;
     else if (was && /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(name)) {
-      const merged = mergePart(strFromU8(bytes), strFromU8(was), strFromU8(is));
+      const merged = mergePart(
+        ...([bytes, was, anew[name] ?? was, is].map((b) => strFromU8(b)) as Texts),
+      );
       parts[name] = strToU8(merged.xml);
       for (const [kind, n] of merged.lost) add(lost, kind, n);
     } else parts[name] = is;
@@ -65,25 +92,27 @@ const parse = (xml: string) => {
 };
 const xmlOf = (node: Node) => new XMLSerializer().serializeToString(node);
 
-function mergePart(original: string, exported: string, edited: string) {
+function mergePart(...[original, exported, rewritten, edited]: Texts) {
   const before = parse(original);
   const had = inventory(before.documentElement);
   const dropped: Count = new Map();
   let xml: string;
+  let has: Count;
   try {
-    const [o, b, n] = [before, parse(exported), parse(edited)].map(
+    const [o, b, a, n] = [before, parse(exported), parse(rewritten), parse(edited)].map(
       (d) => child(d.documentElement, "body") ?? d.documentElement,
-    ) as [Element, Element, Element];
-    mergeBlocks(o, b, n, dropped);
+    ) as [Element, Element, Element, Element];
+    mergeBlocks(o, [b, a], n, dropped);
     if (!balanced(before.documentElement)) throw new Unlike();
     xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${xmlOf(before.documentElement)}`;
+    has = inventory(parse(xml).documentElement);
   } catch (e) {
     if (!(e instanceof Unlike)) throw e;
     // the engine's own part, and what it left out is told
     dropped.clear();
     xml = edited;
+    has = inventory(parse(xml).documentElement);
   }
-  const has = inventory(parse(xml).documentElement);
   const lost: Count = new Map();
   for (const [kind, n] of had) {
     const missing = n - (has.get(kind) ?? 0) - (dropped.get(kind) ?? 0);
@@ -105,10 +134,27 @@ const KINDS: Record<string, Kept> = {
   del: "change",
   moveFrom: "change",
   moveTo: "change",
+  sym: "symbol",
+  ruby: "symbol",
+  object: "object",
+  pict: "shape",
+  drawing: "shape",
+  altChunk: "other",
+  subDoc: "other",
+  permStart: "other",
+  ptab: "other",
+  contentPart: "other",
 };
+/** Counted whole: what is in one goes with it. */
+const WHOLE = /^(object|pict|drawing|AlternateContent|ruby)$/;
 function kindOf(e: Element): Kept | undefined {
   if (e.namespaceURI === MATH) return e.localName === "oMath" ? "formula" : undefined;
+  if (e.localName === "AlternateContent") return "shape";
   if (e.namespaceURI !== W) return undefined;
+  if (e.localName === "sectPr")
+    return isW(e.parentElement as Element, "pPr") ? "section" : undefined;
+  if (e.localName === "br")
+    return /^(page|column)$/.test(attr(e, "type") ?? "") ? "break" : undefined;
   if (e.localName === "fldChar") return attr(e, "fldCharType") === "begin" ? "field" : undefined;
   // a mark in the properties (an inserted row, a paragraph's end) is formatting, not content
   if (/^(ins|del)$/.test(e.localName) && /Pr$/.test(e.parentElement?.localName ?? "")) return;
@@ -117,7 +163,7 @@ function kindOf(e: Element): Kept | undefined {
 function inventory(root: Element, count: Count = new Map()): Count {
   const kind = kindOf(root);
   if (kind) add(count, kind);
-  for (const e of root.children) inventory(e, count);
+  if (!WHOLE.test(root.localName)) for (const e of root.children) inventory(e, count);
   return count;
 }
 
@@ -148,42 +194,49 @@ function blocksOf(container: Element): Element[] {
   });
 }
 
-/** Makes `o` (the original's container) say what `n` says, given `b`, its unedited export. */
-function mergeBlocks(o: Element, b: Element, n: Element, dropped: Count): void {
-  const [os, bs, ns] = [blocksOf(o), blocksOf(b), blocksOf(n)];
-  if (os.length !== bs.length || os.some((e, i) => e.localName !== bs[i]?.localName))
-    throw new Unlike();
-  const keys = bs.map(xmlOf);
-  const nows = ns.map(xmlOf);
+/** The same element in the engine's two unedited files: left alone, and written anew. */
+type Was = [Element, Element];
+
+/** Makes `o` (the original's container) say what `n` says, given what it was unedited. */
+function mergeBlocks(o: Element, was: Was, n: Element, dropped: Count): void {
+  const [os, bs, as, ns] = [o, ...was, n].map(blocksOf) as [
+    Element[],
+    Element[],
+    Element[],
+    Element[],
+  ];
+  for (const list of [bs, as])
+    if (os.length !== list.length || os.some((e, i) => e.localName !== list[i]?.localName))
+      throw new Unlike();
+  const were = bs.map((b, i): Was => [b, as[i] as Element]);
   let last: Element | undefined;
-  for (const gap of gapsOf(keys, nows)) {
+  for (const gap of gapsOf(bs.map(xmlOf), ns.map(xmlOf))) {
     if (gap.from > 0) last = os[gap.from - 1];
     // a table is edited in place: its cells are containers
-    const [ot, nt] = [os, ns].map((list, k) =>
-      list
-        .slice(...((k ? [gap.nowFrom, gap.nowTo] : [gap.from, gap.to]) as [number, number]))
-        .map((e, i) => ({ e, i: i + (k ? gap.nowFrom : gap.from) }))
-        .filter(({ e }) => e.localName !== "p"),
-    ) as { e: Element; i: number }[][];
+    const places = (list: Element[], from: number, to: number) =>
+      list.flatMap((e, i) => (i >= from && i < to && e.localName !== "p" ? [i] : []));
+    const [ot, nt] = [places(os, gap.from, gap.to), places(ns, gap.nowFrom, gap.nowTo)];
     const paired =
-      ot?.length === nt?.length && !!ot?.every(({ e }, i) => e.localName === nt?.[i]?.e.localName);
+      ot.length === nt.length &&
+      ot.every((at, i) => os[at]?.localName === ns[nt[i] ?? -1]?.localName);
     let [i, k] = [gap.from, gap.nowFrom];
     for (const stop of [
-      ...(paired
-        ? (ot ?? []).map((t, x) => ({ i: t.i, k: (nt as { i: number }[])[x]?.i ?? 0 }))
-        : []),
+      ...(paired ? ot.map((at, x) => ({ i: at, k: nt[x] as number })) : []),
       { i: gap.to, k: gap.nowTo },
     ]) {
       last = replace(
         os.slice(i, stop.i),
-        bs.slice(i, stop.i),
+        were.slice(i, stop.i),
         ns.slice(k, stop.k),
         last,
         o,
         dropped,
       );
-      const [table, was, is] = [os[stop.i], bs[stop.i], ns[stop.k]];
-      if (stop.i < gap.to && table && was && is) last = mergeTable(table, was, is, dropped);
+      const [block, before, is] = [os[stop.i], were[stop.i], ns[stop.k]];
+      if (stop.i < gap.to && block && before && is)
+        last = isW(block, "tbl")
+          ? mergeTable(block, before, is, dropped)
+          : mergeSection(block, before, is);
       [i, k] = [stop.i + 1, stop.k + 1];
     }
   }
@@ -192,7 +245,7 @@ function mergeBlocks(o: Element, b: Element, n: Element, dropped: Count): void {
 /** Puts `ns` where `os` are (after `last` when there are none), and returns the last one. */
 function replace(
   os: Element[],
-  bs: Element[],
+  were: Was[],
   ns: Element[],
   last: Element | undefined,
   container: Element,
@@ -201,11 +254,13 @@ function replace(
   const paragraphs = [...os, ...ns].every((e) => e.localName === "p");
   const made =
     paragraphs && os.length && ns.length
-      ? paragraphsOn(os, bs, ns, dropped)
+      ? paragraphsOn(os, were, ns, dropped)
       : ns.map((e) => container.ownerDocument.importNode(e, true));
   // blocks taken out by the person: what they held went with them
   if (!ns.length) for (const e of os) inventory(e, dropped);
   const first = os[0];
+  // a paragraph added at the end of a section is in it
+  if (!first && last?.localName === "p") sectionsLast([last, ...made], [last]);
   if (first) first.before(...made);
   else if (last) last.after(...made);
   else container.prepend(...made);
@@ -219,28 +274,36 @@ function replace(
   return made.at(-1) ?? last;
 }
 
-/** The engine's table (it writes all of one it changed anew), each cell that is still there with
- * the original's content. */
-function mergeTable(o: Element, b: Element, n: Element, dropped: Count): Element {
+/** The body's last section: its properties, those the person changed. */
+function mergeSection(o: Element, was: Was, n: Element): Element {
+  const made = o.ownerDocument.importNode(o, false) as Element;
+  made.append(...(propertiesOf(o, was, n)?.children ?? []));
+  o.replaceWith(made);
+  return made;
+}
+
+/** The engine's table (it writes all of one it changed anew), each row and cell that is still there
+ * with the original's properties and content. */
+function mergeTable(o: Element, was: Was, n: Element, dropped: Count): Element {
   const made = o.ownerDocument.importNode(n, true);
-  if (o.localName === "tbl") {
-    const rows = (t: Element) => [...t.children].filter((e) => isW(e, "tr"));
-    const cells = (t: Element) => [...t.children].filter((e) => isW(e, "tc"));
-    const [or, br, nr] = [rows(o), rows(b), rows(made)];
-    if (or.length !== br.length) throw new Unlike();
-    for (const [i, k] of pairs(or, br, nr, dropped)) {
-      const [oc, bc, nc] = [or[i], br[i], nr[k]].map((r) => cells(r as Element)) as [
-        Element[],
-        Element[],
-        Element[],
-      ];
-      if (oc.length !== bc.length) throw new Unlike();
-      for (const [x, y] of pairs(oc, bc, nc, dropped)) {
-        const [from, to] = [oc[x] as Element, nc[y] as Element];
-        mergeBlocks(from, bc[x] as Element, to, dropped);
-        for (const e of [...to.children]) if (!isW(e, "tcPr")) e.remove();
-        to.append(...[...from.children].filter((e) => !isW(e, "tcPr")));
-      }
+  const part = (e: Element, name: string) => [...e.children].filter((c) => isW(c, name));
+  const both = (name: string) => was.map((t) => part(t, name)) as [Element[], Element[]];
+  const [or, wr, nr] = [part(o, "tr"), both("tr"), part(made, "tr")];
+  if (wr.some((rows) => rows.length !== or.length)) throw new Unlike();
+  keepProperties(o, was, made);
+  for (const [i, k] of pairs(or, wr[0], nr, dropped)) {
+    const [from, to] = [or[i] as Element, nr[k] as Element];
+    const rows = wr.map((r) => r[i]) as Was;
+    keepProperties(from, rows, to);
+    const [oc, wc, nc] = [part(from, "tc"), rows.map((r) => part(r, "tc")), part(to, "tc")];
+    if (wc.some((cells) => cells.length !== oc.length)) throw new Unlike();
+    for (const [x, y] of pairs(oc, wc[0] as Element[], nc, dropped)) {
+      const [cell, into] = [oc[x] as Element, nc[y] as Element];
+      const cells = wc.map((c) => c[x]) as Was;
+      keepProperties(cell, cells, into);
+      mergeBlocks(cell, cells, into, dropped);
+      for (const e of [...into.children]) if (!isW(e, "tcPr")) e.remove();
+      into.append(...[...cell.children].filter((e) => !isW(e, "tcPr")));
     }
   }
   o.replaceWith(made);
@@ -250,20 +313,105 @@ function mergeTable(o: Element, b: Element, n: Element, dropped: Count): Element
 /** Which of `bs` (rows, or cells) is which of `ns`, by their text; as many of them between two that
  * are the same are the same in order. One taken out by the person takes what it held with it. */
 function pairs(os: Element[], bs: Element[], ns: Element[], dropped: Count): [number, number][] {
-  const text = (e: Element) => e.textContent ?? "";
+  const [was, now] = [bs, ns].map((list) => list.map((e) => e.textContent ?? "")) as [
+    string[],
+    string[],
+  ];
   const found: [number, number][] = [];
   let [i, k] = [0, 0];
   for (const gap of [
-    ...gapsOf(bs.map(text), ns.map(text)),
-    { from: bs.length, to: bs.length, nowFrom: ns.length, nowTo: ns.length },
+    ...gapsOf(was, now),
+    { from: was.length, to: was.length, nowFrom: now.length, nowTo: now.length },
   ]) {
     while (i < gap.from) found.push([i++, k++]);
     if (gap.to - gap.from === gap.nowTo - gap.nowFrom) while (i < gap.to) found.push([i++, k++]);
-    else if (gap.nowTo === gap.nowFrom)
-      for (const e of os.slice(gap.from, gap.to)) inventory(e, dropped);
+    else if (gap.nowTo === gap.nowFrom) {
+      // beside one of the same text it may be the other that was taken out: what is gone is told
+      const unsure = was[gap.from - 1] === was[gap.to - 1] || was[gap.from] === was[gap.to];
+      if (!unsure) for (const e of os.slice(gap.from, gap.to)) inventory(e, dropped);
+    }
     [i, k] = [gap.to, gap.nowTo];
   }
   return found;
+}
+
+// ---- properties --------------------------------------------------------------------------------
+
+/** The order Word wants properties in; the engine writes some out of it. */
+const ORDER: Record<string, string[]> = Object.fromEntries(
+  Object.entries({
+    rPr: "ins del moveFrom moveTo rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath rPrChange",
+    pPr: "pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange",
+    tblPr:
+      "tblStyle tblpPr tblOverlap bidiVisual tblStyleRowBandSize tblStyleColBandSize tblW jc tblCellSpacing tblInd tblBorders shd tblLayout tblCellMar tblLook tblCaption tblDescription tblPrChange",
+    tcPr: "cnfStyle tcW gridSpan hMerge vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign hideMark headers cellIns cellDel cellMerge tcPrChange",
+    sectPr:
+      "headerReference footerReference footnotePr endnotePr type pgSz pgMar paperSrc pgBorders lnNumType pgNumType cols formProt vAlign noEndnote titlePg textDirection bidi rtlGutter docGrid printerSettings sectPrChange",
+  }).map(([name, order]) => [name, order.split(" ")]),
+);
+
+/** `o`'s properties with what the person changed in them: what `n` says otherwise than both of the
+ * engine's unedited files. A property the engine does not know is in none of them, and stays. */
+function propertiesOf(
+  o: Element | undefined,
+  was: (Element | undefined)[],
+  n: Element | undefined,
+): Element | undefined {
+  const some = n ?? o;
+  if (!some) return undefined;
+  const doc = (o ?? some).ownerDocument;
+  // the headers of a section share a name
+  const keyed = (e: Element | undefined) => {
+    const all = new Map<string, Element>();
+    for (const c of e?.children ?? [])
+      all.set(
+        `${c.namespaceURI} ${c.localName} ${/Reference$/.test(c.localName) ? attr(c, "type") : ""}`,
+        c,
+      );
+    return all;
+  };
+  const [mine, theirs] = [keyed(o), keyed(n)];
+  const were = was.map(keyed);
+  const said = (e: Element | undefined) => (e ? xmlOf(e) : "");
+  const made = doc.createElementNS(W, `w:${some.localName}`);
+  const kept: Element[] = [];
+  for (const key of new Set([...mine.keys(), ...theirs.keys()])) {
+    const [own, now] = [mine.get(key), theirs.get(key)];
+    const before = were.map((w) => w.get(key));
+    const e = before.some((b) => said(b) === said(now))
+      ? own
+      : (own ?? now)?.localName === "rPr"
+        ? propertiesOf(own, before, now)
+        : now;
+    if (e) kept.push(doc.importNode(e, true) as Element);
+  }
+  const order = ORDER[some.localName] ?? [];
+  const place = (e: Element) =>
+    (order.indexOf(e.localName) + order.length + 1) % (order.length + 1);
+  made.append(...kept.sort((a, b) => place(a) - place(b)));
+  return kept.length ? made : undefined;
+}
+
+/** Gives `made` (the engine's table, row or cell) the original's properties and grid, as edited. */
+function keepProperties(o: Element, was: Was, made: Element): void {
+  const names = [o, made].flatMap((e) =>
+    [...e.children].flatMap((c) =>
+      /^tbl(Pr|PrEx|Grid)$|^t[rc]Pr$/.test(c.localName) ? [c.localName] : [],
+    ),
+  );
+  for (const name of [...new Set(names)].reverse()) {
+    const now = child(made, name);
+    const before = was.map((e) => child(e, name));
+    const own = child(o, name);
+    const same = before.some((b) => (b ? xmlOf(b) : "") === (now ? xmlOf(now) : ""));
+    const e = same ? own : name === "tblGrid" ? now : propertiesOf(own, before, now);
+    const copy = e && made.ownerDocument.importNode(e, true);
+    now?.remove();
+    if (copy) made.prepend(copy);
+  }
+  // the grid comes after the properties
+  const [properties, grid] = [child(made, "tblPr"), child(made, "tblGrid")];
+  if (properties && grid) properties.after(grid);
 }
 
 // ---- lists compared ----------------------------------------------------------------------------
@@ -350,7 +498,7 @@ function tokensOf(paragraph: Element): Token[] {
     for (const node of run.children) {
       if (isW(node, "rPr") || isW(node, "lastRenderedPageBreak")) continue;
       if (isW(node, "t"))
-        for (const char of (node.textContent ?? "").split(""))
+        for (const char of node.textContent ?? "")
           tokens.push({ type: "char", char, run, node, link });
       else if (ONE[node.localName] && node.namespaceURI !== MATH)
         tokens.push({ type: "char", char: ONE[node.localName] as string, run, node, link });
@@ -379,11 +527,6 @@ type Char = Extract<Token, { type: "char" | "end" }>;
 const isChar = (t: Token): t is Char => t.type === "char" || t.type === "end";
 const charOf = (t: Char) => (t.type === "end" ? "\u2029" : t.char);
 
-const styleOf = (e: Element | undefined, name: "rPr" | "pPr") => {
-  const style = e && child(e, name);
-  return style ? xmlOf(style) : "";
-};
-
 /** What ends something before it, when it is met: text typed there comes after it. */
 const closes = (t: Token) =>
   t.type === "close" ||
@@ -394,33 +537,18 @@ const closes = (t: Token) =>
       t.node.namespaceURI === MATH ||
       (isW(t.node, "fldChar") && attr(t.node, "fldCharType") === "end")));
 
+const listOf = (paragraphs: Element[]) => paragraphs.flatMap(tokensOf).filter(isChar);
+
 /** The paragraphs `ns` on the structure of `os`: the text and its formatting are `ns`', the marks
- * and the wrappers `os`'. `bs` are `os` as the engine writes them unedited. */
-function paragraphsOn(os: Element[], bs: Element[], ns: Element[], dropped: Count): Element[] {
+ * and the wrappers `os`'. `were` are `os` as the engine writes them unedited. */
+function paragraphsOn(os: Element[], were: Was[], ns: Element[], dropped: Count): Element[] {
   const doc = (os[0] as Element).ownerDocument;
   const tokens = os.flatMap(tokensOf);
   const old = tokens.filter(isChar);
-  const base = bs.flatMap(tokensOf).filter(isChar);
-  let now = ns.flatMap(tokensOf).filter(isChar);
-  // the engine reads some of it otherwise (a symbol): its own paragraphs, and the loss is counted
-  if (old.length !== base.length || old.some((t, i) => charOf(t) !== charOf(base[i] as Char)))
-    return ns.map((e) => doc.importNode(e, true));
-  now = withoutDrawn(tokens, old, now);
-
-  // which characters stay, and what is typed before each
-  const kept = new Map<Char, Char>();
-  const typed = new Map<number, Char[]>();
-  let [i, k] = [0, 0];
-  for (const gap of [
-    ...gapsOf(old.map(charOf), now.map(charOf)),
-    { from: old.length, to: old.length, nowFrom: now.length, nowTo: now.length },
-  ]) {
-    while (i < gap.from) kept.set(old[i++] as Char, now[k++] as Char);
-    if (gap.nowTo > gap.nowFrom) typed.set(gap.to, now.slice(gap.nowFrom, gap.nowTo));
-    [i, k] = [gap.to, gap.nowTo];
-  }
-  const baseOf = new Map(old.map((t, at) => [t, base[at] as Char]));
-  const gone = emptied(tokens, kept, typed, dropped);
+  const before = [0, 1].map((x) => sameIn(old, listOf(were.map((w) => w[x] as Element))));
+  const { kept, typed, unseen } = compare(tokens, old, before[1] as Same, ns);
+  const wereOf = (t: Char) => before.map((b) => b.of.get(t));
+  const gone = emptied(tokens, kept, typed, unseen, dropped);
 
   // a link the engine makes of a cross-reference, which the original writes as a field
   const all = (name: string) => os.flatMap((p) => [...p.getElementsByTagNameNS(W, name)]);
@@ -435,22 +563,43 @@ function paragraphsOn(os: Element[], bs: Element[], ns: Element[], dropped: Coun
   };
 
   const out = new Writer(doc);
+  // the runs made of an original run and the engine's: one for all their characters
+  const runs = new Map<Element, Map<Element, Element>>();
+  const runOf = (from: Element, was: (Char | undefined)[], now: Element) => {
+    const made = runs.get(from) ?? new Map<Element, Element>();
+    runs.set(from, made);
+    let run = made.get(now);
+    if (!run) {
+      run = doc.createElementNS(W, "w:r");
+      const style = propertiesOf(
+        child(from, "rPr"),
+        was.flatMap((t) => (t?.type === "char" ? [child(t.run, "rPr")] : [])),
+        child(now, "rPr"),
+      );
+      if (style) run.append(style);
+      made.set(now, run);
+    }
+    return run;
+  };
   const write = (t: Char, from?: Char) => {
-    const was = from && baseOf.get(from);
+    const was = from ? wereOf(from) : [];
     if (t.type === "end") {
-      const p = t.paragraph;
-      const unchanged =
-        from?.type === "end" &&
-        was?.type === "end" &&
-        styleOf(was.paragraph, "pPr") === styleOf(p, "pPr");
-      out.end(unchanged ? child(from.paragraph, "pPr") : child(p, "pPr"));
+      const own = from?.type === "end" ? child(from.paragraph, "pPr") : undefined;
+      const styles = was.flatMap((w) => (w?.type === "end" ? [child(w.paragraph, "pPr")] : []));
+      const now = child(t.paragraph, "pPr");
+      out.end(from ? propertiesOf(own, styles, now) : now);
       return;
     }
-    const own = from?.type === "char" && was?.type === "char" ? { from, was } : undefined;
-    const run = own && styleOf(own.was.run, "rPr") === styleOf(t.run, "rPr") ? own.from.run : t.run;
-    const node =
-      own && t.char === PICTURE && xmlOf(own.was.node) === xmlOf(t.node) ? own.from.node : t.node;
-    out.char(t.char, node, run, linkOf(t));
+    if (from?.type !== "char") return out.char(t.char, t.node, t.run, linkOf(t));
+    // a picture may have been changed; what else is one character is the original's
+    const changed =
+      t.char === PICTURE && !was.some((w) => w?.type === "char" && drawingOf(w) === drawingOf(t));
+    out.char(
+      t.char,
+      changed ? pictureOf(from.node, t.node) : from.node,
+      runOf(from.run, was, t.run),
+      linkOf(t),
+    );
   };
 
   let at = 0; // characters of the original met
@@ -471,40 +620,183 @@ function paragraphsOn(os: Element[], bs: Element[], ns: Element[], dropped: Coun
     if (t) {
       const n = kept.get(t);
       if (n) write(n, t);
+      else if (unseen.has(t) && !gone.has(t) && t.type === "char")
+        out.char(t.char, t.node, t.run, undefined);
       at++;
     }
     x = next + 1;
   }
-  return out.paragraphs;
+  return sectionsLast(out.paragraphs, os);
 }
 
-/** Typing in a paragraph with a formula, or a new line in one with a note, makes the engine take
- * what it draws there (the formula's text, the note's number) for text: taken out again. */
-function withoutDrawn(tokens: Token[], old: Char[], now: Char[]): Char[] {
-  let result = now;
-  let at = 0;
-  const text = old.map(charOf).join("");
-  for (const t of tokens) {
-    if (isChar(t)) {
-      at++;
-      continue;
-    }
-    const drawn = t.type === "mark" ? drawnAs(t.node) : "";
-    if (!drawn || text.startsWith(drawn, at)) continue;
-    // where the mark is now, as what is around it says: before the same end, or after the same start
-    const all = result.map(charOf).join("");
-    for (const from of [at, all.length - (text.length - at) - drawn.length])
-      if (
-        all.startsWith(drawn, from) &&
-        (all.slice(0, from) === text.slice(0, at) ||
-          all.slice(from + drawn.length) === text.slice(at))
-      ) {
-        result = [...result.slice(0, from), ...result.slice(from + drawn.length)];
-        break;
-      }
+/** A section break is on the last of the paragraphs its own was made into. */
+function sectionsLast(made: Element[], os: Element[]): Element[] {
+  const only = os.at(-1);
+  const last = made.at(-1);
+  if (!only || !last || !child(only, "pPr")?.getElementsByTagNameNS(W, "sectPr").length)
+    return made;
+  const holders = made.filter((p) => {
+    const style = child(p, "pPr");
+    return style && child(style, "sectPr");
+  });
+  const from = holders.at(-1);
+  const earlier = os.slice(0, -1).filter((p) => {
+    const style = child(p, "pPr");
+    return style && child(style, "sectPr");
+  }).length;
+  if (!from || from === last || holders.length <= earlier) return made;
+  const section = child(child(from, "pPr") as Element, "sectPr") as Element;
+  let style = child(last, "pPr");
+  if (!style) {
+    style = last.ownerDocument.createElementNS(W, "w:pPr");
+    last.prepend(style);
   }
-  return result;
+  const change = child(style, "pPrChange");
+  if (change) change.before(section);
+  else style.append(section);
+  return made;
 }
+
+/** A drawing as text, without the numbers the engine gives anew. */
+const drawingOf = (t: Extract<Char, { type: "char" }>) => xmlOf(t.node).replace(/ id="\d+"/g, "");
+
+/** The parts of a drawing by name, wherever they are in it. */
+const partOf = (e: Element, name: string) => e.getElementsByTagNameNS("*", name)[0];
+/** Half a pixel, in a drawing's units: the engine rounds a size it writes. */
+const ROUNDED = 9525 / 2;
+
+/**
+ * A picture as edited. The engine writes one anew without its crop, outline or effects, also when
+ * only the text around it changed; so the original is kept, with the size, the place and the
+ * description that are different now. Another image, or another way to place it, is the new drawing.
+ */
+function pictureOf(own: Element, now: Element): Element {
+  const [image, other] = [partOf(own, "blip"), partOf(now, "blip")].map((b) =>
+    b?.getAttributeNS(R, "embed"),
+  );
+  const kind = (e: Element) => (partOf(e, "inline") ? "inline" : "anchor");
+  if (!image || image !== other || own.localName !== "drawing" || kind(own) !== kind(now))
+    return now;
+  const kept = own.cloneNode(true) as Element;
+  const size = (e: Element | undefined, side: string) =>
+    Number(e?.getAttribute(side) ?? Number.NaN);
+  const [extent, asked] = [partOf(kept, "extent"), partOf(now, "extent")];
+  const resized = ["cx", "cy"].some(
+    (side) => Math.abs(size(extent, side) - size(asked, side)) > ROUNDED,
+  );
+  if (resized && extent && asked) {
+    const inner = partOf(partOf(kept, "spPr") ?? kept, "ext");
+    for (const side of ["cx", "cy"])
+      for (const e of [extent, inner]) e?.setAttribute(side, asked.getAttribute(side) ?? "");
+  }
+  for (const name of ["positionH", "positionV"]) {
+    const [place, moved] = [partOf(kept, name), partOf(now, name)];
+    const [from, to] = [place, moved].map((e) => e && partOf(e, "posOffset")?.textContent);
+    if (place && moved && from && to && Math.abs(Number(from) - Number(to)) > ROUNDED)
+      place.replaceWith(kept.ownerDocument.importNode(moved, true));
+  }
+  const [about, said] = [partOf(kept, "docPr"), partOf(now, "docPr")?.getAttribute("descr")];
+  if (said) about?.setAttribute("descr", said);
+  return kept;
+}
+
+interface Same {
+  /** The original's characters, and the same ones there. */
+  of: Map<Char, Char>;
+  /** What is there and not in the original, by the place before which it is. */
+  more: Map<number, Char[]>;
+}
+function sameIn(old: Char[], list: Char[]): Same {
+  const of = new Map<Char, Char>();
+  const more = new Map<number, Char[]>();
+  let [i, k] = [0, 0];
+  for (const gap of [
+    ...gapsOf(old.map(charOf), list.map(charOf)),
+    { from: old.length, to: old.length, nowFrom: list.length, nowTo: list.length },
+  ]) {
+    while (i < gap.from) of.set(old[i++] as Char, list[k++] as Char);
+    if (gap.nowTo > gap.nowFrom) more.set(gap.to, list.slice(gap.nowFrom, gap.nowTo));
+    [i, k] = [gap.to, gap.nowTo];
+  }
+  return { of, more };
+}
+
+/** Which of the original's characters are still there, and what is typed before each. What the
+ * engine leaves out of a paragraph it writes anew (`unseen`) was not deleted by the person, and what
+ * it writes there for a mark (a symbol, a note's number, a formula's text) was not typed. */
+function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]) {
+  const unseen = new Set(old.filter((t) => !anew.of.has(t)));
+  // the marks before each character, and the engine's text for them
+  const drawn = new Map<number, string[]>();
+  const has = (mark: Element) =>
+    ns.some((p) => {
+      const all = [...p.getElementsByTagNameNS(mark.namespaceURI, mark.localName)];
+      return all.some((e) => xmlOf(e) === xmlOf(mark));
+    });
+  let at = 0;
+  let marks: Element[] = [];
+  for (const t of tokens) {
+    if (t.type === "mark") marks.push(t.node);
+    if (!isChar(t)) continue;
+    const symbols = marks.filter((m) => kindOf(m) === "symbol" || kindOf(m) === "other");
+    const own = [...marks.filter((m) => !symbols.includes(m) && !has(m)).map(drawnAs)];
+    const written = anew.more.get(at);
+    if (written && !symbols.some(has)) own.unshift(written.map(charOf).join(""));
+    const texts = own.filter((s) => s);
+    if (texts.length) drawn.set(at, texts);
+    marks = [];
+    at++;
+  }
+
+  // the original with that text in it
+  const whole: { char: string; of?: Char; group?: object }[] = [];
+  old.forEach((of, i) => {
+    for (const text of drawn.get(i) ?? []) {
+      const group = {};
+      for (const char of text) whole.push({ char, group });
+    }
+    whole.push({ char: charOf(of), of });
+  });
+  const now = listOf(ns);
+  const kept = new Map<Char, Char>();
+  const typed = new Map<number, Char[]>();
+  const found = new Map<number, number>();
+  let [i, k] = [0, 0];
+  for (const gap of [
+    ...gapsOf(
+      whole.map((w) => w.char),
+      now.map(charOf),
+    ),
+    { from: whole.length, to: whole.length, nowFrom: now.length, nowTo: now.length },
+  ]) {
+    while (i < gap.from) found.set(k++, i++);
+    [i, k] = [gap.to, gap.nowTo];
+  }
+  // text of the engine's is all there, or it is the person's
+  const sizes = new Map<object, number>();
+  for (const x of found.values()) {
+    const group = whole[x]?.group;
+    if (group) sizes.set(group, (sizes.get(group) ?? 0) + 1);
+  }
+  const full = (group: object) =>
+    sizes.get(group) === whole.filter((w) => w.group === group).length;
+  let before = 0;
+  let waiting: Char[] = [];
+  now.forEach((t, y) => {
+    const w = whole[found.get(y) ?? -1];
+    if (w?.of) {
+      const place = old.indexOf(w.of, before);
+      if (waiting.length) typed.set(place, waiting);
+      waiting = [];
+      kept.set(w.of, t);
+      before = place + 1;
+    } else if (!w?.group || !full(w.group)) waiting.push(t);
+  });
+  if (waiting.length) typed.set(old.length, waiting);
+  return { kept, typed, unseen };
+}
+
+/** What the engine draws for a mark, and takes for text once it is typed beside. */
 function drawnAs(node: Element): string {
   if (node.namespaceURI === MATH) return node.textContent ?? "";
   if (!isW(node, "footnoteReference") && !isW(node, "endnoteReference")) return "";
@@ -518,6 +810,7 @@ function emptied(
   tokens: Token[],
   kept: Map<Char, Char>,
   typed: Map<number, Char[]>,
+  unseen: Set<Char>,
   dropped: Count,
 ): Set<Token> {
   const gone = new Set<Token>();
@@ -566,31 +859,35 @@ function emptied(
       }
     }
   });
-  // a note, a formula or a deletion in the middle of deleted text
-  let at = 0;
+  // what the person took out: a break, a picture
   const chars = tokens.filter(isChar);
+  for (const t of chars) {
+    const kind = t.type === "char" && !kept.has(t) && !unseen.has(t) && kindOf(t.node);
+    if (kind) add(dropped, kind);
+  }
+  // a note, a formula or a shape in the middle of deleted text
+  const away = (t: Char | undefined) => !!t && !kept.has(t) && !unseen.has(t);
+  let at = 0;
   tokens.forEach((t, i) => {
     if (isChar(t)) {
       at++;
+      if (!unseen.has(t) || t.type === "end" || !away(chars[at - 2]) || !away(chars[at])) return;
+      gone.add(t);
+      const kind = kindOf(t.node);
+      if (kind) add(dropped, kind);
       return;
     }
     const alone =
       t.type === "mark" &&
-      (t.node.namespaceURI === MATH || /noteReference$/.test(t.node.localName));
-    const [previous, next] = [chars[at - 1], chars[at]];
-    if (alone && previous && next && !kept.has(previous) && !kept.has(next) && !typed.has(at))
-      drop(i, i);
+      (t.node.namespaceURI === MATH ||
+        /noteReference$/.test(t.node.localName) ||
+        kindOf(t.node) === "symbol");
+    if (alone && away(chars[at - 1]) && away(chars[at]) && !typed.has(at)) drop(i, i);
   });
   return gone;
 }
 
 // ---- writing paragraphs ------------------------------------------------------------------------
-
-/** The order Word wants a run's properties in; the engine writes some out of it. */
-const RUN_ORDER =
-  "rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath".split(
-    " ",
-  );
 
 class Writer {
   paragraphs: Element[] = [];
@@ -687,15 +984,8 @@ class Writer {
   #start(run: Element, into: Element): void {
     const copy = this.#doc.createElementNS(W, "w:r");
     const style = child(run, "rPr");
-    if (style) {
-      const mine = this.#doc.importNode(style, true) as Element;
-      const place = (e: Element) => {
-        const i = RUN_ORDER.indexOf(e.localName);
-        return i < 0 ? RUN_ORDER.length : i;
-      };
-      mine.append(...[...mine.children].sort((a, b) => place(a) - place(b)));
-      copy.append(mine);
-    }
+    const ordered = propertiesOf(style, [undefined], undefined);
+    if (ordered) copy.append(ordered);
     into.append(copy);
     this.#run = { of: run, copy };
   }

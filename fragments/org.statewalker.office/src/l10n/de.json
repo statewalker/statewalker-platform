@@ -64,5 +64,11 @@
   "edit.lostControl": "Inhaltssteuerelemente",
   "edit.lostChange": "nachverfolgte Änderungen",
   "edit.lostFormula": "Formeln",
+  "edit.lostSection": "Abschnittsumbrüche",
+  "edit.lostBreak": "Seitenumbrüche",
+  "edit.lostSymbol": "Symbole",
+  "edit.lostShape": "Formen",
+  "edit.lostObject": "eingebettete Objekte",
+  "edit.lostOther": "andere Inhalte",
   "edit.draft": "{name} enthält nicht gespeicherte Änderungen. Öffnen Sie die Datei erneut, um sie zu speichern."
 }

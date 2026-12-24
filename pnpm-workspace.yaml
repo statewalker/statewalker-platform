@@ -105,7 +105,7 @@ catalog:
   # entries above. playwright-core and workerd are pinned exactly: each fixes the binary it drives.
   "@embedpdf/snippet": ^2.15.1
   "@tanstack/react-virtual": ^3.13.12
-  "@extend-ai/react-docx": 0.15.5
+  "@extend-ai/react-docx": 0.16.1
   "@extend-ai/react-pptx": 0.6.5
   "@extend-ai/react-xlsx": 0.24.4
   "@statewalker/db-sqlite-do": ^0.1.4

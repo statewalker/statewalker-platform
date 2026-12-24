@@ -15,6 +15,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { useCallback, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { start } from "../client/client.js";
 import DocumentViewer from "../client/document.js";
@@ -43,7 +44,11 @@ vi.mock("@extend-ai/react-docx", () => ({
   buildDocModel: async () => ({}),
   serializeDocx: async (_: unknown, bytes: ArrayBuffer) =>
     buffer(word(textOf(new Uint8Array(bytes)))),
-  useDocxEditor: () => shown.editor,
+  useDocxEditor: () => {
+    const [documentLoadNonce, load] = useState(0);
+    const importDocxFile = useCallback(async () => load((n) => n + 1), []);
+    return { ...shown.editor, documentLoadNonce, importDocxFile };
+  },
   useDocxComments: () => ({ comments: [] }),
   useDocxTrackChanges: () => ({ trackedChanges: [] }),
   useDocxPageThumbnails: () => ({ thumbnails: [] }),
@@ -221,6 +226,26 @@ test("edits left unsaved in a closed document are there when it is opened again"
   expect(xmlOf(again.write.mock.calls[0]?.[1] as Uint8Array)).toContain("footnoteReference");
 });
 
+test("edits of a document closed again before it is loaded are kept", async () => {
+  const original = word("Hello");
+  const d = await open(original);
+  d.edit("Mine");
+  await act(async () => d.hook.unmount());
+  // opened, and closed before the engine has read it
+  const loading = {
+    editor: { model: {}, documentLoadNonce: 0, isImporting: false } as never,
+    file: { uri: d.uri, name: "report.docx", bytes: buffer(original) } as never,
+  };
+  const brief = renderHook(() => useEditing(loading.editor, loading.file, t));
+  await waitFor(() => expect(brief.result.current.opened).toBeDefined());
+  await waitFor(() => expect(brief.result.current.editable).toBe(true));
+  expect(brief.result.current.unsaved).toBe(false);
+  await act(async () => brief.unmount());
+  const again = await open(original, { uri: d.uri });
+  expect(textOf(new Uint8Array(again.now.opened?.bytes as ArrayBuffer))).toBe("Mine");
+  expect(again.now.unsaved).toBe(true);
+});
+
 test("whoever may only read has no tools", async () => {
   const d = await open(word("Hello"), { editable: false });
   const tools = renderHook(() =>
@@ -234,11 +259,9 @@ test("Ctrl+S pressed in the engine's text field, right after typing, saves", asy
   const uri = "resource://notes/typed.docx";
   shown.editor = {
     model: { nodes: [], text: "Hello" },
-    documentLoadNonce: 1,
     isImporting: false,
     status: "",
     availableParagraphStyles: [],
-    importDocxFile: async () => {},
     setDocumentTheme() {},
     getDocxBytes: async () => buffer(word("Hello you")),
   };

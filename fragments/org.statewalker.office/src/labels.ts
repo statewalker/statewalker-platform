@@ -69,6 +69,12 @@ export const LABELS = {
   "edit.lostControl": "content controls",
   "edit.lostChange": "tracked changes",
   "edit.lostFormula": "formulas",
+  "edit.lostSection": "section breaks",
+  "edit.lostBreak": "page breaks",
+  "edit.lostSymbol": "symbols",
+  "edit.lostShape": "shapes",
+  "edit.lostObject": "embedded objects",
+  "edit.lostOther": "other content",
   "edit.draft": "{name} has changes you have not saved. Open it again to save them.",
 } as const;
 

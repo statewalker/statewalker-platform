@@ -31,16 +31,15 @@ import { CanEdit, PrepareSave } from "../src/api.js";
 import type { LabelKey } from "../src/labels.js";
 import { revisionOf } from "../src/revision.js";
 import { currentPage, notify, type OfficeFile, type Translate, tell } from "./frame.js";
-import { type Kept, mergeWord } from "./word-file.js";
+import { type Kept, mergeWord, type Unedited } from "./word-file.js";
 
 const bytesOf = (buffer: ArrayBuffer) => new Uint8Array(buffer);
 const equal = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 /** The file edited: its bytes, and what the engine writes of them unedited (made when needed). */
-interface Baseline {
+interface Baseline extends Partial<Unedited> {
   own: Uint8Array;
-  exported?: Uint8Array;
 }
 /** Edits of a closed document, by its URI, for as long as the page is open. */
 const drafts = new Map<string, Promise<{ baseline: Baseline; edited: ArrayBuffer }>>();
@@ -55,10 +54,28 @@ function hold(by: unknown, unsaved: boolean): void {
   else removeEventListener("beforeunload", leaving);
 }
 
-async function exportOf({ own }: Baseline): Promise<Uint8Array> {
-  const parts = await parseDocx(own.slice().buffer as ArrayBuffer);
-  return bytesOf(await serializeDocx(await buildDocModel(parts), parts));
+/** The engine's file of `bytes`, unedited; with `anew`, each paragraph and table written from its
+ * model, as the engine does with those it changed, and not as it was read. */
+async function exportOf(bytes: Uint8Array, anew = false): Promise<Uint8Array> {
+  const parts = await parseDocx(bytes.slice().buffer as ArrayBuffer);
+  const model = await buildDocModel(parts);
+  if (anew) forgetSource(model);
+  return bytesOf(await serializeDocx(model, parts));
 }
+function forgetSource(of: unknown): void {
+  if (!of || typeof of !== "object" || ArrayBuffer.isView(of)) return;
+  const node = of as Record<string, unknown>;
+  if (node.type === "image") {
+    // where it is painted on the screen: the engine refuses to write a floating one with it
+    delete node.paintBounds;
+    return;
+  }
+  if (node.type === "paragraph" || node.type === "table")
+    for (const key of SOURCES) delete node[key];
+  for (const inner of Object.values(node)) forgetSource(inner);
+}
+/** What a paragraph or a table of the engine's model keeps of the file it was read from. */
+const SOURCES = ["sourceXml", "sourceTextPatch", "sourceTextPatches", "sourceRunProvenance"];
 
 type Question =
   | { ask: "conflict"; theirs: Uint8Array }
@@ -86,23 +103,20 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
   const [editable, setEditable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [question, setQuestion] = useState<Question>();
-  const [opened, setOpened] = useState<{ bytes: ArrayBuffer }>();
+  // `after`: the engine's count of loaded documents before it, so it is known when it has this one
+  const [opened, setOpened] = useState<{ bytes: ArrayBuffer; after: number }>();
   const baseline = useRef<Baseline>({ own: new Uint8Array() });
 
   // the model the file has: any other one is an edit
   const [clean, setClean] = useState<{ nonce: number; model?: unknown }>({ nonce: -1 });
   const draft = useRef(false);
   const { model, documentLoadNonce: nonce, isImporting } = editor;
-  if (opened && !isImporting && clean.nonce !== nonce)
+  const loaded = !!opened && !isImporting && nonce !== opened.after;
+  if (loaded && clean.nonce !== nonce)
     setClean({ nonce, model: draft.current ? undefined : model });
   // text being typed joins the model a while later
   const [typed, setTyped] = useState(false);
-  const unsaved =
-    editable &&
-    !!opened &&
-    !isImporting &&
-    clean.nonce === nonce &&
-    (typed || clean.model !== model);
+  const unsaved = editable && loaded && clean.nonce === nonce && (typed || clean.model !== model);
 
   const now = useRef({ editor, unsaved });
   now.current = { editor, unsaved };
@@ -111,19 +125,27 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     let live = true;
     (currentPage()?.run(CanEdit.id, { uri }) as Promise<{ editable: boolean }> | undefined)
       ?.then((answer) => live && setEditable(answer.editable))
-      .catch(() => {});
+      .catch(notify);
     return () => {
       live = false;
     };
   }, [uri]);
 
-  const open = useCallback((bytes: Uint8Array) => {
-    draft.current = false;
-    baseline.current = { own: bytes };
-    setTyped(false);
-    setQuestion(undefined);
-    setOpened({ bytes: bytes.slice().buffer as ArrayBuffer });
-  }, []);
+  const open = useCallback(
+    (bytes: Uint8Array) => {
+      draft.current = false;
+      drafts.delete(uri);
+      hold(uri, false);
+      baseline.current = { own: bytes };
+      setTyped(false);
+      setQuestion(undefined);
+      setOpened({
+        bytes: bytes.slice().buffer as ArrayBuffer,
+        after: now.current.editor.documentLoadNonce,
+      });
+    },
+    [uri],
+  );
 
   // the file, first or changed: opened, unless it is what was just saved, or there are edits
   useEffect(() => {
@@ -133,11 +155,9 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     if (left) {
       void left.then((kept) => {
         if (!live) return;
-        drafts.delete(uri);
-        hold(uri, false);
         draft.current = true;
         baseline.current = kept.baseline;
-        setOpened({ bytes: kept.edited });
+        setOpened({ bytes: kept.edited, after: now.current.editor.documentLoadNonce });
         if (!equal(kept.baseline.own, bytes)) setQuestion({ ask: "conflict", theirs: bytes });
       });
     } else if (equal(bytes, baseline.current.own)) return;
@@ -147,6 +167,14 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
       live = false;
     };
   }, [file, uri, open]);
+
+  // the draft is kept until its edits are this document's: it may be closed before
+  const taken = draft.current && unsaved;
+  useEffect(() => {
+    if (!taken) return;
+    drafts.delete(uri);
+    hold(uri, false);
+  }, [taken, uri]);
 
   useEffect(() => {
     const me = {};
@@ -184,7 +212,9 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         void write({ ...options, accepted: [...(options.accepted ?? []), ask] });
       try {
         const base = baseline.current;
-        base.exported ??= await exportOf(base);
+        base.exported ??= await exportOf(base.own);
+        base.rewritten ??= await exportOf(base.exported, true);
+        const { exported, rewritten } = base;
         setTyped(false);
         const writing = now.current.editor.getDocxBytes();
         // text still being typed joins the model as the export starts
@@ -194,7 +224,7 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
           model: now.current.editor.model,
         };
         const edited = bytesOf(await writing);
-        const { bytes, lost } = mergeWord(base.own, base.exported, edited);
+        const { bytes, lost } = mergeWord(base.own, { exported, rewritten }, edited);
         const missing = Object.keys(lost) as Kept[];
         if (missing.length && !options.accepted?.includes("lost"))
           return setQuestion({ ask: "lost", lost: missing, go: again("lost") });
@@ -264,6 +294,12 @@ const LOST: Record<Kept, LabelKey> = {
   control: "edit.lostControl",
   change: "edit.lostChange",
   formula: "edit.lostFormula",
+  section: "edit.lostSection",
+  break: "edit.lostBreak",
+  symbol: "edit.lostSymbol",
+  shape: "edit.lostShape",
+  object: "edit.lostObject",
+  other: "edit.lostOther",
 };
 
 /** The question a save waits on, above the document. */

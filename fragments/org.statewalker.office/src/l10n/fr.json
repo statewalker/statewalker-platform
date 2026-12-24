@@ -64,5 +64,11 @@
   "edit.lostControl": "des contrôles de contenu",
   "edit.lostChange": "des modifications suivies",
   "edit.lostFormula": "des formules",
+  "edit.lostSection": "des sauts de section",
+  "edit.lostBreak": "des sauts de page",
+  "edit.lostSymbol": "des symboles",
+  "edit.lostShape": "des formes",
+  "edit.lostObject": "des objets incorporés",
+  "edit.lostOther": "d’autres contenus",
   "edit.draft": "{name} contient des modifications non enregistrées. Rouvrez-le pour les enregistrer."
 }

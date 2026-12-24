@@ -22,8 +22,10 @@ const cell = (...inner: string[]) => `<w:tc>${inner.join("")}</w:tc>`;
 const row = (...cells: string[]) => `<w:tr>${cells.join("")}</w:tr>`;
 const table = (...rows: string[]) => `<w:tbl>${rows.join("")}</w:tbl>`;
 
-function save(original: string, exported: string, edited: string) {
-  const { bytes, lost } = mergeWord(word(original), word(exported), word(edited));
+/** `rewritten`: how the engine writes the unedited document from its model, if otherwise. */
+function save(original: string, exported: string, edited: string, rewritten = exported) {
+  const unedited = { exported: word(exported), rewritten: word(rewritten) };
+  const { bytes, lost } = mergeWord(word(original), unedited, word(edited));
   const saved = strFromU8(unzipSync(bytes)["word/document.xml"] as Uint8Array);
   const doc = new DOMParser().parseFromString(saved, "application/xml");
   const paragraphs = [...doc.getElementsByTagName("w:p")].map((e) => e.textContent);
@@ -43,10 +45,11 @@ const FIELD = [
 
 test("a document saved unedited keeps its bytes, part by part", () => {
   const original = p(run("One"), NOTE);
+  const exported = word(p(run("One")), { "word/comments.xml": "<other/>" });
   const { bytes, lost } = mergeWord(
     word(original, { "word/comments.xml": "<c/>", "custom.xml": "<mine/>" }),
-    word(p(run("One")), { "word/comments.xml": "<other/>" }),
-    word(p(run("One")), { "word/comments.xml": "<other/>" }),
+    { exported, rewritten: exported },
+    exported,
   );
   const parts = unzipSync(bytes);
   expect(strFromU8(parts["word/document.xml"] as Uint8Array)).toBe(xml(original));
@@ -148,10 +151,108 @@ test("a document that cannot be compared is the engine's, and what it loses is t
   expect(lost).toEqual({ note: 1 });
 });
 
+test("a paragraph's properties the engine does not know stay, a section break among them", () => {
+  const section = `<w:sectPr><w:pgSz w:orient="landscape"/></w:sectPr>`;
+  const { saved, lost } = save(
+    p(`<w:pPr><w:suppressAutoHyphens/>${section}</w:pPr>`, run("Text")) + p(run("Next")),
+    p(`<w:pPr><w:suppressAutoHyphens/>${section}</w:pPr>`, run("Text")) + p(run("Next")),
+    p(`<w:pPr><w:jc w:val="center"/></w:pPr>`, run("Text")) + p(run("Next")),
+    p(run("Text")) + p(run("Next")),
+  );
+  expect(saved).toMatch(/<w:suppressAutoHyphens\/><w:jc w:val="center"\/><w:sectPr>/);
+  expect(saved).toContain("landscape");
+  expect(lost).toEqual({});
+});
+
+test("a section break is on the last paragraph its own is split into", () => {
+  const { saved, paragraphs } = save(
+    p(`<w:pPr><w:sectPr/></w:pPr>`, run("One")) + p(run("Next")),
+    p(run("One")) + p(run("Next")),
+    p(run("One")) + p(run("Two")) + p(run("Next")),
+    p(run("One")) + p(run("Next")),
+  );
+  expect(paragraphs).toEqual(["One", "Two", "Next"]);
+  expect(saved).toMatch(/One.*<w:sectPr\/>.*Two.*Next/);
+  expect(saved.split("<w:sectPr")).toHaveLength(3);
+});
+
+test("a property the person takes away is gone", () => {
+  const bold = p(run("Text", '<w:b/><w:lang w:val="fr"/>'));
+  const { saved } = save(bold, bold, p(run("Text")), p(run("Text", "<w:b/>")));
+  expect(saved).not.toContain("<w:b/>");
+  expect(saved).toContain("<w:lang");
+});
+
+test("a page break stays one, and a symbol the engine writes as text is not doubled", () => {
+  const symbol = `<w:r><w:sym w:font="Wingdings" w:char="F0FC"/></w:r>`;
+  const original = p(run("A"), `<w:r><w:br w:type="page"/></w:r>`, run("B "), symbol, run(" C"));
+  const engine = (start: string) => p(run(start), "<w:r><w:br/></w:r>", run("B \u2713 C"));
+  const { saved, lost, paragraphs } = save(original, original, engine("QA"), engine("A"));
+  expect(saved).toContain(`<w:br w:type="page"/>`);
+  expect(saved).toContain("F0FC");
+  expect(paragraphs).toEqual(["QAB  C"]);
+  expect(lost).toEqual({});
+});
+
+test("a shape the engine leaves out stays, and an embedded object it draws stays one", () => {
+  const shape = `<w:r><w:pict><rect/></w:pict></w:r>`;
+  const object = `<w:r><w:object><ole/></w:object></w:r>`;
+  const original = p(run("A"), shape, run("B"), object, run("C"));
+  const engine = (start: string) =>
+    p(run(start), run("B"), `<w:r><w:drawing><picture/></w:drawing></w:r>`, run("C"));
+  const typed = save(original, original, engine("QA"), engine("A"));
+  expect(typed.saved).toContain("<rect/>");
+  expect(typed.saved).toContain("<ole/>");
+  expect(typed.saved).not.toContain("<picture/>");
+  expect(typed.lost).toEqual({});
+  // the object taken out by the person
+  const without = save(original, original, p(run("AB"), run("C")), engine("A"));
+  expect(without.saved).not.toContain("<ole/>");
+  expect(without.lost).toEqual({});
+});
+
+test("a picture keeps its crop and outline when its text is formatted or it is resized", () => {
+  const picture = (size: number, image: string, inner: string) =>
+    `<w:r><w:drawing xmlns:wp="wp" xmlns:a="a" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><wp:inline><wp:extent cx="${size}" cy="${size}"/><wp:docPr descr="Alt"/><a:blip r:embed="${image}"/>${inner}<a:spPr><a:ext cx="${size}" cy="${size}"/></a:spPr></wp:inline></w:drawing></w:r>`;
+  const original = p(run("A"), picture(400000, "rId1", `<a:srcRect l="10"/>`));
+  const edit = (size: number, image: string) =>
+    save(original, original, p(run("A", "<w:b/>"), picture(size, image, "")));
+  const bold = edit(400002, "rId1"); // the engine rounds
+  expect(bold.saved).toContain("srcRect");
+  expect(bold.saved).not.toContain("400002");
+  const resized = edit(800000, "rId1");
+  expect(resized.saved).toContain("srcRect");
+  expect(resized.saved.match(/c[xy]="800000"/g)).toHaveLength(4);
+  expect(resized.saved).not.toContain("400000");
+  // another image in its place is not cropped as this one was
+  expect(edit(400000, "rId2").saved).not.toContain("srcRect");
+});
+
+test("one emoji replaced by another that begins the same is whole", () => {
+  const { paragraphs } = save(p(run("a \u{1F600}")), p(run("a \u{1F600}")), p(run("a \u{1F602}")));
+  expect(paragraphs).toEqual(["a \u{1F602}"]);
+});
+
+test("a cell taken out beside one of the same text: a note that may be the wrong one is told", () => {
+  const { saved, lost } = save(
+    table(row(cell(p(run("Yes"), NOTE)), cell(p(run("Yes"))))),
+    table(row(cell(p(run("Yes"))), cell(p(run("Yes"))))),
+    table(row(cell(p(run("Yes"))))),
+  );
+  const alone = save(
+    table(row(cell(p(run("Yes"), NOTE)), cell(p(run("No"))))),
+    table(row(cell(p(run("Yes"))), cell(p(run("No"))))),
+    table(row(cell(p(run("No"))))),
+  );
+  expect(alone.lost).toEqual({});
+  expect(lost).toEqual(saved.includes("footnoteReference") ? {} : { note: 1 });
+});
+
 test("parts the engine adds or changes are written, those it never knew stay", () => {
+  const exported = word(p(run("A")), { "word/styles.xml": "<engine/>" });
   const { bytes } = mergeWord(
     word(p(run("A")), { "word/styles.xml": "<old/>", "word/vbaProject.bin": "macro" }),
-    word(p(run("A")), { "word/styles.xml": "<engine/>" }),
+    { exported, rewritten: exported },
     word(p(run("A")), { "word/styles.xml": "<changed/>", "word/media/image1.png": "png" }),
   );
   const parts = unzipSync(bytes);

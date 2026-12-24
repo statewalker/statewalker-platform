@@ -64,5 +64,11 @@
   "edit.lostControl": "элементы управления содержимым",
   "edit.lostChange": "отслеживаемые исправления",
   "edit.lostFormula": "формулы",
+  "edit.lostSection": "разрывы разделов",
+  "edit.lostBreak": "разрывы страниц",
+  "edit.lostSymbol": "символы",
+  "edit.lostShape": "фигуры",
+  "edit.lostObject": "внедрённые объекты",
+  "edit.lostOther": "другое содержимое",
   "edit.draft": "В файле {name} есть несохранённые изменения. Откройте его снова, чтобы сохранить их."
 }
