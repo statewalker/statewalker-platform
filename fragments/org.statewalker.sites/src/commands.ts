@@ -1,0 +1,254 @@
+// The sites' commands. Each acts as its caller: a site they do not see is answered as none, and
+// writing one, or making one, needs write access to its folder.
+
+import { Access, type CommandScope, type Ctx, command, fail } from "@statewalker/core.sdk";
+import { Products } from "@statewalker/fragment.build/api";
+import { FileContent, OpenResource, ProjectFiles } from "@statewalker/system.files/api";
+import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
+import { NewSite, RewritePage, SiteJobs, SiteStatus, WriteSite } from "./api.js";
+import { CONTENTS, parseContents, writeContents } from "./contents.js";
+import { addressOf, type Corpus, corpusOf, projectOf, type SitePlace, siteAt } from "./corpus.js";
+import { propose } from "./prompts.js";
+import { sayIn, sitesOf } from "./sites.js";
+import type { Say } from "./texts.js";
+
+/** Who the caller is; "" for the runtime's own work. */
+export const whose = (scope: CommandScope) =>
+  scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
+
+/** What the caller may do at `uri` (named as its files are). */
+const rights = ({ workspace, caller }: Pick<CommandScope, "workspace" | "caller">, uri: string) =>
+  caller ? workspace.require(Access).of({ caller })(addressOf(uri)) : "admin";
+export const mayWrite = (scope: Pick<CommandScope, "workspace" | "caller">, uri: string) =>
+  ["write", "admin"].includes(rights(scope, uri));
+
+/** The site at `uri` the caller sees. */
+export async function siteFor(
+  scope: Pick<CommandScope, "workspace" | "caller">,
+  uri: string,
+): Promise<SitePlace | undefined> {
+  const site = await siteAt(scope.workspace, uri).catch(() => undefined);
+  return site && rights(scope, `${site.uri}/${CONTENTS}`) !== "hidden" ? site : undefined;
+}
+
+/** The file of a site's page `uri` names, if it names one of its folder's. */
+export function pageOf(
+  { workspace }: Pick<CommandScope, "workspace">,
+  site: SitePlace,
+  uri: string,
+) {
+  const { mount, path } = workspace.resource(uri);
+  const at = `${mount.root.replace(/\/+$/, "")}/${path}`;
+  const file = at.startsWith(`${site.uri}/`) ? at.slice(site.uri.length + 1) : "";
+  return file && !file.includes("/") && file !== CONTENTS ? file : undefined;
+}
+
+const ask = (ctx: Ctx, dialog: DialogSpec) => {
+  const user = whose(ctx);
+  return ctx.get(Workbench).ask({ ...dialog, ...(user && { answeredBy: user }) });
+};
+const buttons = (say: Say, label: string) => [
+  { id: "ok", label, variant: "primary" as const },
+  { id: "cancel", label: say("cancel") },
+];
+
+/** Starts writing a site as the caller, after the checks all its commands make. */
+async function write(
+  ctx: Ctx,
+  token: typeof WriteSite | typeof RewritePage,
+  { uri, page, remark }: { uri: string; page?: boolean; remark?: string },
+): Promise<string> {
+  const { workspace } = ctx;
+  const site = await siteFor(ctx, uri);
+  const file = site && pageOf(ctx, site, uri);
+  if (!site) return fail(token, "no-site", { uri });
+  if (!mayWrite(ctx, site.uri)) return fail(token, "read-only", { uri });
+  const sites = sitesOf(workspace);
+  const contents = await sites.contents(site);
+  const only = page ? contents.pages.find((p) => p.file === file) : undefined;
+  if (page && !only) return fail(token, "no-site", { uri });
+  if (!(await sites.model())) return fail(token, "no-model", {});
+  const say = await sayIn(workspace);
+  const started = await sites.start(
+    only
+      ? say("job.page", { page: only.title })
+      : say("job.write", { site: contents.title || site.name }),
+    {
+      site: site.uri,
+      mode: "write",
+      ...(only && { only: only.file }),
+      ...(only && remark?.trim() && { remark: remark.trim() }),
+    },
+    ctx.get(SiteJobs),
+  );
+  return "job" in started ? started.job : fail(token, "busy", { job: started.busy });
+}
+
+// ---- a new site ------------------------------------------------------------------------------
+
+/** The headings of each file, for the model that proposes the contents: fewer of each when they
+ * are many. */
+const HEADINGS = 1200;
+async function outline(ctx: Ctx, project: string, corpus: Corpus) {
+  const products = ctx.workspace.requireFor(Products, undefined);
+  const each = Math.max(1, Math.floor(HEADINGS / Math.max(1, corpus.files.length)));
+  return Promise.all(
+    corpus.files.slice(0, HEADINGS / 2).map(async (path) => {
+      const sections = (await products.sections(project, path)) ?? [];
+      return {
+        path,
+        headings: sections
+          .filter((s) => s.title)
+          .slice(0, each)
+          .map((s) => s.title.slice(0, 120)),
+      };
+    }),
+  );
+}
+
+async function newSite(
+  ctx: Ctx,
+  input: { from?: string; name?: string; sources?: string[]; write?: boolean },
+) {
+  const { workspace } = ctx;
+  const say = await sayIn(workspace);
+  // where: the project of the folder it is about
+  if (!input.from) return fail(NewSite, "no-folder", {});
+  const from = workspace.resource(input.from);
+  const at = [from.mount.root.replace(/\/+$/, ""), from.path].filter(Boolean).join("/");
+  const project = await projectOf(workspace, at);
+  if (!project || rights(ctx, at) === "hidden") return fail(NewSite, "no-folder", {});
+  const stats = from.path
+    ? await from.mount.require(ProjectFiles).files.stats(`/${from.path}`)
+    : undefined;
+  const folder = stats?.kind === "file" ? at.slice(0, at.lastIndexOf("/")) : at;
+  const inside = folder.slice(project.length + 1);
+
+  let { name, sources = [inside ? `${inside}/**` : "**"] } = input;
+  if (name === undefined) {
+    const answer = await ask(ctx, {
+      title: say("new.title"),
+      message: say("new.message"),
+      inputs: [
+        {
+          name: "name",
+          label: say("new.name"),
+          value: say("new.default", { folder: folder.slice(folder.lastIndexOf("/") + 1) }),
+        },
+        { name: "sources", label: say("new.sources"), value: sources.join(", ") },
+      ],
+      choices: buttons(say, say("new.next")),
+    });
+    if (answer.choice !== "ok") return { cancelled: true as const };
+    name = String(answer.values.name ?? "");
+    sources = String(answer.values.sources ?? "").split(",");
+  }
+  sources = sources.map((x) => x.trim()).filter(Boolean);
+  name = name.trim();
+  if (!name || name.startsWith(".") || /[/\\:]/.test(name) || name.length > 100)
+    return fail(NewSite, "not-a-name", { name });
+  let folderName = name;
+  for (let n = 2; await exists(ctx, `${project}/${folderName}`); n++) {
+    if (input.name !== undefined)
+      return fail(NewSite, "exists", { uri: addressOf(`${project}/${name}`) });
+    folderName = `${name} ${n}`;
+  }
+  const site: SitePlace = {
+    uri: `${project}/${folderName}`,
+    name: folderName,
+    project,
+    folder: folderName,
+  };
+  if (!mayWrite(ctx, site.uri)) return fail(NewSite, "read-only", { uri: addressOf(site.uri) });
+
+  const sites = sitesOf(workspace);
+  const model = await sites.model();
+  if (!model) return fail(NewSite, "no-model", {});
+  const corpus = await corpusOf(workspace, site, sources);
+  if (!corpus.files.length) return fail(NewSite, "no-files", {});
+  const proposed = await propose(model, whose(ctx), name, await outline(ctx, project, corpus));
+  const text = writeContents(name, sources, proposed.length ? proposed : [{ title: name }]);
+  const uri = addressOf(`${site.uri}/${CONTENTS}`);
+  if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
+  await workspace.resource(uri).requireFor(FileContent, ctx.caller).write(text);
+  const { pages } = parseContents(text);
+  const made = {
+    uri,
+    pages: pages.length,
+    files: corpus.files.length,
+    unread: corpus.unread,
+  };
+  let now = input.write;
+  if (now === undefined && input.name === undefined) {
+    await ctx.command(OpenResource)({ uri });
+    const answer = await ask(ctx, {
+      title: say("ready.title"),
+      message: [
+        say("ready.message", { pages: made.pages, files: made.files }),
+        ...(corpus.unread.length
+          ? [
+              say("ready.unread", {
+                count: corpus.unread.length,
+                names: `${corpus.unread.slice(0, 5).join(", ")}${corpus.unread.length > 5 ? "…" : ""}`,
+              }),
+            ]
+          : []),
+      ].join(" "),
+      choices: [
+        { id: "ok", label: say("ready.write"), variant: "primary" },
+        { id: "cancel", label: say("ready.edit") },
+      ],
+    });
+    now = answer.choice === "ok";
+  }
+  return now ? { ...made, job: await write(ctx, WriteSite, { uri }) } : made;
+}
+
+const exists = async ({ workspace }: Ctx, uri: string) => {
+  const { mount, path } = workspace.resource(addressOf(uri));
+  return mount.require(ProjectFiles).files.exists(`/${path}`);
+};
+
+export const commands = () => [
+  command(NewSite, newSite),
+  command(WriteSite, async (ctx, input) => ({ job: await write(ctx, WriteSite, input) })),
+  command(RewritePage, async (ctx, { uri }) => {
+    const say = await sayIn(ctx.workspace);
+    const site = await siteFor(ctx, uri);
+    const file = site && pageOf(ctx, site, uri);
+    if (!site || !file) return fail(RewritePage, "no-site", { uri });
+    const { pages } = await sitesOf(ctx.workspace).contents(site);
+    const page = pages.find((p) => p.file === file);
+    if (!page) return fail(RewritePage, "no-site", { uri });
+    const answer = await ask(ctx, {
+      title: say("rewrite.title", { page: page.title }),
+      message: say("rewrite.message"),
+      inputs: [{ name: "remark", label: say("rewrite.remark"), value: "" }],
+      choices: buttons(say, say("rewrite.do")),
+    });
+    if (answer.choice !== "ok") return { cancelled: true as const };
+    const remark = String(answer.values.remark ?? "");
+    return { job: await write(ctx, RewritePage, { uri, page: true, remark }) };
+  }),
+  command(SiteStatus, async (ctx, { uri }) => {
+    const site = await siteFor(ctx, uri);
+    if (!site) return fail(SiteStatus, "no-site", { uri });
+    const { contents, pages } = await sitesOf(ctx.workspace).status(site);
+    const say = await sayIn(ctx.workspace);
+    return {
+      uri: addressOf(site.uri),
+      title: contents.title || site.name,
+      sources: contents.sources,
+      pages: pages.map(({ page, ...p }) => ({
+        ...p,
+        uri: addressOf(`${site.uri}/${page.file}`),
+        title: page.title,
+      })),
+      problems: problemsOf(say, contents.problems),
+    };
+  }),
+];
+
+/** What a contents page says that cannot be followed, in words. */
+export const problemsOf = (say: Say, problems: ReturnType<typeof parseContents>["problems"]) =>
+  problems.map(({ line, problem, text }) => say(`problem.${problem}`, { line, text }));
