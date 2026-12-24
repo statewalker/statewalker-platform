@@ -7,15 +7,30 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineFragment } from "@statewalker/core.sdk";
-import { Delete } from "@statewalker/system.files/api";
+import { Delete, Rename } from "@statewalker/system.files/api";
 import jobsFragment from "@statewalker/system.jobs";
 import { type JobInfo, ListJobs } from "@statewalker/system.jobs/api";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { FilesKV } from "@statewalker/webrun-builder";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CONTENT, type DocumentPiece, ID, PIECES, type StoredSection } from "../src/api.js";
 import { LIMITS } from "../src/chain.js";
 import { piecesOf } from "../src/pieces.js";
 import { start, until } from "./app.js";
-import steps, { Failures, gate, LETTERS, Read, Ready, Rows, ran, WORDS } from "./chain-steps.js";
+import steps, {
+  Failures,
+  gate,
+  heard,
+  Kept,
+  LETTERS,
+  Listen,
+  Read,
+  Ready,
+  Replaced,
+  Rows,
+  ran,
+  stored,
+  WORDS,
+} from "./chain-steps.js";
 
 const PLACE = "w/site";
 const SITE = `resource://${PLACE}`;
@@ -25,6 +40,8 @@ const limits = { ...LIMITS };
 let app: Awaited<ReturnType<typeof start>> | undefined;
 beforeEach(() => {
   ran.length = 0;
+  heard.length = 0;
+  stored.clear();
   Object.assign(gate, { open: Promise.resolve(), version: "1", delay: 0 });
 });
 afterEach(async () => {
@@ -111,6 +128,9 @@ test("a wait for some steps is not held up by a slower one", async () => {
   });
   await ready(a, [WORDS]);
   expect(ran).toEqual(["words a.md"]);
+  // nor is who reads the rows
+  expect(Object.keys(await rows(a, "words"))).toEqual(["a.md"]);
+  expect(await a.ok(a.alice, Failures, { project: PLACE })).toEqual({ failures: [] });
   open();
   await ready(a, [LETTERS]);
   expect(ran).toEqual(["words a.md", "letters a.md"]);
@@ -138,6 +158,104 @@ test("each caller reads what they see, and a project hidden from them does not e
     a.ok<{ error?: string }>(token, Ready, { project }).then((r) => r.error);
   expect(await no(a.bob, PLACE)).toBe(`No project "${SITE}"`);
   expect(await no(a.alice, "w/none")).toBe('No project "resource://w/none"');
+  // whatever is asked of it
+  const refusal = async (project: string, command: { id: string }, args: object) => {
+    const r = await a.run(a.bob, command, { project, ...args });
+    return [r.status, r.error?.replaceAll(project, "…")];
+  };
+  for (const [command, args] of [
+    [Rows, { collection: CONTENT }],
+    [Failures, {}],
+    [Read, { path: "a.md" }],
+  ] as const)
+    expect(await refusal(PLACE, command, args)).toEqual(await refusal("w/none", command, args));
+});
+
+test("a name that an address would read otherwise is read, and hidden, as it is", async () => {
+  const a = await site({});
+  const names = ["C%23 notes.md", "100%25 done.md", "why%3F.md", "c%23/secret.md"];
+  for (const name of names) await a.write(a.alice, `${SITE}/${name}`, `# ${name}\n`);
+  // the engine's own characters: this one is left out, and stops no other
+  await a.write(a.alice, `${SITE}/a%01.md`, "# A\n");
+  await a.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/c%23`, mode: "hidden", user: "bob" },
+  ]);
+  await ready(a);
+  const seen = ["100% done.md", "C# notes.md", "why?.md"];
+  expect(Object.keys(await rows(a, "words"))).toEqual([...seen, "c#/secret.md"].sort());
+  expect((await read(a, "C# notes.md")).sections?.[0]?.title).toBe("C%23 notes.md");
+  expect(Object.keys(await rows(a, "sources", a.bob))).toEqual(seen);
+  expect(await read(a, "c#/secret.md", a.bob)).toEqual({});
+  // and a change of one is followed
+  await a.write(a.alice, `${SITE}/C%23 notes.md`, "# Changed\n");
+  await ready(a);
+  expect((await read(a, "C# notes.md")).sections?.[0]?.title).toBe("Changed");
+});
+
+test("a project renamed or deleted: its files follow, and nothing of the old one is kept", async () => {
+  const a = await site({ "a.md": "# A\n" }, mkdtempSync(join(tmpdir(), "chain-")));
+  await ready(a);
+  await ready(a, undefined, "w");
+  expect(await rows(a, CONTENT, a.alice, "w")).toEqual({});
+  await a.ok(a.alice, Rename, { uri: SITE, name: "blog" });
+  await ready(a, undefined, "w/blog");
+  await ready(a, undefined, "w");
+  expect(Object.keys(await rows(a, CONTENT, a.alice, "w/blog"))).toEqual(["a.md"]);
+  expect(await rows(a, CONTENT, a.alice, "w")).toEqual({});
+  const kept = async () => (await a.ok<{ places: string[] }>(a.alice, Kept, {})).places;
+  await until(async () => !(await kept()).includes(SITE));
+  expect(await kept()).toEqual(["resource://w", "resource://w/blog"]);
+  // one that went while nobody used the chain: at its next use
+  await a.restart();
+  await a.ok(a.alice, Delete, { uri: "resource://w/blog", confirm: false });
+  await ready(a, undefined, "w");
+  expect(await kept()).toEqual(["resource://w"]);
+});
+
+test("those who listen hear of the projects they see", async () => {
+  const a = await site({ "a.md": "# A\n" });
+  await a.h.api("runtime", "alice/build", "setRules", [
+    { path: SITE, mode: "hidden", user: "bob" },
+  ]);
+  await a.write(a.alice, "resource://w/loose.md", "# Loose\n");
+  await a.ok(a.bob, Listen, {});
+  await ready(a);
+  await ready(a, undefined, "w");
+  expect(new Set(heard)).toEqual(new Set(["resource://w"]));
+  await a.ok(a.alice, Listen, {});
+  await a.write(a.alice, `${SITE}/a.md`, "# B\n");
+  await ready(a);
+  expect(heard).toContain(SITE);
+});
+
+test("products written without their rows are made again, though the file is back as it was", async () => {
+  const a = await site({ "a.md": "# A\n\none\n" });
+  await ready(a);
+  // the pieces reach the disk, their rows do not
+  const { commit } = FilesKV.prototype;
+  const failing = vi.spyOn(FilesKV.prototype, "commit").mockImplementation(function (
+    this: FilesKV,
+    writes,
+  ) {
+    if (!writes.some(({ key }) => key.startsWith("r\u0001pieces")))
+      return commit.call(this, writes);
+    failing.mockRestore();
+    throw new Error("The disk is full");
+  });
+  await a.write(a.alice, `${SITE}/a.md`, "# A\n\ntwo\n");
+  const failed = await a.ok<{ error?: string }>(a.alice, Ready, { project: PLACE });
+  expect(failed.error).toBe("The disk is full");
+  await a.write(a.alice, `${SITE}/a.md`, "# A\n\none\n");
+  await ready(a);
+  expect((await read(a, "a.md")).pieces?.[0]?.text).toContain("one");
+});
+
+test("a replaced workspace answers who still asks, and leaves its job to the next one", async () => {
+  const a = await site({ "a.md": "# A\n" });
+  expect(await a.ok(a.alice, Replaced, { project: PLACE })).toEqual({
+    error: "The workspace is replaced",
+    done: false,
+  });
 });
 
 test("a mount's files outside its projects are a place of their own", async () => {
@@ -159,10 +277,14 @@ test("after a restart only what changed runs; a step's new version runs that ste
   await ready(a);
   expect(ran).toEqual(["words b.md", "letters b.md"]);
   ran.length = 0;
+  stored.clear();
   gate.version = "2";
   await a.restart();
   await ready(a);
   expect(ran).toEqual(["words a.md", "words b.md"]);
+  // what the old version kept is gone
+  expect(stored).not.toContain("v1");
+  expect(stored).toContain("v2");
 });
 
 test("more files than a place holds: the first are kept, and those that go make room", async () => {
@@ -171,8 +293,11 @@ test("more files than a place holds: the first are kept, and those that go make 
   await ready(a);
   const kept = Object.keys(await rows(a, CONTENT));
   expect(kept).toHaveLength(2);
-  await a.ok(a.alice, Delete, { uri: `${SITE}/${kept[0]}`, confirm: false });
+  // a scan that stops early removes none of those it did not come to
   LIMITS.rescanMs = 0;
+  await ready(a);
+  expect(Object.keys(await rows(a, CONTENT))).toEqual(kept);
+  await a.ok(a.alice, Delete, { uri: `${SITE}/${kept[0]}`, confirm: false });
   await ready(a);
   expect(Object.keys(await rows(a, CONTENT))).toHaveLength(2);
 });

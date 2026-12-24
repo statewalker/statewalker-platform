@@ -73,6 +73,9 @@ export interface ChainStore {
 export const LIMITS = { rescanMs: 60_000, files: 5000, budgetMs: 3000, stepMs: 2000 };
 /** Tasks committed together. */
 const BATCH = 32;
+/** How many names a scan looks at, for each file a place may hold. */
+const WALKED = 10;
+const REPLACED = "The workspace is replaced";
 /** Files whose rows are written together while a place is scanned. */
 const SCAN_BATCH = 500;
 
@@ -80,6 +83,11 @@ const trim = (uri: string) => uri.replace(/\/+$/, "");
 const under = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
 /** No source: in a dot folder or `node_modules`, or a dot file. */
 const skipped = (name: string) => name.startsWith(".") || name === "node_modules";
+/** The engine keeps these for its own keys: a file named with one is left out. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: a file's name may hold them
+const RESERVED = /[\u0000-\u0002]/;
+/** The address of a folder or a file named as it is: what an address reads otherwise is escaped. */
+const addressOf = (name: string) => name.replace(/[%#?]/g, encodeURIComponent);
 
 /** A folder whose files the chain works on. */
 interface Place {
@@ -187,6 +195,12 @@ interface Entry {
   job?: string;
 }
 
+interface Round {
+  more: boolean;
+  count: number;
+  queued: number;
+}
+
 // Places are worked on one piece of work at a time, whichever workspace asks: when a fragment is
 // installed, a new workspace replaces the old one while its last batch may still run. An engine
 // is the store's only writer, so one opened for another workspace since is opened again.
@@ -243,7 +257,10 @@ export class Chain {
   // ---- what is asked of it ----
 
   async ready(project: string, steps?: readonly string[]): Promise<void> {
+    // a mount added or changed is no change of a file: the places are looked for again
+    this.#places = undefined;
     const entry = await this.#entry(project);
+    if (this.#closed) throw new Error(REPLACED);
     if (Date.now() - entry.scanned >= LIMITS.rescanMs) entry.dirty = "all";
     await new Promise<void>((resolve, reject) => {
       entry.waiters.add({ ...(steps ? { steps } : {}), synced: false, resolve, reject });
@@ -276,8 +293,11 @@ export class Chain {
   /** One step of a place's job: batches for a while; done when nothing is left. */
   async task(job: string, project: string): Promise<TaskDone> {
     const none = { done: true, tasks: [], count: 0, queued: 0 };
+    this.#places = undefined;
     const place = (await this.#findPlaces()).get(trim(project));
-    if (!place || this.#closed) return none;
+    // the next step goes on in the workspace that replaces this one
+    if (this.#closed) return { ...none, done: false };
+    if (!place) return none;
     const entry = this.#entryOf(place);
     entry.job = job;
     const end = Date.now() + LIMITS.stepMs;
@@ -341,26 +361,30 @@ export class Chain {
       };
       this.#entries.set(place.uri, entry);
     }
-    entry.place = place;
+    this.#place(entry, place);
     return entry;
   }
 
+  /** A place as it is now: with other projects inside it, other files are its own. */
+  #place(entry: Entry, place: Place): void {
+    if (entry.place.nested.join("\n") !== place.nested.join("\n")) entry.dirty = "all";
+    entry.place = place;
+  }
+
   #changed(uris: readonly string[]): void {
-    // a manifest may add or remove a project: the places are looked for again
-    if (uris.some((u) => u.split("/").includes(".project"))) {
-      this.#places = undefined;
-      for (const entry of this.#entries.values()) entry.dirty = "all";
-    }
+    // any of them may add, move or remove a project: the places are looked for again (`Projects`
+    // knows which changes can)
+    this.#places = undefined;
     if (!this.#entries.size) return;
     this.#following = this.#following
       .then(() => this.#findPlaces())
       .then((places) => {
         for (const entry of [...this.#entries.values()]) {
           const place = places.get(entry.place.uri);
-          if (place) entry.place = place;
+          if (place) this.#place(entry, place);
           else this.#drop(entry);
         }
-        const touched = new Set<Entry>();
+        const touched = new Set([...this.#entries.values()].filter((e) => e.dirty === "all"));
         for (const uri of uris.map(trim)) {
           let best: Entry | undefined;
           for (const place of places.values())
@@ -383,8 +407,13 @@ export class Chain {
     this.#entries.delete(entry.place.uri);
     for (const w of entry.waiters) w.reject(new Error(`No project "${entry.place.uri}"`));
     entry.waiters.clear();
-    void this.#exclusive(entry, () => this.#forget(entry.place.uri)).catch(() => {});
+    void this.#exclusive(entry, () => this.#forget(entry.place.uri)).catch((e) =>
+      console.error(`${CHAIN}: the products of ${entry.place.uri} were not removed:`, e),
+    );
   }
+
+  /** Whether this chain works no more on an entry: its project is gone, or the workspace. */
+  #over = (entry: Entry) => this.#closed || this.#entries.get(entry.place.uri) !== entry;
 
   #key(entry: Entry): string {
     return `${this.#ws.id}|${entry.place.uri}`;
@@ -420,7 +449,7 @@ export class Chain {
 
   /** Works on a place until nothing is left, or a job goes on with it. One loop at a time. */
   #work(entry: Entry): void {
-    if (entry.loop || this.#closed) return;
+    if (entry.loop || this.#over(entry)) return;
     entry.loop = this.#loop(entry)
       .catch((e) => {
         for (const w of entry.waiters) w.reject(e);
@@ -440,7 +469,7 @@ export class Chain {
     const end = Date.now() + LIMITS.budgetMs;
     let handed = false;
     for (;;) {
-      if (this.#closed) return;
+      if (this.#over(entry)) return;
       const { more } = await this.#round(entry);
       if (!more) return;
       if (Date.now() < end) continue;
@@ -484,8 +513,13 @@ export class Chain {
   }
 
   /** The files synced, then one batch of tasks. */
-  async #round(entry: Entry): Promise<{ more: boolean; count: number; queued: number }> {
+  async #round(entry: Entry): Promise<Round> {
     try {
+      // opened in a turn of its own: who reads the rows does not wait for the first batch
+      if (!entry.engine && !this.#over(entry))
+        await this.#exclusive(entry, async () => {
+          if (!this.#over(entry)) await this.#open(entry);
+        });
       return await this.#batch(entry);
     } catch (e) {
       // what is in memory may be ahead of what is written: opened again from there
@@ -494,9 +528,9 @@ export class Chain {
     }
   }
 
-  #batch(entry: Entry): Promise<{ more: boolean; count: number; queued: number }> {
+  #batch(entry: Entry): Promise<Round> {
     return this.#exclusive(entry, async () => {
-      if (this.#closed) return { more: false, count: 0, queued: 0 };
+      if (this.#over(entry)) return { more: this.#closed, count: 0, queued: 0 };
       const engine = await this.#open(entry);
       const waiting = [...entry.waiters];
       const dirty = entry.dirty;
@@ -553,16 +587,19 @@ export class Chain {
     return queued;
   }
 
-  /** Reads a place's engine, opened if need be. */
+  /** Reads a place's engine, opened if need be. An open one is read as it is, in memory: a batch
+   * that runs may take long. */
   async #read<T>(project: string, read: (e: BuildEngine, entry: Entry) => Promise<T>): Promise<T> {
     const entry = await this.#entry(project);
+    if (entry.engine && (this.#closed || owners.get(this.#key(entry)) === entry))
+      return read(entry.engine, entry);
     return this.#exclusive(entry, async () => read(await this.#open(entry), entry));
   }
 
   async #open(entry: Entry): Promise<BuildEngine> {
     const key = this.#key(entry);
     if (entry.engine && owners.get(key) === entry) return entry.engine;
-    if (this.#closed) throw new Error("The workspace is replaced");
+    if (this.#closed) throw new Error(REPLACED);
     owners.set(key, entry);
     const folder = this.#folderOf(entry.place);
     const kept = new Kept(this.#store, entry.place.uri);
@@ -600,6 +637,10 @@ export class Chain {
     for (const { id } of stale) await engine.invalidate(id);
     if (JSON.stringify(before) !== JSON.stringify(versions))
       await writeBytes(folder, VERSIONS, JSON.stringify(versions));
+    // A task may have written its products and not its row (the host stopped, the disk was full).
+    // Its input back as it was, the engine would skip it: it runs again whatever it reads.
+    for (const [builder, task] of await queuedIn(kv))
+      if (entry.stepOf.has(builder)) await engine.requeue(builder, task);
     // what failed is tried once more in each wake
     for (const { builder, key } of await engine.deadLetters())
       if (entry.stepOf.has(builder)) await engine.requeue(builder, key);
@@ -648,7 +689,7 @@ export class Chain {
           outputs: [CONTENT],
           async run(ctx) {
             await ctx.get(SOURCES, ctx.key);
-            const read = await extract(ws, `${project.uri}/${ctx.key}`);
+            const read = await extract(ws, addressOf(`${project.uri}/${ctx.key}`));
             if (read.sections) {
               const { hash, count } = kept.write(CONTENT, ctx.key, read.sections);
               ctx.emit(CONTENT, ctx.key, { hash, sections: count } satisfies ContentRow);
@@ -694,10 +735,11 @@ export class Chain {
     const { files, folder, nested } = place;
     const kv = entry.kv as HeldKV;
     const mine = (path: string) =>
-      !path.split("/").some(skipped) && !nested.some((n) => under(path, n));
+      !path.split("/").some(skipped) && !RESERVED.test(path) && !nested.some((n) => under(path, n));
     const known = new Set(await engine.keys(SOURCES));
     let count = known.size;
     let truncated = false;
+    let walked = 0;
     const put = async (path: string, size = 0, mtime = 0, reported = false) => {
       if (!known.has(path)) {
         if (count >= LIMITS.files) {
@@ -714,12 +756,25 @@ export class Chain {
     const remove = async (path: string) => {
       if (await engine.remove(SOURCES, path)) count--;
     };
-    /** The files under a folder; `false` when it stopped at the limit. */
+    /** Removes those a walk did not see; one that stopped early may not have come to them. */
+    const removeUnseen = async (unseen: string[]) => {
+      let room = false;
+      for (const path of unseen) {
+        if (truncated && (await files.stats(`${folder}/${path}`))) continue;
+        await remove(path);
+        room = true;
+      }
+      // there is room again for some that were left out
+      if (truncated && room) entry.dirty = "all";
+    };
+    /** The files under a folder, up to the limit: a mount may hold any number of them. */
     const walk = async (dir: string, seen: Set<string>, reported: boolean): Promise<void> => {
       const stack = [dir];
       while (stack.length) {
         const at = stack.pop() as string;
         for await (const e of files.list(`${folder}/${at}`.replace(/\/$/, "") || "/")) {
+          if (++walked > LIMITS.files * WALKED) truncated = true;
+          if (truncated) return;
           const path = `${at ? `${at}/` : ""}${e.path.split("/").pop()}`;
           if (!mine(path)) continue;
           if (e.kind === "directory") stack.push(path);
@@ -735,7 +790,7 @@ export class Chain {
       if (paths === "all") {
         const seen = new Set<string>();
         await walk("", seen, false);
-        for (const path of known) if (!seen.has(path)) await remove(path);
+        await removeUnseen([...known].filter((path) => !seen.has(path)));
         entry.scanned = Date.now();
       } else
         for (const path of paths) {
@@ -747,7 +802,7 @@ export class Chain {
             seen.add(path);
             await put(path, stats.size, stats.lastModified, true);
           }
-          for (const k of known) if (under(k, path) && !seen.has(k)) await remove(k);
+          await removeUnseen([...known].filter((k) => under(k, path) && !seen.has(k)));
         }
       if (truncated)
         console.warn(
@@ -776,6 +831,17 @@ function upstream(entry: Entry, steps: readonly string[]): Set<string> {
   };
   for (const def of entry.defs) if (steps.includes(entry.stepOf.get(def.id) ?? "")) add(def);
   return wanted;
+}
+
+/** The tasks queued in an engine's store, `[builder, task]`: its rows "q", rank, builder, task
+ * (webrun-builder's keys, which it reads out as counts only). */
+async function queuedIn(kv: KV): Promise<[builder: string, task: string][]> {
+  const tasks: [string, string][] = [];
+  for await (const [key] of kv.scan("q\u0001")) {
+    const [, , builder, task] = key.split("\u0001");
+    if (builder && task !== undefined) tasks.push([builder, task]);
+  }
+  return tasks;
 }
 
 const jobKey = (uri: string) => `${CHAIN}|${uri}`;
@@ -906,28 +972,33 @@ export const startedChain = (ws: Workspace): Chain | undefined => chains.get(ws)
 export function productsOf(ws: Workspace, caller?: string): ProductsApi {
   const chain = () => chainOf(ws);
   const access = caller ? ws.require(Access).of({ caller }) : () => "admin" as const;
-  const sees = (project: string, path: string) =>
-    access(path ? `${trim(project)}/${path}` : trim(project)) !== "hidden";
-  const product = async <T>(project: string, kind: string, path: string) =>
-    sees(project, path) ? chain().product<T>(project, kind, path) : undefined;
+  const sees = (project: string, path = "") =>
+    access(addressOf(path ? `${trim(project)}/${path}` : trim(project))) !== "hidden";
+  /** The chain, for a project the caller sees: another answers as one that does not exist. */
+  const on = (project: string) => {
+    if (!sees(project)) throw new Error(`No project "${project}"`);
+    return chain();
+  };
+  const product = async <T>(project: string, kind: string, path: string) => {
+    const chain = on(project);
+    // a project that is not there fails for a hidden file too
+    const found = await chain.product<T>(project, kind, path);
+    return sees(project, path) ? found : undefined;
+  };
   return {
-    ready: async (project, steps) => {
-      // the same answer as for a project that does not exist
-      if (!sees(project, "")) throw new Error(`No project "${project}"`);
-      return chain().ready(project, steps);
-    },
+    ready: async (project, steps) => on(project).ready(project, steps),
     rows: async <T>(project: string, collection: string) =>
-      (await chain().rows(project, collection)).filter((r) => sees(project, r.path)) as {
+      (await on(project).rows(project, collection)).filter((r) => sees(project, r.path)) as {
         path: string;
         value: T;
       }[],
     sections: (project, path) => product<StoredSection[]>(project, CONTENT, path),
     pieces: (project, path) => product<DocumentPiece[]>(project, PIECES, path),
     failures: async (project) =>
-      (await chain().failures(project)).filter((f) => sees(project, f.path)),
+      (await on(project).failures(project)).filter((f) => sees(project, f.path)),
     onChange: (listener) =>
       chain().onChange((project) => {
-        if (sees(project, "")) listener(project);
+        if (sees(project)) listener(project);
       }),
   };
 }

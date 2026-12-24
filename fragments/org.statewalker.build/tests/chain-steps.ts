@@ -3,11 +3,12 @@
 // commands read the chain's products as their caller. It reads Markdown too, as the Markdown
 // fragment does.
 
-import { command, defineFragment, provide } from "@statewalker/core.sdk";
+import { command, defineFragment, provide, type Workspace } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import { PIECES, Products, Step } from "@statewalker/fragment.build/api";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { markdownDocument } from "@statewalker/system.files/content";
+import { Chain, ChainStorage } from "../src/chain.js";
 
 export const WORDS = "org.statewalker.build.words";
 export const LETTERS = `${WORDS}/letters`;
@@ -16,6 +17,11 @@ const own = declare(WORDS);
 /** The tasks that ran ("words a.md"), and what the tests change of the steps. */
 export const ran: string[] = [];
 export const gate = { open: Promise.resolve(), version: "1", delay: 0 };
+/** What "words" finds in its storage, and the projects `Listen`'s caller heard of. */
+export const stored = new Set<string>();
+export const heard: string[] = [];
+/** The chain's storage, as the runtime. */
+const storageOf = (ws: Workspace) => ws.requireFor(ChainStorage, undefined);
 
 /** Without "resource://", which the runtime checks before a command runs. */
 const project = s.string();
@@ -46,6 +52,23 @@ export const Failures = own.command("failures", {
   output: s.object({ failures: s.array(any) }),
 });
 
+/** Adds to `heard` the projects whose products change, as the caller hears of them. */
+export const Listen = own.command("listen", { title: "Listen", access: "read", input: {} });
+/** The places whose products are kept. */
+export const Kept = own.command("kept", {
+  title: "Kept",
+  access: "read",
+  input: {},
+  output: s.object({ places: s.array(s.string()) }),
+});
+/** What a chain whose workspace was replaced answers: to one who asks, and to its job. */
+export const Replaced = own.command("replaced", {
+  title: "Replaced",
+  access: "read",
+  input: { project },
+  output: s.object({ error: s.string(), done: s.boolean() }),
+});
+
 export default defineFragment({
   id: WORDS,
   title: "Words",
@@ -66,7 +89,7 @@ export default defineFragment({
       create: () => ({
         id: WORDS,
         version: gate.version,
-        builders: ({ pieces }) => [
+        builders: ({ pieces, storage }) => [
           {
             id: WORDS,
             inputs: [PIECES],
@@ -77,6 +100,8 @@ export default defineFragment({
               ran.push(`words ${ctx.key}`);
               const text = ((await pieces(ctx.key)) ?? []).map((p) => p.text).join(" ");
               if (text.includes("FAIL")) throw new Error("no words");
+              await storage.write(`/v${gate.version}`, [new TextEncoder().encode("x")]);
+              for await (const e of storage.list("/")) stored.add(e.path.split("/").pop() ?? "");
               ctx.emit("words", ctx.key, text.split(/\s+/).filter(Boolean).length);
             },
           },
@@ -117,6 +142,25 @@ export default defineFragment({
       sections: await ctx.get(Products).sections(uriOf(project), path),
       pieces: await ctx.get(Products).pieces(uriOf(project), path),
     })),
+    command(Listen, async (ctx) => {
+      ctx.get(Products).onChange((project) => heard.push(project));
+    }),
+    command(Kept, async (ctx) => {
+      const places = [];
+      const { files } = storageOf(ctx.workspace);
+      for await (const e of files.list("/chain"))
+        places.push(decodeURIComponent(e.path.split("/").pop() ?? ""));
+      return { places: places.sort() };
+    }),
+    command(Replaced, async (ctx, { project }) => {
+      const chain = new Chain(ctx.workspace, storageOf(ctx.workspace));
+      chain.release();
+      const error = await chain.ready(uriOf(project)).then(
+        () => "",
+        (e: Error) => e.message,
+      );
+      return { error, done: (await chain.task("j1", uriOf(project))).done };
+    }),
     command(Failures, async (ctx, { project }) => ({
       failures: await ctx.get(Products).failures(uriOf(project)),
     })),

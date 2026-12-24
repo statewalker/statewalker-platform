@@ -304,7 +304,10 @@ export interface StepTarget {
  * What a fragment adds to the chain: `provide(Step, { level: "workspace", create: () => spec })`.
  * Its builders read the collections of the steps before it (`CONTENT`, `PIECES`, another
  * fragment's), never the files, and emit their own. They run in the order of what they read; of
- * two that could both run, that of the fragment declared first does.
+ * two that could both run, that of the fragment declared first does. Up to 32 of a builder's tasks
+ * run as one piece of work, which the next change of the project waits for: a task that may take
+ * minutes (a model's answer) belongs in a job of the fragment's own, which listens to
+ * `Products.onChange`.
  */
 export interface StepSpec {
   /** Its fragment's id, or "<fragment id>/<name>". */
