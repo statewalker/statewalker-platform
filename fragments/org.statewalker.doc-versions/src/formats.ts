@@ -5,7 +5,7 @@
 // `mimetype` comes first and is stored, as its readers require.
 //
 // An archive is untrusted: its parts are read within bounds (LIMITS: at most `parts` parts, `part`
-// bytes each and `size` bytes in all, unpacked, in `time` ms), counted as they unpack, whatever
+// bytes each and `size` bytes in all, unpacked, in `folders` folders and `time` ms), counted as they unpack, whatever
 // its directory says of them (org.statewalker.compare's reader of archives). A part's name
 // must be a plain relative path (no leading `/`, no `\`, no `.`, `..`, `.git` or empty segment),
 // and no two names may collide once normalised (Unicode NFC, and case-folded, as a case-insensitive
@@ -16,11 +16,13 @@ import { openArchive, TooLarge } from "@statewalker/fragment.compare/archive";
 import { type Zippable, zipSync } from "fflate";
 import type { DocumentFormatApi, Parts } from "./api.js";
 
-/** What an archive may hold (a test lowers them). */
+/** What an archive may hold (a test lowers them). A version is rebuilt and downloaded in memory:
+ * its parts, the archive and its text form together are over three times `size`. */
 export const LIMITS = {
-  parts: 10_000,
+  parts: 4000,
+  folders: 500,
   part: 64 * 1024 * 1024,
-  size: 256 * 1024 * 1024,
+  size: 100 * 1024 * 1024,
   time: 5000,
 };
 /** Every rebuilt entry's time (ZIP's epoch is 1980). */
@@ -46,6 +48,7 @@ class Refused extends Error {}
 
 function unzip(bytes: Uint8Array, title: string): Parts {
   const seen = new Set<string>();
+  const folders = new Set<string>();
   // by its own names: "__proto__" is a name as any other
   const parts: Parts = Object.create(null);
   try {
@@ -60,6 +63,11 @@ function unzip(bytes: Uint8Array, title: string): Parts {
       const key = folded(name);
       if (seen.has(key)) throw new Refused(`The ${title} archive holds two parts of one name`);
       seen.add(key);
+      for (let i = name.lastIndexOf("/"); i > 0; i = name.lastIndexOf("/", i - 1)) {
+        if (folders.has(name.slice(0, i))) break;
+        folders.add(name.slice(0, i));
+      }
+      if (folders.size > LIMITS.folders) throw new TooLarge();
     }
     let total = 0;
     for (const name of names) {
@@ -83,16 +91,38 @@ function unzip(bytes: Uint8Array, title: string): Parts {
   return parts;
 }
 
-function zip(parts: Parts, first: [string, number][] = []): Uint8Array {
+/** Media that is packed already: packing it again takes long and gains nothing. */
+const PACKED = /\.(png|jpe?g|gif|webp|mp[34]|m4[av]|mov|zip|docx|xlsx|pptx)$/i;
+/** The most packed well, in bytes: the smallest parts first, the rest packed fast. Some bytes
+ * take fflate a quarter of a second a megabyte to pack well. */
+const WELL = 4 * 1024 * 1024;
+
+/** How well each part is packed, by the parts' names and sizes alone: a version always rebuilds to
+ * the same bytes. */
+function levels(parts: Parts): Map<string, 0 | 1 | 6> {
+  const found = new Map<string, 0 | 1 | 6>();
+  let well = 0;
+  for (const [path, { length }] of Object.entries(parts).sort(
+    ([a, x], [b, y]) => x.length - y.length || (a < b ? -1 : 1),
+  )) {
+    const packed = PACKED.test(path);
+    if (!packed) well += length;
+    found.set(path, packed ? 0 : well <= WELL ? 6 : 1);
+  }
+  return found;
+}
+
+function zip(parts: Parts, first: [string, 0 | 6][] = []): Uint8Array {
   // fflate writes the entries in the object's order: the ones the format wants first, then the
   // rest by path
   const ordered: Zippable = Object.create(null);
   for (const [path, level] of first) {
     const bytes = parts[path];
-    if (bytes) ordered[path] = [bytes, { level: level as 0 | 6, mtime: MTIME }];
+    if (bytes) ordered[path] = [bytes, { level, mtime: MTIME }];
   }
+  const level = levels(parts);
   for (const [path, bytes] of Object.entries(parts).sort(([a], [b]) => (a < b ? -1 : 1)))
-    if (!(path in ordered)) ordered[path] = [bytes, { mtime: MTIME }];
+    if (!(path in ordered)) ordered[path] = [bytes, { level: level.get(path) ?? 1, mtime: MTIME }];
   return zipSync(ordered);
 }
 

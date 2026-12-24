@@ -64,6 +64,7 @@ export function openArchive(bytes: Uint8Array, limits = LIMITS): Archive | undef
   const entries = new Map<string, Entry>();
   const listed: string[] = [];
   let at = view.getUint32(end + 16, true);
+  let all = 0;
   for (let i = 0; i < count; i++) {
     if (at + 46 > bytes.length || view.getUint32(at, true) !== 0x02014b50) return undefined;
     const start = at + 46;
@@ -75,8 +76,11 @@ export function openArchive(bytes: Uint8Array, limits = LIMITS): Archive | undef
       packed: view.getUint32(at + 20, true),
       at: view.getUint32(at + 42, true),
     });
+    all += view.getUint32(at + 20, true);
     at = start + length + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
+  // parts that share their packed bytes: a small file made to be a large document
+  if (all > bytes.length) throw new TooLarge();
   let left = limits.size;
   const spend = (size: number) => {
     left -= size;

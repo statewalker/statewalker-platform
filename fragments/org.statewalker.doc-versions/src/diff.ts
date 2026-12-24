@@ -36,6 +36,16 @@ export async function blobId(bytes: Uint8Array): Promise<string> {
 /** The largest part whose change is written out, in bytes: beyond it the two "differ", as binary
  * parts do. A comparison takes ever longer with the lines that differ. */
 export const MAX_DIFF = 1024 * 1024;
+/** And the most lines it has, as many short ones take longest. */
+export const MAX_LINES = 40_000;
+
+/** Whether some bytes have more than MAX_LINES lines. */
+function manyLines(bytes: Uint8Array | undefined): boolean {
+  let lines = 0;
+  for (let at = bytes?.indexOf(10) ?? -1; at >= 0; at = bytes?.indexOf(10, at + 1) ?? -1)
+    if (++lines > MAX_LINES) return true;
+  return false;
+}
 
 const ZERO = "0".repeat(40);
 
@@ -58,5 +68,6 @@ export async function partDiff(
     readOld: async () => a ?? new Uint8Array(),
     readNew: async () => b ?? new Uint8Array(),
   };
-  return new DiffFormatter(blobs, { bigFileThreshold: MAX_DIFF }).formatAll([entry]);
+  const bigFileThreshold = manyLines(a) || manyLines(b) ? 1 : MAX_DIFF;
+  return new DiffFormatter(blobs, { bigFileThreshold }).formatAll([entry]);
 }
