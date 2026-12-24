@@ -73,13 +73,17 @@ interface Reference {
 /** The most addresses given to the sections of a document, in letters. */
 const MAX_ADDRESSES = 8_000_000;
 
-/** What converting a document may cost: for each paragraph the square of its signs, which are all
- * that the library's time grows with, and as much for each section as a parser of its own takes. */
+/** What converting a document may cost. The library's time grows with the square of a paragraph's
+ * signs, and with their number when they are in many paragraphs; a section takes a parser of its
+ * own. */
 const MAX_COST = 30_000_000;
 const SECTION_COST = 6000;
 /** The signs that may be Markdown or part of a link; a picture written in place is none. */
-const costOf = (text: string) =>
-  (text.replace(/\(<?data:[\w+/=;:,.-]*/g, "(").match(/[\\*_~`[\]()<>:@/.!&]/g)?.length ?? 0) ** 2;
+const costOf = (text: string) => {
+  const own = text.replace(/(\(<?|=["'])data:[\w+/.-]{0,100};base64,[A-Za-z0-9+/=]*/g, "$1");
+  const signs = own.match(/[\\*_~`[\]()<>:@/.!&]/g)?.length ?? 0;
+  return signs * (signs + 100);
+};
 
 /** The lines defining the names `text` uses, which may be defined in another section. */
 function definitionsOf(text: string, references: Record<string, Reference>): string {

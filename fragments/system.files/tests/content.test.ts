@@ -140,6 +140,9 @@ test("crafted text is read in time, or refused", () => {
     `[a]: ${"b".repeat(1900)}\n\n${"[a] ".repeat(50_000)}`,
     `a://${"\\".repeat(200_000)}`,
     "# a\n".repeat(50_000),
+    `(data:${"a.co,".repeat(20_000)}`,
+    `|a|\n|-|\n${`|${"a.co ".repeat(20)}|\n`.repeat(19_000)}`,
+    `${"a.co ".repeat(40)}\n\n`.repeat(9900),
   ]) {
     const document = markdownDocument("a.md", line);
     expect(document.markdown()).toBe(line);
@@ -340,4 +343,7 @@ test("a picture kept in the note itself is in its blocks", () => {
     const [first] = markdownDocument("a.md", text).blocks();
     expect(JSON.stringify(first)).toContain(data);
   }
+  // HTML is left out, and the text around it is kept
+  const [first] = markdownDocument("a.md", `Text <img src="${data}" width="300"> after\n`).blocks();
+  expect(JSON.stringify(first)).toMatch(/Text .*after/);
 });
