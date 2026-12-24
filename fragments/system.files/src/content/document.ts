@@ -1,7 +1,13 @@
 // What every reader of a file's content shares (the `MarkdownAdapter`s of this fragment and of
 // others): why a file can't be read, a document made of its sections, and the sections' keys.
 
-import type { ContentBlock, ContentDocument, DocumentSection, UnreadableReason } from "../api.js";
+import type {
+  ContentBlock,
+  ContentDocument,
+  DocumentSection,
+  FileContent,
+  UnreadableReason,
+} from "../api.js";
 
 /** The longest text read as a document, in characters. */
 export const MAX_CONTENT = 2_000_000;
@@ -19,6 +25,17 @@ export class Unreadable extends Error {
 /** Why reading failed; undefined for a failure of another kind. */
 export const unreadableReason = (e: unknown): UnreadableReason | undefined =>
   e instanceof Error && e.name === "Unreadable" ? (e as Unreadable).reason : undefined;
+
+/** A file's bytes, refused before they are read when there are more than `limit`; undefined when
+ * there is no file. */
+export async function readBytes(
+  content: FileContent,
+  limit = MAX_CONTENT * 4,
+): Promise<Uint8Array | undefined> {
+  const stats = await content.files.stats(content.path);
+  if (stats?.kind === "file" && stats.size > limit) throw new Unreadable("too-large");
+  return content.bytes();
+}
 
 /** A file's bytes as text: UTF-8, UTF-16 with its mark, else Windows-1252. */
 export function decodeText(bytes: Uint8Array): string {
@@ -41,6 +58,9 @@ export function decodeText(bytes: Uint8Array): string {
   return text.replace(/\r\n?/g, "\n");
 }
 
+/** The longest title of a section, and the longest key made of one. */
+export const MAX_TITLE = 300;
+
 /** Gives headings their keys: the words, lower case, joined by hyphens, numbered when they come
  * again. */
 export function sectionKeys(): (title: string) => string {
@@ -49,6 +69,7 @@ export function sectionKeys(): (title: string) => string {
   return (title) => {
     const base =
       title
+        .slice(0, MAX_TITLE)
         .toLowerCase()
         .replace(/[^\p{L}\p{N}\s-]/gu, "")
         .trim()
@@ -85,14 +106,20 @@ export function documentOf(
     }
     return blocks;
   };
+  const places = new Map(sources.map(({ key }, i) => [key, i]));
   const only = (section: string) => {
-    const i = sources.findIndex(({ key }) => key === section);
+    const i = places.get(section) ?? -1;
     const source = sources[i];
     if (!source) throw new Error(`No section "${section}"`);
     return { source, i };
   };
   return {
-    sections: sources.map(({ key, title, level, place }) => ({ key, title, level, place })),
+    sections: sources.map(({ key, title, level, place }) => ({
+      key,
+      title: title.slice(0, MAX_TITLE),
+      level,
+      place,
+    })),
     blocks(section) {
       if (section === undefined) return sources.flatMap(blocksOf);
       const { source, i } = only(section);

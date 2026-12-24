@@ -12,6 +12,8 @@ catalog:
   # @cfworker/json-schema behind core.sdk's `validate`.
   "@cfworker/json-schema": ^4.1.9
   "@valibot/to-json-schema": ^1.8.1
+  # the parser of @portabletext/markdown, at its version
+  markdown-it: ^15.0.3
   valibot: ^1.6.0
   zod: ^4.6.6
   # React packages (only the `*.view-*` packages and fragments' client halves: scripts/check-no-react.mjs).

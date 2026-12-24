@@ -3,12 +3,13 @@
 
 import { type CommandFailure, defineFragment, provide } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
-import { MAX_ANSWER, MarkdownAdapter, ReadDocument, WriteFile } from "../src/api.js";
+import { MAX_ANSWER, MAX_SECTIONS, MarkdownAdapter, ReadDocument, WriteFile } from "../src/api.js";
 import {
   blocksToMarkdown,
   decodeText,
   documentOf,
   markdownDocument,
+  readBytes,
   sectionKeys,
   textDocument,
   Unreadable,
@@ -68,6 +69,62 @@ test("Markdown: a fence is closed by its own kind only, and an empty text has no
   expect(markdownDocument("a.md", "").sections).toEqual([]);
   expect(markdownDocument("a.md", "").blocks()).toEqual([]);
 });
+
+test("Markdown: headings are those the blocks have", () => {
+  const document = markdownDocument(
+    "a.md",
+    "- ```sh\n  # comment\n  ```\n\n# Real\n\nTitle\n=====\n\nSub\n---\n\n> # quoted\n\n# Last\n\n```\nopen",
+  );
+  expect(document.sections.map(({ title, level }) => [title, level])).toEqual([
+    ["a.md", 0],
+    ["Real", 1],
+    ["Title", 1],
+    ["Sub", 2],
+    ["Last", 1],
+  ]);
+  for (const { key, title, level } of document.sections.slice(1))
+    expect(document.blocks(key)[0]).toMatchObject({
+      style: `h${level}`,
+      children: [{ text: title }],
+    });
+});
+
+test("Markdown: a link's address is found in another section, and is no text of a fence", () => {
+  const document = markdownDocument(
+    "a.md",
+    '# A\n\n[the *plan*][P q] and [none]\n\n# B\n\n[p Q]: https://plan.example/a%20b "The \\"plan\\""\n\n```\n[p q]',
+  );
+  expect(document.blocks("a")[1]?.markDefs).toMatchObject([
+    { href: "https://plan.example/a%20b", title: 'The "plan"' },
+  ]);
+  expect(document.blocks("b").at(-1)).toMatchObject({ code: "[p q]" });
+});
+
+test("crafted text is read in time, or refused", () => {
+  const start = performance.now();
+  for (const text of [
+    `#${" ".repeat(500_000)}\u2028`,
+    `${"`".repeat(500_000)}\u2028`,
+    "[".repeat(500_000),
+    "[a](".repeat(100_000),
+    `# ${"x".repeat(1_000_000)}`,
+  ])
+    expect(markdownDocument("a.md", text).sections.length).toBeGreaterThan(0);
+  const many = markdownDocument(
+    "a.md",
+    Array.from(
+      { length: 3000 },
+      (_, i) => `# ${i}\n\n[${i}]\n\n[${i}]: https://a.example/${i}`,
+    ).join("\n\n"),
+  );
+  expect(many.blocks()).toHaveLength(6000);
+  expect(markdownDocument("a.md", `# ${"x".repeat(1000)}`).sections[0]?.title).toHaveLength(300);
+  const said = (text: string) => () =>
+    blocksToMarkdown([{ _type: "block", _key: "a", children: [{ _type: "span", text }] }]);
+  expect(said(`${"\\".repeat(200_000)}.`)).toThrow(Unreadable);
+  expect(said("*_[`".repeat(490_000))).toThrow(Unreadable);
+  expect(performance.now() - start).toBeLessThan(15_000);
+}, 30_000);
 
 test("keys: words of any script, numbered when they come again, never the same twice", () => {
   const key = sectionKeys();
@@ -176,6 +233,7 @@ test("read-document: the adapter of the file's type reads it, any other file as 
     markdown: "read",
     truncated: false,
     sections: [{ key: "k", title: "K", level: 1, place: { page: 3 } }],
+    sectionCount: 1,
   });
   expect((await read("b.csv")).markdown).toBe("```csv\n1,2\n```");
   const cut = await read("c.txt");
@@ -188,4 +246,56 @@ test("read-document: the adapter of the file's type reads it, any other file as 
   expect(await refusal(read("d.bin"))).toMatchObject({ data: { reason: "not-text" } });
   expect(await refusal(read("a.doc9", "nope"))).toMatchObject({ code: "no-section" });
   expect(await refusal(read("none.txt"))).toMatchObject({ code: "not-a-file" });
+});
+
+test("read-document: a long list of sections is cut, and a large file is not read at all", async () => {
+  const outline = provide(MarkdownAdapter, {
+    level: "resource",
+    extensions: [".long"],
+    create: () => ({
+      document: async () =>
+        documentOf(
+          Array.from({ length: MAX_SECTIONS + 5 }, (_, i) => ({
+            ...{ key: `s${i}`, title: "S", level: 1, place: {} },
+            blocks: () => [],
+            markdown: () => `${i}`,
+          })),
+        ),
+    }),
+  });
+  const { run } = await testRuntime({
+    fragments: [defineFragment({ id: "test.long", contributes: [outline] })],
+  });
+  await run(WriteFile, { uri: "resource://notes/a.long", text: "x" });
+  const long = await run(ReadDocument, { uri: "resource://notes/a.long" });
+  expect(long.sections).toHaveLength(MAX_SECTIONS);
+  expect(long.sectionCount).toBe(MAX_SECTIONS + 5);
+  const last = `s${MAX_SECTIONS + 4}`;
+  expect(
+    (await run(ReadDocument, { uri: "resource://notes/a.long", section: last })).markdown,
+  ).toBe(`${MAX_SECTIONS + 4}`);
+
+  let read = false;
+  const content = {
+    files: { stats: async () => ({ kind: "file", size: 1e10 }) },
+    path: "/a",
+    bytes: async () => {
+      read = true;
+    },
+  };
+  await expect(readBytes(content as never)).rejects.toThrow(Unreadable);
+  expect(read).toBe(false);
+});
+
+test("read-document: a file hidden from the caller is not there, however its address is written", async () => {
+  const s = await testRuntime();
+  await s.run(WriteFile, { uri: "resource://notes/private/plan.md", text: "SECRET" });
+  await s.api("share", "bob", "editor");
+  await s.api("setRules", [{ path: "resource://notes/private", mode: "hidden", user: "bob" }]);
+  const bob = await s.h.login("bob");
+  for (const uri of ["resource://notes/private/plan.md", "resource://notes/pri\tvate/plan.md"]) {
+    const { status, value } = await s.request(ReadDocument, { uri }, bob);
+    expect(status, uri).not.toBe(200);
+    expect(value, uri).toBeUndefined();
+  }
 });

@@ -262,6 +262,8 @@ export type UnreadableReason = (typeof UNREADABLE)[number];
 
 /** The longest text `read-document` answers with, in characters. */
 export const MAX_ANSWER = 100_000;
+/** The most sections `read-document` lists. */
+export const MAX_SECTIONS = 1000;
 
 /** Reads a file of any type a fragment knows as Markdown, whole or one section of it. */
 export const ReadDocument = command("read-document", {
@@ -295,8 +297,9 @@ export const ReadDocument = command("read-document", {
           }),
         }),
       ),
-      "Every section of the document, in order, with its place in the file",
+      `The document's sections, in order, with their places in the file; the first ${MAX_SECTIONS}`,
     ),
+    sectionCount: described(Count, "How many sections the document has"),
   }),
   errors: {
     ...storage,
