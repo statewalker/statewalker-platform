@@ -4,7 +4,7 @@
 
 import { adapter, declare, forward, provide, type Resource } from "@statewalker/core.sdk";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
-import { decodeText, markdownDocument } from "@statewalker/system.files/content";
+import { decodeText, markdownDocument, readBytes } from "@statewalker/system.files/content";
 import { type Heading, ID, Outline, RecentNotes } from "./api.js";
 
 export const outline = (resource: Resource) =>
@@ -33,7 +33,7 @@ export const adapters = () => [
     extensions: [".mdx"],
     create: (resource) => ({
       async document() {
-        const bytes = await resource.require(FileContent).bytes();
+        const bytes = await readBytes(resource.require(FileContent));
         const name = resource.path.split("/").pop() ?? resource.path;
         return bytes && markdownDocument(name, decodeText(bytes));
       },

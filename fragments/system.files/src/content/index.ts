@@ -6,6 +6,8 @@ export {
   decodeText,
   documentOf,
   MAX_CONTENT,
+  MAX_TITLE,
+  readBytes,
   type SectionSource,
   sectionKeys,
   Unreadable,

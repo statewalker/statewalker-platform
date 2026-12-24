@@ -8,6 +8,7 @@ import {
   blocksToMarkdown,
   documentOf,
   MAX_CONTENT,
+  MAX_TITLE,
   type SectionSource,
   sectionKeys,
 } from "@statewalker/system.files/content";
@@ -36,9 +37,6 @@ const isTable = (item: Item): item is Table => "rows" in item;
 
 /** The most paragraphs, runs and cells read from one document, and tables one inside another. */
 export const LIMIT = { items: 200_000, tables: 50 };
-
-/** The longest title of a section. */
-export const TITLE = 300;
 
 /** Counts what is made of a document, and refuses too much. */
 export class Budget {
@@ -98,6 +96,8 @@ export class Paragraphs {
       return;
     }
     this.#budget.item();
+    // written out for each span
+    this.#budget.text(href?.length ?? 0);
     p.spans.push({
       text,
       ...(marks.length ? { marks } : {}),
@@ -115,9 +115,9 @@ export class Paragraphs {
 export const marked = (marks: string[], mark: string) =>
   marks.includes(mark) ? marks : [...marks, mark];
 
-/** The address of a link a reader may follow; none for a script's. */
+/** The address of a link a reader may follow; none for a script's, or for one no page has. */
 export const linkOf = (href: string | undefined) =>
-  href && /^(https?:|mailto:|#)/i.test(href) ? href : undefined;
+  href && href.length <= 2000 && /^(https?:|mailto:|#)/i.test(href) ? href : undefined;
 
 function paragraphBlock(p: Paragraph, key: () => string): ContentBlock {
   const _key = key();
@@ -188,7 +188,7 @@ export function byHeadings(name: string, items: readonly Item[]): ContentDocumen
   for (const item of items) {
     if (!isTable(item) && item.heading) {
       close();
-      const title = textOf(item).slice(0, TITLE);
+      const title = textOf(item).slice(0, MAX_TITLE);
       head = { key: nextKey(title), title, level: item.heading, place: {} };
       body = [];
     }
@@ -223,6 +223,15 @@ export class Tables {
     this.#budget.item();
     t.cell = [];
     t.row.push(t.cell);
+  }
+  /** The open cell is as wide as `columns`: empty ones follow it. */
+  span(columns: number): void {
+    const row = this.#open.at(-1)?.row;
+    // Word allows 63
+    for (let i = 1; row && i < Math.min(columns, 63); i++) {
+      this.#budget.item();
+      row.push([]);
+    }
   }
   /** Puts `p` in the open cell; false when there is none. */
   put(p: Paragraph): boolean {

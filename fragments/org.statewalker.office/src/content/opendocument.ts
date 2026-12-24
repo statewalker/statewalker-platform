@@ -274,7 +274,11 @@ function presentation(source: Source): ContentDocument {
 }
 
 /** The document of an OpenDocument file; undefined for one of another kind (a drawing). */
-export function openDocument(source: Source): ContentDocument | undefined {
+export function openDocument(given: Source): ContentDocument | undefined {
+  // read once: for its kind, its styles and its content
+  const content = given.archive.read(PART);
+  const read = (part: string) => (part === PART ? content : given.archive.read(part));
+  const source = { ...given, archive: { ...given.archive, read } };
   for (const { name } of tagsOf(source.archive, PART)) {
     if (name === "office:text") return text(source);
     if (name === "office:spreadsheet") return spreadsheet(source);

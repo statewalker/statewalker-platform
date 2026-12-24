@@ -11,6 +11,7 @@ import {
   FindFiles,
   ListFiles,
   MAX_ANSWER,
+  MAX_SECTIONS,
   MarkdownAdapter,
   MimeType,
   ProjectFiles,
@@ -105,20 +106,22 @@ export const commands = () => [
 
   command(
     ReadDocument,
-    refusing(ReadDocument, async ({ workspace }, { uri, section }) => {
-      const { resource, files, path } = locate(workspace, uri);
+    refusing(ReadDocument, async (ctx, { uri, section }) => {
+      // the files as the caller may reach them
+      const { resource, files, path } = located(ctx, uri);
       if ((await files.stats(path))?.kind !== "file") fail(ReadDocument, "not-a-file", { uri });
       try {
         const document = await resource.require(MarkdownAdapter).document();
         if (!document) return fail(ReadDocument, "not-a-file", { uri });
-        const sections = [...document.sections];
+        const { sections } = document;
         if (section !== undefined && !sections.some(({ key }) => key === section))
           return fail(ReadDocument, "no-section", { uri, section });
         const markdown = document.markdown(section);
         return {
           markdown: markdown.slice(0, MAX_ANSWER),
           truncated: markdown.length > MAX_ANSWER,
-          sections,
+          sections: sections.slice(0, MAX_SECTIONS),
+          sectionCount: sections.length,
         };
       } catch (e) {
         const reason = unreadableReason(e);

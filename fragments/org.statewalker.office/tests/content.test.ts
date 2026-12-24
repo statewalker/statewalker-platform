@@ -52,6 +52,8 @@ test("a Word document: sections by headings, lists, marks, links, tables, footno
       '<w:p><w:r><w:t>See </w:t></w:r><w:hyperlink r:id="r1"><w:r><w:t>it</w:t></w:r></w:hyperlink><w:hyperlink r:id="r2"><w:r><w:t> here</w:t></w:r></w:hyperlink></w:p>',
       "<w:p><w:del><w:r><w:t>gone</w:t></w:r></w:del><w:ins><w:r><w:t>new</w:t></w:r></w:ins></w:p>",
       `<w:tbl><w:tr><w:tc>${wp("a|b")}</w:tc><w:tc>${wp("c")}</w:tc></w:tr><w:tr><w:tc>${wp("d")}</w:tc></w:tr></w:tbl>`,
+      `<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${wp("Q1")}</w:tc><w:tc>${wp("Q2")}</w:tc></w:tr></w:tbl>`,
+      "<w:p><w:r><w:t>co</w:t><w:noBreakHyphen/><w:t>op</w:t></w:r></w:p>",
       `<w:p><w:r><w:t>out</w:t><w:drawing>${wp("box")}</w:drawing></w:r></w:p>`,
       wp("Second", '<w:outlineLvl w:val="1"/>'),
     ].join(""),
@@ -86,6 +88,8 @@ test("a Word document: sections by headings, lists, marks, links, tables, footno
     "new",
     "| a\\|b | c |",
     "| d |  |",
+    "| Q1 |  | Q2 |",
+    "co\u2011op",
     "box",
     "out",
   ])
@@ -105,10 +109,10 @@ const xlsx = (rows: string, more: Record<string, string> = {}, props = "") =>
 
 test("a workbook: cells as they are shown, in parts of a hundred rows under the first", () => {
   const styles =
-    '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="[$-409]d mmm yyyy h:mm"/><numFmt numFmtId="165" formatCode="0.0&quot; days&quot;"/></numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="10"/><xf numFmtId="165"/><xf numFmtId="20"/></cellXfs></styleSheet>';
+    '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="[$-409]d mmm yyyy h:mm"/><numFmt numFmtId="165" formatCode="0.0&quot; days&quot;"/><numFmt numFmtId="166" formatCode="[Magenta]#,##0.00"/></numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="10"/><xf numFmtId="165"/><xf numFmtId="20"/><xf numFmtId="166"/><xf numFmtId="46"/></cellXfs></styleSheet>';
   const cells =
     '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t>When</t></is></c></row>' +
-    '<row r="3"><c r="A3" s="1"><v>46023</v></c><c r="C3" s="2"><v>46023.4375</v></c><c r="D3" s="3"><v>0.285</v></c><c r="E3" s="4"><v>3</v></c><c r="F3" s="5"><v>0.5</v></c><c r="G3" t="b"><v>0</v></c><c r="H3"><f>A1+1</f></c></row>';
+    '<row r="3"><c r="A3" s="1"><v>46023</v></c><c r="C3" s="2"><v>46023.4375</v></c><c r="D3" s="3"><v>0.285</v></c><c r="E3" s="4"><v>3</v></c><c r="F3" s="5"><v>0.5</v></c><c r="G3" t="b"><v>0</v></c><c r="H3"><f>A1+1</f></c><c r="I3" s="6"><v>1234.5</v></c><c r="J3" s="7"><v>1.25</v></c></row>';
   const more = {
     "xl/styles.xml": styles,
     "xl/sharedStrings.xml":
@@ -123,9 +127,9 @@ test("a workbook: cells as they are shown, in parts of a hundred rows under the 
       place: { sheet: "Budget", startRow: 1, endRow: 3 },
     },
   ]);
-  expect(document.markdown()).toContain("| What | When |  |  |  |  |  |");
+  expect(document.markdown()).toContain("| What | When |  |  |  |  |  |  |  |");
   expect(document.markdown()).toContain(
-    "| 2026-01-01 | 2026-01-01 10:30 | 28.5% | 3 | 12:00 | FALSE | =A1+1 |",
+    "| 2026-01-01 | 2026-01-01 10:30 | 28.5% | 3 | 12:00 | FALSE | =A1+1 | 1234.5 | 30:00:00 |",
   );
   expect(
     officeDocument("a.xlsx", xlsx(cells, more, '<workbookPr date1904="1"/>')).markdown(),
@@ -238,6 +242,20 @@ test.each([
       ),
     ),
   ],
+  [
+    "a long first row above many",
+    xlsx(
+      `<row><c t="str"><v>${"x".repeat(1_500_000)}</v></c></row>${"<row><c><v>1</v></c></row>".repeat(3000)}`,
+    ),
+  ],
+  [
+    "a link around many headings",
+    odf(
+      "text",
+      `<text:p><text:a xlink:href="https://${"h".repeat(1900)}">${"<text:h>b</text:h>".repeat(2000)}</text:a></text:p>`,
+    ),
+  ],
+  ["a run of backslashes", docx(wp(`${"\\".repeat(200_000)}.`))],
   ["tables in tables", docx("<w:tbl><w:tr><w:tc>".repeat(20_000))],
   ["too many paragraphs", docx("<w:p/>".repeat(300_000))],
   ["one part shown as every slide", manySlides()],
@@ -261,6 +279,41 @@ function manySlides(): Uint8Array {
     "ppt/slides/slide1.xml": `<p:sld><a:p><a:r><a:t>${"x".repeat(1000)}</a:t></a:r></a:p></p:sld>`,
   });
 }
+
+test("a sheet's long name is cut, and a link's address too long for a page is dropped", () => {
+  const rows = "<row><c><v>1</v></c></row>".repeat(5000);
+  const bytes = zip({
+    "xl/workbook.xml": `<sheet name="${"n".repeat(1_000_000)}" r:id="r1"/>`,
+    "xl/_rels/workbook.xml.rels": rels({ r1: "s.xml" }),
+    "xl/s.xml": rows,
+  });
+  const document = officeDocument("a", bytes);
+  expect(document.sections[0]?.place.sheet).toHaveLength(300);
+  expect(
+    officeDocument(
+      "a",
+      odf(
+        "text",
+        `<text:p><text:a xlink:href="https://${"h".repeat(1_000_000)}">b</text:a></text:p>`,
+      ),
+    ).markdown(),
+  ).toBe("b");
+});
+
+test("what the limits say is read", () => {
+  const cells = `<row>${"<c><v>12</v></c>".repeat(10)}</row>`.repeat(15_000);
+  expect(officeDocument("a", xlsx(cells)).sections).toHaveLength(150);
+  const strings = {
+    "xl/sharedStrings.xml": `<sst>${`<si><t>${"x".repeat(1200)}</t></si>`.repeat(1000)}</sst>`,
+  };
+  const shared = Array.from({ length: 1000 }, (_, i) => `<row><c t="s"><v>${i}</v></c></row>`).join(
+    "",
+  );
+  expect(officeDocument("a", xlsx(shared, strings)).sections).toHaveLength(10);
+  // 12 MB of content, most of it styles
+  const text = `<text:p text:style-name="${"P".repeat(600)}">word</text:p>`.repeat(18_000);
+  expect(officeDocument("a", odf("text", text)).sections).toHaveLength(1);
+}, 30_000);
 
 test("styles based on each other, and lists in lists, end", () => {
   const loop = Array.from(
