@@ -251,3 +251,27 @@ export const ShowVersions = command("show", {
   output: s.object({ surfaceId: s.string() }),
   errors: pick("no-format", "no-selection"),
 });
+/** Reads the caller's open versions view of a document again, as them: its panel asks, once it is
+ * there and after each change. A command, as a member who may only read runs no view's action. */
+export const RefreshVersions = command("refresh", {
+  title: "Versions: Refresh",
+  access: "read",
+  input: { uri },
+  output: s.object({}),
+});
+/** Opens the caller's comparison of the version `from` with the version `to` (none: the document
+ * as it is now), side by side. */
+export const ShowBeside = command("beside", {
+  title: "Versions: Compare side by side",
+  access: "read",
+  input: {
+    uri,
+    from: version(),
+    to: s.optional(version()),
+    page: s.optional(
+      s.string({ description: "The page that asks: the comparison comes to the front there" }),
+    ),
+  },
+  output: s.object({}),
+  errors: pick("no-format", "unknown-version"),
+});

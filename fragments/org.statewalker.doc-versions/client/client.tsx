@@ -30,7 +30,14 @@ import {
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { BookmarkIcon, EllipsisIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { DownloadVersion, MAX_NAME, VERSIONS_PANEL, type Version } from "../src/api.js";
+import {
+  DownloadVersion,
+  MAX_NAME,
+  RefreshVersions,
+  ShowBeside,
+  VERSIONS_PANEL,
+  type Version,
+} from "../src/api.js";
 import { TEXTS, type TextKey } from "../src/texts.js";
 
 interface Model {
@@ -99,8 +106,10 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
       (text, [name, value]) => text.replace(`{${name}}`, () => String(value)),
       m.labels?.[key] ?? TEXTS[key],
     );
-  const act = (name: string, input: Record<string, unknown> = {}) =>
+  const act = (name: string, input: Record<string, unknown> = {}) => {
+    setFailed("");
     runOn(client, surfaceId, name, input as never);
+  };
   const versions = m.versions ?? [];
   const [name, setName] = useState("");
   const [naming, setNaming] = useState<string>();
@@ -108,15 +117,23 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
   /** The first version of a comparison, while the second is chosen. */
   const [first, setFirst] = useState<Version>();
   const [failed, setFailed] = useState("");
-  // the document changed (the runtime marks the view stale): read it again, as this member
+  /** Runs a command that reads: a member who may only read runs no action of the view. */
+  const read = (id: string, input: Record<string, unknown>) => {
+    setFailed("");
+    page?.run(id, input).catch((e: Error) => setFailed(e.message));
+  };
+  // the document changed (the runtime marks the view stale), or the view came back without its
+  // data (the runtime started again): read it, as this member
+  const { uri, stale } = m;
+  const filled = typeof m.error === "string";
   useEffect(() => {
-    if (m.stale) runOn(client, surfaceId, "refresh", {});
-  }, [m.stale, client, surfaceId]);
+    if (uri && (stale || !filled)) read(RefreshVersions.id, { uri });
+  }, [uri, stale, filled]);
 
   /** Two versions side by side, the older one first; one with the document as it is now. */
   const compare = (a: Version, b?: Version) => {
     const [from, to] = b && b.number < a.number ? [b, a] : [a, b];
-    act("compare", { from: from.id, to: to?.id ?? "", page: PAGE });
+    read(ShowBeside.id, { uri, from: from.id, ...(to ? { to: to.id } : {}), page: PAGE });
     setFirst(undefined);
   };
   const chosen = (v: Version) => {
@@ -126,7 +143,7 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
   };
   const error = failed || m.error;
   // the member's data comes after the view
-  if (typeof m.error !== "string") return null;
+  if (!filled && !failed) return null;
   const canSave = m.writable && !m.unreadable && (m.changed || !versions.length);
 
   return (

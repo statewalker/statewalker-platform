@@ -3,7 +3,8 @@
 // serves it to that member alone). Its `load` runs as the runtime, which knows no member's path
 // rules, so it sets only the labels: the data (the versions, and what the member may do) is filled
 // as the member, through the commands, by the Show command and by every action, which run with the
-// acting connection's caller; a refusal shows as `error`. When its document changes, or what this
+// acting connection's caller; a refusal shows as `error`. Reading again and comparing are commands
+// too: a member who may only read runs no action. When its document changes, or what this
 // fragment says of it, the view is marked `stale` and the panel reads it again as its member. Its
 // tab (the type's title and icon, the title "Versions: <name>" as `load` sets it) comes with its
 // surface, so the client half registers no surface.
@@ -27,8 +28,10 @@ import {
   MAX_VERSIONS,
   NameVersion,
   ReconstructVersion,
+  RefreshVersions,
   RestoreVersion,
   SaveVersion,
+  ShowBeside,
   ShowVersions,
   VERSIONS_PANEL,
   VERSIONS_TYPE,
@@ -78,7 +81,8 @@ export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
 const whose = (scope: CommandScope) =>
   scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
 
-/** The view's data, read as the scope's caller: what their commands answer them. */
+/** The view's data, read as the scope's caller: what their commands answer them. `filled` tells the
+ * view's `load`, which runs after every change of its data, that this one is no news. */
 export async function dataOf(scope: CommandScope, uri: string): Promise<Record<string, unknown>> {
   let error = "";
   let versions: Version[] = [];
@@ -101,6 +105,7 @@ export async function dataOf(scope: CommandScope, uri: string): Promise<Record<s
     comparable: compares(scope),
     copied: "",
     error,
+    filled: true,
   };
 }
 
@@ -110,7 +115,8 @@ async function copy(ctx: Ctx, uri: string, id: string): Promise<string> {
     try {
       const { versions } = await ctx.runtime.run(ListVersions, { uri, max: MAX_VERSIONS });
       const number = versions.find((v) => v.id === id)?.number;
-      const to = n > 1 && number ? versionName(nameOf(uri), number, n) : undefined;
+      const beside = uri.slice(0, uri.lastIndexOf("/"));
+      const to = n > 1 && number ? `${beside}/${versionName(nameOf(uri), number, n)}` : undefined;
       const made = await ctx.runtime.run(ReconstructVersion, { uri, id, ...(to ? { to } : {}) });
       return nameOf(made.uri);
     } catch (e) {
@@ -176,6 +182,7 @@ export const views = () => {
         "copied",
         "error",
         "stale",
+        "filled",
       ],
       watches: (object, uri) => uri === (object.params as { uri?: string }).uri,
       on: [
@@ -187,7 +194,8 @@ export const views = () => {
         const labels = await labelsOf(ctx);
         const uri = String((object.params as { uri?: string })?.uri ?? "");
         // loaded again: something changed, and only the member's own page may read it for them
-        if (object.data.labels) object.data.stale = Number(object.data.stale ?? 0) + 1;
+        if (object.data.filled) object.data.filled = false;
+        else if (object.data.labels) object.data.stale = Number(object.data.stale ?? 0) + 1;
         object.data.labels = labels;
         // the tab's title: the type's ("Versions", translated as `views.versions`) and the name
         object.data.title = `${object.data.title ?? labels["view.title"]}: ${nameOf(uri)}`;
@@ -195,18 +203,12 @@ export const views = () => {
       },
       components: () => [{ id: "root", component: VERSIONS_PANEL }],
       actions: {
-        refresh: acting(async () => undefined),
         save: acting(async (ctx, uri, { name }) => {
           await ctx.runtime.run(SaveVersion, { uri, ...(name ? { name: String(name) } : {}) });
           return undefined;
         }),
         name: acting(async (ctx, uri, { id, name }) => {
           await ctx.runtime.run(NameVersion, { uri, id: String(id), name: String(name ?? "") });
-          return undefined;
-        }),
-        /** Two versions side by side in a view of their own (`to` empty: the document now). */
-        compare: acting(async (ctx, uri, input) => {
-          await showBeside(ctx, uri, input as { from: string; to?: string; page?: string });
           return undefined;
         }),
         /** A version as a file beside the document. */
@@ -224,6 +226,14 @@ export const views = () => {
       // the caller must read it (a hidden one is a 404) before a view is opened for them
       await ctx.runtime.run(ListVersions, { uri: target, max: 1 });
       return { surfaceId: await showVersions(ctx, target) };
+    }),
+    command(RefreshVersions, async (ctx, { uri }) => {
+      await ctx.get(Views).update(versionsView(whose(ctx), uri), await dataOf(ctx, uri));
+      return {};
+    }),
+    command(ShowBeside, async (ctx, { uri, from, to, page }) => {
+      await showBeside(ctx, uri, { from, ...(to ? { to } : {}), ...(page ? { page } : {}) });
+      return {};
     }),
   ];
 };

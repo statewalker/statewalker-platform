@@ -8,8 +8,14 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { activate, DocVersionsPanel } from "../client/client.js";
-import { VERSIONS_PANEL, VERSIONS_TYPE, versionsView } from "../src/api.js";
+import { activate, DocVersionsPanel, start } from "../client/client.js";
+import {
+  RefreshVersions,
+  ShowBeside,
+  VERSIONS_PANEL,
+  VERSIONS_TYPE,
+  versionsView,
+} from "../src/api.js";
 import fragment from "../src/index.js";
 import { TEXTS } from "../src/texts.js";
 
@@ -57,6 +63,12 @@ const menuOf = (name: string) => {
   fireEvent.keyDown(button, { key: "Enter" });
   return (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: item }));
 };
+/** The commands the panel runs through the page. */
+const commands = () => {
+  const run = vi.fn(async (): Promise<unknown> => ({}));
+  start({ run } as never);
+  return run;
+};
 const last = (name: string, context: object) => [ID, { name, context }] as const;
 
 test("the fragment declares its panel; activate registers it, the tab is the view type's", () => {
@@ -88,26 +100,22 @@ test("versions by their names, how each came to be, and no id, part or diff", ()
 });
 
 test("a click compares a version with the document; the menu with the one before, or any other", () => {
-  const { props, run } = clientWith(model);
+  const { props } = clientWith(model);
+  const run = commands();
   render(<DocVersionsPanel {...props} />);
   fireEvent.click(screen.getByText("Sent"));
-  expect(run).toHaveBeenLastCalledWith(ID, {
-    name: "compare",
-    context: expect.objectContaining({ from: B, to: "" }),
+  expect(run).toHaveBeenLastCalledWith(ShowBeside.id, {
+    uri: model.uri,
+    from: B,
+    page: expect.any(String),
   });
   menuOf("Version 3")("Compare with the version before");
-  expect(run).toHaveBeenLastCalledWith(ID, {
-    name: "compare",
-    context: expect.objectContaining({ from: B, to: C }),
-  });
+  expect(run).toHaveBeenLastCalledWith(ShowBeside.id, expect.objectContaining({ from: B, to: C }));
   menuOf("Version 1")("Compare with…");
   expect(screen.getByRole("status").textContent).toContain("Version 1");
   fireEvent.click(screen.getByText("Version 3"));
   // the older one is first, whichever was chosen first
-  expect(run).toHaveBeenLastCalledWith(ID, {
-    name: "compare",
-    context: expect.objectContaining({ from: A, to: C }),
-  });
+  expect(run).toHaveBeenLastCalledWith(ShowBeside.id, expect.objectContaining({ from: A, to: C }));
 });
 
 test("a version is named in its place; restoring asks first", () => {
@@ -146,9 +154,29 @@ test("who may only read is offered no change; an unreadable document is not rest
   expect(items()).not.toContain("Restore…");
 });
 
-test("no versions yet; a stale view is read again", () => {
-  const { props, run } = clientWith({ ...model, versions: [], stale: 3 });
-  render(<DocVersionsPanel {...props} />);
+test("no versions yet; a stale view is read again, and one that came back without its data", () => {
+  const refresh = [RefreshVersions.id, { uri: model.uri }];
+  let run = commands();
+  const view = render(
+    <DocVersionsPanel {...clientWith({ ...model, versions: [], stale: 3 }).props} />,
+  );
   expect(screen.getByRole("status").textContent).toMatch(/^No versions yet/);
-  expect(run).toHaveBeenCalledWith(ID, { name: "refresh", context: {} });
+  expect(run.mock.calls).toEqual([refresh]);
+  view.unmount();
+  run = commands();
+  const { labels, uri } = model;
+  const back = render(<DocVersionsPanel {...clientWith({ labels, uri }).props} />);
+  expect(run.mock.calls).toEqual([refresh]);
+  back.unmount();
+  run = commands();
+  render(<DocVersionsPanel {...clientWith(model).props} />);
+  expect(run).not.toHaveBeenCalled();
+});
+
+test("a comparison that is refused says so", async () => {
+  const run = commands();
+  run.mockRejectedValue(new Error("Not allowed"));
+  render(<DocVersionsPanel {...clientWith(model).props} />);
+  fireEvent.click(screen.getByText("Sent"));
+  expect((await screen.findByRole("alert")).textContent).toBe("Not allowed");
 });
