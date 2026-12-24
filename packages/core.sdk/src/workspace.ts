@@ -115,14 +115,10 @@ function normalisePath(decoded: string, uri: string): string {
  * resource+html://notes/docs/a.md?w=320
  */
 export function parseUri(uri: string): ParsedUri {
-  // The URL parser drops tabs and line ends, wherever they are, and control characters at the ends:
-  // the URI opened would not be the one the path rules were asked about (access/paths.ts).
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused
-  if (/[\u0000-\u001f]/.test(uri)) throw new Error(`Not a resource URI: ${uri}`);
-  // It drops spaces at the ends too, which another reader of the address may not: a name that ends
-  // in one is written `%20`.
-  if (/^ | (?=$|[#?])/.test(uri)) throw new Error(`Not a resource URI: ${uri}`);
-  const url = new URL(uri);
+  // As the path rules read it (access/paths.ts `urlOf`; neither folder imports the other): a name
+  // keeps what the URL parser drops, control characters anywhere and spaces at the ends.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is escaped
+  const url = new URL(uri.replace(/[\u0000-\u001f]|^ | (?=$|[#?])/g, encodeURIComponent));
   const [scheme, view, more] = url.protocol.slice(0, -1).split("+");
   // `resource+://` and `resource+html+x://` are no other names of what `resource://` opens
   if (view === "" || more !== undefined) throw new Error(`Unknown URI scheme: ${uri}`);

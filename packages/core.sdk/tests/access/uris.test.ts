@@ -10,6 +10,12 @@ test.each([
   "resource://notes/private/my plan.md",
   "resource://notes/private/plan.md%20",
   "resource://notes/private /plan.md",
+  "resource://notes/private/plan.md ",
+  "resource://notes/private/plan.md #part",
+  "resource+html://notes/private/plan.md  ?w=1",
+  "resource://notes/pri\tvate/pl\nan.md",
+  "resource://notes/private/plan.md\r",
+  "resource://notes/private\0/plan.md",
   "Resource://notes/private/plan.md",
   "RESOURCE+html://notes/private/plan.md?w=1",
   "resource://notes/pri%76ate/plan.md",
@@ -24,16 +30,6 @@ test.each([
   expect(asked).toEqual([`resource://${opened.host}/${opened.path}`]);
 });
 
-test.each(["\t", "\n", "\r", "\0", "\u001f"])("a URI with %j in it opens nothing", (blank) => {
-  for (const uri of [
-    `resource://notes/pri${blank}vate/plan.md`,
-    `resource://notes/private/plan.md${blank}`,
-    `${blank}resource://notes/private/plan.md`,
-    `res${blank}ource://notes/private/plan.md`,
-  ])
-    expect(() => parseUri(uri)).toThrow("Not a resource URI");
-});
-
 test.each([
   "resource+://notes/private/plan.md",
   "resource++://notes/private/plan.md",
@@ -43,17 +39,18 @@ test.each([
   expect(() => parseUri(uri)).toThrow("Unknown URI scheme");
 });
 
-test.each([
-  " resource://notes/private/plan.md",
-  "resource://notes/private/plan.md ",
-  "resource://notes/private/plan.md #part",
-  "resource+html://notes/private/plan.md ?w=1",
-])("%j opens nothing: the parser drops the space, another reader may not", (uri) => {
-  expect(() => parseUri(uri)).toThrow("Not a resource URI");
+test("an address that begins with a space opens nothing", () => {
+  for (const uri of [
+    " resource://notes/a.md",
+    "\tresource://notes/a.md",
+    "res\tource://notes/a.md",
+  ])
+    expect(() => parseUri(uri), uri).toThrow();
 });
 
-test("an address with a space before it is held to the rules of what it names", () => {
-  expect(resourceOf(" resource://notes/private/plan.md")).toBe("resource://notes/private/plan.md");
+test("a name keeps the characters the URL parser drops", () => {
+  for (const name of ["Meeting ", "a\tb.md", "\u001fa\n", " a"])
+    expect(parseUri(`resource://notes/${name}`)).toMatchObject({ path: name });
 });
 
 test("an id names its URI, spaces and all; a text names none", () => {
@@ -61,5 +58,5 @@ test("an id names its URI, spaces and all; a text names none", () => {
   expect(urisIn("editor:resource://notes/my plan.md#2")).toEqual(["resource://notes/my plan.md"]);
   expect(urisIn('["resource://notes/a.md"]')).toEqual(["resource://notes/a.md"]);
   expect(urisIn("Read resource://notes/a.md")).toEqual([]);
-  expect(urisIn("resource://notes/a.md\nresource://notes/b.md")).toEqual([]);
+  expect(urisIn("Read\nresource://notes/a.md")).toEqual([]);
 });

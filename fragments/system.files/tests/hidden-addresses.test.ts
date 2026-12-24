@@ -62,6 +62,19 @@ test("a read-only file is not written under any spelling of its address", async 
   ).toBe("TEXT");
 });
 
+test("a name with a space or a line end where an address drops it is listed and read", async () => {
+  const s = await testRuntime();
+  const names = ["Meeting ", "a\tb.md", "end\n"];
+  for (const name of names)
+    await s.run(WriteFile, { uri: `resource://notes/${encodeURIComponent(name)}`, text: name });
+  await s.api("share", "bob", "editor");
+  const bob = await s.h.login("bob");
+  const { value } = await s.request(ListFiles, { uri: "resource://notes" }, bob);
+  expect(value?.entries.map((e) => e.name).sort()).toEqual([...names].sort());
+  for (const { uri, name } of value?.entries ?? [])
+    expect((await s.request(ReadFile, { uri }, bob)).value?.text).toBe(name);
+});
+
 test("a rule on a name with signs an address reads otherwise is about that name", async () => {
   const s = await testRuntime();
   const names = ["a#b.md", "a", "100%25.md", "end "];

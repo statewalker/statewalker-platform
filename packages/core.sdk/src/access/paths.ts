@@ -48,14 +48,21 @@ export type Access = "hidden" | Level;
 const RANK: Readonly<Record<Access, number>> = { hidden: 0, read: 1, write: 2, admin: 3 };
 const lower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b);
 
+/** A URI, its name kept as it is written: the URL parser drops tabs and line ends wherever they are,
+ * and spaces and control characters at the ends. The workspace opens a URI in the same way
+ * (`parseUri`). */
+const urlOf = (uri: string): URL =>
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is escaped
+  new URL(uri.replace(/[\u0000-\u001f]|^ | (?=$|[#?])/g, encodeURIComponent));
+
 /** A URI's resource, in the one spelling the rules compare: a view URI's resource
  * (`resource+html://notes/a.md?x` → `resource://notes/a.md`), its path read as the workspace
  * reads it (core.sdk's `parseUri`: `.` and `..` resolved, `%xx` decoded, then the files
  * layer's normalisation of that decoded path), without a trailing slash. Any other string is returned as it is. */
 export function resourceOf(uri: string): string {
-  if (!/^ *resource(?:\+[\w.-]+)?:\/\//i.test(uri)) return uri;
+  if (!/^resource(?:\+[\w.-]+)?:\/\//i.test(uri)) return uri;
   try {
-    const url = new URL(uri);
+    const url = urlOf(uri);
     // then as the files layer reads the decoded path (webrun-files' normalizePath): empty and `.`
     // segments dropped, `..` resolved; a path climbing above the root opens nothing there
     const segments: string[] = [];
@@ -230,11 +237,9 @@ export function pathAccess(
 
 /** The URI a string names: the string is one, or an id that ends in one (`editor:resource://…#2`),
  * spaces in its path and all; or it is one token that holds one. A sentence that comes to a URI
- * later names none. Whatever `parseUri` opens is seen here: it takes any case of the scheme and
- * spaces in a path, and refuses control characters. */
+ * later names none. Whatever `parseUri` opens is seen here: it takes any case of the scheme, and any
+ * character in a path. */
 function uriIn(text: string): string | undefined {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: a text of several lines
-  if (/[\u0000-\u001f]/.test(text)) return undefined;
   const whole = /^ *[^\s"]*?(resource(?:\+[\w.-]+)?:\/\/[^#?]*)/i.exec(text)?.[1];
   if (whole !== undefined) return whole;
   if (/\s/.test(text)) return undefined;
