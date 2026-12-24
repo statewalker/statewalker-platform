@@ -10,7 +10,6 @@ import {
   FindFiles,
   ListFiles,
   MimeType,
-  ProjectFiles,
   ReadFile,
   SaveFile,
   StatFile,
