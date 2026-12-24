@@ -10,6 +10,7 @@ import {
   type AnyFragment,
   type Application,
   failureOf,
+  type HostBindings,
   newCatalog,
   withServer,
 } from "@statewalker/core.sdk";
@@ -50,6 +51,8 @@ export interface TestApplicationOptions {
   offered?: AnyFragment[];
   /** The application's rewording of the chrome's texts (`Application.messages`). */
   messages?: Application["messages"];
+  /** The host's bindings for the fragments that declare them (a Worker Loader); none by default. */
+  bindings?: HostBindings;
 }
 
 /** An app runtime of a minimal application of `fragments` (sidecars among them are loaded with
@@ -69,6 +72,7 @@ export async function testApplication(
   };
   const host = localHost(newCatalog([application], [...fragments, ...(options.offered ?? [])]), {
     debug: true,
+    ...(options.bindings ? { bindings: options.bindings } : {}),
   });
   const runtime = `${owner}/test`;
   /** A runtime method through the edge, as `user` (signed in by the development issuer). A

@@ -46,6 +46,9 @@
       "@cloudflare/sandbox>zod": "^4.6.6",
       "@statewalker/fsm.process": "file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz",
       "@statewalker/fsm.process>@statewalker/webrun-views": "^0.4.0"
+    },
+    "patchedDependencies": {
+      "unpdf": "patches/unpdf.patch"
     }
   }
 }
