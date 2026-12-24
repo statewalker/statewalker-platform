@@ -6,6 +6,7 @@ import { beforeEach, expect, test } from "vitest";
 import type { WriteParams } from "../src/api.js";
 import { parseContents } from "../src/contents.js";
 import type { Corpus, PassageOf } from "../src/corpus.js";
+import { WAIT } from "../src/prompts.js";
 import { newRun, Writer } from "../src/run.js";
 import { emptyState, readState, type SiteState, takeBack } from "../src/state.js";
 import { Finder, plain } from "../src/words.js";
@@ -237,5 +238,25 @@ test("evidence that went while the page was written, and came back before its en
     await go(state, text, WRITE, tree);
     expect(files.get("budget.md"), `${topic} ${phase}`).toContain("300");
     expect(state.pages["budget.md"]?.mark, `${topic} ${phase}`).toBeUndefined();
+  }
+});
+
+test("a model that never answers fails the page, and does not hold the site", async () => {
+  files.clear();
+  const { ms } = WAIT;
+  const { step } = api;
+  WAIT.ms = 10;
+  api.step = () => new Promise(() => {});
+  try {
+    const state = emptyState();
+    begin(state);
+    await go(state, "The budget is 1200 euros.");
+    expect(state.pages["budget.md"]).toMatchObject({
+      mark: "failed",
+      error: "The model did not answer in time",
+    });
+  } finally {
+    WAIT.ms = ms;
+    api.step = step;
   }
 });
