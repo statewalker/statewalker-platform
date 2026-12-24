@@ -28,8 +28,11 @@ test("the help pages are whole, name what exists, and are translated", {
   for (const folder of readdirSync(FRAGMENTS)) {
     const entry = join(FRAGMENTS, folder, "src", "index.ts");
     if (!existsSync(entry)) continue;
-    const fragment = ((await import(/* @vite-ignore */ entry)) as { default: { id: string } })
-      .default;
+    const fragment = (
+      (await import(/* @vite-ignore */ entry)) as {
+        default: { id: string; contributes?: unknown };
+      }
+    ).default;
     for (const c of declaredContributions(fragment) ?? []) {
       // biome-ignore lint/suspicious/noExplicitAny: contributions of every kind
       const any = c as any;
