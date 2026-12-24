@@ -9,14 +9,20 @@ import {
   AlertDescription,
   Button,
   cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   NativeSelect,
   Toggle,
 } from "@statewalker/core.ui.view-shadcn";
+import { type FileAction, FileActionsFor } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  EllipsisIcon,
   PanelLeftIcon,
   ZoomInIcon,
   ZoomOutIcon,
@@ -34,6 +40,7 @@ export type Translate = (key: LabelKey) => string;
 
 /** A file, read: its bytes in a buffer of their own (an engine may hand it to its worker). */
 export interface OfficeFile {
+  uri: string;
   name: string;
   bytes: ArrayBuffer;
 }
@@ -59,7 +66,7 @@ export function useFile({ client, surfaceId }: ComponentProps): { reading: Readi
         const name = title.split("/").at(-1) || "file";
         setReading(
           bytes?.length
-            ? { status: "read", file: { name, bytes: bytes.slice().buffer as ArrayBuffer } }
+            ? { status: "read", file: { uri, name, bytes: bytes.slice().buffer as ArrayBuffer } }
             : { status: "failed" },
         );
       })
@@ -100,18 +107,58 @@ export function Failed({ children }: { children: ReactNode }) {
  * controls, `bar`, are in the page's toolbox while its file is the one worked in. */
 export function Frame(p: {
   surfaceId: string;
+  t: Translate;
+  uri: string;
   bar: ReactNode;
   foot?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="sw-fill flex min-w-0 flex-col overflow-hidden bg-background">
-      <ToolControls surfaceId={p.surfaceId}>{p.bar}</ToolControls>
+      <ToolControls surfaceId={p.surfaceId}>
+        {p.bar}
+        <OfferedActions key={p.uri} t={p.t} uri={p.uri} />
+      </ToolControls>
       <div className="relative flex min-h-0 flex-1">{p.children}</div>
       {p.foot}
     </div>
   );
 }
+
+/** "…": what other fragments offer on the file (its versions), as in the explorer's menu; asked
+ * when it opens, and there only when something is offered. */
+export function OfferedActions({ t, uri }: { t: Translate; uri: string }) {
+  const [actions, setActions] = useState<readonly FileAction[]>([]);
+  const ask = () =>
+    (page?.run(FileActionsFor.id, { uris: [uri] }) as Promise<{ actions: FileAction[] }>)
+      ?.then((offered) => setActions(offered.actions))
+      .catch(() => setActions([]));
+  useEffect(() => void ask(), [uri]);
+  if (!actions.length) return null;
+  const label = t("viewer.more");
+  return (
+    <DropdownMenu onOpenChange={(open) => open && ask()}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={label} title={label}>
+          <EllipsisIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        {actions.map((a) => (
+          <DropdownMenuItem
+            key={`${a.command} ${a.title}`}
+            onSelect={() => void page?.run(a.command, a.args).catch(notify)}
+          >
+            {a.title}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+/** An action that fails says so, as a menu's does. */
+const notify = (e: Error) =>
+  page?.run("system.workbench/notify", { level: "error", message: e.message });
 
 export function ThumbnailsToggle(p: { t: Translate; on: boolean; onChange(on: boolean): void }) {
   const label = p.t("viewer.thumbnails");

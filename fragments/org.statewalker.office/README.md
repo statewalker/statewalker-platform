@@ -32,9 +32,10 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 - A CSV or TSV file is made into a workbook of one sheet in the page (`client/csv.ts`), so it has the same grid. Every value stays the text it is in the file ("007"). The separator is the one its first line uses (`,`, `;`, tab or `|`); the text is UTF-8, UTF-16 with its mark, or Windows-1252.
 - The view's data names the file by its `uri`, with a `rev` that changes when the file does, and its texts in `labels` (de, fr, ru in `org.statewalker.office.l10n`); never the file's bytes, which the client half reads through the runtime's content route, as the page's member. A changed file is read again.
 - The controls are in the page's toolbox, under the menu bar, while the viewer is the document worked in. The page's Outline panel (View > Outline) lists a document's headings, a workbook's sheets or a presentation's slides by title; choosing one goes there.
+- The toolbox's "…" menu lists what other fragments offer on the file (`FileActions` of `system.explorer`), such as its versions; without an offer there is no menu.
 - A file that is damaged, protected by a password or not supported is said to be so. A workbook over 100 MB is not opened, nor a CSV file of more than about 4 million values.
 - **The content of a file** (`src/content/`) is given by a `MarkdownAdapter` (system.files), on every host and without the engines: `read-document` answers with it. A Word or OpenDocument text has a section for each heading, with its lists, bold, italic, struck text, links, tables, and its footnotes at the end; deleted text, comments, headers and footers are left out. A workbook has a section for each sheet, of at most 100 rows, under the sheet's first row: values as they are shown (dates as `2026-01-31`), and a formula where the file holds no result. A presentation has a section for each slide, with its notes as quotes. Its place in the file (sheet and rows, slide) is in the section.
-- A file is not trusted: reading one stops at 32 MB unpacked, 2 seconds, 2 million characters or 200,000 paragraphs, runs and cells (empty ones between others too), and says it is too large. The older `.doc`, `.xls` and `.ppt` are not read this way; a file with a password says it is protected.
+- A file is not trusted: reading one stops at 100 MB, 32 MB unpacked, 2 seconds, 2 million characters or 200,000 paragraphs, runs and cells (empty ones between others too), and says it is too large. The older `.doc`, `.xls` and `.ppt` are not read this way; a file with a password says it is protected.
 - Each viewer is a module of its own, loaded the first time such a file is opened, with its engine (8 to 15 MB of WebAssembly, and the fonts the file needs). The page's build writes the engines' workers and WebAssembly beside its chunks (`@statewalker/devkit.app.node`).
 
 ## Requires
@@ -73,7 +74,7 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 - `tests/app.test.ts`, on its own test application: each kind of file opens in its viewer, by its `uri` and with no bytes in its model; a write gives a new `rev`; a stranger opens nothing; every text is in every language.
 - `tests/content.test.ts`: what each format gives as a document, the same for the same bytes; files made to harm their reader, refused in time; `read-document` on a Word file.
 - `tests/csv.test.ts`: CSV text into rows (quotes, separators, encodings), and rows into a workbook.
-- `tests/client.test.tsx` (jsdom, the engines replaced by stand-ins): the client half registers the declared components; a file is read through the content route, and again at a new revision; one that cannot be read says so; the page number and the zoom steps, in the toolbox.
+- `tests/client.test.tsx` (jsdom, the engines replaced by stand-ins): the client half registers the declared components; a file is read through the content route, and again at a new revision; one that cannot be read says so; the page number and the zoom steps, in the toolbox; the "…" menu lists the actions offered on the file and runs the chosen one, and is absent without any.
 
 ## Layer
 

@@ -79,5 +79,5 @@ An application includes it by listing `org.statewalker.compare` in its `Applicat
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.office`](../org.statewalker.office), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
+- Used by: [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.office`](../org.statewalker.office), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files).
 <!-- layer:end -->

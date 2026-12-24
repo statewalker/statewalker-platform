@@ -255,6 +255,38 @@ test.each([
       `<text:p><text:a xlink:href="https://${"h".repeat(1900)}">${"<text:h>b</text:h>".repeat(2000)}</text:a></text:p>`,
     ),
   ],
+  [
+    "a long row repeated",
+    odf(
+      "spreadsheet",
+      `<table:table table:name="S"><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell></table:table-row><table:table-row table:number-rows-repeated="20000"><table:table-cell><text:p>${"x".repeat(5000)}</text:p></table:table-cell></table:table-row></table:table>`,
+    ),
+  ],
+  [
+    "a cell repeated without end, after others",
+    odf(
+      "spreadsheet",
+      `<table:table table:name="S"><table:table-row><table:table-cell table:number-columns-repeated="1e20"/><table:table-cell table:number-columns-repeated="1e20"><text:p>x</text:p></table:table-cell></table:table-row></table:table>`,
+    ),
+  ],
+  [
+    "long paragraphs in a cell closed again and again",
+    odf(
+      "spreadsheet",
+      `<table:table table:name="S"><table:table-row><table:table-cell>${`<text:p>${"x".repeat(400_000)}</text:p>`.repeat(4)}${"</table:table-cell>".repeat(3000)}</table:table-row></table:table>`,
+    ),
+  ],
+  [
+    "many sheets of long names",
+    odf(
+      "spreadsheet",
+      Array.from(
+        { length: 20_000 },
+        (_, i) =>
+          `<table:table table:name="${"n".repeat(300)}${i}"><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell></table:table-row></table:table>`,
+      ).join(""),
+    ),
+  ],
   ["a run of backslashes", docx(wp(`${"\\".repeat(200_000)}.`))],
   ["tables in tables", docx("<w:tbl><w:tr><w:tc>".repeat(20_000))],
   ["too many paragraphs", docx("<w:p/>".repeat(300_000))],
@@ -310,10 +342,32 @@ test("what the limits say is read", () => {
     "",
   );
   expect(officeDocument("a", xlsx(shared, strings)).sections).toHaveLength(10);
+  const row = `<table:table-row>${"<table:table-cell><text:p>x</text:p></table:table-cell>".repeat(10)}</table:table-row>`;
+  const wide = `<table:table-row><table:table-cell><text:p>${"x".repeat(1100)}</text:p></table:table-cell></table:table-row>`;
+  for (const rows of [row.repeat(15_000), wide.repeat(1700)])
+    expect(
+      officeDocument("a", odf("spreadsheet", `<table:table table:name="S">${rows}</table:table>`))
+        .sections.length,
+    ).toBeGreaterThan(10);
   // 12 MB of content, most of it styles
   const text = `<text:p text:style-name="${"P".repeat(600)}">word</text:p>`.repeat(18_000);
   expect(officeDocument("a", odf("text", text)).sections).toHaveLength(1);
 }, 30_000);
+
+test("a date is read as far as a date goes", () => {
+  const cell = (date: string, after: string) =>
+    odf(
+      "spreadsheet",
+      `<table:table table:name="S"><table:table-row><table:table-cell office:date-value="${date}">${after}</table:table-row></table:table>`,
+    );
+  const from = performance.now();
+  for (const file of [
+    cell("1".repeat(1_900_000), "</table:table-cell>".repeat(20_000)),
+    cell(`${" 00:00:00".repeat(100_000)}\n`, "</table:table-cell>"),
+  ])
+    expect(officeDocument("a", file).markdown().length).toBeLessThan(1_000_000);
+  expect(performance.now() - from).toBeLessThan(3000);
+});
 
 test("styles based on each other, and lists in lists, end", () => {
   const loop = Array.from(

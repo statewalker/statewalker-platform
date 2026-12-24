@@ -44,10 +44,8 @@ export function workbookDocument(sheets: readonly Sheet[], budget: Budget): Cont
     const body = rows.slice(1);
     for (let i = 0; i === 0 || i < body.length; i += ROWS) {
       const part = body.slice(i, i + ROWS);
-      if (i) {
-        budget.text(repeated);
-        budget.item(used.length);
-      }
+      budget.text(i ? repeated : name.length);
+      if (i) budget.item(used.length);
       const startRow = i ? (part[0]?.at ?? first.at) : first.at;
       const endRow = part.at(-1)?.at ?? first.at;
       const title = i ? `${name} ${startRow}–${endRow}` : name;

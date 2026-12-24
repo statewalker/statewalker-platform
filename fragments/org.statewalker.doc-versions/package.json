@@ -77,7 +77,8 @@
     "@statewalker/webrun-files-rpc": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:",
-    "fflate": "catalog:"
+    "fflate": "catalog:",
+    "lucide-react": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:peers",
