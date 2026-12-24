@@ -18,6 +18,7 @@ import {
   type PageTexts,
   renderPage,
   type Statement,
+  says,
   type Written,
 } from "./page.js";
 import * as prompts from "./prompts.js";
@@ -28,6 +29,7 @@ import {
   type Run,
   type SiteState,
   statementsOf,
+  takeBack,
 } from "./state.js";
 import { codeCheck, noteOf } from "./verify.js";
 import { Finder, hashOf, plain, termsOf } from "./words.js";
@@ -138,7 +140,7 @@ export class Writer {
           continue;
         }
         const record = this.#record(page);
-        if (run.put) record.saved = run.put.before;
+        takeBack(this.#o.state, await this.#o.read(page.file).catch(() => undefined));
         record.mark = "failed";
         record.error = error;
         this.#o.log(`${page.title}: ${error}`);
@@ -176,6 +178,12 @@ export class Writer {
     const topic = page.topics[run.topic];
     switch (run.phase) {
       case "gather":
+        // a file of that name nobody wrote here is a person's: only asked for by itself
+        if (!run.topic && !run.round && !this.#o.params.only && !this.#record(page).saved)
+          if ((await this.#o.read(page.file)) !== undefined) {
+            this.#next();
+            return "again";
+          }
         return topic ? this.#gather(page, topic) : this.#decide(page);
       case "save":
         return this.#save(page);
@@ -264,7 +272,7 @@ export class Writer {
       if (!edited && saved) {
         const again = this.#render(page, record, new Map(saved.written), []);
         if (hashOf(again) !== saved.hash) {
-          run.put = { text: again, before: { ...saved } };
+          run.put = { text: again, from: hashOf(text), before: { ...saved } };
           run.phase = "put";
           saved.hash = hashOf(again);
           saved.blocks = blockHashes(again, texts.sources);
@@ -304,8 +312,8 @@ export class Writer {
     if (!facts.length) return finish();
 
     if (!draft || run.phase === "write") {
-      const kept = (await this.#kept(page, record)).filter(
-        (k) => k.heading === (topic.depth ? topic.title : ""),
+      const kept = this.#kept(record, await this.#o.read(page.file)).filter(
+        (k) => says(k) && !k.at && k.heading === (topic.depth ? topic.title : ""),
       );
       const written = await prompts.write(model, caller, about, facts, {
         kept: kept.map((k) => k.text),
@@ -451,8 +459,7 @@ export class Writer {
 
   // ---- the page ----
 
-  async #kept(page: SitePage, record: PageRecord): Promise<Kept[]> {
-    const text = await this.#o.read(page.file);
+  #kept(record: PageRecord, text: string | undefined): Kept[] {
     if (text === undefined || hashOf(text) === record.saved?.hash) return [];
     const { saved } = record;
     return keptBlocks(text, saved?.blocks ?? [], saved?.sources ?? this.#o.texts.sources);
@@ -482,8 +489,15 @@ export class Writer {
       const draft = run.drafts[t.key];
       return draft ? [[t.key, draft] as const] : [];
     });
-    const written = drafts.map(([key, d]) => [key, d.written] as [string, Written]);
-    const kept = await this.#kept(page, record);
+    // a file changed, or was hidden from a reader, while the page was written
+    const stands = this.#standing(record);
+    const written = drafts.map(
+      ([key, d]) =>
+        [key, d.written.map((p) => p.filter(stands)).filter((p) => p.length)] as [string, Written],
+    );
+    if (drafts.some(([, d]) => !statementsOf(d.written).every(stands))) record.mark = "outdated";
+    const present = await this.#o.read(page.file);
+    const kept = this.#kept(record, present);
     const text = this.#render(page, record, new Map(written), kept);
     // only its topics' evidence is kept
     const keys = new Set(page.topics.map((t) => t.key));
@@ -493,12 +507,15 @@ export class Writer {
       ...written.flatMap(([, w]) => statementsOf(w).flatMap((s) => s.facts)),
     ]);
     for (const id of Object.keys(record.facts)) if (!used.has(id)) delete record.facts[id];
-    const own = new Set(kept.map((k) => hashOf(k.text)));
-    run.put = { text, ...(record.saved && { before: record.saved }) };
+    run.put = {
+      text,
+      ...(present !== undefined && { from: hashOf(present) }),
+      ...(record.saved && { before: record.saved }),
+    };
     record.saved = {
       hash: hashOf(text),
       // a person's stay theirs
-      blocks: blockHashes(text, texts.sources).filter((h) => !own.has(h)),
+      blocks: blockHashes(this.#render(page, record, new Map(written), []), texts.sources),
       // its evidence as it was when it was written: what went since makes it out of date
       key: run.key,
       sources: texts.sources,
@@ -521,9 +538,35 @@ export class Writer {
     return "more";
   }
 
+  /** Whether all a statement rests on still stands. */
+  #standing(record: PageRecord) {
+    return (s: Statement) =>
+      s.facts.every((id) => {
+        const fact = record.facts[id];
+        return !!fact && this.#o.corpus.stands(fact);
+      });
+  }
+
   async #put(page: SitePage): Promise<"again"> {
+    const { state } = this.#o;
     const run = this.#run;
-    if (run.put) await this.#o.save(page.file, run.put.text);
+    if (run.put) {
+      const text = await this.#o.read(page.file);
+      const now = text === undefined ? undefined : hashOf(text);
+      if (now !== hashOf(run.put.text)) {
+        const record = this.#record(page);
+        const said = (record.saved?.written ?? []).flatMap(([, w]) => statementsOf(w));
+        if (now !== run.put.from || !said.every(this.#standing(record))) {
+          // the host stopped here, and the page or its files changed since: made again from them
+          takeBack(state, text);
+          run.topic = 0;
+          run.round = 0;
+          run.phase = Object.keys(run.drafts).length ? "save" : "gather";
+          return "again";
+        }
+        await this.#o.save(page.file, run.put.text);
+      }
+    }
     run.put = undefined;
     run.topic = 0;
     run.phase = "yours";
@@ -536,7 +579,9 @@ export class Writer {
     const run = this.#run;
     const record = this.#record(page);
     const text = (await this.#o.read(page.file)) ?? "";
-    const own = keptBlocks(text, record.saved?.blocks ?? [], texts.sources).slice(run.topic);
+    const own = keptBlocks(text, record.saved?.blocks ?? [], texts.sources)
+      .filter(says)
+      .slice(run.topic);
     if (!own.length) {
       this.#next();
       return "again";

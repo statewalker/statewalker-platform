@@ -2,6 +2,7 @@
 // what is planted without support never stays, a change rewrites only its pages, no page cites a
 // file its readers cannot open, a person's text is kept.
 
+import { ListJobs } from "@statewalker/system.jobs/api";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { NewSite, WriteSite } from "../src/api.js";
 import { TIMES } from "../src/sites.js";
@@ -99,6 +100,23 @@ test("nothing changed: nothing is asked twice; one file changed: only its pages"
   ]);
 }, 60_000);
 
+test("two sites made from everything do not start each other", async () => {
+  const every = CONTENTS.replace(/sources:[\s\S]*?---/, 'sources: ["**"]\n---');
+  const a = await start(every);
+  await a.write("other/contents.md", every);
+  await a.site();
+  await a.site({ uri: `${ROOT}/other` });
+  const jobs = async () => (await a.run(ListJobs)).jobs.length;
+  await a.write("src/plan.md", "# Plan\n\nPlanning starts in April.\n");
+  for (const site of ["about", "other"])
+    await until(async () => (await a.read(`${site}/planning.md`))?.includes("April"));
+  await a.rest();
+  const before = await jobs();
+  // several times the wait before a change is looked at, and the files' rest
+  await new Promise((r) => setTimeout(r, 1000));
+  expect(await jobs()).toBe(before);
+}, 60_000);
+
 test("a site that only marks its pages waits for a person", async () => {
   const a = await start(CONTENTS.replace("---\n# ", "when-files-change: mark\n---\n# "));
   await a.site();
@@ -115,7 +133,8 @@ test("a person's paragraph stays, is checked, and stops the rewriting by itself"
   const a = await start();
   await a.site();
   const text = (await a.read("about/planning.md")) ?? "";
-  await a.write("about/planning.md", text.replace("## Sources", "Bring cake.\n\n## Sources"));
+  const mine = text.replace("## Sources", "## Food\n\nBring cake.\n\n## Sources");
+  await a.write("about/planning.md", `${mine}\nCall Anna.\n`);
   expect((await a.states())["planning.md"]).toBe("edited");
   await a.write("src/plan.md", "# Plan\n\nPlanning starts in April.\n");
   await until(async () => (await a.states())["planning.md"] === "outdated");
@@ -124,7 +143,8 @@ test("a person's paragraph stays, is checked, and stops the rewriting by itself"
   await a.site();
   const now = (await a.read("about/planning.md")) ?? "";
   expect(now).toContain("April");
-  expect(now).toContain("Bring cake.");
+  expect(now).toContain("## Food\n\nBring cake.\n\n## Sources");
+  expect(now).toMatch(/Call Anna\.\n$/);
   expect(now).not.toContain("March");
   expect(await a.read("about/verification.md")).toContain("Nothing says bring");
 }, 60_000);

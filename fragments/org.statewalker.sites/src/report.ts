@@ -3,7 +3,7 @@
 // support, and some statements picked at random for a person to check.
 
 import { CONTENTS, type Contents } from "./contents.js";
-import { escaped, linkTo } from "./page.js";
+import { escaped, type Fact, linkTo } from "./page.js";
 import { type Change, type SiteState, statementsOf } from "./state.js";
 import type { Say } from "./texts.js";
 import { hashOf } from "./words.js";
@@ -19,6 +19,8 @@ export function renderReport(o: {
   /** The pages that are not up to date, each with why. */
   waiting: { file: string; title: string; why: string }[];
   unread: readonly string[];
+  /** Whether a fact's file still holds its words, for every reader of the site. */
+  stands(fact: Fact): boolean;
   say: Say;
 }): string {
   const { contents, folder, state, say } = o;
@@ -29,11 +31,19 @@ export function renderReport(o: {
     const record = state.pages[file];
     return record ? [{ file, record }] : [];
   });
-  const statements = pages.flatMap(({ file, record }) =>
+  // what no longer stands is not repeated here: a reader may not open its file any more
+  const all = pages.flatMap(({ file, record }) =>
     (record.saved?.written ?? []).flatMap(([, w]) =>
       statementsOf(w).map((statement) => ({ file, record, statement })),
     ),
   );
+  const statements = all.filter(({ record, statement }) =>
+    statement.facts.every((id) => record.facts[id] && o.stands(record.facts[id])),
+  );
+  const gone = new Set(
+    pages.filter((p) => !Object.values(p.record.facts).every(o.stands)).map((p) => p.file),
+  );
+  const told = pages.filter((p) => !gone.has(p.file));
   const blocks = [
     `# ${escaped(say("report.title", { site: o.title }))}`,
     `[${escaped(o.title)}](${CONTENTS})`,
@@ -49,20 +59,22 @@ export function renderReport(o: {
       : `- **${say("report.rewritten")}**: ${escaped(c.from)}  \n  ${escaped(c.reason)}  \n  ${escaped(c.to)}`;
 
   blocks.push(`## ${say("report.changes")}`);
-  const changes = pages.filter((p) => p.record.changes.length);
+  const changes = told.filter((p) => p.record.changes.length);
   if (!changes.length) blocks.push(say("report.changes.none"));
   for (const { file, record } of changes)
     blocks.push(`### ${pageLink(file)}`, record.changes.map(changed).join("\n"));
 
   blocks.push(`## ${say("report.conflicts")}`);
-  const conflicts = state.conflicts.filter((c) => titles.has(c.a.file) && titles.has(c.b.file));
+  const conflicts = state.conflicts.filter((c) =>
+    [c.a.file, c.b.file].every((file) => titles.has(file) && !gone.has(file)),
+  );
   if (!conflicts.length) blocks.push(say("report.conflicts.none"));
   for (const { a, b, reason } of conflicts)
     blocks.push(
       `- ${pageLink(a.file)}: ${escaped(a.text)}\n- ${pageLink(b.file)}: ${escaped(b.text)}\n\n${escaped(reason)}`,
     );
 
-  const yours = pages.filter((p) => p.record.unsupported.length);
+  const yours = told.filter((p) => p.record.unsupported.length);
   if (yours.length) blocks.push(`## ${say("report.yours")}`);
   for (const { file, record } of yours)
     blocks.push(

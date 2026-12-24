@@ -4,7 +4,15 @@
 import { expect, test } from "vitest";
 import { fileFor, isContents, parseContents, writeContents } from "../src/contents.js";
 import { chosen } from "../src/masks.js";
-import { blockHashes, escaped, type Fact, keptBlocks, linkTo, renderPage } from "../src/page.js";
+import {
+  blockHashes,
+  escaped,
+  type Fact,
+  type Kept,
+  keptBlocks,
+  linkTo,
+  renderPage,
+} from "../src/page.js";
 import { codeCheck, noteOf } from "../src/verify.js";
 import { Finder, hashOf, holds, numbersIn, unknownNumbers } from "../src/words.js";
 
@@ -190,7 +198,7 @@ test("a page links each statement to the exact words, and reads as text whatever
   const [top, agreed] = page.topics;
   const facts = new Map([["a", fact("a", 'The "offer" is 12', "clients/dupont/my offer (1).md")]]);
   const say = (text: string) => [[{ text, facts: ["a"] }]];
-  const render = (first: string, kept: { heading: string; text: string }[] = []) =>
+  const render = (first: string, kept: Kept[] = []) =>
     renderPage({
       page,
       folder: "dupont-site",
@@ -213,6 +221,33 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(kept).toEqual([{ heading: "Agreed amounts", text: "Mine,\non two lines." }]);
   const again = render("New text", kept);
   expect(again).toContain("## Agreed amounts\n\nMine,\non two lines.\n\n## Sources");
+  // headings of their own, properties, and what is written after or in the list of sources
+  const list = text.slice(text.indexOf("1. ["));
+  const mine = `---\ntags: [x]\n---\n${text
+    .replace("## Agreed", "## Open questions\n\nWho signs?\n\n## Agreed")
+    .replace(
+      list,
+      `${list.trim()}\n2. My ledger, box 4.\n\nCall the bank.\n\n### Later\n\n\`\`\`\nopen\n`,
+    )}`;
+  const all = keptBlocks(mine, saved, "Sources");
+  expect(all.map((k) => [k.at ?? k.heading, k.text])).toEqual([
+    ["top", "---\ntags: [x]\n---"],
+    ["", "## Open questions"],
+    ["", "Who signs?"],
+    ["end", "2. My ledger, box 4."],
+    ["end", "Call the bank."],
+    ["end", "### Later"],
+    ["end", "```\nopen\n```"],
+  ]);
+  const whole = render("New text", all);
+  expect(whole).toMatch(/^---\ntags: \[x\]\n---\n\n# Budget\n\nNew text/);
+  expect(whole).toContain("## Open questions\n\nWho signs?\n\n## Agreed amounts");
+  expect(whole).toMatch(
+    /2\. My ledger, box 4\.\n\nCall the bank\.\n\n### Later\n\n```\nopen\n```\n$/,
+  );
+  // and once more: nothing is doubled, nothing is lost
+  const next = blockHashes(render("New text"), "Sources");
+  expect(keptBlocks(whole, next, "Sources")).toEqual(all);
   expect(escaped("1. a\n# b")).toBe("1\\. a # b");
   expect(escaped("- a & b &lt;")).toBe("\\- a & b \\&lt;");
   expect(linkTo("", "a#b/c.md")).toBe("a%23b/c.md");

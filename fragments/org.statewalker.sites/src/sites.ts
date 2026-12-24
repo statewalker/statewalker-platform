@@ -14,7 +14,14 @@ import { chosen } from "./masks.js";
 import type { PageTexts } from "./page.js";
 import { renderReport } from "./report.js";
 import { newRun, Writer } from "./run.js";
-import { emptyState, type PageRecord, readState, type SiteState, statementsOf } from "./state.js";
+import {
+  emptyState,
+  type PageRecord,
+  readState,
+  type SiteState,
+  statementsOf,
+  takeBack,
+} from "./state.js";
 import { type Say, TEXTS, type TextKey } from "./texts.js";
 import { hashOf } from "./words.js";
 import type { Begun, Worked } from "./workflow.js";
@@ -222,10 +229,19 @@ export class Sites {
     }
     const site = await siteAt(this.#ws, addressOf(params.site));
     if (!site) return { ok: false };
+    // another's that was stopped
+    await this.#leave(site.uri, state);
     state.run = newRun(job, await this.contents(site), params);
     await this.#keep(site.uri, state);
     this.#tell(site.uri);
     return { ok: true };
+  }
+
+  /** Ends a run where it is: a page's text that was not written yet is given up. */
+  async #leave(site: string, state: SiteState): Promise<void> {
+    const file = state.run?.put && state.run.pages[state.run.at];
+    if (file) takeBack(state, await textAt(this.#ws, `${site}/${file}`));
+    state.run = undefined;
   }
 
   async work(job: string, params: WriteParams, caller: string | undefined, user: string) {
@@ -300,15 +316,21 @@ export class Sites {
     const site = await siteAt(ws, addressOf(params.site));
     if (!site) return null;
     const say = await sayIn(ws);
-    state.run = undefined;
+    await this.#leave(site.uri, state);
     state.checked = Date.now();
+    const corpus = await corpusOf(ws, site, (await this.contents(site)).sources);
+    // the pages this run did not look at may rest on what went, or was hidden, since
+    for (const record of Object.values(state.pages)) {
+      const said = (record.saved?.written ?? []).flatMap(([, w]) => statementsOf(w));
+      const facts = said.flatMap((s) => s.facts.map((id) => record.facts[id]));
+      if (facts.some((f) => !f || !corpus.stands(f))) record.mark ??= "outdated";
+    }
     await this.#keep(site.uri, state);
     await this.#jobs().ended(site.uri, job);
     const { contents, pages } = await this.status(site);
     const marked = pages.filter((p) => p.state === "outdated").length;
     const title = contents.title || site.name;
     if (params.mode === "write") {
-      const corpus = await corpusOf(ws, site, contents.sources);
       await this.#file(site.uri, REPORT).write(
         renderReport({
           title,
@@ -321,6 +343,7 @@ export class Sites {
               : [],
           ),
           unread: corpus.unread,
+          stands: corpus.stands,
           say,
         }),
       );
@@ -375,7 +398,8 @@ export class Sites {
     const look = async () => {
       const changed = [...uris];
       uris.clear();
-      for (const uri of await this.#jobs().known()) {
+      const known = await this.#jobs().known();
+      for (const uri of known) {
         if (stopped) return;
         const site = await siteAt(ws, addressOf(uri));
         if (!site) {
@@ -386,7 +410,8 @@ export class Sites {
         const mine = changed.filter(
           ([u]) =>
             under(u, site.project) &&
-            !under(u, site.uri) &&
+            // no site is a source of another: two would start each other for ever
+            !known.some((other) => under(u, other)) &&
             // a folder moved or removed: any file of it
             (chosen(sources, u.slice(site.project.length + 1)) || !/\.[^./]+$/.test(u)),
         );

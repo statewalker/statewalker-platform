@@ -1,6 +1,6 @@
 // A page as it is saved: its statements, each with the numbers of its sources, then the sources
 // with the exact words. A number links the file and shows the words. What a person wrote on the page
-// is kept under its heading.
+// is kept where it is: under its heading, with the headings of its own.
 
 import type { SectionPlace } from "@statewalker/system.files/api";
 import type { SitePage, Topic } from "./contents.js";
@@ -38,6 +38,8 @@ export type Written = Statement[][];
 /** A person's own paragraph, and the heading it is under ("": the page's first part). */
 export interface Kept {
   heading: string;
+  /** Before the page's title (its properties), or after its list of sources. */
+  at?: "top" | "end";
   text: string;
 }
 
@@ -98,11 +100,14 @@ export function renderPage(o: {
   };
   const kept = [...o.kept];
   const keptUnder = (heading: string) => {
-    const own = kept.filter((k) => k.heading === heading);
+    const own = kept.filter((k) => !k.at && k.heading === heading);
     for (const k of own) kept.splice(kept.indexOf(k), 1);
     return own.map((k) => k.text);
   };
-  const blocks = [`# ${escaped(page.title)}`];
+  const blocks = [
+    ...kept.filter((k) => k.at === "top").map((k) => k.text),
+    `# ${escaped(page.title)}`,
+  ];
   const add = (topic: Topic) => {
     if (topic.depth)
       blocks.push(`${"#".repeat(Math.min(6, topic.depth + 1))} ${escaped(topic.title)}`);
@@ -121,7 +126,7 @@ export function renderPage(o: {
   };
   for (const topic of page.topics) add(topic);
   // a person's, whose heading is gone
-  blocks.push(...kept.map((k) => k.text));
+  blocks.push(...kept.filter((k) => !k.at).map((k) => k.text));
   if (numbers.size) {
     blocks.push(`## ${texts.sources}`);
     blocks.push(
@@ -135,21 +140,36 @@ export function renderPage(o: {
         .join("\n"),
     );
   }
+  blocks.push(...kept.filter((k) => k.at === "end").map((k) => k.text));
   return `${blocks.join("\n\n")}\n`;
 }
 
-/** A page's blocks, each under its heading; the list of sources is left out. */
-function blocksOf(text: string, sources: string): Kept[] {
-  const blocks: Kept[] = [];
-  let heading = "";
+/** One line, as it is compared with those saved. */
+const hashLine = (line: string) => hashOf(line.trim());
+
+interface Block extends Kept {
+  /** A heading's own title. */
+  title?: string;
+}
+
+/** A page's blocks, its headings among them. `known`: the fingerprints of the headings that are the
+ * page's own; the others are text like any, under the one before. */
+function blocksOf(text: string, sources: string, known?: ReadonlySet<string>): Block[] {
+  const blocks: Block[] = [];
+  let rest = text.replace(/\r\n?/g, "\n");
+  const front = /^---[ \t]*\n(?:[\s\S]*?\n)?---[ \t]*(?:\n|$)/.exec(rest)?.[0];
+  if (front) {
+    blocks.push({ heading: "", at: "top", text: front.trimEnd() });
+    rest = rest.slice(front.length);
+  }
+  let place: Pick<Kept, "heading" | "at"> = { heading: "" };
   let block: string[] = [];
   let fence = "";
-  let listed = false;
   const close = () => {
-    if (block.length && !listed) blocks.push({ heading, text: block.join("\n") });
+    if (block.length) blocks.push({ ...place, text: block.join("\n") });
     block = [];
   };
-  for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
+  for (const line of rest.split("\n")) {
     const mark = /^\s{0,3}(```+|~~~+)/.exec(line)?.[1];
     if (fence) {
       block.push(line);
@@ -157,25 +177,54 @@ function blocksOf(text: string, sources: string): Kept[] {
       continue;
     }
     if (mark) fence = mark;
-    const title = /^(#{1,6})\s+(\S.*)$/.exec(line);
-    if (title) {
+    const [, level, written] = /^(#{1,6})\s+(\S.*)$/.exec(line) ?? [];
+    if (level && written) {
       close();
-      heading =
-        title[1] === "#" ? "" : (title[2] as string).replace(/\\(?=[^\p{L}\p{N}\s])/gu, "").trim();
-      listed = title[1] === "##" && heading === sources;
+      const title = written.replace(/\\(?=[^\p{L}\p{N}\s])/gu, "").trim();
+      if (!known || known.has(hashLine(line)))
+        place =
+          level === "##" && title === sources
+            ? { heading: "", at: "end" }
+            : { heading: level === "#" ? "" : title };
+      blocks.push({ ...place, text: line.trimEnd(), title });
     } else if (line.trim()) block.push(line.trimEnd());
     else close();
   }
+  // left open, it would take in what is written after it
+  if (fence) block = [...block.join("\n").trimEnd().split("\n"), fence];
   close();
   return blocks;
 }
 
-/** The fingerprints of a page's blocks, as it is saved. */
-export const blockHashes = (text: string, sources: string) =>
-  blocksOf(text, sources).map((b) => hashOf(b.text));
+/** The list of sources is known by its lines: a person may write between them. */
+const hashesOf = (b: Block): string[] =>
+  b.title !== undefined
+    ? [hashLine(b.text)]
+    : b.at === "end"
+      ? b.text.split("\n").map(hashLine)
+      : [hashOf(b.text)];
 
-/** What a person wrote on the page since: the blocks that were not there when it was saved. */
+/** The fingerprints of a page's blocks, as it is written. */
+export const blockHashes = (text: string, sources: string) => [
+  ...new Set(blocksOf(text, sources).flatMap(hashesOf)),
+];
+
+/** What a person wrote on the page since: what was not there when it was saved, headings too. */
 export function keptBlocks(text: string, saved: readonly string[], sources: string): Kept[] {
   const known = new Set(saved);
-  return blocksOf(text, sources).filter((b) => !known.has(hashOf(b.text)));
+  return blocksOf(text, sources, known).flatMap(({ title, ...block }) => {
+    const own =
+      title === undefined && block.at === "end"
+        ? block.text
+            .split("\n")
+            .filter((line) => !known.has(hashLine(line)))
+            .join("\n")
+        : hashesOf({ ...block, ...(title !== undefined && { title }) }).every((h) => known.has(h))
+          ? ""
+          : block.text;
+    return own ? [{ ...block, text: own }] : [];
+  });
 }
+
+/** Whether a person's block says something: a heading or the page's properties do not. */
+export const says = (kept: Kept) => kept.at !== "top" && !/^#{1,6}\s.*$/.test(kept.text);

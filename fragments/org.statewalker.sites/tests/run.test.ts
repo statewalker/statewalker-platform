@@ -1,12 +1,13 @@
-// The run itself (run.ts) without an application: cut between a page's writing and its state, and
-// a page that cannot be written.
+// The run itself (run.ts) without an application: stopped around a page's writing, with the page or
+// its files changed meanwhile, a page that cannot be written, and one that is a person's.
 
 import type { ModelApi } from "@statewalker/system.agents/api";
 import { beforeEach, expect, test } from "vitest";
+import type { WriteParams } from "../src/api.js";
 import { parseContents } from "../src/contents.js";
 import type { Corpus, PassageOf } from "../src/corpus.js";
 import { newRun, Writer } from "../src/run.js";
-import { emptyState, readState, type SiteState } from "../src/state.js";
+import { emptyState, readState, type SiteState, takeBack } from "../src/state.js";
 import { Finder, plain } from "../src/words.js";
 import { answer, model, reset } from "./model.js";
 
@@ -34,13 +35,14 @@ function corpusOf(text: string): Corpus {
   };
 }
 const files = new Map<string, string>();
-const writer = (state: SiteState, text: string, save?: () => Promise<void>) =>
+const WRITE: WriteParams = { site: "resource://w/works", mode: "write" };
+const writer = (state: SiteState, text: string, save?: () => Promise<void>, params = WRITE) =>
   new Writer({
     site: { uri: "resource://w/works", name: "works", project: "resource://w", folder: "works" },
     contents,
     corpus: corpusOf(text),
     state,
-    params: { site: "resource://w/works", mode: "write" },
+    params,
     model: api,
     caller: "alice",
     texts: { sources: "Sources", nothing: "Nothing.", place: () => "" },
@@ -50,10 +52,10 @@ const writer = (state: SiteState, text: string, save?: () => Promise<void>) =>
     log: () => {},
   });
 const begin = (state: SiteState) => {
-  state.run = newRun("job", contents, { site: "resource://w/works", mode: "write" });
+  state.run = newRun("job", contents, WRITE);
 };
-const go = async (state: SiteState, text: string) => {
-  while ((await writer(state, text).step()) !== "done");
+const go = async (state: SiteState, text: string, params = WRITE) => {
+  while ((await writer(state, text, undefined, params).step()) !== "done");
 };
 const copy = (state: SiteState) => readState(JSON.stringify(state));
 
@@ -92,4 +94,69 @@ test("a page that cannot be written is failed, and what was saved stays known", 
   while (state.pages["budget.md"]?.mark !== "failed")
     await writer(state, "The budget is 1500 euros.", no).step();
   expect(state.pages["budget.md"]).toMatchObject({ saved, error: "Read only" });
+});
+
+/** A page written from 1200 euros, then a run stopped before it writes 1500. */
+async function stopped() {
+  files.clear();
+  const state = emptyState();
+  begin(state);
+  await go(state, "The budget is 1200 euros.");
+  begin(state);
+  while (state.run?.phase !== "put") await writer(state, "The budget is 1500 euros.").step();
+  return state;
+}
+
+test("a run given up before its page is written: the next one writes it", async () => {
+  const state = await stopped();
+  takeBack(state, files.get("budget.md"));
+  expect(state.run?.written).toEqual([]);
+  begin(state);
+  await go(state, "The budget is 1500 euros.");
+  expect(files.get("budget.md")).toContain("1500");
+  expect(files.get("budget.md")).not.toContain("1200");
+});
+
+test("a page changed while the host was down keeps what the person wrote", async () => {
+  const state = await stopped();
+  files.set("budget.md", `${files.get("budget.md")}\nCall the bank.\n`);
+  await go(copy(state), "The budget is 1500 euros.");
+  const page = files.get("budget.md") ?? "";
+  expect(page).toContain("1500");
+  expect(page).not.toContain("1200");
+  expect(page.match(/Call the bank/g)).toHaveLength(1);
+});
+
+test("changed after it was written, its state not kept: no text is doubled or lost", async () => {
+  const state = await stopped();
+  const kept = copy(state);
+  await writer(state, "The budget is 1500 euros.").step();
+  files.set("budget.md", `${files.get("budget.md")}\nCall the bank.\n`);
+  await go(kept, "The budget is 1500 euros.");
+  const page = files.get("budget.md") ?? "";
+  expect(page.match(/The budget is 1500 euros\. \[1\]/g)).toHaveLength(1);
+  expect(page.match(/Call the bank/g)).toHaveLength(1);
+});
+
+test("what no longer stands when the page is written is left out, and the page is out of date", async () => {
+  const state = await stopped();
+  await go(state, "Nothing of it.");
+  expect(files.get("budget.md")).not.toMatch(/1200|1500/);
+  expect(state.pages["budget.md"]?.mark).toBe("outdated");
+});
+
+test("a page that stood there before is a person's, until it is asked for by itself", async () => {
+  files.clear();
+  const own = "---\na: 1\n---\n# My budget\n\n## Income\n\nMine.\n\n## Sources\n\nMy ledger.\n";
+  files.set("budget.md", own);
+  const state = emptyState();
+  begin(state);
+  await go(state, "The budget is 1200 euros.");
+  expect(files.get("budget.md")).toBe(own);
+  const params = { ...WRITE, only: "budget.md" };
+  state.run = newRun("job", contents, params);
+  await go(state, "The budget is 1200 euros.", params);
+  const page = files.get("budget.md") ?? "";
+  for (const part of ["1200", "a: 1", "# My budget", "## Income", "Mine.", "My ledger."])
+    expect(page).toContain(part);
 });

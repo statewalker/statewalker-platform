@@ -5,7 +5,7 @@
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.sites";
-const { command, adapter, change } = declare(ID);
+const { command, adapter } = declare(ID);
 
 /** Where a page of a site stands. */
 export const PAGE_STATES = [
@@ -150,6 +150,3 @@ export interface SiteJobsApi {
   forget(site: string): Promise<null>;
 }
 export const SiteJobs = adapter<SiteJobsApi>("jobs");
-
-/** A site's pages, or where they stand, changed. */
-export const SitesChanged = change<{ uri: string }>("changed");

@@ -4,6 +4,7 @@
 // member may have changed the file: what does not read as it should is as if it were not there.
 
 import type { Fact, Statement, Written } from "./page.js";
+import { hashOf } from "./words.js";
 
 /** What was found for a topic. */
 export interface TopicEvidence {
@@ -89,8 +90,9 @@ export interface Run {
   key: string;
   drafts: Record<string, Draft>;
   /** The page's new text, kept before it is written: a run cut there writes it again, and never
-   * takes its own text for a person's. With what was saved before, should writing fail. */
-  put?: { text: string; before?: SavedPage };
+   * takes its own text for a person's. With what was saved before, should it not be written, and
+   * the fingerprint of the page it was made from (none: there was no page). */
+  put?: { text: string; from?: string; before?: SavedPage };
   /** The pages written, and how many were left for the next run. */
   written: string[];
   left: number;
@@ -195,7 +197,7 @@ const runShape = has({
       changes,
     }),
   ),
-  put: maybe(has({ text: str, before: maybe(savedShape) })),
+  put: maybe(has({ text: str, from: maybe(str), before: maybe(savedShape) })),
   written: each(str),
   left: num,
   tries: num,
@@ -220,6 +222,31 @@ export function readState(text: string | undefined): SiteState {
   if (runShape(kept.run)) state.run = kept.run;
   if (num(kept.checked)) state.checked = kept.checked;
   return state;
+}
+
+/** Leaves the page's new text of `state.run` that was not written: what is saved is again what
+ * stands in the page, `text`. */
+export function takeBack(state: SiteState, text: string | undefined): void {
+  const { run } = state;
+  const file = run?.pages[run.at];
+  const record = file === undefined ? undefined : state.pages[file];
+  if (!run?.put || !record) return;
+  const { put } = run;
+  run.put = undefined;
+  const now = text === undefined ? undefined : hashOf(text);
+  // written, and its state was not kept
+  if (now === hashOf(put.text)) return;
+  run.written = run.written.filter((f) => f !== file);
+  const { saved } = record;
+  if (now === put.from || !saved) {
+    record.saved = put.before;
+    return;
+  }
+  // a person changed it since: what the model wrote, before or now, is not theirs
+  record.saved = {
+    ...(put.before ?? { ...saved, hash: "", key: "" }),
+    blocks: [...new Set([...(put.before?.blocks ?? []), ...saved.blocks])],
+  };
 }
 
 export const statementsOf = (written: Written): Statement[] => written.flat();

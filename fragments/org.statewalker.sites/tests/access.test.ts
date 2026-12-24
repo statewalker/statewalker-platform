@@ -40,6 +40,19 @@ test("a page is written again without what became hidden", async () => {
   expect(await a.read("about/.site/state.json")).not.toContain("bank");
 }, 60_000);
 
+test("the report repeats nothing of a file hidden since, on the pages this run left", async () => {
+  const a = await setup();
+  await share(a);
+  await a.site();
+  expect(await a.read("about/verification.md")).toContain("bank");
+  await a.app.call("setRules", [{ path: `${ROOT}/src/notes`, mode: "hidden", user: "carol" }]);
+  await a.site({ uri: `${SITE}/planning.md`, page: true });
+  const report = await a.read("about/verification.md");
+  expect(report).toContain("Planning starts in March");
+  expect(report).not.toMatch(/bank|300/);
+  expect((await a.states())["budget.md"]).toBe("outdated");
+}, 60_000);
+
 test("a reader sees the states, and may write nothing; a hidden site is none", async () => {
   const a = await setup();
   await share(a);
