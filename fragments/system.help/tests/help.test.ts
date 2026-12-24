@@ -18,7 +18,7 @@ async function opened(app: App, args: { topic?: string } = {}) {
   const model = () => page.model(surfaceId) as HelpModel;
   await page.until(() => model()?.labels);
   const search = async (query: string) => {
-    await page.act(surfaceId, "search", { query });
+    await app.run(ShowHelp, { query });
     await page.until(() => model().found?.query === query);
     return model().found?.topics.map((o) => o.id) ?? [];
   };
@@ -27,14 +27,14 @@ async function opened(app: App, args: { topic?: string } = {}) {
 
 test("the contents are every fragment's pages, by group; a page has its links and related ones", async () => {
   const app = await testApplication(fragments, { owner: "alice" });
-  const { page, surfaceId, model } = await opened(app);
+  const { page, model } = await opened(app);
   expect(model().contents.map((g) => g.title)).toEqual(["First steps", "Garden"]);
   expect(model().contents[1]?.topics.map((o) => o.title)).toEqual(["Watering", "Beds", "Compost"]);
   expect(model().contents[1]?.topics[1]?.summary).toBe("A bed holds plants.");
   expect(model().vocabulary.map((o) => o.term)).toContain("Plant");
   expect(model().page).toBeNull();
 
-  await page.act(surfaceId, "open", { topic: "test.garden/beds" });
+  await app.run(ShowHelp, { topic: "test.garden/beds" });
   await page.until(() => model().page);
   expect(model().page?.text).toContain("[watering](help:test.garden/water)");
   // the one it names first, then the one that shares its words
@@ -107,5 +107,17 @@ test("without the fragment its pages are gone, and one that fails keeps no other
   expect(await search("irrigation")).toEqual([]);
   expect(error).toHaveBeenCalled();
   error.mockRestore();
+  app.sleep();
+});
+
+test("a member who may only read opens pages and searches, in a window of their own", async () => {
+  const app = await testApplication(fragments, { owner: "alice" });
+  await app.call("share", "bob", "viewer");
+  const page = new Subscriber("bob", await app.connect("bob"));
+  const { surfaceId } = await app.runAs("bob", ShowHelp, { topic: "test.garden/beds" });
+  const model = () => page.model(surfaceId) as HelpModel;
+  await page.until(() => model()?.page?.title === "Beds");
+  await app.runAs("bob", ShowHelp, { query: "morning" });
+  await page.until(() => model().found?.topics.length === 1);
   app.sleep();
 });

@@ -19,13 +19,17 @@ const Shown = s.object({
   topic: s.optional(s.string({ description: "The page it shows; none: the contents" })),
 });
 
-/** Opens the help: on a page, or on its contents. */
+/** Opens the help: on a page, on its contents, or on a search. The window itself moves by it, not by
+ * actions of its view: a member who may only read runs none. */
 export const ShowHelp = command("show", {
   title: "Help",
   access: "read",
   input: {
     topic: s.optional(
       s.string({ description: 'A page, "<fragment id>/<page>"; the contents when absent' }),
+    ),
+    query: s.optional(
+      s.string({ description: "Words to search for, over what the window shows", maxLength: 200 }),
     ),
   },
   output: Shown,

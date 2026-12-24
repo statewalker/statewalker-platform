@@ -19,8 +19,9 @@ import { gather } from "./gather.js";
 import { workbenchHelp } from "./pages.js";
 import { views } from "./views.js";
 
-/** Opens the caller's Help window on `topic` (null: the contents); undefined leaves it as it is. */
-async function open(ctx: Ctx, topic: string | null | undefined) {
+/** Opens the caller's Help window with `shown`: a page (`topic`, null: the contents) or a search
+ * (`query`); without it, as it is. */
+async function open(ctx: Ctx, shown?: { topic?: string | null; query: string }) {
   const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
   const all = ctx.get(Views);
   const surfaceId = await all.open({
@@ -28,8 +29,8 @@ async function open(ctx: Ctx, topic: string | null | undefined) {
     type: HELP_TYPE,
     params: user ? { user } : {},
   });
-  if (topic !== undefined) await all.update(surfaceId, { topic, query: "" });
-  return { surfaceId, ...(topic ? { topic } : {}) };
+  if (shown) await all.update(surfaceId, shown);
+  return { surfaceId, ...(shown?.topic ? { topic: shown.topic } : {}) };
 }
 
 export default defineFragment({
@@ -43,10 +44,11 @@ export default defineFragment({
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => workbenchHelp }) }),
     command(
       ShowHelp,
-      async (ctx, { topic }) => {
+      async (ctx, { topic, query }) => {
+        if (query !== undefined) return open(ctx, { query });
         if (topic && !(await gather(ctx.workspace)).topics.some((o) => o.id === topic))
           return fail(ShowHelp, "no-topic", { topic });
-        return open(ctx, topic ?? null);
+        return open(ctx, { topic: topic ?? null, query: "" });
       },
       { menu: { menu: "help", group: "help", icon: "circle-help" } },
     ),
@@ -55,11 +57,11 @@ export default defineFragment({
       async (ctx, { view }) => {
         const type = view ? (await ctx.get(Views).get(view))?.type : undefined;
         // the Help window itself is in front: it stays on its page
-        if (type === HELP_TYPE) return open(ctx, undefined);
+        if (type === HELP_TYPE) return open(ctx);
         const { topics } = await gather(ctx.workspace);
         const about = (name?: string) => topics.find((o) => name && o.views.includes(name));
         const editor = type && view?.startsWith("editor:") ? ANY_EDITOR : undefined;
-        return open(ctx, (about(type) ?? about(editor))?.id ?? null);
+        return open(ctx, { topic: (about(type) ?? about(editor))?.id ?? null, query: "" });
       },
       { menu: { menu: "help", group: "help", order: 1, key: "F1", page: "view" } },
     ),

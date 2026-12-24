@@ -3,13 +3,20 @@
 // phone alike. A page's text is Markdown, drawn by the kit's `renderMarkdown`, which escapes it
 // first; its links to other pages are made here.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
+import { useModel } from "@statewalker/core.shell.browser";
 import { Button, Icon, Input } from "@statewalker/core.ui.view-shadcn";
 import { type ComponentProps, renderMarkdown } from "@statewalker/webrun-views-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { HELP_PANEL } from "../src/api.js";
+import { HELP_PANEL, ShowHelp } from "../src/api.js";
 import type { HelpModel, TermItem, TopicItem } from "../src/views.js";
+
+/** The page, which runs commands as its member. */
+let run: ClientContext["run"] | undefined;
+/** Moves the window by its command, not by an action of its view: a member who may only read runs
+ * no action. A page gone meanwhile leaves it where it is. */
+const show = (input: { topic?: string; query?: string }) =>
+  void run?.(ShowHelp.id, input).catch((e: unknown) => console.warn("The help:", e));
 
 /** After the last letter typed, before the search runs. */
 const PAUSE = 200;
@@ -95,7 +102,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
   const open = (topic: string) => {
     clearTimeout(pause.current);
     setTyped("");
-    runOn(client, surfaceId, "open", topic ? { topic } : {});
+    show(topic ? { topic } : {});
   };
   const back = () => {
     const to = trail.at(-1) ?? "";
@@ -106,7 +113,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
   const search = (query: string) => {
     setTyped(query);
     clearTimeout(pause.current);
-    pause.current = setTimeout(() => runOn(client, surfaceId, "search", { query }), PAUSE);
+    pause.current = setTimeout(() => show({ query }), PAUSE);
   };
   const follow = (e: MouseEvent) => {
     const link = (e.target as Element).closest<HTMLElement>("[data-topic]");
@@ -218,6 +225,11 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
       </div>
     </div>
   );
+}
+
+/** Keeps the page, to run commands as its member. */
+export function start(context: ClientContext): void {
+  run = context.run;
 }
 
 /** Registers HelpPanel; the window's title, icon and place come with its view type. */

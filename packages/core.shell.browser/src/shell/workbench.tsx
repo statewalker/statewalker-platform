@@ -108,6 +108,10 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
     context: name === "run" ? { page: PAGE, ...context } : context,
   });
 
+/** An open menu or dialog has the keys; a floating window (DockView's, a dialog that is not
+ * modal) leaves them. */
+const ASKING = '[role=menu], [role=dialog]:not([aria-modal="false"])';
+
 /** An item's arguments; with the view in front, for an item about it (`page: "view"`). */
 export const argsOf = (item: MenuItem): Json => ({
   ...(item.args ?? {}),
@@ -757,11 +761,10 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       if (own) {
         // never the browser's (printing, opening a file), even while a dialog waits
         e.preventDefault();
-        if (picking() || (!dialog && !document.querySelector("[role=menu], [role=dialog]")))
-          own.onSelect();
+        if (picking() || (!dialog && !document.querySelector(ASKING))) own.onSelect();
         return;
       }
-      const busy = dialog || document.querySelector("[role=menu], [role=dialog]");
+      const busy = dialog || document.querySelector(ASKING);
       // about the view in front (its help), whatever is typed in it; never the browser's own
       const about = e.defaultPrevented
         ? undefined

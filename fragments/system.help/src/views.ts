@@ -133,17 +133,5 @@ export const views = () => [
       await show(data, help, ctx);
     },
     components: () => [{ id: "root", component: HELP_PANEL }],
-    actions: {
-      /** Shows a page (`{ topic }`), or the contents. */
-      async open({ object, input, ctx }) {
-        object.data.topic = input.topic ? String(input.topic) : null;
-        object.data.query = "";
-        await show(object.data, await gather(ctx.workspace), ctx);
-      },
-      async search({ object, input, ctx }) {
-        object.data.query = String(input.query ?? "").slice(0, 200);
-        await show(object.data, await gather(ctx.workspace), ctx);
-      },
-    },
   }),
 ];

@@ -37,7 +37,7 @@ The help of an application: one Help window with the pages its fragments contrib
 `system.l10n/api` (adapter), `runtime/settings` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
 
-- `show` (`{ topic? }`) opens the window on a page or on the contents; `show-view` (`{ view? }`, the F1 key) on the page whose `views` name the type of that view, else, for a file's editor or viewer, on the page that names `ANY_EDITOR`, else on the contents. On the Help window itself it changes nothing. The page passes the view in front (`page: "view"` of a menu item).
+- `show` (`{ topic?, query? }`) opens the window on a page, on the contents or on a search; the window moves by this command too, so a member who may only read can use it; `show-view` (`{ view? }`, the F1 key) on the page whose `views` name the type of that view, else, for a file's editor or viewer, on the page that names `ANY_EDITOR`, else on the contents. On the Help window itself it changes nothing. The page passes the view in front (`page: "view"` of a menu item).
 - The pages are not kept here: `gather` asks every `HelpSource` of the workspace (`@statewalker/system.workbench/api`) each time, so a fragment's pages come and go with it. A text with no translation shows in English. A source that fails is left out and logged.
 - The window is a view per member (`help-<user>`). It floats, so the work it is about stays in use, and a tab's menu docks it. Its client half (`client/client.tsx`, `HelpPanel`) draws the Markdown escaped; only `[text](help:<page>)` makes a link.
 - A page lists the commands it explains with their menu and key, as the menus have them: a command in no menu of this application is left out.
@@ -48,7 +48,7 @@ The help of an application: one Help window with the pages its fragments contrib
 
 - `@statewalker/system.workbench` (`HelpSource`), `@statewalker/system.l10n` (`L10n`), `Views` and `Settings` from `@statewalker/core.sdk`.
 - `@statewalker/indexer-sqlite`, `indexer-fulltext`, `indexer-api` and `@statewalker/db-sqlite-do` for the index.
-- For the client half: `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`.
+- For the client half: `@statewalker/core.shell.browser` (`useModel`), `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`.
 
 ## Use
 

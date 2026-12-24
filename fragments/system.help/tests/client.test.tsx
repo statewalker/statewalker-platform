@@ -6,8 +6,8 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, HelpPanel, pageHtml } from "../client/client.js";
-import { HELP_PANEL, helpView } from "../src/api.js";
+import { activate, HelpPanel, pageHtml, start } from "../client/client.js";
+import { HELP_PANEL, helpView, ShowHelp } from "../src/api.js";
 import type { HelpModel } from "../src/views.js";
 
 const VIEW = helpView("alice");
@@ -50,7 +50,8 @@ function panel(first: HelpModel) {
   let model = first;
   const client = new ClientStub("test");
   vi.spyOn(client, "model").mockImplementation((() => model) as never);
-  const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
+  const run = vi.fn().mockResolvedValue({});
+  start({ run } as never);
   const props = { client, surfaceId: VIEW, props: {}, node: {} } as unknown as ComponentProps;
   const view = render(<HelpPanel {...props} />);
   const show = (next: HelpModel) => {
@@ -73,16 +74,16 @@ it("shows the contents and the vocabulary; a page opens, and Back returns", () =
   expect(screen.getByText("It grows.")).toBeTruthy();
   expect(button("Back").hasAttribute("disabled")).toBe(true);
   fireEvent.click(button(/^Beds/));
-  expect(run).toHaveBeenLastCalledWith(VIEW, { name: "open", context: { topic: "g/beds" } });
+  expect(run).toHaveBeenLastCalledWith(ShowHelp.id, { topic: "g/beds" });
   show(page);
   expect(screen.getByRole("heading", { name: "Beds" })).toBeTruthy();
   expect(screen.getByText("File menu")).toBeTruthy();
   expect(screen.getByText("Ctrl+B")).toBeTruthy();
   // a link of the text
   fireEvent.click(screen.getByRole("link", { name: "watering" }));
-  expect(run).toHaveBeenLastCalledWith(VIEW, { name: "open", context: { topic: "g/water" } });
+  expect(run).toHaveBeenLastCalledWith(ShowHelp.id, { topic: "g/water" });
   fireEvent.click(button("Back"));
-  expect(run).toHaveBeenLastCalledWith(VIEW, { name: "open", context: {} });
+  expect(run).toHaveBeenLastCalledWith(ShowHelp.id, {});
   show(contents);
   expect(button("Back").hasAttribute("disabled")).toBe(true);
 });
@@ -93,7 +94,7 @@ it("searches as one types; says when nothing is found", async () => {
   fireEvent.change(field, { target: { value: "wat" } });
   fireEvent.change(field, { target: { value: "water" } });
   await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
-  expect(run).toHaveBeenCalledWith(VIEW, { name: "search", context: { query: "water" } });
+  expect(run).toHaveBeenCalledWith(ShowHelp.id, { query: "water" });
   show({ ...contents, query: "water", found: { query: "water", topics: [water], terms: [] } });
   expect(screen.queryByRole("region", { name: "Garden" })).toBeNull();
   expect(button(/^Watering/)).toBeTruthy();
