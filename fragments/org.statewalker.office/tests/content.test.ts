@@ -255,6 +255,24 @@ test.each([
       `<text:p><text:a xlink:href="https://${"h".repeat(1900)}">${"<text:h>b</text:h>".repeat(2000)}</text:a></text:p>`,
     ),
   ],
+  [
+    "a long row repeated",
+    odf(
+      "spreadsheet",
+      `<table:table table:name="S"><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell></table:table-row><table:table-row table:number-rows-repeated="20000"><table:table-cell><text:p>${"x".repeat(5000)}</text:p></table:table-cell></table:table-row></table:table>`,
+    ),
+  ],
+  [
+    "many sheets of long names",
+    odf(
+      "spreadsheet",
+      Array.from(
+        { length: 20_000 },
+        (_, i) =>
+          `<table:table table:name="${"n".repeat(300)}${i}"><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell></table:table-row></table:table>`,
+      ).join(""),
+    ),
+  ],
   ["a run of backslashes", docx(wp(`${"\\".repeat(200_000)}.`))],
   ["tables in tables", docx("<w:tbl><w:tr><w:tc>".repeat(20_000))],
   ["too many paragraphs", docx("<w:p/>".repeat(300_000))],
@@ -310,6 +328,13 @@ test("what the limits say is read", () => {
     "",
   );
   expect(officeDocument("a", xlsx(shared, strings)).sections).toHaveLength(10);
+  const row = `<table:table-row>${"<table:table-cell><text:p>x</text:p></table:table-cell>".repeat(10)}</table:table-row>`;
+  const wide = `<table:table-row><table:table-cell><text:p>${"x".repeat(1100)}</text:p></table:table-cell></table:table-row>`;
+  for (const rows of [row.repeat(15_000), wide.repeat(1700)])
+    expect(
+      officeDocument("a", odf("spreadsheet", `<table:table table:name="S">${rows}</table:table>`))
+        .sections.length,
+    ).toBeGreaterThan(10);
   // 12 MB of content, most of it styles
   const text = `<text:p text:style-name="${"P".repeat(600)}">word</text:p>`.repeat(18_000);
   expect(officeDocument("a", odf("text", text)).sections).toHaveLength(1);

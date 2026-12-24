@@ -2,13 +2,16 @@
 // links, its tables and footnotes; a spreadsheet's sheets; a presentation's slides. Deleted text and
 // comments are left out.
 
+import { TooLarge } from "@statewalker/fragment.compare/archive";
 import { attribute, decode, type Tag, tagsOf } from "@statewalker/fragment.compare/xml";
 import type { ContentDocument } from "@statewalker/system.files/api";
 import { documentOf } from "@statewalker/system.files/content";
 import { type Sheet, workbookDocument } from "./grid.js";
 import {
+  Budget,
   byHeadings,
   type Item,
+  LIMIT,
   linkOf,
   marked,
   Paragraphs,
@@ -164,7 +167,8 @@ function text(source: Source): ContentDocument {
 
 function spreadsheet(source: Source): ContentDocument {
   const { archive, budget } = source;
-  const reader = new Text(source, new Map());
+  // what a cell says counts where it is written out, once for each time it is repeated
+  const reader = new Text({ ...source, budget: new Budget(false) }, new Map());
   const sheets: Sheet[] = [];
   let sheet: Sheet | undefined;
   let cells = new Map<number, string>();
@@ -194,9 +198,12 @@ function spreadsheet(source: Source): ContentDocument {
       }
       if (closes) {
         // an empty row stands for all that follow; one that says something is there as often as told
+        let size = 0;
+        for (const words of cells.values()) size += words.length;
         if (cells.size && sheet)
           for (let i = 0; i < rowCount; i++) {
             budget.item(cells.size);
+            budget.text(size);
             sheet.rows.push({ at: at + i, cells });
           }
         at += rowCount;
@@ -211,8 +218,8 @@ function spreadsheet(source: Source): ContentDocument {
         const words = date ? date.replace("T", " ").replace(/ 00:00:00.*$/, "") : lines.join("\n");
         if (words.trim())
           for (let i = 0; i < cellCount; i++) {
-            budget.item();
-            budget.text(words.length);
+            // a row that repeats a cell without end
+            if (cells.size > LIMIT.items) throw new TooLarge();
             cells.set(column + i, words);
           }
         column += cellCount;

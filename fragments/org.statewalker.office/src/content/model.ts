@@ -38,18 +38,23 @@ const isTable = (item: Item): item is Table => "rows" in item;
 /** The most paragraphs, runs and cells read from one document, and tables one inside another. */
 export const LIMIT = { items: 200_000, tables: 50 };
 
-/** Counts what is made of a document, and refuses too much. */
+/** Counts what is made of a document, and refuses too much; `limited` false, for what is counted
+ * elsewhere. */
 export class Budget {
   #items = 0;
   #text = 0;
+  readonly #limited: boolean;
+  constructor(limited = true) {
+    this.#limited = limited;
+  }
   /** One more paragraph, run or cell, or `n` of them. */
   item(n = 1): void {
     this.#items += n;
-    if (this.#items > LIMIT.items) throw new TooLarge();
+    if (this.#limited && this.#items > LIMIT.items) throw new TooLarge();
   }
   text(size: number): void {
     this.#text += size;
-    if (this.#text > MAX_CONTENT) throw new TooLarge();
+    if (this.#limited && this.#text > MAX_CONTENT) throw new TooLarge();
   }
 }
 
