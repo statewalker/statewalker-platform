@@ -37,13 +37,25 @@ const textOf = (bytes: Uint8Array) =>
   [...xmlOf(bytes).matchAll(/<w:t[^>]*>([^<]*)</g)].map((m) => m[1]).join("");
 const buffer = (bytes: Uint8Array) => bytes.slice().buffer as ArrayBuffer;
 
-const shown = vi.hoisted(() => ({ editor: {} as object }));
+interface Paragraph {
+  type: "paragraph";
+  sourceXml?: string;
+  children: { type: "image"; paintBounds?: object }[];
+}
+const shown = vi.hoisted(() => ({
+  editor: {} as object,
+  nodes: () => [] as Paragraph[],
+}));
 // the engine writes the text only: the note is left out
 vi.mock("@extend-ai/react-docx", () => ({
   parseDocx: async (bytes: ArrayBuffer) => bytes,
-  buildDocModel: async () => ({}),
-  serializeDocx: async (_: unknown, bytes: ArrayBuffer) =>
-    buffer(word(textOf(new Uint8Array(bytes)))),
+  buildDocModel: async () => ({ nodes: shown.nodes() }),
+  // it refuses a floating shape in a paragraph it writes anew, while it knows where it is painted
+  serializeDocx: async ({ nodes }: { nodes: Paragraph[] }, bytes: ArrayBuffer) => {
+    if (nodes.some((p) => !p.sourceXml && p.children.some((c) => c.paintBounds)))
+      throw new Error("Inline image paint bounds require an inline layout frame");
+    return buffer(word(textOf(new Uint8Array(bytes))));
+  },
   useDocxEditor: () => {
     const [documentLoadNonce, load] = useState(0);
     const importDocxFile = useCallback(async () => load((n) => n + 1), []);
@@ -62,7 +74,10 @@ vi.mock("@extend-ai/react-docx", () => ({
   ),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  shown.nodes = () => [];
+});
 const t = (key: LabelKey) => LABELS[key];
 let documents = 0;
 
@@ -156,6 +171,17 @@ test("a save checks the file, then writes the edits with what the engine leaves 
   await d.save();
   expect(d.run).toHaveBeenLastCalledWith(PrepareSave.id, { uri: d.uri, rev: revisionOf(saved) });
   expect(xmlOf(d.write.mock.calls[1]?.[1] as Uint8Array)).toContain("footnoteReference");
+});
+
+test("a document with a floating text box is saved", async () => {
+  shown.nodes = () => [
+    { type: "paragraph", sourceXml: "<w:p/>", children: [{ type: "image", paintBounds: {} }] },
+  ];
+  const page = await open(word("One", NOTE));
+  page.edit("One more");
+  await act(() => page.now.save());
+  expect(page.write).toHaveBeenCalledTimes(1);
+  expect(textOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toBe("One more");
 });
 
 test("text being typed is unsaved before it is in the engine's model", async () => {
