@@ -156,6 +156,16 @@
               "title": "Settings"
             },
             {
+              "id": "system.help/show",
+              "source": "system.help",
+              "title": "Help"
+            },
+            {
+              "id": "system.help/show-view",
+              "source": "system.help",
+              "title": "Help on This View"
+            },
+            {
               "id": "system.jobs/list",
               "source": "system.jobs",
               "title": "Jobs"

@@ -13,6 +13,7 @@ test("the chat application is the files app's fragments but the editors, plus ch
     "system.files",
     "system.l10n",
     "system.workbench",
+    "system.help",
     "system.explorer",
     "org.statewalker.markdown",
     "org.statewalker.image",

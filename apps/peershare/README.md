@@ -9,7 +9,7 @@ session origin of its own, and the member can revoke a Guest at any time.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.peershare`, "PeerShare", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare).
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.peershare/show`.
 
@@ -77,7 +77,7 @@ on a test application of its own (`fragments/org.statewalker.peershare/tests/app
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

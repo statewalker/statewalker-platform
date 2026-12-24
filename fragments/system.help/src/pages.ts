@@ -1,0 +1,78 @@
+// The help's own pages: the workbench every application has. English here; the other languages are
+// the sidecar's, under `help.*`.
+
+import type { HelpContribution } from "@statewalker/system.workbench/api";
+
+export const workbenchHelp: HelpContribution = {
+  groups: [{ id: "start", title: "First steps", order: 0 }],
+  topics: [
+    {
+      id: "windows",
+      group: "start",
+      title: "Arrange the windows",
+      text: `Each view (a file, the explorer, this help) is a tab. Click a tab to bring its view to the front.
+
+- Drag a tab to another side of the page, or onto other tabs.
+- The arrow on a tab opens a menu that moves the view to the left, the centre or the right.
+- **Float** makes it a window over the others. This help opens that way.
+- **Reset location** puts the view back where it opens by itself.
+
+The page remembers where you put your views. On a phone one view shows at a time, and the row at the top lists them.`,
+      keywords: ["tab", "panel", "layout", "dock", "float", "move", "split"],
+      related: ["commands"],
+    },
+    {
+      id: "commands",
+      group: "start",
+      title: "Find a command",
+      text: `Press \`Ctrl+P\` and type a few letters of what you want to do. The list holds every command of the menus, with the menu it is in and its key. \`Enter\` runs the one chosen.
+
+The Edit menu and the tools under the menu bar follow the document you work in. Without a document they are grey or absent.
+
+Press \`F1\` for help on the view in front. On a Mac, use Cmd where a key says Ctrl.`,
+      keywords: ["shortcut", "shortcuts", "keyboard", "key", "keys", "menu", "palette"],
+      related: ["settings"],
+    },
+    {
+      id: "settings",
+      group: "start",
+      title: "Change the settings",
+      text: `The settings are in groups. Search finds one by its name, its description or its key.
+
+- **User** settings are yours, in every workspace of yours.
+- **Workspace** settings are for this workspace only. Where both are set, the workspace wins.
+- The round arrow beside a setting puts it back to what it was by default.
+
+The group Notifications says what shows as it happens and what the bell only lists.`,
+      keywords: [
+        "preferences",
+        "options",
+        "theme",
+        "dark mode",
+        "language",
+        "notifications",
+        "bell",
+      ],
+      commands: [
+        "system.workbench/settings",
+        "system.workbench/toggle-theme",
+        "system.workbench/set-language",
+      ],
+    },
+  ],
+  terms: [
+    {
+      id: "view",
+      term: "View",
+      definition: "A part of the page with its own tab: a file, the explorer, a list.",
+      synonyms: ["panel", "pane", "tab", "window"],
+    },
+    {
+      id: "workspace",
+      term: "Workspace",
+      definition:
+        "Where you and the people you invite work: its files, its views and its own settings.",
+      synonyms: ["project space"],
+    },
+  ],
+};

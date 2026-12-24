@@ -23,12 +23,18 @@ export const zoneOf = (panel: {
   params?: Partial<PanelParams> | undefined;
 }): PanelZone => panel.params?.zone ?? pageSurfaces.zone(panel.id);
 
+/** Whether a view is worked in (the Outline and the toolbox follow it): it is in the centre. A
+ * window over the others (the help) is beside the work, unless it shows a file. */
+export const isWorkedIn = (panel: IDockviewPanel): boolean =>
+  zoneOf(panel) === "main" &&
+  (panel.group.api.location.type !== "floating" || panel.id.startsWith("editor:"));
+
 /** The view worked in on a dock just drawn from a saved arrangement: the one in front in the
  * centre, the latest of `recent` when several are; the dock itself names only its active panel,
  * which may be at a side. */
 export function workedIn(api: DockviewApi, recent: readonly string[]): string | undefined {
   const shown = api.groups.flatMap(({ activePanel }) =>
-    activePanel && zoneOf(activePanel) === "main" ? [activePanel.id] : [],
+    activePanel && isWorkedIn(activePanel) ? [activePanel.id] : [],
   );
   return recent.find((id) => shown.includes(id)) ?? shown[0];
 }

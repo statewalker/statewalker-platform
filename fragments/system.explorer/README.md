@@ -38,6 +38,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 | --- | --- | --- | --- |
 | `system.explorer/state` | workspace | any |  |
 | `system.files/selection` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 

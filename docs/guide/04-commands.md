@@ -191,13 +191,13 @@ A handler never calls the server part: it reaches state through an adapter, here
 `commands` for the list of every command, Ctrl+P, alone), its `group` there and its `order` in it
 (0 by default), an `icon` (a name the page draws, or `asset:<file>`), a `key` the page binds, fixed
 `args`, `when` for a context menu, `page` for what only a page can do (`"upload"`,
-`"download"`, `"copy"`) and `destructive`. Its title is the command's unless the item gives its
+`"download"`, `"copy"`, `"view"`: the id of the view in front) and `destructive`. Its title is the command's unless the item gives its
 own.
 
 A group is declared once, `menuGroup({ menu, id, title, submenu, order })`: those of the menu bar in
 `fragments/system.workbench/src/menus.ts`, those of the explorer's menus in
 `fragments/system.explorer/src/menus.ts`. View has `files`, `notes`, `assistant`, `sharing`,
-`development`, `activity` and `appearance`. A title is written over the group; a `submenu` opens
+`development`, `activity` and `appearance`; Help has `help`. A title is written over the group; a `submenu` opens
 from one entry, or shows its only item. An id is a dotted path: `open.storage` is inside `open`. A
 fragment whose items fit none declares its own.
 

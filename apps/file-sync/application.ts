@@ -13,6 +13,7 @@ import { ID as GIT } from "@statewalker/fragment.git/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as PEERS } from "@statewalker/system.peers/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -21,7 +22,7 @@ export const fileSyncApp: Application = {
   id: "org.statewalker.app.file-sync",
   version: "1.0.0",
   title: "File sync",
-  fragments: [FILES, L10N, WORKBENCH, EXPLORER, PEERS, GIT, COMPARE, PEERSHARE, FILE_SYNC],
+  fragments: [FILES, L10N, WORKBENCH, HELP, EXPLORER, PEERS, GIT, COMPARE, PEERSHARE, FILE_SYNC],
   branding: { title: "File sync", accent: "#0f766e" },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)

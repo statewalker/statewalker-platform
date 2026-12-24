@@ -8,7 +8,7 @@ files and the network only through what you grant it on the page, which is nothi
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.sandbox`, "Sandbox", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox).
 
 **Opens on:** `org.statewalker.sandbox/show`.
 
@@ -75,7 +75,7 @@ on a test application of its own (`fragments/org.statewalker.sandbox/tests/app.t
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

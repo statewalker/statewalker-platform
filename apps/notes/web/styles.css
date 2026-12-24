@@ -23,3 +23,5 @@
 @source "../../../fragments/org.statewalker.image/client";
 @source "../../../fragments/org.statewalker.notes-export/src";
 @source "../web";
+@source "../../../fragments/system.help/client";
+@source "../../../fragments/system.help/src";

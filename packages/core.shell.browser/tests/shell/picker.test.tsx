@@ -214,3 +214,33 @@ it("lists and runs the commands no menu of the bar has", async () => {
     context: expect.objectContaining({ command: "x/refresh" }),
   });
 });
+
+it("the key of an item about the view in front works while typing, and passes that view", () => {
+  const items = [{ command: "h/view", title: "Help", key: "F1", page: "view" }];
+  workbench({ menus: { bar: [{ id: "help", title: "Help", items }] } });
+  const field = screen.getByLabelText("field");
+  act(() => pageTools.inFront("notes", true));
+  // the browser would open its own help
+  expect(fireEvent.keyDown(field, { key: "F1" })).toBe(false);
+  expect(run).toHaveBeenLastCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining({ command: "h/view", args: { view: "notes" } }),
+  });
+});
+
+it("a floating window leaves the page its keys, a dialog does not", () => {
+  const items = [{ command: "h/view", title: "Help", key: "F1", page: "view" }];
+  workbench({ menus: { bar: [{ id: "help", title: "Help", items }] } });
+  const over = document.body.appendChild(document.createElement("div"));
+  over.setAttribute("role", "dialog");
+  fireEvent.keyDown(document.body, { key: "F1" });
+  fireEvent.keyDown(document.body, { key: "o", ctrlKey: true });
+  expect(run).not.toHaveBeenCalled();
+  expect(openFile).not.toHaveBeenCalled();
+  over.setAttribute("aria-modal", "false"); // as DockView draws it
+  fireEvent.keyDown(document.body, { key: "F1" });
+  fireEvent.keyDown(document.body, { key: "o", ctrlKey: true });
+  over.remove();
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(openFile).toHaveBeenCalledTimes(1);
+});

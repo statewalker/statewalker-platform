@@ -80,6 +80,7 @@
     "@statewalker/fragment.office": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-views-react": "catalog:",
     "lucide-react": "catalog:",
     "unpdf": "catalog:"
@@ -88,7 +89,6 @@
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-views": "catalog:",
     "@testing-library/react": "catalog:",
