@@ -170,7 +170,8 @@ function blocksOf(text: string, sources: string, known?: ReadonlySet<string>): B
     block = [];
   };
   for (const line of rest.split("\n")) {
-    const mark = /^\s{0,3}(```+|~~~+)/.exec(line)?.[1];
+    // "```note```" is code within a line, no fence
+    const mark = /^\s{0,3}(```+(?=[^`]*$)|~~~+)/.exec(line)?.[1];
     if (fence) {
       block.push(line);
       if (mark?.startsWith(fence)) fence = "";

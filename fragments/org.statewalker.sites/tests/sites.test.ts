@@ -147,6 +147,8 @@ test("a person's paragraph stays, is checked, and stops the rewriting by itself"
   expect(now).toMatch(/Call Anna\.\n$/);
   expect(now).not.toContain("March");
   expect(await a.read("about/verification.md")).toContain("Nothing says bring");
+  await a.site();
+  expect(await a.read("about/planning.md")).toBe(now);
 }, 60_000);
 
 test("pages that disagree are told in the report; a topic without facts says so", async () => {

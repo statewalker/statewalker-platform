@@ -245,6 +245,9 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(whole).toMatch(
     /2\. My ledger, box 4\.\n\nCall the bank\.\n\n### Later\n\n```\nopen\n```\n$/,
   );
+  // code within a line opens no fence
+  const inline = text.replace("## Agreed", "```note```\n\n## Agreed");
+  expect(keptBlocks(inline, saved, "Sources")).toEqual([{ heading: "", text: "```note```" }]);
   // and once more: nothing is doubled, nothing is lost
   const next = blockHashes(render("New text"), "Sources");
   expect(keptBlocks(whole, next, "Sources")).toEqual(all);

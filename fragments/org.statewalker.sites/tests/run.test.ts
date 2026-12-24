@@ -36,10 +36,16 @@ function corpusOf(text: string): Corpus {
 }
 const files = new Map<string, string>();
 const WRITE: WriteParams = { site: "resource://w/works", mode: "write" };
-const writer = (state: SiteState, text: string, save?: () => Promise<void>, params = WRITE) =>
+const writer = (
+  state: SiteState,
+  text: string,
+  save?: () => Promise<void>,
+  params = WRITE,
+  tree = contents,
+) =>
   new Writer({
     site: { uri: "resource://w/works", name: "works", project: "resource://w", folder: "works" },
-    contents,
+    contents: tree,
     corpus: corpusOf(text),
     state,
     params,
@@ -54,8 +60,8 @@ const writer = (state: SiteState, text: string, save?: () => Promise<void>, para
 const begin = (state: SiteState) => {
   state.run = newRun("job", contents, WRITE);
 };
-const go = async (state: SiteState, text: string, params = WRITE) => {
-  while ((await writer(state, text, undefined, params).step()) !== "done");
+const go = async (state: SiteState, text: string, params = WRITE, tree = contents) => {
+  while ((await writer(state, text, undefined, params, tree).step()) !== "done");
 };
 const copy = (state: SiteState) => readState(JSON.stringify(state));
 
@@ -159,4 +165,51 @@ test("a page that stood there before is a person's, until it is asked for by its
   const page = files.get("budget.md") ?? "";
   for (const part of ["1200", "a: 1", "# My budget", "## Income", "Mine.", "My ledger."])
     expect(page).toContain(part);
+  // and asked for again: its "Sources" and the page's become one, and it stays so
+  const again = async () => {
+    state.run = newRun("job", contents, params);
+    await go(state, "The budget is 1200 euros.", params);
+    return files.get("budget.md") ?? "";
+  };
+  const second = await again();
+  for (const part of ["1200", "a: 1", "# My budget", "## Income", "Mine.", "My ledger."])
+    expect(second.split(part)).toHaveLength(page.split(part).length);
+  expect(await again()).toBe(second);
+});
+
+test("a person's text stays however often the page is written", async () => {
+  files.clear();
+  const state = emptyState();
+  begin(state);
+  await go(state, "The budget is 1200 euros.");
+  const text = files.get("budget.md") ?? "";
+  const mine = text.replace("## Sources", "## Food\n\nBring cake.\n\n## Sources");
+  files.set("budget.md", `${mine}\nCall Anna.\n`);
+  // with its sources changed, then nothing, then changed again
+  for (const amount of [1500, 1500, 1500, 1800, 1800, 1200]) {
+    begin(state);
+    await go(state, `The budget is ${amount} euros.`);
+    const page = files.get("budget.md") ?? "";
+    expect(page).toContain(`${amount}`);
+    expect(page.match(/## Food\n\nBring cake\.\n\n## Sources/g)).toHaveLength(1);
+    expect(page).toMatch(/Call Anna\.\n$/);
+    expect(page.length).toBe(mine.length + "\nCall Anna.\n".length);
+  }
+  // another title: only the title changes
+  const renamed = parseContents("---\nsources: [a.md]\n---\n# Works\n\n- [Money](budget.md)\n");
+  const before = files.get("budget.md") ?? "";
+  for (let i = 0; i < 2; i++) {
+    begin(state);
+    await go(state, "The budget is 1200 euros.", WRITE, renamed);
+    expect(files.get("budget.md")).toBe(before.replace("# Budget", "# Money"));
+  }
+});
+
+test("a statement left out while its file was gone comes back with it", async () => {
+  const state = await stopped();
+  await go(state, "Nothing of it.");
+  begin(state);
+  await go(state, "The budget is 1500 euros.");
+  expect(files.get("budget.md")).toContain("1500");
+  expect(state.pages["budget.md"]?.mark).toBeUndefined();
 });

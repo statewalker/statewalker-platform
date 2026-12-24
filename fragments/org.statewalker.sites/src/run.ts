@@ -270,12 +270,13 @@ export class Writer {
     if (current && !params.only) {
       // another title: only the title changes
       if (!edited && saved) {
-        const again = this.#render(page, record, new Map(saved.written), []);
+        const written = new Map(saved.written);
+        const again = this.#render(page, record, written, this.#kept(record, text));
         if (hashOf(again) !== saved.hash) {
           run.put = { text: again, from: hashOf(text), before: { ...saved } };
           run.phase = "put";
           saved.hash = hashOf(again);
-          saved.blocks = blockHashes(again, texts.sources);
+          saved.blocks = blockHashes(this.#render(page, record, written, []), texts.sources);
           saved.sources = texts.sources;
           return "more";
         }
@@ -460,7 +461,8 @@ export class Writer {
   // ---- the page ----
 
   #kept(record: PageRecord, text: string | undefined): Kept[] {
-    if (text === undefined || hashOf(text) === record.saved?.hash) return [];
+    // a page as it was saved may hold a person's text too
+    if (text === undefined) return [];
     const { saved } = record;
     return keptBlocks(text, saved?.blocks ?? [], saved?.sources ?? this.#o.texts.sources);
   }
@@ -495,7 +497,8 @@ export class Writer {
       ([key, d]) =>
         [key, d.written.map((p) => p.filter(stands)).filter((p) => p.length)] as [string, Written],
     );
-    if (drafts.some(([, d]) => !statementsOf(d.written).every(stands))) record.mark = "outdated";
+    const whole = drafts.every(([, d]) => statementsOf(d.written).every(stands));
+    if (!whole) record.mark = "outdated";
     const present = await this.#o.read(page.file);
     const kept = this.#kept(record, present);
     const text = this.#render(page, record, new Map(written), kept);
@@ -516,8 +519,9 @@ export class Writer {
       hash: hashOf(text),
       // a person's stay theirs
       blocks: blockHashes(this.#render(page, record, new Map(written), []), texts.sources),
-      // its evidence as it was when it was written: what went since makes it out of date
-      key: run.key,
+      // its evidence as it was when it was written: what went since makes it out of date, and
+      // should it come back, the page still lacks it
+      key: whole ? run.key : "",
       sources: texts.sources,
       topics: page.topics.map((t) => t.key),
       written,
