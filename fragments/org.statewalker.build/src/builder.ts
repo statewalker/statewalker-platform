@@ -35,18 +35,21 @@ const servers = new WeakMap<FilesApi, FilesRpcServer>();
 /** Where a builder fragment's instance keeps its engines' state: its own `sqlite` storage. */
 export const STATE_STORAGE = { backend: "sqlite", root: "builds" } as const;
 
+/** Answers one call of webrun-files-rpc on an instance's `files`. */
+export async function filesRpc(files: FilesApi, method: keyof FilesRpc, args: unknown[]) {
+  let rpc = servers.get(files);
+  if (!rpc) {
+    rpc = newFilesRpcServer({ fs: files });
+    servers.set(files, rpc);
+  }
+  return (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
+}
+
 /** A builder fragment's server half: its instance's storage as webrun-files-rpc
  * (the builder package's `./server` entry: `export { stateServer as server } from "…/builder"`). */
 export const stateServer = defineServer({
-  rpc: async ({ files }, method: keyof FilesRpc, args: unknown[]) => {
-    const fs = await files(STATE_STORAGE);
-    let rpc = servers.get(fs);
-    if (!rpc) {
-      rpc = newFilesRpcServer({ fs });
-      servers.set(fs, rpc);
-    }
-    return (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
-  },
+  rpc: async ({ files }, method: keyof FilesRpc, args: unknown[]) =>
+    filesRpc(await files(STATE_STORAGE), method, args),
 });
 
 /** The builder fragment's instance storage as a FilesApi in the runtime: each call goes to the
