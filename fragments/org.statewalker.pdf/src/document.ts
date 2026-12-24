@@ -10,6 +10,7 @@ import {
   documentOf,
   MAX_CONTENT,
   type SectionSource,
+  MAX_TITLE as TITLE,
   Unreadable,
 } from "@statewalker/system.files/content";
 
@@ -18,7 +19,6 @@ export const LIMITS = { size: 100 * 1024 * 1024, pages: 5000, items: 500_000, ti
 
 /** The most entries of the outline looked at, for the pages' titles. */
 const OUTLINE = 1000;
-const TITLE = 300;
 
 /** A piece of text as PDF.js gives it. */
 interface Piece {
@@ -37,14 +37,18 @@ interface Paragraph {
   text: string;
   size: number;
   list?: "bullet" | "number";
+  /** A list item's text without its sign; a heading keeps the whole. */
+  bare?: string;
 }
 
 /** The lines of a page, in the order the PDF draws them. */
-function linesOf(pieces: readonly Piece[]): Line[] {
+function linesOf(pieces: readonly Piece[], toPage: readonly number[]): Line[] {
   const lines: Line[] = [];
   let line: Line | undefined;
   for (const { str, transform, height, hasEOL } of pieces) {
-    const y = transform[5] ?? 0;
+    // upwards on the page as it is shown: a page may be stored turned
+    const [, , , , x = 0, up = 0] = transform;
+    const y = -((toPage[1] ?? 0) * x + (toPage[3] ?? 1) * up + (toPage[5] ?? 0));
     if (str.trim()) {
       if (line && Math.abs(line.y - y) > Math.max(line.size, height) / 2) line = undefined;
       if (!line) {
@@ -61,19 +65,27 @@ function linesOf(pieces: readonly Piece[]): Line[] {
 }
 
 const BULLET = /^[•‣▪◦●○∙·–—*-] +(?=\S)/;
-const NUMBER = /^\d{1,3}[.)] +(?=\S)/;
+const NUMBER = /^(\d{1,3})[.)] +(?=\S)/;
 
 /** Lines close to each other and of one size, as paragraphs. */
 function paragraphsOf(lines: readonly Line[]): Paragraph[] {
   const found: Paragraph[] = [];
+  /** The lines of the last paragraph: joined once, however many. */
+  let parts: string[] = [];
   let before: Line | undefined;
-  for (const line of lines) {
+  /** The number of the list's last item. */
+  let counted = 0;
+  const close = () => {
     const last = found.at(-1);
+    if (!last) return;
+    last.text = parts.join("");
+    if (last.list) last.bare = last.text.replace(last.list === "bullet" ? BULLET : NUMBER, "");
+  };
+  for (const line of lines) {
     const bullet = BULLET.test(line.text);
-    const number = !bullet && NUMBER.test(line.text);
+    const number = bullet ? 0 : Number(NUMBER.exec(line.text)?.[1] ?? 0);
     const gap = before ? before.y - line.y : 0;
     const joined =
-      last &&
       before &&
       !bullet &&
       !number &&
@@ -81,15 +93,26 @@ function paragraphsOf(lines: readonly Line[]): Paragraph[] {
       gap > 0 &&
       gap < line.size * 1.75;
     if (joined) {
+      const tail = parts.at(-1) ?? "";
       // a word cut at the end of its line
-      if (/\p{L}-$/u.test(last.text) && /^\p{Ll}/u.test(line.text))
-        last.text = last.text.slice(0, -1) + line.text;
-      else last.text += ` ${line.text}`;
-    } else if (bullet) found.push({ ...line, text: line.text.replace(BULLET, ""), list: "bullet" });
-    else if (number) found.push({ ...line, text: line.text.replace(NUMBER, ""), list: "number" });
-    else found.push({ text: line.text, size: line.size });
+      if (/\p{L}-$/u.test(tail.slice(-3)) && /^\p{Ll}/u.test(line.text))
+        parts.splice(-1, 1, tail.slice(0, -1), line.text);
+      else parts.push(" ", line.text);
+    } else {
+      close();
+      parts = [line.text];
+      // Markdown counts a list itself: a number that does not go on from 1 stays in the text
+      const listed = number > 0 && number === counted + 1;
+      counted = listed ? number : number === 1 ? 1 : 0;
+      found.push({
+        text: "",
+        size: line.size,
+        ...(bullet ? { list: "bullet" } : listed || number === 1 ? { list: "number" } : {}),
+      });
+    }
     before = line;
   }
+  close();
   return found;
 }
 
@@ -101,19 +124,19 @@ function headingLevels(pages: readonly Paragraph[][]): (p: Paragraph) => number 
     sizes.set(half(size), (sizes.get(half(size)) ?? 0) + text.length);
   const body = [...sizes].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0])[0];
   const large = [...sizes.keys()].filter((size) => size >= body * 1.15).sort((a, b) => b - a);
-  return ({ text, size, list }) => {
-    const at = large.indexOf(half(size));
-    return at < 0 || list || text.length > TITLE ? undefined : Math.min(at + 1, 6);
-  };
+  const levels = new Map(large.map((size, i) => [size, Math.min(i + 1, 6)]));
+  return ({ text, size }) => (text.length > TITLE ? undefined : levels.get(half(size)));
 }
 
 const blockOf = (p: Paragraph, heading: number | undefined, key: () => string): ContentBlock => ({
   _type: "block",
   _key: key(),
   style: heading ? `h${heading}` : "normal",
-  ...(p.list ? { listItem: p.list, level: 1 } : {}),
+  ...(p.list && !heading ? { listItem: p.list, level: 1 } : {}),
   markDefs: [],
-  children: [{ _type: "span", _key: key(), text: p.text, marks: [] }],
+  children: [
+    { _type: "span", _key: key(), text: heading ? p.text : (p.bare ?? p.text), marks: [] },
+  ],
 });
 
 type Pdf = Awaited<ReturnType<typeof import("unpdf")["getDocumentProxy"]>>;
@@ -177,7 +200,7 @@ export async function pdfDocument(bytes: Uint8Array, limits = LIMITS): Promise<C
         reader.cancel(e).catch(() => {});
         throw e;
       }
-      pages.push(paragraphsOf(linesOf(pieces)));
+      pages.push(paragraphsOf(linesOf(pieces, page.getViewport({ scale: 1 }).transform)));
       page.cleanup();
       // the host does its other work between two pages
       await new Promise((next) => setTimeout(next, 0));

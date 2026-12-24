@@ -134,6 +134,8 @@ function items(
     else if (name === "w:tc") {
       if (opens) tables.cell();
       if (closes) tables.endCell();
+    } else if (name === "w:gridSpan" && opens) {
+      tables.span(Number(attribute(tag, "w:val")) || 1);
     } else if (name === "w:r") {
       run = !closes;
       marks = [];
@@ -142,6 +144,7 @@ function items(
     else if (!opens || !p) continue;
     else if (name === "w:t") paragraphs.add(decode(words), marks, href);
     else if (name === "w:tab" && run) paragraphs.add("\t", marks, href);
+    else if (name === "w:noBreakHyphen" && run) paragraphs.add("\u2011", marks, href);
     else if ((name === "w:br" || name === "w:cr") && run) paragraphs.add("\n", marks, href);
     else if (run && name === "w:b" && on(tag)) marks = marked(marks, "strong");
     else if (run && name === "w:i" && on(tag)) marks = marked(marks, "em");

@@ -3482,10 +3482,15 @@
             },
             "required": ["key", "title", "level", "place"]
           },
-          "description": "Every section of the document, in order, with its place in the file"
+          "description": "The document's sections, in order, with their places in the file; the first 1000"
+        },
+        "sectionCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many sections the document has"
         }
       },
-      "required": ["markdown", "truncated", "sections"]
+      "required": ["markdown", "truncated", "sections", "sectionCount"]
     },
     "errors": {
       "bad-uri": {

@@ -7,20 +7,20 @@ import type { ContentDocument } from "@statewalker/system.files/api";
 import { type Sheet, workbookDocument } from "./grid.js";
 import type { Source } from "./model.js";
 
-type Format = "date" | "time" | "date-time" | "percent";
+type Format = "date" | "time" | "elapsed" | "date-time" | "percent";
 
 /** What a number format's code shows; undefined for a plain number. */
 function formatOf(code: string): Format | undefined {
   // without its texts, colours and escaped characters
   const bare = code
     .slice(0, 255)
-    .replace(/"[^"]*"|\[(?!h|m|s)[^\]]*\]|\\./gi, "")
+    .replace(/"[^"]*"|\[(?!(?:h+|m+|s+)\])[^\]]*\]|\\./gi, "")
     .split(";")[0] as string;
   if (/general/i.test(bare)) return undefined;
   const date = /[yd]/i.test(bare);
   const time = /[hs]/i.test(bare);
   if (date) return time ? "date-time" : "date";
-  if (time) return "time";
+  if (time) return bare.includes("[") ? "elapsed" : "time";
   if (/m/i.test(bare)) return "date";
   return bare.includes("%") ? "percent" : undefined;
 }
@@ -28,6 +28,7 @@ function formatOf(code: string): Format | undefined {
 const builtin = (id: number): Format | undefined => {
   if ((id >= 14 && id <= 17) || (id >= 27 && id <= 31) || (id >= 50 && id <= 58)) return "date";
   if (id === 22) return "date-time";
+  if (id === 46) return "elapsed";
   if ((id >= 18 && id <= 21) || (id >= 45 && id <= 47)) return "time";
   return id === 9 || id === 10 ? "percent" : undefined;
 };
@@ -56,6 +57,12 @@ const DAY = 86_400_000;
 function shown(value: string, format: Format | undefined, from1904: boolean): string {
   const n = Number(value);
   if (!format || !value || !Number.isFinite(n)) return value;
+  if (format === "elapsed") {
+    const seconds = Math.round(Math.abs(n) * 86_400);
+    const two = (part: number) => String(Math.floor(part)).padStart(2, "0");
+    const parts = [Math.floor(seconds / 3600), two((seconds / 60) % 60), two(seconds % 60)];
+    return `${n < 0 ? "-" : ""}${parts.join(":")}`;
+  }
   if (format === "percent") return `${Number((n * 100).toPrecision(12))}%`;
   // Excel counts a 29 February 1900 that never was
   const days = from1904 ? n + 1462 : n < 60 ? n + 1 : n;
@@ -63,28 +70,21 @@ function shown(value: string, format: Format | undefined, from1904: boolean): st
   if (Number.isNaN(date.getTime()) || n < 0) return value;
   const iso = date.toISOString();
   const time = iso.slice(11, 19).replace(/:00$/, "");
-  if (format === "time") return n < 1 ? time : value;
+  if (format === "time") return time;
   return format === "date" ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${time}`;
 }
 
-/** The strings the cells share, by their index. A run's reading aid (`rPh`) is no text of it. */
-function sharedStrings({ archive, budget }: Source): string[] {
+/** The strings the cells share, by their index: they count where a cell shows them. A run's reading aid (`rPh`) is no text of it. */
+function sharedStrings({ archive }: Source): string[] {
   const strings: string[] = [];
   let now = "";
   let aid = false;
   for (const { local, opens, closes, words } of tagsOf(archive, "xl/sharedStrings.xml")) {
     if (local === "rPh") aid = !closes;
     else if (local === "si") {
-      if (closes) {
-        budget.item();
-        strings.push(now);
-      }
+      if (closes) strings.push(now);
       now = "";
-    } else if (local === "t" && opens && !aid) {
-      const text = decode(words);
-      budget.text(text.length);
-      now += text;
-    }
+    } else if (local === "t" && opens && !aid) now += decode(words);
   }
   return strings;
 }

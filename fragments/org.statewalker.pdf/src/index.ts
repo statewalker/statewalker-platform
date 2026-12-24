@@ -10,8 +10,9 @@
 
 import { defineFragment, provide } from "@statewalker/core.sdk";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
+import { readBytes } from "@statewalker/system.files/content";
 import { ID as PDF, PDF_VIEWER } from "./api.js";
-import { pdfDocument } from "./document.js";
+import { LIMITS, pdfDocument } from "./document.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -27,7 +28,7 @@ export default defineFragment({
       extensions: [".pdf"],
       create: (resource) => ({
         async document() {
-          const bytes = await resource.require(FileContent).bytes();
+          const bytes = await readBytes(resource.require(FileContent), LIMITS.size);
           return bytes && pdfDocument(bytes);
         },
       }),

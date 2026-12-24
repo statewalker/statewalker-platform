@@ -89,7 +89,8 @@
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-composite": "catalog:",
-    "@statewalker/webrun-files-rpc": "catalog:"
+    "@statewalker/webrun-files-rpc": "catalog:",
+    "markdown-it": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",

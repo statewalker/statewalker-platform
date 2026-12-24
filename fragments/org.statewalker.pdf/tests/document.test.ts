@@ -15,7 +15,10 @@ import { LIMITS, pdfDocument } from "../src/document.js";
 import pdf from "../src/index.js";
 
 /** A PDF of pages drawn by `contents`, and an outline entry for the last. */
-function pdfOf(contents: (string | Buffer)[], { trailer = "", outline = "" } = {}): Uint8Array {
+function pdfOf(
+  contents: (string | Buffer)[],
+  { trailer = "", outline = "", page = "" } = {},
+): Uint8Array {
   const kids = contents.map((_, i) => `${5 + i * 2} 0 R`).join(" ");
   const objects: (string | Buffer)[] = [
     `<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R>>`,
@@ -27,7 +30,7 @@ function pdfOf(contents: (string | Buffer)[], { trailer = "", outline = "" } = {
   ];
   contents.forEach((content, i) => {
     objects.push(
-      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents ${6 + i * 2} 0 R/Resources<</Font<</F 3 0 R>>>>>>`,
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]${page}/Contents ${6 + i * 2} 0 R/Resources<</Font<</F 3 0 R>>>>>>`,
     );
     const packed = typeof content !== "string";
     objects.push(
@@ -100,6 +103,49 @@ test("a section for each page that has text, with its paragraphs, headings and l
   expect(document.markdown("page-3")).toBe("The last page");
   expect((await pdfDocument(report())).blocks()).toEqual(document.blocks());
 });
+
+test("numbered headings keep their numbers, and so does a list that is interrupted", async () => {
+  const body = line("Some words in the size of the text of this page, and more of them.", 600);
+  const document = await pdfDocument(
+    pdfOf([
+      line("1. Introduction", 750, 16) +
+        line("2. Methods", 700, 16) +
+        body +
+        line("1. first", 560) +
+        line("2. second", 540) +
+        line("between", 500) +
+        line("3. third", 460),
+    ]),
+  );
+  expect(document.sections[0]?.title).toBe("1. Introduction");
+  expect(document.markdown().split("\n").filter(Boolean)).toEqual([
+    "# 1. Introduction",
+    "# 2. Methods",
+    "Some words in the size of the text of this page, and more of them.",
+    "1. first",
+    "2. second",
+    "between",
+    "3\\. third",
+  ]);
+});
+
+test("a page stored turned is read as it is shown", async () => {
+  const turned = (text: string, x: number) => `BT /F 10 Tf 0 1 -1 0 ${x} 50 Tm (${text}) Tj ET\n`;
+  const bytes = pdfOf([turned("The first line of a para-", 100) + turned("graph.", 112)], {
+    page: "/Rotate 90",
+  });
+  expect((await pdfDocument(bytes)).markdown()).toBe("The first line of a paragraph.");
+});
+
+test("many lines and many sizes are put together in time", async () => {
+  const start = performance.now();
+  const lines = Array.from({ length: 60_000 }, () => "0 -0.01 Td (ab-) Tj").join("\n");
+  const sizes = Array.from({ length: 20_000 }, (_, i) => `/F ${i + 1} Tf 0 -1 Td (a) Tj`).join(
+    "\n",
+  );
+  await pdfDocument(pdfOf([`BT /F 10 Tf 50 700 Td ${lines} ET`, `BT 50 700 Td ${sizes} ET`]));
+  expect(performance.now() - start).toBeLessThan(10_000);
+}, 30_000);
 
 test("the file's bytes stay the caller's", async () => {
   const bytes = report();
