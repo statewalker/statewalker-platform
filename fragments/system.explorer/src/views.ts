@@ -551,7 +551,9 @@ export const views = () => [
       "selectedIndex",
       "crumbs",
       "toolbar",
+      "toolbarGroups",
       "menu",
+      "menuGroups",
       "labels",
       "info",
     ],
@@ -582,7 +584,9 @@ export const views = () => [
       object.data.crumbs = crumbs;
       object.data.info = ctx.get(State).info;
       object.data.toolbar = await l10n.menus(workspace.registry.menus(TITLE_MENU));
+      object.data.toolbarGroups = await l10n.menuGroups(workspace.registry.menuGroups(TITLE_MENU));
       object.data.menu = await l10n.menus(workspace.registry.menus(CONTEXT_MENU));
+      object.data.menuGroups = await l10n.menuGroups(workspace.registry.menuGroups(CONTEXT_MENU));
       object.data.labels = await texts({
         title: object.params.root
           ? ctx.t("explorer.titleAt", "Explorer: {folder}", { folder: nameOf(object.params.root) })
@@ -1006,7 +1010,7 @@ export const views = () => [
     icon: "columns-2",
     on: [FilesRefreshed, FileInfoChanged],
     fields: ["folder", "sort", "selection"],
-    data: ["title", "crumbs", "rows", "status", "menu", "info"],
+    data: ["title", "crumbs", "rows", "status", "menu", "menuGroups", "info"],
     async load(object, ctx) {
       const { workspace } = ctx;
       object.fields.folder ||= object.params.folder;
@@ -1100,6 +1104,7 @@ export const views = () => [
           })
         : await ctx.t("items", "{count} items", { count: entries.length });
       object.data.menu = await l10n.menus(workspace.registry.menus(CONTEXT_MENU));
+      object.data.menuGroups = await l10n.menuGroups(workspace.registry.menuGroups(CONTEXT_MENU));
       object.data.info = ctx.get(State).info;
     },
     watches: () => true,

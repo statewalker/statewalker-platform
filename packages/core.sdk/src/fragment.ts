@@ -674,13 +674,16 @@ export interface ViewTypeContribution extends ViewType {
 }
 
 /** A menu item: a command, shown in a menu (`file`, `edit`, `view`, `help`: the menu bar;
- * `system.explorer/context`, `system.explorer/title`, `settings`: the views that name them). */
+ * `commands`: only the list of every command, Ctrl+P; `system.explorer/context`, `system.explorer/title`, `settings`: the views that name them). */
 export interface MenuItem {
   menu: string;
   command: string;
   title: string;
-  /** Items of one group sit together, groups apart (sorted by name). */
+  /** The id of its group in this menu (`menuGroup`): "sharing". Items of one group sit together,
+   * apart from the others. A group no one declares comes after the declared ones. */
   group?: string;
+  /** Lower first within its group (0 by default); then in contribution order. */
+  order?: number;
   /** Where a context menu shows it: "file", "folder", "mount" (any of them by default); in the
    * workbench's status bar, the surfaces in front for which it shows (always by default). */
   when?: readonly string[];
@@ -704,6 +707,27 @@ export interface MenuItem {
 
 export interface MenuContribution extends MenuItem {
   kind: "menu";
+}
+
+/**
+ * A group of a menu's items, declared once for the menu; items name it by its id. Ids are dotted
+ * paths: "open.storage" is inside "open".
+ */
+export interface MenuGroup {
+  menu: string;
+  id: string;
+  /** Written over the group, or the submenu's name; without one a line alone sets it apart. */
+  title?: string;
+  /** Its items open from one entry, its title. A submenu left with one item shows that item. */
+  submenu?: boolean;
+  /** A submenu's icon: a name of the kit's icons. */
+  icon?: string;
+  /** Lower first; then in contribution order. */
+  order?: number;
+}
+
+export interface MenuGroupContribution extends MenuGroup {
+  kind: "menuGroup";
 }
 
 /**
@@ -775,6 +799,7 @@ export type Contribution =
   | CommandContribution
   | ViewTypeContribution
   | MenuContribution
+  | MenuGroupContribution
   | SettingsGroupContribution
   | SettingContribution
   | MessagesContribution;
@@ -785,6 +810,12 @@ export const menu = <A, R>(
   token: CommandToken<A, R>,
   item: Omit<MenuItem, "command" | "args"> & { args?: Partial<A> },
 ): MenuContribution => ({ kind: "menu", command: token.id, ...item });
+
+/** A group of a menu's items (several fragments may add items to one group, any may declare it). */
+export const menuGroup = (group: MenuGroup): MenuGroupContribution => ({
+  kind: "menuGroup",
+  ...group,
+});
 
 /** A settings group (several fragments may add settings to one group, any may declare it). */
 export const settingsGroup = (group: SettingsGroup): SettingsGroupContribution => ({
@@ -1420,6 +1451,7 @@ export function contribute(
           : { ...provider, source: fragment.id },
       );
     } else if (c.kind === "menu") registry.addMenu({ ...c, source: fragment.id });
+    else if (c.kind === "menuGroup") registry.addMenuGroup({ ...c, source: fragment.id });
     else if (c.kind === "viewType")
       registry.addViewType({ ...viewOf(c, ctxOf), source: fragment.id });
     else if (c.kind === "settingsGroup") registry.addSettingsGroup({ ...c, source: fragment.id });

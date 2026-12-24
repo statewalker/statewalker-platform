@@ -25,7 +25,7 @@ The interface language of an application and the texts in it: the user picks a l
 
 - The adapter `L10n` (`@statewalker/system.l10n/api`, per workspace): `locale()`, `locales()`, `translator(namespace)` (a `Translate` with `{name}` parameters, plural forms by `Intl.PluralRules`, numbers, dates and lists formatted for the language), `menus(items)`, `asset(namespace, file)`, `canonical(tag)`, `languageName(tag)`.
 - The setting `system.l10n/locale` (group Appearance, a BCP 47 tag, each language named in itself), set in the User scope so the choice follows the user to each of their runtimes; and the constants `LOCALE_SETTING`, `DEFAULT_LOCALE` (`"en"`).
-- No commands, views or client half. Switching from the menu (View › Display Language…) is `system.workbench`'s.
+- No commands, views or client half. Switching from the menu (View › Appearance › Display Language…) is `system.workbench`'s.
 
 A fragment's languages are its sidecar: the platform's fragments have one each, `<id>.l10n` in its own folder, with every language (`defineSidecar({ of, locales, assets })`, an asset of a language in `assets/<locale>/`); a single language can also ship alone as `<id>.l10n-<locale>` (`defineSidecar({ of, locale, messages })`), and wins over the multi-locale one. A fragment may also contribute bundles with `messages(locale, texts)`, or translate another's with `messages(locale, texts, namespace)`, which only fills what the owner and its sidecars leave. English is the inline text at each use.
 

@@ -54,7 +54,7 @@ export default defineFragment({
       async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: MATRIX_VIEW, type: MATRIX_TYPE }),
       }),
-      { menu: { menu: "view", group: "5", icon: "messages-square" } },
+      { menu: { menu: "view", group: "sharing", order: 4, icon: "messages-square" } },
     ),
 
     // the Matrix view: the client's address and the homeserver's, read from the settings at each

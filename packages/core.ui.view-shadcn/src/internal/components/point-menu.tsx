@@ -7,8 +7,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./dropdown-menu.js";
 import { Icon } from "./icon.js";
@@ -21,8 +25,57 @@ export interface PointMenuEntry {
   hint?: string;
   /** A line above it (the start of a group). */
   separator?: boolean;
+  /** The title of the group it starts, written above it. */
+  heading?: string;
   destructive?: boolean;
+  /** The entries of the submenu it opens; its `onSelect` is not called. */
+  items?: PointMenuEntry[];
   onSelect(): void;
+}
+
+function Entries({ items, onClose }: { items: PointMenuEntry[]; onClose(): void }) {
+  const icons = items.some((x) => x.icon);
+  const content = (item: PointMenuEntry) => (
+    <>
+      {icons ? (
+        item.icon ? (
+          <Icon name={item.icon} className="size-4 text-muted-foreground" />
+        ) : (
+          <span className="size-4" />
+        )
+      ) : null}
+      <span className="flex-1">{item.label}</span>
+    </>
+  );
+  return items.map((item, i) => (
+    <Fragment key={`${item.label}-${i}`}>
+      {item.separator && i > 0 ? <DropdownMenuSeparator /> : null}
+      {item.heading ? (
+        <DropdownMenuLabel className="py-1 text-xs font-normal text-muted-foreground">
+          {item.heading}
+        </DropdownMenuLabel>
+      ) : null}
+      {item.items ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>{content(item)}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="z-[1000] min-w-48" collisionPadding={4}>
+            <Entries items={item.items} onClose={onClose} />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : (
+        <DropdownMenuItem
+          variant={item.destructive ? "destructive" : "default"}
+          onSelect={() => {
+            onClose();
+            item.onSelect();
+          }}
+        >
+          {content(item)}
+          {item.hint ? <DropdownMenuShortcut>{item.hint}</DropdownMenuShortcut> : null}
+        </DropdownMenuItem>
+      )}
+    </Fragment>
+  ));
 }
 
 export function PointMenu({
@@ -36,7 +89,6 @@ export function PointMenu({
   onClose(): void;
   label: string;
 }) {
-  const icons = items.some((x) => x.icon);
   return (
     <DropdownMenu open modal={false} onOpenChange={(open) => !open && onClose()}>
       <DropdownMenuTrigger asChild>
@@ -58,28 +110,7 @@ export function PointMenu({
         // move away from the menu, which a click outside or Escape still closes.
         onFocusOutside={(e) => e.preventDefault()}
       >
-        {items.map((item, i) => (
-          <Fragment key={`${item.label}-${i}`}>
-            {item.separator && i > 0 ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuItem
-              variant={item.destructive ? "destructive" : "default"}
-              onSelect={() => {
-                onClose();
-                item.onSelect();
-              }}
-            >
-              {icons ? (
-                item.icon ? (
-                  <Icon name={item.icon} className="size-4 text-muted-foreground" />
-                ) : (
-                  <span className="size-4" />
-                )
-              ) : null}
-              <span className="flex-1">{item.label}</span>
-              {item.hint ? <DropdownMenuShortcut>{item.hint}</DropdownMenuShortcut> : null}
-            </DropdownMenuItem>
-          </Fragment>
-        ))}
+        <Entries items={items} onClose={onClose} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

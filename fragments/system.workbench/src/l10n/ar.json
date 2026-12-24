@@ -3,7 +3,7 @@
   "menus.edit.title": "تحرير",
   "menus.view.title": "عرض",
   "menus.help.title": "مساعدة",
-  "menus.view.system.workbench/settings": "الإعدادات",
+  "menus.file.system.workbench/settings": "الإعدادات",
   "menus.view.system.workbench/toggle-theme": "تبديل الوضع الداكن",
   "settingsGroups.appearance.title": "المظهر",
   "settingsGroups.appearance.description": "مظهر مساحة العمل ولغتها",
@@ -182,5 +182,16 @@
   "page.you.out.linked": "يغادر هذا المتصفح أجهزتك. لاستخدام «{name}» هنا مجددًا، اربطه من جهاز آخر من أجهزتك.",
   "page.you.out.yes": "تسجيل الخروج",
   "settingsGroups.you.title": "أنت",
-  "settingsGroups.you.description": "هويتك على هذا الخادم لكل من تعمل معهم"
+  "settingsGroups.you.description": "هويتك على هذا الخادم لكل من تعمل معهم",
+  "menuGroups.file.new": "جديد",
+  "menuGroups.file.open": "فتح",
+  "menuGroups.file.open.storage": "التخزين",
+  "menuGroups.file.exchange": "استيراد وتصدير",
+  "menuGroups.view.files": "الملفات",
+  "menuGroups.view.notes": "الملاحظات",
+  "menuGroups.view.assistant": "المساعد",
+  "menuGroups.view.sharing": "المشاركة",
+  "menuGroups.view.development": "التطوير",
+  "menuGroups.view.activity": "النشاط",
+  "menuGroups.view.appearance": "المظهر"
 }

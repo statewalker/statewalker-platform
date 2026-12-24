@@ -134,7 +134,7 @@ export const commands = () => [
   }),
   command(ShowProblems, async (ctx) => ({ surfaceId: await showProblems(ctx, whose(ctx)) }), {
     menu: [
-      { menu: "view", group: "5", icon: "alert" },
+      { menu: "view", group: "development", order: 2, icon: "alert" },
       // the status: the builds' problems a click away, at the page's foot
       { menu: STATUSBAR, icon: "alert", align: "end" },
     ],

@@ -1,0 +1,28 @@
+// The groups of the menu bar's menus, in order. An item of any fragment names one by its id; a
+// fragment that needs another declares it with `menuGroup`.
+
+import { type MenuGroup, menuGroup } from "@statewalker/core.sdk";
+
+const groups = (menu: string, list: Omit<MenuGroup, "menu" | "order">[]) =>
+  list.map((group, i) => menuGroup({ menu, order: (i + 1) * 10, ...group }));
+
+export const menuGroups = () => [
+  ...groups("file", [
+    { id: "new", title: "New", submenu: true, icon: "file-plus" },
+    { id: "open", title: "Open" },
+    { id: "open.storage", title: "Storage", submenu: true, icon: "database" },
+    { id: "exchange", title: "Import and export" },
+    { id: "settings" },
+  ]),
+  ...groups("edit", [{ id: "undo" }, { id: "clipboard" }, { id: "find" }, { id: "change" }]),
+  ...groups("view", [
+    { id: "commands" },
+    { id: "files", title: "Files" },
+    { id: "notes", title: "Notes" },
+    { id: "assistant", title: "Assistant" },
+    { id: "sharing", title: "Sharing" },
+    { id: "development", title: "Development" },
+    { id: "activity", title: "Activity" },
+    { id: "appearance", title: "Appearance", submenu: true, icon: "palette" },
+  ]),
+];

@@ -177,7 +177,7 @@ export default defineFragment({
             .open({ id: teamView(user), type: TEAM_TYPE, params: user ? { user } : {} }),
         };
       },
-      { menu: { menu: "view", group: "5", icon: "users" } },
+      { menu: { menu: "view", group: "sharing", icon: "users" } },
     ),
     command(ListInvitations, async (ctx) => invitationsOf(ctx)),
     command(CancelInvitation, async (ctx, { id }) => {

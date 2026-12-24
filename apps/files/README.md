@@ -99,10 +99,10 @@ In the browser run, the page is then driven by clicks ([scripts/page.ts](scripts
 an agent connected to the same runtime:
 
 - open a note (the agent sees its editor), type, save; the agent types and the page shows it;
-- File > New File… answered in its dialog; the context menu's Rename…;
+- File > New > New File… answered in its dialog; the context menu's Rename…;
 - the Delete key's dialog, which the agent sees too; Ctrl+C's notification;
 - open a PDF: the page loads the PDF fragment's client half, and EmbedPDF draws the pages;
-- View > Display Language… picks French: menus, dialogs, the settings and the page follow; a
+- View > Appearance > Display Language… picks French: menus, dialogs, the settings and the page follow; a
   reload keeps it, and dark mode the same way (both stored in the user's profile);
 - the app in several states: tree and editor, a context menu, a dialog, image and File
   Properties, a file panel, settings, French, the Add S3 Storage dialog, a mounted bucket, two at

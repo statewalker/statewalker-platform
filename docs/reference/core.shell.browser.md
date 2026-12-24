@@ -76,7 +76,7 @@ A notification shows for six seconds, then stays in the list behind the bell in 
 
 ## What the browser keeps
 
-**View > Settings > Data kept in this browser** shows what the page's address keeps in this browser, grouped by what clearing it costs. It covers every application opened from the same address, because they share the space.
+**File > Settings > Data kept in this browser** shows what the page's address keeps in this browser, grouped by what clearing it costs. It covers every application opened from the same address, because they share the space.
 
 | Part | Where | Once cleared |
 | --- | --- | --- |

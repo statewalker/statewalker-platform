@@ -50,23 +50,22 @@ test("notify takes a level and a message of 1 to 2000 characters", async () => {
     });
 }, 60_000);
 
-test("its menu items and keys are where they were", () => {
+test("its menu items and keys, and the groups of the View menu", () => {
   const registry = new Registry();
   contribute(registry, workbench, async () => undefined, {} as never);
-  // as the old `menu()` items were, in their order
   expect(registry.menus("view")).toEqual([
     {
       command: "system.workbench/toggle-theme",
       title: "Toggle Dark Mode",
       menu: "view",
-      group: "8",
+      group: "appearance",
       source: "system.workbench",
     },
     {
       command: "system.workbench/set-language",
       title: "Display Language…",
       menu: "view",
-      group: "9",
+      group: "appearance",
       icon: "asset:language.svg",
       source: "system.workbench",
     },
@@ -74,18 +73,32 @@ test("its menu items and keys are where they were", () => {
       command: "system.workbench/outline",
       title: "Outline",
       menu: "view",
-      group: "5",
+      group: "files",
+      order: 2,
       icon: "list-tree",
       source: "system.workbench",
     },
+  ]);
+  expect(registry.menus("file")).toEqual([
     {
       command: "system.workbench/settings",
       title: "Settings",
-      menu: "view",
-      group: "9",
+      menu: "file",
+      group: "settings",
       key: "Ctrl+,",
+      icon: "settings",
       source: "system.workbench",
     },
+  ]);
+  expect(registry.menuGroups("view").map((g) => g.id)).toEqual([
+    "commands",
+    "files",
+    "notes",
+    "assistant",
+    "sharing",
+    "development",
+    "activity",
+    "appearance",
   ]);
 });
 

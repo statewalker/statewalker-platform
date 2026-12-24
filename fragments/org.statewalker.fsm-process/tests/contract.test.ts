@@ -62,9 +62,9 @@ test("its menu items are as before: Processes, Runs and Debugger in the View men
     (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
   );
   expect(menus.map((m) => [m.menu, m.title, m.group, m.icon, m.command, m.key])).toEqual([
-    ["view", "Processes", "5", "workflow", api.ShowProcesses.id, undefined],
-    ["view", "Runs", "5", "list", api.ShowRuns.id, undefined],
-    ["view", "Debugger", "5", "eye", api.ShowDebugger.id, undefined],
+    ["view", "Processes", "activity", "workflow", api.ShowProcesses.id, undefined],
+    ["view", "Runs", "activity", "list", api.ShowRuns.id, undefined],
+    ["view", "Debugger", "activity", "eye", api.ShowDebugger.id, undefined],
   ]);
 });
 

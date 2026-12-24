@@ -66,22 +66,28 @@ export function activate(renderer: ClientRenderer): void {
       label: ["menu.openFile", "Open File…"],
       icon: "file-input",
       key: "Ctrl+O",
+      group: "open",
+      order: -1,
       run: () => openPicker(filePicker),
     },
     {
       label: ["menu.mountLocal", "Mount a Local Folder…"],
       icon: "laptop",
+      group: "open.storage",
       available: () => !!pageStorages.local,
       run: () => mountLocalFolder(),
     },
     {
       label: ["menu.mountBrowser", "Mount Browser Storage"],
       icon: "app-window",
+      group: "open.storage",
       available: () => !!pageStorages.opfs,
       run: () => mountBrowserStorage(),
     },
     {
       label: ["menu.grantAgain", "Grant Folder Access Again"],
+      group: "open.storage",
+      order: 2,
       available: () => !!pageStorages.local,
       async run() {
         for (const key of await folderHandles.keys())

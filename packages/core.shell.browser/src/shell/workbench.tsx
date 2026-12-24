@@ -16,9 +16,13 @@ import {
   Menubar,
   MenubarContent,
   MenubarItem,
+  MenubarLabel,
   MenubarMenu,
   MenubarSeparator,
   MenubarShortcut,
+  MenubarSub,
+  MenubarSubContent,
+  MenubarSubTrigger,
   MenubarTrigger,
   PointMenu,
   type PointMenuEntry,
@@ -42,6 +46,7 @@ import {
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { Dialog } from "./dialog.js";
 import { matches, typing } from "./keys.js";
+import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
 import { keyOwner, useTools } from "./tools.js";
@@ -54,6 +59,7 @@ export interface MenuItem {
   command: string;
   title: string;
   group?: string;
+  order?: number;
   when?: string[];
   key?: string;
   args?: Json;
@@ -67,7 +73,7 @@ export interface MenuItem {
 
 /** Items only the page can run, by menu id ("file", "view"). An entry's `hint` is its key, which
  * works while typing too. */
-export const PageItems = createContext<Record<string, PointMenuEntry[]>>({});
+export const PageItems = createContext<Record<string, Placed[]>>({});
 
 /** The page's texts in the interface language and the language: the workbench object's `texts`
  * (keys `page.*` of the workbench's bundles) and `locale`. The English is inline at each use. */
@@ -119,18 +125,25 @@ export function focusRequest(model: unknown, own: boolean): string | undefined {
   return String(focus.id);
 }
 
-/** Menu entries from items, groups apart. */
-export const entries = (items: MenuItem[], select: (item: MenuItem) => void): PointMenuEntry[] =>
-  items.map((item, i) => ({
+const placed = (items: MenuItem[], select: (item: MenuItem) => void): Placed[] =>
+  items.map((item) => ({
     label: item.title,
     icon: item.icon,
     hint: item.key,
-    separator: i > 0 && items[i - 1]?.group !== item.group,
+    group: item.group,
+    order: item.order,
     destructive: item.destructive === true,
     onSelect: () => select(item),
   }));
 
-/** A context menu of a view object's `/menu` items that apply to `kind`: each runs the object's
+/** Menu entries from items, in the menu's `groups`. */
+export const menuEntries = (
+  items: MenuItem[],
+  groups: MenuGroupModel[] | undefined,
+  select: (item: MenuItem) => void,
+): PointMenuEntry[] => arrange(placed(items, select), groups);
+
+/** A context menu of a view object's `/menu` items that apply to `kind`, in its `/menuGroups`: each runs the object's
  * `run` action with the item's command and the entry's URI. `more` gives items asked for when the
  * menu opens: they come after the others once it answers, and run with their own arguments. */
 export function useContextMenu(
@@ -138,9 +151,11 @@ export function useContextMenu(
   more?: (uri: string, kind: string) => Promise<MenuItem[]>,
 ) {
   const t = useT();
+  const narrow = useNarrow();
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
   const [offered, setOffered] = useState<{ at: object; items: MenuItem[] }>();
-  const menu = ((p.client.model(p.surfaceId) as Json)?.menu ?? []) as MenuItem[];
+  const model = p.client.model(p.surfaceId) as Json;
+  const menu = (model?.menu ?? []) as MenuItem[];
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
   const act = (item: MenuItem, context: Json) =>
     runOn(p.client, p.surfaceId, "run", {
@@ -153,10 +168,16 @@ export function useContextMenu(
       label={t("menu.context", "Context menu")}
       at={open}
       items={[
-        ...entries(shown, (item) => runPageItem(item, open.uri) || act(item, { uri: open.uri })),
-        ...(offered?.at === open ? entries(offered.items, (item) => act(item, {})) : []).map(
-          (item, i) => (i === 0 ? { ...item, separator: true } : item),
+        ...menuEntries(
+          shown,
+          narrow ? unfolded(model?.menuGroups) : model?.menuGroups,
+          (item) => runPageItem(item, open.uri) || act(item, { uri: open.uri }),
         ),
+        // at the end, as they come late: nothing moves under the pointer
+        ...(offered?.at === open
+          ? menuEntries(offered.items, [], (item) => act(item, {}))
+          : []
+        ).map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
       ]}
       onClose={() => setOpen(undefined)}
     />
@@ -252,7 +273,9 @@ export function Toolbar({ client, surfaceId, props }: ComponentProps) {
 
 // ---- the workbench ---------------------------------------------------------------------------
 
-type BarEntry = PointMenuEntry & { disabled?: boolean; checked?: boolean };
+type BarEntry = Placed<
+  PointMenuEntry & { disabled?: boolean; checked?: boolean; items?: PointMenuEntry[] }
+>;
 
 /** The titles of the menus an editor may bring with it. */
 const TOOL_MENUS: Record<string, string> = {
@@ -296,32 +319,79 @@ function toolEntries(
           ...own,
         ]
       : own;
-  return all.map((tool, i) => ({
+  return all.map((tool) => ({
     label: typeof tool.label === "string" ? tool.label : t(tool.label[0], tool.label[1]),
     icon: tool.icon,
     hint: tool.key,
-    separator: i > 0 && all[i - 1]?.group !== tool.group,
+    group: tool.group,
     disabled: tool.enabled === false,
     checked: tool.pressed,
     onSelect: () => tool.run(),
   }));
 }
 
+/** The entries of a menu of the bar, or of one of its submenus. */
+function BarEntries({ items }: { items: BarEntry[] }) {
+  const icons = items.some((x) => x.icon || x.checked);
+  const content = (item: BarEntry) => (
+    <>
+      {icons ? (
+        item.checked ? (
+          <Icon name="check" className="size-4" />
+        ) : item.icon ? (
+          <Icon name={item.icon} className="size-4 text-muted-foreground" />
+        ) : (
+          <span className="size-4" />
+        )
+      ) : null}
+      <span className="flex-1">{item.label}</span>
+    </>
+  );
+  return items.map((item, i) => (
+    <Fragment key={`${item.label}-${i}`}>
+      {item.separator && i > 0 ? <MenubarSeparator /> : null}
+      {item.heading ? (
+        <MenubarLabel className="py-1 text-xs font-normal text-muted-foreground">
+          {item.heading}
+        </MenubarLabel>
+      ) : null}
+      {item.items ? (
+        <MenubarSub>
+          <MenubarSubTrigger>{content(item)}</MenubarSubTrigger>
+          <MenubarSubContent className="z-[1000] min-w-48" collisionPadding={4}>
+            <BarEntries items={item.items} />
+          </MenubarSubContent>
+        </MenubarSub>
+      ) : (
+        <MenubarItem
+          variant={item.destructive ? "destructive" : "default"}
+          disabled={item.disabled}
+          onSelect={() => item.onSelect()}
+        >
+          {content(item)}
+          {item.hint ? <MenubarShortcut>{item.hint}</MenubarShortcut> : null}
+        </MenubarItem>
+      )}
+    </Fragment>
+  ));
+}
+
 /** The menu bar: shadcn's Menubar (statewalker-platform#289), one menu per bar menu, its triggers
- * sharing keyboard navigation (arrows between menus), each menu's entries with their icons, key
- * hints and group separators, then the page's own items for that menu. */
+ * sharing keyboard navigation (arrows between menus), each menu's entries in its groups (`arrange`)
+ * with their icons and key hints, the page's own items for that menu among them. */
 export function MenuBar({
   menus: given,
   tools,
   run,
 }: {
   menus: Json[];
-  /** Those of the document worked in: their entries come first in their menus. */
+  /** Those of the document worked in: their entries come first in their groups. */
   tools?: readonly EditorTool[];
   run(item: MenuItem): void;
 }) {
   const page = useContext(PageItems);
   const t = useT();
+  const narrow = useNarrow();
   const menus = withToolMenus(given, tools, t);
   return (
     <Menubar
@@ -329,38 +399,15 @@ export function MenuBar({
       className="h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none"
     >
       {menus.map((m) => {
-        const items: BarEntry[] = [
-          ...toolEntries(m.id, tools, t),
-          ...entries(m.items ?? [], run).map((e, i) => (i === 0 ? { ...e, separator: true } : e)),
-          ...(page[m.id] ?? []).map((e, i) => ({ ...e, separator: i === 0 })),
-        ];
-        const icons = items.some((x) => x.icon || x.checked);
+        const items = arrange(
+          [...toolEntries(m.id, tools, t), ...placed(m.items ?? [], run), ...(page[m.id] ?? [])],
+          narrow ? unfolded(m.groups) : m.groups,
+        );
         return (
           <MenubarMenu key={m.id}>
             <MenubarTrigger className="px-2.5 hover:bg-accent">{m.title}</MenubarTrigger>
             <MenubarContent aria-label={m.title} className="z-[1000] min-w-48" collisionPadding={4}>
-              {items.map((item, i) => (
-                <Fragment key={`${item.label}-${i}`}>
-                  {item.separator && i > 0 ? <MenubarSeparator /> : null}
-                  <MenubarItem
-                    variant={item.destructive ? "destructive" : "default"}
-                    disabled={item.disabled}
-                    onSelect={() => item.onSelect()}
-                  >
-                    {icons ? (
-                      item.checked ? (
-                        <Icon name="check" className="size-4" />
-                      ) : item.icon ? (
-                        <Icon name={item.icon} className="size-4 text-muted-foreground" />
-                      ) : (
-                        <span className="size-4" />
-                      )
-                    ) : null}
-                    <span className="flex-1">{item.label}</span>
-                    {item.hint ? <MenubarShortcut>{item.hint}</MenubarShortcut> : null}
-                  </MenubarItem>
-                </Fragment>
-              ))}
+              <BarEntries items={items} />
             </MenubarContent>
           </MenubarMenu>
         );
@@ -599,15 +646,17 @@ export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuI
 const COMMANDS_KEY = "Ctrl+P";
 
 /** Every item of the menu bar, to find by its name: what the document worked in can do now, the
- * runtime's and the page's. */
+ * runtime's and the page's; then the runtime's commands that only this list has (`others`). */
 function commandPicker(
   menus: Json[],
+  others: MenuItem[],
   tools: readonly EditorTool[] | undefined,
   t: ReturnType<typeof useT>,
-  page: Record<string, PointMenuEntry[]>,
+  page: Record<string, Placed[]>,
   run: (item: MenuItem) => void,
 ) {
-  const items = withToolMenus(menus, tools, t).flatMap((m: Json) => [
+  const all: Json[] = [...withToolMenus(menus, tools, t), { id: "commands", items: others }];
+  const items = all.flatMap((m: Json) => [
     ...toolEntries(m.id, tools, t)
       .filter((entry) => !entry.disabled)
       .map(
@@ -664,17 +713,18 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     ];
     const bar: Json[] = model.menus?.bar ?? [];
     const context: MenuItem[] = model.menus?.context ?? [];
+    const others: MenuItem[] = model.menus?.commands ?? [];
     const selection = new Set(
       [...context, ...bar.filter((m) => m.id === "edit").flatMap((m) => m.items)].map((i) => i.key),
     );
-    const all = byKey([...bar.flatMap((m) => m.items), ...context]);
+    const all = byKey([...bar.flatMap((m) => m.items), ...others, ...context]);
     return [all, all.filter((i) => !selection.has(i.key))];
   }, [model.menus]);
   const dialog = model.dialog;
   const t = useT();
   const given = useContext(PageItems);
   const bar: Json[] = model.menus?.bar ?? [];
-  const page: Record<string, PointMenuEntry[]> = {
+  const page: Record<string, Placed[]> = {
     ...given,
     view: [
       ...(given.view ?? []),
@@ -682,7 +732,9 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         label: t("menu.commands", "Find a Command…"),
         icon: "search",
         hint: COMMANDS_KEY,
-        onSelect: () => openPicker(commandPicker(bar, tools, t, page, run)),
+        group: "commands",
+        onSelect: () =>
+          openPicker(commandPicker(bar, model.menus?.commands ?? [], tools, t, page, run)),
       },
     ],
   };

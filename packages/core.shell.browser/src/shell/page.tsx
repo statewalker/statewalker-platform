@@ -118,6 +118,7 @@ import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
 import { NewDevice } from "./link-device.js";
+import type { Placed } from "./menus.js";
 import { pageOutlines } from "./outlines.js";
 import { fileOf, opened } from "./recent.js";
 import { SignIn } from "./sign-in.js";
@@ -653,14 +654,16 @@ function Header({ children }: { children: React.ReactNode }) {
 /** What only a page can do, as menu items: the client halves' (the explorer mounts the storages
  * this browser holds; a folder the person picks is a user gesture) and the page's own (lock the
  * vault). */
-function usePageItems(): Record<string, PointMenuEntry[]> {
+function usePageItems(): Record<string, Placed[]> {
   const t = useT();
   const given = pageItems.all();
-  const entries = (menu: string): PointMenuEntry[] =>
+  const entries = (menu: string): Placed[] =>
     (given[menu] ?? []).map((item) => ({
       label: t(...item.label),
       ...(item.icon ? { icon: item.icon } : {}),
       ...(item.key ? { hint: item.key } : {}),
+      group: item.group,
+      order: item.order,
       onSelect: () => void item.run(),
     }));
   const menus = Object.fromEntries(Object.keys(given).map((menu) => [menu, entries(menu)]));
@@ -671,6 +674,8 @@ function usePageItems(): Record<string, PointMenuEntry[]> {
       {
         label: t("menu.lockVault", "Lock Vault"),
         icon: "lock",
+        group: "open.storage",
+        order: 3,
         onSelect: () => pageVault.lock(),
       },
     ],
