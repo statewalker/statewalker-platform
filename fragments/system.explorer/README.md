@@ -92,7 +92,7 @@ await app.run(ShowExplorer); // { surfaceId: "explorer" }
 await app.run(Reveal, { uri: "resource://notes/docs/todo.txt" }); // { ok: true }
 ```
 
-An application includes it by listing `system.explorer` in `Application.fragments`, beside `system.files` (as `apps/files/application.ts` does). Another fragment adds an item to the toolbar's "…" menu with `menu(MyCommand, { menu: TITLE_MENU, title: "…", group: "3" })`.
+An application includes it by listing `system.explorer` in `Application.fragments`, beside `system.files` (as `apps/files/application.ts` does). Another fragment adds an item to the toolbar's "…" menu with `menu(MyCommand, { menu: TITLE_MENU, title: "…", group: "project" })`.
 
 ## Test
 

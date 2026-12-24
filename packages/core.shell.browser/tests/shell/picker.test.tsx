@@ -199,3 +199,18 @@ it("remembers the files last opened, the last one first, per runtime", () => {
   expect(opened.load("alice/x")).toEqual(["a", "b"]);
   expect(opened.load("alice/y")).toEqual([]);
 });
+
+it("lists and runs the commands no menu of the bar has", async () => {
+  const commands = [{ command: "x/refresh", title: "Refresh" }];
+  workbench({ menus: { ...model.menus, commands } });
+  expect(screen.queryByRole("menuitem", { name: /Commands/ })).toBeNull();
+  fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
+  const box = await input();
+  fireEvent.change(box, { target: { value: "refr" } });
+  expect(options()).toEqual(["Refresh"]);
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(run).toHaveBeenCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining({ command: "x/refresh" }),
+  });
+});
