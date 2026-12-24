@@ -80,6 +80,8 @@ function after(files: string[], [from, to]: [string, string], file: string, text
     to: moved(file),
     moved,
     had: (path) => files.some((file) => file === path || file.startsWith(`${path}/`)),
+    sees: (path) => files.includes(path),
+    whole: false,
     before: new Names(files),
     after: new Names(files.map(moved)),
   }).text;
@@ -118,6 +120,8 @@ test("a [[name]] that can't hold the new name stays, and is counted", () => {
     from: "one.md",
     to: "one.md",
     had: () => true,
+    sees: () => true,
+    whole: false,
     moved: (path: string) => (path === "Lamp.md" ? "C#.md" : path),
     before: new Names(["Lamp.md"]),
     after: new Names(["C#.md"]),

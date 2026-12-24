@@ -270,9 +270,14 @@ export interface Relink {
   to: string;
   /** Where a file that was at `path` is now. */
   moved(path: string): string;
-  /** Whether a file or a folder was at `path`: words that only look like an address lead nowhere,
-   * and stay. */
+  /** Whether the mover sees that a file or a folder was at `path`: a word that only looks like an
+   * address leads nowhere, and stays. */
   had(path: string): boolean;
+  /** Whether the mover sees the file that was at `path`: the path of another is written nowhere. */
+  sees(path: string): boolean;
+  /** The mover doesn't see every file: a `[[name]]` becomes the whole path, whoever else has one of
+   * that name. */
+  whole: boolean;
   /** The project's files before the move, and after it. */
   before: Names;
   after: Names;
@@ -304,10 +309,15 @@ export function relink(
 export const relinked = (href: string, wiki: boolean, move: Relink): string | null | undefined =>
   wiki ? renamed(href, move) : readdressed(href, move);
 
+/** What is an address by its looks, whether or not a file is there: it has a folder, or ends as a
+ * file does. */
+const PATH =
+  /\/|\.(?:md|markdown|pdf|png|jpe?g|gif|svg|webp|docx?|xlsx?|pptx?|csv|txt|html?|json)$/i;
+
 function readdressed(href: string, move: Relink): string | undefined {
   const { root, from, to, moved, had } = move;
   const led = pathOf(href, from, root);
-  if (!led || !had(led)) return;
+  if (!led || !(PATH.test(splitHref(href)[0]) || had(led))) return;
   const target = moved(led);
   if (pathOf(href, to, root) === target) return;
   const [address, rest] = splitHref(href);
@@ -321,9 +331,10 @@ function readdressed(href: string, move: Relink): string | undefined {
   return hrefTo(target, to, address.startsWith("/")) + slash + tail;
 }
 
-function renamed(name: string, { moved, before, after }: Relink): string | null | undefined {
+function renamed(name: string, move: Relink): string | null | undefined {
+  const { moved, before, after, sees, whole: inFull } = move;
   const led = before.find(name);
-  if (!led) return;
+  if (!led || !sees(led)) return;
   const target = moved(led);
   if (after.find(name) === target) return;
   const [address = ""] = name.split("#", 1);
@@ -332,8 +343,8 @@ function renamed(name: string, { moved, before, after }: Relink): string | null 
   const short = (path: string) => (whole ? path : path.replace(/\.(md|markdown)$/i, ""));
   const own = short(target.slice(target.lastIndexOf("/") + 1));
   // a name `[[…]]` can't hold, or that reads as another file's
-  const held = [own, short(target)].find(
-    (as) => !/[[\]|#\r\n]/.test(as) && after.find(as) === target,
-  );
+  const held = (inFull ? [] : [own])
+    .concat(short(target))
+    .find((as) => !/[[\]|#\r\n]/.test(as) && after.find(as) === target);
   return held === undefined ? null : held + part;
 }

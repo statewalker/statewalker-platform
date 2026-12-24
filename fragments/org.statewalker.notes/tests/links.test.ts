@@ -9,7 +9,7 @@ import { join } from "node:path";
 import "@statewalker/core.host.node/backends";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.sdk";
+import { defineFragment, withServer } from "@statewalker/core.sdk";
 import buildRuntime from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import markdownRuntime from "@statewalker/fragment.markdown";
@@ -28,13 +28,15 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { ListLinks, ListMentions, ShowLinks } from "../src/api.js";
 
 const notes = await fragmentPackage(new URL("..", import.meta.url));
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
 const at = (path: string) => `resource://notes/${path}`;
+
+const other = defineFragment({ id: "org.example.other", title: "Other" });
 
 async function vault(texts: Record<string, string>) {
   const app = await testApplication(
@@ -46,7 +48,7 @@ async function vault(texts: Record<string, string>) {
       withServer(buildRuntime, buildServer),
       notes,
     ],
-    { owner: "alice" },
+    { owner: "alice", offered: [other] },
   );
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
   for (const [path, text] of Object.entries(texts)) await run(WriteFile, { uri: at(path), text });
@@ -204,6 +206,86 @@ test("a rename is told to the one who made it alone, and a [[name]] keeps its hi
     );
   await pages.bob.until(() => told(pages.bob));
   expect(told(pages.alice)).toBe(false);
+}, 60_000);
+
+test("a rename writes nothing of the files its mover may not see", async () => {
+  const { app, run, text } = await vault({
+    "hr/2027/salary.md": "x\n",
+    "probe.md": "[[salary]] [[b]]\n",
+    "tmp.md": "x\n",
+    "x/b.md": "x\n",
+    "d/a.md": "[s](../hr/2027/salary.md) [none](../hr/none.md)\n",
+  });
+  await app.call("share", "bob", "editor");
+  await app.call("setRules", [{ path: at("hr"), mode: "hidden", user: "bob" }]);
+  const his = app.runAs.bind(app, "bob") as unknown as typeof run;
+  await his(Rename, { uri: at("tmp.md"), name: "salary.md" });
+  expect(await text("probe.md")).toBe("[[salary]] [[b]]\n");
+  await his(Rename, { uri: at("x/b.md"), name: "c.md" });
+  expect(await text("probe.md")).toBe("[[salary]] [[x/c]]\n");
+  // a link to one of them, or to nothing there, is not listed; from a moved note it still leads there
+  expect(await his(ListLinks, { uri: at("d/a.md") })).toMatchObject({ links: [], more: false });
+  await his(MoveTo, { from: [at("d/a.md")], to: at("") });
+  expect(await text("a.md")).toBe("[s](hr/2027/salary.md) [none](hr/none.md)\n");
+}, 60_000);
+
+test("renames made while the links of others are followed", async () => {
+  const { run, text } = await vault({
+    "Lamp.md": "x\n",
+    "a/n.md": "[p](p.md)\n",
+    "a/p.md": "a\n",
+    "b/p.md": "b\n",
+    "A.md": "a\n",
+    "B.md": "b\n",
+    "w.md": "[[Lamp]] [l](Lamp.md) [[A]] [[B]] [a](A.md) [b](B.md)\n",
+  });
+  await run(ListLinks, { uri: at("w.md") });
+  // each as soon as the one before moved its file, while that one's links are still followed
+  const soon = async (command: { id: string }, args: object) => {
+    for (let i = 0; ; i++)
+      try {
+        return await run(command, args);
+      } catch (e) {
+        if (i > 500) throw e;
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+  };
+  await Promise.all([
+    run(Rename, { uri: at("Lamp.md"), name: "L1.md" }),
+    soon(Rename, { uri: at("L1.md"), name: "L2.md" }),
+  ]);
+  expect(await text("w.md")).toContain("[[L2]] [l](L2.md)");
+  await Promise.all([
+    run(MoveTo, { from: [at("a/n.md")], to: at("b") }),
+    soon(Rename, { uri: at("b/n.md"), name: "m.md" }),
+  ]);
+  expect(await text("b/m.md")).toBe("[p](../a/p.md)\n");
+  await Promise.all([
+    run(Rename, { uri: at("A.md"), name: "T.md" }),
+    soon(Rename, { uri: at("B.md"), name: "A.md" }),
+    soon(Rename, { uri: at("T.md"), name: "B.md" }),
+  ]);
+  expect(await text("w.md")).toContain("[[B]] [[A]] [a](B.md) [b](A.md)");
+}, 60_000);
+
+test("links are followed on when a fragment is installed meanwhile", async () => {
+  const { app, run } = await vault({});
+  const folder = await mkdtemp(join(tmpdir(), "links-"));
+  try {
+    const words = "Some words with a [link](n1.md).\n\n".repeat(20);
+    for (let i = 0; i < 400; i++) await writeFile(join(folder, `n${i}.md`), words);
+    await writeFile(join(folder, "a.md"), "[l](Lamp.md)\n");
+    await writeFile(join(folder, "Lamp.md"), "x\n");
+    await run(Mount, { name: "disk", backend: "node", root: folder });
+    const renamed = run(Rename, { uri: "resource://disk/Lamp.md", name: "L.md" });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await app.call("install", other.id);
+    await renamed;
+    const now = () => readFile(join(folder, "a.md"), "utf8");
+    await vi.waitFor(async () => expect(await now()).toBe("[l](L.md)\n"), 30_000);
+  } finally {
+    await rm(folder, { recursive: true });
+  }
 }, 60_000);
 
 test("a member who has one folder of a project has its links", async () => {

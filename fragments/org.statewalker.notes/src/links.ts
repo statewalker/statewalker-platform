@@ -11,6 +11,7 @@ import {
   provide,
   Settings,
   type Workspace,
+  withCaller,
 } from "@statewalker/core.sdk";
 import { CONTENT, Products, Step } from "@statewalker/fragment.build/api";
 import {
@@ -167,13 +168,13 @@ async function placeOf(ws: Workspace, uri: string): Promise<Place & { path: stri
 const productsOf = (ws: Workspace) => ws.requireFor(Products, undefined);
 
 /** What the caller may do with the file at an address. */
-function accessOf(ctx: Ctx): (uri: string) => string {
+function accessOf(ctx: CommandScope): (uri: string) => string {
   return ctx.caller ? ctx.workspace.require(Access).of({ caller: ctx.caller }) : () => "admin";
 }
 
 /** The files of `places` (of one mount) the caller sees, and their links; paths are the mount's.
  * `all` is every file, for what is written for everyone and never answered. */
-async function read(ctx: Ctx, places: readonly Place[]) {
+async function read(ctx: CommandScope, places: readonly Place[]) {
   const products = productsOf(ctx.workspace);
   const access = accessOf(ctx);
   const all: string[] = [];
@@ -254,7 +255,10 @@ export async function linksOf(ctx: Ctx, uri: string) {
   // the chain leaves some files out (those of dot folders), and holds no folder
   await Promise.all(
     [...unknown].map(async ([target, its]) => {
-      const { exists } = (await ctx.runtime.run(StatFile, { uri: target })) as { exists: boolean };
+      // one they may not see is refused: to them it is not there
+      const { exists } = await ctx.runtime
+        .run(StatFile, { uri: target })
+        .catch(() => ({ exists: false }));
       for (const link of its) link.exists = exists;
     }),
   );
@@ -316,24 +320,93 @@ export async function mentionsOf(ctx: Ctx, uri: string) {
 
 export const noteMoves = provide(FileMoves, {
   level: "workspace",
-  create: (workspace): FileMovesApi => ({
-    moved: (moves, ctx) => inTurn(workspace, () => followMoves(moves, ctx)),
-  }),
+  create: (): FileMovesApi => ({ moved: movedFiles }),
 });
 
-/** How long a rename waits for the links: a large project's files are read first, once. */
+/** A file or folder that moved in the mount at `root`. */
+interface Moved {
+  root: string;
+  from: string;
+  to: string;
+}
+
+/** The moves of a runtime's files whose links are still being followed, in the order they were made.
+ * It outlives a workspace: installing a fragment replaces it, and the work goes on in the next. */
+class Follow {
+  scope: CommandScope | undefined;
+  log: Moved[] = [];
+  waiting = 0;
+  turn: Promise<void> = Promise.resolve();
+  #started = new Set<() => void>();
+
+  start(scope: CommandScope) {
+    this.scope = scope;
+    for (const go of this.#started) go();
+    this.#started.clear();
+    return () => {
+      if (this.scope === scope) this.scope = undefined;
+    };
+  }
+
+  /** What to act in now: while a workspace is replaced, the next one once it is there. */
+  async live(): Promise<CommandScope> {
+    if (!this.scope) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, REPLACED);
+        this.#started.add(resolve);
+      });
+      clearTimeout(timer);
+    }
+    if (!this.scope) throw new Error("the runtime stopped");
+    return this.scope;
+  }
+}
+const follows = new Map<string, Follow>();
+
+/** Follows the moves of the runtime's files from now on; returns what stops it. */
+export function followFrom(scope: CommandScope): () => void {
+  const { id } = scope.workspace;
+  const follow = follows.get(id) ?? new Follow();
+  follows.set(id, follow);
+  const stop = follow.start(scope);
+  return () => {
+    stop();
+    if (!follow.scope && !follow.waiting) follows.delete(id);
+  };
+}
+
+/** How long a rename waits for the links (a large project's files are read first, once), and the
+ * work for the next workspace; how often the files are read again while others move. */
 const WAIT = 2000;
-const turns = new WeakMap<Workspace, Promise<void>>();
-/** Does `work` after what was asked before it, since each reads what the one before wrote. Answers
- * when it is done, or after `WAIT` while it goes on. */
-async function inTurn(workspace: Workspace, work: () => Promise<void>): Promise<void> {
-  const turn = (turns.get(workspace) ?? Promise.resolve())
-    .then(work)
-    .catch((e) => console.error(`${ID}: the links did not follow the moved files:`, e));
-  turns.set(workspace, turn);
+const REPLACED = 30_000;
+const READS = 10;
+
+/** Follows `moves` after those made before them, since each reads what the one before wrote.
+ * Answers when it is done, or after `WAIT` while it goes on. */
+async function movedFiles(moves: readonly FileMove[], ctx: Ctx): Promise<void> {
+  const { workspace, caller } = ctx;
+  const follow = follows.get(workspace.id);
+  if (!follow || !indexed(workspace)) return;
+  // links between projects are left: each project's notes lead inside it
+  const mine = moves.flatMap(({ from, to }): Moved[] => {
+    const [old, now] = [workspace.resource(from), workspace.resource(to)];
+    if (old.mount !== now.mount) return [];
+    return [{ root: trim(now.mount.root), from: old.path, to: now.path }];
+  });
+  if (!mine.length) return;
+  const start = follow.log.length;
+  const end = follow.log.push(...mine);
+  follow.waiting++;
+  follow.turn = follow.turn
+    .then(() => followMoves(follow, start, end, caller))
+    .catch((e) => console.error(`${ID}: the links did not follow the moved files:`, e))
+    .then(() => {
+      if (--follow.waiting === 0) follow.log = [];
+    });
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    turn,
+    follow.turn,
     new Promise<void>((resolve) => {
       timer = setTimeout(resolve, WAIT);
     }),
@@ -341,64 +414,70 @@ async function inTurn(workspace: Workspace, work: () => Promise<void>): Promise<
   clearTimeout(timer);
 }
 
-/** Changes the links of the notes that `moves` leave leading nowhere, those the mover may write,
- * and tells them how many. */
-async function followMoves(moves: readonly FileMove[], ctx: Ctx): Promise<void> {
-  const { workspace } = ctx;
-  if (!indexed(workspace)) return;
-  if ((await ctx.get(Settings).get(`${ID}/${UPDATE_LINKS}`)) === false) return;
-  // links between projects are left: each project's notes lead inside it
-  const byRoot = new Map<string, { from: string; to: string }[]>();
-  const places = new Map<string, Place>();
+/** Where the file at `path` is after `moves`; one that another took the place of stays named as it
+ * was: nothing is there any more. */
+function after(moves: readonly Moved[], path: string): string {
+  let now = path;
   for (const { from, to } of moves) {
-    const [old, now] = [await placeOf(workspace, from), await placeOf(workspace, to)];
-    if (old.root !== now.root) continue;
-    for (const place of [old, now]) places.set(place.uri, place);
-    // a file that a later one took the place of is gone
-    const its = (byRoot.get(now.root) ?? []).filter((p) => !under(p.to, now.path));
-    byRoot.set(now.root, [...its, { from: old.path, to: now.path }]);
+    if (under(now, from)) now = to + now.slice(from.length);
+    else if (under(now, to)) return path;
   }
+  return now;
+}
+/** Where the file that is at `path` after `moves` was before them. */
+const before = (moves: readonly Moved[], path: string) =>
+  moves.reduceRight(
+    (was, { from, to }) => (under(was, to) ? from + was.slice(to.length) : was),
+    path,
+  );
+
+/** Changes the links of the notes that the moves `start` to `end` leave leading nowhere, those the
+ * mover (`caller`) may write, and tells them how many. Files may have moved on since: what is found
+ * is taken back to where it was right after these moves, and those that follow have their turn. */
+async function followMoves(follow: Follow, start: number, end: number, caller?: string) {
   let changed = 0;
   let left = 0;
-  const access = accessOf(ctx);
-  for (const [root, pairs] of byRoot) {
-    const { all, files, rows } = await read(
-      ctx,
-      [...places.values()].filter((p) => p.root === root),
-    );
-    const move = (path: string, side: "from" | "to") => {
-      const other = side === "from" ? "to" : "from";
-      const pair = pairs.findLast((p) => under(path, p[side]));
-      return pair ? pair[other] + path.slice(pair[side].length) : path;
-    };
-    // of the files the mover sees: whether a link changed would tell of the others
+  for (const root of new Set(follow.log.slice(start, end).map((m) => m.root))) {
+    const its = (from: number, to?: number) =>
+      follow.log.slice(from, to).filter((m) => m.root === root);
+    const mine = its(start, end);
+    const found = await settled(follow, root, mine, end, caller);
+    if (!found) return;
+    const { all, files, rows, access, through } = found;
+    const later = its(end, through);
+    const then = (path: string) => before(later, path);
+    const first = (path: string) => before(mine, then(path));
+    // of the files the mover sees: what is written must not tell of the others
+    const seen = new Set(files.map(first));
     const were = new Set<string>();
-    for (const file of files)
-      for (let path = move(file, "to"); path && !were.has(path); path = folderOf(path))
-        were.add(path);
-    // a `[[name]]` means the same file for everyone
-    const names = {
+    for (const file of seen)
+      for (let path = file; path && !were.has(path); path = folderOf(path)) were.add(path);
+    const move = {
       root,
-      moved: (path: string) => move(path, "from"),
-      had: (path: string) => were.has(path) || pairs.some((p) => under(path, p.from)),
-      before: new Names(all.map((path) => move(path, "to"))),
-      after: new Names(all),
+      moved: (path: string) => after(mine, path),
+      had: (path: string) => were.has(path),
+      sees: (path: string) => seen.has(path),
+      whole: files.length < all.length,
+      // a `[[name]]` means the same file for everyone
+      before: new Names(all.map(first)),
+      after: new Names(all.map(then)),
     };
     for (const [path, { links, more }] of rows) {
-      const its: Relink = { ...names, from: move(path, "to"), to: path };
-      if (its.from !== path) await findOthers(ctx, root, links, its.from, were);
-      const found = links.some((link) => relinked(link.href, !!link.wiki, its) !== undefined);
-      if (!found && !more) continue;
-      const uri = uriOf(root, path);
-      const writable = access(uri) === "write" || access(uri) === "admin";
-      const done = writable ? await rewrite(ctx, uri, its).catch(() => undefined) : undefined;
+      const own: Relink = { ...move, from: first(path), to: then(path) };
+      const due = links.some((link) => relinked(link.href, !!link.wiki, own) !== undefined);
+      if (!due && !more) continue;
+      const scope = await actingAs(follow, caller);
+      const uri = uriOf(root, after(its(through), path));
+      const writable = /^(write|admin)$/.test(access(uriOf(root, path)));
+      const done = writable ? await rewrite(scope, uri, own).catch(() => undefined) : undefined;
       // one with more links than are kept may hold none to change
-      if (!done || done.left || (found && !done.changed)) left += found || done?.left ? 1 : 0;
-      else if (done.changed) changed++;
+      if (done?.changed && !done.left) changed++;
+      else if (due || done?.left) left++;
     }
   }
   if (!changed && !left) return;
-  const t = await ctx.get(L10n).translator(ID);
+  const { workspace, runtime } = await actingAs(follow, caller);
+  const t = await workspace.requireFor(L10n, caller).translator(ID);
   const texts = [
     changed && t("links.updated", "Notes whose links were updated: {count}.", { count: changed }),
     left &&
@@ -406,10 +485,10 @@ async function followMoves(moves: readonly FileMove[], ctx: Ctx): Promise<void> 
         count: left,
       }),
   ];
-  // the notes are named by no one else's pages: others may not see them
-  const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
-  ctx
-    .get(Workbench)
+  // the mover's own pages alone: others may not see these notes
+  const user = caller && runtime.principal({ caller }).user;
+  workspace
+    .requireFor(Workbench, caller)
     .notify(
       left ? "warning" : "info",
       texts.filter((text) => text).join(" "),
@@ -417,32 +496,46 @@ async function followMoves(moves: readonly FileMove[], ctx: Ctx): Promise<void> 
     );
 }
 
-/** Adds to `places` where a moved note's links led that the chain doesn't hold (a file of a dot
- * folder, an empty folder) and the mover sees. */
-async function findOthers(
-  ctx: Ctx,
+const actingAs = async (follow: Follow, caller: string | undefined) =>
+  withCaller(await follow.live(), caller);
+
+/** The files and links of the projects that `mine` touched, as they are after the first `through`
+ * moves of the log: read again when files moved meanwhile, or the workspace was replaced. Nothing
+ * when the setting is off. */
+async function settled(
+  follow: Follow,
   root: string,
-  links: LinksRow["links"],
-  from: string,
-  places: Set<string>,
+  mine: readonly Moved[],
+  end: number,
+  caller: string | undefined,
 ) {
-  const unknown = new Set<string>();
-  for (const { href, wiki } of links) {
-    const path = wiki ? undefined : pathOf(href, from, root);
-    if (path && !places.has(path) && unknown.size < MAX_PLACES) unknown.add(path);
+  for (let reads = 1; ; reads++) {
+    const scope = await actingAs(follow, caller);
+    const { workspace } = scope;
+    const through = follow.log.length;
+    const same = () => follow.scope?.workspace === workspace;
+    try {
+      const update = workspace.requireFor(Settings, caller).get(`${ID}/${UPDATE_LINKS}`);
+      if ((await update) === false) return undefined;
+      const later = follow.log.slice(end, through).filter((m) => m.root === root);
+      const places = new Map<string, Place>();
+      for (const path of mine.flatMap((m) => [m.from, m.to, after(later, m.to)])) {
+        const place = await placeOf(workspace, uriOf(root, path));
+        places.set(place.uri, place);
+      }
+      const found = await read(scope, [...places.values()]);
+      if (same() && (follow.log.length === through || reads >= READS))
+        return { ...found, access: accessOf(scope), through };
+    } catch (e) {
+      // the products of a workspace that is replaced answer with an error, or with what they have
+      if (same() || reads >= READS) throw e;
+    }
   }
-  await Promise.all(
-    [...unknown].map(async (path) => {
-      const at = { uri: uriOf(root, path) };
-      const found = await ctx.runtime.run(StatFile, at).catch(() => ({ exists: false }));
-      if (found.exists) places.add(path);
-    }),
-  );
 }
 
 /** Changes the links of the file at `uri`. Its text is read from the storage: what the runtime
  * holds of a file may be older than another program's change. */
-async function rewrite(ctx: Ctx, uri: string, move: Relink) {
+async function rewrite(ctx: CommandScope, uri: string, move: Relink) {
   const { mount, path } = ctx.workspace.resource(uri);
   const project = mount.require(ProjectFiles);
   const files = ctx.caller ? project.as(ctx.caller) : project.files;

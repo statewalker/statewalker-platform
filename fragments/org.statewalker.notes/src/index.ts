@@ -39,7 +39,15 @@ import {
   ShowNotes,
 } from "./api.js";
 import { notesHelp } from "./help.js";
-import { indexed, linksOf, linksStep, mentionsOf, noteMoves, UPDATE_LINKS } from "./links.js";
+import {
+  followFrom,
+  indexed,
+  linksOf,
+  linksStep,
+  mentionsOf,
+  noteMoves,
+  UPDATE_LINKS,
+} from "./links.js";
 import { linksView, notesView, showLinks } from "./views.js";
 
 export default defineFragment({
@@ -47,6 +55,8 @@ export default defineFragment({
   title: "Notes",
   settings: { sort: "added", "copy-buttons": true, [UPDATE_LINKS]: true },
   requires: [L10n, Views, Workbench],
+  // the links of files that move are followed on, whichever workspace the runtime has by then
+  start: (scope) => followFrom(scope),
   // its client half: NoteEditor (client/client.tsx) and the Links panel (client/links.tsx)
   client: { source: "../client/client.tsx", components: ["NoteEditor", LINKS_PANEL] },
   contributes: [
