@@ -21,8 +21,9 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
-import { type FileMove, FileMoves, type FileMovesApi, type OnClash, ProjectFiles } from "./api.js";
+import { type OnClash, ProjectFiles } from "./api.js";
 import { Refusal, resourceAt } from "./failures.js";
+import { type FileMove, tellMoved } from "./moves.js";
 
 export { childUri, nameOf, parentUri, within };
 
@@ -247,18 +248,6 @@ export async function followEditors(workspace: Workspace, from: string, to: stri
       .catch(() => undefined);
     if (ref) await views.open(ref);
   }
-}
-
-/** Tells the fragments that asked (`FileMoves`) what the caller moved. */
-export async function tellMoved(ctx: Ctx, moves: readonly FileMove[]) {
-  if (!moves.length) return;
-  const { workspace } = ctx;
-  for (const provider of workspace.registry.match(workspace, FileMoves.id))
-    try {
-      await (provider.create(workspace) as FileMovesApi).moved(moves, ctx);
-    } catch (e) {
-      console.error(`${provider.source}: did not follow the moved files:`, e);
-    }
 }
 
 /** Every file and folder under a folder, deepest last (folders before their files). */

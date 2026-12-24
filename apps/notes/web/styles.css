@@ -6,6 +6,8 @@
 @import "tailwindcss";
 @import "@statewalker/core.shell.browser/styles.css";
 
+@source "../../../fragments/org.statewalker.build/src";
+@source "../../../fragments/org.statewalker.build/client";
 @source "../../../fragments/org.statewalker.markdown/src";
 @source "../../../fragments/org.statewalker.notes/src";
 @source "../../../fragments/org.statewalker.notes/client";

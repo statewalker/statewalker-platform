@@ -7,10 +7,11 @@
 // is its English message, `{field}` filled from its data; other languages say it as
 // `error.<code>` (the `./l10n` sidecar). One code means one message across every command.
 
-import type { CommandToken, Ctx, FilesSpec, ProjectData } from "@statewalker/core.sdk";
+import type { CommandToken, FilesSpec, ProjectData } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
+import type { FileMovesApi } from "./moves.js";
 
 export type { FilesSpec };
 
@@ -423,18 +424,10 @@ export interface FileSelectionApi {
 }
 export const FileSelection = adapter<FileSelectionApi>("selection");
 
-/** A file or folder that was at `from` and is at `to`. */
-export interface FileMove {
-  from: string;
-  to: string;
-}
-/** What a fragment does once a member's command renamed or moved files (`provide(FileMoves, …)`, on
- * the workspace): the notes change their links. It acts as that member, and the command waits for
- * it; what it throws is logged, as the files did move. */
-export interface FileMovesApi {
-  moved(moves: readonly FileMove[], ctx: Ctx): Promise<void>;
-}
+/** A point: what a fragment does once a member's command renamed or moved files, provided on the
+ * workspace. */
 export const FileMoves = adapter<FileMovesApi>("moves");
+export type { FileMove, FileMovesApi } from "./moves.js";
 
 // ---- opening --------------------------------------------------------------------------------
 const AskedEditor = optional(s.string(), "The editor (its provider id); asked when absent");

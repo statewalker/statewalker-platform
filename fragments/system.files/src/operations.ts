@@ -57,6 +57,7 @@ import {
   parseAssociations,
 } from "./editors.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
+import { tellMoved } from "./moves.js";
 import {
   ask,
   childUri,
@@ -67,7 +68,6 @@ import {
   locate,
   nameOf,
   parentUri,
-  tellMoved,
   transfer,
 } from "./ops.js";
 
