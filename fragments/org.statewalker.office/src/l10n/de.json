@@ -69,6 +69,7 @@
   "edit.lostSymbol": "Symbole",
   "edit.lostShape": "Formen",
   "edit.lostObject": "eingebettete Objekte",
+  "edit.lostBinding": "die Verknüpfung eines Formularfelds mit den Daten des Dokuments",
   "edit.lostOther": "andere Inhalte",
   "edit.draft": "{name} enthält nicht gespeicherte Änderungen. Öffnen Sie die Datei erneut, um sie zu speichern."
 }

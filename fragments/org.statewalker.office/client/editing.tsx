@@ -37,10 +37,16 @@ const bytesOf = (buffer: ArrayBuffer) => new Uint8Array(buffer);
 const equal = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
 
-/** The file edited: its bytes, and what the engine writes of them unedited (made when needed). */
+/** The file edited, as it was opened, and what the engine writes of it unedited (made when
+ * needed). It stays while the document is open, as Undo goes back to it past every save. */
 interface Baseline extends Partial<Unedited> {
   own: Uint8Array;
+  /** The file as it was last read or written. */
+  disk: Uint8Array;
+  /** What the person knows is gone from it. */
+  told: Partial<Record<Kept, number>>;
 }
+const baselineOf = (bytes: Uint8Array): Baseline => ({ own: bytes, disk: bytes, told: {} });
 /** Edits of a closed document, by its URI, for as long as the page is open. */
 const drafts = new Map<string, Promise<{ baseline: Baseline; edited: ArrayBuffer }>>();
 
@@ -61,6 +67,27 @@ async function exportOf(bytes: Uint8Array, anew = false): Promise<Uint8Array> {
   const model = await buildDocModel(parts);
   if (anew) forgetSource(model);
   return bytesOf(await serializeDocx(model, parts));
+}
+/** The engine's file of the document as edited. It refuses one in which the paragraph of a floating
+ * shape changed; then the same is written without where that is painted on the screen. */
+async function editedOf(
+  editor: { current: { editor: DocxEditorController } },
+  opened: ArrayBuffer,
+) {
+  try {
+    return await editor.current.editor.getDocxBytes();
+  } catch (e) {
+    const model = structuredClone(editor.current.editor.model);
+    if (!forgetPainted(model)) throw e;
+    return serializeDocx(model, await parseDocx(opened.slice(0)));
+  }
+}
+/** Takes out where floating shapes are painted; whether there was any. */
+function forgetPainted(of: unknown): boolean {
+  if (!of || typeof of !== "object" || ArrayBuffer.isView(of)) return false;
+  const node = of as Record<string, unknown>;
+  const painted = node.type === "image" && !!node.floating && delete node.paintBounds;
+  return Object.values(node).reduce<boolean>((any, inner) => forgetPainted(inner) || any, painted);
 }
 function forgetSource(of: unknown): void {
   if (!of || typeof of !== "object" || ArrayBuffer.isView(of)) return;
@@ -105,7 +132,10 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
   const [question, setQuestion] = useState<Question>();
   // `after`: the engine's count of loaded documents before it, so it is known when it has this one
   const [opened, setOpened] = useState<{ bytes: ArrayBuffer; after: number }>();
-  const baseline = useRef<Baseline>({ own: new Uint8Array() });
+  /** What the engine's model was read from. */
+  const bytesNow = useRef<ArrayBuffer>(new ArrayBuffer(0));
+  if (opened) bytesNow.current = opened.bytes;
+  const baseline = useRef<Baseline>(baselineOf(new Uint8Array()));
 
   // the model the file has: any other one is an edit
   const [clean, setClean] = useState<{ nonce: number; model?: unknown }>({ nonce: -1 });
@@ -136,7 +166,7 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
       draft.current = false;
       drafts.delete(uri);
       hold(uri, false);
-      baseline.current = { own: bytes };
+      baseline.current = baselineOf(bytes);
       setTyped(false);
       setQuestion(undefined);
       setOpened({
@@ -158,9 +188,9 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         draft.current = true;
         baseline.current = kept.baseline;
         setOpened({ bytes: kept.edited, after: now.current.editor.documentLoadNonce });
-        if (!equal(kept.baseline.own, bytes)) setQuestion({ ask: "conflict", theirs: bytes });
+        if (!equal(kept.baseline.disk, bytes)) setQuestion({ ask: "conflict", theirs: bytes });
       });
-    } else if (equal(bytes, baseline.current.own)) return;
+    } else if (equal(bytes, baseline.current.disk)) return;
     else if (now.current.unsaved) setQuestion({ ask: "conflict", theirs: bytes });
     else open(bytes);
     return () => {
@@ -190,7 +220,7 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
       hold(uri, true);
       drafts.set(
         uri,
-        now.current.editor.getDocxBytes().then((edited) => ({ baseline: kept, edited })),
+        editedOf(now, bytesNow.current).then((edited) => ({ baseline: kept, edited })),
       );
       tell("info", t("edit.draft").replace("{name}", name));
     },
@@ -216,7 +246,7 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         base.rewritten ??= await exportOf(base.exported, true);
         const { exported, rewritten } = base;
         setTyped(false);
-        const writing = now.current.editor.getDocxBytes();
+        const writing = editedOf(now, bytesNow.current);
         // text still being typed joins the model as the export starts
         await new Promise((next) => setTimeout(next));
         const saved = {
@@ -225,12 +255,14 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         };
         const edited = bytesOf(await writing);
         const { bytes, lost } = mergeWord(base.own, { exported, rewritten }, edited);
-        const missing = Object.keys(lost) as Kept[];
+        const missing = (Object.keys(lost) as Kept[]).filter(
+          (kind) => (lost[kind] ?? 0) > (base.told[kind] ?? 0),
+        );
         if (missing.length && !options.accepted?.includes("lost"))
           return setQuestion({ ask: "lost", lost: missing, go: again("lost") });
         const checked = (await page.run(PrepareSave.id, {
           uri,
-          rev: revisionOf(options.over ?? base.own),
+          rev: revisionOf(options.over ?? base.disk),
         })) as { state: "ready" | "changed"; version?: "kept" | "none" | "failed" };
         if (checked.state === "changed") {
           const theirs = await page.content.read(uri);
@@ -239,7 +271,7 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         if (checked.version === "failed" && !options.accepted?.includes("version"))
           return setQuestion({ ask: "version", go: again("version") });
         // known before the file's change comes back, which is then no news
-        baseline.current = { own: bytes, exported: edited };
+        baseline.current = { ...base, disk: bytes, told: lost };
         try {
           await page.content.write(uri, bytes);
         } catch (e) {
@@ -299,6 +331,7 @@ const LOST: Record<Kept, LabelKey> = {
   symbol: "edit.lostSymbol",
   shape: "edit.lostShape",
   object: "edit.lostObject",
+  binding: "edit.lostBinding",
   other: "edit.lostOther",
 };
 

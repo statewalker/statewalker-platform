@@ -248,6 +248,114 @@ test("a cell taken out beside one of the same text: a note that may be the wrong
   expect(lost).toEqual(saved.includes("footnoteReference") ? {} : { note: 1 });
 });
 
+test("a long text edited at both ends keeps what is between them", () => {
+  const words = (from: number) =>
+    Array.from({ length: 400 }, (_, i) => `word${from + i} `).join("");
+  const [one, two] = [words(0), words(400)];
+  const { saved, lost, paragraphs } = save(
+    p(run(one), NOTE, run(two)),
+    p(run(one), run(two)),
+    p(run(`Q1 ${one}`), run(`${two}Q2`)),
+  );
+  expect(paragraphs).toEqual([`Q1 ${one}${two}Q2`]);
+  expect(saved).toContain(`word399 </w:t></w:r>${NOTE}`);
+  expect(lost).toEqual({});
+});
+
+test("a document of thousands of paragraphs, the first and the last edited, keeps the others", () => {
+  const all = (first: string, last: string, note = "") =>
+    Array.from({ length: 2500 }, (_, i) =>
+      p(run(i === 0 ? first : i === 2499 ? last : `Line ${i}`), i === 1000 ? note : ""),
+    ).join("");
+  const { saved, lost, paragraphs } = save(all("A", "Z", NOTE), all("A", "Z"), all("A1", "Z1"));
+  expect(saved).toContain(`Line 1000</w:t></w:r>${NOTE}`);
+  expect([paragraphs[0], paragraphs[2499], paragraphs.length]).toEqual(["A1", "Z1", 2500]);
+  expect(lost).toEqual({});
+});
+
+test("what cannot be compared is told, and not taken for deleted", () => {
+  // no part of it is there only once
+  const text = (n: number) => "ab".repeat(n);
+  const { lost } = save(
+    p(run(text(1500)), NOTE, run("c"), run(text(1500))),
+    p(run(text(1500)), run("c"), run(text(1500))),
+    p(run(`x${"ba".repeat(3000)}y`)),
+  );
+  expect(lost).toEqual({ note: 1 });
+});
+
+const control = (text: string, props: string, id = 5) =>
+  `<w:sdt><w:sdtPr><w:id w:val="${id}"/><w:tag w:val="T"/>${props}</w:sdtPr><w:sdtContent>${text && run(text)}</w:sdtContent></w:sdt>`;
+
+test("a form field given another value stays one, with the value in it", () => {
+  const props = `<w:lock w:val="sdtLocked"/><w:text/>`;
+  const fill = (now: string, before = "Dear ", after = " end") =>
+    save(
+      p(run("Dear "), control("John", props), run(" end")),
+      p(run("Dear "), control("John", "<w:text/>"), run(" end")),
+      p(run(before), control(now, "<w:text/>"), run(after)),
+    );
+  for (const now of ["Mary", "Johnny", "Al John", "Jo", ""]) {
+    const { saved, lost, paragraphs } = fill(now);
+    expect(paragraphs).toEqual([`Dear ${now} end`]);
+    const [, inside] = /<w:sdtContent>(.*)<\/w:sdtContent>/.exec(saved) ?? [];
+    expect((inside ?? "").replace(/<[^>]*>/g, "")).toBe(now);
+    expect(saved).toContain("sdtLocked");
+    expect(lost).toEqual({});
+  }
+  // with what is around it
+  const { saved, paragraphs } = fill("Mary", "Hello ", ", bye");
+  expect(paragraphs).toEqual(["Hello Mary, bye"]);
+  const [outside, inside] = [
+    saved.replace(/<w:sdt>.*<\/w:sdt>/, "|"),
+    /<w:sdtContent>.*<\/w:sdtContent>/.exec(saved)?.[0] ?? "",
+  ].map((xml) => xml.replace(/<[^>]*>/g, "").trim());
+  expect([outside, inside]).toEqual(["Hello |, bye", "Mary"]);
+  // taken out by the person
+  const without = save(
+    p(run("Dear "), control("John", props)),
+    p(run("Dear "), control("John", "<w:text/>")),
+    p(run("Dear ")),
+  );
+  expect(without.saved).not.toContain("w:sdt>");
+  expect(without.lost).toEqual({});
+});
+
+test("a form field's prompt goes with its first value, and a tick is a tick", () => {
+  const prompt = save(
+    p(control("Your name", "<w:showingPlcHdr/><w:text/>")),
+    p(control("Your name", "<w:text/>")),
+    p(control("Ron", "<w:text/>")),
+  );
+  expect(prompt.saved).not.toContain("showingPlcHdr");
+  expect(prompt.paragraphs).toEqual(["Ron"]);
+  const box = (on: number) =>
+    `<w14:checkbox xmlns:w14="w14"><w14:checked w14:val="${on}"/></w14:checkbox>`;
+  const ticked = save(
+    p(control("\u2610", box(0))),
+    p(control("\u2610", box(0))),
+    p(control("\u2612", box(1))),
+  );
+  expect(ticked.saved).toContain(`w14:val="1"`);
+  expect(ticked.paragraphs).toEqual(["\u2612"]);
+});
+
+test("a form field that shows the document's data is bound to it until it has another value", () => {
+  const bound = `<w:dataBinding w:xpath="/c/n" w:storeItemID="{0}"/><w:text/>`;
+  const fill = (first: string) =>
+    save(
+      p(control("John", bound), run("a")) + p(control("Zoo", bound, 6)),
+      p(control("John", bound), run("a")) + p(control("Zoo", bound, 6)),
+      p(control(first, "<w:text/>"), run("b")) + p(control("Zoo", bound, 6)),
+    );
+  const filled = fill("Mary");
+  expect(filled.saved.match(/dataBinding/g)).toHaveLength(1);
+  expect(filled.lost).toEqual({ binding: 1 });
+  const other = fill("John");
+  expect(other.saved.match(/dataBinding/g)).toHaveLength(2);
+  expect(other.lost).toEqual({});
+});
+
 test("parts the engine adds or changes are written, those it never knew stay", () => {
   const exported = word(p(run("A")), { "word/styles.xml": "<engine/>" });
   const { bytes } = mergeWord(

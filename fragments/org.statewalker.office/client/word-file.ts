@@ -27,6 +27,7 @@ export type Kept =
   | "symbol"
   | "shape"
   | "object"
+  | "binding"
   | "other";
 
 /** What the engine writes of a document nobody edited. */
@@ -95,6 +96,7 @@ const xmlOf = (node: Node) => new XMLSerializer().serializeToString(node);
 function mergePart(...[original, exported, rewritten, edited]: Texts) {
   const before = parse(original);
   const had = inventory(before.documentElement);
+  const bound = boundTexts(before);
   const dropped: Count = new Map();
   let xml: string;
   let has: Count;
@@ -104,6 +106,7 @@ function mergePart(...[original, exported, rewritten, edited]: Texts) {
     ) as [Element, Element, Element, Element];
     mergeBlocks(o, [b, a], n, dropped);
     if (!balanced(before.documentElement)) throw new Unlike();
+    unbind(before, bound);
     xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${xmlOf(before.documentElement)}`;
     has = inventory(parse(xml).documentElement);
   } catch (e) {
@@ -119,6 +122,21 @@ function mergePart(...[original, exported, rewritten, edited]: Texts) {
     if (missing > 0) lost.set(kind, missing);
   }
   return { xml, lost };
+}
+
+/** The content controls that show a value kept elsewhere in the file, with that value's address. */
+const boundOf = (doc: Document) =>
+  [...doc.getElementsByTagName("*")].flatMap((binding) => {
+    const control = binding.localName === "dataBinding" && binding.parentElement?.parentElement;
+    return control && isW(control, "sdt") ? [{ binding, control }] : [];
+  });
+const boundTexts = (doc: Document) =>
+  new Set(boundOf(doc).map(({ binding, control }) => xmlOf(binding) + control.textContent));
+/** Word shows the value kept elsewhere instead of the text of a bound control: one with another
+ * text now is bound no more, or the edit would be gone in Word. */
+function unbind(doc: Document, texts: Set<string>): void {
+  for (const { binding, control } of boundOf(doc))
+    if (!texts.has(xmlOf(binding) + control.textContent)) binding.remove();
 }
 
 // ---- what is counted -------------------------------------------------------------------------
@@ -150,6 +168,7 @@ const WHOLE = /^(object|pict|drawing|AlternateContent|ruby)$/;
 function kindOf(e: Element): Kept | undefined {
   if (e.namespaceURI === MATH) return e.localName === "oMath" ? "formula" : undefined;
   if (e.localName === "AlternateContent") return "shape";
+  if (e.localName === "dataBinding") return "binding";
   if (e.namespaceURI !== W) return undefined;
   if (e.localName === "sectPr")
     return isW(e.parentElement as Element, "pPr") ? "section" : undefined;
@@ -421,48 +440,116 @@ interface Gap {
   to: number;
   nowFrom: number;
   nowTo: number;
+  /** Too long, and too unlike, to be compared: something in it may be in both all the same. */
+  cut?: boolean;
 }
 
-/** The most pairs compared: beyond, what lies between the common ends counts as replaced. */
+/** The most pairs compared one by one. */
 const PAIRS = 4_000_000;
 
 /** The runs of `a` that `b` has otherwise, in order; what is between them is in both. */
 export function gapsOf<T>(a: ArrayLike<T>, b: ArrayLike<T>): Gap[] {
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  let [n, m] = [a.length, b.length];
-  while (n > start && m > start && a[n - 1] === b[m - 1]) [n, m] = [n - 1, m - 1];
-  const [rows, columns] = [n - start, m - start];
+  const ids = new Map<T, number>();
+  const numbered = (list: ArrayLike<T>) =>
+    Array.from(list, (item) => {
+      const id = ids.get(item) ?? ids.size;
+      ids.set(item, id);
+      return id;
+    });
+  return gapsIn(numbered(a), numbered(b), { from: 0, to: a.length, nowFrom: 0, nowTo: b.length });
+}
+
+/** How many in a row are looked for as a landmark, one after the other. */
+const LANDMARKS = [12, 4, 1];
+
+function gapsIn(a: number[], b: number[], { from, to, nowFrom, nowTo }: Gap, tried = 0): Gap[] {
+  while (from < to && nowFrom < nowTo && a[from] === b[nowFrom])
+    [from, nowFrom] = [from + 1, nowFrom + 1];
+  while (to > from && nowTo > nowFrom && a[to - 1] === b[nowTo - 1])
+    [to, nowTo] = [to - 1, nowTo - 1];
+  const [rows, columns] = [to - from, nowTo - nowFrom];
   if (!rows && !columns) return [];
-  const whole = [{ from: start, to: n, nowFrom: start, nowTo: m }];
-  if (!rows || !columns || rows * columns > PAIRS) return whole;
-  // the longest common part of the two middles
+  const gap: Gap = { from, to, nowFrom, nowTo };
+  if (!rows || !columns) return [gap];
+  if (rows * columns <= PAIRS) return shortest(a, b, gap);
+  const size = LANDMARKS[tried];
+  if (!size) return [{ ...gap, cut: true }];
+  // what is in both only once is the same there: only what lies between two of them is compared
+  const gaps: Gap[] = [];
+  let [i, k] = [from, nowFrom];
+  for (const [x, y] of [...landmarks(a, b, gap, size), [to, nowTo] as const]) {
+    gaps.push(...gapsIn(a, b, { from: i, to: x, nowFrom: k, nowTo: y }, tried + 1));
+    [i, k] = [x + 1, y + 1];
+  }
+  return gaps;
+}
+
+/** The places of the runs of `size` that are once in each part, in the same order in both. */
+function landmarks(a: number[], b: number[], gap: Gap, size: number): [number, number][] {
+  const once = (list: number[], from: number, to: number) => {
+    const places = new Map<string, number>();
+    for (let i = from; i + size <= to; i++) {
+      const key = list.slice(i, i + size).join();
+      places.set(key, places.has(key) ? -1 : i);
+    }
+    return places;
+  };
+  const there = once(b, gap.nowFrom, gap.nowTo);
+  const both: [number, number][] = [];
+  for (const [key, i] of once(a, gap.from, gap.to)) {
+    const k = there.get(key) ?? -1;
+    if (i >= 0 && k >= 0) both.push([i, k]);
+  }
+  both.sort((x, y) => x[0] - y[0]);
+  // the longest series that goes up in both
+  const ends: number[] = [];
+  const previous: number[] = [];
+  both.forEach(([, k], x) => {
+    let [low, high] = [0, ends.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((both[ends[middle] as number]?.[1] as number) < k) low = middle + 1;
+      else high = middle;
+    }
+    previous[x] = low ? (ends[low - 1] as number) : -1;
+    ends[low] = x;
+  });
+  const series: [number, number][] = [];
+  for (let x = ends.at(-1) ?? -1; x >= 0; x = previous[x] as number)
+    series.push(both[x] as [number, number]);
+  return series.reverse();
+}
+
+/** The gaps around the longest common part of two. */
+function shortest(a: number[], b: number[], within: Gap): Gap[] {
+  const { from: start, nowFrom } = within;
+  const [rows, columns] = [within.to - start, within.nowTo - nowFrom];
   const width = columns + 1;
   const best = new Uint32Array((rows + 1) * width);
   for (let i = rows - 1; i >= 0; i--)
     for (let j = columns - 1; j >= 0; j--)
       best[i * width + j] =
-        a[start + i] === b[start + j]
+        a[start + i] === b[nowFrom + j]
           ? (best[(i + 1) * width + j + 1] as number) + 1
           : Math.max(best[(i + 1) * width + j] as number, best[i * width + j + 1] as number);
   const gaps: Gap[] = [];
   let [i, j] = [0, 0];
   let gap: Gap | undefined;
   while (i < rows || j < columns) {
-    if (i < rows && j < columns && a[start + i] === b[start + j]) {
+    if (i < rows && j < columns && a[start + i] === b[nowFrom + j]) {
       gap = undefined;
       i++;
       j++;
       continue;
     }
     if (!gap) {
-      gap = { from: start + i, to: start + i, nowFrom: start + j, nowTo: start + j };
+      gap = { from: start + i, to: start + i, nowFrom: nowFrom + j, nowTo: nowFrom + j };
       gaps.push(gap);
     }
     const down = i < rows ? (best[(i + 1) * width + j] as number) : -1;
     const right = j < columns ? (best[i * width + j + 1] as number) : -1;
     if (down >= right) gap.to = start + ++i;
-    else gap.nowTo = start + ++j;
+    else gap.nowTo = nowFrom + ++j;
   }
   return gaps;
 }
@@ -537,6 +624,39 @@ const closes = (t: Token) =>
       t.node.namespaceURI === MATH ||
       (isW(t.node, "fldChar") && attr(t.node, "fldCharType") === "end")));
 
+/** The content control around each character (the inner one), and what each is known by. */
+interface Controls {
+  around: Map<Char, Element>;
+  byKey: Map<string, Element>;
+  keys: Map<Element, string>;
+}
+function controlsOf(tokens: Token[]): Controls {
+  const controls: Controls = { around: new Map(), byKey: new Map(), keys: new Map() };
+  const open: Element[] = [];
+  for (const t of tokens) {
+    if (isChar(t)) {
+      const control = open.at(-1);
+      if (control) controls.around.set(t, control);
+    } else if (t.type !== "mark" && isW(t.wrapper, "sdt")) {
+      if (t.type === "close") open.pop();
+      else {
+        open.push(t.wrapper);
+        const said = (name: string) => {
+          const e = child(child(t.wrapper, "sdtPr") ?? t.wrapper, name);
+          return e && attr(e, "val");
+        };
+        // without a number: by its names, and which one of those it is
+        const name = said("id") ?? `${said("tag") ?? ""} ${said("alias") ?? ""}`;
+        let key = name;
+        for (let n = 2; controls.byKey.has(key); n++) key = `${name} ${n}`;
+        controls.byKey.set(key, t.wrapper);
+        controls.keys.set(t.wrapper, key);
+      }
+    }
+  }
+  return controls;
+}
+
 const listOf = (paragraphs: Element[]) => paragraphs.flatMap(tokensOf).filter(isChar);
 
 /** The paragraphs `ns` on the structure of `os`: the text and its formatting are `ns`', the marks
@@ -546,9 +666,11 @@ function paragraphsOn(os: Element[], were: Was[], ns: Element[], dropped: Count)
   const tokens = os.flatMap(tokensOf);
   const old = tokens.filter(isChar);
   const before = [0, 1].map((x) => sameIn(old, listOf(were.map((w) => w[x] as Element))));
-  const { kept, typed, unseen } = compare(tokens, old, before[1] as Same, ns);
+  const known = controlsOf(were.flatMap((w) => tokensOf(w[1])));
+  const compared = compare(tokens, old, before[1] as Same, ns);
+  const { kept, typed, filled } = compared;
   const wereOf = (t: Char) => before.map((b) => b.of.get(t));
-  const gone = emptied(tokens, kept, typed, unseen, dropped);
+  const gone = emptied(tokens, compared, known, dropped);
 
   // a link the engine makes of a cross-reference, which the original writes as a field
   const all = (name: string) => os.flatMap((p) => [...p.getElementsByTagNameNS(W, name)]);
@@ -562,7 +684,7 @@ function paragraphsOn(os: Element[], were: Was[], ns: Element[], dropped: Count)
       : t.link;
   };
 
-  const out = new Writer(doc);
+  const out = new Writer(doc, filled.styles);
   // the runs made of an original run and the engine's: one for all their characters
   const runs = new Map<Element, Map<Element, Element>>();
   const runOf = (from: Element, was: (Char | undefined)[], now: Element) => {
@@ -613,14 +735,16 @@ function paragraphsOn(os: Element[], were: Was[], ns: Element[], dropped: Count)
     const add = typed.get(at) ?? [];
     between.forEach((t, y) => {
       if (y === place) for (const c of add) write(c);
+      for (const c of filled.before.get(t) ?? []) write(c);
       if (!gone.has(t)) out.token(t);
+      for (const c of filled.after.get(t) ?? []) write(c);
     });
     if (place === between.length) for (const c of add) write(c);
     const t = tokens[next] as Char | undefined;
     if (t) {
       const n = kept.get(t);
       if (n) write(n, t);
-      else if (unseen.has(t) && !gone.has(t) && t.type === "char")
+      else if (compared.unseen.has(t) && !gone.has(t) && t.type === "char")
         out.char(t.char, t.node, t.run, undefined);
       at++;
     }
@@ -710,8 +834,10 @@ function sameIn(old: Char[], list: Char[]): Same {
   const of = new Map<Char, Char>();
   const more = new Map<number, Char[]>();
   let [i, k] = [0, 0];
+  const gaps = gapsOf(old.map(charOf), list.map(charOf));
+  if (gaps.some((gap) => gap.cut)) throw new Unlike();
   for (const gap of [
-    ...gapsOf(old.map(charOf), list.map(charOf)),
+    ...gaps,
     { from: old.length, to: old.length, nowFrom: list.length, nowTo: list.length },
   ]) {
     while (i < gap.from) of.set(old[i++] as Char, list[k++] as Char);
@@ -721,10 +847,29 @@ function sameIn(old: Char[], list: Char[]): Same {
   return { of, more };
 }
 
+interface Compared {
+  /** The original's characters that are still there, as the engine has them. */
+  kept: Map<Char, Char>;
+  /** What is typed, by the place in the original's characters before which it is. */
+  typed: Map<number, Char[]>;
+  unseen: Set<Char>;
+  filled: Filled;
+  /** Too unlike: what seems deleted may not be. */
+  cut: boolean;
+}
+/** The content controls that both have: what is typed at their edges, inside or before them, and
+ * the properties of those with another value. */
+interface Filled {
+  controls: Set<Element>;
+  before: Map<Token, Char[]>;
+  after: Map<Token, Char[]>;
+  styles: Map<Element, Element>;
+}
+
 /** Which of the original's characters are still there, and what is typed before each. What the
  * engine leaves out of a paragraph it writes anew (`unseen`) was not deleted by the person, and what
  * it writes there for a mark (a symbol, a note's number, a formula's text) was not typed. */
-function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]) {
+function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]): Compared {
   const unseen = new Set(old.filter((t) => !anew.of.has(t)));
   // the marks before each character, and the engine's text for them
   const drawn = new Map<number, string[]>();
@@ -749,24 +894,59 @@ function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]) {
   }
 
   // the original with that text in it
+  const mine = controlsOf(tokens);
+  const tokensNow = ns.flatMap(tokensOf);
+  const theirs = controlsOf(tokensNow);
+  /** The original's control that is the one around a character, where both have it. */
+  const sharedBy = (controls: Controls, other: Controls, t: Char) => {
+    const key = controls.keys.get(controls.around.get(t) as Element);
+    return key !== undefined && other.byKey.has(key) ? key : undefined;
+  };
+  const textIn = (controls: Controls, key: string) =>
+    [...controls.around]
+      .flatMap(([t, control]) => (control === controls.byKey.get(key) ? [charOf(t)] : []))
+      .join("");
+  const filled: Filled = {
+    controls: new Set(),
+    before: new Map(),
+    after: new Map(),
+    styles: new Map(),
+  };
+  const prompts = new Set<string>();
+  for (const [key, control] of mine.byKey) {
+    const other = theirs.byKey.get(key);
+    if (!other) continue;
+    filled.controls.add(control);
+    if (textIn(mine, key) === textIn(theirs, key)) continue;
+    const style = child(control, "sdtPr");
+    if (!style) continue;
+    filled.styles.set(control, valued(style, child(other, "sdtPr")));
+    if (child(style, "showingPlcHdr")) prompts.add(key);
+  }
+  /** A character is the same only in the same control; a prompt's are not a value's. */
+  const placed = (char: string, key: string | undefined, prompt = false) =>
+    key === undefined ? char : `${char} ${key}${prompt ? " prompt" : ""}`;
+
   const whole: { char: string; of?: Char; group?: object }[] = [];
   old.forEach((of, i) => {
     for (const text of drawn.get(i) ?? []) {
       const group = {};
       for (const char of text) whole.push({ char, group });
     }
-    whole.push({ char: charOf(of), of });
+    const key = sharedBy(mine, theirs, of);
+    whole.push({ char: placed(charOf(of), key, prompts.has(key ?? "")), of });
   });
-  const now = listOf(ns);
+  const now = tokensNow.filter(isChar);
   const kept = new Map<Char, Char>();
   const typed = new Map<number, Char[]>();
   const found = new Map<number, number>();
   let [i, k] = [0, 0];
+  const gaps = gapsOf(
+    whole.map((w) => w.char),
+    now.map((t) => placed(charOf(t), sharedBy(theirs, mine, t))),
+  );
   for (const gap of [
-    ...gapsOf(
-      whole.map((w) => w.char),
-      now.map(charOf),
-    ),
+    ...gaps,
     { from: whole.length, to: whole.length, nowFrom: now.length, nowTo: now.length },
   ]) {
     while (i < gap.from) found.set(k++, i++);
@@ -780,20 +960,75 @@ function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]) {
   }
   const full = (group: object) =>
     sizes.get(group) === whole.filter((w) => w.group === group).length;
+  // where a control begins and ends, among the original's characters
+  const edges = new Map<string, { open: Token; close: Token; to: number }>();
+  let met = 0;
+  const opening = new Map<Element, Token>();
+  for (const t of tokens) {
+    if (isChar(t)) met++;
+    else if (t.type === "open") opening.set(t.wrapper, t);
+    else if (t.type === "close") {
+      const key = mine.keys.get(t.wrapper);
+      const open = opening.get(t.wrapper);
+      if (key !== undefined && open) edges.set(key, { open, close: t, to: met });
+    }
+  }
+  const put = (map: Map<Token, Char[]>, at: Token, chars: Char[]) =>
+    map.set(at, [...(map.get(at) ?? []), ...chars]);
+  /** What is typed before the place: in a control it stays there, and what precedes it before it. */
+  const type = (place: number, chars: Char[]) => {
+    let rest: Char[] = [];
+    for (const t of chars) {
+      const key = sharedBy(theirs, mine, t);
+      const edge = key === undefined ? undefined : edges.get(key);
+      if (!edge) {
+        rest.push(t);
+        continue;
+      }
+      if (rest.length) put(filled.before, edge.open, rest);
+      rest = [];
+      const first = theirs.around.get(t);
+      const begun = now.some((c) => theirs.around.get(c) === first && inside.has(c));
+      if (place >= edge.to) put(filled.before, edge.close, [t]);
+      else if (!begun) put(filled.after, edge.open, [t]);
+      else typed.set(place, [...(typed.get(place) ?? []), t]);
+    }
+    if (rest.length) typed.set(place, [...(typed.get(place) ?? []), ...rest]);
+  };
+  /** The characters of the original's met so far, as they are now. */
+  const inside = new Set<Char>();
   let before = 0;
   let waiting: Char[] = [];
   now.forEach((t, y) => {
     const w = whole[found.get(y) ?? -1];
     if (w?.of) {
       const place = old.indexOf(w.of, before);
-      if (waiting.length) typed.set(place, waiting);
+      if (waiting.length) type(place, waiting);
       waiting = [];
       kept.set(w.of, t);
+      inside.add(t);
       before = place + 1;
     } else if (!w?.group || !full(w.group)) waiting.push(t);
   });
-  if (waiting.length) typed.set(old.length, waiting);
-  return { kept, typed, unseen };
+  if (waiting.length) type(old.length, waiting);
+  return { kept, typed, unseen, filled, cut: gaps.some((gap) => gap.cut) };
+}
+
+/** A control's properties once it has another value: it shows no prompt, and what they say of the
+ * value (a tick, a date) is as the engine has it. */
+function valued(style: Element, now: Element | undefined): Element {
+  const made = style.cloneNode(true) as Element;
+  child(made, "showingPlcHdr")?.remove();
+  const box = partOf(made, "checkbox");
+  const ticked = now && partOf(now, "checkbox");
+  if (box && ticked) box.replaceWith(made.ownerDocument.importNode(ticked, true));
+  const date = child(made, "date");
+  const day = now && child(now, "date")?.getAttributeNS(W, "fullDate");
+  if (day) date?.setAttributeNS(W, "w:fullDate", day);
+  else date?.removeAttributeNS(W, "fullDate");
+  for (const name of ["dropDownList", "comboBox"])
+    child(made, name)?.removeAttributeNS(W, "lastValue");
+  return made;
 }
 
 /** What the engine draws for a mark, and takes for text once it is typed beside. */
@@ -808,33 +1043,50 @@ function drawnAs(node: Element): string {
  * and those in the middle of it. Counted in `dropped`. */
 function emptied(
   tokens: Token[],
-  kept: Map<Char, Char>,
-  typed: Map<number, Char[]>,
-  unseen: Set<Char>,
-  dropped: Count,
+  { kept, typed, unseen, filled, cut }: Compared,
+  known: Controls,
+  counted: Count,
 ): Set<Token> {
+  const dropped: Count = cut ? new Map() : counted;
   const gone = new Set<Token>();
-  const drop = (from: number, to: number) => {
+  /** `told`: it is not sure that the person deleted it, so it is not counted as that. */
+  const drop = (from: number, to: number, told = false) => {
     for (const t of tokens.slice(from, to + 1)) {
       if (isChar(t) || gone.has(t)) continue;
       gone.add(t);
       if (t.type === "close") continue;
-      const kind = kindOf(t.type === "mark" ? t.node : t.wrapper);
-      if (kind) add(dropped, kind);
+      const e = t.type === "mark" ? t.node : t.wrapper;
+      const kind = kindOf(e);
+      if (kind && !told) add(dropped, kind);
+      if (kind === "control" && !told) {
+        const style = child(e, "sdtPr");
+        if (style) inventory(style, dropped);
+      }
     }
+  };
+  /** Whether something was typed where the text up to a token was. */
+  const all = tokens.filter(isChar);
+  const replaced = (to: number) => {
+    let place = tokens.slice(0, to).filter(isChar).length;
+    while (place < all.length && !kept.has(all[place] as Char)) place++;
+    return typed.has(place);
   };
   /** Whether there was text between two tokens, and all of it went. */
   const deleted = (from: number, to: number) => {
     const chars = tokens.slice(from, to).filter(isChar);
     return chars.length > 0 && !chars.some((t) => kept.has(t));
   };
+  const mine = controlsOf(tokens);
   const opened = new Map<unknown, number>();
   const fields: { begin: number; result?: number }[] = [];
   tokens.forEach((t, i) => {
     if (t.type === "open") opened.set(t.wrapper, i);
     else if (t.type === "close") {
       const from = opened.get(t.wrapper) as number;
-      if (deleted(from, i)) drop(from, i);
+      if (filled.controls.has(t.wrapper) || !deleted(from, i)) return;
+      // a control the engine never writes may have been given another value
+      const key = mine.keys.get(t.wrapper);
+      drop(from, i, key !== undefined && !known.byKey.has(key) && replaced(i));
     } else if (t.type === "mark") {
       const { node } = t;
       const id = attr(node, "id");
@@ -854,7 +1106,8 @@ function emptied(
         else if (type === "separate") Object.assign(fields.at(-1) ?? {}, { result: i });
         else {
           const field = fields.pop();
-          if (field?.result !== undefined && deleted(field.result, i)) drop(field.begin, i);
+          if (field?.result !== undefined && deleted(field.result, i))
+            drop(field.begin, i, replaced(i));
         }
       }
     }
@@ -892,14 +1145,17 @@ function emptied(
 class Writer {
   paragraphs: Element[] = [];
   #doc: Document;
+  #styles: Map<Element, Element>;
   #paragraph: Element;
   /** The wrappers open around what comes, outermost first: the original's and the copy in use. */
   #open: { of: Element; copy: Element; content: Element }[] = [];
   #link?: { of: Element; copy: Element };
   #run?: { of: Element; copy: Element; text?: Element };
 
-  constructor(doc: Document) {
+  /** `styles`: the properties of content controls whose value changed. */
+  constructor(doc: Document, styles: Map<Element, Element>) {
     this.#doc = doc;
+    this.#styles = styles;
     this.#paragraph = doc.createElementNS(W, "w:p");
   }
 
@@ -971,7 +1227,10 @@ class Writer {
   #enter(wrapper: Element): void {
     const copy = this.#doc.importNode(wrapper, false) as Element;
     for (const e of wrapper.children)
-      if (/Pr$/.test(e.localName)) copy.append(this.#doc.importNode(e, true));
+      if (/Pr$/.test(e.localName))
+        copy.append(
+          this.#doc.importNode((isW(e, "sdtPr") && this.#styles.get(wrapper)) || e, true),
+        );
     let content = copy;
     if (isW(wrapper, "sdt")) {
       content = this.#doc.createElementNS(W, "w:sdtContent");

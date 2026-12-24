@@ -51,10 +51,13 @@ vi.mock("@extend-ai/react-docx", () => ({
   parseDocx: async (bytes: ArrayBuffer) => bytes,
   buildDocModel: async () => ({ nodes: shown.nodes() }),
   // it refuses a floating shape in a paragraph it writes anew, while it knows where it is painted
-  serializeDocx: async ({ nodes }: { nodes: Paragraph[] }, bytes: ArrayBuffer) => {
+  serializeDocx: async (
+    { nodes = [], text }: { nodes?: Paragraph[]; text?: string },
+    bytes: ArrayBuffer,
+  ) => {
     if (nodes.some((p) => !p.sourceXml && p.children.some((c) => c.paintBounds)))
       throw new Error("Inline image paint bounds require an inline layout frame");
-    return buffer(word(textOf(new Uint8Array(bytes))));
+    return buffer(word(text ?? textOf(new Uint8Array(bytes))));
   },
   useDocxEditor: () => {
     const [documentLoadNonce, load] = useState(0);
@@ -82,7 +85,10 @@ const t = (key: LabelKey) => LABELS[key];
 let documents = 0;
 
 /** An open document of the file `original`; `prepared` answers the check before a save. */
-async function open(original: Uint8Array, o: { editable?: boolean; uri?: string } = {}) {
+async function open(
+  original: Uint8Array,
+  o: { editable?: boolean; uri?: string; refuses?: boolean } = {},
+) {
   const uri = o.uri ?? `resource://notes/${++documents}.docx`;
   let disk = original;
   const prepared = { state: "ready", version: "kept" };
@@ -98,7 +104,10 @@ async function open(original: Uint8Array, o: { editable?: boolean; uri?: string 
   const editor = () =>
     ({
       ...engine,
-      getDocxBytes: async () => buffer(word(engine.model.text)),
+      getDocxBytes: async () => {
+        if (o.refuses) throw new Error("Image paint fallback is unsupported for floating images.");
+        return buffer(word(engine.model.text));
+      },
     }) as unknown as DocxEditorController;
   const props = (bytes: Uint8Array) => ({
     editor: editor(),
@@ -109,6 +118,8 @@ async function open(original: Uint8Array, o: { editable?: boolean; uri?: string 
     initialProps: files.now,
   });
   const draw = () => {
+    if (o.refuses)
+      Object.assign(engine.model, { shape: { type: "image", floating: {}, paintBounds: {} } });
     files.now = { ...files.now, editor: editor() };
     hook.rerender(files.now);
   };
@@ -182,6 +193,25 @@ test("a document with a floating text box is saved", async () => {
   await act(() => page.now.save());
   expect(page.write).toHaveBeenCalledTimes(1);
   expect(textOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toBe("One more");
+});
+
+test("what was deleted and saved is back whole when it is undone and saved again", async () => {
+  const page = await open(word("One", `${NOTE}<w:r><w:t> two</w:t></w:r>`));
+  page.edit("");
+  await act(() => page.now.save());
+  const written = (n: number) => page.write.mock.calls[n]?.[1] as Uint8Array;
+  expect(xmlOf(written(0))).not.toContain("footnoteReference");
+  page.edit("One two");
+  await act(() => page.now.save());
+  expect(xmlOf(written(1))).toContain("footnoteReference");
+  expect(textOf(written(1))).toBe("One two");
+});
+
+test("the paragraph of a floating text box is edited and saved, which the engine refuses", async () => {
+  const page = await open(word("One", NOTE), { refuses: true });
+  page.edit("One centred");
+  await act(() => page.now.save());
+  expect(textOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toBe("One centred");
 });
 
 test("text being typed is unsaved before it is in the engine's model", async () => {
