@@ -65,7 +65,9 @@ function guard(
   }
   let out = byFiles.get(files);
   if (!out) {
-    const uriOf = (path: string) => (path === "/" ? root : `${root}${path}`);
+    // the path is a name as it is: what an address reads otherwise is escaped
+    const uriOf = (path: string) =>
+      path === "/" ? root : root + path.replace(/[%#?]/g, encodeURIComponent);
     const guarded = new GuardedFilesApi(
       new FilteredFilesApi(files, (path) => access(uriOf(path)) !== "hidden"),
       [

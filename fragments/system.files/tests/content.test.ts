@@ -361,4 +361,4 @@ test("a picture kept in the note itself is in its blocks", () => {
   // HTML is left out, and the text around it is kept
   const [first] = markdownDocument("a.md", `Text <img src="${data}" width="300"> after\n`).blocks();
   expect(JSON.stringify(first)).toMatch(/Text .*after/);
-});
+}, 30_000); // three texts of 5 MB: seconds of parsing, more on a busy machine
