@@ -53,7 +53,7 @@ const lower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b);
  * reads it (core.sdk's `parseUri`: `.` and `..` resolved, `%xx` decoded, then the files
  * layer's normalisation of that decoded path), without a trailing slash. Any other string is returned as it is. */
 export function resourceOf(uri: string): string {
-  if (!/^resource(?:\+[\w.-]+)?:\/\//.test(uri)) return uri;
+  if (!/^resource(?:\+[\w.-]+)?:\/\//i.test(uri)) return uri;
   try {
     const url = new URL(uri);
     // then as the files layer reads the decoded path (webrun-files' normalizePath): empty and `.`
@@ -228,11 +228,17 @@ export function pathAccess(
   };
 }
 
-/** The URI a string names, when the string is one token (an id such as `editor:resource://…#2`
- * counts; a sentence does not). */
+/** The URI a string names: the string is one, or an id that ends in one (`editor:resource://…#2`),
+ * spaces in its path and all; or it is one token that holds one. A sentence that comes to a URI
+ * later names none. Whatever `parseUri` opens is seen here: it takes any case of the scheme and
+ * spaces in a path, and refuses control characters. */
 function uriIn(text: string): string | undefined {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: a text of several lines
+  if (/[\u0000-\u001f]/.test(text)) return undefined;
+  const whole = /^ *[^\s"]*?(resource(?:\+[\w.-]+)?:\/\/[^#?]*)/i.exec(text)?.[1];
+  if (whole !== undefined) return whole;
   if (/\s/.test(text)) return undefined;
-  return /resource(?:\+[\w.-]+)?:\/\/[^\s#?"]*/.exec(text)?.[0];
+  return /resource(?:\+[\w.-]+)?:\/\/[^\s#?"]*/i.exec(text)?.[0];
 }
 
 /** Every URI a value names (strings that are one token, deep in arrays and objects, keys too). */

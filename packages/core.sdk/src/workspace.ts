@@ -115,6 +115,10 @@ function normalisePath(decoded: string, uri: string): string {
  * resource+html://notes/docs/a.md?w=320
  */
 export function parseUri(uri: string): ParsedUri {
+  // The URL parser drops tabs and line ends, wherever they are, and control characters at the ends:
+  // the URI opened would not be the one the path rules were asked about (access/paths.ts).
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused
+  if (/[\u0000-\u001f]/.test(uri)) throw new Error(`Not a resource URI: ${uri}`);
   const url = new URL(uri);
   const [scheme, view] = url.protocol.slice(0, -1).split("+");
   if (scheme === "workspace") return { kind: "workspace", id: `${url.hostname}${url.pathname}` };
