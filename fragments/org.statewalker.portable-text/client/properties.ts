@@ -117,11 +117,14 @@ export function readProperties(markdown: string): Entry[] | undefined {
     if (!spelled || key === undefined || key === null || keys.has(key)) return undefined;
     keys.add(key);
     const more: string[] = [];
-    // its value goes on in the lines further in, and in a list's items under the key itself
-    for (let next = lines[i + 1]; i + 1 < lines.length - 1; next = lines[i + 1]) {
-      if (next === undefined || !/^(?:[ \t]|-(?:[ \t]|$))/.test(next)) break;
-      more.push(next);
-      i++;
+    // its value goes on in the lines further in, and in a list's items under the key itself, the
+    // empty lines between them included
+    for (let next = i + 1; next < lines.length - 1; next++) {
+      const further = lines[next] as string;
+      if (!further.trim()) continue;
+      if (!/^(?:[ \t]|-(?:[ \t]|$))/.test(further)) break;
+      more.push(...lines.slice(i + 1, next + 1));
+      i = next;
     }
     entries.push({
       source: [line, ...more].join("\n"),

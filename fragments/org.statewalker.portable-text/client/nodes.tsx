@@ -15,6 +15,7 @@ import {
 } from "@portabletext/editor";
 import type { ResourceContent } from "@statewalker/core.sdk/client";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { languageOf } from "./document.js";
 import { t } from "./i18n.js";
 
 /** The document's URI, so relative image paths resolve against it. */
@@ -369,6 +370,11 @@ function OwnField({
     if (!el) return;
     const commit = () => {
       const now = editing.current;
+      if (name === "language" && el.value !== languageOf(el.value)) {
+        const at = languageOf(el.value.slice(0, el.selectionStart ?? undefined)).length;
+        el.value = languageOf(el.value);
+        el.setSelectionRange(at, at);
+      }
       if (el.value === now.value) return;
       now.editor.send({
         type: "block.set",

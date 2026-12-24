@@ -116,12 +116,33 @@ export const frontMatter = (block: PortableTextBlock | undefined) =>
 const hasMath = (markdown: string) =>
   /\$\$|\$[^$]*\\[^$]*\$/.test(markdown.replace(/(`+)[\s\S]*?\1/g, ""));
 
+/** Whether a table in `markdown` has a row of more cells than its header: Markdown shows none of
+ * them, so its blocks would lose them. */
+function hidesCells(markdown: string): boolean {
+  let found = false;
+  marked.walkTokens(marked.lexer(markdown, { gfm: true }), (token) => {
+    if (token.type !== "table") return;
+    const columns = (token as { header: unknown[] }).header.length;
+    for (const line of token.raw.trim().split("\n")) {
+      const row = line.trim().replace(/^\|/, "");
+      // a `|` after an odd number of backslashes is text
+      const ends = [...row.matchAll(/(\\*)\|/g)].filter((m) => (m[1]?.length ?? 0) % 2 === 0);
+      const closed = ends.at(-1);
+      const last = closed && closed.index + closed[0].length === row.length ? 0 : 1;
+      if (ends.length + last > columns) found = true;
+    }
+  });
+  return found;
+}
+
 /** The blocks of a piece, or a `source` block when they would not say the same again. */
 function blocksOf(piece: { source: string; type: string }, definitions: string) {
   const { source, type } = piece;
   const markdown = source.trim() === "" ? "" : source.replace(/^\n+|\s+$/g, "");
   const asText =
-    type === "whole" || FOOTNOTE.test(markdown) || (type !== "code" && hasMath(markdown));
+    type === "whole" ||
+    FOOTNOTE.test(markdown) ||
+    (type !== "code" && (hasMath(markdown) || hidesCells(markdown)));
   if (!asText) {
     const context = definitions && type !== "code" ? `\n\n${definitions}` : "";
     const blocks = markdownToBlocks(markdown + context);
@@ -171,12 +192,29 @@ interface Written {
 
 interface Table {
   headerRows?: number;
-  rows?: { cells?: { value?: PortableTextBlock[] }[] }[];
+  alignment?: (string | null)[];
+  rows?: { cells?: { _key?: string; value?: PortableTextBlock[] }[] }[];
+}
+
+/** Each column's alignment. The editor's handles move, add and delete cells and leave the table's
+ * list of alignments as it was: a column's is the one its cells were read with. */
+function alignmentOf(table: Table, read: Table | undefined): Table["alignment"] {
+  if (!read?.alignment || !table.rows) return table.alignment;
+  const was = new Map<string, string | null>();
+  for (const row of read.rows ?? [])
+    row.cells?.forEach((cell, i) => {
+      if (cell._key) was.set(cell._key, read.alignment?.[i] ?? null);
+    });
+  const columns = Math.max(0, ...table.rows.map((row) => row.cells?.length ?? 0));
+  return Array.from({ length: columns }, (_, i) => {
+    const known = table.rows?.find((row) => was.has(row.cells?.[i]?._key ?? ""));
+    return was.get(known?.cells?.[i]?._key ?? "") ?? null;
+  });
 }
 
 /** A table as Markdown can hold it: its first row the header, a line of text in each cell, where
  * what was written on several lines is apart by line breaks. */
-function plainTable(block: PortableTextBlock): PortableTextBlock {
+function plainTable(block: PortableTextBlock, read: Table | undefined): PortableTextBlock {
   if (block._type !== "table") return block;
   const cell = (value: PortableTextBlock[] = []) => {
     const texts = value.filter((b) => b._type === "block");
@@ -192,11 +230,15 @@ function plainTable(block: PortableTextBlock): PortableTextBlock {
     ...row,
     cells: row.cells?.map((c) => ({ ...c, value: cell(c.value) })),
   }));
-  return { ...block, headerRows: 1, rows } as PortableTextBlock;
+  const alignment = alignmentOf(block as Table, read);
+  return { ...block, headerRows: 1, rows, ...(alignment && { alignment }) } as PortableTextBlock;
 }
 
+/** A language that ends no code block: a backtick or a line break in it would. */
+export const languageOf = (text: string) => text.replace(/[`\r\n]+/g, "");
+
 /** Blocks as Markdown, the `source` blocks among them as they are. */
-function write(blocks: readonly PortableTextBlock[]): string {
+function write(blocks: readonly PortableTextBlock[], doc: MarkdownDocument): string {
   const parts: string[] = [];
   let run: PortableTextBlock[] = [];
   const end = () => {
@@ -206,8 +248,15 @@ function write(blocks: readonly PortableTextBlock[]): string {
   };
   for (const block of blocks) {
     const source = asSource(block);
-    if (!source) run.push(plainTable(block));
-    else {
+    if (block._type === "code")
+      run.push({
+        ...block,
+        language: languageOf(String((block as { language?: string }).language ?? "")),
+      });
+    else if (!source) {
+      const read = doc.read.get(block._key)?.content;
+      run.push(plainTable(block, read ? (JSON.parse(read) as Table) : undefined));
+    } else {
       end();
       if (source.markdown?.trim()) parts.push(source.markdown);
     }
@@ -279,7 +328,7 @@ export function writeDocument(
   const written: Written[] = [];
   let edited: PortableTextBlock[] = [];
   const end = () => {
-    const source = write(edited);
+    const source = write(edited, doc);
     // still in the place of the piece its first known block came from
     const piece = edited.map((b) => doc.read.get(b._key)?.piece).find((p) => p !== undefined);
     if (source) written.push({ source, ...(piece !== undefined ? { piece } : {}) });

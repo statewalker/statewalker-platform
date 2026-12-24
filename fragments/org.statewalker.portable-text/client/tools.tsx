@@ -75,9 +75,10 @@ export function isKey(
     !other &&
     e.shiftKey === parts.includes("Shift") &&
     e.altKey === parts.includes("Alt") &&
-    // the key's place too: with Alt or another layout it types something else
+    // its place on the keyboard too, where it types none of a to z (a Cyrillic keyboard, Alt on a
+    // Mac): on Dvorak, Ctrl+C is where Ctrl+I is
     (e.key.toLowerCase() === name ||
-      e.code.toLowerCase() === `key${name}` ||
+      (!/^[a-z]$/i.test(e.key) && e.code.toLowerCase() === `key${name}`) ||
       e.code.toLowerCase() === `digit${name}`)
   );
 }

@@ -123,3 +123,11 @@ it("is no list of properties when its lines are no keys, or say one twice", () =
   for (const yaml of ["just words", "- a\n- b", "a: 1\na: 2", "{a: 1}", "? a\n: b"])
     expect(readProperties(`---\n${yaml}\n---`), yaml).toBeUndefined();
 });
+
+it("keeps the empty lines inside a value with it", () => {
+  const yaml = "---\ntitle: T\nlong: |\n  one\n\n  two\nlist:\n  - a\n\n  - b\n\nlast: 1\n---";
+  const entries = read(yaml);
+  expect(entries.map((e) => e.key)).toEqual(["title", "long", "list", undefined, "last"]);
+  expect(writeProperties(entries)).toBe(yaml);
+  expect(edit("title", text("U"), yaml)).toBe(yaml.replace("title: T", "title: U"));
+});

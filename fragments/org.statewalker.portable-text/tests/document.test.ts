@@ -256,3 +256,38 @@ test("an edited table is one Markdown can hold: a header, a line of text in each
     "| A | B |\n| --- | ---: |\n| one<br />two<br />x | b |\n",
   );
 });
+
+test("a table with cells beyond its header's is kept as text: no edit drops them", () => {
+  for (const table of [
+    "|cmd|what|\n|-|-|\n|`a|b`|either|\n|c|d|",
+    "a|b\n-|-\n1|2|3",
+    "| a | b |\n|-|-|\n| 1 | 2 | |",
+    "> | a | b |\n> |-|-|\n> | 1 | 2 | 3 |",
+  ]) {
+    const doc = readDocument(`word\n\n${table}\n`);
+    expect(doc.blocks[1]?._type, table).toBe("source");
+    expect(writeDocument(doc, edit(doc, "word", "WORD"))).toBe(`WORD\n\n${table}\n`);
+  }
+  for (const table of ["a|b\n-|-\n1\\|2|3", "| a | b |\n|-|-|\n| 1 |\n| `x\\|y` | 2 |"])
+    expect(readDocument(table).blocks[0]?._type, table).toBe("table");
+});
+
+test("each column keeps its alignment when columns are added, moved and deleted", () => {
+  const doc = readDocument("| A | B | C |\n| :--- | ---: | :---: |\n| a | b | c |\n");
+  const [table] = doc.blocks as unknown as [{ rows: { cells: { _key: string }[] }[] }];
+  const columns = (change: (cells: { _key: string }[]) => unknown[]) => {
+    const edited = structuredClone(table);
+    for (const row of edited.rows) row.cells = change(row.cells) as { _key: string }[];
+    return writeDocument(doc, [edited] as never).split("\n")[1];
+  };
+  expect(columns(([, b, c]) => [b, c])).toBe("| ---: | :---: |");
+  expect(columns(([a, b, c]) => [b, c, a])).toBe("| ---: | :---: | :--- |");
+  const added = { _type: "cell", _key: "new", value: [] };
+  expect(columns((cells) => [added, ...cells])).toBe("| --- | :--- | ---: | :---: |");
+});
+
+test("a code block's language never ends its fence", () => {
+  const doc = readDocument("a\n\n```js\none()\n```\n\n# H\n");
+  const blocks = doc.blocks.map((b) => (b._type === "code" ? { ...b, language: "```j`s\n" } : b));
+  expect(writeDocument(doc, blocks)).toBe("a\n\n```js\none()\n```\n\n# H\n");
+});
