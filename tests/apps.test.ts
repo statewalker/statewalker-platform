@@ -150,7 +150,7 @@ describe("every application is a folder of configuration, hosts and tests", () =
       "playwright-core",
       // vendored for the page by scripts/build.ts
       "@sqlite.org/sqlite-wasm",
-      "@embedpdf/snippet",
+      "@embedpdf/pdfium",
     ]);
     const dir = join(APPS, app);
     const text = filesOf(dir)
