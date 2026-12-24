@@ -7,6 +7,8 @@
 @import "@statewalker/core.shell.browser/styles.css";
 
 @source "../../../fragments/org.statewalker.assistant/src";
+@source "../../../fragments/org.statewalker.build/src";
+@source "../../../fragments/org.statewalker.build/client";
 @source "../../../fragments/org.statewalker.chat/src";
 @source "../../../fragments/org.statewalker.chat/client";
 @source "../../../fragments/org.statewalker.image/src";
@@ -17,11 +19,14 @@
 @source "../../../fragments/org.statewalker.pdf/src";
 @source "../../../fragments/org.statewalker.search/src";
 @source "../../../fragments/org.statewalker.search/client";
+@source "../../../fragments/org.statewalker.sites/src";
 @source "../../../fragments/org.statewalker.wiki/src";
 @source "../../../fragments/org.statewalker.wiki/client";
 @source "../../../fragments/system.explorer/src";
 @source "../../../fragments/system.explorer/client";
 @source "../../../fragments/system.files/src";
+@source "../../../fragments/system.jobs/src";
+@source "../../../fragments/system.jobs/client";
 @source "../../../fragments/system.l10n/src";
 @source "../../../fragments/system.workbench/src";
 @source "../web";

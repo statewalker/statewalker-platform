@@ -41,4 +41,6 @@ export const NOTICES = {
   "notify.problems": "Problems",
   // a build's job, as the Jobs views list it: `{project}` its name, `{builder}` its title
   "job.title": "Build {project} ({builder})",
+  // the job of a chain (what is derived from a project's files) that takes long
+  "chain.title": "Read the files of {project}",
 } as const;

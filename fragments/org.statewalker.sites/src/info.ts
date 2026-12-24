@@ -1,0 +1,162 @@
+// What the explorer shows of a site, and offers on it: where each page stands, what its contents
+// page says wrongly, and in the context menus Write, Rewrite and Stop. On another folder: a site
+// written from it. For each caller, as their commands would answer.
+
+import { Jobs, provide } from "@statewalker/core.sdk";
+import {
+  type AskedBy,
+  type FileAction,
+  FileActions,
+  FileStatus,
+  type FileStatusEntry,
+  ProjectFiles,
+} from "@statewalker/system.files/api";
+import { CancelJob } from "@statewalker/system.jobs/api";
+import { NewSite, type PageState, RewritePage, WriteSite } from "./api.js";
+import { mayWrite, pageOf, problemsOf, siteFor } from "./commands.js";
+import { REPORT } from "./contents.js";
+import type { SitePlace } from "./corpus.js";
+import { sayIn, sitesOf } from "./sites.js";
+
+const SEVERITY: Record<PageState, FileStatusEntry["severity"]> = {
+  planned: "changed",
+  writing: "changed",
+  current: "ok",
+  outdated: "changed",
+  nothing: "warning",
+  edited: "ok",
+  failed: "error",
+  left: "warning",
+};
+
+const isPage = (uri: string) => /\.md$/i.test(uri);
+
+export const fileStatus = () =>
+  provide(FileStatus, {
+    level: "workspace",
+    create: (workspace) => ({
+      async read(uris, { caller }) {
+        const scope = { workspace, ...(caller && { caller }) };
+        const out: Record<string, FileStatusEntry[]> = {};
+        // a list's files are in few folders: each looked at once
+        const byFolder = Map.groupBy(uris.filter(isPage), (uri) =>
+          uri.slice(0, uri.lastIndexOf("/")),
+        );
+        const say = byFolder.size ? await sayIn(workspace) : undefined;
+        await Promise.all(
+          [...byFolder].map(async ([, own]) => {
+            const site = await siteFor(scope, own[0] as string);
+            if (!site || !say) return;
+            const { contents, pages } = await sitesOf(workspace).status(site);
+            const run = { title: say("action.write"), command: WriteSite.id };
+            for (const uri of own) {
+              const file = pageOf(scope, site, uri);
+              if (!file) {
+                const problems = problemsOf(say, contents.problems);
+                const count = pages.filter((p) => ["planned", "outdated"].includes(p.state)).length;
+                out[uri] = [
+                  ...(problems.length
+                    ? [
+                        {
+                          severity: "warning" as const,
+                          word: say("site.problems"),
+                          text: problems.join(" "),
+                        },
+                      ]
+                    : []),
+                  ...(count
+                    ? [
+                        {
+                          severity: "changed" as const,
+                          word: say("site.waiting", { count }),
+                          text: say("site.waiting.text", { count }),
+                          ...(mayWrite(scope, site.uri) && { run: { ...run, args: { uri } } }),
+                        },
+                      ]
+                    : []),
+                ];
+                continue;
+              }
+              const page = pages.find((p) => p.page.file === file);
+              if (!page) continue;
+              const { state, files, error } = page;
+              out[uri] = [
+                {
+                  severity: SEVERITY[state],
+                  word: say(`state.${state}`),
+                  text: say(`state.${state}.text`, { files, error }),
+                },
+              ];
+            }
+          }),
+        );
+        return out;
+      },
+    }),
+  });
+
+export const fileActions = () =>
+  provide(FileActions, {
+    level: "workspace",
+    create: (workspace) => ({
+      async offer(uris, { caller }: AskedBy) {
+        const [uri] = uris;
+        if (!uri || uris.length > 1) return [];
+        const scope = { workspace, ...(caller && { caller }) };
+        const say = await sayIn(workspace);
+        const { mount, path } = workspace.resource(uri);
+        const site = path ? await siteFor(scope, uri) : undefined;
+        if (!site) {
+          const kind = path
+            ? (await mount.get(ProjectFiles)?.files.stats(`/${path}`))?.kind
+            : "directory";
+          return kind === "directory" && mayWrite(scope, mount.root)
+            ? [
+                {
+                  title: say("action.new"),
+                  icon: "file-pen",
+                  command: NewSite.id,
+                  args: { from: uri },
+                },
+              ]
+            : [];
+        }
+        if (!mayWrite(scope, site.uri)) return [];
+        return offered(site);
+
+        async function offered(site: SitePlace): Promise<FileAction[]> {
+          const sites = sitesOf(workspace);
+          const job = await sites.active(site.uri);
+          if (job) {
+            // only whom the index lets cancel it
+            const jobs = workspace.require(Jobs);
+            const theirs = (await jobs.list(caller ? { caller } : {})).some((j) => j.id === job.id);
+            if (theirs)
+              return [
+                {
+                  title: say("action.stop"),
+                  icon: "square",
+                  command: CancelJob.id,
+                  args: { job: job.id },
+                },
+              ];
+          }
+          const file = pageOf(scope, site, uri as string);
+          if (file === REPORT) return [];
+          const whole = { title: say("action.write"), icon: "file-pen", command: WriteSite.id };
+          if (!file) return [{ ...whole, args: { uri } }];
+          const { pages } = await sites.contents(site);
+          if (!pages.some((p) => p.file === file)) return [];
+          return [
+            { ...whole, title: say("action.page"), args: { uri, page: true } },
+            {
+              title: say("action.rewrite"),
+              icon: "pencil",
+              command: RewritePage.id,
+              args: { uri },
+            },
+          ];
+        }
+      },
+    }),
+  });

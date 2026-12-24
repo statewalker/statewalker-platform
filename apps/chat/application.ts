@@ -6,17 +6,20 @@
 
 import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
+import { ID as BUILD } from "@statewalker/fragment.build/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
+import { ID as SITES } from "@statewalker/fragment.sites/api";
 import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as HELP } from "@statewalker/system.help/api";
+import { ID as JOBS } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
@@ -40,6 +43,10 @@ export const chatApp: Application = {
     // the wikis' index (statewalker/statewalker-root#862)
     SEARCH,
     WIKI,
+    // sites written from the files (their text through the build fragment's chain), as jobs
+    JOBS,
+    BUILD,
+    SITES,
   ],
   branding: { title: "Chat", accent: "#0f766e" },
   settings: {},
