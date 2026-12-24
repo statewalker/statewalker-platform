@@ -3,13 +3,21 @@
 
 import { markdownToPortableText, portableTextToMarkdown } from "@portabletext/markdown";
 import type { ContentBlock, ContentDocument } from "../api.js";
-import { documentOf, type SectionSource, sectionKeys } from "./document.js";
+import { documentOf, type SectionSource, sectionKeys, Unreadable } from "./document.js";
 
 type Blocks = Parameters<typeof portableTextToMarkdown>[0];
 
 /** The Markdown of `blocks`, with no line end after it. */
-export const blocksToMarkdown = (blocks: readonly ContentBlock[]): string =>
-  blocks.length ? portableTextToMarkdown(blocks as unknown as Blocks).trimEnd() : "";
+export function blocksToMarkdown(blocks: readonly ContentBlock[]): string {
+  if (!blocks.length) return "";
+  try {
+    return portableTextToMarkdown(blocks as unknown as Blocks).trimEnd();
+  } catch (e) {
+    // one line with hundreds of thousands of signs to escape is more than the library's stack holds
+    if (e instanceof RangeError) throw new Unreadable("too-large");
+    throw e;
+  }
+}
 
 /** The end of the YAML properties at the top of `lines`, as a count of lines; 0 for none. */
 function propertiesEnd(lines: readonly string[]): number {
