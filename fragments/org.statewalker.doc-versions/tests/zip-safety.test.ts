@@ -7,6 +7,7 @@
 import { strToU8, zipSync } from "fflate";
 import { afterEach, describe, expect, test } from "vitest";
 import { ListVersions, SaveVersion, type Version } from "../src/api.js";
+import { MAX_LINES, partDiff } from "../src/diff.js";
 import { LIMITS, OOXML } from "../src/formats.js";
 import { folder, onDisk, put, start } from "./app.js";
 import { docx } from "./fixtures.js";
@@ -98,10 +99,47 @@ describe("zip bombs", () => {
     expect(performance.now() - from).toBeLessThan(5000);
   });
 
+  test("too many folders: each is a tree to store", async () => {
+    const deep = Object.fromEntries(
+      Array.from({ length: 40 }, (_, i) => [`${`${i}/`.repeat(20)}p`, strToU8("x")]),
+    );
+    await expect(OOXML.decompose(base(deep))).rejects.toThrow(/too large/);
+    LIMITS.folders = 801;
+    expect(Object.keys(await OOXML.decompose(base(deep)))).toHaveLength(41);
+  });
+
+  test("a large document is rebuilt in bounded time, to the same bytes each time", async () => {
+    // two letters at random: what takes longest to pack well
+    let seed = 7;
+    const letters = () => {
+      const bytes = new Uint8Array(4 * 1024 * 1024);
+      for (let i = 0; i < bytes.length; i++) {
+        seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+        bytes[i] = 97 + ((seed >>> 16) & 1);
+      }
+      return bytes;
+    };
+    const parts = { "[Content_Types].xml": strToU8("<Types/>"), a: letters(), b: letters() };
+    const from = performance.now();
+    const rebuilt = await OOXML.reconstruct(parts);
+    expect(performance.now() - from).toBeLessThan(4000);
+    const same = (a?: Uint8Array, b?: Uint8Array) => Buffer.compare(a ?? base(), b ?? base()) === 0;
+    expect(same(await OOXML.reconstruct({ ...parts }), rebuilt)).toBe(true);
+    const again = await OOXML.decompose(rebuilt);
+    for (const [name, bytes] of Object.entries(parts)) expect(same(again[name], bytes)).toBe(true);
+  });
+
   test("a document that takes too long to unpack is too large", async () => {
     LIMITS.time = -1;
     await expect(OOXML.decompose(base())).rejects.toThrow(/too large/);
   });
+});
+
+test("a part of very many lines only says that it differs", async () => {
+  const lines = (n: number, last: string) => strToU8(`${"a\n".repeat(n)}${last}\n`);
+  const diff = (n: number) => partDiff(undefined as never, "x.txt", lines(n, "b"), lines(n, "c"));
+  expect(await diff(1000)).toContain("+c");
+  expect(await diff(MAX_LINES)).toMatch(/differ/);
 });
 
 describe("zip slip", () => {
