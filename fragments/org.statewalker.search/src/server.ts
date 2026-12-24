@@ -27,7 +27,7 @@ import {
 import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker/indexer-vector";
 import type { Hit, IndexStatus } from "./api.js";
 import { at, extensionOf, type TextBlock } from "./blocks.js";
-import { MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
+import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
 
 export { at };
 
@@ -225,7 +225,7 @@ async function embedSome(ctx: Ctx, model: EmbeddingModel): Promise<boolean> {
       done.push(sub);
       const doc = state.map("doc").get(sub);
       for (const [i, block] of (doc?.blocks ?? []).entries()) {
-        const embedding = await model.embed(contentOf(block));
+        const embedding = await embedText(model, contentOf(block));
         // no vector for a text of which the model knows no word: found by its words only
         if (embedding)
           blocks.push({ path: pathOf(doc?.path as string), blockId: String(i), embedding });
@@ -324,8 +324,8 @@ async function byMeaning(
   may: ReturnType<typeof readable>,
 ): Promise<Found[]> {
   const model = await modelOf(ctx.shipped);
-  const embedding = await model?.embed(query);
-  if (!model || !embedding) return [];
+  const embedding = model && (await embedQuery(model, query));
+  if (!embedding) return [];
   const all: Found[] = [];
   for (const scope of scopes) {
     if (ctx.state.map("vectors").get(scope.project)?.model !== model.id) continue;

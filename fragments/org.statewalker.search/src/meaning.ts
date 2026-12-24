@@ -11,6 +11,11 @@ import { type EmbeddingModel, openModel } from "@statewalker/indexer-model2vec";
 const FOLDER = "model";
 /** How much of the model's table an isolate keeps: all its instances share it. */
 const CACHE_BYTES = 16 * 1024 * 1024;
+/** How many parts of the table are read at once, and the letters embedded at once. What a text needs
+ * is all in memory until it is embedded, a host may read a whole file for a part of it, and a
+ * Worker has 128 MB: anyone who writes a note, or searches, chooses the text. */
+const READS = 6;
+const PIECE = 2000;
 
 /** The least similarity (cosine) that counts as found. With both published models, in English,
  * German, Russian and Chinese (XQuAD), 95% of the texts that don't answer a question are under
@@ -34,10 +39,11 @@ export function modelOf(shipped: ShippedFiles | undefined): Promise<EmbeddingMod
 
 async function open(shipped: ShippedFiles): Promise<EmbeddingModel | undefined> {
   if (!(await shipped.read(`${FOLDER}/manifest.json`))) return undefined;
+  const read = few(READS, shipped.read);
   return openModel(
     {
       async read(file, range) {
-        const bytes = await shipped.read(`${FOLDER}/${file}`, range);
+        const bytes = await read(`${FOLDER}/${file}`, range);
         if (!bytes) throw new Error(`The model's file ${file} is missing`);
         return bytes;
       },
@@ -45,6 +51,57 @@ async function open(shipped: ShippedFiles): Promise<EmbeddingModel | undefined> 
     { cacheBytes: CACHE_BYTES },
   );
 }
+
+/** `call`, at most `most` at a time; the others wait their turn. */
+function few<A extends unknown[], T>(most: number, call: (...args: A) => Promise<T>) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async (...args: A): Promise<T> => {
+    if (running >= most) await new Promise<void>((turn) => waiting.push(turn));
+    else running++;
+    try {
+      return await call(...args);
+    } finally {
+      // its place goes to the next one waiting
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
+/** Where to end the piece of `text` that starts at `from`: after a word, when it has some. */
+function pieceEnd(text: string, from: number): number {
+  const end = from + PIECE;
+  if (end >= text.length) return text.length;
+  const space = text.lastIndexOf(" ", end);
+  return space > from + PIECE / 2 ? space : end;
+}
+
+/** The vector of `text`, whatever its length: the mean of its pieces', embedded one by one, each
+ * for its share of the text. Undefined when the model knows no word of it. */
+export async function embedText(
+  model: Pick<EmbeddingModel, "embed">,
+  text: string,
+): Promise<Float32Array | undefined> {
+  if (text.length <= PIECE) return model.embed(text);
+  let sum: Float32Array | undefined;
+  for (let from = 0; from < text.length; ) {
+    const end = pieceEnd(text, from);
+    const vector = await model.embed(text.slice(from, end));
+    if (vector) {
+      sum ??= new Float32Array(vector.length);
+      for (const [i, v] of vector.entries()) sum[i] = (sum[i] as number) + v * (end - from);
+    }
+    from = end;
+  }
+  const length = Math.hypot(...(sum ?? []));
+  return length ? sum?.map((v) => v / length) : undefined;
+}
+
+/** The vector of a query: of its first words, when it is as long as a page. */
+export const embedQuery = (model: EmbeddingModel, query: string) =>
+  model.embed(query.slice(0, pieceEnd(query, 0)));
 
 /** What each ranked list adds to a block's score at its rank (reciprocal rank fusion): two lists
  * whose scores can't be compared, words' BM25 and meaning's similarity, make one order. */

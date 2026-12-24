@@ -8,8 +8,9 @@ import { join } from "node:path";
 import { WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { ID, MEANING, Reindex, Search, Status } from "../src/api.js";
+import { embedText, modelOf } from "../src/meaning.js";
 import { type Json, RT, start } from "./app.js";
-import { shipModel } from "./model.js";
+import { modelFiles, shipModel } from "./model.js";
 
 type App = Awaited<ReturnType<typeof start>>;
 let app: App | undefined;
@@ -148,3 +149,49 @@ test("with a model, a new project is read before anyone searches it", async () =
     ]);
   }, 5000);
 });
+
+test("several folders are searched in one order, each block once", async () => {
+  const a = await seeded({ shipped: await shipModel() });
+  for (const [uri, text] of [
+    ["resource://notes/a/in/car.md", "# Car\nThe car."],
+    ["resource://notes/b/auto.md", "# Auto\nOne more car."],
+  ])
+    await a.ok(a.alice, WriteFile, { uri, text });
+  await a.ok(a.alice, Reindex, {});
+  await prepared(a);
+  const at = (...names: string[]) => names.map((n) => `resource://notes/${n}`);
+  const search = async (folders: string[]) =>
+    (await a.ok(a.alice, Search, { query: "car", folders })).results;
+  const alone = await search(at("a", "b"));
+  expect(alone.map((r: Json) => r.path).sort()).toEqual(["a/in/car.md", "b/auto.md"]);
+  // a folder in another one, and one named twice, add nothing
+  expect(await search(at("a", "a/in", "b", "b"))).toEqual(alone);
+  await expect(search(at("a", "nowhere-else/x")).then((r) => r.length)).resolves.toBe(1);
+}, 60_000);
+
+test("a long text reads little of the model at once, on a host that answers whole files", async () => {
+  const files = await modelFiles();
+  let now = 0;
+  let most = 0;
+  const model = await modelOf({
+    async read(file) {
+      most = Math.max(most, ++now);
+      await new Promise((r) => setTimeout(r, 1));
+      now--;
+      return files.get(file.replace("model/", ""));
+    },
+  });
+  if (!model) throw new Error("no model");
+  const all = "car automobile auto doctor physician arzt money salary gehalt garden flowers ";
+  const embed = vi.spyOn(model, "embed");
+  const long = await embedText(model, all.repeat(100));
+  expect(most).toBeLessThanOrEqual(6);
+  // a piece at a time, and the same vector as the short text that says the same
+  for (const [text] of embed.mock.calls) expect(text.length).toBeLessThanOrEqual(2000);
+  const short = await model.embed(all);
+  for (const [i, v] of (short ?? []).entries()) expect(long?.[i]).toBeCloseTo(v, 1);
+  expect(await embedText(model, "zzz ".repeat(1000))).toBeUndefined();
+  // the end of a text counts, however long it is
+  const end = await embedText(model, `${"zzz ".repeat(1500)}car`);
+  expect(end).toEqual(await model.embed("car"));
+}, 60_000);

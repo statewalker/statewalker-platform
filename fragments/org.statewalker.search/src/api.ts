@@ -148,6 +148,11 @@ export const Search = command("search", {
   input: {
     query: s.string({ pattern: /\S/, description: "Words or a question (not blank)" }),
     under: Under("Only under this folder (resource://<mount>/<path>); everywhere when absent"),
+    folders: s.optional(
+      s.array(s.string(), {
+        description: "Only under these folders, in one order (instead of `under`)",
+      }),
+    ),
     limit: s.optional(
       s.integer({
         minimum: 1,

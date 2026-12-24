@@ -30,7 +30,8 @@ const MODEL = {
     },
   },
 } as const;
-const FILE_BYTES = 512 * 1024;
+/** What the model reads of its table at once: on such a host, a part is then a whole file. */
+const FILE_BYTES = 64 * 1024;
 
 const app = process.argv[2];
 if (!app) throw new Error("usage: ship-model <the application's folder>");

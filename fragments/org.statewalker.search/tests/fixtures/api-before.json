@@ -139,6 +139,11 @@
           "type": "string",
           "description": "Only under this folder (resource://<mount>/<path>); everywhere when absent"
         },
+        "folders": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Only under these folders, in one order (instead of `under`)"
+        },
         "limit": {
           "type": "integer",
           "minimum": 1,
