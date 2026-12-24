@@ -93,7 +93,7 @@ The model does part of the verification, and can be wrong: the report says so. W
 ## Test
 
 - `tests/sites.test.ts`, with a model that follows rules: planted statements without support, with a wrong number, a wrong total or a wrong reference are removed; a change rewrites its pages only; a person's text stays; two sites that do not start each other; pages that only get marked; failures; a new site.
-- `tests/access.test.ts`: a file hidden from some of the site's readers is never used; states and actions per member; the report after a file was hidden; a run that goes on after the runtime slept; the dialogs.
+- `tests/access.test.ts`: a file hidden from some of the site's readers is never used; states and actions per member; the report after a file was hidden; a run that goes on after the runtime slept, or whose steps are taken twice at once; the dialogs.
 - `tests/run.test.ts`: a run stopped around a page's writing, with the page or its files changed meanwhile; a page that cannot be written; one that stood there before.
 - `tests/core.test.ts`: contents, masks, words, pages and the checks of code. `tests/contract.test.ts`: the contract and the texts in every language (de, fr, ru).
 

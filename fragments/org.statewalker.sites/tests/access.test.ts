@@ -3,14 +3,35 @@
 // goes on after its runtime slept.
 
 import { Subscriber } from "@statewalker/core.host/testing";
+import { command, defineFragment } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import { FileActionsFor, FilesInfo } from "@statewalker/system.files/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
 import { NewSite, SiteStatus, WriteSite } from "../src/api.js";
+import { Sites } from "../src/sites.js";
 import { type Json, ROOT, SITE, setup } from "./app.js";
 import { model, reset } from "./model.js";
 
 beforeEach(reset);
+
+/** Runs every step of a run twice at once, as a host does that gave the runtime up too early. */
+const own = declare("org.statewalker.sites.tests");
+const Twice = own.command("twice", { title: "Twice", input: {}, output: s.object({}) });
+const twice = defineFragment({
+  id: "org.statewalker.sites.tests",
+  contributes: [
+    command(Twice, async (ctx) => {
+      const sites = new Sites(ctx.workspace);
+      const params = { site: SITE, mode: "write" } as const;
+      const both = async <T>(step: () => Promise<T>) => (await Promise.all([step(), step()]))[1];
+      await both(() => sites.begin("j1", params));
+      while (!(await both(() => sites.work("j1", params, undefined, "alice"))).done);
+      await both(() => sites.finish("j1", params));
+      return {};
+    }),
+  ],
+});
 
 const share = async (a: Awaited<ReturnType<typeof setup>>) => {
   await a.app.call("share", "bob", "editor");
@@ -106,10 +127,17 @@ test("a run goes on after the runtime slept, and asks again for one answer at mo
   const asked = a.app.sleep();
   open();
   await asked;
-  await a.ended(job);
+  expect(await a.ended(job)).toMatchObject({ status: "complete" });
   expect(await a.states()).toEqual({ "budget.md": "current", "planning.md": "current" });
   for (const once of ["facts Budget", "section Budget"])
     expect(model.asked.filter((x) => x === once)).toHaveLength(1);
+}, 60_000);
+
+test("each step of a run taken twice at once: no page is passed over", async () => {
+  const a = await setup(undefined, undefined, [twice]);
+  await a.run(Twice);
+  expect(await a.states()).toEqual({ "budget.md": "current", "planning.md": "current" });
+  expect(model.asked.filter((x) => x === "section Budget")).toHaveLength(1);
 }, 60_000);
 
 test("a person is asked for the name and the sources, then whether to write", async () => {
