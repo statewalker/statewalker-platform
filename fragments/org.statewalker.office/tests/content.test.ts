@@ -263,6 +263,20 @@ test.each([
     ),
   ],
   [
+    "a cell repeated without end, after others",
+    odf(
+      "spreadsheet",
+      `<table:table table:name="S"><table:table-row><table:table-cell table:number-columns-repeated="1e20"/><table:table-cell table:number-columns-repeated="1e20"><text:p>x</text:p></table:table-cell></table:table-row></table:table>`,
+    ),
+  ],
+  [
+    "long paragraphs in a cell closed again and again",
+    odf(
+      "spreadsheet",
+      `<table:table table:name="S"><table:table-row><table:table-cell>${`<text:p>${"x".repeat(400_000)}</text:p>`.repeat(4)}${"</table:table-cell>".repeat(3000)}</table:table-row></table:table>`,
+    ),
+  ],
+  [
     "many sheets of long names",
     odf(
       "spreadsheet",
@@ -339,6 +353,21 @@ test("what the limits say is read", () => {
   const text = `<text:p text:style-name="${"P".repeat(600)}">word</text:p>`.repeat(18_000);
   expect(officeDocument("a", odf("text", text)).sections).toHaveLength(1);
 }, 30_000);
+
+test("a date is read as far as a date goes", () => {
+  const cell = (date: string, after: string) =>
+    odf(
+      "spreadsheet",
+      `<table:table table:name="S"><table:table-row><table:table-cell office:date-value="${date}">${after}</table:table-row></table:table>`,
+    );
+  const from = performance.now();
+  for (const file of [
+    cell("1".repeat(1_900_000), "</table:table-cell>".repeat(20_000)),
+    cell(`${" 00:00:00".repeat(100_000)}\n`, "</table:table-cell>"),
+  ])
+    expect(officeDocument("a", file).markdown().length).toBeLessThan(1_000_000);
+  expect(performance.now() - from).toBeLessThan(3000);
+});
 
 test("styles based on each other, and lists in lists, end", () => {
   const loop = Array.from(

@@ -4,10 +4,14 @@
 
 import { defineFragment, provide } from "@statewalker/core.sdk";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
+import { readBytes } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { DOCUMENT_VIEWER, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
 import { OFFICE_EXTENSIONS, officeDocument } from "./content/index.js";
 import { views } from "./views.js";
+
+/** The largest file read as a document: its pictures count, and are left out. */
+const MAX_SIZE = 100 * 1024 * 1024;
 
 export default defineFragment({
   id: ID,
@@ -20,7 +24,7 @@ export default defineFragment({
       extensions: OFFICE_EXTENSIONS,
       create: (resource) => ({
         async document() {
-          const bytes = await resource.require(FileContent).bytes();
+          const bytes = await readBytes(resource.require(FileContent), MAX_SIZE);
           const name = resource.path.split("/").pop() ?? resource.path;
           return bytes && officeDocument(name, bytes);
         },

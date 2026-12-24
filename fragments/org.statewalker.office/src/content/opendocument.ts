@@ -167,8 +167,11 @@ function text(source: Source): ContentDocument {
 
 function spreadsheet(source: Source): ContentDocument {
   const { archive, budget } = source;
-  // what a cell says counts where it is written out, once for each time it is repeated
-  const reader = new Text({ ...source, budget: new Budget(false) }, new Map());
+  // what a cell says counts where it is written out, once for each time it is repeated; what is read
+  // of one row, and what its cells then hold, are bounded as a document is
+  const readRow = () => new Text({ ...source, budget: new Budget() }, new Map());
+  let reader = readRow();
+  let held = new Budget();
   const sheets: Sheet[] = [];
   let sheet: Sheet | undefined;
   let cells = new Map<number, string>();
@@ -192,6 +195,8 @@ function spreadsheet(source: Source): ContentDocument {
       }
     } else if (name === "table:table-row") {
       if (opens) {
+        reader = readRow();
+        held = new Budget();
         cells = new Map();
         column = 0;
         rowCount = count(tag, "table:number-rows-repeated");
@@ -211,17 +216,17 @@ function spreadsheet(source: Source): ContentDocument {
     } else if (/^table:(covered-)?table-cell$/.test(name)) {
       if (opens) {
         cellCount = count(tag, "table:number-columns-repeated");
-        date = attribute(tag, "office:date-value");
+        date = attribute(tag, "office:date-value")?.slice(0, 40);
         lines = [];
       }
       if (closes) {
         const words = date ? date.replace("T", " ").replace(/ 00:00:00.*$/, "") : lines.join("\n");
-        if (words.trim())
-          for (let i = 0; i < cellCount; i++) {
-            // a row that repeats a cell without end
-            if (cells.size > LIMIT.items) throw new TooLarge();
-            cells.set(column + i, words);
-          }
+        held.text(words.length);
+        if (words.trim()) {
+          // a row that repeats a cell without end
+          if (cells.size + cellCount > LIMIT.items) throw new TooLarge();
+          for (let i = 0; i < cellCount; i++) cells.set(column + i, words);
+        }
         column += cellCount;
       }
     } else if (isParagraph(name)) {
