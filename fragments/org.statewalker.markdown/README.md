@@ -22,6 +22,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.markdown/outline` | resource | text/markdown |  |
+| `system.files/markdown` | resource | text/markdown, ..mdx |  |
 | `org.statewalker.markdown/recent` | workspace | any |  |
 | `org.statewalker.markdown/html` | resource | text/markdown | `html` |
 | `org.statewalker.markdown/editor` | resource | text/markdown, ..md, ..markdown | `editor` |
@@ -48,12 +49,13 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 - The editor (the view type `org.statewalker.markdown/editor`, the `Editor` of `.md` and `.markdown` files): the text as a shared field, Save (and a save after a pause in typing), and the status. Its headings, as typed, are in the page's Outline panel (View > Outline); going to one shows it in the source and the preview. While it is worked in, the page's toolbox and Format menu have Bold, Italic, Code and Link, which put the mark around the selection or take it off. Any write of the note, from this editor, another connection or a command, reloads it. Opening a note adds it to the recent list.
 - `resource+html://<project>/<path>.md` (`Html`): the note rendered with `marked` as `<article class="theme-<theme>">`, themed by the setting `org.statewalker.markdown/theme` (`plain` or `notes-light`).
 - Adapters in `/api`: `Outline` on a `text/markdown` resource, and `RecentNotes` on the workspace.
+- system.files' `MarkdownAdapter` for `.md`, `.markdown` and `.mdx` files: a section for each heading, its Markdown as it is written, its blocks in Portable Text without the properties at the top.
 - The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. Links to files open them with `OpenResource`, `#heading` links scroll, images are read through the runtime, and a todo (`- [ ]`) is ticked in the preview: its line changes as if typed there, so it is saved after the pause and Undo takes it back. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
 - system.files' setting `system.files/markdown-editor` chooses this editor or another for Markdown files.
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`, `OpenResource`, and `./code-editor` for the editor) and `@statewalker/system.l10n` (`L10n`).
+- `@statewalker/system.files` (`FileContent`, `OpenResource`, `./content` to read a note as a document, and `./code-editor` for the editor) and `@statewalker/system.l10n` (`L10n`).
 - `@statewalker/core.sdk` (with `./a2ui`), and `marked` for the HTML and the preview.
 - Its settings (the theme) are changed through `system.workbench`.
 

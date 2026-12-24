@@ -12,6 +12,8 @@
   "dialog.name": "Имя",
   "dialog.ok": "ОК",
   "dialog.cancel": "Отмена",
+  "error.no-section": "В {uri} нет раздела «{section}»",
+  "error.unreadable": "{uri} не удаётся прочитать как текст ({reason})",
   "error.not-a-name": "Недопустимое имя: «{name}»",
   "openWith.title": "Открыть {name} с помощью…",
   "openWith.default": "{editor} (по умолчанию)",

@@ -52,7 +52,64 @@ export interface FileContent {
   exists(): Promise<boolean>;
 }
 
+// ---- a file's content as a document, whatever its type --------------------------------------
+
+/** Where a section is in its file: what a citation opens. */
+export interface SectionPlace {
+  /** In a text: its first and last line, from 1. */
+  startLine?: number;
+  endLine?: number;
+  /** In a PDF: its page, from 1. */
+  page?: number;
+  /** In a workbook: its sheet, and its first and last row, from 1. */
+  sheet?: string;
+  startRow?: number;
+  endRow?: number;
+  /** In a presentation: its slide, from 1. */
+  slide?: number;
+}
+
+/** A piece of a document: a heading with what follows it up to the next heading, a page, a part of
+ * a sheet, a slide. */
+export interface DocumentSection {
+  /** Its name in the document, the same as long as its title is ("budget", "budget-2"); "" for what
+   * comes before the first heading. */
+  key: string;
+  title: string;
+  /** The heading's level, 1 to 6; 0 for a section with none. */
+  level: number;
+  place: SectionPlace;
+}
+
+/** A Portable Text block: text (`_type: "block"`), or a `table`, `code`, `image`, `html`,
+ * `callout`, `horizontal-rule`, as `@portabletext/markdown` makes them. Its keys are the same each time the
+ * same content is read. */
+export interface ContentBlock {
+  _type: string;
+  _key: string;
+  [field: string]: unknown;
+}
+
+/** A file's content as an object. Its sections follow one another and hold all of it. */
+export interface ContentDocument {
+  readonly sections: readonly DocumentSection[];
+  /** The Portable Text blocks of a section, or of the whole document. */
+  blocks(section?: string): ContentBlock[];
+  /** A section, or the whole document, as Markdown. */
+  markdown(section?: string): string;
+}
+
+/** Reads a file as a document. A fragment provides it at the resource level for the MIME types or
+ * extensions it knows (`provide(MarkdownAdapter, { level: "resource", mime, extensions, create })`);
+ * the provider of the highest priority reads the file. It only reads: a document's Markdown is not
+ * what the file holds, letter for letter. */
+export interface MarkdownAdapter {
+  /** Undefined when there is no file; throws `Unreadable` (`./content`) for one it can't read. */
+  document(): Promise<ContentDocument | undefined>;
+}
+
 export const ProjectFiles = adapter<ProjectFiles>("project");
+export const MarkdownAdapter = adapter<MarkdownAdapter>("markdown");
 
 /** resource+text://… : a text file's content as a string, typed by the file's MIME type. Views
  * and editors that work on text read it, not the bytes: a fragment that gives another kind of
@@ -197,6 +254,62 @@ export const ReadFile = command("read", {
     mtime: s.optional(s.number()),
   }),
   errors: { ...storage, "not-a-file": NotAFile },
+});
+const From1 = s.optional(s.integer({ minimum: 1 }));
+/** Why a file can't be read as a document. */
+export const UNREADABLE = ["not-text", "too-large", "damaged", "protected"] as const;
+export type UnreadableReason = (typeof UNREADABLE)[number];
+
+/** The longest text `read-document` answers with, in characters. */
+export const MAX_ANSWER = 100_000;
+
+/** Reads a file of any type a fragment knows as Markdown, whole or one section of it. */
+export const ReadDocument = command("read-document", {
+  title: "Read a document",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Uri,
+    section: optional(s.string(), "A section's key; the whole document when absent"),
+  }),
+  output: s.object({
+    markdown: s.string(),
+    truncated: described(
+      s.boolean(),
+      `Whether the text was cut at ${MAX_ANSWER} characters: read it section by section`,
+    ),
+    sections: described(
+      s.array(
+        s.object({
+          key: s.string(),
+          title: s.string(),
+          level: Count,
+          place: s.object({
+            startLine: From1,
+            endLine: From1,
+            page: From1,
+            sheet: s.optional(s.string()),
+            startRow: From1,
+            endRow: From1,
+            slide: From1,
+          }),
+        }),
+      ),
+      "Every section of the document, in order, with its place in the file",
+    ),
+  }),
+  errors: {
+    ...storage,
+    "not-a-file": NotAFile,
+    "no-section": error(
+      { uri: s.string(), section: s.string() },
+      'No section "{section}" in {uri}',
+    ),
+    unreadable: error(
+      { uri: s.string(), reason: s.enum([...UNREADABLE]) },
+      "{uri} can't be read as text ({reason})",
+    ),
+  },
 });
 /** Writes a file (creating its folders): `text`, or bytes as `base64`. */
 export const WriteFile = command("write", {

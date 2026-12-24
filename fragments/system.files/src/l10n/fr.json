@@ -12,6 +12,8 @@
   "dialog.name": "Nom",
   "dialog.ok": "OK",
   "dialog.cancel": "Annuler",
+  "error.no-section": "Aucune section « {section} » dans {uri}",
+  "error.unreadable": "{uri} ne peut pas être lu comme du texte ({reason})",
   "error.not-a-name": "Nom invalide : « {name} »",
   "openWith.title": "Ouvrir {name} avec…",
   "openWith.default": "{editor} (par défaut)",

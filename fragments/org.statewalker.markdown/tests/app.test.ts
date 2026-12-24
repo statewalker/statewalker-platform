@@ -8,7 +8,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
-import { OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { OpenResource, ReadDocument, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -92,3 +92,16 @@ test("a stranger neither reads a note's outline nor saves it", async () => {
   await expect(app.runAs("mallory", SaveMarkdown, { uri: NOTE, text: "x" })).rejects.toThrow();
   expect((await run(ReadFile, { uri: NOTE })).text).toBe("# Plan\n");
 }, 60_000);
+
+test("a note is read as a document by its headings, as it is written", async () => {
+  const { run } = await markdownRuntime();
+  await run(WriteFile, { uri: NOTE, text: "# Plan\n\nSome *text*.\n\n## Steps\n\n- one\n" });
+  const whole = await run(ReadDocument, { uri: NOTE });
+  expect(whole.sections).toEqual([
+    { key: "plan", title: "Plan", level: 1, place: { startLine: 1, endLine: 4 } },
+    { key: "steps", title: "Steps", level: 2, place: { startLine: 5, endLine: 8 } },
+  ]);
+  expect((await run(ReadDocument, { uri: NOTE, section: "plan" })).markdown).toBe(
+    "# Plan\n\nSome *text*.",
+  );
+});
