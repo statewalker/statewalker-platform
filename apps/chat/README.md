@@ -53,7 +53,7 @@ open chat doesn't bring it to the front.
 ```sh
 pnpm --filter "@statewalker/chat.app^..." run build   # the packages it uses, from the root
 cd apps/chat
-pnpm build            # workerd/ and web/build/ (EmbedPDF vendored)
+pnpm build            # workerd/ and web/build/ (PDFium vendored)
 pnpm serve            # its page, the app runtime in this process; `pnpm serve browser`: CellB in the tab
 pnpm test             # the application on the in-process host
 pnpm browser          # its page on the browser host, as CI runs it
@@ -107,7 +107,7 @@ catalog.ts              what its hosts can run: the application, its fragments, 
 src/hosts/entry-*.ts    the Worker per host: workerd (and Cloudflare), CellB on Node, CellB in a tab
 wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
 web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
-scripts/build.ts        workerd/ and web/build/ (EmbedPDF vendored); the application as devkit's hosts run it
+scripts/build.ts        workerd/ and web/build/ (PDFium vendored); the application as devkit's hosts run it
 scripts/run.ts          `browser`: its page opens on its layout; `serve [node|cellb|browser] [port]`: its
                         page for a person; `screenshots`: its views
 tests/                  the application on the in-process host; tests/screenshots/ its views

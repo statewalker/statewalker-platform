@@ -383,14 +383,16 @@ await workspace.require(Workbench).ask({
 - **A fragment exports exactly one module: `api.ts`.** It holds:
   - tokens (adapter, command and view);
   - the interfaces those tokens name;
-  - the types the fragment's halves share (`PdfViewerProps`).
+  - what the fragment's halves share (the name `PDF_VIEWER`).
 
   It imports only the platform's tokens and A2UI types, other fragments' `api.ts`, and package
-  types. Importing it pulls no implementation: `../../fragments/org.statewalker.pdf/src/client.ts` imports
-  `FileContent.id` for the page bundle and gets one small object.
+  types. Importing it pulls no implementation: `../../fragments/org.statewalker.pdf/client/client.tsx` imports
+  `PDF_VIEWER` for the page bundle and gets one name.
 - **A fragment imports another fragment's `api.ts` only.** `test/architecture.test.ts` checks
   this rule and the previous one on every file under `fragments/`, `web/` and `apps/`. The one
   exception is `apps/catalog.ts`, which imports every fragment's `index.ts` to bundle it.
+  In the page, a client half may share another's components through an export made for it, as
+  `@statewalker/fragment.office/frame` is for `org.statewalker.pdf`'s viewer.
 - **A fragment declares what it uses**: `requires: [FileContent, ProjectFiles]`. The imports give
   the compiler the types. `requires` gives the runtime the dependency, which it checks when it
   assembles (above). Adapters stay late-bound: requiring `FileContent` names the contract, not the

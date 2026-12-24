@@ -1,0 +1,449 @@
+// PDF files on EmbedPDF's plugins, as Extend's viewer (https://www.extend.ai/ui, MIT) puts them
+// together: the pages one under another, drawn as they come into view, with their text to select,
+// copy and find, and their links. The controls are in the page's toolbox, the bookmarks in its
+// Outline.
+
+import { createPluginRegistration } from "@embedpdf/core";
+import { EmbedPDF } from "@embedpdf/core/react";
+import { type PdfDocumentObject, PdfErrorCode, type PdfErrorReason } from "@embedpdf/models";
+import {
+  DocumentManagerPluginPackage,
+  useDocumentManagerCapability,
+} from "@embedpdf/plugin-document-manager/react";
+import {
+  GlobalPointerProvider,
+  InteractionManagerPluginPackage,
+  PagePointerProvider,
+} from "@embedpdf/plugin-interaction-manager/react";
+import { RenderLayer, RenderPluginPackage } from "@embedpdf/plugin-render/react";
+import { Rotate, RotatePluginPackage, useRotate } from "@embedpdf/plugin-rotate/react";
+import {
+  type PageLayout,
+  Scroller,
+  ScrollPluginPackage,
+  useScroll,
+  useScrollCapability,
+} from "@embedpdf/plugin-scroll/react";
+import { SearchLayer, SearchPluginPackage } from "@embedpdf/plugin-search/react";
+import {
+  SelectionLayer,
+  SelectionPluginPackage,
+  useSelectionCapability,
+} from "@embedpdf/plugin-selection/react";
+import { TilingLayer, TilingPluginPackage } from "@embedpdf/plugin-tiling/react";
+import { Viewport, ViewportPluginPackage } from "@embedpdf/plugin-viewport/react";
+import {
+  useZoom,
+  ZoomGestureWrapper,
+  type ZoomLevel,
+  ZoomPluginPackage,
+} from "@embedpdf/plugin-zoom/react";
+import { type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
+import { useDocument, useModel } from "@statewalker/core.shell.browser";
+import { Button, Input } from "@statewalker/core.ui.view-shadcn";
+import {
+  Failed,
+  Frame,
+  Loading,
+  type OfficeFile,
+  PageControl,
+  Thumbnails,
+  ThumbnailsToggle,
+  type Translate,
+  useFile,
+  type Zoom,
+  ZoomControl,
+} from "@statewalker/fragment.office/frame";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { RotateCwIcon } from "lucide-react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LABELS, type LabelKey } from "../src/labels.js";
+import { type Engine, newEngine } from "./engine.js";
+import { FindBar } from "./find.js";
+import { Links } from "./links.js";
+import { type Bookmark, flatBookmarks, type Place } from "./targets.js";
+import { PageThumbnail, thumbnailSize } from "./thumbnail.js";
+
+/** The largest file opened (bytes): PDFium holds all of it, and at most 2 GB. */
+const MAX_SIZE = 500 * 1024 * 1024;
+/** The most pages: the viewer holds a place for each. */
+const MAX_PAGES = 20_000;
+/** How long PDFium may take to open a file (ms): a crafted one can keep it busy without end. */
+const OPENING = 30_000;
+const GAP = 16;
+const DOCUMENT = "pdf";
+const AUTOMATIC = "automatic" as ZoomLevel;
+
+export type T = (key: LabelKey) => string;
+/** The frame's texts: it asks for keys of the viewers it serves, and those it uses here are ours. */
+const frameText = (t: T) => t as Translate;
+/** Where the reader is, kept while a changed file is opened again. */
+interface Reading {
+  page: number;
+  zoom: ZoomLevel;
+}
+
+const plugins = () => [
+  createPluginRegistration(DocumentManagerPluginPackage),
+  createPluginRegistration(ViewportPluginPackage, { viewportGap: GAP }),
+  createPluginRegistration(ScrollPluginPackage, { defaultPageGap: GAP, defaultBufferSize: 2 }),
+  createPluginRegistration(RenderPluginPackage, { withAnnotations: true, withForms: true }),
+  createPluginRegistration(TilingPluginPackage, { tileSize: 768, overlapPx: 2.5, extraRings: 0 }),
+  createPluginRegistration(InteractionManagerPluginPackage),
+  createPluginRegistration(SelectionPluginPackage, { marquee: { enabled: false } }),
+  createPluginRegistration(SearchPluginPackage, { showAllResults: true }),
+  createPluginRegistration(ZoomPluginPackage, {
+    // a number here leaves the pages unlaid: a kept zoom is asked for once they are
+    defaultZoomLevel: AUTOMATIC,
+    minZoom: 0.1,
+    maxZoom: 4,
+  }),
+  createPluginRegistration(RotatePluginPackage),
+];
+
+export default function PdfViewer(props: ComponentProps) {
+  const { reading } = useFile(props);
+  const { labels } = useModel(props.client, props.surfaceId) as {
+    labels?: Partial<Record<LabelKey, string>>;
+  };
+  const t = useCallback((key: LabelKey) => labels?.[key] ?? LABELS[key] ?? key, [labels]) as T;
+  const at = useRef<Reading>({ page: 1, zoom: AUTOMATIC });
+  /** One key per file read: a changed file is opened from the start, by an engine of its own. */
+  const file = reading.status === "read" ? reading.file : undefined;
+  const opened = useRef({ file, n: 0 });
+  if (opened.current.file !== file) opened.current = { file, n: opened.current.n + 1 };
+  if (reading.status === "failed") return <Failed>{t("viewer.failed")}</Failed>;
+  if (!file) return <Loading t={frameText(t)} />;
+  if (file.bytes.byteLength > MAX_SIZE) return <Failed>{t("viewer.tooLarge")}</Failed>;
+  return <Opened key={opened.current.n} surfaceId={props.surfaceId} file={file} t={t} at={at} />;
+}
+
+interface FileProps {
+  surfaceId: string;
+  file: OfficeFile;
+  t: T;
+  at: RefObject<Reading>;
+}
+
+function Opened(p: FileProps) {
+  const [engine, setEngine] = useState<Engine>();
+  const [registrations] = useState(plugins);
+  useEffect(() => {
+    const made = newEngine();
+    setEngine(made);
+    return () => void made.destroy?.();
+  }, []);
+  if (!engine) return <Loading t={frameText(p.t)} />;
+  return (
+    <EmbedPDF engine={engine} plugins={registrations}>
+      <Opening {...p} engine={engine} />
+    </EmbedPDF>
+  );
+}
+
+type State =
+  | { status: "opening" }
+  | { status: "shown"; pdf: PdfDocumentObject }
+  | { status: "locked"; tried: boolean }
+  | { status: "refused"; why: "viewer.unreadable" | "viewer.tooLarge" };
+
+/** Opens the file, asking for its password when it has one. */
+function Opening(p: FileProps & { engine: Engine }) {
+  const { provides: manager } = useDocumentManagerCapability();
+  const [state, setState] = useState<State>({ status: "opening" });
+  const { engine, file, t } = p;
+
+  const open = useCallback(
+    (password?: string) => {
+      if (!manager) return;
+      setState({ status: "opening" });
+      const timer = setTimeout(() => {
+        engine.destroy?.();
+        setState({ status: "refused", why: "viewer.unreadable" });
+      }, OPENING);
+      const refused = ({ reason }: { reason: PdfErrorReason }) => {
+        clearTimeout(timer);
+        setState((s) => {
+          if (s.status === "refused") return s;
+          return reason?.code === PdfErrorCode.Password
+            ? { status: "locked", tried: password !== undefined }
+            : { status: "refused", why: "viewer.unreadable" };
+        });
+      };
+      const task =
+        password === undefined
+          ? manager.openDocumentBuffer({
+              buffer: file.bytes,
+              name: file.name,
+              documentId: DOCUMENT,
+            })
+          : manager.retryDocument(DOCUMENT, { password });
+      task.wait(
+        (answer) =>
+          answer.task.wait((pdf) => {
+            clearTimeout(timer);
+            setState(
+              pdf.pageCount > MAX_PAGES
+                ? { status: "refused", why: "viewer.tooLarge" }
+                : { status: "shown", pdf },
+            );
+          }, refused),
+        refused,
+      );
+      return () => clearTimeout(timer);
+    },
+    [manager, engine, file],
+  );
+  useEffect(() => open(), [open]);
+
+  if (state.status === "refused") return <Failed>{t(state.why)}</Failed>;
+  if (state.status === "opening") return <Loading t={frameText(t)} />;
+  if (state.status === "locked") return <Password t={t} wrong={state.tried} onGiven={open} />;
+  return <Pages {...p} pdf={state.pdf} />;
+}
+
+function Password(p: { t: T; wrong: boolean; onGiven(password: string): void }) {
+  const [typed, setTyped] = useState("");
+  const { t } = p;
+  return (
+    <form
+      className="flex max-w-sm flex-col gap-2 p-4 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (typed) p.onGiven(typed);
+      }}
+    >
+      <p>{t("viewer.locked")}</p>
+      <div className="flex gap-2">
+        <Input
+          type="password"
+          autoComplete="off"
+          aria-label={t("viewer.password")}
+          placeholder={t("viewer.password")}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+        <Button type="submit" disabled={!typed}>
+          {t("viewer.open")}
+        </Button>
+      </div>
+      {p.wrong ? (
+        <p role="alert" className="text-destructive">
+          {t("viewer.wrongPassword")}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
+  const { surfaceId, file, t, at, engine, pdf } = p;
+  const { state: scrolled, provides: scroll } = useScroll(DOCUMENT);
+  const { state: zoomed, provides: zoom } = useZoom(DOCUMENT);
+  const { rotation, provides: rotate } = useRotate(DOCUMENT);
+  const { provides: selection } = useSelectionCapability();
+  const [strip, setStrip] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [selected, setSelected] = useState(false);
+  const [bookmarks, setBookmarks] = useState<readonly Bookmark[]>([]);
+  const page = scrolled.currentPage;
+
+  const go = useCallback(
+    ({ page: pageNumber, y }: Place) =>
+      scroll?.scrollToPage({
+        pageNumber,
+        ...(y ? { pageCoordinates: { x: 0, y } } : {}),
+        behavior: "instant",
+      }),
+    [scroll],
+  );
+
+  // a changed file is opened where the reader was
+  const from = useRef<Reading | undefined>(at.current);
+  const { provides: scrolling } = useScrollCapability();
+  useEffect(
+    () =>
+      scrolling?.onLayoutReady(({ isInitial }) => {
+        const to = from.current;
+        if (!isInitial || !to) return;
+        from.current = undefined;
+        if (to.zoom !== AUTOMATIC) zoom?.requestZoom(to.zoom);
+        if (to.page > 1) go({ page: Math.min(to.page, pdf.pageCount), y: 0 });
+      }),
+    [scrolling, zoom, go, pdf],
+  );
+  useEffect(() => {
+    if (!from.current) at.current = { page, zoom: zoomed.zoomLevel };
+  }, [page, zoomed.zoomLevel, at]);
+
+  // turned pages are laid out anew: the reader stays on the page
+  const turning = useRef<number>(undefined);
+  useEffect(() => {
+    const to = turning.current;
+    if (to === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      turning.current = undefined;
+      go({ page: to, y: 0 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rotation, go]);
+
+  useEffect(() => {
+    let live = true;
+    engine.getBookmarks(pdf).wait(
+      (found) => live && setBookmarks(flatBookmarks(found.bookmarks, pdf)),
+      () => {}, // no outline
+    );
+    return () => {
+      live = false;
+    };
+  }, [engine, pdf]);
+
+  useEffect(
+    () => selection?.forDocument(DOCUMENT).onSelectionChange((range) => setSelected(!!range)),
+    [selection],
+  );
+
+  const outline = useMemo(() => {
+    const { entries, ids } = headingEntries(bookmarks);
+    return {
+      entries,
+      go(id: string) {
+        const place = bookmarks[ids.indexOf(id)]?.place;
+        if (place) go(place);
+      },
+    };
+  }, [bookmarks, go]);
+  const tools = useMemo<EditorTool[]>(
+    () => [
+      {
+        id: "find",
+        label: t("viewer.find"),
+        icon: "search",
+        menu: "edit",
+        key: "Ctrl+F",
+        pressed: finding,
+        run: () => setFinding((on) => !on),
+      },
+      {
+        id: "copy-text",
+        label: t("viewer.copy"),
+        menu: "edit",
+        menuOnly: true,
+        key: "Ctrl+C",
+        enabled: selected,
+        run: () => selection?.forDocument(DOCUMENT).copyToClipboard(),
+      },
+    ],
+    [t, finding, selected, selection],
+  );
+  useDocument(surfaceId, { tools, outline });
+
+  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
+  const renderPage = useCallback(
+    ({ pageIndex }: PageLayout) => (
+      <Rotate documentId={DOCUMENT} pageIndex={pageIndex}>
+        <PagePointerProvider
+          documentId={DOCUMENT}
+          pageIndex={pageIndex}
+          data-page={pageIndex + 1}
+          // the browser's own selection would colour the page's images
+          className="select-none bg-white shadow-xs"
+        >
+          {/* the whole page, coarse, until its tiles are drawn */}
+          <RenderLayer
+            documentId={DOCUMENT}
+            pageIndex={pageIndex}
+            scale={0.5}
+            dpr={1}
+            className="pointer-events-none absolute inset-0 size-full"
+          />
+          <TilingLayer
+            documentId={DOCUMENT}
+            pageIndex={pageIndex}
+            className="pointer-events-none"
+          />
+          <SearchLayer
+            documentId={DOCUMENT}
+            pageIndex={pageIndex}
+            className="pointer-events-none"
+          />
+          <SelectionLayer documentId={DOCUMENT} pageIndex={pageIndex} />
+          <Links engine={engine} pdf={pdf} documentId={DOCUMENT} pageIndex={pageIndex} onGo={go} />
+        </PagePointerProvider>
+      </Rotate>
+    ),
+    [engine, pdf, go],
+  );
+
+  const level = zoomed.zoomLevel;
+  const percent = zoomed.currentZoomLevel * 100;
+  return (
+    <Frame
+      surfaceId={surfaceId}
+      t={frameText(t)}
+      uri={file.uri}
+      bar={
+        <>
+          <ThumbnailsToggle t={frameText(t)} on={strip} onChange={setStrip} />
+          <PageControl
+            t={frameText(t)}
+            label={t("viewer.page")}
+            page={page}
+            count={pdf.pageCount}
+            onGo={(n) => go({ page: n, y: 0 })}
+          />
+          <ZoomControl
+            t={frameText(t)}
+            zoom={(typeof level === "number" ? percent : level) as Zoom}
+            percent={percent}
+            fits
+            onZoom={(z) => zoom?.requestZoom((typeof z === "number" ? z / 100 : z) as ZoomLevel)}
+          />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("viewer.rotate")}
+            title={t("viewer.rotate")}
+            onClick={() => {
+              turning.current = page;
+              rotate?.rotateForward();
+            }}
+          >
+            <RotateCwIcon />
+          </Button>
+          {finding ? (
+            <FindBar t={t} documentId={DOCUMENT} onGo={go} onClose={() => setFinding(false)} />
+          ) : null}
+        </>
+      }
+    >
+      {strip ? (
+        <Thumbnails
+          label={t("viewer.thumbnails")}
+          item={t("viewer.page")}
+          heights={sizes.map((s) => s.height)}
+          active={page}
+          onWindow={nothing}
+          onGo={(n) => go({ page: n, y: 0 })}
+        >
+          {(i) => <PageThumbnail engine={engine} pdf={pdf} index={i} rotation={rotation} />}
+        </Thumbnails>
+      ) : null}
+      <GlobalPointerProvider documentId={DOCUMENT} className="min-w-0 flex-1">
+        {/* the pages are placed by the plugin: the browser would follow a clicked link instead */}
+        <Viewport
+          documentId={DOCUMENT}
+          className="size-full overflow-auto bg-muted/40 [overflow-anchor:none]"
+        >
+          <ZoomGestureWrapper documentId={DOCUMENT}>
+            <Scroller documentId={DOCUMENT} renderPage={renderPage} />
+          </ZoomGestureWrapper>
+        </Viewport>
+      </GlobalPointerProvider>
+    </Frame>
+  );
+}
+
+/** The strip draws its thumbnails itself, as they are mounted. */
+const nothing = () => {};

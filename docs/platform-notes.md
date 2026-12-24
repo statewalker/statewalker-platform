@@ -235,7 +235,7 @@ command resolves a URI and asks the resource. Since §10, what it gets is the re
 
 - **The PDF fragment has two halves.**
   - The runtime half contributes the `editor` view for `application/pdf`: a surface whose main
-    component, `PdfViewer { uri, name }`, is not in the basic catalog.
+    component, `PdfViewer`, is not in the basic catalog.
   - The client half defines that component for the page.
 
   The fragment declares `client: { source, components }`. `scripts/build.ts` builds it to
@@ -244,18 +244,17 @@ command resolves a URI and asks the resource. Since §10, what it gets is the re
   `renderer.define(name, render)`. This is system.a2ui's `catalog` extension point, without
   `defineComponent`'s declared and validated props.
 - **The client half reaches content as the page does: through the runtime, by URI.**
-  `PdfViewer` asks for `call(uri, FileContent.id, "base64")` and hands the bytes to EmbedPDF.
+  `PdfViewer` reads the bytes through the page's content route and hands them to PDFium.
   The surface carries only the URI. Inside the platform the bytes now travel as `Uint8Array`
   chunks (§10); only the page's JSON API still needs base64. Giving the page a URL, or
   `webrun-files-http`, would remove that.
-- **Both halves share their contract**: `PdfViewerProps` and the component's name are in
-  `fragments/org.statewalker.pdf/api.ts`, imported by `views.ts` (which sends the component) and `client.ts` (which
-  draws it).
-- **EmbedPDF** (`@embedpdf/snippet` 2.15.1, MIT) is self-contained ES modules plus PDFium's wasm.
-  It is served as published from `build/vendor/embedpdf`, with `wasmUrl` pointing there instead of
-  the CDN. It is imported on the first PDF, so pages without PDFs never load it. It brings its own
-  toolbar, thumbnails, search, zoom and annotation tools. Annotations are not saved back: the
-  viewer edits its in-memory copy.
+- **Both halves share their contract**: the component's name is in
+  `fragments/org.statewalker.pdf/src/api.ts`, imported by `src/views.ts` (which sends the component)
+  and `client/client.tsx` (which draws it).
+- **EmbedPDF** (2.15.1, MIT) draws the pages: its React plugins are part of the client half's
+  bundle, and PDFium's wasm is served from `build/vendor/embedpdf` instead of its CDN. Both are
+  loaded with the first PDF, so pages without PDFs never load them. The controls are the
+  platform's own, in the toolbox; a PDF is not annotated.
 - **Without the fragment, a PDF still opens**, in `files/text-editor` (priority −10), as for any
   unknown type. Removing the fragment takes away the view, and the page stops loading the client
   half on its next start.

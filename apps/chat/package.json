@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
-    "@embedpdf/snippet": "catalog:",
+    "@embedpdf/pdfium": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/ai-environment": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",

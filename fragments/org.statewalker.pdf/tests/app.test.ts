@@ -43,9 +43,14 @@ test("a PDF opens in its viewer, named by its path, the page's viewer given its 
   const { surfaceId } = await run(OpenResource, { uri: DOC });
   await tab.until(() => tab.model(surfaceId)?.title);
   expect(tab.model(surfaceId).title).toBe("docs/report.pdf");
-  // its surface holds the page's PDF viewer, for this document
-  const viewer = tab.components(surfaceId).find((c: Json) => c.component === "PdfViewer");
-  expect(viewer).toMatchObject({ uri: DOC });
+  // its surface holds the page's PDF viewer, its data this document's URI and revision
+  expect(tab.components(surfaceId).map((c: Json) => c.component)).toContain("PdfViewer");
+  const { uri, rev, labels } = tab.model(surfaceId);
+  expect(uri).toBe(DOC);
+  expect(labels["viewer.page"]).toBe("Page");
+  // a changed file has another revision, by which the page reads it again
+  await run(WriteFile, { uri: DOC, text: `${PDF}\n` });
+  await tab.until(() => tab.model(surfaceId).rev !== rev);
 }, 60_000);
 
 test("a stranger opens no PDF", async () => {

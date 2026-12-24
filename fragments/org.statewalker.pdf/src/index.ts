@@ -1,7 +1,8 @@
-// PROTOTYPE fragment: PDF. Opens `application/pdf` resources in a PDF viewer, and reads them as
-// documents (document.ts, in the app runtime, from what server.ts reads in a Worker of its own). The viewer has two halves:
+// PDF files. Opens `application/pdf` resources in a viewer, and reads them as documents
+// (document.ts, in the app runtime, from what server.ts reads in a Worker of its own). The viewer
+// has two halves:
 //   - views.ts (runs in the app runtime): the "editor" view, a surface with a `PdfViewer`;
-//   - client.ts (runs in the page): `PdfViewer` itself, on EmbedPDF.
+//   - client/ (runs in the page): `PdfViewer` itself, on EmbedPDF.
 // The page learns which client halves to load from runtime.clientModules(); a runtime without this
 // fragment opens a PDF in the plain text editor, like any unknown type.
 //
@@ -11,6 +12,7 @@
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { readBytes, Unreadable } from "@statewalker/system.files/content";
+import { L10n } from "@statewalker/system.l10n/api";
 import { ID as PDF, PDF_VIEWER, PdfReader, type PdfReaderApi } from "./api.js";
 import { pdfDocument } from "./document.js";
 import { LIMITS } from "./pages.js";
@@ -20,9 +22,9 @@ import { views } from "./views.js";
 export default defineFragment({
   id: PDF,
   title: "PDF",
-  requires: [FileContent],
+  requires: [FileContent, L10n],
   bindings: { loader: true },
-  client: { source: "client.ts", components: [PDF_VIEWER] },
+  client: { source: "../client/client.tsx", components: [PDF_VIEWER] },
   contributes: [
     ...views(),
     // its server part, as the runtime: the file's bytes come from the resource

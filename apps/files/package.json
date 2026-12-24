@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
-    "@embedpdf/snippet": "catalog:",
+    "@embedpdf/pdfium": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/httpeers-access": "catalog:",

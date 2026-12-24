@@ -43,6 +43,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 - `@statewalker/fragment.compare` (its `/archive` and `/xml`: a document's parts, read within bounds).
 - `@statewalker/system.files` (`FileContent`, the file's bytes; `MarkdownAdapter` and its library `/content`) and `@statewalker/system.l10n` (`L10n`, the viewers' texts).
 - `@statewalker/core.sdk` (with `./a2ui`). The client half draws with `@statewalker/core.ui.view-shadcn` in `@statewalker/core.shell.browser`'s tree, React being the page's; `@tanstack/react-virtual` keeps a long strip of thumbnails light, and `fflate` writes a CSV's workbook.
+- `@statewalker/fragment.office/frame` is the viewers' frame (the toolbox controls, the strip of thumbnails, reading the file) for another fragment's client half, as `org.statewalker.pdf`'s; that half gives it the page (`setPage`) and the texts.
 
 ## Use
 
@@ -82,5 +83,5 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.compare`](../org.statewalker.compare), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
-- Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files).
+- Used by: [`org.statewalker.pdf`](../org.statewalker.pdf), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files).
 <!-- layer:end -->

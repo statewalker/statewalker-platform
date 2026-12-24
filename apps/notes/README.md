@@ -294,10 +294,9 @@ Everything else is a package of its own. Its README says where its code is:
   picked in another browser, whose IndexedDB holds its handle; mount it here again.
 - A file changed on a mounted folder by another program shows its old text until the runtime
   sleeps: the runtime memoizes content per resource version and does not watch folders.
-- `PDF viewer failed: …` in place of a PDF: the client half could not import
-  `build/vendor/embedpdf/embedpdf.js`, or the bytes did not arrive. `scripts/build.ts` copies
-  EmbedPDF at every build, and a page served from an old `web/build` lacks it. The first PDF
-  opened loads about 7 MB (the viewer and PDFium's wasm); later ones reuse it.
+- "This file could not be shown" in place of a sound PDF: PDFium did not start in 30 seconds.
+  `scripts/build.ts` copies `build/vendor/embedpdf/pdfium.wasm` at every build, and a page served
+  from an old `web/build` lacks it. The first PDF opened loads about 5 MB; later ones reuse it.
 - `Fragment "…" requires adapter "system.files/content", which nothing in this runtime provides` on
   `remove`: another fragment of the runtime declares it in `requires`. The runtime refuses the
   change and keeps its configuration.

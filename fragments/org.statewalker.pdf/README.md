@@ -1,6 +1,6 @@
 # @statewalker/fragment.pdf
 
-Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, search and zoom. For the viewer, the runtime only says which document to show; the page reads its bytes and draws it, and nothing is loaded from a CDN. The runtime also reads a PDF's text as a document, for the assistant and the other fragments.
+Opens PDF files in a viewer in the page: thumbnails, bookmarks, find, zoom, rotation, text to select and copy, and links. For the viewer, the runtime only says which document to show; the page reads its bytes and draws it, and nothing is loaded from a CDN. The runtime also reads a PDF's text as a document, for the assistant and the other fragments.
 
 ## Provides
 
@@ -20,16 +20,18 @@ Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, se
 **Halves**
 
 - Server part (its fragment instance): `read`.
-- Client half (`client.ts`): the components `PdfViewer`.
+- Client half (`../client/client.tsx`): the components `PdfViewer`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**
 
-`system.files/content` (adapter)
+`system.files/content` (adapter), `system.l10n/api` (adapter)
 <!-- provides:end -->
 
-- The viewer is the `Editor` of `application/pdf` (`.pdf`) files: system.files' `OpenResource` opens it, titled by the file's path, with a `PdfViewer` component given the document's `uri` and `name`. A user who may not read the file opens nothing.
-- The client half (`src/client.ts`) defines `PdfViewer`: it reads the document's bytes through the runtime's content route and draws them with EmbedPDF. EmbedPDF (about 7 MB) is imported on the first PDF opened, from `build/vendor/embedpdf`, with its PDFium wasm next to it.
+- The viewer is the `Editor` of `application/pdf` (`.pdf`) files: system.files' `OpenResource` opens it, titled by the file's path, with a `PdfViewer` component. The view's data names the file by its `uri`, with a `rev` that changes when the file does, and its texts in `labels` (de, fr, ru in `org.statewalker.pdf.l10n`). A changed file is read again, at the same page and zoom. A user who may not read the file opens nothing.
+- The client half (`client/`) defines `PdfViewer`, on [EmbedPDF](https://www.embedpdf.com)'s plugins, put together as in [Extend UI](https://www.extend.ai/ui)'s viewer. Its controls are in the page's toolbox, with the frame that `org.statewalker.office`'s viewers have; Find (`Ctrl+F`) and Copy Text (`Ctrl+C`) are in the Edit menu while the PDF is the active document; its bookmarks are the Outline. It is loaded with the first PDF opened, PDFium's wasm (about 5 MB) from `build/vendor/embedpdf`.
+- **A PDF is not trusted in the page either.** Each opened file has a PDFium of its own, in a worker that ends when the viewer closes: one that never finishes a page leaves the page and the other PDFs working. A file that does not open in 30 seconds, larger than 500 MB or with more than 20,000 pages is not shown. Links lead to places in the document, or to `http`, `https` and `mailto` addresses, in a new tab; any other kind is left out.
+- Text whose font the PDF does not hold is drawn in PDFium's own fonts, which have Latin letters only: other scripts stay blank there. The viewer doesn't annotate or print.
 - **The content of a PDF** is given by a `MarkdownAdapter` (system.files): `read-document` answers with it. Each page that has text is a section (`page-3`, with its page as its place), titled by the PDF's outline, else by its first heading, else by its number. A PDF only says where each piece of text stands and how large it is: paragraphs, headings and lists are put back from that, tables come as lines, and pictures and scanned pages give nothing. Text in a font that relies on one of Adobe's own character maps (some older Chinese, Japanese and Korean files) may be missing.
 - **A PDF is not trusted, and is read in a Worker of its own.** PDF.js (`unpdf`) can't be interrupted, and a small file can keep it busy without end. The server part (`src/server.ts`) gives the PDF to a Worker that the host's Worker Loader loads (`src/worker.ts`, bundled by `scripts/build-reader.mjs`), with no binding and no network, and ends it with its answer or after 12 seconds. One PDF is read at a time in a process; the others wait up to 30 seconds, two for each application runtime and eight in all, and more are told that it is `busy`.
   - On CellB (Node, Bun, a browser) the Worker is a thread that is ended at once: the host answers others meanwhile. A crafted PDF can still take up to about 2 GB of memory for these seconds.
@@ -41,9 +43,9 @@ Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, se
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`; `MarkdownAdapter` and its library `/content`), `unpdf`, and `@statewalker/core.sdk` (with `./a2ui`).
+- `@statewalker/system.files` (`FileContent`; `MarkdownAdapter` and its library `/content`), `@statewalker/system.l10n`, `unpdf`, and `@statewalker/core.sdk` (with `./a2ui`). The client half draws with `@statewalker/core.ui.view-shadcn` and `@statewalker/fragment.office/frame` in `@statewalker/core.shell.browser`'s tree, React being the page's.
 - To read PDFs, a Worker Loader bound as `LOADER` (`worker_loaders` in the application's `wrangler.jsonc`), and the fragment's server part (`withServer(pdf, server)`). On Cloudflare this is Dynamic Workers. The viewer needs neither.
-- The application's page build copies `@embedpdf/snippet` and its PDFium wasm to `build/vendor/embedpdf`, through the `vendor` option of `@statewalker/devkit.app.node`'s build (as `apps/notes/scripts/build.ts` does).
+- The application's page build copies the `pdfium.wasm` of `@embedpdf/pdfium` to `build/vendor/embedpdf`, through the `vendor` option of `@statewalker/devkit.app.node`'s build (as `apps/notes/scripts/build.ts` does).
 
 ## Use
 
@@ -69,15 +71,17 @@ await app.run(WriteFile, { uri: "resource://notes/docs/report.pdf", base64 }); /
 const tab = new Subscriber("tab", await app.connect());
 const { surfaceId } = await app.run(OpenResource, { uri: "resource://notes/docs/report.pdf" });
 await tab.until(() => tab.model(surfaceId)?.title); // "docs/report.pdf"
-tab.components(surfaceId); // […, { component: "PdfViewer", uri: "resource://notes/docs/report.pdf", name: "docs/report.pdf" }]
+tab.components(surfaceId); // […, { component: "PdfViewer" }]
+tab.model(surfaceId).uri; // "resource://notes/docs/report.pdf"
 ```
 
-An application includes it by listing `org.statewalker.pdf` in its `Application.fragments`, as the notes, files and chat applications do, and vendors EmbedPDF in its build.
+An application includes it by listing `org.statewalker.pdf` in its `Application.fragments`, as the notes, files and chat applications do, vendors PDFium in its build, and names the fragment's `client` folder in its style sheet (`@source`).
 
 ## Test
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; its client half and assets are in the package.
-- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PDF opens in its viewer, titled by its path, its surface holding a `PdfViewer` for the document's URI; a stranger opens no PDF. The document itself is drawn in the page.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PDF opens in its viewer, titled by its path, its surface holding a `PdfViewer` and its data the document's URI and a revision that follows the file; a stranger opens no PDF.
+- `tests/client.test.tsx` (jsdom): the client half registers its component; a file that cannot be read says so. `tests/targets.test.ts`: where bookmarks and links may lead, and a thumbnail's size. The page checks of `apps/files` open a real PDF and find a word in it.
 - `tests/document.test.ts`: a PDF as a document: its pages, paragraphs, headings and lists, the same for the same bytes; a locked one, one beyond the limits, one whose stream unpacks to 300 MB; `read-document` on a PDF.
 - It is installed with the other fragments in `apps/notes/tests/lifecycle.test.ts`.
 
@@ -86,6 +90,6 @@ An application includes it by listing `org.statewalker.pdf` in its `Application.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.office`](../org.statewalker.office), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

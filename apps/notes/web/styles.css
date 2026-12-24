@@ -9,7 +9,9 @@
 @source "../../../fragments/org.statewalker.markdown/src";
 @source "../../../fragments/org.statewalker.notes/src";
 @source "../../../fragments/org.statewalker.notes/client";
+@source "../../../fragments/org.statewalker.office/client";
 @source "../../../fragments/org.statewalker.pdf/src";
+@source "../../../fragments/org.statewalker.pdf/client";
 @source "../../../fragments/system.explorer/src";
 @source "../../../fragments/system.explorer/client";
 @source "../../../fragments/system.files/src";
