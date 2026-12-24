@@ -32,24 +32,45 @@ function propertiesEnd(text: string): number {
   return close.exec(text) ? close.lastIndex : 0;
 }
 
+/** A line of a code block written with four spaces, where nothing says it is a list's. */
+const INDENTED = /^(?: {4}| {0,3}\t)/;
+const ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|\r?$)/;
+const HEADING = /^ {0,3}#{1,6}[ \t]/;
+/** The start of a fenced block, on a list's or a quote's line too; and what may close one. */
+const OPENS = /^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*(`{3,}|~{3,})(.*)/;
+const CLOSES = /^[ \t>]*(`{3,}|~{3,})(.*)/;
+
 /** Every link of `text`, in order: `[words](address)`, `[name]: address` and `[[Name]]`; those in
  * code, and in the properties at the top, are text. */
 export function linksIn(text: string): WrittenLink[] {
   const links: WrittenLink[] = [];
   let at = propertiesEnd(text);
   let fence: { sign: string; length: number } | undefined;
+  // whether a paragraph may start here, and what an indented line would belong to
+  let free = true;
+  let inList = false;
+  let inCode = false;
   while (at < text.length) {
     const newline = text.indexOf("\n", at);
     const end = newline < 0 ? text.length : newline;
     const line = text.slice(at, end);
-    const mark = /^[ \t>]*(`{3,}|~{3,})(.*)/.exec(line);
+    const mark = (fence ? CLOSES : OPENS).exec(line);
     if (fence) {
       const [, signs = "", rest = ""] = mark ?? [];
       if (signs[0] === fence.sign && signs.length >= fence.length && !rest.trim())
         fence = undefined;
-    } else if (mark?.[1] && !(mark[1][0] === "`" && mark[2]?.includes("`")))
+      free = true;
+    } else if (!line.trim()) free = true;
+    else if (INDENTED.test(line) && !inList && (free || inCode)) inCode = true;
+    else if (mark?.[1] && !(mark[1][0] === "`" && mark[2]?.includes("`")))
       fence = { sign: mark[1][0] as string, length: mark[1].length };
-    else lineLinks(line, at, links);
+    else {
+      if (ITEM.test(line)) inList = true;
+      else if (free && !/^[ \t]/.test(line)) inList = false;
+      inCode = false;
+      free = HEADING.test(line);
+      lineLinks(line, at, links);
+    }
     at = end + 1;
   }
   return links;
@@ -58,11 +79,15 @@ export function linksIn(text: string): WrittenLink[] {
 /** Adds the links of one line, which starts at `offset` in its text. */
 function lineLinks(line: string, offset: number, links: WrittenLink[]) {
   if (!line.includes("[")) return;
-  const definition = /^ {0,3}\[[^\]]{1,999}\]:[ \t]*(?=\S)/.exec(line);
+  // `[^1]: text` is a footnote, and `[Ada]: hello there` a sentence: a title alone may follow
+  const definition = /^ {0,3}\[(?!\^)[^\]]{1,999}\]:[ \t]*(?=\S)/.exec(line);
   if (definition) {
     const found = addressAt(line, definition[0].length);
-    if (found.href !== undefined) links.push(linkOf(found, offset));
-    return;
+    if (
+      found.href !== undefined &&
+      /^(?:[ \t]+["'(].*["')])?[ \t\r]*$/.test(line.slice(found.next))
+    )
+      return void links.push(linkOf(found, offset));
   }
   // where the last run of backticks of each length starts: one with none after it opens no code
   const runs = new Map<number, number>();
@@ -174,11 +199,12 @@ export function splitHref(href: string): [address: string, rest: string] {
   return at < 0 ? [href, ""] : [href.slice(0, at), href.slice(at)];
 }
 
-/** The path an address in the file `from` leads to; undefined when it leaves the project (the web),
+/** The path an address in the file `from` leads to, in the project whose address is `root`
+ * ("resource://notes"); undefined when it leaves the project (the web),
  * or stays in the file (`#part`). */
-export function pathOf(href: string, from: string, project: string): string | undefined {
+export function pathOf(href: string, from: string, root: string): string | undefined {
   let [address] = splitHref(href);
-  const own = `resource://${project}/`;
+  const own = `${root}/`;
   if (address.startsWith(own)) address = address.slice(own.length - 1);
   if (!address || /^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith("//")) return;
   const parts = address.startsWith("/") ? [] : folderOf(from).split("/").slice(0, -1);
@@ -237,42 +263,53 @@ export class Names {
 // ---- links that follow a file ----
 
 export interface Relink {
-  project: string;
+  /** The project's address ("resource://notes"). */
+  root: string;
   /** Where the text's file was, and is. */
   from: string;
   to: string;
   /** Where a file that was at `path` is now. */
   moved(path: string): string;
+  /** Whether a file or a folder was at `path`: words that only look like an address lead nowhere,
+   * and stay. */
+  had(path: string): boolean;
   /** The project's files before the move, and after it. */
   before: Names;
   after: Names;
 }
 
 /** `text` with its links leading where they did before files moved: only the addresses that would
- * lead elsewhere change, each in the form it had. */
-export function relink(text: string, move: Relink): { text: string; changed: number } {
+ * lead elsewhere change, each in the form it had. `left` counts those no such form can write. */
+export function relink(
+  text: string,
+  move: Relink,
+): { text: string; changed: number; left: number } {
   let out = "";
   let last = 0;
   let changed = 0;
+  let left = 0;
   for (const link of linksIn(text)) {
     const href = relinked(link.href, link.wiki, move);
-    if (href === undefined) continue;
+    if (href === null) left++;
+    if (href == null) continue;
     out += text.slice(last, link.start) + href;
     last = link.end;
     changed++;
   }
-  return { text: out + text.slice(last), changed };
+  return { text: out + text.slice(last), changed, left };
 }
 
-/** What a link becomes when files moved; undefined: it stays as it is. */
-export const relinked = (href: string, wiki: boolean, move: Relink): string | undefined =>
+/** What a link becomes when files moved; undefined: it stays as it is; null: it should change, and
+ * can't. */
+export const relinked = (href: string, wiki: boolean, move: Relink): string | null | undefined =>
   wiki ? renamed(href, move) : readdressed(href, move);
 
-function readdressed(href: string, { project, from, to, moved }: Relink): string | undefined {
-  const led = pathOf(href, from, project);
-  if (!led) return;
+function readdressed(href: string, move: Relink): string | undefined {
+  const { root, from, to, moved, had } = move;
+  const led = pathOf(href, from, root);
+  if (!led || !had(led)) return;
   const target = moved(led);
-  if (pathOf(href, to, project) === target) return;
+  if (pathOf(href, to, root) === target) return;
   const [address, rest] = splitHref(href);
   // what the address was read from may hold signs that would end it here
   const tail = rest.replace(
@@ -280,12 +317,11 @@ function readdressed(href: string, { project, from, to, moved }: Relink): string
     (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`,
   );
   const slash = address.endsWith("/") ? "/" : "";
-  if (/^resource:/.test(address))
-    return `resource://${project}/${addressOf(target)}${slash}${tail}`;
+  if (/^resource:/.test(address)) return `${root}/${addressOf(target)}${slash}${tail}`;
   return hrefTo(target, to, address.startsWith("/")) + slash + tail;
 }
 
-function renamed(name: string, { moved, before, after }: Relink): string | undefined {
+function renamed(name: string, { moved, before, after }: Relink): string | null | undefined {
   const led = before.find(name);
   if (!led) return;
   const target = moved(led);
@@ -295,5 +331,9 @@ function renamed(name: string, { moved, before, after }: Relink): string | undef
   const whole = /\.(md|markdown)$/i.test(address.trim());
   const short = (path: string) => (whole ? path : path.replace(/\.(md|markdown)$/i, ""));
   const own = short(target.slice(target.lastIndexOf("/") + 1));
-  return (after.find(own) === target ? own : short(target)) + part;
+  // a name `[[…]]` can't hold, or that reads as another file's
+  const held = [own, short(target)].find(
+    (as) => !/[[\]|#\r\n]/.test(as) && after.find(as) === target,
+  );
+  return held === undefined ? null : held + part;
 }

@@ -133,7 +133,7 @@ export function LinksOf({
   const t = (key: LabelKey) => labels?.[key] ?? LABELS[key];
   const uri = file && isNote(file) ? file : undefined;
   const [open, setOpen] = useState<readonly string[]>(["backlinks", "links"]);
-  const { value, error } = useAsked<{ backlinks: LinkPlace[]; links: NoteLink[] }>(
+  const { value, error } = useAsked<{ backlinks: LinkPlace[]; links: NoteLink[]; more?: boolean }>(
     ListLinks,
     uri,
     rev,
@@ -185,6 +185,7 @@ export function LinksOf({
           <Place id="links none" name={t("links.empty")} />
         )}
       </Group>
+      {value.more ? <Place id="links more" name={t("links.more")} /> : null}
       <Group id="mentions" title={t("links.mentions")} count={said.value?.mentions.length}>
         {said.value ? (
           places("mentions", said.value.mentions)

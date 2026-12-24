@@ -144,6 +144,7 @@ export const ListLinks = command("links", {
   output: s.object({
     backlinks: s.array(LinkPlaceSchema, { description: "Where other notes link to it" }),
     links: s.array(NoteLinkSchema, { description: "The links written in it" }),
+    more: s.boolean({ description: "Whether there may be others" }),
   }),
   errors: { "no-index": NoIndex },
 });

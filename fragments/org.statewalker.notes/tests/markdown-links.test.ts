@@ -31,11 +31,21 @@ test("code, properties and what only looks like a link are text", () => {
   expect(hrefs("---\nup: '[[No]]'\n---\n[a](x.md)")).toEqual(["x.md"]);
   expect(hrefs("```\n[a](no.md)\n~~~\n```\n[b](x.md)\n~~~js\n[[no]]\n")).toEqual(["x.md"]);
   expect(hrefs("`[a](no.md)` ``[[no]] ` `` ` [b](x.md)")).toEqual(["x.md"]);
+  expect(hrefs("- ```sh\n  [a](no.md)\n  ```\n\n> 1. ~~~\n> [a](no.md)\n> ~~~\n[b](x.md)")).toEqual(
+    ["x.md"],
+  );
+  // four spaces make code, but in a list
+  expect(hrefs("a\n    [b](x.md)\n\n    h[i](no.md)\n\n    [c](no.md)\n[d](y.md)")).toEqual([
+    "x.md",
+    "y.md",
+  ]);
+  expect(hrefs("- a\n\n    [b](x.md)\n\nend\n\n    [c](no.md)")).toEqual(["x.md"]);
+  expect(hrefs("[^1]: See [b](x.md)\n[^2]: https://a.b\n[Ada]: hello there")).toEqual(["x.md"]);
   expect(hrefs("\\[[no](x.md) [a](b c.md) [d]() [[ ]] [e](f.md")).toEqual(["x.md"]);
 });
 
 test("an address leads to a path of the project, or out of it", () => {
-  const at = (href: string) => pathOf(href, "Notes/Day/one.md", "home");
+  const at = (href: string) => pathOf(href, "Notes/Day/one.md", "resource://home");
   expect(at("two.md#part")).toBe("Notes/Day/two.md");
   expect(at("../Lamp%20room.md?x")).toBe("Notes/Lamp room.md");
   expect(at("/Top.md")).toBe("Top.md");
@@ -49,7 +59,7 @@ test("an address leads to a path of the project, or out of it", () => {
     ["x/#1.md", "x/z.md"],
     ["a:b.md", "z.md"],
   ] as const)
-    expect(pathOf(hrefTo(to, from), from, "home")).toBe(to);
+    expect(pathOf(hrefTo(to, from), from, "resource://home")).toBe(to);
 });
 
 test("a [[name]] is the file at that path, else the one of that name nearest to the top", () => {
@@ -65,10 +75,11 @@ function after(files: string[], [from, to]: [string, string], file: string, text
   const moved = (path: string) =>
     path === from ? to : path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
   return relink(text, {
-    project: "home",
+    root: "resource://home",
     from: file,
     to: moved(file),
     moved,
+    had: (path) => files.some((file) => file === path || file.startsWith(`${path}/`)),
     before: new Names(files),
     after: new Names(files.map(moved)),
   }).text;
@@ -99,11 +110,42 @@ test("a [[name]] another file takes becomes the path", () => {
   );
 });
 
+test("a [[name]] that can't hold the new name stays, and is counted", () => {
+  for (const to of ["[draft] x.md", "a|b.md", "C#.md"])
+    expect(after(["Lamp.md", "one.md"], ["Lamp.md", to], "one.md", "[[Lamp]]")).toBe("[[Lamp]]");
+  const move = {
+    root: "resource://home",
+    from: "one.md",
+    to: "one.md",
+    had: () => true,
+    moved: (path: string) => (path === "Lamp.md" ? "C#.md" : path),
+    before: new Names(["Lamp.md"]),
+    after: new Names(["C#.md"]),
+  };
+  expect(relink("[[Lamp]] [l](Lamp.md)", move)).toEqual({
+    text: "[[Lamp]] [l](C%23.md)",
+    changed: 1,
+    left: 1,
+  });
+});
+
 test("a text made to be slow is read at once", () => {
   const n = 200_000;
-  const texts = ["[[", "](", "](<", "`".concat("[["), "[a](b(", "\\", "``` ", "[[a|", "`a``b"].map(
-    (s) => s.repeat(n),
-  );
+  const texts = [
+    "[[",
+    "](",
+    "](<",
+    "`".concat("[["),
+    "[a](b(",
+    "\\",
+    "``` ",
+    "[[a|",
+    "`a``b",
+    "- ",
+    "> 1. ",
+    "    ",
+    '[a]: b "',
+  ].map((s) => s.repeat(n));
   texts.push(Array.from({ length: 1200 }, (_, i) => "`".repeat(i)).join(" "), "---\n".repeat(n));
   const start = performance.now();
   for (const text of texts) linksIn(text);

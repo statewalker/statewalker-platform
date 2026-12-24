@@ -7,7 +7,6 @@ import {
   Access,
   type CommandScope,
   type Ctx,
-  fromBase64,
   Projects,
   provide,
   Settings,
@@ -18,12 +17,13 @@ import {
   type FileMove,
   FileMoves,
   type FileMovesApi,
-  ReadFile,
+  ProjectFiles,
   StatFile,
   WriteFile,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { tryReadFile } from "@statewalker/webrun-files";
 import { ID, type LinkPlace, LinksChanged, type NoteLink } from "./api.js";
 import {
   isNote,
@@ -41,16 +41,23 @@ export const LINKS_STEP = `${ID}/links`;
 const LINKS = "note-links";
 export const UPDATE_LINKS = "update-links";
 
-/** The most links kept of a note, and letters of a line shown with one. */
-const MAX_LINKS = 2000;
+/** The most links kept of a note, letters of a line shown with one, and letters kept of a note:
+ * what every note holds is in memory at once when links are looked for. */
+const MAX_LINKS = 500;
 const MAX_TEXT = 240;
+const MAX_KEPT = 50_000;
+/** The most links answered of each kind. */
+const MAX_PLACES = 200;
 /** The most notes read to find a name in, and places answered. */
 const MAX_READ = 1000;
 const MAX_MENTIONS = 100;
 
-interface LinksRow {
+type LinksRow = {
+  /** One for each address on a line. */
   links: { href: string; wiki?: true; line: number; text: string }[];
-}
+  /** It has others, which are not kept. */
+  more?: true;
+};
 
 /** The part of a line around `at`, short enough to list. */
 function excerpt(line: string, at: number): string {
@@ -83,7 +90,7 @@ export const linksStep = provide(Step, {
   level: "workspace",
   create: () => ({
     id: LINKS_STEP,
-    version: "1",
+    version: "2",
     builders: ({ sections }) => [
       {
         id: LINKS_STEP,
@@ -93,11 +100,25 @@ export const linksStep = provide(Step, {
           const path = String(ctx.key);
           await ctx.get(CONTENT, path);
           if (!isNote(path)) return;
-          const links: LinksRow["links"] = [];
+          const row: LinksRow = { links: [] };
+          let kept = 0;
+          let line = 0;
+          const onLine = new Set<string>();
           reading: for (const { markdown, place } of (await sections(path)) ?? [])
-            for (const link of rowsOf(markdown, place.startLine ?? 1))
-              if (links.push(link) >= MAX_LINKS) break reading;
-          if (links.length) ctx.emit(LINKS, path, { links });
+            for (const link of rowsOf(markdown, place.startLine ?? 1)) {
+              if (link.line !== line) onLine.clear();
+              line = link.line;
+              const as = `${link.wiki ? "[" : "("}${link.href}`;
+              if (onLine.has(as)) continue;
+              onLine.add(as);
+              kept += link.href.length + link.text.length;
+              if (row.links.length >= MAX_LINKS || kept > MAX_KEPT) {
+                row.more = true;
+                break reading;
+              }
+              row.links.push(link);
+            }
+          if (row.links.length || row.more) ctx.emit(LINKS, path, row);
         },
       },
     ],
@@ -107,18 +128,19 @@ export const linksStep = provide(Step, {
 // ---- reading it ----
 
 const trim = (uri: string) => uri.replace(/\/+$/, "");
+const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const under = (path: string, folder: string) =>
   !folder || path === folder || path.startsWith(`${folder}/`);
-/** The address of a file named as it is: what an address reads otherwise is escaped. */
-const uriOf = (project: string, path: string) =>
-  `resource://${project}/${path.replace(/[%#?]/g, encodeURIComponent)}`;
+/** The address of a file of the mount at `root`, named as it is: what an address reads otherwise is escaped. */
+const uriOf = (root: string, path: string) =>
+  `${root}/${path.replace(/[%#?]/g, encodeURIComponent)}`;
 
 /** Whether the application keeps an index of links: it has the build fragment. */
 export const indexed = (ws: Workspace) => ws.registry.has(Products.id);
 
 interface Place {
-  /** The mount's name: the project of an address. */
-  project: string;
+  /** The mount's address ("resource://notes"). */
+  root: string;
   /** Where the chain keeps what it knows of the file: a project's folder, or the mount. */
   uri: string;
   /** That folder in the mount; "" for the mount itself. */
@@ -136,15 +158,26 @@ async function placeOf(ws: Workspace, uri: string): Promise<Place & { path: stri
     .filter((p) => under(path, p))
     .sort((a, b) => b.length - a.length)[0];
   return folder === undefined
-    ? { project: mount.name, uri: root, folder: "", path }
-    : { project: mount.name, uri: uriOf(mount.name, folder), folder, path };
+    ? { root, uri: root, folder: "", path }
+    : { root, uri: uriOf(root, folder), folder, path };
 }
 
-/** The files of `places` (of one mount) the caller sees, and their links; paths are the mount's. */
+/** The products as the runtime reads them: a member who has one folder of a project is refused the
+ * project's. What `read` answers says what the caller may see of them. */
+const productsOf = (ws: Workspace) => ws.requireFor(Products, undefined);
+
+/** What the caller may do with the file at an address. */
+function accessOf(ctx: Ctx): (uri: string) => string {
+  return ctx.caller ? ctx.workspace.require(Access).of({ caller: ctx.caller }) : () => "admin";
+}
+
+/** The files of `places` (of one mount) the caller sees, and their links; paths are the mount's.
+ * `all` is every file, for what is written for everyone and never answered. */
 async function read(ctx: Ctx, places: readonly Place[]) {
-  const products = ctx.get(Products);
-  const files: string[] = [];
-  const rows = new Map<string, LinksRow["links"]>();
+  const products = productsOf(ctx.workspace);
+  const access = accessOf(ctx);
+  const all: string[] = [];
+  const rows = new Map<string, LinksRow>();
   for (const { uri, folder } of places) {
     await products.ready(uri, [LINKS_STEP]);
     const at = (path: string) => (folder ? `${folder}/${path}` : path);
@@ -152,10 +185,14 @@ async function read(ctx: Ctx, places: readonly Place[]) {
       products.rows(uri, CONTENT),
       products.rows<LinksRow>(uri, LINKS),
     ]);
-    for (const { path } of content) files.push(at(path));
-    for (const { path, value } of links) rows.set(at(path), value.links);
+    for (const { path } of content) all.push(at(path));
+    for (const { path, value } of links) rows.set(at(path), value);
   }
-  return { files, rows };
+  const root = places[0]?.root ?? "";
+  const files = all.filter((path) => access(uriOf(root, path)) !== "hidden");
+  const seen = new Set(files);
+  for (const path of rows.keys()) if (!seen.has(path)) rows.delete(path);
+  return { all, files, rows };
 }
 
 const watched = new WeakSet<Workspace>();
@@ -165,40 +202,63 @@ export function watchLinks(ctx: Pick<CommandScope, "workspace">) {
   if (watched.has(workspace) || !indexed(workspace)) return;
   watched.add(workspace);
   let version = 0;
-  workspace
-    .requireFor(Products, undefined)
-    .onChange(() => void workspace.publish(LinksChanged, { version: ++version }));
+  productsOf(workspace).onChange(
+    () => void workspace.publish(LinksChanged, { version: ++version }),
+  );
 }
 
 /** The links to the note at `uri`, and those in it. */
 export async function linksOf(ctx: Ctx, uri: string) {
   const place = await placeOf(ctx.workspace, uri);
-  const { project, path: note } = place;
+  const { root, path: note } = place;
   const { files, rows } = await read(ctx, [place]);
   const names = new Names(files);
   const known = new Set(files);
   const led = (link: LinksRow["links"][number], from: string) =>
-    link.wiki ? names.find(link.href) : pathOf(link.href, from, project);
+    link.wiki ? names.find(link.href) : pathOf(link.href, from, root);
+  let more = false;
   const backlinks: LinkPlace[] = [];
-  for (const [from, links] of rows)
+  search: for (const [from, { links }] of rows)
     if (from !== note)
-      for (const link of links)
-        if (led(link, from) === note)
-          backlinks.push({ uri: uriOf(project, from), line: link.line, text: link.text });
+      for (const link of links) {
+        if (led(link, from) !== note) continue;
+        if (backlinks.length >= MAX_PLACES) {
+          more = true;
+          break search;
+        }
+        backlinks.push({ uri: uriOf(root, from), line: link.line, text: link.text });
+      }
+  const own = rows.get(note);
+  if (own?.more) more = true;
   const links: NoteLink[] = [];
-  for (const link of rows.get(note) ?? []) {
+  const unknown = new Map<string, NoteLink[]>();
+  for (const link of own?.links ?? []) {
     const { href, line, text } = link;
     const path = led(link, note);
     if (path === note || (!path && href.startsWith("#"))) continue;
-    const target = path && uriOf(project, path);
-    // the chain leaves some files out (those of dot folders), and holds no folder
-    const exists =
-      !!target &&
-      (known.has(path) ||
-        ((await ctx.runtime.run(StatFile, { uri: target })) as { exists: boolean }).exists);
-    links.push({ href, line, text, ...(target && { uri: target }), exists });
+    if (links.length >= MAX_PLACES) {
+      more = true;
+      break;
+    }
+    const target = path && uriOf(root, path);
+    const found = {
+      href,
+      line,
+      text,
+      ...(target && { uri: target }),
+      exists: !!path && known.has(path),
+    };
+    links.push(found);
+    if (target && !found.exists) unknown.set(target, [...(unknown.get(target) ?? []), found]);
   }
-  return { backlinks, links };
+  // the chain leaves some files out (those of dot folders), and holds no folder
+  await Promise.all(
+    [...unknown].map(async ([target, its]) => {
+      const { exists } = (await ctx.runtime.run(StatFile, { uri: target })) as { exists: boolean };
+      for (const link of its) link.exists = exists;
+    }),
+  );
+  return { backlinks, links, more };
 }
 
 const WORD = /[\p{L}\p{N}_]/u;
@@ -222,13 +282,13 @@ function mentionIn(line: string, name: string): number {
 /** The lines of other notes that name the note at `uri` without a link. */
 export async function mentionsOf(ctx: Ctx, uri: string) {
   const place = await placeOf(ctx.workspace, uri);
-  const { project, path: note, folder } = place;
+  const { root, path: note, folder } = place;
   const { files } = await read(ctx, [place]);
   const name = nameOfNote(note).toLowerCase();
   const mentions: LinkPlace[] = [];
   const notes = files.filter((path) => path !== note && isNote(path));
   let more = notes.length > MAX_READ;
-  const products = ctx.get(Products);
+  const products = productsOf(ctx.workspace);
   search: for (const path of name ? notes.slice(0, MAX_READ) : [])
     for (const { markdown, place: at } of (await products.sections(
       place.uri,
@@ -243,7 +303,7 @@ export async function mentionsOf(ctx: Ctx, uri: string) {
           break search;
         }
         mentions.push({
-          uri: uriOf(project, path),
+          uri: uriOf(root, path),
           line: (at.startLine ?? 1) + i,
           text: excerpt(line, found),
         });
@@ -256,8 +316,30 @@ export async function mentionsOf(ctx: Ctx, uri: string) {
 
 export const noteMoves = provide(FileMoves, {
   level: "workspace",
-  create: (): FileMovesApi => ({ moved: followMoves }),
+  create: (workspace): FileMovesApi => ({
+    moved: (moves, ctx) => inTurn(workspace, () => followMoves(moves, ctx)),
+  }),
 });
+
+/** How long a rename waits for the links: a large project's files are read first, once. */
+const WAIT = 2000;
+const turns = new WeakMap<Workspace, Promise<void>>();
+/** Does `work` after what was asked before it, since each reads what the one before wrote. Answers
+ * when it is done, or after `WAIT` while it goes on. */
+async function inTurn(workspace: Workspace, work: () => Promise<void>): Promise<void> {
+  const turn = (turns.get(workspace) ?? Promise.resolve())
+    .then(work)
+    .catch((e) => console.error(`${ID}: the links did not follow the moved files:`, e));
+  turns.set(workspace, turn);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    turn,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, WAIT);
+    }),
+  ]);
+  clearTimeout(timer);
+}
 
 /** Changes the links of the notes that `moves` leave leading nowhere, those the mover may write,
  * and tells them how many. */
@@ -266,42 +348,53 @@ async function followMoves(moves: readonly FileMove[], ctx: Ctx): Promise<void> 
   if (!indexed(workspace)) return;
   if ((await ctx.get(Settings).get(`${ID}/${UPDATE_LINKS}`)) === false) return;
   // links between projects are left: each project's notes lead inside it
-  const byProject = new Map<string, { from: string; to: string }[]>();
+  const byRoot = new Map<string, { from: string; to: string }[]>();
   const places = new Map<string, Place>();
   for (const { from, to } of moves) {
     const [old, now] = [await placeOf(workspace, from), await placeOf(workspace, to)];
-    if (old.project !== now.project) continue;
+    if (old.root !== now.root) continue;
     for (const place of [old, now]) places.set(place.uri, place);
-    const its = byProject.get(now.project) ?? [];
-    byProject.set(now.project, [...its, { from: old.path, to: now.path }]);
+    // a file that a later one took the place of is gone
+    const its = (byRoot.get(now.root) ?? []).filter((p) => !under(p.to, now.path));
+    byRoot.set(now.root, [...its, { from: old.path, to: now.path }]);
   }
   let changed = 0;
   let left = 0;
-  for (const [project, pairs] of byProject) {
-    const { files, rows } = await read(
+  const access = accessOf(ctx);
+  for (const [root, pairs] of byRoot) {
+    const { all, files, rows } = await read(
       ctx,
-      [...places.values()].filter((p) => p.project === project),
+      [...places.values()].filter((p) => p.root === root),
     );
     const move = (path: string, side: "from" | "to") => {
       const other = side === "from" ? "to" : "from";
-      const pair = pairs.find((p) => under(path, p[side]));
+      const pair = pairs.findLast((p) => under(path, p[side]));
       return pair ? pair[other] + path.slice(pair[side].length) : path;
     };
+    // of the files the mover sees: whether a link changed would tell of the others
+    const were = new Set<string>();
+    for (const file of files)
+      for (let path = move(file, "to"); path && !were.has(path); path = folderOf(path))
+        were.add(path);
+    // a `[[name]]` means the same file for everyone
     const names = {
-      project,
+      root,
       moved: (path: string) => move(path, "from"),
-      before: new Names(files.map((path) => move(path, "to"))),
-      after: new Names(files),
+      had: (path: string) => were.has(path) || pairs.some((p) => under(path, p.from)),
+      before: new Names(all.map((path) => move(path, "to"))),
+      after: new Names(all),
     };
-    const access = workspace.require(Access).of(ctx.caller ? { caller: ctx.caller } : {});
-    for (const [path, links] of rows) {
+    for (const [path, { links, more }] of rows) {
       const its: Relink = { ...names, from: move(path, "to"), to: path };
-      if (!links.some((link) => relinked(link.href, !!link.wiki, its) !== undefined)) continue;
-      const uri = uriOf(project, path);
-      const writable = !ctx.caller || ["write", "admin"].includes(access(uri));
-      const done = writable && (await rewrite(ctx, uri, its).catch(() => undefined));
-      if (done === undefined || !writable) left++;
-      else if (done) changed++;
+      if (its.from !== path) await findOthers(ctx, root, links, its.from, were);
+      const found = links.some((link) => relinked(link.href, !!link.wiki, its) !== undefined);
+      if (!found && !more) continue;
+      const uri = uriOf(root, path);
+      const writable = access(uri) === "write" || access(uri) === "admin";
+      const done = writable ? await rewrite(ctx, uri, its).catch(() => undefined) : undefined;
+      // one with more links than are kept may hold none to change
+      if (!done || done.left || (found && !done.changed)) left += found || done?.left ? 1 : 0;
+      else if (done.changed) changed++;
     }
   }
   if (!changed && !left) return;
@@ -313,17 +406,51 @@ async function followMoves(moves: readonly FileMove[], ctx: Ctx): Promise<void> 
         count: left,
       }),
   ];
-  ctx.get(Workbench).notify(left ? "warning" : "info", texts.filter((text) => text).join(" "));
+  // the notes are named by no one else's pages: others may not see them
+  const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
+  ctx
+    .get(Workbench)
+    .notify(
+      left ? "warning" : "info",
+      texts.filter((text) => text).join(" "),
+      user ? { user } : {},
+    );
 }
 
-/** Whether the file at `uri` was changed. Its text is taken as it is now, not as it was indexed. */
-async function rewrite(ctx: Ctx, uri: string, move: Relink): Promise<boolean> {
-  const { base64 } = await ctx.runtime.run(ReadFile, { uri, encoding: "base64" });
-  // one in another encoding is not written back: it would be damaged
-  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-    fromBase64(base64 ?? ""),
+/** Adds to `places` where a moved note's links led that the chain doesn't hold (a file of a dot
+ * folder, an empty folder) and the mover sees. */
+async function findOthers(
+  ctx: Ctx,
+  root: string,
+  links: LinksRow["links"],
+  from: string,
+  places: Set<string>,
+) {
+  const unknown = new Set<string>();
+  for (const { href, wiki } of links) {
+    const path = wiki ? undefined : pathOf(href, from, root);
+    if (path && !places.has(path) && unknown.size < MAX_PLACES) unknown.add(path);
+  }
+  await Promise.all(
+    [...unknown].map(async (path) => {
+      const at = { uri: uriOf(root, path) };
+      const found = await ctx.runtime.run(StatFile, at).catch(() => ({ exists: false }));
+      if (found.exists) places.add(path);
+    }),
   );
-  const { text: next, changed } = relink(text, move);
-  if (changed) await ctx.runtime.run(WriteFile, { uri, text: next });
-  return changed > 0;
+}
+
+/** Changes the links of the file at `uri`. Its text is read from the storage: what the runtime
+ * holds of a file may be older than another program's change. */
+async function rewrite(ctx: Ctx, uri: string, move: Relink) {
+  const { mount, path } = ctx.workspace.resource(uri);
+  const project = mount.require(ProjectFiles);
+  const files = ctx.caller ? project.as(ctx.caller) : project.files;
+  const bytes = await tryReadFile(files, `/${path}`);
+  if (!bytes) return undefined;
+  // one in another encoding is not written back: it would be damaged
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  const done = relink(text, move);
+  if (done.changed) await ctx.runtime.run(WriteFile, { uri, text: done.text });
+  return done;
 }
