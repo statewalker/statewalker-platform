@@ -37,6 +37,12 @@
       "import": "./dist/archive.js",
       "default": "./dist/archive.js"
     },
+    "./xml": {
+      "source": "./src/xml.ts",
+      "types": "./dist/xml.d.ts",
+      "import": "./dist/xml.js",
+      "default": "./dist/xml.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",
