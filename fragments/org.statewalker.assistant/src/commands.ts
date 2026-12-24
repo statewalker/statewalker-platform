@@ -197,7 +197,7 @@ export const commands = () => [
       await (await agentsOf(ctx)).agents?.clear(user);
       return { events: await ctx.get(Transcripts).clear(user) };
     },
-    { menu: { menu: "file", group: "2" } },
+    { menu: { menu: "file", group: "new", order: 4 } },
   ),
   command(
     ShowChat,
@@ -214,6 +214,6 @@ export const commands = () => [
       if (open) void views.reload(surfaceId);
       return { surfaceId };
     },
-    { menu: { menu: "view", group: "5", icon: "book-open" } },
+    { menu: { menu: "view", group: "assistant", icon: "book-open" } },
   ),
 ];

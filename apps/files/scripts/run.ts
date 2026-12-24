@@ -156,6 +156,7 @@ else if (command === "screenshots") {
           .getByRole("menubar", { name: "شريط القوائم" })
           .getByRole("menuitem", { name: "ملف" })
           .click();
+        await page.getByRole("menuitem", { name: "جديد" }).click();
         await page.getByRole("menuitem", { name: "New File…" }).waitFor();
       },
     },
@@ -167,6 +168,7 @@ else if (command === "screenshots") {
           .getByRole("menubar", { name: "شريط القوائم" })
           .getByRole("menuitem", { name: "ملف" })
           .click();
+        await page.getByRole("menuitem", { name: "جديد" }).click();
         await page.getByRole("menuitem", { name: "New File…" }).click();
         await page.getByRole("dialog").waitFor();
       },
@@ -177,7 +179,7 @@ else if (command === "screenshots") {
         await arabic(page);
         await page
           .getByRole("menubar", { name: "شريط القوائم" })
-          .getByRole("menuitem", { name: "عرض" })
+          .getByRole("menuitem", { name: "ملف" })
           .click();
         await page.getByRole("menuitem", { name: "الإعدادات" }).click();
         await page.getByRole("dialog", { name: "الإعدادات" }).waitFor();

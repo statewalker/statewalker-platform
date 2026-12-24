@@ -193,6 +193,9 @@ export interface PageItem {
   /** Its keys ("Ctrl+O"; Ctrl is Cmd on a Mac). They work while typing too, unless the editor
    * typed in uses them itself. */
   key?: string;
+  /** Its group in the menu, and its place there, as a menu item's (`MenuItem`). */
+  group?: string;
+  order?: number;
   /** Whether this page offers it (a browser without folder pickers does not). */
   available?(): boolean;
   run(): void | Promise<void>;

@@ -15,7 +15,7 @@
 // synchronous (adaptable.ts). Commands sit in the same table so a fragment's removal takes both.
 
 import type { Adaptable, Level } from "./adaptable.js";
-import type { AskCaller, MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
+import type { AskCaller, MenuGroup, MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
 import type { JsonSchema } from "./json-schema.js";
 import type { CommandAccess, HttpRoute } from "./tokens.js";
 import type { ViewType } from "./views.js";
@@ -98,6 +98,7 @@ export class Registry {
   /** View object types (src/views), by type name, with who contributed each. */
   #viewTypes = new Map<string, ViewType & { source: string }>();
   #menus: (MenuItem & { source: string })[] = [];
+  #menuGroups: (MenuGroup & { source: string })[] = [];
   #settingsGroups: (SettingsGroup & { source: string })[] = [];
   #settings: (SettingSpec & { source: string })[] = [];
   #bundles: Bundle[] = [];
@@ -146,6 +147,21 @@ export class Registry {
     return this.#menus
       .filter((m) => (!menu || m.menu === menu) && this.#commands.has(m.command))
       .map(({ kind: _, ...item }: MenuItem & { source: string; kind?: string }) => item);
+  }
+
+  addMenuGroup(group: MenuGroup & { source: string }): void {
+    this.#menuGroups.push(group);
+  }
+
+  /** The groups declared for `menu`, by order, the first declaration of an id winning. */
+  menuGroups(menu: string): (MenuGroup & { source: string })[] {
+    const byId = new Map<string, MenuGroup & { source: string }>();
+    for (const { kind: _, ...g } of this.#menuGroups as (MenuGroup & {
+      source: string;
+      kind?: string;
+    })[])
+      if (g.menu === menu && !byId.has(g.id)) byId.set(g.id, g);
+    return [...byId.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
 
   addMessages(bundle: Bundle): void {
@@ -264,6 +280,7 @@ export class Registry {
     for (const [id, c] of this.#commands) if (c.source === source) this.#commands.delete(id);
     for (const [id, t] of this.#viewTypes) if (t.source === source) this.#viewTypes.delete(id);
     this.#menus = this.#menus.filter((m) => m.source !== source);
+    this.#menuGroups = this.#menuGroups.filter((g) => g.source !== source);
     this.#settingsGroups = this.#settingsGroups.filter((g) => g.source !== source);
     this.#settings = this.#settings.filter((s) => s.source !== source);
     this.#bundles = this.#bundles.filter((b) => b.source !== source);

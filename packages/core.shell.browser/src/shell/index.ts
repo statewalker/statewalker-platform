@@ -14,6 +14,7 @@ export {
   DRAG_TYPE,
   dragProps,
   type MenuItem,
+  menuEntries,
   PAGE,
   runOn,
   useCoarse,

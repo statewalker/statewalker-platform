@@ -4,10 +4,12 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { defineFragment, menu } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
 import { ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
 import workbench from "../src/index.js";
+import texts from "../src/l10n/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
 type Json = any;
@@ -33,4 +35,32 @@ test("an application that would reword the vault's texts is refused", async () =
       messages: { en: { "system.workbench": { "page.vault.unlockTitle": "Open sesame" } } },
     }),
   ).rejects.toThrow(/is protected/);
+});
+
+test("the bar's menus come with their groups; the menu `commands` is not one of the bar's", async () => {
+  const app = await testApplication(
+    [
+      workbench,
+      texts,
+      l10n,
+      defineFragment({
+        id: "test.menus",
+        contributes: [
+          menu(ShowWorkbench, { menu: "commands", title: "Only in the list" }),
+          menu(ShowWorkbench, { menu: "view", title: "Shared", group: "sharing" }),
+        ],
+      }),
+    ],
+    { settings: { "system.l10n/locale": "fr" } },
+  );
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  await tab.until(() => (tab.model(WORKBENCH_VIEW) as Json)?.menus);
+  const { bar, commands } = (tab.model(WORKBENCH_VIEW) as Json).menus;
+  expect(bar.map((m: Json) => m.id)).toEqual(["file", "view"]);
+  expect(commands.map((m: Json) => m.title)).toEqual(["Only in the list"]);
+  const view = bar.find((m: Json) => m.id === "view");
+  expect(view.items.find((m: Json) => m.title === "Shared").group).toBe("sharing");
+  expect(view.groups.find((g: Json) => g.id === "sharing").title).toBe("Partage");
+  app.sleep();
 });

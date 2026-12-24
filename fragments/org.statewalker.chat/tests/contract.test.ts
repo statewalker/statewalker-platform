@@ -58,8 +58,8 @@ test("its menu items and key are as before", () => {
     (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
   );
   expect(menus.map((m) => [m.menu, m.title, m.command, m.group, m.icon, m.key])).toEqual([
-    ["file", "New Chat", api.NewSession.id, "2", undefined, "Ctrl+Alt+C"],
-    ["view", "Chats", api.ShowSessions.id, "5", "messages-square", undefined],
+    ["file", "New Chat", api.NewSession.id, "new", undefined, "Ctrl+Alt+C"],
+    ["view", "Chats", api.ShowSessions.id, "assistant", "messages-square", undefined],
   ]);
 });
 

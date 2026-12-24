@@ -86,6 +86,6 @@ export const commands = () => [
         surfaceId: await ctx.get(Views).open({ id, type: WIKI_TYPE, params: { user, wikis } }),
       };
     },
-    { menu: { menu: "view", group: "5", icon: "library" } },
+    { menu: { menu: "view", group: "notes", order: 1, icon: "library" } },
   ),
 ];

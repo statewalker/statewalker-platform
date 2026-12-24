@@ -245,7 +245,7 @@ export const commands = (mesh: () => MeshLink | undefined) => {
     command(ServeRead, async (ctx, request) => serve(ctx, request, false)),
     command(ServeWrite, async (ctx, request) => serve(ctx, request, true)),
     command(ShowSync, async (ctx: Ctx) => ({ surfaceId: await showSync(ctx, whose(ctx)) }), {
-      menu: { menu: "view", group: "5", icon: "refresh-cw" },
+      menu: { menu: "view", group: "sharing", order: 1, icon: "refresh-cw" },
     }),
   ];
 };

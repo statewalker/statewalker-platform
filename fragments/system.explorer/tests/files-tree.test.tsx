@@ -109,11 +109,12 @@ it("draws its tools as one row of icons and the others in the … menu", async (
     toolbar: [
       { command: "f/new", title: "New File…", icon: "file-plus" },
       { command: "f/folder", title: "New Folder…", icon: "folder-plus" },
-      { command: "s3/add", title: "Add S3", icon: "cloud", group: "3" },
+      { command: "s3/add", title: "Add S3", icon: "cloud", group: "project" },
       { command: "x/plain", title: "No icon" },
-      { command: "f/refresh", title: "Refresh", icon: "refresh-cw", group: "2" },
+      { command: "f/refresh", title: "Refresh", icon: "refresh-cw", group: "refresh" },
       { command: "e/collapse", title: "Collapse All", icon: "chevrons-down-up" },
     ],
+    toolbarGroups: [{ id: "refresh" }, { id: "project" }],
   });
   const row = screen.getByRole("toolbar", { name: "Explorer" });
   const buttons = within(row).getAllByRole("button");

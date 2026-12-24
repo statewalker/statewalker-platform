@@ -148,7 +148,7 @@ export const commands = () => [
       projectOf(scope, name);
       return { surfaceId: await showHistory(scope, whose(scope), name) };
     },
-    { menu: { menu: "view", group: "5", icon: "git-branch" } },
+    { menu: { menu: "view", group: "development", icon: "git-branch" } },
   ),
   command(Init, async (scope, { project, branch }) => initRepository(scope, project, branch)),
   command(GetStatus, async (scope, { project }) => withRepo(scope, project, "read", statusOf)),

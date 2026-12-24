@@ -19,7 +19,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID as EXPLORER, MOUNTS_VIEW } from "./api.js";
 import { commands } from "./commands.js";
-import { laterMenus, menus } from "./menus.js";
+import { menuGroups, menus } from "./menus.js";
 import { FilesState, MOUNTS_TYPE, State } from "./state.js";
 import { views } from "./views.js";
 
@@ -82,9 +82,9 @@ export default defineFragment({
     provide(FileSelection, { level: "workspace", create: (ws) => ws.require(State) }),
     ...views(),
     // the files commands' items, then its own commands with theirs: each group keeps its order
+    ...menuGroups(),
     ...menus(),
     ...commands(),
-    ...laterMenus(),
     ...settings(),
     // its own texts: English plural forms (the inline text is "other"); the other languages are
     // its sidecars (fragments/explorer.de, .fr, .ru)

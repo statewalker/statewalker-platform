@@ -93,7 +93,7 @@ export default defineFragment({
       },
       {
         menu: [
-          { menu: "file", group: "1", key: "Ctrl+Alt+N", icon: "file-plus" },
+          { menu: "file", group: "new", order: 2, key: "Ctrl+Alt+N", icon: "file-plus" },
           { menu: STATUSBAR, title: "New Note", icon: "file-plus" },
         ],
       },
@@ -112,7 +112,7 @@ export default defineFragment({
     }),
     command(ShowNotes, async (ctx) => ({ surfaceId: await ctx.get(Views).open(NotesView) }), {
       menu: [
-        { menu: "view", group: "5", icon: "notebook-pen" },
+        { menu: "view", group: "notes", icon: "notebook-pen" },
         // says which view is in front, as apps/notes' status item did
         { menu: STATUSBAR, title: "Notes view", align: "end", when: [NOTES_VIEW] },
         { menu: ACTIVITYBAR, icon: "notebook-pen" },
