@@ -172,6 +172,7 @@ test("more than the limits is refused", async () => {
   const bytes = report();
   expect(await reasonOf(bytes, { ...LIMITS, pages: 2 })).toBe("too-large");
   expect(await reasonOf(bytes, { ...LIMITS, items: 3 })).toBe("too-large");
+  expect(await reasonOf(bytes, { ...LIMITS, paragraphs: 3 })).toBe("too-large");
   expect(await reasonOf(bytes, { ...LIMITS, time: -1 })).toBe("too-large");
 });
 
@@ -257,7 +258,9 @@ test("a PDF that keeps its reader busy is stopped, and the host goes on", async 
   let ticks = 0;
   const ticking = setInterval(() => ticks++, 20);
   const start = performance.now();
-  expect(await server.read({ loader } as never, nested(12), { time: 500 })).toEqual({
+  expect(
+    await server.read({ loader, appRuntime: "alice/test" } as never, nested(12), { time: 500 }),
+  ).toEqual({
     reason: "too-large",
   });
   clearInterval(ticking);
@@ -271,7 +274,22 @@ test("a PDF that keeps its reader busy is stopped, and the host goes on", async 
 
 test("a file too large for a call between a host's parts is refused before it is read", async () => {
   const { loader, running } = threads();
-  const read = server.read({ loader } as never, new Uint8Array(LIMITS.size + 1));
+  const read = server.read(
+    { loader, appRuntime: "alice/test" } as never,
+    new Uint8Array(LIMITS.size + 1),
+  );
   expect(await read).toEqual({ reason: "too-large" });
   expect(running.size).toBe(0);
 });
+
+test("the loader's own failure is said, and the next PDF is read", async () => {
+  const broken = {
+    get: () => {
+      throw new Error("no more Workers");
+    },
+  };
+  const read = (loader: unknown) =>
+    server.read({ loader, appRuntime: "alice/test" } as never, report());
+  expect(await read(broken)).toHaveProperty("reason");
+  expect(await read(threads().loader)).toHaveProperty("pages");
+}, 30_000);

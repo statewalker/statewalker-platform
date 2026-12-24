@@ -1,8 +1,14 @@
 // What the Worker that reads a PDF (worker.ts) answers with, and how much it may read.
 
 /** The most read of one PDF: bytes (a host's calls between its parts carry 32 MB), pages, pieces of
- * text, milliseconds. A test lowers them. */
-export const LIMITS = { size: 30 * 1024 * 1024, pages: 5000, items: 500_000, time: 10_000 };
+ * text, paragraphs (the runtime makes the document of them, in its own time), milliseconds. A test lowers them. */
+export const LIMITS = {
+  size: 30 * 1024 * 1024,
+  pages: 5000,
+  items: 500_000,
+  paragraphs: 50_000,
+  time: 10_000,
+};
 export type Limits = typeof LIMITS;
 
 /** The longest text read of one PDF, as of any document (system.files), and the longest title. */

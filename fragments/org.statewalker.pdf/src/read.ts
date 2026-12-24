@@ -150,6 +150,7 @@ export async function pagesOf(
     const pages: PdfParagraph[][] = [];
     let items = 0;
     let size = 0;
+    let paragraphs = 0;
     for (let n = 1; n <= pdf.numPages; n++) {
       const page = await pdf.getPage(n);
       const reader = page.streamTextContent().getReader();
@@ -170,7 +171,10 @@ export async function pagesOf(
         reader.cancel(e).catch(() => {});
         throw e;
       }
-      pages.push(paragraphsOf(linesOf(pieces, page.getViewport({ scale: 1 }).transform)));
+      const found = paragraphsOf(linesOf(pieces, page.getViewport({ scale: 1 }).transform));
+      paragraphs += found.length;
+      if (paragraphs > limits.paragraphs) throw new Refused("too-large");
+      pages.push(found);
       page.cleanup();
     }
     const titles = await outlineTitles(pdf, onTime);
