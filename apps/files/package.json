@@ -39,6 +39,7 @@
     "@statewalker/fragment.portable-text": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.help": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.peers": "workspace:^",
     "@statewalker/system.s3": "workspace:^",

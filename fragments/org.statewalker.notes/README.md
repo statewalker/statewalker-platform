@@ -32,6 +32,7 @@ Quick notes: a Notes view where people write, list, copy and remove short notes,
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.notes/api` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 

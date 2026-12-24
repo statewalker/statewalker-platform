@@ -23,6 +23,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 | `org.statewalker.office/document-viewer` | resource | application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/msword, ..docx, ..dotx, ..docm, ..dotm, ..doc, ..dot, ..odt, ..ott | `editor` |
 | `org.statewalker.office/sheet-viewer` | resource | application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv, text/tab-separated-values, ..xlsx, ..xlsm, ..xls, ..csv, ..tsv | `editor` |
 | `org.statewalker.office/slides-viewer` | resource | application/vnd.openxmlformats-officedocument.presentationml.presentation, application/vnd.ms-powerpoint, ..pptx, ..ppt, ..odp, ..otp | `editor` |
+| `system.workbench/help-source` | workspace | any |  |
 | `system.files/markdown` | resource | ..docx, ..docm, ..dotx, ..dotm, ..xlsx, ..xlsm, ..xltx, ..xltm, ..pptx, ..pptm, ..ppsx, ..potx, ..odt, ..ott, ..ods, ..ots, ..odp, ..otp |  |
 
 **Halves**

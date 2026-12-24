@@ -18,6 +18,7 @@ import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as JOBS } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -30,6 +31,7 @@ export const chatApp: Application = {
     FILES,
     L10N,
     WORKBENCH,
+    HELP,
     EXPLORER,
     MARKDOWN,
     IMAGE,

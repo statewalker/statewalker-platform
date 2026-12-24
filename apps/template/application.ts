@@ -4,6 +4,7 @@
 
 import type { Application } from "@statewalker/core.sdk";
 import { ID as HELLO, ShowHello } from "@statewalker/fragment.hello/api";
+import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as JOBS, ShowJobs } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as MEMBERS } from "@statewalker/system.members/api";
@@ -15,7 +16,7 @@ export const templateApp: Application = {
   title: "Template",
   // system.jobs: the jobs a greeting later runs, listed, followed and cancelled per member
   // system.members: who may use the workspace (View > Team)
-  fragments: [L10N, WORKBENCH, JOBS, MEMBERS, HELLO],
+  fragments: [L10N, WORKBENCH, HELP, JOBS, MEMBERS, HELLO],
   // its brand: the page applies it; the files are in web/assets/
   branding: {
     title: "Template",

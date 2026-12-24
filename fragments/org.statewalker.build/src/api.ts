@@ -304,10 +304,10 @@ export interface StepTarget {
  * What a fragment adds to the chain: `provide(Step, { level: "workspace", create: () => spec })`.
  * Its builders read the collections of the steps before it (`CONTENT`, `PIECES`, another
  * fragment's), never the files, and emit their own. They run in the order of what they read; of
- * two that could both run, that of the fragment declared first does. Up to 32 of a builder's tasks
- * run as one piece of work, which the next change of the project waits for: a task that may take
- * minutes (a model's answer) belongs in a job of the fragment's own, which listens to
- * `Products.onChange`.
+ * two that could both run, that of the fragment declared first does. Up to `batch` of a builder's
+ * tasks run as one piece of work, which the next change of the project waits for, as does who asks
+ * for another step's products: a task that may take minutes (a model's answer) belongs in a job of
+ * the fragment's own, which listens to `Products.onChange`.
  */
 export interface StepSpec {
   /** Its fragment's id, or "<fragment id>/<name>". */
@@ -315,6 +315,9 @@ export interface StepSpec {
   /** Its code's version (and its settings'): a new one runs its builders again, and what depends
    * on them only where the result is another. */
   version?: string;
+  /** How many of a builder's tasks run as one piece of work, 1 to 32 (32 when absent): fewer for
+   * slow ones, since a change waits for all of them. */
+  batch?: number;
   /** Its webrun-builder builders, each id its own or "<id>/<name>". */
   builders(target: StepTarget): BuilderDef[];
 }

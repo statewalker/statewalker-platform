@@ -49,7 +49,7 @@ import { matches, typing } from "./keys.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
-import { keyOwner, useTools } from "./tools.js";
+import { keyOwner, pageTools, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -66,7 +66,7 @@ export interface MenuItem {
   /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
   icon?: string;
   /** What the page does around the command (page-actions.ts). */
-  page?: "upload" | "download" | "copy";
+  page?: "upload" | "download" | "copy" | "view";
   /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
   align?: "start" | "end";
 }
@@ -107,6 +107,16 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
     name,
     context: name === "run" ? { page: PAGE, ...context } : context,
   });
+
+/** An open menu or dialog has the keys; a floating window (DockView's, a dialog that is not
+ * modal) leaves them. */
+const ASKING = '[role=menu], [role=dialog]:not([aria-modal="false"])';
+
+/** An item's arguments; with the view in front, for an item about it (`page: "view"`). */
+export const argsOf = (item: MenuItem): Json => ({
+  ...(item.args ?? {}),
+  ...(item.page === "view" && pageTools.front() ? { view: pageTools.front() } : {}),
+});
 
 /** This page, among its member's: sent with each command it runs (`run`), so that the view the
  * command shows comes to the front here alone (the workbench's `focus` on a page). */
@@ -703,7 +713,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const run = (item: MenuItem) =>
     runPageItem(item) ||
-    runOn(client, surfaceId, "run", { command: item.command, args: item.args ?? {} });
+    runOn(client, surfaceId, "run", { command: item.command, args: argsOf(item) });
   const tools = useTools();
   // The keys of the Edit menu and of the context menus act on what is selected in another view (a
   // file in the explorer): they are not for a key pressed in a document.
@@ -751,12 +761,20 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       if (own) {
         // never the browser's (printing, opening a file), even while a dialog waits
         e.preventDefault();
-        if (picking() || (!dialog && !document.querySelector("[role=menu], [role=dialog]")))
-          own.onSelect();
+        if (picking() || (!dialog && !document.querySelector(ASKING))) own.onSelect();
         return;
       }
-      if (dialog || typing(e.target) || document.querySelector("[role=menu], [role=dialog]"))
+      const busy = dialog || document.querySelector(ASKING);
+      // about the view in front (its help), whatever is typed in it; never the browser's own
+      const about = e.defaultPrevented
+        ? undefined
+        : keyed.find((i) => i.page === "view" && i.key && matches(i.key, e));
+      if (about) {
+        e.preventDefault();
+        if (!busy) run(about);
         return;
+      }
+      if (busy || typing(e.target)) return;
       if (tool) {
         e.preventDefault();
         return tool.run();

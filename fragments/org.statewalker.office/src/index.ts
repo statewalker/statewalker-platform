@@ -7,9 +7,11 @@ import { Access, defineFragment, provide } from "@statewalker/core.sdk";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { readBytes } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { DOCUMENT_VIEWER, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
 import { commands } from "./commands.js";
 import { OFFICE_EXTENSIONS, officeDocument } from "./content/index.js";
+import { officeHelp } from "./help.js";
 import { views } from "./views.js";
 
 /** The largest file read as a document: its pictures count, and are left out. */
@@ -22,6 +24,7 @@ export default defineFragment({
   contributes: [
     ...views(),
     ...commands(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => officeHelp }) }),
     provide(MarkdownAdapter, {
       level: "resource",
       extensions: OFFICE_EXTENSIONS,

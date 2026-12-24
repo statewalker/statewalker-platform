@@ -16,6 +16,10 @@ import todosRuntime from "@statewalker/fragment.todos";
 import { ShowTodos } from "@statewalker/fragment.todos/api";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
+import helpRuntime from "@statewalker/system.help";
+import helpTexts from "@statewalker/system.help/l10n";
+import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
+import { server as helpServer } from "@statewalker/system.help/server";
 import jobs from "@statewalker/system.jobs";
 import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
@@ -30,6 +34,7 @@ import { startTabHost } from "../tab-host.ts";
 // each fragment's halves are built apart: its runtime half, its server part, its
 // version
 const hello = withServer(helloRuntime, helloServer, { version: helloPackage.version });
+const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 const tally = withServer(tallyRuntime, tallyServer, { version: tallyPackage.version });
 const todos = withServer(todosRuntime, todosServer, { version: todosPackage.version });
 
@@ -59,8 +64,8 @@ export async function startComposition() {
   const catalog = newCatalog(
     [templateApp],
     [
-      ...[l10n, workbench, jobs, members, hello, tally, todos],
-      ...[l10nTexts, workbenchTexts, jobsTexts, membersTexts],
+      ...[l10n, workbench, help, jobs, members, hello, tally, todos],
+      ...[l10nTexts, workbenchTexts, helpTexts, jobsTexts, membersTexts],
     ],
   );
   const host = await startTabHost({ catalog });
