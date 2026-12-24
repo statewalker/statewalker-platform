@@ -19,7 +19,7 @@ import { FileContent } from "@statewalker/system.files/api";
 import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
 
 const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
-const EDITOR = RichText.id;
+export const EDITOR = RichText.id;
 
 export const views = () => [
   provide(RichText, {

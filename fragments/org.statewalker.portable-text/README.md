@@ -14,6 +14,7 @@ Edits a Markdown file as rich text, built on Portable Text: the note's propertie
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.portable-text/editor` | resource | text/markdown, ..md, ..markdown | `editor` |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Halves**
 
@@ -23,6 +24,8 @@ Edits a Markdown file as rich text, built on Portable Text: the note's propertie
 
 `system.files/content` (adapter), `system.l10n/api` (adapter)
 <!-- provides:end -->
+
+- A help page, "Writing a note" (`src/help.ts`), for the Help window.
 
 - The editor (the view type `org.statewalker.portable-text/editor`) is an `Editor` of `.md` and `.markdown` files at priority -5: after the Markdown editor and before the text editor, so it opens when Open With names it or when system.files' setting `system.files/markdown-editor` is `org.statewalker.portable-text/editor`.
 - Its view object: the file's path as its title, the Markdown as a draft field every connection shares, `save` (also after a pause in typing) and a status ("Saved …"). A write of the file from anywhere reloads it. Opening it is for a member who may write the file: a reader is refused.
@@ -85,6 +88,6 @@ An application includes it by listing `org.statewalker.portable-text` in its `Ap
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->
