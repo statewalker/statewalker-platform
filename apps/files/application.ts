@@ -14,6 +14,7 @@ import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as S3 } from "@statewalker/system.s3/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -26,6 +27,7 @@ export const filesApp: Application = {
     FILES,
     L10N,
     WORKBENCH,
+    HELP,
     EXPLORER,
     MARKDOWN,
     PORTABLE_TEXT,

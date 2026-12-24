@@ -27,7 +27,13 @@ type Json = any;
 
 test("the processes application is the workbench, the Jobs views and the FSM process fragment, translated", () => {
   expect(processesApp.id).toBe("org.statewalker.app.processes");
-  expect(processesApp.fragments).toEqual(["system.l10n", "system.workbench", "system.jobs", FSM]);
+  expect(processesApp.fragments).toEqual([
+    "system.l10n",
+    "system.workbench",
+    "system.help",
+    "system.jobs",
+    FSM,
+  ]);
   expect(catalog.applications.get(processesApp.id)).toBe(processesApp);
   for (const id of processesApp.fragments) expect(catalog.fragments.has(id), id).toBe(true);
   expect(catalog.fragments.has(`${FSM}.l10n`)).toBe(true);

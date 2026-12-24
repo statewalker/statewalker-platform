@@ -10,6 +10,7 @@ import { ID as PLANNER } from "@statewalker/fragment.planner/api";
 import { ShowTally, ID as TALLY } from "@statewalker/fragment.tally/api";
 import { ShowTodos, ID as TODOS } from "@statewalker/fragment.todos/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
+import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
@@ -17,7 +18,7 @@ export const assistantApp: Application = {
   id: "org.statewalker.app.assistant",
   version: "1.0.0",
   title: "Assistant",
-  fragments: [L10N, WORKBENCH, TODOS, TALLY, AGENTS, ASSISTANT, PLANNER],
+  fragments: [L10N, WORKBENCH, HELP, TODOS, TALLY, AGENTS, ASSISTANT, PLANNER],
   branding: { title: "Assistant", accent: "#7c3aed" },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)

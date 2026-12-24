@@ -7,6 +7,7 @@ import type { Application } from "@statewalker/core.sdk";
 import { ID as PEERSHARE, ShowSharer } from "@statewalker/fragment.peershare/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
@@ -14,7 +15,7 @@ export const peershareApp: Application = {
   id: "org.statewalker.app.peershare",
   version: "1.0.0",
   title: "PeerShare",
-  fragments: [FILES, L10N, WORKBENCH, EXPLORER, PEERSHARE],
+  fragments: [FILES, L10N, WORKBENCH, HELP, EXPLORER, PEERSHARE],
   branding: { title: "PeerShare", accent: "#4f46e5" },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)
