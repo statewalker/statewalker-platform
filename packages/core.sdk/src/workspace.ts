@@ -115,8 +115,13 @@ function normalisePath(decoded: string, uri: string): string {
  * resource+html://notes/docs/a.md?w=320
  */
 export function parseUri(uri: string): ParsedUri {
-  const url = new URL(uri);
-  const [scheme, view] = url.protocol.slice(0, -1).split("+");
+  // As the path rules read it (access/paths.ts `urlOf`; neither folder imports the other): a name
+  // keeps what the URL parser drops, control characters anywhere and spaces at the ends.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is escaped
+  const url = new URL(uri.replace(/[\u0000-\u001f]|^ | (?=$|[#?])/g, encodeURIComponent));
+  const [scheme, view, more] = url.protocol.slice(0, -1).split("+");
+  // `resource+://` and `resource+html+x://` are no other names of what `resource://` opens
+  if (view === "" || more !== undefined) throw new Error(`Unknown URI scheme: ${uri}`);
   if (scheme === "workspace") return { kind: "workspace", id: `${url.hostname}${url.pathname}` };
   if (scheme === "mount") return { kind: "mount", mount: url.hostname };
   if (scheme === "project") return { kind: "project", project: decodeURIComponent(url.hostname) };
