@@ -18,7 +18,9 @@ import markdownPackage from "@statewalker/fragment.markdown/package.json" with {
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import office from "@statewalker/fragment.office";
 import officeTexts from "@statewalker/fragment.office/l10n";
-import pdf from "@statewalker/fragment.pdf";
+import pdfRuntime from "@statewalker/fragment.pdf";
+import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
+import { server as pdfServer } from "@statewalker/fragment.pdf/server";
 import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
@@ -44,6 +46,8 @@ import { chatApp } from "./application.ts";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+// the PDF fragment's server part reads a PDF in a Worker of its own
+const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 // the assistant's and the chat's halves are built apart: each runtime half, its server part, its
 // version

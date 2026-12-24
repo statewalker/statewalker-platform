@@ -30,14 +30,21 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
-    }
+    },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "src"
   ],
   "scripts": {
-    "build": "tsdown",
+    "build": "node scripts/build-reader.mjs && tsdown",
     "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -54,13 +61,17 @@
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
+    "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "workerd": "catalog:"
   },
   "sideEffects": false
 }

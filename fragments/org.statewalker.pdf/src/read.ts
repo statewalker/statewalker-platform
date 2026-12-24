@@ -1,0 +1,184 @@
+// The text of a PDF: its pages' paragraphs, put back from where each piece of text stands and how
+// large it is, since a PDF says none of it. It runs in a Worker of its own (worker.ts), with PDF.js
+// (unpdf's build, for every host): a crafted PDF can keep PDF.js busy without end, and only the
+// Worker's end stops it. What a stream unpacks to is bounded in the library (patches/unpdf.patch).
+
+import type { UnreadableReason } from "@statewalker/system.files/api";
+import type { getDocumentProxy } from "unpdf";
+import { type Limits, MAX_TEXT, type PdfPages, type PdfParagraph, TITLE } from "./pages.js";
+
+/** Why a PDF has no text to read. */
+export class Refused extends Error {
+  constructor(readonly reason: UnreadableReason) {
+    super(reason);
+  }
+}
+
+/** The most entries of the outline looked at, for the pages' titles. */
+const OUTLINE = 1000;
+
+/** A piece of text as PDF.js gives it. */
+interface Piece {
+  str: string;
+  /** Its matrix: the size and the slant, then x and y from the page's foot. */
+  transform: number[];
+  height: number;
+  hasEOL: boolean;
+}
+interface Line {
+  text: string;
+  y: number;
+  size: number;
+}
+
+/** The lines of a page, in the order the PDF draws them. */
+function linesOf(pieces: readonly Piece[], toPage: readonly number[]): Line[] {
+  const lines: Line[] = [];
+  let line: Line | undefined;
+  for (const { str, transform, height, hasEOL } of pieces) {
+    // upwards on the page as it is shown: a page may be stored turned
+    const [, , , , x = 0, up = 0] = transform;
+    const y = -((toPage[1] ?? 0) * x + (toPage[3] ?? 1) * up + (toPage[5] ?? 0));
+    if (str.trim()) {
+      if (line && Math.abs(line.y - y) > Math.max(line.size, height) / 2) line = undefined;
+      if (!line) {
+        line = { text: "", y, size: height };
+        lines.push(line);
+      }
+      line.size = Math.max(line.size, height);
+    }
+    if (line) line.text += str;
+    if (hasEOL) line = undefined;
+  }
+  for (const each of lines) each.text = each.text.replace(/\s+/g, " ").trim();
+  return lines.filter(({ text }) => text);
+}
+
+const BULLET = /^[•‣▪◦●○∙·–—*-] +(?=\S)/;
+const NUMBER = /^(\d{1,3})[.)] +(?=\S)/;
+
+/** Lines close to each other and of one size, as paragraphs. */
+function paragraphsOf(lines: readonly Line[]): PdfParagraph[] {
+  const found: PdfParagraph[] = [];
+  /** The lines of the last paragraph: joined once, however many. */
+  let parts: string[] = [];
+  let before: Line | undefined;
+  /** The number of the list's last item. */
+  let counted = 0;
+  const close = () => {
+    const last = found.at(-1);
+    if (!last) return;
+    last.text = parts.join("");
+    if (last.list) last.bare = last.text.replace(last.list === "bullet" ? BULLET : NUMBER, "");
+  };
+  for (const line of lines) {
+    const bullet = BULLET.test(line.text);
+    const number = bullet ? 0 : Number(NUMBER.exec(line.text)?.[1] ?? 0);
+    const gap = before ? before.y - line.y : 0;
+    const joined =
+      before &&
+      !bullet &&
+      !number &&
+      Math.abs(before.size - line.size) < 0.5 &&
+      gap > 0 &&
+      gap < line.size * 1.75;
+    if (joined) {
+      const tail = parts.at(-1) ?? "";
+      // a word cut at the end of its line
+      if (/\p{L}-$/u.test(tail.slice(-3)) && /^\p{Ll}/u.test(line.text))
+        parts.splice(-1, 1, tail.slice(0, -1), line.text);
+      else parts.push(" ", line.text);
+    } else {
+      close();
+      parts = [line.text];
+      // Markdown counts a list itself: a number that does not go on from 1 stays in the text
+      const listed = number > 0 && number === counted + 1;
+      counted = listed ? number : number === 1 ? 1 : 0;
+      found.push({
+        text: "",
+        size: line.size,
+        ...(bullet ? { list: "bullet" } : listed || number === 1 ? { list: "number" } : {}),
+      });
+    }
+    before = line;
+  }
+  close();
+  return found;
+}
+
+type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
+
+/** The title the outline gives each page: its first entry there. */
+async function outlineTitles(pdf: Pdf, onTime: () => void): Promise<Map<number, string>> {
+  const titles = new Map<number, string>();
+  const entries = [...((await pdf.getOutline()) ?? [])];
+  for (let i = 0; i < entries.length && i < OUTLINE; i++) {
+    onTime();
+    const entry = entries[i];
+    if (!entry) continue;
+    entries.push(...entry.items.slice(0, OUTLINE));
+    try {
+      const target =
+        typeof entry.dest === "string" ? await pdf.getDestination(entry.dest) : entry.dest;
+      const page = Array.isArray(target) ? target[0] : undefined;
+      const at = typeof page === "number" ? page : page && (await pdf.getPageIndex(page));
+      const title = entry.title.replace(/\s+/g, " ").trim().slice(0, TITLE);
+      if (typeof at === "number" && title && !titles.has(at + 1)) titles.set(at + 1, title);
+    } catch {
+      // an entry that leads nowhere titles nothing
+    }
+  }
+  return titles;
+}
+
+/** The pages of the PDF in `bytes`, which PDF.js takes for itself; throws `Refused` when there is
+ * none to read. */
+export async function pagesOf(
+  open: typeof getDocumentProxy,
+  bytes: Uint8Array,
+  limits: Limits,
+): Promise<PdfPages> {
+  if (bytes.length > limits.size) throw new Refused("too-large");
+  const until = Date.now() + limits.time;
+  const onTime = () => {
+    if (Date.now() > until) throw new Refused("too-large");
+  };
+  let pdf: Pdf | undefined;
+  try {
+    pdf = await open(bytes, { verbosity: 0 });
+    if (pdf.numPages > limits.pages) throw new Refused("too-large");
+    const pages: PdfParagraph[][] = [];
+    let items = 0;
+    let size = 0;
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const reader = page.streamTextContent().getReader();
+      const pieces: Piece[] = [];
+      try {
+        for (;;) {
+          onTime();
+          const { value, done } = await reader.read();
+          if (done) break;
+          for (const item of value.items) {
+            if (!("str" in item)) continue;
+            size += item.str.length;
+            if (++items > limits.items || size > MAX_TEXT) throw new Refused("too-large");
+            pieces.push(item as Piece);
+          }
+        }
+      } catch (e) {
+        reader.cancel(e).catch(() => {});
+        throw e;
+      }
+      pages.push(paragraphsOf(linesOf(pieces, page.getViewport({ scale: 1 }).transform)));
+      page.cleanup();
+    }
+    const titles = await outlineTitles(pdf, onTime);
+    return { pages, titles: [...titles] };
+  } catch (e) {
+    if (e instanceof Refused) throw e;
+    throw new Refused((e as Error)?.name === "PasswordException" ? "protected" : "damaged");
+  } finally {
+    await pdf?.loadingTask.destroy().catch(() => {});
+  }
+}

@@ -5,6 +5,8 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     exclude: ["node_modules", "dist", "coverage"],
+    // the reader's source (src/generated/), when no build made it yet
+    globalSetup: ["tests/setup.ts"],
   },
   resolve: {
     conditions: ["source", "import", "module", "default"],

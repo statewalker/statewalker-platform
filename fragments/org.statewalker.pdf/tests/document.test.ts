@@ -10,9 +10,18 @@ import { ReadDocument, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { expect, test } from "vitest";
-import { LIMITS, pdfDocument } from "../src/document.js";
-import pdf from "../src/index.js";
+import { getDocumentProxy } from "unpdf";
+import { expect, test, vi } from "vitest";
+import { pdfDocument } from "../src/document.js";
+import pdfRuntime from "../src/index.js";
+import { LIMITS } from "../src/pages.js";
+import { pagesOf } from "../src/read.js";
+import { server } from "../src/server.js";
+import { threads } from "./loader.js";
+
+/** The document in `bytes`, read here and not in a Worker. */
+const documentIn = async (bytes: Uint8Array, limits = LIMITS) =>
+  pdfDocument(await pagesOf(getDocumentProxy, bytes.slice(), limits));
 
 /** A PDF of pages drawn by `contents`, and an outline entry for the last. */
 function pdfOf(
@@ -69,7 +78,7 @@ function pdfOf(
 const line = (text: string, y: number, size = 10) =>
   `BT /F ${size} Tf 50 ${y} Td (${text}) Tj ET\n`;
 const reasonOf = (bytes: Uint8Array, limits = LIMITS) =>
-  pdfDocument(bytes, limits).then(
+  documentIn(bytes, limits).then(
     () => undefined,
     (e) => e.reason ?? e,
   );
@@ -92,7 +101,7 @@ const report = () =>
   );
 
 test("a section for each page that has text, with its paragraphs, headings and lists", async () => {
-  const document = await pdfDocument(report());
+  const document = await documentIn(report());
   expect(document.sections).toEqual([
     { key: "page-1", title: "Report", level: 1, place: { page: 1 } },
     { key: "page-3", title: "The end", level: 1, place: { page: 3 } },
@@ -101,12 +110,12 @@ test("a section for each page that has text, with its paragraphs, headings and l
     "# Report\n\nThe first line of a long paragraph and its end.\n\nAnother one, further down.\n\n## Results\n\n- one\n- two\n1. first",
   );
   expect(document.markdown("page-3")).toBe("The last page");
-  expect((await pdfDocument(report())).blocks()).toEqual(document.blocks());
+  expect((await documentIn(report())).blocks()).toEqual(document.blocks());
 });
 
 test("numbered headings keep their numbers, and so does a list that is interrupted", async () => {
   const body = line("Some words in the size of the text of this page, and more of them.", 600);
-  const document = await pdfDocument(
+  const document = await documentIn(
     pdfOf([
       line("1. Introduction", 750, 16) +
         line("2. Methods", 700, 16) +
@@ -134,7 +143,7 @@ test("a page stored turned is read as it is shown", async () => {
   const bytes = pdfOf([turned("The first line of a para-", 100) + turned("graph.", 112)], {
     page: "/Rotate 90",
   });
-  expect((await pdfDocument(bytes)).markdown()).toBe("The first line of a paragraph.");
+  expect((await documentIn(bytes)).markdown()).toBe("The first line of a paragraph.");
 });
 
 test("many lines and many sizes are put together in time", async () => {
@@ -143,15 +152,9 @@ test("many lines and many sizes are put together in time", async () => {
   const sizes = Array.from({ length: 20_000 }, (_, i) => `/F ${i + 1} Tf 0 -1 Td (a) Tj`).join(
     "\n",
   );
-  await pdfDocument(pdfOf([`BT /F 10 Tf 50 700 Td ${lines} ET`, `BT 50 700 Td ${sizes} ET`]));
+  await documentIn(pdfOf([`BT /F 10 Tf 50 700 Td ${lines} ET`, `BT 50 700 Td ${sizes} ET`]));
   expect(performance.now() - start).toBeLessThan(10_000);
 }, 30_000);
-
-test("the file's bytes stay the caller's", async () => {
-  const bytes = report();
-  await pdfDocument(bytes);
-  expect(bytes.length).toBeGreaterThan(0);
-});
 
 test("no PDF, and one that is locked", async () => {
   expect(await reasonOf(Buffer.from("text"))).toBe("damaged");
@@ -167,7 +170,6 @@ test("no PDF, and one that is locked", async () => {
 
 test("more than the limits is refused", async () => {
   const bytes = report();
-  expect(await reasonOf(bytes, { ...LIMITS, size: 100 })).toBe("too-large");
   expect(await reasonOf(bytes, { ...LIMITS, pages: 2 })).toBe("too-large");
   expect(await reasonOf(bytes, { ...LIMITS, items: 3 })).toBe("too-large");
   expect(await reasonOf(bytes, { ...LIMITS, time: -1 })).toBe("too-large");
@@ -177,11 +179,11 @@ test("more than the limits is refused", async () => {
 test("a stream that unpacks to more than 32 MB is not unpacked", async () => {
   const after = Buffer.from(line("after", 700));
   const small = deflateSync(Buffer.concat([Buffer.alloc(1024 * 1024, " "), after]));
-  expect((await pdfDocument(pdfOf([small]))).markdown()).toBe("after");
+  expect((await documentIn(pdfOf([small]))).markdown()).toBe("after");
   const bomb = deflateSync(Buffer.concat([Buffer.alloc(300 * 1024 * 1024, " "), after]));
   const before = process.memoryUsage().rss;
   const start = performance.now();
-  const read = await pdfDocument(pdfOf([bomb])).then(
+  const read = await documentIn(pdfOf([bomb])).then(
     (document) => document.markdown(),
     (e) => e.reason,
   );
@@ -190,14 +192,86 @@ test("a stream that unpacks to more than 32 MB is not unpacked", async () => {
   expect(process.memoryUsage().rss - before).toBeLessThan(250 * 1024 * 1024);
 }, 30_000);
 
-test("an application's agent reads a PDF as Markdown", async () => {
+/** An application with the fragment, on a host with a Worker Loader or without. */
+async function application(loader?: ReturnType<typeof threads>["loader"]) {
   const files = withServer(filesRuntime, filesServer);
-  const app = await testApplication([l10n, workbench, files, pdf], { owner: "alice" });
+  const pdf = withServer(pdfRuntime, server);
+  const app = await testApplication([l10n, workbench, files, pdf], {
+    owner: "alice",
+    ...(loader ? { bindings: { loader } } : {}),
+  });
   // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
   const run = app.run as (command: { id: string }, args?: object) => Promise<any>;
   const uri = "resource://notes/report.pdf";
-  await run(WriteFile, { uri, base64: Buffer.from(report()).toString("base64") });
+  const write = (bytes: Uint8Array) =>
+    run(WriteFile, { uri, base64: Buffer.from(bytes).toString("base64") });
+  return { app, run, uri, write };
+}
+
+test("an application's agent reads a PDF as Markdown, in a Worker that is then ended", async () => {
+  const { loader, running } = threads();
+  const { run, uri, write } = await application(loader);
+  await write(report());
   expect(await run(ReadDocument, { uri, section: "page-3" })).toMatchObject({
     markdown: "The last page",
   });
+  await write(Buffer.from("text"));
+  await expect(run(ReadDocument, { uri })).rejects.toThrow("damaged");
+  await vi.waitFor(() => expect(running.size).toBe(0));
 }, 60_000);
+
+test("a host without a Worker Loader says that it reads no PDF", async () => {
+  const { run, uri, write } = await application();
+  await write(report());
+  await expect(run(ReadDocument, { uri })).rejects.toThrow("not-on-this-host");
+}, 60_000);
+
+/** Pictures in pictures, ten in each, `depth` times: PDF.js draws the last ten to the `depth`. */
+function nested(depth: number): Uint8Array {
+  const base = 6;
+  const names = Array.from({ length: 10 }, (_, i) => i);
+  const first = pdfOf(["/X0 Do"]);
+  const forms = Array.from({ length: depth * 10 }, (_, i) => {
+    const next = (Math.floor(i / 10) + 1) * 10;
+    const last = next >= depth * 10;
+    const inner = last ? "q Q" : names.map((n) => `/X${n} Do `).join("");
+    const resources = last
+      ? ""
+      : `/Resources<</XObject<<${names.map((n) => `/X${n} ${base + 1 + next + n} 0 R`).join("")}>>>>`;
+    return `<</Type/XObject/Subtype/Form/BBox[0 0 1 1]${resources}/Length ${inner.length}>>\nstream\n${inner}\nendstream`;
+  });
+  // the page's own resources name the first of them; PDF.js puts a file without a table together
+  const text = Buffer.from(first)
+    .toString("latin1")
+    .replace("<</Font<</F 3 0 R>>>>", `<</XObject<</X0 ${base + 1} 0 R>>>>`)
+    .replace(/xref[\s\S]*$/, "");
+  return Buffer.from(
+    `${text}${forms.map((form, i) => `${base + 1 + i} 0 obj\n${form}\nendobj\n`).join("")}trailer\n<</Root 1 0 R>>\n%%EOF`,
+    "latin1",
+  );
+}
+
+test("a PDF that keeps its reader busy is stopped, and the host goes on", async () => {
+  const { loader, running } = threads();
+  const { run, uri, write } = await application(loader);
+  let ticks = 0;
+  const ticking = setInterval(() => ticks++, 20);
+  const start = performance.now();
+  expect(await server.read({ loader } as never, nested(12), { time: 500 })).toEqual({
+    reason: "too-large",
+  });
+  clearInterval(ticking);
+  expect(performance.now() - start).toBeLessThan(10_000);
+  expect(ticks).toBeGreaterThan(50);
+  await vi.waitFor(() => expect(running.size).toBe(0));
+  // the next one is read
+  await write(report());
+  expect((await run(ReadDocument, { uri })).sections).toHaveLength(2);
+}, 60_000);
+
+test("a file too large for a call between a host's parts is refused before it is read", async () => {
+  const { loader, running } = threads();
+  const read = server.read({ loader } as never, new Uint8Array(LIMITS.size + 1));
+  expect(await read).toEqual({ reason: "too-large" });
+  expect(running.size).toBe(0);
+});
