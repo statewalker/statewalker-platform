@@ -3574,6 +3574,49 @@ importers:
         specifier: 'catalog:'
         version: 1.20261210.1
 
+  fragments/org.statewalker.sites:
+    dependencies:
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+    devDependencies:
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   fragments/org.statewalker.tally:
     dependencies:
       '@statewalker/core.sdk':
