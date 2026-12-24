@@ -25,7 +25,7 @@ export default defineFragment({
     work: ({ workspace, job, caller }, params: WriteParams) =>
       sitesOf(workspace).work(job.id, params, caller, job.starter),
     finish: ({ workspace, job }, params: WriteParams & { error?: string }) =>
-      sitesOf(workspace).finish(job.id, params, job.starter),
+      sitesOf(workspace).finish(job.id, params),
   },
   settings: { [NOTIFY]: "toast", [QUIET.key]: QUIET.default, [LIMIT.key]: LIMIT.default },
   contributes: [
@@ -44,7 +44,7 @@ export default defineFragment({
     setting({
       key: NOTIFY,
       group: NOTICES_GROUP,
-      title: "A site is written, or out of date",
+      title: "A site is brought up to date, or out of date",
       type: "choice",
       choices: NOTICE_CHOICES,
     }),

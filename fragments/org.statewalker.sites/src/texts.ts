@@ -78,8 +78,7 @@ export const TEXTS = {
   "report.sample.text":
     "Statements picked at random: {count}, each with the words it rests on. Do the words say it?",
   // the notifications
-  "notice.written": "{site} is written and verified. Pages: {count}",
-  "notice.current": "{site} is up to date",
+  "notice.written": "{site} is up to date with its files. Pages written: {count}",
   "notice.left":
     "{site}: pages written: {count}, left for the next change or for Write the Site: {left}",
   "notice.marked": "{site}: pages out of date: {count}",

@@ -26,7 +26,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
-| `org.statewalker.sites/notify` | `"toast"` | A site is written, or out of date (choice, group `notifications`) |
+| `org.statewalker.sites/notify` | `"toast"` | A site is brought up to date, or out of date (choice, group `notifications`) |
 | `org.statewalker.sites/quiet` | `"5"` | After its files change, a site is brought up to date once they rest for (choice, group `org.statewalker.sites`) |
 | `org.statewalker.sites/limit` | `"20"` | Pages written at most when files change (choice, group `org.statewalker.sites`) |
 

@@ -292,7 +292,7 @@ export class Sites {
     }
   }
 
-  async finish(job: string, params: WriteParams & { error?: string }, user: string) {
+  async finish(job: string, params: WriteParams & { error?: string }) {
     const ws = this.#ws;
     const state = await this.state(params.site);
     const { run } = state;
@@ -332,16 +332,14 @@ export class Sites {
         ? marked && say("notice.marked", { site: title, count: marked })
         : run.left
           ? say("notice.left", { site: title, count, left: run.left })
-          : count
-            ? say("notice.written", { site: title, count })
-            : !params.auto && say("notice.current", { site: title });
-    if (text && ws.registry.has(Workbench.id))
+          : count && say("notice.written", { site: title, count });
+    // whoever started it is told of its end by the jobs' own notice
+    if (text && params.auto && ws.registry.has(Workbench.id))
       ws.require(Workbench).notify(
         params.error ? "error" : params.mode === "mark" ? "info" : "success",
         ({ sees }) => (sees(addressOf(site.uri)) ? text : undefined),
         {
           setting: `${ID}/${NOTIFY}`,
-          ...(user && { user }),
           ...(params.mode === "write" && {
             actions: [
               {
