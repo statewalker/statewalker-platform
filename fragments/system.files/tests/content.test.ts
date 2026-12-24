@@ -126,8 +126,31 @@ test("crafted text is read in time, or refused", () => {
     "#\n".repeat(900_000),
   ])
     expect(() => markdownDocument("a.md", text)).toThrow(Unreadable);
-  expect(markdownDocument("a.md", "\\[".repeat(500_000)).blocks()).toHaveLength(1);
-  const shared = `[a]: http://a.example/${"x".repeat(1900)}\n\n${"# h\n[a]\n".repeat(5000)}`;
+  const nested = (depth: number) =>
+    `${">".repeat(depth)}a\n${`<z${" b".repeat(8)}\n`.repeat(98_000)}`;
+  expect(() => markdownDocument("a.md", nested(99))).toThrow(Unreadable);
+  expect(markdownDocument("a.md", nested(20)).sections).toHaveLength(1);
+  // its source is read, and only turning it into blocks is refused
+  for (const line of [
+    "[a](b) ".repeat(10_000),
+    "a.com ".repeat(30_000),
+    "a@b.co ".repeat(30_000),
+    "*a ".repeat(30_000) + "a* ".repeat(30_000),
+    "*[a](b) ".repeat(20_000) + "a* ".repeat(20_000),
+    `[a]: ${"b".repeat(1900)}\n\n${"[a] ".repeat(50_000)}`,
+    `a://${"\\".repeat(200_000)}`,
+    "# a\n".repeat(50_000),
+  ]) {
+    const document = markdownDocument("a.md", line);
+    expect(document.markdown()).toBe(line);
+    expect(() => document.blocks()).toThrow(Unreadable);
+  }
+  // under the limits
+  for (const line of ["[a](b) ".repeat(1300), "a.com ".repeat(5000), "# a\n".repeat(4900)])
+    expect(markdownDocument("a.md", line).blocks().length).toBeGreaterThan(0);
+  expect(markdownDocument("a.md", "\\[".repeat(2500)).blocks()).toHaveLength(1);
+  expect(() => markdownDocument("a.md", "\\[".repeat(500_000)).blocks()).toThrow(Unreadable);
+  const shared = `[a]: http://a.example/${"x".repeat(1900)}\n\n${"# h\n[a]\n".repeat(4900)}`;
   expect(() => markdownDocument("a.md", shared).blocks()).toThrow(Unreadable);
   const said = (text: string) => () =>
     blocksToMarkdown([{ _type: "block", _key: "a", children: [{ _type: "span", text }] }]);
@@ -308,5 +331,13 @@ test("read-document: a file hidden from the caller is not there, however its add
     const { status, value } = await s.request(ReadDocument, { uri }, bob);
     expect(status, uri).not.toBe(200);
     expect(value, uri).toBeUndefined();
+  }
+});
+
+test("a picture kept in the note itself is in its blocks", () => {
+  const data = `data:image/png;base64,${"iVBO/+".repeat(800_000)}`;
+  for (const text of [`![][one]\n\n# Pictures\n\n[one]: <${data}>\n`, `![](${data})\n`]) {
+    const [first] = markdownDocument("a.md", text).blocks();
+    expect(JSON.stringify(first)).toContain(data);
   }
 });

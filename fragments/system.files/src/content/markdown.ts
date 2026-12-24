@@ -53,9 +53,12 @@ const parser = new MarkdownIt({ html: true });
  * completes each of its rows. */
 const MAX_LINES = 100_000;
 const MAX_PIECES = 1_000_000;
+/** Its time grows with the lines times the lists and quotes they are in. */
+const MAX_DEPTH = 24;
 parser.block.State = class extends parser.block.State {
   override push(...piece: Parameters<InstanceType<typeof parser.block.State>["push"]>) {
-    if (this.tokens.length > MAX_PIECES) throw new Unreadable("too-large");
+    if (this.tokens.length > MAX_PIECES || this.level > MAX_DEPTH)
+      throw new Unreadable("too-large");
     return super.push(...piece);
   }
 };
@@ -67,19 +70,29 @@ interface Reference {
   title: string;
 }
 
-/** The longest address and title a section is given, and the most given to all of a document. */
-const MAX_ADDRESS = 2000;
-const MAX_ADDRESSES = 2_000_000;
+/** The most addresses given to the sections of a document, in letters. */
+const MAX_ADDRESSES = 8_000_000;
+
+/** What converting a document may cost: for each paragraph the square of its signs, which are all
+ * that the library's time grows with, and as much for each section as a parser of its own takes. */
+const MAX_COST = 30_000_000;
+const SECTION_COST = 6000;
+/** The signs that may be Markdown or part of a link; a picture written in place is none. */
+const costOf = (text: string) =>
+  (text.replace(/\(<?data:[\w+/=;:,.-]*/g, "(").match(/[\\*_~`[\]()<>:@/.!&]/g)?.length ?? 0) ** 2;
 
 /** The lines defining the names `text` uses, which may be defined in another section. */
 function definitionsOf(text: string, references: Record<string, Reference>): string {
   const names = new Set<string>();
-  for (const [, name = ""] of text.matchAll(/\\.|\[((?:[^[\]\\]|\\.)+)\]/g))
+  // a name defined here needs no more
+  for (const [, name] of text.matchAll(
+    /\\.|^ {0,3}\[(?:[^[\]\\]|\\.)+\]:|\[((?:[^[\]\\]|\\.)+)\]/gm,
+  ))
     if (name && name.length < 1000) names.add(normalize(name));
   return [...names]
     .flatMap((name) => {
       const its = Object.hasOwn(references, name) ? references[name] : undefined;
-      if (!its || its.href.length + its.title.length > MAX_ADDRESS) return [];
+      if (!its) return [];
       const title = its.title && ` "${its.title.replace(/["\\]/g, "\\$&")}"`;
       return [`[${name}]: <${its.href}>${title}\n`];
     })
@@ -97,7 +110,11 @@ export function markdownDocument(name: string, text: string): ContentDocument {
   const tokens = parser.parse(lines.slice(properties).join("\n"), env);
   const sources: SectionSource[] = [];
   let given = 0;
-  const open = (key: string, title: string, level: number, first: number, end: number) => {
+  let cost = 0;
+  let current = { key: "", title: name, level: 0, first: 0, token: 0 };
+  /** The current section ends before line `end`, and before token `next`. */
+  const close = (end: number, next: number) => {
+    const { key, title, level, first, token } = current;
     const source = lines.slice(first, end);
     if (key === "" && !source.some((l) => l.trim())) return;
     sources.push({
@@ -110,22 +127,24 @@ export function markdownDocument(name: string, text: string): ContentDocument {
         const body = lines.slice(Math.max(first, properties), end).join("\n");
         const definitions = definitionsOf(body, env.references ?? {});
         given += definitions.length;
-        if (given > MAX_ADDRESSES) throw new Unreadable("too-large");
+        cost += SECTION_COST;
+        for (const { type, content } of tokens.slice(token, next))
+          if (type === "inline") cost += costOf(content);
+        if (given > MAX_ADDRESSES || cost > MAX_COST) throw new Unreadable("too-large");
         return markdownToPortableText(definitions ? `${definitions}\n${body}` : body, {
           keyGenerator,
         }) as unknown as ContentBlock[];
       },
     });
   };
-  let current = { key: "", title: name, level: 0, first: 0 };
   tokens.forEach((token, i) => {
     // a heading in a list or a quote is a part of it
     if (token.type !== "heading_open" || token.level > 0 || !token.map) return;
     const first = properties + token.map[0];
-    open(current.key, current.title, current.level, current.first, first);
+    close(first, i);
     const title = (tokens[i + 1]?.content ?? "").replace(/\s+/g, " ").trim();
-    current = { key: nextKey(title), title, level: Number(token.tag.slice(1)), first };
+    current = { key: nextKey(title), title, level: Number(token.tag.slice(1)), first, token: i };
   });
-  open(current.key, current.title, current.level, current.first, lines.length);
+  close(lines.length, tokens.length);
   return documentOf(sources, () => text);
 }
