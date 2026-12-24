@@ -14,7 +14,9 @@ vi.mock("@statewalker/core.shell.browser/connection", async (original) => ({
   run,
 }));
 
-import { FileDetails, readsContent } from "../client/file-info.js";
+import { pageThumbnails } from "@statewalker/core.shell.browser";
+import { readsContent } from "../client/content.js";
+import { FileDetails } from "../client/file-info.js";
 import { FilePanel, FilesTree } from "../client/files-components.js";
 
 const A = "resource://notes/a.md";
@@ -242,4 +244,72 @@ it("keeps a preview on screen while other files change, and reads it at most onc
   }
   expect(reads).toBeGreaterThan(1);
   expect(reads).toBeLessThanOrEqual(4);
+});
+
+it("shows files in sight by their thumbnails, drawn once for each version of a file", async () => {
+  const seen: ((entries: object[]) => void)[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(told: (entries: object[]) => void) {
+        seen.push(told);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  URL.createObjectURL = () => "blob:picture";
+  URL.revokeObjectURL = () => {};
+  const read = vi.fn(async () => new Uint8Array(9));
+  readsContent(read);
+  const drawn = vi.fn(async (bytes: Uint8Array) => (bytes.length === 9 ? new Blob() : undefined));
+  pageThumbnails.add("application/x-test", drawn);
+  known = [A, B].map((uri) => ({
+    uri,
+    statuses: [],
+    fields: [],
+    preview: { uri, mime: "application/x-test" },
+  }));
+  const rows = [
+    { ...row(A), rev: "1" },
+    { ...row(B), rev: "1" },
+  ];
+  const { update } = shown(FilePanel, {
+    folder: "resource://notes",
+    look: "thumbnails",
+    rows,
+    info: "1",
+  });
+  await settle();
+  expect(run).toHaveBeenLastCalledWith(expect.anything(), { uris: [A], detailed: true });
+  expect(read).not.toHaveBeenCalled();
+  const scroll = async (inSight: boolean) => {
+    act(() => seen[0]?.([{ isIntersecting: inSight }]));
+    await settle();
+  };
+  const pictures = () => document.querySelectorAll("img[src='blob:picture']").length;
+  await scroll(true);
+  expect(read.mock.calls).toEqual([[A]]);
+  expect(pictures()).toBe(1);
+  await scroll(false);
+  expect(pictures()).toBe(0);
+  await scroll(true);
+  expect(pictures()).toBe(1);
+  expect(drawn).toHaveBeenCalledTimes(1);
+  update({ rows: [{ ...row(A), rev: "2" }, rows[1]] });
+  await settle();
+  expect(drawn).toHaveBeenCalledTimes(2);
+  // one that never ends is told to stop, and its file keeps its icon
+  let stopped = false;
+  pageThumbnails.add("application/x-test", (_, { signal }) => {
+    signal.addEventListener("abort", () => {
+      stopped = true;
+    });
+    return new Promise(() => {});
+  });
+  update({ rows: [{ ...row(A), rev: "3" }, rows[1]] });
+  await settle(11_000);
+  expect(stopped).toBe(true);
+  expect(pictures()).toBe(0);
+  vi.unstubAllGlobals();
 });

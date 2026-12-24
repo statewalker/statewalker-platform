@@ -84,6 +84,8 @@
   "explorer.listMode": "Список",
   "explorer.more": "Другие действия",
   "panel.breadcrumb": "Путь",
+  "panel.details": "Подробно",
+  "panel.thumbnails": "Миниатюры",
   "explorer.grant": "Разрешить доступ",
   "mounts.name": "Имя",
   "mounts.mountPoint": "Точка монтирования",

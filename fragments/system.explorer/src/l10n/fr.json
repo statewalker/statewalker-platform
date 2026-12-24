@@ -82,6 +82,8 @@
   "explorer.listMode": "Liste",
   "explorer.more": "Plus d'actions",
   "panel.breadcrumb": "Fil d'Ariane",
+  "panel.details": "Détails",
+  "panel.thumbnails": "Miniatures",
   "explorer.grant": "Autoriser l'accès",
   "mounts.name": "Nom",
   "mounts.mountPoint": "Point de montage",

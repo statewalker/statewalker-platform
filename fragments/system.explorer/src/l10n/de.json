@@ -82,6 +82,8 @@
   "explorer.listMode": "Liste",
   "explorer.more": "Weitere Aktionen",
   "panel.breadcrumb": "Pfad",
+  "panel.details": "Details",
+  "panel.thumbnails": "Miniaturen",
   "explorer.grant": "Zugriff erlauben",
   "mounts.name": "Name",
   "mounts.mountPoint": "Einhängepunkt",
