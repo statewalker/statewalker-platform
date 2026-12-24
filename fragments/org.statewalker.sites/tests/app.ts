@@ -43,8 +43,12 @@ export const SOURCES = {
   "src/drafts/old.md": "The budget was 9999 euros.\n",
 };
 
-export async function setup(contents = CONTENTS, sources: Record<string, string> = SOURCES) {
-  const app = await testApplication(fragments(), { owner: "alice" });
+export async function setup(
+  contents = CONTENTS,
+  sources: Record<string, string> = SOURCES,
+  more: Parameters<typeof testApplication>[0] = [],
+) {
+  const app = await testApplication([...fragments(), ...more], { owner: "alice" });
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
   const write = (path: string, text: string) => run(WriteFile, { uri: `${ROOT}/${path}`, text });
   const read = (path: string): Promise<string | undefined> =>

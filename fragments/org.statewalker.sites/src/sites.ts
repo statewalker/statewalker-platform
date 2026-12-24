@@ -80,6 +80,8 @@ export class Sites {
   #started = new Map<string, number>();
   /** The sites to look at once their running job ends. */
   #pending = new Set<string>();
+  /** The last step taken on each site's run. */
+  #turns = new Map<string, Promise<unknown>>();
 
   constructor(ws: Workspace) {
     this.#ws = ws;
@@ -217,7 +219,30 @@ export class Sites {
     return !active || active === job;
   }
 
-  async begin(job: string, params: WriteParams): Promise<Begun> {
+  /** Takes the steps of a site's run one after the other: a host that gave this runtime up for
+   * asleep runs a step again while the first still works, and both would move the same run on. */
+  #inTurn<T>(site: string, step: () => Promise<T>): Promise<T> {
+    const turn = (this.#turns.get(site) ?? Promise.resolve()).then(step);
+    const done = turn.catch(() => {});
+    this.#turns.set(site, done);
+    void done.then(() => {
+      if (this.#turns.get(site) === done) this.#turns.delete(site);
+    });
+    return turn;
+  }
+
+  begin = (job: string, params: WriteParams): Promise<Begun> =>
+    this.#inTurn(params.site, () => this.#begin(job, params));
+  work = (
+    job: string,
+    params: WriteParams,
+    caller: string | undefined,
+    user: string,
+  ): Promise<Worked> => this.#inTurn(params.site, () => this.#work(job, params, caller, user));
+  finish = (job: string, params: WriteParams & { error?: string }) =>
+    this.#inTurn(params.site, () => this.#finish(job, params));
+
+  async #begin(job: string, params: WriteParams): Promise<Begun> {
     if (!(await this.#owns(params.site, job))) return { ok: false };
     const state = await this.state(params.site);
     // the step ran before, and its answer was lost
@@ -244,7 +269,12 @@ export class Sites {
     state.run = undefined;
   }
 
-  async work(job: string, params: WriteParams, caller: string | undefined, user: string) {
+  async #work(
+    job: string,
+    params: WriteParams,
+    caller: string | undefined,
+    user: string,
+  ): Promise<Worked> {
     const log: string[] = [];
     const over = (error?: string): Worked => ({
       done: true,
@@ -308,7 +338,7 @@ export class Sites {
     }
   }
 
-  async finish(job: string, params: WriteParams & { error?: string }) {
+  async #finish(job: string, params: WriteParams & { error?: string }) {
     const ws = this.#ws;
     const state = await this.state(params.site);
     const { run } = state;
