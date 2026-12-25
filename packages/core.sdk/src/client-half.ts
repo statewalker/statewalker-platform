@@ -47,6 +47,9 @@ export interface InstanceContext extends ClientContext {
    * here, or in a new tab. The page says a failure in a notification. Optional: a page without tabs
    * has none. */
   open?(uri: string, options?: { newTab?: boolean }): Promise<void>;
+  /** Hears each change of the file at `uri`, whoever made it, until the returned function is called;
+   * also when a change may have been missed. Optional: a page without it tells of none. */
+  watch?(uri: string, changed: () => void): () => void;
   /** Tells the page the outline of what this instance shows now (a document's headings, a
    * module's declarations), or undefined when it has none; called again as it changes, unsaved
    * typing included. The page's Outline view shows it while the instance's view is the one worked

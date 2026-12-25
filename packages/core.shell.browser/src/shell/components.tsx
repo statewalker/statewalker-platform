@@ -14,6 +14,7 @@ import type {
   ComponentRender,
   DocumentOutline,
   EditorTool,
+  InstanceContext,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -122,7 +123,10 @@ function Image(p: ComponentProps) {
 /** A client half's DOM component as a React component of the registry: one per type, made once
  * when the client half defines it (never during a render). The element is built once; a change
  * of a property updates it in place when it can, else builds it again. */
-function domComponent(render: ComponentRender<Record<string, string>>, context: ClientContext) {
+function domComponent(
+  render: ComponentRender<Record<string, string>>,
+  context: Parameters<typeof pageRegistry>[0],
+) {
   return function Dom(p: ComponentProps) {
     useClientChanges(p.client, p.surfaceId);
     const host = useRef<HTMLDivElement>(null);
@@ -174,7 +178,9 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
 }
 
 /** The page's registry, and `define` for the fragments' client halves (`@statewalker/core.sdk/client`, the client half's contract). */
-export function pageRegistry(context: ClientContext): ClientRenderer & {
+export function pageRegistry(
+  context: ClientContext & Pick<InstanceContext, "watch">,
+): ClientRenderer & {
   readonly registry: ReturnType<typeof createRegistry>;
 } {
   let registry = createRegistry({
