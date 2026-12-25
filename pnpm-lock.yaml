@@ -1178,6 +1178,9 @@ importers:
       '@statewalker/fragment.portable-text':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.portable-text
+      '@statewalker/fragment.search':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.search
       '@statewalker/system.explorer':
         specifier: workspace:^
         version: link:../../fragments/system.explorer

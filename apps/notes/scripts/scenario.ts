@@ -133,6 +133,7 @@ export async function scenario({
     "org.statewalker.markdown",
     "org.statewalker.portable-text",
     "org.statewalker.build",
+    "org.statewalker.search",
     "system.explorer",
     "org.statewalker.pdf",
     "org.statewalker.notes",
@@ -235,8 +236,9 @@ export async function scenario({
   const after = await rt(A, "describe");
   show(`${A} after wake`, { wakes: after.wakes, fragments: after.fragments, links: after.links });
   assert.ok(after.wakes >= 2);
+  // the search goes on with its indexes whenever the runtime wakes
   assert.deepEqual(
-    Object.keys(after.links),
+    Object.keys(after.links).filter((id) => id !== "org.statewalker.search"),
     ["system.files"],
     "only the files instance woke for an html view",
   );
@@ -611,6 +613,7 @@ export async function scenario({
       "editor",
       "editor.markdown",
       "notes",
+      "search",
       "you",
       "browser-data",
     ],
