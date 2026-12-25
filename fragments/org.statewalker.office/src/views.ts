@@ -15,6 +15,7 @@ import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { DOCUMENT_VIEWER, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
 import { LABELS } from "./labels.js";
+import { revisionOf } from "./revision.js";
 
 const own = declare(ID);
 const OOXML = "application/vnd.openxmlformats-officedocument";
@@ -48,13 +49,6 @@ const VIEWERS = [
     extensions: [".pptx", ".ppt", ".odp", ".otp"],
   },
 ] as const;
-
-/** A short revision of the bytes (FNV-1a and the length): what changes when the file does. */
-function revisionOf(bytes: Uint8Array): string {
-  let h = 0x811c9dc5;
-  for (const b of bytes) h = Math.imul(h ^ b, 0x01000193);
-  return `${(h >>> 0).toString(16)}-${bytes.length}`;
-}
 
 export const views = () =>
   VIEWERS.flatMap(({ view, title, component, mime, extensions }) => [
