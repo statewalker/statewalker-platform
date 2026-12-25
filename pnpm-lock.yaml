@@ -1175,6 +1175,9 @@ importers:
       '@statewalker/fragment.portable-text':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.portable-text
+      '@statewalker/fragment.search':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.search
       '@statewalker/system.explorer':
         specifier: workspace:^
         version: link:../../fragments/system.explorer
@@ -3802,9 +3805,21 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/core.shell.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.shell.browser
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/fragment.build':
         specifier: workspace:^
         version: link:../org.statewalker.build
+      '@statewalker/fragment.markdown':
+        specifier: workspace:^
+        version: link:../org.statewalker.markdown
+      '@statewalker/fragment.peershare':
+        specifier: workspace:^
+        version: link:../org.statewalker.peershare
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
@@ -3820,6 +3835,12 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.4.0
+      '@statewalker/webrun-views-react':
+        specifier: 'catalog:'
+        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3827,9 +3848,27 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5

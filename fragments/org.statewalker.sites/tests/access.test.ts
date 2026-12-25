@@ -90,6 +90,14 @@ test("a reader sees the states, and may write nothing; a hidden site is none", a
       .map((x: Json) => x.title)
       .filter((t: string) => /Writ|Page|Rewrite/.test(t));
   expect(await titles("carol", SITE)).toEqual([]);
+  // who may only read is offered the website, and nothing else
+  const sites = async (uri: string) =>
+    (await as("carol", FileActionsFor, { uris: [uri] })).actions
+      .filter((x: Json) => x.command.startsWith("org.statewalker.sites/"))
+      .map((x: Json) => x.title);
+  expect(await sites(SITE)).toEqual(["Read as a Website"]);
+  expect(await sites(`${SITE}/contents.md`)).toEqual(["Read as a Website"]);
+  expect(await sites(`${SITE}/budget.md`)).toEqual([]);
   expect(await titles("bob", SITE)).toEqual(["Write the Site"]);
   expect(await titles("bob", `${SITE}/budget.md`)).toEqual([
     "Write This Page Again",

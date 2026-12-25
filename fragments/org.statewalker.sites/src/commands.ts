@@ -1,21 +1,51 @@
 // The sites' commands. Each acts as its caller: a site they do not see is answered as none, and
 // writing one, or making one, needs write access to its folder.
 
-import { Access, type CommandScope, type Ctx, command, fail } from "@statewalker/core.sdk";
+import {
+  Access,
+  type CommandScope,
+  type Ctx,
+  command,
+  fail,
+  Projects,
+  Views,
+} from "@statewalker/core.sdk";
 import { Products } from "@statewalker/fragment.build/api";
 import { FileContent, OpenResource, ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import {
   AddFacts,
+  CONTENTS_TYPE,
+  contentsView,
+  EditContents,
+  type EditInput,
+  ListSites,
   MeasureSite,
   NewSite,
+  ReadSite,
   RewritePage,
+  ShowContents,
+  ShowSites,
+  SITES_TYPE,
   SiteJobs,
   SiteStatus,
+  sitesView,
+  WEBSITE_TYPE,
   WriteSite,
+  websiteView,
 } from "./api.js";
 import { CONTENTS, parseContents, writeContents } from "./contents.js";
-import { addressOf, type Corpus, corpusOf, projectOf, type SitePlace, siteAt } from "./corpus.js";
+import {
+  addressOf,
+  type Corpus,
+  corpusOf,
+  projectOf,
+  type SitePlace,
+  siteAt,
+  textAt,
+} from "./corpus.js";
+import { type Edit, edit, itemsOf, rowsOf } from "./edit.js";
+import { overview } from "./overview.js";
 import { propose } from "./prompts.js";
 import { sayIn, sitesOf } from "./sites.js";
 import type { Say } from "./texts.js";
@@ -124,6 +154,43 @@ async function outline(ctx: Ctx, project: string, corpus: Corpus) {
   );
 }
 
+/** The project a new site goes in, when nobody named a folder: the only one the caller may write
+ * to, or, when a person may be asked, the one they pick; by its name when they are many. "" when
+ * they gave up. */
+const PICKED = 8;
+async function pickProject(ctx: Ctx, say: Say, asks: boolean): Promise<string | undefined> {
+  const { workspace, caller } = ctx;
+  const projects = workspace.registry.has(Projects.id)
+    ? await workspace.require(Projects).list(caller ? { caller } : {})
+    : [];
+  const places = projects.length
+    ? projects.map(({ uri, name }) => ({ uri, name }))
+    : workspace.mounts().map(({ root }) => ({ uri: root, name: root.replace(/^.*:\/\//, "") }));
+  const own = places.filter(({ uri }) => mayWrite(ctx, uri.replace(/\/+$/, "")));
+  if (own.length < 2) return own[0]?.uri;
+  if (!asks) return undefined;
+  if (own.length > PICKED) {
+    const { choice, values } = await ask(ctx, {
+      title: say("new.where"),
+      message: `${say("new.where.message")}\n\n${own.map(({ name }) => name).join(", ")}`,
+      inputs: [{ name: "project", label: say("new.project"), value: own[0]?.name ?? "" }],
+      choices: buttons(say, say("new.next")),
+    });
+    if (choice !== "ok") return "";
+    const named = String(values.project ?? "").trim();
+    return own.find(({ name }) => name === named)?.uri;
+  }
+  const answer = await ask(ctx, {
+    title: say("new.where"),
+    message: say("new.where.message"),
+    choices: [
+      ...own.map(({ name }, i) => ({ id: String(i), label: name })),
+      { id: "cancel", label: say("cancel") },
+    ],
+  });
+  return own[Number(answer.choice)]?.uri ?? "";
+}
+
 async function newSite(
   ctx: Ctx,
   input: { from?: string; name?: string; sources?: string[]; write?: boolean },
@@ -131,8 +198,10 @@ async function newSite(
   const { workspace } = ctx;
   const say = await sayIn(workspace);
   // where: the project of the folder it is about
-  if (!input.from) return fail(NewSite, "no-folder", {});
-  const from = workspace.resource(input.from);
+  const folderUri = input.from ?? (await pickProject(ctx, say, input.name === undefined));
+  if (folderUri === "") return { cancelled: true as const };
+  if (!folderUri) return fail(NewSite, "no-folder", {});
+  const from = workspace.resource(folderUri);
   const at = [from.mount.root.replace(/\/+$/, ""), from.path].filter(Boolean).join("/");
   const project = await projectOf(workspace, at);
   if (!project || rights(ctx, at) === "hidden") return fail(NewSite, "no-folder", {});
@@ -278,6 +347,35 @@ export const commands = () => [
     );
     return "job" in started ? started : fail(AddFacts, "busy", { job: started.busy });
   }),
+  command(ListSites, async (ctx) => {
+    const level = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).level;
+    const sites = await overview(ctx.workspace, {
+      may: (uri) => rights(ctx, uri),
+      stops: (starter) => level === "admin" || starter === whose(ctx),
+    });
+    return {
+      sites: sites.map(({ uri, title, state, pages, waiting, failed }) => ({
+        uri,
+        title,
+        state,
+        pages,
+        waiting,
+        failed,
+      })),
+    };
+  }),
+  command(
+    ShowSites,
+    async (ctx) => {
+      const user = whose(ctx);
+      return {
+        surfaceId: await ctx
+          .get(Views)
+          .open({ id: sitesView(user), type: SITES_TYPE, params: user ? { user } : {} }),
+      };
+    },
+    { menu: { menu: "view", group: "assistant", order: 5, icon: "library" } },
+  ),
   command(SiteStatus, async (ctx, { uri }) => {
     const site = await siteFor(ctx, uri);
     if (!site) return fail(SiteStatus, "no-site", { uri });
@@ -293,9 +391,169 @@ export const commands = () => [
         title: page.title,
       })),
       problems: problemsOf(say, contents.problems),
+      topics: rowsOf((await textAt(ctx.workspace, `${site.uri}/${CONTENTS}`)) ?? "").map(
+        ({ id, depth, title, description, file }) => ({
+          at: id,
+          depth,
+          title,
+          description,
+          ...(file && { page: addressOf(`${site.uri}/${file}`) }),
+        }),
+      ),
     };
   }),
+  command(EditContents, editContents),
+  command(ShowContents, async (ctx, { uri }) => {
+    const site = await siteFor(ctx, uri);
+    return site
+      ? shown(ctx, site, CONTENTS_TYPE, contentsView)
+      : fail(ShowContents, "no-site", { uri });
+  }),
+  command(ReadSite, async (ctx, { uri }) => {
+    const site = await siteFor(ctx, uri);
+    return site ? shown(ctx, site, WEBSITE_TYPE, websiteView) : fail(ReadSite, "no-site", { uri });
+  }),
 ];
+
+/** Opens a view of a site for the caller, in front on their page: also when it is open already,
+ * behind another tab or a phone's drawer. */
+async function shown(
+  ctx: Ctx,
+  site: SitePlace,
+  type: string,
+  idOf: (user: string, site: string) => string,
+) {
+  const user = whose(ctx);
+  const surfaceId = await ctx.get(Views).open({
+    id: idOf(user, site.uri),
+    type,
+    params: { site: site.uri, ...(user && { user }) },
+  });
+  ctx
+    .get(Workbench)
+    .focus(surfaceId, user ? { user, ...(ctx.page ? { page: ctx.page } : {}) } : undefined);
+  return { surfaceId };
+}
+
+// ---- the contents ----------------------------------------------------------------------------
+
+/** What waits for the one before it on the same contents page: each reads what the last wrote. */
+const turns = new WeakMap<object, Map<string, Promise<unknown>>>();
+function inTurn<T>(ws: object, site: string, run: () => Promise<T>): Promise<T> {
+  const own = turns.get(ws) ?? new Map<string, Promise<unknown>>();
+  turns.set(ws, own);
+  const next = (own.get(site) ?? Promise.resolve()).then(run, run);
+  const over: Promise<unknown> = next
+    .catch(() => {})
+    .then((): unknown => own.get(site) === over && own.delete(site));
+  own.set(site, over);
+  return next;
+}
+
+async function editContents(ctx: Ctx, input: EditInput) {
+  const { workspace } = ctx;
+  const site = await siteFor(ctx, input.uri);
+  if (!site) return fail(EditContents, "no-site", { uri: input.uri });
+  const uri = addressOf(`${site.uri}/${CONTENTS}`);
+  if (!mayWrite(ctx, `${site.uri}/${CONTENTS}`)) return fail(EditContents, "read-only", { uri });
+  const say = await sayIn(workspace);
+  const read = async () => (await textAt(workspace, `${site.uri}/${CONTENTS}`)) ?? "";
+  const before = await read();
+  const items = itemsOf(before);
+  const item = items.find((x) => x.id === input.at);
+  const cancelled = { cancelled: true as const };
+  /** One line asked for, when the call does not give it. */
+  const line = async (given: string | undefined, title: string, label: string, value: string) => {
+    if (given !== undefined) return given;
+    const { choice, values } = await ask(ctx, {
+      title,
+      inputs: [{ name: "text", label, value }],
+      choices: buttons(say, say("contents.ok")),
+    });
+    return choice === "ok" ? String(values.text ?? "") : undefined;
+  };
+  if (
+    !item &&
+    (input.at !== undefined || ["title", "describe", "remove", "move"].includes(input.do))
+  )
+    return fail(EditContents, "changed", {});
+  const at = input.at ?? "";
+  let e: Edit;
+  if (input.do === "title") {
+    const title = await line(
+      input.title,
+      say("contents.rename"),
+      say("contents.title"),
+      item?.title ?? "",
+    );
+    if (title === undefined) return cancelled;
+    e = { do: "title", at, title };
+  } else if (input.do === "describe") {
+    const description = await line(
+      input.description,
+      say("contents.describe.of", { title: item?.title }),
+      say("contents.description"),
+      item?.description ?? "",
+    );
+    if (description === undefined) return cancelled;
+    e = { do: "describe", at, description };
+  } else if (input.do === "add") {
+    const page = input.page ?? true;
+    const title = await line(
+      input.title,
+      say(page ? "contents.add.page" : "contents.add.section"),
+      say("contents.title"),
+      "",
+    );
+    if (title === undefined) return cancelled;
+    e = { do: "add", title, page, ...(item && { at }), ...(input.under && { under: true }) };
+  } else if (input.do === "remove") {
+    const under = items.filter((x) => item && x.line > item.line && x.line < item.end).length;
+    if ((input.confirm ?? true) && item && (item.href !== undefined || under)) {
+      const { choice } = await ask(ctx, {
+        title: say("contents.remove.sure", { title: item.title }),
+        message: [
+          ...(under ? [say("contents.remove.under", { count: under })] : []),
+          say("contents.remove.text"),
+        ].join(" "),
+        choices: [
+          { id: "ok", label: say("contents.remove"), variant: "destructive" },
+          { id: "cancel", label: say("cancel") },
+        ],
+      });
+      if (choice !== "ok") return cancelled;
+    }
+    e = { do: "remove", at };
+  } else if (input.do === "move") e = { do: "move", at, to: input.to ?? "down" };
+  else if (input.do === "sources") {
+    let sources = input.sources;
+    if (!sources) {
+      // a path with a comma stands in quotes
+      const now = parseContents(before)
+        .sources.map((x) => (x.includes(",") ? `"${x}"` : x))
+        .join(", ");
+      const text = await line(undefined, say("contents.sources.change"), say("new.sources"), now);
+      if (text === undefined || text === now) return cancelled;
+      sources = [...text.matchAll(/"([^"]*)"|[^,]+/g)].map((m) => (m[1] ?? m[0]).trim());
+    }
+    e = { do: "sources", sources };
+  } else {
+    const other = parseContents(before).onChange === "mark" ? "rewrite" : "mark";
+    e = { do: "when", change: input.change ?? other };
+  }
+  return inTurn(workspace, site.uri, async () => {
+    const { mount, path } = workspace.resource(addressOf(site.uri));
+    const names: string[] = [];
+    if (e.do === "add")
+      for await (const { name } of mount.require(ProjectFiles).files.list(`/${path}`))
+        names.push(name);
+    const made = edit(await read(), e, names);
+    if ("refused" in made) return fail(EditContents, made.refused, {});
+    if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
+    await workspace.resource(uri).requireFor(FileContent, ctx.caller).write(made.text);
+    return made.at ? { at: made.at } : {};
+  });
+}
 
 /** What a contents page says that cannot be followed, in words. */
 export const problemsOf = (say: Say, problems: ReturnType<typeof parseContents>["problems"]) =>

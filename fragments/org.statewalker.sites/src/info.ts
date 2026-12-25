@@ -12,7 +12,16 @@ import {
   ProjectFiles,
 } from "@statewalker/system.files/api";
 import { CancelJob } from "@statewalker/system.jobs/api";
-import { AddFacts, MeasureSite, NewSite, type PageState, RewritePage, WriteSite } from "./api.js";
+import {
+  AddFacts,
+  MeasureSite,
+  NewSite,
+  type PageState,
+  ReadSite,
+  RewritePage,
+  ShowContents,
+  WriteSite,
+} from "./api.js";
 import { mayWrite, pageOf, problemsOf, siteFor } from "./commands.js";
 import { COVERAGE, REPORT } from "./contents.js";
 import type { SitePlace } from "./corpus.js";
@@ -121,8 +130,12 @@ export const fileActions = () =>
               ]
             : [];
         }
-        if (!mayWrite(scope, site.uri)) return [];
-        return offered(site);
+        // whoever may read it is offered the website, on its contents page and its folder
+        const read = pageOf(scope, site, uri)
+          ? []
+          : [{ title: say("action.read"), icon: "globe", command: ReadSite.id, args: { uri } }];
+        if (!mayWrite(scope, site.uri)) return read;
+        return [...read, ...(await offered(site))];
 
         async function offered(site: SitePlace): Promise<FileAction[]> {
           const sites = sitesOf(workspace);
@@ -166,7 +179,16 @@ export const fileActions = () =>
             ];
           if (!file) {
             const written = Object.values((await sites.state(site.uri)).pages).some((p) => p.saved);
-            return [{ ...whole, args: { uri } }, ...(written ? [measure] : [])];
+            return [
+              { ...whole, args: { uri } },
+              {
+                title: say("action.contents"),
+                icon: "list",
+                command: ShowContents.id,
+                args: { uri },
+              },
+              ...(written ? [measure] : []),
+            ];
           }
           const { pages } = await sites.contents(site);
           if (!pages.some((p) => p.file === file)) return [];
