@@ -235,6 +235,6 @@ catalogs:
   # repository.
   # Each moves to the default catalog once nothing needs the older line.
   platform:
-    "@statewalker/cellb": ^0.31.0
+    "@statewalker/cellb": ^0.31.1
     "@statewalker/webrun-biscuit": ^0.3.1
     "@types/node": ^24.19.5
