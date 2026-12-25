@@ -57,4 +57,33 @@ describe("draftText", () => {
     vi.advanceTimersByTime(200);
     expect(writes).toEqual(["a", "ab"]);
   });
+
+  it("an editor nobody typed in writes nothing when it closes", () => {
+    const { draft, writes } = setup();
+    draft.flush();
+    draft.remote("v2 from another writer");
+    draft.flush();
+    expect(writes).toEqual([]);
+  });
+
+  it("typing taken back before it is sent writes nothing, and holds no remote text off", () => {
+    const { draft, writes, applied } = setup();
+    draft.local("v1 typed");
+    draft.local("v1");
+    draft.remote("v2 from another writer");
+    vi.advanceTimersByTime(200);
+    expect(writes).toEqual([]);
+    expect(applied).toEqual(["v2 from another writer"]);
+  });
+
+  it("the text before another writer's is written when typed again", () => {
+    const { draft, writes } = setup();
+    draft.local("mine");
+    draft.flush();
+    draft.remote("mine"); // the echo
+    draft.remote("theirs");
+    draft.local("mine");
+    draft.flush();
+    expect(writes).toEqual(["mine", "mine"]);
+  });
 });
