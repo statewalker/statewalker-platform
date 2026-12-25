@@ -129,6 +129,13 @@ An editor on `createCodeEditor` (`@statewalker/system.files/code-editor`) passes
 option along (`{ outline: (o) => context.outline?.(o) }`) and has it from the text's syntax; one of
 blocks makes its entries from its headings with `headingEntries`.
 
+It says how to go to a place of its document with `context.places((place) => …)`, once it can: a
+`DocumentPlace` names a page, a slide, rows of a sheet, lines, or a section by its key, and each
+editor reads the fields it knows (`headingAt` of `@statewalker/system.files/addresses` finds a
+section's heading; `createCodeEditor` has a `places` option for lines). A panel opens a file there
+with `openFile(uri, { place })`: a search result, say. The page keeps the place until the document
+is ready.
+
 It gives its tools the same way, with `context.tools([...])`: each an `EditorTool` with an id, a
 label, an icon, a key and what it `run`s, whether it is `enabled` or `pressed`, and the `menu` it is
 also in (`edit`, `format`, ...; `menuOnly` keeps it out of the toolbox). While that view is the one
@@ -137,7 +144,7 @@ keys; with another document they are that one's, and with none the toolbox and t
 menus are gone, and Undo and Redo are greyed. A click in a side panel changes nothing. A key pressed
 in a document is never the shortcut of a file selected in the explorer. `createCodeEditor` has a
 `tools` option for Undo, Redo, Find and Save, and `more` for an editor's own. A React component of
-the page's tree calls `useDocument(surfaceId, { tools, outline })` instead, and puts controls that
+the page's tree calls `useDocument(surfaceId, { tools, outline, goTo })` instead, and puts controls that
 are more than buttons (a zoom, a page number) in `<ToolControls surfaceId={surfaceId}>`, both from
 `@statewalker/core.shell.browser`.
 

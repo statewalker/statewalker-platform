@@ -14,6 +14,12 @@ import fragment from "../src/index.js";
 
 const VIEW = searchView("alice");
 
+const opened = vi.hoisted(() => vi.fn());
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<typeof import("@statewalker/core.shell.browser")>()),
+  openFile: opened,
+}));
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -95,17 +101,17 @@ it("searches the words typed, under the folder typed", () => {
   });
 });
 
-it("draws the blocks found; one opens its document", () => {
-  const { props, run } = clientWith({ labels, results: [hit], query: "vector" });
+it("draws the blocks found; one opens its document, at its place", () => {
+  const { props } = clientWith({ labels, results: [hit], query: "vector" });
   render(<SearchPanel {...props} />);
   const item = screen.getByRole("listitem");
   expect(within(item).getByText("Vector index")).toBeTruthy();
   expect(within(item).getByText("guide/setup.md · lines 4–6")).toBeTruthy();
   expect(within(item).getByText(/persists embeddings/)).toBeTruthy();
   fireEvent.click(within(item).getByRole("button", { name: "Open guide/setup.md: Vector index" }));
-  expect(run).toHaveBeenLastCalledWith(VIEW, {
-    name: "open",
-    context: { uri: "resource://notes/guide/setup.md" },
+  expect(opened).toHaveBeenLastCalledWith("resource://notes/guide/setup.md", {
+    place: expect.objectContaining({ section: "vector-index", startLine: 4 }),
+    newTab: false,
   });
 });
 

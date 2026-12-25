@@ -48,7 +48,7 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
+import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
 import { outlineExtension } from "./outline.js";
 
 /** A language the editor knows: its id (picks the CodeMirror mode) and the name the status bar shows. */
@@ -306,6 +306,9 @@ export interface CodeEditorOptions {
    * editor passes to its page's `context.tools`. `more` are the fragment's own, after them. */
   tools?(tools: readonly EditorTool[]): void;
   more?: readonly EditorTool[];
+  /** Hears how to go to a line of the text: what an editor passes to its page's
+   * `context.places`. */
+  places?(go: GoToPlace): void;
 }
 
 /** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
@@ -427,6 +430,19 @@ export function createCodeEditor(
     }),
   });
   tellTools();
+  // the line asked for before its text came
+  let wanted: number | undefined;
+  const goTo = (startLine: number) => {
+    const { doc } = view.state;
+    wanted = doc.length ? undefined : startLine;
+    const at = doc.line(Math.min(startLine, doc.lines)).from;
+    view.dispatch({
+      selection: { anchor: at },
+      effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }),
+    });
+    view.focus();
+  };
+  options.places?.(({ startLine }) => startLine && goTo(startLine));
   let gone = false;
   void languageSupport(language.id).then(
     (support) => {
@@ -456,6 +472,7 @@ export function createCodeEditor(
         changes: { from, to: a, insert: next.slice(from, b) },
         annotations: [remote.of(true)],
       });
+      if (wanted) goTo(wanted);
     },
     dispose() {
       gone = true;

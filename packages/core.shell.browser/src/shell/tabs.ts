@@ -189,15 +189,16 @@ export class PageTabs {
   }
 
   /** Opens a file where it is asked for: in the tab `from`, whose Back returns to what it showed,
-   * or in a new tab (`newTab`, or without such a tab). Fails as the command does. */
-  async open(uri: string, { from, newTab }: { from?: string; newTab?: boolean } = {}) {
+   * or in a new tab (`newTab`, or without such a tab). Returns the tab, none for a folder. Fails as
+   * the command does. */
+  async open(
+    uri: string,
+    { from, newTab }: { from?: string; newTab?: boolean } = {},
+  ): Promise<string | undefined> {
     const surfaceId = await this.#opened({ uri });
-    if (!surfaceId) return; // a folder: the explorer shows it
+    if (!surfaceId) return undefined; // a folder: the explorer shows it
     const tab = newTab ? undefined : this.get(from);
-    if (!tab) {
-      this.show(surfaceId, { another: !!newTab });
-      return;
-    }
+    if (!tab) return this.show(surfaceId, { another: !!newTab });
     if (tab.surfaceId !== surfaceId)
       this.#change(tab.id, {
         surfaceId,
@@ -205,6 +206,7 @@ export class PageTabs {
         forward: [],
       });
     this.#want(tab.id);
+    return tab.id;
   }
 
   canGo = (id: string | undefined, way: "back" | "forward"): boolean =>

@@ -21,6 +21,7 @@ import {
   type InstanceContext,
   type OutlineEntry,
 } from "@statewalker/core.sdk/client";
+import { headingAt } from "@statewalker/system.files/addresses";
 import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
 import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.js";
@@ -123,9 +124,14 @@ function preview(
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
-  return {
+  /** The section asked for before the text came. */
+  let wanted: string | undefined;
+  const made = {
     element,
-    now,
+    now(text: string) {
+      now(text);
+      if (wanted !== undefined) made.section(wanted);
+    },
     /** Shows its heading `at`, counted from the last one: a front matter the source's outline
      * leaves out may be drawn as one more, at the top. */
     heading(at: number) {
@@ -133,12 +139,25 @@ function preview(
         .at(at)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
+    /** Shows the heading of the section `key`; the top for what is before the first. */
+    section(key: string) {
+      const drawn = [...element.querySelectorAll("h1, h2, h3, h4, h5, h6")];
+      const at = headingAt(
+        key,
+        drawn.map((h) => h.textContent ?? ""),
+      );
+      // its text has not come yet
+      wanted = element.childElementCount ? undefined : key;
+      if (key) drawn[at]?.scrollIntoView({ block: "start" });
+      else element.scrollTop = 0;
+    },
     later(text: string) {
       clearTimeout(timer);
-      timer = setTimeout(() => now(text), 150);
+      timer = setTimeout(() => made.now(text), 150);
     },
     dispose: () => clearTimeout(timer),
   };
+  return made;
 }
 
 /** The adapters this half provides on the client's Workspace. */
@@ -250,6 +269,11 @@ export function activate(renderer: ClientRenderer): void {
         {
           tools: (tools) => context.tools?.(tools),
           more: formatting(() => editor.view),
+          places: (go) =>
+            context.places?.((place) => {
+              go(place);
+              if (place.section !== undefined) shown.section(place.section);
+            }),
           // going to a heading shows it in the preview too
           outline: (o) => {
             const ids = entryIds(o.entries);

@@ -38,7 +38,7 @@ import {
   type ZoomLevel,
   ZoomPluginPackage,
 } from "@embedpdf/plugin-zoom/react";
-import { type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
+import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
 import { useDocument, useModel } from "@statewalker/core.shell.browser";
 import { Button, Input } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -272,6 +272,16 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       }),
     [scrolling, zoom, go, pdf],
   );
+  const goTo = useCallback(
+    ({ page: to }: DocumentPlace) => {
+      if (!to) return;
+      const there = Math.min(to, pdf.pageCount);
+      // the pages are not laid out yet
+      if (from.current) from.current = { ...from.current, page: there };
+      else go({ page: there, y: 0 });
+    },
+    [go, pdf],
+  );
   useEffect(() => {
     if (!from.current) at.current = { page, zoom: zoomed.zoomLevel };
   }, [page, zoomed.zoomLevel, at]);
@@ -337,7 +347,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     ],
     [t, finding, selected, selection],
   );
-  useDocument(surfaceId, { tools, outline });
+  useDocument(surfaceId, { tools, outline, goTo });
 
   const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
   const renderPage = useCallback(

@@ -11,9 +11,10 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
-import { headingEntries } from "@statewalker/core.sdk/client";
+import { type DocumentPlace, headingEntries } from "@statewalker/core.sdk/client";
 import { useDocument } from "@statewalker/core.shell.browser";
 import { Toggle } from "@statewalker/core.ui.view-shadcn";
+import { headingAt } from "@statewalker/system.files/addresses";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { FileDiffIcon, MessageSquareIcon } from "lucide-react";
 import {
@@ -210,7 +211,25 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       },
     };
   }, [nodes, state, scroller]);
-  useDocument(surfaceId, { outline, tools });
+  const goTo = useCallback(
+    ({ section }: DocumentPlace) => {
+      if (section === undefined || !scroller) return;
+      if (!section) return scroller.scrollTo({ top: 0 });
+      const headings = headingsOf(nodes);
+      const at = headingAt(
+        section,
+        headings.map((h) => h.label),
+      );
+      const heading = headings[at];
+      if (heading) showParagraph(scroller, heading.node, nodes.length);
+    },
+    [nodes, scroller],
+  );
+  useDocument(surfaceId, {
+    outline,
+    tools,
+    goTo: state === "shown" && scroller ? goTo : undefined,
+  });
   const live = useRef(editor);
   live.current = editor;
   const menu = useMemo(() => contextMenu(t, live), [t]);

@@ -3,10 +3,11 @@
 // layout, which jsdom lacks): it registers the three viewers, each reads its file through the page's
 // content route, and says so when it cannot be read; a new revision is read again.
 
+import type { GoToPlace } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ComponentType } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { type ComponentType, useSyncExternalStore } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, start } from "../client/client.js";
 import { OfferedActions, PageControl, ZoomControl } from "../client/frame.js";
@@ -15,13 +16,43 @@ import fragment from "../src/index.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 
 const opened = vi.hoisted(() => ({ files: [] as { name: string; size: number }[] }));
+const book = vi.hoisted(() => {
+  const drawn = new Set<() => void>();
+  const made = {
+    tabs: [{ name: "Costs" }, { name: "Paid" }],
+    active: 0,
+    subscribe: (draw: () => void) => {
+      drawn.add(draw);
+      return () => void drawn.delete(draw);
+    },
+    show: (tab: number) => {
+      made.active = tab;
+      for (const draw of drawn) draw();
+    },
+    highlightRanges: vi.fn(),
+  };
+  return made;
+});
+/** How to go to a place, as the viewer told the page. */
+const told = vi.hoisted(() => ({ goTo: undefined as GoToPlace | undefined }));
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<typeof import("@statewalker/core.shell.browser")>()),
+  useDocument: (_id: string, { goTo }: { goTo?: GoToPlace }) => {
+    told.goTo = goTo;
+  },
+}));
 vi.mock("@extend-ai/react-xlsx", () => ({
   XlsxViewerProvider: (p: { file: ArrayBuffer; fileName: string; children: unknown }) => {
     opened.files.push({ name: p.fileName, size: p.file.byteLength });
     return p.children;
   },
   XlsxViewer: () => <div>grid</div>,
-  useXlsxViewer: () => ({ tabs: [], activeTabIndex: 0, setActiveTabIndex() {} }),
+  useXlsxViewer: () => ({
+    tabs: book.tabs,
+    activeTabIndex: useSyncExternalStore(book.subscribe, () => book.active),
+    setActiveTabIndex: book.show,
+    highlightRanges: book.highlightRanges,
+  }),
   useXlsxViewerZoom: () => ({ zoomScale: 100, setZoomScale() {} }),
 }));
 
@@ -58,6 +89,20 @@ test("a workbook is read through the content route, and again at a new revision"
   read.mockResolvedValue(new Uint8Array(9));
   view.rerender(<Viewer {...propsFor({ ...model, rev: "2" })} />);
   await waitFor(() => expect(opened.files.at(-1)?.size).toBe(9));
+});
+
+test("goes to the rows of another sheet, nowhere for a sheet there is not", async () => {
+  start({ content: { read: vi.fn(async () => new Uint8Array(5)), write: vi.fn() } } as never);
+  const Viewer = viewers().get(SHEET_VIEWER) as ComponentType<ComponentProps>;
+  render(<Viewer {...propsFor({ uri: "resource://n/a.xlsx", title: "a.xlsx", rev: "1" })} />);
+  await screen.findByText("grid");
+  const paid = () => screen.getByRole("tab", { name: "Paid" }).getAttribute("aria-selected");
+  act(() => told.goTo?.({ sheet: "Gone", startRow: 3 }));
+  expect(paid()).toBe("false");
+  expect(book.highlightRanges).not.toHaveBeenCalled();
+  act(() => told.goTo?.({ sheet: "Paid", startRow: 41, endRow: 80 }));
+  expect(paid()).toBe("true");
+  expect(book.highlightRanges.mock.calls).toEqual([["'Paid'!41:80"]]);
 });
 
 test("a file that cannot be read says so, in the view's language", async () => {

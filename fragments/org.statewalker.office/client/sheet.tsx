@@ -7,10 +7,11 @@ import {
   XlsxViewer,
   XlsxViewerProvider,
 } from "@extend-ai/react-xlsx";
+import type { DocumentPlace } from "@statewalker/core.sdk/client";
 import { useDocument } from "@statewalker/core.shell.browser";
 import { Tabs, TabsList, TabsTrigger } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { decodeText, parseCsv, workbookOf } from "./csv.js";
 import {
   Failed,
@@ -91,13 +92,16 @@ function SheetZoom({ t }: { t: Translate }) {
   );
 }
 
-/** The page's Outline of a workbook: its sheets. */
+/** What the page knows of a workbook: its Outline, which lists its sheets, and how to go to rows of
+ * one. */
 function SheetOutline({ surfaceId }: { surfaceId: string }) {
-  const { tabs, activeTabIndex, setActiveTabIndex } = useXlsxViewer();
+  const { tabs, activeTabIndex, setActiveTabIndex, highlightRanges } = useXlsxViewer();
   const names = tabs.map((tab) => tab.name).join("\n");
   // the engine gives new functions as it draws: the last one is called
   const show = useRef(setActiveTabIndex);
   show.current = setActiveTabIndex;
+  const highlight = useRef(highlightRanges);
+  highlight.current = highlightRanges;
   const outline = useMemo(
     () => ({
       entries: names ? names.split("\n").map((label, i) => ({ id: String(i), label })) : [],
@@ -106,7 +110,21 @@ function SheetOutline({ surfaceId }: { surfaceId: string }) {
     }),
     [names, activeTabIndex],
   );
-  useDocument(surfaceId, { outline });
+  const goTo = useCallback(
+    // a table in a text has lines, one for each row
+    ({ sheet, startRow, endRow, startLine, endLine }: DocumentPlace) => {
+      const all = names.split("\n");
+      const tab = sheet === undefined ? 0 : all.indexOf(sheet);
+      const [first, last] = startRow ? [startRow, endRow] : [startLine, endLine];
+      if (tab < 0 || (sheet === undefined && !first)) return;
+      show.current(tab);
+      // shown, and marked, by the engine once it drew the sheet
+      if (first)
+        highlight.current(`'${all[tab]?.replaceAll("'", "''")}'!${first}:${last ?? first}`);
+    },
+    [names],
+  );
+  useDocument(surfaceId, { outline, goTo: names ? goTo : undefined });
   return null;
 }
 

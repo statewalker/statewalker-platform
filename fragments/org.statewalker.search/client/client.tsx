@@ -6,7 +6,7 @@
 // icon), not the client half's.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Button,
   Collapsible,
@@ -254,7 +254,12 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
                   type="button"
                   className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                   aria-label={`${labels.open} ${hit.path}: ${hit.title}`}
-                  onClick={() => run("open", { uri: hit.uri })}
+                  onClick={(e) =>
+                    void openFile(hit.uri, {
+                      place: { ...hit, section: hit.key },
+                      newTab: e.ctrlKey || e.metaKey,
+                    })
+                  }
                 >
                   <span className="truncate font-medium">{hit.title}</span>
                   <span className="truncate text-xs text-muted-foreground" title={hit.uri}>
