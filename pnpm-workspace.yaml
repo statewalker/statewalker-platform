@@ -160,7 +160,7 @@ catalog:
   "@libp2p/identify": ^4.1.14
   "@libp2p/interface": ^3.4.0
   "@libp2p/tcp": ^11.0.28
-  "@libp2p/webrtc": ^7.0.2
+  "@libp2p/webrtc": ^8.0.3
   "@libp2p/websockets": ^10.1.21
   libp2p: ^3.5.1
   idb-keyval: ^6.3.0
