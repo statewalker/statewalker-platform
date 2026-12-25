@@ -65,6 +65,7 @@
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
+    "@statewalker/fragment.build": "workspace:^",
     "@statewalker/indexer-api": "catalog:",
     "@statewalker/indexer-fulltext": "catalog:",
     "@statewalker/indexer-model2vec": "catalog:",
@@ -74,7 +75,6 @@
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
-    "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"
   },

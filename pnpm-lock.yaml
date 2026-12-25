@@ -3705,6 +3705,9 @@ importers:
       '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
       '@statewalker/indexer-api':
         specifier: 'catalog:'
         version: 0.1.5
@@ -3732,9 +3735,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/webrun-files':
-        specifier: 'catalog:'
-        version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.4.0
@@ -4038,6 +4038,9 @@ importers:
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
       '@statewalker/fragment.chat':
         specifier: workspace:^
         version: link:../org.statewalker.chat

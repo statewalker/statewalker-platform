@@ -39,6 +39,25 @@
               "type": "integer",
               "minimum": 0
             },
+            "page": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sheet": {
+              "type": "string"
+            },
+            "startRow": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "endRow": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "slide": {
+              "type": "integer",
+              "minimum": 0
+            },
             "uri": {
               "type": "string"
             },
@@ -52,7 +71,7 @@
               "type": "string"
             }
           },
-          "required": ["key", "title", "startLine", "endLine", "uri", "project", "path", "text"]
+          "required": ["key", "title", "uri", "project", "path", "text"]
         }
       },
       "required": []
@@ -141,7 +160,9 @@
         },
         "folders": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "Only under these folders, in one order (instead of `under`)"
         },
         "limit": {
@@ -187,6 +208,25 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "page": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sheet": {
+                "type": "string"
+              },
+              "startRow": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "endRow": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "minimum": 0
+              },
               "uri": {
                 "type": "string"
               },
@@ -213,18 +253,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "key",
-              "title",
-              "startLine",
-              "endLine",
-              "uri",
-              "project",
-              "path",
-              "score",
-              "by",
-              "snippet"
-            ]
+            "required": ["key", "title", "uri", "project", "path", "score", "by", "snippet"]
           }
         }
       },

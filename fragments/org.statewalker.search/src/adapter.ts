@@ -1,29 +1,54 @@
-// The search fragment's adapter (ADR fragment-declaration-api, point 2): the only gateway of its
-// commands and view to its server part. Its reads act as the call's caller (the server part
-// answers only what they may read, `access.check`); its indexes act as the runtime, an explicit
-// choice: files are read as the runtime, so an index is the same whoever used it last.
+// The search fragment's adapters (ADR fragment-declaration-api, point 2): the only gateway of its
+// commands, its view and its steps to its server part. Its reads act as the call's caller (the
+// server part answers only what they may read, `access.check`, and the chain's products are read as
+// them); its indexes act as the runtime, an explicit choice: files are read as the runtime, so an
+// index is the same whoever used it last.
 
 import { adapter } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
-import { type BlockText, type Hit, ID, type IndexStatus, MEANING, PARTS } from "./api.js";
-import { type Indexes, indexesOf } from "./indexing.js";
-import type { Scope, SearchOptions, server, Ways } from "./server.js";
+import { Products } from "@statewalker/fragment.build/api";
+import {
+  type BlockText,
+  type Hit,
+  ID,
+  type IndexReport,
+  type IndexStatus,
+  MEANING,
+  PARTS,
+} from "./api.js";
+import { sectionText, textsOf } from "./blocks.js";
+import { type Indexes, indexesOf, type ProjectScope } from "./indexing.js";
+import { around } from "./parts.js";
+import type { FoundSection, Scope, SearchOptions, server, Ways } from "./server.js";
+import { IndexStore, type IndexStoreApi } from "./steps.js";
 
 export interface SearchIndexApi {
   /** Which of `uris` the caller may read. */
   visible(uris: string[]): Promise<string[]>;
-  /** The blocks matching `query` best in `scopes`, only those the caller may read. */
-  search(scopes: Scope[], query: string, options: Omit<SearchOptions, "ways">): Promise<Hit[]>;
+  /** The sections matching `query` best in `scopes`, only those the caller may read; `text`: with
+   * their text. */
+  search(
+    scopes: Scope[],
+    query: string,
+    options: Omit<SearchOptions, "ways"> & { text?: boolean },
+  ): Promise<Hit[]>;
   /** The indexes of `scopes`, counting only what the caller may read. */
   status(scopes: Scope[]): Promise<IndexStatus[]>;
-  /** A document's block with its text; undefined when the caller may not read it. */
+  /** A document's section with its text; undefined when the caller may not read it. */
   block(project: string, path: string, key?: string): Promise<BlockText | undefined>;
-  /** Starts what the server part does by itself: the indexes of parts of words, and where search by
-   * meaning is on and there is a model, the vectors and the first scan of the indexes that never
-   * had one. */
+  /** Has the projects read ahead of their first use, where search by meaning is on and there is a
+   * model, and the indexes that are behind caught up with. */
   start(): Promise<void>;
-  /** The workspace's indexes, brought up to date as the runtime. */
-  readonly indexes: Indexes;
+  /** Brings the indexes of `scopes` up to date, as the runtime. */
+  ready(scopes: ProjectScope[]): Promise<void>;
+  /** Looks at a project's files again, as the runtime (`Indexes.reindex`). */
+  reindex(
+    scope: ProjectScope,
+    prefix: string,
+    force: boolean,
+  ): Promise<
+    IndexReport & { paths: Record<"documents" | "added" | "updated" | "removed", string[]> }
+  >;
 }
 
 /** Internal to the fragment: other fragments run its commands. */
@@ -36,18 +61,69 @@ async function waysOf(f: { setting(key: Way): Promise<unknown> }): Promise<Ways>
 }
 type Way = typeof MEANING | typeof PARTS;
 
-export const searchIndex = () =>
-  adapter<SearchIndexApi, typeof server, Record<Way, boolean>>(SearchIndex, (f) => ({
-    visible: (uris) => f.server.visible(uris),
-    search: async (scopes, query, options) =>
-      f.server.search(scopes, query, { ...options, ways: await waysOf(f) }),
-    status: async (scopes) => f.server.status(scopes, await waysOf(f)),
-    block: (project, path, key) => f.server.block(project, path, key),
-    start: async () => {
-      const { server } = f.asRuntime();
-      if (await server.follow(await waysOf(f))) await indexesOf(f.workspace, server).ahead();
-    },
-    get indexes() {
-      return indexesOf(f.workspace, f.asRuntime().server);
-    },
+/** The start of a section's piece, as the snippet of one found by its meaning only. */
+const startOf = (text: string) => {
+  const plain = text.slice(0, 1000).replace(/\s+/g, " ").trim();
+  return plain.length > 200 ? `${plain.slice(0, 200).replace(/\s\S*$/, "")}…` : plain;
+};
+
+export const indexStore = () =>
+  adapter<IndexStoreApi, typeof server, Record<Way, boolean>>(IndexStore, (f) => ({
+    server: f.asRuntime().server,
+    ways: () => waysOf(f),
   }));
+
+export const searchIndex = () =>
+  adapter<SearchIndexApi, typeof server, Record<Way, boolean>>(SearchIndex, (f) => {
+    const products = () => f.workspace.requireFor(Products, f.caller);
+    const indexes = (): Indexes => indexesOf(f.workspace, f.asRuntime().server);
+    /** What the chain has of the sections found: their snippets and texts. */
+    const filled = async (found: FoundSection[], withText: boolean): Promise<Hit[]> => {
+      const read = new Map<string, ReturnType<typeof piecesOf>>();
+      const piecesOf = async ({ project, path }: FoundSection) =>
+        textsOf((await products().pieces(project, path)) ?? []);
+      return Promise.all(
+        found.map(async (hit) => {
+          const { piece, part, ...rest } = hit;
+          if (rest.snippet !== undefined && !withText) return { ...rest, snippet: rest.snippet };
+          const pieces = read.get(hit.uri) ?? piecesOf(hit);
+          read.set(hit.uri, pieces);
+          const text =
+            (await pieces).find((p) => p.section === hit.key && p.part === piece)?.text ?? "";
+          const snippet =
+            rest.snippet ??
+            (part && around(text, part)?.replace(/\s+/g, " ").trim()) ??
+            startOf(text);
+          if (!withText) return { ...rest, snippet };
+          const section = (await products().sections(hit.project, hit.path))?.find(
+            (s) => s.key === hit.key,
+          );
+          return { ...rest, snippet, text: section ? sectionText(section, text) : text };
+        }),
+      );
+    };
+    return {
+      visible: (uris) => f.server.visible(uris),
+      search: async (scopes, query, { text, ...options }) =>
+        filled(await f.server.search(scopes, query, { ...options, ways: await waysOf(f) }), !!text),
+      status: async (scopes) => {
+        const ways = await waysOf(f);
+        await indexes().heed(ways);
+        return f.server.status(scopes, ways);
+      },
+      block: async (project, path, key) => {
+        const uri = `${project}/${path}`;
+        if ((await f.server.visible([project, uri])).length < 2) return undefined;
+        const sections = (await products().sections(project, path)) ?? [];
+        const found =
+          (key === undefined ? undefined : sections.find((s) => s.key === key)) ?? sections[0];
+        if (!found) return undefined;
+        const { title, place } = found;
+        return { ...place, key: found.key, title, uri, project, path, text: sectionText(found) };
+      },
+      start: async () => indexes().ahead(await waysOf(f)),
+      ready: async (scopes) => indexes().ready(scopes, await waysOf(f)),
+      reindex: async (scope, prefix, force) =>
+        indexes().reindex(scope, await waysOf(f), prefix, force),
+    };
+  });

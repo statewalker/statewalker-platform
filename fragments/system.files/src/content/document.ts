@@ -9,6 +9,12 @@ import type {
   UnreadableReason,
 } from "../api.js";
 
+const NEVER_TEXT =
+  /\.(png|jpe?g|jfif|gif|webp|avif|hei[cf]|bmp|ico|tiff?|psd|raw|mp[34]|m4[av]|mov|avi|mkv|webm|wav|flac|og[agv]|opus|aac|zip|gz|tgz|bz2|xz|zst|7z|rar|tar|jar|war|iso|dmg|exe|dll|so|dylib|bin|o|a|class|pyc|wasm|woff2?|ttf|otf|eot|sqlite3?|db|parquet|safetensors|onnx)$/i;
+/** Whether a file is, by its name, of a kind that holds no text (a picture, a film, an archive, a
+ * program): it needs not be read to know. */
+export const neverText = (path: string) => NEVER_TEXT.test(path);
+
 /** The longest text read as a document, in characters. */
 export const MAX_CONTENT = 2_000_000;
 

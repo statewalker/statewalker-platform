@@ -37,6 +37,7 @@ import {
   ShowWiki,
   wikiView,
 } from "../src/api.js";
+import { build, markdown } from "./app-catalog.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const wiki = await fragmentPackage(new URL("..", import.meta.url));
@@ -52,7 +53,18 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
-const fragments = () => [l10n, workbench, files, search, agents, assistant, chat, wiki];
+const fragments = () => [
+  l10n,
+  workbench,
+  files,
+  markdown,
+  build,
+  search,
+  agents,
+  assistant,
+  chat,
+  wiki,
+];
 
 async function wikiRuntime() {
   const app = await testApplication(fragments());
@@ -66,7 +78,7 @@ async function wikiRuntime() {
     text: "Why is the sky blue?\n\nBecause of Rayleigh scattering.",
   });
   await run(WriteFile, { uri: "resource://notes/guide/.project/secret.md", text: "# Rayleigh" });
-  await run(WriteFile, { uri: "resource://notes/guide/photo.pdf", text: "Rayleigh" });
+  await run(WriteFile, { uri: "resource://notes/guide/photo.pdf", text: "Rayleigh\0" });
   await run(WriteFile, {
     uri: "resource://notes/recipes/bread.md",
     text: "# Bread\nFlour, water.",

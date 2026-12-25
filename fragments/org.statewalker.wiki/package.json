@@ -81,6 +81,7 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/fragment.build": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",

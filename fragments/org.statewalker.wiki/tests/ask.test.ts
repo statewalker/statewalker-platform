@@ -36,6 +36,7 @@ import {
   RunReport,
   SaveAnswer,
 } from "../src/api.js";
+import { build, markdown } from "./app-catalog.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const wiki = await fragmentPackage(new URL("..", import.meta.url));
@@ -51,7 +52,18 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
-const fragments = () => [l10n, workbench, files, search, agents, assistant, chat, wiki];
+const fragments = () => [
+  l10n,
+  workbench,
+  files,
+  markdown,
+  build,
+  search,
+  agents,
+  assistant,
+  chat,
+  wiki,
+];
 const KEY = "not-a-real-provider-key";
 const SETTING = (key: string) => `system.agents/${key}`;
 

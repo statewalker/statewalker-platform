@@ -35,6 +35,9 @@ const labels = {
   empty: "Type words",
   none: "Nothing matches.",
   lines: "lines {start}–{end}",
+  page: "page {page}",
+  slide: "slide {slide}",
+  rows: "{sheet}, rows {start}–{end}",
   open: "Open",
   reading: "What search reads",
   read: "Files read: {count}",
@@ -43,8 +46,8 @@ const labels = {
   unread: "Files not read: {count}",
   more: "and {count} more",
   partial: "Too many files",
-  kind: "not a text file",
-  size: "larger than 2 MB",
+  kind: "holds no text",
+  size: "too large",
   again: "Read again",
   meaning: "found by meaning: {count} of {total}",
   byWords: "Words",
@@ -104,6 +107,23 @@ it("draws the blocks found; one opens its document", () => {
     name: "open",
     context: { uri: "resource://notes/guide/setup.md" },
   });
+});
+
+it("says where each is in its file: a page, a slide, the rows of a sheet", () => {
+  const { startLine: _s, endLine: _e, ...other } = hit;
+  const { props } = clientWith({
+    labels,
+    query: "vector",
+    results: [
+      { ...other, path: "a.pdf", key: "page-3", page: 3 },
+      { ...other, path: "b.pptx", key: "slide-2", slide: 2 },
+      { ...other, path: "c.xlsx", key: "s", sheet: "Costs", startRow: 1, endRow: 40 },
+      { ...other, path: "d.docx", key: "intro" },
+    ],
+  });
+  render(<SearchPanel {...props} />);
+  for (const text of ["a.pdf · page 3", "b.pptx · slide 2", "c.xlsx · Costs, rows 1–40", "d.docx"])
+    expect(screen.getByText(text)).toBeTruthy();
 });
 
 it("says what found each block, where there are several ways to find", () => {
@@ -198,8 +218,8 @@ it("with no words typed, asks for and draws what a search reads; a project is re
   expect(part.getByText("Too many files")).toBeTruthy();
   expect(part.queryByText("photo.png")).toBeNull();
   fireEvent.click(part.getByRole("button", { name: "Files not read: 5" }));
-  expect(part.getByText("photo.png").parentElement?.textContent).toContain("not a text file");
-  expect(part.getByText("big.csv").parentElement?.textContent).toContain("larger than 2 MB");
+  expect(part.getByText("photo.png").parentElement?.textContent).toContain("holds no text");
+  expect(part.getByText("big.csv").parentElement?.textContent).toContain("too large");
   expect(part.getByText("and 3 more")).toBeTruthy();
   const again = part.getByRole("button", { name: "Read again notes" }) as HTMLButtonElement;
   fireEvent.click(again);

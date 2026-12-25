@@ -5,6 +5,7 @@
 
 import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
+import { CONTENT, type ContentRow, Products } from "@statewalker/fragment.build/api";
 import { SearchIndex } from "./adapter.js";
 import {
   GetBlock,
@@ -18,8 +19,10 @@ import {
   Status,
   searchView,
   Unread,
+  type UnreadReason,
 } from "./api.js";
-import { filesOf, type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
+import { at } from "./blocks.js";
+import { type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
 import type { Scope } from "./server.js";
 
 /** Whose view a command opens: its caller's; the runtime's own work has its own, "". */
@@ -54,6 +57,14 @@ export async function scopesFor(
   ];
 }
 
+/** Why the chain read no text of a file, as people are told. */
+const REASONS: Partial<Record<Extract<ContentRow, { unread: unknown }>["unread"], UnreadReason>> = {
+  kind: "kind",
+  "not-text": "kind",
+  "too-large": "size",
+  protected: "protected",
+};
+
 const plain = (found: { scope: ProjectScope; prefix: string }[]): Scope[] =>
   found.map(({ scope, prefix }) => ({ project: scope.project, prefix }));
 
@@ -76,7 +87,7 @@ export const commands = () => [
       ? apart((await Promise.all(folders.map((f) => scopesFor(ctx, Search, f)))).flat())
       : await scopesFor(ctx, Search, under);
     const index = ctx.get(SearchIndex);
-    await index.indexes.ready(found.map((s) => s.scope));
+    await index.ready(found.map((s) => s.scope));
     const results = await index.search(plain(found), query.trim(), {
       limit: limit ?? LIMIT,
       ...(extensions ? { extensions } : {}),
@@ -89,18 +100,22 @@ export const commands = () => [
     return { indexes: await ctx.get(SearchIndex).status(plain(found)) };
   }),
   command(Unread, async (ctx, { under }) => {
-    const index = ctx.get(SearchIndex);
+    // as the caller: the files they may not see are no rows to them
+    const products = ctx.get(Products);
     const indexes = [];
     for (const { scope, prefix } of await scopesFor(ctx, Unread, under)) {
-      const { unread, truncated, more } = await filesOf(scope, prefix);
-      // listed as the runtime, answered as the caller sees them
-      const seen = new Set(await index.visible(unread.map((f) => `${scope.project}/${f.path}`)));
-      const files = unread.filter((f) => seen.has(`${scope.project}/${f.path}`));
+      const { project } = scope;
+      const files = (await products.rows<ContentRow>(project, CONTENT)).flatMap(
+        ({ path, value }) =>
+          "unread" in value && at(prefix)(path)
+            ? [{ path, reason: REASONS[value.unread] ?? ("unreadable" as const) }]
+            : [],
+      );
       indexes.push({
-        project: scope.project,
-        files: files.slice(0, MAX_UNREAD),
+        project,
+        files: files.sort((a, b) => a.path.localeCompare(b.path)).slice(0, MAX_UNREAD),
         total: files.length,
-        partial: truncated || more,
+        partial: (await products.state(project)).partial,
       });
     }
     return { indexes };
@@ -112,7 +127,7 @@ export const commands = () => [
     const index = ctx.get(SearchIndex);
     const reports: IndexReport[] = [];
     for (const s of await scopesFor(ctx, Reindex, under)) {
-      const { paths, ...synced } = await index.indexes.reindex(s.scope, s.prefix, !!force);
+      const { paths, ...synced } = await index.reindex(s.scope, s.prefix, !!force);
       // counted as the caller sees them: a reindex reads nothing they may not
       const all = [...paths.documents, ...paths.removed].map((p) => `${synced.project}/${p}`);
       const seen = new Set(await index.visible(all));
