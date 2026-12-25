@@ -150,7 +150,7 @@ export const fileActions = () =>
           const whole = { title: say("action.write"), icon: "file-pen", command: WriteSite.id };
           const measure = {
             title: say("action.measure"),
-            icon: "gauge",
+            icon: "list-checks",
             command: MeasureSite.id,
             args: { uri },
           };
@@ -158,7 +158,7 @@ export const fileActions = () =>
             return [
               {
                 title: say("action.facts"),
-                icon: "list-plus",
+                icon: "file-plus",
                 command: AddFacts.id,
                 args: { uri },
               },

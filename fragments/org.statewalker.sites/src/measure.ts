@@ -23,7 +23,10 @@ const TRIES = 2;
 export function requestsFor(passages: readonly PassageOf[], claims: number): number {
   const letters = passages.reduce((n, p) => n + p.piece.text.length, 0);
   const facts = letters / 300;
-  return Math.ceil(letters / LETTERS + facts / SORTED + facts / LOOKED + claims / CLAIMS);
+  return [letters / LETTERS, facts / SORTED, facts / LOOKED, claims / CLAIMS].reduce(
+    (n, requests) => n + Math.ceil(requests),
+    0,
+  );
 }
 
 export interface MeasureOptions {

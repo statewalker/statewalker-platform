@@ -4,11 +4,13 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { FileActionsFor } from "@statewalker/system.files/api";
+import { type JobInfo, ListJobs } from "@statewalker/system.jobs/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
 import { AddFacts, MeasureSite, WriteSite } from "../src/api.js";
 import { percent, sharesOf } from "../src/coverage.js";
-import { type Json, ROOT, SITE, setup } from "./app.js";
+import { TIMES } from "../src/sites.js";
+import { type Json, ROOT, SITE, setup, until } from "./app.js";
 import { model, reset } from "./model.js";
 
 beforeEach(reset);
@@ -181,6 +183,24 @@ test("it is offered once a page is written, to those who may write; one job at a
     "Measure What It Uses of Its Files…",
   ]);
   expect(await offered("carol", `${ROOT}/${REPORT}`)).toEqual([]);
+}, 60_000);
+
+test("measuring takes the place of an update that waits, which still comes after", async () => {
+  const times = { ...TIMES };
+  // five minutes of rest: two seconds here
+  Object.assign(TIMES, { minute: 400, look: 20 });
+  try {
+    const a = await setup();
+    await a.site();
+    await a.write("src/plan.md", "# Plan\n\nPlanning starts in April.\n");
+    await until(async () =>
+      (await a.run(ListJobs)).jobs.some((j: JobInfo) => j.ended === undefined),
+    );
+    expect((await measure(a)).job).toMatchObject({ status: "complete" });
+    await until(async () => (await a.read("about/planning.md"))?.includes("April"));
+  } finally {
+    Object.assign(TIMES, times);
+  }
 }, 60_000);
 
 test("the shares: a harmonic mean, and all is said only of all", () => {
