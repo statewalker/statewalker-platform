@@ -11,7 +11,8 @@ import { type ComponentType, useSyncExternalStore } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, start } from "../client/client.js";
 import { OfferedActions, PageControl, ZoomControl } from "../client/frame.js";
-import { SHEET_VIEWER } from "../src/api.js";
+import { type Nodes, sectionStart } from "../client/headings.js";
+import { SHEET_VIEWER, SLIDES_VIEWER } from "../src/api.js";
 import fragment from "../src/index.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 
@@ -33,6 +34,19 @@ const book = vi.hoisted(() => {
   };
   return made;
 });
+const deck = vi.hoisted(() => ({
+  goToSlide: vi.fn(),
+  // biome-ignore lint/suspicious/noExplicitAny: what the viewer gives the engine
+  props: {} as Record<string, ((value?: any) => void) | undefined>,
+}));
+vi.mock("@extend-ai/react-pptx", () => ({
+  usePptxViewer: () => ({ controller: deck, ref: () => {} }),
+  usePptxViewerThumbnails: () => ({ thumbnails: [] }),
+  ReactPptxViewer: (props: typeof deck.props) => {
+    deck.props = props;
+    return <div>slides</div>;
+  },
+}));
 /** How to go to a place, as the viewer told the page. */
 const told = vi.hoisted(() => ({ goTo: undefined as GoToPlace | undefined }));
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
@@ -96,6 +110,7 @@ test("goes to the rows of another sheet, nowhere for a sheet there is not", asyn
   const Viewer = viewers().get(SHEET_VIEWER) as ComponentType<ComponentProps>;
   render(<Viewer {...propsFor({ uri: "resource://n/a.xlsx", title: "a.xlsx", rev: "1" })} />);
   await screen.findByText("grid");
+  book.highlightRanges.mockClear();
   const paid = () => screen.getByRole("tab", { name: "Paid" }).getAttribute("aria-selected");
   act(() => told.goTo?.({ sheet: "Gone", startRow: 3 }));
   expect(paid()).toBe("false");
@@ -103,6 +118,49 @@ test("goes to the rows of another sheet, nowhere for a sheet there is not", asyn
   act(() => told.goTo?.({ sheet: "Paid", startRow: 41, endRow: 80 }));
   expect(paid()).toBe("true");
   expect(book.highlightRanges.mock.calls).toEqual([["'Paid'!41:80"]]);
+});
+
+test("goes to the rows of a CSV a line is in: a field may hold line breaks", async () => {
+  const csv = 'name,note\na,"one\ntwo\nthree"\nb,x\nc,y\n';
+  start({ content: { read: async () => new TextEncoder().encode(csv), write: vi.fn() } } as never);
+  const Viewer = viewers().get(SHEET_VIEWER) as ComponentType<ComponentProps>;
+  render(<Viewer {...propsFor({ uri: "resource://n/a.csv", title: "a.csv", rev: "1" })} />);
+  await screen.findByText("grid");
+  book.highlightRanges.mockClear();
+  act(() => told.goTo?.({ startLine: 4, endLine: 6 }));
+  expect(book.highlightRanges.mock.calls).toEqual([["'Costs'!2:4"]]);
+});
+
+test("goes to a slide once the first one is drawn, the last one for one there is not", async () => {
+  start({ content: { read: vi.fn(async () => new Uint8Array(5)), write: vi.fn() } } as never);
+  const Viewer = viewers().get(SLIDES_VIEWER) as ComponentType<ComponentProps>;
+  render(<Viewer {...propsFor({ uri: "resource://n/a.pptx", title: "a.pptx", rev: "1" })} />);
+  await screen.findByText("slides");
+  const { onLoad, onSlideRendered } = deck.props;
+  act(() => onLoad?.({ document: { slides: [{ nodes: [] }, { nodes: [] }, { nodes: [] }] } }));
+  expect(told.goTo).toBeUndefined();
+  act(() => onSlideRendered?.());
+  act(() => told.goTo?.({ slide: 2 }));
+  act(() => told.goTo?.({ slide: 9 }));
+  expect(deck.goToSlide.mock.calls.map(([index]) => index)).toEqual([1, 2]);
+});
+
+test("a section of a Word document starts at its heading, its notes at the end", () => {
+  const paragraph = (text: string, headingLevel?: number) => ({
+    type: "paragraph",
+    style: { headingLevel },
+    children: [{ type: "text", text }],
+  });
+  const nodes = [
+    paragraph("intro"),
+    paragraph("Budget", 1),
+    paragraph("text"),
+    paragraph("Budget", 2),
+  ] as unknown as Nodes;
+  const starts = ["", "budget", "budget-2", "footnotes", "endnotes", "gone"].map((key) =>
+    sectionStart(nodes, key),
+  );
+  expect(starts).toEqual(["start", 1, 3, "end", "end", undefined]);
 });
 
 test("a file that cannot be read says so, in the view's language", async () => {

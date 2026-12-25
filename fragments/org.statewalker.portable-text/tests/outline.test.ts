@@ -7,7 +7,9 @@ import { publishOutline } from "../client/client.js";
 import { headingsOf } from "../client/document.js";
 import { markdownToBlocks } from "../client/markdown.js";
 
-const blocks = markdownToBlocks("intro\n\n# A *b* `c`\n\ntext\n\n### Deep\n\n- # not\n");
+const blocks = markdownToBlocks(
+  "intro\n\n# A *b* `c`\n\ntext\n\n### Deep\n\n- # not\n\n## See [the guide](guide.md)\n",
+);
 
 /** The outline published with the cursor in block `at`, and what the editor is then told. */
 function published(at?: number) {
@@ -71,6 +73,8 @@ test("goes to a section by its key, to the top for what is before the first, els
   const at = () => send.mock.lastCall?.[0].at?.anchor.path[0]._key;
   goTo({ section: "deep" });
   expect(at()).toBe(blocks[3]?._key);
+  goTo({ section: "see-the-guideguidemd" });
+  expect(at()).toBe(blocks.at(-1)?._key);
   goTo({ section: "" });
   expect(at()).toBe(blocks[0]?._key);
   send.mockClear();

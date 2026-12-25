@@ -91,3 +91,9 @@ export function createRenderer(baseUri: string | undefined): (text: string) => s
   });
   return (text) => marked.parse(text, { async: false });
 }
+
+/** The source of each heading of the document itself ("The [plan](plan.md)"), in its order. */
+export const headingSources = (text: string): string[] =>
+  new Marked({ gfm: true })
+    .lexer(text)
+    .flatMap((token) => (token.type === "heading" ? [(token as Tokens.Heading).text] : []));

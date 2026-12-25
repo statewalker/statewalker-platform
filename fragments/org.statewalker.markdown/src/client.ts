@@ -25,7 +25,7 @@ import { headingAt } from "@statewalker/system.files/addresses";
 import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
 import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.js";
-import { createRenderer } from "./render.js";
+import { createRenderer, headingSources } from "./render.js";
 import { tick, todoLines } from "./tasks.js";
 
 type Layout = "edit" | "split" | "preview";
@@ -124,11 +124,14 @@ function preview(
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
+  /** What is drawn. */
+  let text = "";
   /** The section asked for before the text came. */
   let wanted: string | undefined;
   const made = {
     element,
-    now(text: string) {
+    now(next: string) {
+      text = next;
       now(text);
       if (wanted !== undefined) made.section(wanted);
     },
@@ -141,19 +144,17 @@ function preview(
     },
     /** Shows the heading of the section `key`; the top for what is before the first. */
     section(key: string) {
-      const drawn = [...element.querySelectorAll("h1, h2, h3, h4, h5, h6")];
-      const at = headingAt(
-        key,
-        drawn.map((h) => h.textContent ?? ""),
-      );
+      // a section's key is of its heading's source, and one in a quote or a list starts none
+      const drawn = element.querySelectorAll(":scope > :is(h1, h2, h3, h4, h5, h6)");
+      const at = headingAt(key, headingSources(text));
       // its text has not come yet
       wanted = element.childElementCount ? undefined : key;
       if (key) drawn[at]?.scrollIntoView({ block: "start" });
       else element.scrollTop = 0;
     },
-    later(text: string) {
+    later(next: string) {
       clearTimeout(timer);
-      timer = setTimeout(() => made.now(text), 150);
+      timer = setTimeout(() => made.now(next), 150);
     },
     dispose: () => clearTimeout(timer),
   };

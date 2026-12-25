@@ -31,6 +31,7 @@ import {
   writeDocument,
 } from "./document.js";
 import { Links, partIn, slugsOf } from "./links.js";
+import { blocksToMarkdown } from "./markdown.js";
 import { nodes, Page } from "./nodes.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
@@ -70,12 +71,11 @@ export function publishOutline(
   context.places?.(({ section }) => {
     if (section === undefined) return;
     const now = editor.getSnapshot().context.value;
-    const found = headingsOf(now);
-    const at = headingAt(
-      section,
-      found.map((h) => h.label),
-    );
-    goTo(editor, section ? found[at]?.key : now[0]?._key);
+    const keys = new Set(headingsOf(now).map((h) => h.key));
+    const headings = now.filter((b) => keys.has(b._key));
+    // a section's key is of its heading's source
+    const sources = headings.map((b) => blocksToMarkdown([b]).replace(/^#+\s*/, ""));
+    goTo(editor, section ? headings[headingAt(section, sources)]?._key : now[0]?._key);
   });
 }
 

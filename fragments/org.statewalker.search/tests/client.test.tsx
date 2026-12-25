@@ -113,6 +113,8 @@ it("draws the blocks found; one opens its document, at its place", () => {
     place: expect.objectContaining({ section: "vector-index", startLine: 4 }),
     newTab: false,
   });
+  fireEvent.click(within(item).getByRole("button", { name: /^Open/ }), { ctrlKey: true });
+  expect(opened.mock.lastCall?.[1]).toMatchObject({ newTab: true });
 });
 
 it("says where each is in its file: a page, a slide, the rows of a sheet", () => {
