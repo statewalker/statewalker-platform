@@ -24,10 +24,9 @@ const FRESH = 5000;
 const SHOWN = 8;
 /** The largest note read for its headings and its preview, in bytes. */
 const MAX_READ = 2_000_000;
-/** The most letters of a note drawn in a preview: reading Markdown takes time, and the page waits. */
-const PREVIEWED = 10_000;
-/** The same for a note shown inside another. */
-const EMBEDDED = 50_000;
+/** The most letters of a note drawn in a preview or inside another note: reading Markdown takes
+ * time, and the page waits. */
+const DRAWN = 10_000;
 /** The most headings of a note offered, and the longest line one is read from. */
 const HEADINGS = 500;
 const LINE = 500;
@@ -145,6 +144,10 @@ export class Links {
   #asked = 0;
   /** The note read last, for the next letters of a heading typed. */
   #note: { uri: string; at: number; text: Promise<string> } | undefined;
+  /** The parts shown inside the note, each read once however often it stands there. */
+  #parts = new Map<string, { uri: string; at: number; part: Promise<Part | undefined> }>();
+  /** The last of the parts to be made into blocks: one after another. */
+  #reading: Promise<unknown> = Promise.resolve();
   #project: Promise<{ root: string; paths: readonly string[] }> | undefined;
 
   constructor(
@@ -257,19 +260,36 @@ export class Links {
   /** The first blocks of the note at `uri`, or of its part under the heading `part`. */
   async preview(uri: string, part: string): Promise<PortableTextBlock[]> {
     const text = await this.#text(uri);
-    return begin(partOf(text, part)?.text ?? text, PREVIEWED).blocks;
+    return begin(partOf(text, part)?.text ?? text, DRAWN).blocks;
   }
 
   /** What is at `place`, to show inside a note; undefined when it isn't there. */
-  async part({ uri, part }: Place): Promise<Part | undefined> {
+  part(place: Place): Promise<Part | undefined> {
+    const key = `${place.uri}#${place.part}`;
+    const known = this.#parts.get(key);
+    if (known && Date.now() - known.at <= FRESH) return known.part;
+    const part = this.#partAt(place);
+    this.#parts.set(key, { uri: place.uri, at: Date.now(), part });
+    return part;
+  }
+
+  async #partAt({ uri, part }: Place): Promise<Part | undefined> {
     if (!(await this.exists(uri))) return undefined;
-    const found = partOf(await this.#text(uri), part);
-    return found && { ...begin(found.text, EMBEDDED), ...(part ? { label: found.label } : {}) };
+    const text = await this.#text(uri);
+    const read = this.#reading.then(async () => {
+      // the page answers its member between two
+      await new Promise((next) => setTimeout(next));
+      const found = partOf(text, part);
+      return found && { ...begin(found.text, DRAWN), ...(part ? { label: found.label } : {}) };
+    });
+    this.#reading = read.catch(() => undefined);
+    return read;
   }
 
   /** The note at `uri` changed: it is read again. */
   forget(uri: string): void {
     if (this.#note?.uri === uri) this.#note = undefined;
+    for (const [key, known] of this.#parts) if (known.uri === uri) this.#parts.delete(key);
   }
 
   /** Goes where a link of the note at `base` leads, one that is drawn and not edited. */

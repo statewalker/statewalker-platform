@@ -23,9 +23,11 @@ export interface Embedding {
 }
 export const Embeds = createContext<Embedding>({ inside: [], room: { left: 0 } });
 /** The most notes drawn inside a note, how deep, and the most blocks of each. */
-export const MAX_EMBEDS = 50;
+export const MAX_EMBEDS = 20;
 const DEEP = 3;
 const DRAWN = 200;
+/** How long after a change a shown note is read again (ms): more may follow while someone types. */
+const SETTLED = 300;
 
 export const HEADINGS = { h1: "h1", h2: "h2", h3: "h3", h4: "h4", h5: "h5", h6: "h6" } as const;
 
@@ -214,9 +216,13 @@ export function Embedded({ src, alt }: { src: string; alt: string }) {
     room.left--;
     let live = true;
     let stop: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let turn = 0;
     const read = async (place: Place) => {
+      const mine = ++turn;
       const part = await links.part(place).catch(() => undefined);
-      if (live) setShown({ place, part });
+      // a later read knows better, whichever answers first
+      if (live && mine === turn) setShown({ place, part });
     };
     links
       .placeOf(src, from)
@@ -224,7 +230,8 @@ export function Embedded({ src, alt }: { src: string; alt: string }) {
         if (!live || !place) return;
         stop = watch?.(place.uri, () => {
           links.forget(place.uri);
-          void read(place);
+          clearTimeout(timer);
+          timer = setTimeout(() => void read(place), SETTLED);
         });
         return read(place);
       })
@@ -232,6 +239,7 @@ export function Embedded({ src, alt }: { src: string; alt: string }) {
     return () => {
       live = false;
       room.left++;
+      clearTimeout(timer);
       stop?.();
     };
   }, [links, watch, room, deep, src, from]);

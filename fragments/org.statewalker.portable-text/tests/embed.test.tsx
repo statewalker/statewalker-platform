@@ -34,6 +34,9 @@ async function opened(files: Record<string, string>, path: string) {
   const watched = new Map<string, Set<() => void>>();
   const open = vi.fn(async () => undefined);
   const written: string[] = [];
+  /** How long the next read of a file takes (ms). */
+  const slow = { next: 0 };
+  const reads: string[] = [];
   const context = {
     open,
     run: async (id: string, { uri = "" }: { uri?: string }) =>
@@ -41,7 +44,14 @@ async function opened(files: Record<string, string>, path: string) {
         ? { projects: [{ uri: at(""), paths: Object.keys(files) }] }
         : { exists: uri.slice(at("").length) in files },
     content: {
-      read: async (uri: string) => new TextEncoder().encode(files[uri.slice(at("").length)]),
+      read: async (uri: string) => {
+        const bytes = new TextEncoder().encode(files[uri.slice(at("").length)]);
+        reads.push(uri);
+        const wait = slow.next;
+        slow.next = 0;
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        return bytes;
+      },
     },
     watch(uri: string, changed: () => void) {
       const its = watched.get(uri) ?? new Set();
@@ -67,7 +77,7 @@ async function opened(files: Record<string, string>, path: string) {
       for (const changed of watched.get(at(name)) ?? []) changed();
     });
   const watching = () => [...watched.values()].reduce((n, its) => n + its.size, 0);
-  return { open, written, change, watching, close: () => dispose?.() };
+  return { open, written, reads, slow, change, watching, close: () => dispose?.() };
 }
 const inside = (name: string | RegExp) => screen.findByRole("region", { name });
 
@@ -137,6 +147,34 @@ test("notes that hold one another are drawn once, and one that isn't there says 
   await within(gone).findByText("Not found");
   await change("gone.md", "Here now.\n");
   await within(gone).findByText("Here now.");
+});
+
+test("an answer that comes late doesn't take the place of a newer one", async () => {
+  const { change, slow } = await opened({ "a.md": "![b](b.md)\n", "b.md": "First.\n" }, "a.md");
+  await screen.findByText("First.");
+  slow.next = 900;
+  await change("b.md", "Second.\n");
+  await act(() => new Promise((r) => setTimeout(r, 400)));
+  await change("b.md", "Third.\n");
+  await screen.findByText("Third.");
+  await act(() => new Promise((r) => setTimeout(r, 700)));
+  expect(screen.queryByText("Second.")).toBeNull();
+  screen.getByText("Third.");
+});
+
+test("a note shown many times is read once, up to its first letters", async () => {
+  const long = `Start.\n\n${"Some words here.\n\n".repeat(3000)}End.\n`;
+  const { change, reads } = await opened(
+    { "a.md": "![b](b.md)\n\n".repeat(15), "b.md": long },
+    "a.md",
+  );
+  await waitFor(() => expect(screen.getAllByText("Start.")).toHaveLength(15), { timeout: 5000 });
+  expect(screen.queryByText("End.")).toBeNull();
+  expect(screen.getAllByText("There is more in this note")).toHaveLength(15);
+  expect(reads).toHaveLength(1);
+  await change("b.md", "Short.\n");
+  await waitFor(() => expect(screen.getAllByText("Short.")).toHaveLength(15));
+  expect(reads).toHaveLength(2);
 });
 
 test("notes that hold many others end the page's work early", async () => {

@@ -148,7 +148,9 @@ function blocksOf(piece: { source: string; type: string }, definitions: string) 
     FOOTNOTE.test(markdown) ||
     (type !== "code" && (hasMath(markdown) || hidesCells(markdown)));
   if (!asText) {
-    const context = definitions && type !== "code" ? `\n\n${definitions}` : "";
+    // only what stands in brackets can name one
+    const named = definitions && type !== "code" && markdown.includes("]");
+    const context = named ? `\n\n${definitions}` : "";
     const blocks = markdownToBlocks(markdown + context);
     const exact = type === "code";
     const again = blocksToMarkdown(blocks);

@@ -51,7 +51,7 @@ To see the Markdown itself, choose **Open With…** on the file in the explorer.
 
 What is shown follows its own file, and is changed there: click its name to open it. Its links work, its tables and pictures are drawn, and its live cells show their code.
 
-A shown note can show others in turn, three deep and 50 in all. Beyond that, and for a note that would show itself, only the name stands there.`,
+A shown note can show others in turn, three deep and 20 in all, and a long one only its beginning. Beyond that, and for a note that would show itself, only the name stands there.`,
       keywords: ["embed", "transclude", "include", "insert", "section", "reuse"],
       views: [EDITOR],
     },
