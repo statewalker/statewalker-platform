@@ -56,6 +56,7 @@ test("the origins untrusted code runs on get files under a policy, and no API or
     expect(await policy(path), path).toContain("connect-src 'none'; frame-src 'none'");
   for (const path of ["/api/x", "/auth/dev-login", "/runtimes/alice/x", "/.well-known/x"])
     expect((await at(path, apart)).status, path).toBe(404);
+  expect((await at("/api/x", "SBX-0123456789abcdef.localhost.:80")).status).toBe(404);
   expect(seen).toEqual([]);
   expect((await at("/api/x", "localhost")).status).toBe(200);
 });
