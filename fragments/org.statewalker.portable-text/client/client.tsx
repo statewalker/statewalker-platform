@@ -20,6 +20,7 @@ import { isNote } from "@statewalker/system.files/addresses";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
+import { CellsOfNote, type Tell } from "./cells/page.js";
 import {
   frontMatter,
   headingsOf,
@@ -92,6 +93,8 @@ interface Shown {
   placeholder: string;
   /** Whether links are written from the top of the project. */
   fromTop: boolean;
+  /** Whether the note's cells wait for the reader to let them run. */
+  ask: boolean;
   /** Whether the note is only read. It outlives another writer's text. */
   reading: boolean;
 }
@@ -135,12 +138,17 @@ function RichText({
     pending.current = setTimeout(write, 150);
   };
   leaving.flush = () => pending.current !== undefined && write();
-  // the outline too, after a pause: of a change from anywhere, and of the cursor's moves
+  /** Tells the note's cells what it holds. */
+  const tell = useRef<Tell>(undefined);
+  // the outline and the cells too, after a pause: of a change from anywhere, and of the cursor's
+  // moves
   const outlined = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const outline = () => {
     clearTimeout(outlined.current);
     outlined.current = setTimeout(() => {
-      if (editor.current) publishOutline(editor.current, context);
+      if (!editor.current) return;
+      publishOutline(editor.current, context);
+      tell.current?.(editor.current.getSnapshot().context.value, frontMatter(front.current));
     }, 150);
   };
   // An editor belongs to the document it was started with (RichText's key): once another writer's
@@ -216,29 +224,32 @@ function RichText({
                 keys={keys}
               />
               <div className="min-h-0 flex-1 overflow-auto">
-                <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
-                  <Properties
-                    markdown={properties}
-                    reading={reading}
-                    adding={adding}
-                    setAdding={setAdding}
-                    onChange={(markdown) => {
-                      front.current = markdown
-                        ? propertiesBlock(markdown, front.current)
-                        : undefined;
-                      setProperties(markdown);
-                      changed();
-                    }}
-                  />
-                  <PortableTextEditable
-                    className="sw-pt flex-1 outline-none"
-                    data-testid="pt-editable"
-                    spellCheck={!reading}
-                    renderPlaceholder={() => (
-                      <span className="text-muted-foreground">{shown.placeholder}</span>
-                    )}
-                  />
-                </div>
+                <CellsOfNote ask={shown.ask} tell={tell}>
+                  <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
+                    <Properties
+                      markdown={properties}
+                      reading={reading}
+                      adding={adding}
+                      setAdding={setAdding}
+                      onChange={(markdown) => {
+                        front.current = markdown
+                          ? propertiesBlock(markdown, front.current)
+                          : undefined;
+                        setProperties(markdown);
+                        changed();
+                        outline();
+                      }}
+                    />
+                    <PortableTextEditable
+                      className="sw-pt flex-1 outline-none"
+                      data-testid="pt-editable"
+                      spellCheck={!reading}
+                      renderPlaceholder={() => (
+                        <span className="text-muted-foreground">{shown.placeholder}</span>
+                      )}
+                    />
+                  </div>
+                </CellsOfNote>
               </div>
             </EditorProvider>
           </Page.Provider>
@@ -347,6 +358,7 @@ export function activate(renderer: ClientRenderer): void {
         uri: props.uri,
         placeholder: props.placeholder,
         fromTop: !!props.fromTop,
+        ask: props.cells === "ask",
         reading: false,
       };
       // the Markdown these blocks save as
@@ -402,6 +414,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "placeholder", "fromTop"],
+    ["text", "uri", "placeholder", "fromTop", "cells"],
   );
 }

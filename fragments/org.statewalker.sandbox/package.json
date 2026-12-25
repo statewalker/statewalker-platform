@@ -37,6 +37,12 @@
       "import": "./dist/grant.js",
       "default": "./dist/grant.js"
     },
+    "./origin": {
+      "source": "./src/origin.ts",
+      "types": "./dist/origin.d.ts",
+      "import": "./dist/origin.js",
+      "default": "./dist/origin.js"
+    },
     "./server": {
       "source": "./src/server.ts",
       "types": "./dist/server.d.ts",

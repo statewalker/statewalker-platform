@@ -1,0 +1,224 @@
+// The page's side of a note's live cells: one hidden frame where they all run (./run.ts), and under
+// each cell's code a frame that shows its result (./show.ts). Both are on an origin apart from the
+// page, new for each open note, so that a cell can't reach the page, its member's session or
+// another note. The page sends the note's cells, tables and properties, and hears heights.
+
+import type { PortableTextBlock } from "@portabletext/editor";
+import { Button, Icon } from "@statewalker/core.ui.view-shadcn";
+import { pageTemplate, sandboxOrigin } from "@statewalker/fragment.sandbox/origin";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ID } from "../../src/api.js";
+import { t } from "../i18n.js";
+import { givenBy } from "./note.js";
+import type { FrameMessage, NoteMessage, Theme } from "./protocol.js";
+
+/** The highest a result may be, in pixels: a frame says its own height. */
+const HIGHEST = 4000;
+const SANDBOX = "allow-scripts allow-same-origin";
+
+/** Where the note's frames are: their origin, and the name of the one the cells run in. */
+interface Place {
+  origin: string;
+  run: string;
+}
+
+interface NoteCells {
+  place?: Place;
+  /** Why no cell can run here. */
+  problem?: string;
+  /** Whether the reader lets them run. */
+  allowed: boolean;
+  allow(): void;
+}
+const Live = createContext<NoteCells>({ allowed: false, allow() {} });
+
+/** A frame's page on the note's origin. */
+const address = ({ origin, run }: Place, page: string, cell = "") => {
+  const path = new URL(`./${ID}/assets/${page}.html`, import.meta.url).pathname;
+  return `${origin}${path}#${new URLSearchParams({ page: location.origin, run, cell })}`;
+};
+
+/** What the frame `frame` of the origin `origin` says, and nobody else. */
+function useSaid(
+  frame: RefObject<HTMLIFrameElement | null>,
+  origin: string | undefined,
+  heard: (message: FrameMessage) => void,
+) {
+  const latest = useRef(heard);
+  latest.current = heard;
+  useEffect(() => {
+    const listen = (event: MessageEvent) => {
+      if (!origin || event.origin !== origin) return;
+      if (event.source !== frame.current?.contentWindow) return;
+      if (event.data && typeof event.data === "object") latest.current(event.data as FrameMessage);
+    };
+    window.addEventListener("message", listen);
+    return () => window.removeEventListener("message", listen);
+  }, [frame, origin]);
+}
+
+function themeOf(element: Element): Theme {
+  const { color, fontFamily, fontSize, colorScheme } = getComputedStyle(element);
+  return { color, font: fontFamily, size: fontSize, scheme: colorScheme };
+}
+
+/** Tells the note's cells what it holds now. */
+export type Tell = (blocks: readonly PortableTextBlock[], front: string | undefined) => void;
+
+/** The cells of one open note. `tell` is given what tells them of a change. */
+export function CellsOfNote({
+  ask,
+  tell,
+  children,
+}: {
+  /** They run only once the reader says so. */
+  ask: boolean;
+  tell: RefObject<Tell | undefined>;
+  children: ReactNode;
+}) {
+  const [allowed, setAllowed] = useState(!ask);
+  const [some, setSome] = useState(false);
+  const where = useMemo((): { place?: Place; problem?: string } => {
+    try {
+      const { id, origin } = sandboxOrigin(new URL(location.href), pageTemplate());
+      return { place: { origin, run: `cells-${id}` } };
+    } catch {
+      return {
+        problem: t(
+          "cells.nowhere",
+          {},
+          "This site has no separate address to run cells on, so they don't run here",
+        ),
+      };
+    }
+  }, []);
+  const { place } = where;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const ready = useRef(false);
+  const note = useRef<Omit<NoteMessage, "type" | "theme"> | undefined>(undefined);
+  const sent = useRef("");
+  const send = () => {
+    const to = frame.current;
+    if (!to || !place || !ready.current || !note.current) return;
+    const message: NoteMessage = {
+      type: "note",
+      ...note.current,
+      theme: themeOf(to.parentElement ?? to),
+    };
+    const json = JSON.stringify(message);
+    if (json === sent.current) return;
+    sent.current = json;
+    to.contentWindow?.postMessage(message, place.origin);
+  };
+  tell.current = (blocks, front) => {
+    note.current = givenBy(blocks, front);
+    setSome(note.current.cells.length > 0);
+    send();
+  };
+  useSaid(frame, place?.origin, (message) => {
+    if (message.type !== "ready") return;
+    ready.current = true;
+    sent.current = "";
+    send();
+  });
+  const value = useMemo(
+    () => ({ ...where, allowed, allow: () => setAllowed(true) }),
+    [where, allowed],
+  );
+  return (
+    <Live.Provider value={value}>
+      {children}
+      {place && allowed && some ? (
+        // drawn, though not seen: a browser stops the animations of a hidden frame
+        <iframe
+          ref={frame}
+          name={place.run}
+          title={t("cells.running", {}, "The note's cells")}
+          src={address(place, "cells")}
+          sandbox={SANDBOX}
+          referrerPolicy="no-referrer"
+          tabIndex={-1}
+          aria-hidden
+          className="pointer-events-none fixed start-0 bottom-0 size-px border-0 opacity-0"
+        />
+      ) : null}
+    </Live.Provider>
+  );
+}
+
+/** A cell in the note: its result, and its code, which is out of view until asked for. */
+export function CellBlock({
+  id,
+  empty,
+  echo,
+  code,
+}: {
+  id: string;
+  /** It holds no code yet: there is nothing else to show. */
+  empty: boolean;
+  echo: boolean;
+  code: ReactNode;
+}) {
+  const { place, problem, allowed, allow } = useContext(Live);
+  const [open, setOpen] = useState(empty);
+  const shown = echo || open;
+  const label = shown ? t("cells.hide", {}, "Hide code") : t("cells.show", {}, "Show code");
+  return (
+    <div className="sw-pt-cell">
+      {echo ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="sw-pt-cell-code size-6 text-muted-foreground"
+          aria-label={label}
+          aria-expanded={shown}
+          title={label}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name="code-xml" className="size-4" />
+        </Button>
+      )}
+      {problem ? (
+        <p className="text-muted-foreground text-sm">{problem}</p>
+      ) : place && allowed ? (
+        <Result id={id} place={place} />
+      ) : (
+        <Button type="button" variant="ghost" size="sm" onClick={allow}>
+          <Icon name="play" /> {t("cells.run", {}, "Run the cells of this note")}
+        </Button>
+      )}
+      {shown ? code : null}
+    </div>
+  );
+}
+
+function Result({ id, place }: { id: string; place: Place }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [height, setHeight] = useState(24);
+  useSaid(frame, place.origin, (message) => {
+    if (message.type !== "height" || !Number.isFinite(message.height)) return;
+    setHeight(Math.min(HIGHEST, Math.max(8, message.height)));
+  });
+  return (
+    <iframe
+      ref={frame}
+      title={t("cells.result", {}, "Result")}
+      data-testid="pt-cell"
+      src={address(place, "cell", id)}
+      sandbox={SANDBOX}
+      referrerPolicy="no-referrer"
+      style={{ height }}
+      className="block w-full border-0"
+    />
+  );
+}

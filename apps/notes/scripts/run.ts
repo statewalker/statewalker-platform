@@ -73,10 +73,50 @@ async function attachChecks(
     const after = await outline();
     if (!after.includes("Written in tab one")) throw new Error(`tab two's outline: ${after}`);
     console.log(`   tab two heard the write of tab one; its outline: ${before} -> ${after}`);
+    await cellsCheck(one);
   } finally {
     await context.close();
     server.close();
   }
+}
+
+/** A note's live cells in their frames: a table edited in the note reaches a cell through another,
+ * and no cell reaches the page or the network. */
+async function cellsCheck(tab: Json) {
+  console.log("\n25. Live cells: a note's cells run in frames apart from the page");
+  const uri = "resource://notes/roof.md";
+  const cell = (code: string) => `\`\`\`js cell\n${code}\n\`\`\`\n\n`;
+  const text = [
+    "# Roof\n\n",
+    cell('display("to pay " + total)'),
+    cell("const total = d3.sum(tables.Costs, (d) => d.Cost)"),
+    cell('display(await fetch("/").then(() => "network", () => "no network"))'),
+    cell(
+      'const page = window.parent;\ntry { display(page.document.title) } catch { display("no page") }',
+    ),
+    "## Costs\n\n| Item | Cost |\n| --- | --- |\n| Slate | 400 |\n| Wood | 30 |\n",
+  ].join("");
+  await tab.evaluate(
+    ([uri, text]: string[]) =>
+      (window as Json).pm.call("runtime", "alice/notes", "run", "system.files/write", {
+        uri,
+        text,
+      }),
+    [uri, text],
+  );
+  await tab.locator(`[data-uri="${uri}"]`).first().click();
+  const note = tab.getByTestId("pt-editable");
+  const result = (n: number, said: string) =>
+    note.getByTestId("pt-cell").nth(n).contentFrame().getByText(said).waitFor();
+  await result(0, "to pay 430");
+  await result(2, "no network");
+  await result(3, "no page");
+  await note.getByText("30", { exact: true }).click();
+  await tab.waitForTimeout(300); // the editor hears of the click a little later
+  await tab.keyboard.press("End");
+  await tab.keyboard.type("0");
+  await result(0, "to pay 700");
+  console.log("   a cost edited in the table: to pay 430 -> 700; no network, no page");
 }
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);

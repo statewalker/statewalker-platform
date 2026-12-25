@@ -91,10 +91,15 @@ catalog:
   # has no language service to import; it is not this entry and stays as it is.
   typescript-js: npm:typescript@6.0.3
   "@lezer/highlight": ^1.2.5
+  "@observablehq/inputs": ^1.0.1
+  "@observablehq/notebook-kit": ^2.12.0
+  "@observablehq/plot": ^0.6.19
   "@portabletext/editor": ^8.3.0
   "@portabletext/markdown": ^2.9.7
   "@portabletext/plugin-table": ^2.0.31
   "@portabletext/plugin-typeahead-picker": ^7.0.32
+  d3: ^7.9.2
+  htl: ^1.0.0
   "marked": ^16.0.0
   wrangler: ^4.150.0
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1

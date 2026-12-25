@@ -70,6 +70,7 @@ import {
 } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
 import { buildRuntimeRelease } from "./archive.js";
+import { stylesLeftOut } from "./styles.js";
 import { urlsBeside } from "./urls.js";
 
 /** A WebAssembly module a bundled package imports (a Durable Object class's, statewalker-root#940:
@@ -433,7 +434,7 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       input,
       platform: "browser",
       logLevel: "warn",
-      plugins: [urlsBeside()],
+      plugins: [urlsBeside(), stylesLeftOut()],
       transform: {
         jsx: { runtime: "automatic" },
         define: { "process.env.NODE_ENV": JSON.stringify("production") },

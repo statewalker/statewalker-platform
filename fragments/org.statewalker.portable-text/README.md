@@ -1,6 +1,6 @@
 # @statewalker/fragment.portable-text
 
-Edits a Markdown file as rich text, built on Portable Text: the note's properties above its text, tables and code edited in place, and a reading view. It reads and writes the file as Markdown. It sits beside the Markdown source editor, and people choose it with Open With or the Markdown editor setting; the notes application opens its notes in it.
+Edits a Markdown file as rich text, built on Portable Text: the note's properties above its text, tables and code edited in place, live cells, and a reading view. It reads and writes the file as Markdown. It sits beside the Markdown source editor, and people choose it with Open With or the Markdown editor setting; the notes application opens its notes in it.
 
 ## Provides
 
@@ -21,10 +21,12 @@ Edits a Markdown file as rich text, built on Portable Text: the note's propertie
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
 | `org.statewalker.portable-text/links-from-top` | `false` | Links from the top of the project (boolean, group `files.editors`) |
+| `org.statewalker.portable-text/run-cells` | `true` | Run the cells of a note (boolean, group `files.editors`) |
 
 **Halves**
 
-- Client half (`../client/client.tsx`): the components `RichTextEditor`.
+- Client half (`../client/client.tsx`): the components `RichTextEditor`; pages `cells`, `cell`.
+- Assets: `cells.html`, `cell.html`.
 
 **Requires**
 
@@ -40,19 +42,23 @@ Edits a Markdown file as rich text, built on Portable Text: the note's propertie
   - **Properties** (the YAML at the top) are lines above the text: a text, a date, a check box or a list, by what each value is. An edit writes its own line and leaves the others as they are (`client/properties.ts`). A value of several lines is edited as its YAML. Insert > Property adds one.
   - **Tables** are edited in their cells, with handles that insert, move and delete rows and columns (`@portabletext/plugin-table`). A Markdown table holds a header row and one line of text a cell, so lines typed in a cell are saved with `<br />` between them.
   - **Code blocks** are edited in place, their language on their corner. What the editor has no blocks for, such as footnotes, math or a list that starts at 3, is a field with its Markdown.
+  - **Live cells** (`client/cells/`): a code block whose language is `js cell` (or `ts`, `ojs`, `html`) shows what its code gives. The cells of a note run together in Observable's notebook runtime, with Inputs, Plot, d3 and htl. They are given the note's tables, by the heading above each (`tables.Costs`), and its properties (`properties.grant`), again at each change. The button beside a result opens the code; `js cell echo` keeps it in view. Any other code block never runs.
+    - They run in frames on an origin of their own, new for each open note, taken as the sandbox takes it (`@statewalker/fragment.sandbox/origin`: `sbx-<id>.localhost` on this machine, else the host's `<meta name="sandbox-origin">`). Without one no cell runs, and the note says so. One frame runs the cells (`cells.html`, `run.ts`), and one shows each result (`cell.html`, `show.ts`). Their pages' policy allows no network, frames or forms. The page listens only to its own frames, and only for "ready" and a height.
+    - What is left: a cell that never ends keeps the note's cells busy, and the page too where the host's sandbox origins are of the page's own site.
   - **The reading view** (Ctrl+E) shows the same note with nothing to type in: a click follows a link, a task can still be ticked. While writing, Ctrl+click follows a link.
   - **Suggestions while typing** (`client/suggest.tsx`, on `@portabletext/plugin-typeahead-picker`): `[[` lists the project's notes and files, `#` after a name the headings of that note, `![` the pictures, and `/` at the start of a line the blocks to insert. What is chosen is written as a Markdown link or picture, relative to the note or, with the setting, from the top of the project. A name that no note has is offered as a new note. The files are the member's own list (`FindFiles`).
   - **The link field** (Ctrl+K) opens at the selection, with the same suggestions. It takes a web address too, and empty it removes the link.
   - **The card beside a link**, after the pointer rests on it, shows the note it leads to, or the part under its heading. For a note that isn't there it offers Create note.
   - Its **tools** are in the page's toolbox and in the Edit, Format, Insert and View menus (`context.tools`), and its headings in the page's Outline panel.
 - `./styles.css`: the tables' styles, which an application imports after the page's own.
-- A setting, `links-from-top` ("Links from the top of the project", off): how the links picked while writing are addressed.
+- A setting, `links-from-top` ("Links from the top of the project", off): how the links picked while writing are addressed. Another, `run-cells` ("Run the cells of a note", on): off, each note asks before its cells run.
 - No commands or server part.
 
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`, `./addresses`, its commands to find, look at, open and write files) and `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.sdk` (with `./a2ui`); for the client half, `@statewalker/core.ui.view-shadcn` (the properties' lines), `@portabletext/editor`, `@portabletext/markdown`, `@portabletext/plugin-table` and `@portabletext/plugin-typeahead-picker`, and `marked`, which cuts a file into its parts.
+- `@statewalker/fragment.sandbox/origin`, for the cells' frames. The page's host answers those origins with the page's own files, as it does for the sandbox.
+- `@statewalker/core.sdk` (with `./a2ui`); for the client half, `@statewalker/core.ui.view-shadcn` (the properties' lines), `@portabletext/editor`, `@portabletext/markdown`, `@portabletext/plugin-table` and `@portabletext/plugin-typeahead-picker`, Observable's `notebook-kit`, `inputs` and `plot`, `d3`, `htl`, and `marked`, which cuts a file into its parts.
 
 ## Use
 
@@ -90,6 +96,7 @@ An application includes it by listing `org.statewalker.portable-text` in its `Ap
 - `tests/properties.test.ts`: what each line of the YAML is, and that an edit writes its own line and no other.
 - `tests/editor.test.tsx`, in jsdom with the editor: opening a file writes nothing; a ticked task, a property, a code block and a field each write only their part; another writer's text is never respelled; the tools, their keys and the reading view; a link to a missing note offers to make it.
 - `tests/links.test.ts`: which notes, headings and pictures are found for what is typed, how their addresses are written, and what a preview holds.
+- `tests/cells-note.test.ts`, `tests/cells-page.test.tsx`, `tests/cells-run.test.ts`: which blocks are cells and what the note gives them; the frames, whom the page believes, when nothing runs; the cells run again when what they use changes. In a browser: `apps/notes`, `node scripts/run.ts browser`.
 - `tests/markdown.test.ts`: the Markdown round trip in the page: seeded files, what the toolbar makes, an empty document.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a note opened in the rich-text editor shows its text and saves an edit to the file; a reader is refused the editor and the note stays as it was.
 - Choosing it as the editor also runs in `apps/files/tests/editors.test.ts`.
@@ -99,6 +106,6 @@ An application includes it by listing `org.statewalker.portable-text` in its `Ap
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.sandbox`](../org.statewalker.sandbox), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

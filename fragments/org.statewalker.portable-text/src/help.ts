@@ -42,5 +42,31 @@ To see the Markdown itself, choose **Open With…** on the file in the explorer.
       ],
       views: [EDITOR],
     },
+    {
+      id: "cells",
+      group: "notes",
+      order: 0,
+      title: "Live cells",
+      text: `A live cell is a piece of JavaScript in a note, with its result in its place. It runs again when something it uses changes, as in a spreadsheet. Add one with **Live Cell** in the Insert menu, or type **/** at the start of a line.
+
+- **tables.Costs** is the table under the heading "Costs": a list of its rows, by the names of its columns. For a heading of several words, write **tables["Lamp costs"]**.
+- **properties.grant** is the property "grant" of the note.
+- A name that one cell defines can be used in every other cell of the note.
+- **Inputs**, **Plot**, **d3** and **html** are Observable's. For example, **const reserve = view(Inputs.range([0, 30]))** draws a slider whose value the other cells can use.
+
+The button beside a result shows its code. A cell whose language is **js cell echo** always shows it. A code block that is not marked **cell** never runs.
+
+Cells run apart from the page: they can't use the network, your other files or your account. To be asked before a note's cells run, turn off **Run the cells of a note** in the settings.`,
+      keywords: [
+        "observable",
+        "javascript",
+        "calculate",
+        "chart",
+        "formula",
+        "spreadsheet",
+        "notebook",
+      ],
+      views: [EDITOR],
+    },
   ],
 };
