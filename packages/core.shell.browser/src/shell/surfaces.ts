@@ -5,7 +5,12 @@
 // surface's data model at `/surface` (statewalker/statewalker-root#1007): an A2UI-only fragment
 // needs no client half.
 
-import type { PageItem, PageTranslate, SurfaceInfo } from "@statewalker/core.sdk/client";
+import type {
+  DrawThumbnail,
+  PageItem,
+  PageTranslate,
+  SurfaceInfo,
+} from "@statewalker/core.sdk/client";
 import { connectionViewOf, type ViewPlace } from "@statewalker/core.sdk/views";
 
 /** Whether `id` is this page's own connection view (`<view>@<client>`: its state of a view it
@@ -108,4 +113,14 @@ export const pageItems = {
       [...items].map(([menu, list]) => [menu, list.filter((i) => i.available?.() ?? true)]),
     );
   },
+};
+
+const thumbnails = new Map<string, DrawThumbnail>();
+
+/** What client halves draw small pictures of files with, by MIME type. */
+export const pageThumbnails = {
+  add(mime: string, draw: DrawThumbnail): void {
+    thumbnails.set(mime, draw);
+  },
+  of: (mime: string): DrawThumbnail | undefined => thumbnails.get(mime),
 };

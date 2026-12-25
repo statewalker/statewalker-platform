@@ -94,6 +94,10 @@ test("a file's properties, and a file panel on a folder", async () => {
   const { surfaceId: panel } = await run(NewPanel, { uri: "resource://notes/docs" });
   await tab.until(() => names(tab.model(panel)?.rows).length === 2);
   expect(names(tab.model(panel).rows).sort()).toEqual(["plan.md", "todo.txt"]);
+  // thumbnails are kept in the page by the files' versions
+  await tab.act(panel, "look", { look: "thumbnails" });
+  await tab.until(() => tab.model(panel).look === "thumbnails");
+  expect(tab.model(panel).rows.find((r: Json) => r.name === "todo.txt").rev).toMatch(/^9-\d+/);
 }, 60_000);
 
 test("a drop copies files where it lands, and a stranger is refused", async () => {

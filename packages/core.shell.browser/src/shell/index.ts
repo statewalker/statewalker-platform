@@ -9,6 +9,7 @@ export { type PageOptions, type PageStart, startPage } from "./page.js";
 export { openPicker, type Picker, type PickerItem, type PickerList } from "./picker.js";
 export { QrCode } from "./qr-code.js";
 export { recentFiles } from "./recent.js";
+export { pageThumbnails } from "./surfaces.js";
 export { ToolControls, useDocument, useWorkedFile } from "./tools.js";
 export {
   DRAG_TYPE,
