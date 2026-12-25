@@ -24,8 +24,9 @@ const FRESH = 5000;
 const SHOWN = 8;
 /** The largest note read for its headings and its preview, in bytes. */
 const MAX_READ = 2_000_000;
-/** The most letters of a note drawn in a preview: reading Markdown takes time, and the page waits. */
-const PREVIEWED = 10_000;
+/** The most letters of a note drawn in a preview or inside another note: reading Markdown takes
+ * time, and the page waits. */
+const DRAWN = 10_000;
 /** The most headings of a note offered, and the longest line one is read from. */
 const HEADINGS = 500;
 const LINE = 500;
@@ -124,6 +125,15 @@ export interface Place {
   part: string;
 }
 
+/** A note to show inside another, or its part under a heading. */
+export interface Part {
+  blocks: PortableTextBlock[];
+  /** The heading's words, for a part. */
+  label?: string;
+  /** Whether the note goes on. */
+  more: boolean;
+}
+
 export class Links {
   #context: InstanceContext;
   #uri: string;
@@ -134,6 +144,10 @@ export class Links {
   #asked = 0;
   /** The note read last, for the next letters of a heading typed. */
   #note: { uri: string; at: number; text: Promise<string> } | undefined;
+  /** The parts shown inside the note, each read once however often it stands there. */
+  #parts = new Map<string, { uri: string; at: number; part: Promise<Part | undefined> }>();
+  /** The last of the parts to be made into blocks: one after another. */
+  #reading: Promise<unknown> = Promise.resolve();
   #project: Promise<{ root: string; paths: readonly string[] }> | undefined;
 
   constructor(
@@ -216,19 +230,24 @@ export class Links {
     return [...found.slice(0, SHOWN - 1), { key: `+${path}`, label: name, ...fresh }];
   }
 
-  /** The project's pictures for `query`. */
-  async pictures(query: string): Promise<Target[]> {
-    const { paths, to } = await this.#here();
-    return best(
-      query,
-      paths.filter((path) => PICTURE.test(path)).map((path) => file(path, to)),
-    );
+  /** What a note can show for `query`: the project's pictures, and its other notes; after a `#`, the
+   * headings of one. */
+  async shown(query: string): Promise<Target[]> {
+    if (query.includes("#")) return query.trim().startsWith("#") ? [] : this.targets(query);
+    const { paths, from, to } = await this.#here();
+    return best(query, [
+      ...paths.filter((path) => PICTURE.test(path)).map((path) => file(path, to)),
+      ...notes(paths, to)
+        .filter((note) => note.key !== from)
+        .map((note) => ({ ...note, note: false })),
+    ]);
   }
 
-  /** The file a link leads to; undefined for the web, and for a part of the note itself. */
-  async placeOf(href: string): Promise<Place | undefined> {
-    const { root, from } = await this.#here();
-    const path = pathOf(href, from, root);
+  /** The file a link leads to, written in the note at `base` (this one); undefined for the web, and
+   * for a part of the note itself. */
+  async placeOf(href: string, base = this.#uri): Promise<Place | undefined> {
+    const { root } = await this.project();
+    const path = pathOf(href, pathOf(base, "", root) ?? "", root);
     if (!path) return undefined;
     const rest = splitHref(href)[1];
     return { path, uri: uriOf(root, path), part: partIn(rest) };
@@ -240,19 +259,47 @@ export class Links {
 
   /** The first blocks of the note at `uri`, or of its part under the heading `part`. */
   async preview(uri: string, part: string): Promise<PortableTextBlock[]> {
-    let text = await this.#text(uri);
-    if (part) {
-      const headings = headingsIn(text);
-      const index = slugsOf(headings.map((h) => h.label)).indexOf(part);
-      const heading = headings[index];
-      const next = headings.slice(index + 1).find((h) => h.level <= (heading?.level ?? 0));
-      if (heading) text = text.slice(heading.at, next?.at);
+    const text = await this.#text(uri);
+    return begin(partOf(text, part)?.text ?? text, DRAWN).blocks;
+  }
+
+  /** What is at `place`, to show inside a note; undefined when it isn't there. */
+  part(place: Place): Promise<Part | undefined> {
+    const key = `${place.uri}#${place.part}`;
+    const known = this.#parts.get(key);
+    if (known && Date.now() - known.at <= FRESH) return known.part;
+    const part = this.#partAt(place);
+    this.#parts.set(key, { uri: place.uri, at: Date.now(), part });
+    return part;
+  }
+
+  async #partAt({ uri, part }: Place): Promise<Part | undefined> {
+    if (!(await this.exists(uri))) return undefined;
+    const text = await this.#text(uri);
+    const read = this.#reading.then(async () => {
+      // the page answers its member between two
+      await new Promise((next) => setTimeout(next));
+      const found = partOf(text, part);
+      return found && { ...begin(found.text, DRAWN), ...(part ? { label: found.label } : {}) };
+    });
+    this.#reading = read.catch(() => undefined);
+    return read;
+  }
+
+  /** The note at `uri` changed: it is read again. */
+  forget(uri: string): void {
+    if (this.#note?.uri === uri) this.#note = undefined;
+    for (const [key, known] of this.#parts) if (known.uri === uri) this.#parts.delete(key);
+  }
+
+  /** Goes where a link of the note at `base` leads, one that is drawn and not edited. */
+  async follow(href: string, base = this.#uri, newTab = false): Promise<void> {
+    if (/^(https?:|mailto:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
+    else if (href.startsWith("#")) await this.open(base, newTab);
+    else {
+      const place = await this.placeOf(href, base);
+      if (place) await this.open(place.uri, newTab);
     }
-    if (text.length > PREVIEWED) {
-      const line = text.lastIndexOf("\n", PREVIEWED);
-      text = text.slice(0, line > 0 ? line : PREVIEWED);
-    }
-    return readDocument(text).blocks;
   }
 
   /** The text of the note at `uri` without its properties; empty for one too large, or gone. */
@@ -281,6 +328,24 @@ export class Links {
       await this.#context.run(WriteFile.id, { uri, text: `# ${nameOfNote(path)}\n` });
     await this.open(uri);
   }
+}
+
+/** The text under the heading whose id is `part`, up to the next of its level; the whole without one. */
+function partOf(text: string, part: string): { text: string; label?: string } | undefined {
+  if (!part) return { text };
+  const headings = headingsIn(text);
+  const index = slugsOf(headings.map((h) => h.label)).indexOf(part);
+  const heading = headings[index];
+  if (!heading) return undefined;
+  const next = headings.slice(index + 1).find((h) => h.level <= heading.level);
+  return { text: text.slice(heading.at, next?.at), label: heading.label };
+}
+
+/** The blocks of the first `most` letters of a text, whole lines. */
+function begin(text: string, most: number) {
+  const more = text.length > most;
+  const line = more ? text.lastIndexOf("\n", most) : -1;
+  return { blocks: readDocument(more ? text.slice(0, line > 0 ? line : most) : text).blocks, more };
 }
 
 /** The id after `#` in what follows an address's path. */

@@ -24,7 +24,7 @@ import {
 import { createPortal } from "react-dom";
 import { t } from "./i18n.js";
 import { best, type Links, type Place, type Target } from "./links.js";
-import { DocumentUri, StaticNote } from "./nodes.js";
+import { DocumentUri, noteIn, StaticNote } from "./static.js";
 import { BLOCKS, LISTS, STYLES } from "./tools.js";
 
 /** A panel beside a place of the page: under it, or above where there is no room. */
@@ -148,7 +148,7 @@ const blocks: readonly Block[] = [
   { key: "quote", label: "Quote", icon: "quote", style: "blockquote" },
   ...BLOCKS.map(({ id, title, icon, block }) => ({ key: id, label: title, icon, block })),
   { key: "link", label: "Link to a note", detail: "[[", icon: "link", text: "[[" },
-  { key: "picture", label: "Picture", detail: "![", icon: "image", text: "![" },
+  { key: "picture", label: "Picture or note", detail: "![", icon: "image", text: "![" },
 ];
 
 type Selected<T> = { event: TypeaheadSelectEvent<T> };
@@ -176,11 +176,21 @@ export function Suggestions({ links }: { links: Links }) {
         keyword: /(?:\[[^\]\n]*)?/,
         guard: outsideCode,
         getMatches: async ({ keyword }) =>
-          keyword.startsWith("[") ? links.pictures(keyword.slice(1)) : [],
+          keyword.startsWith("[") ? links.shown(keyword.slice(1)) : [],
         onSelect: [
           (on) => {
             const { href, label } = on.event.match;
             const image = { src: href, alt: label.replace(/\.\w+$/, "") };
+            // a note stands on lines of its own
+            if (noteIn(href))
+              return [
+                typed(on),
+                raise({
+                  type: "insert.block",
+                  block: { _type: "image", ...image } as never,
+                  placement: "auto",
+                }),
+              ];
             return [
               typed(on),
               raise({
@@ -220,7 +230,7 @@ export function Suggestions({ links }: { links: Links }) {
   return (
     <>
       <Suggest picker={pickers.link} label={t("suggest.links", {}, "Notes and files")} />
-      <Suggest picker={pickers.picture} label={t("suggest.pictures", {}, "Pictures")} />
+      <Suggest picker={pickers.picture} label={t("suggest.pictures", {}, "Pictures and notes")} />
       <Suggest picker={pickers.block} label={t("suggest.blocks", {}, "Blocks")} />
     </>
   );

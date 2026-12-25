@@ -76,8 +76,11 @@ test("after a # the headings, those of the note itself without its name", async 
   expect(await links.targets("nothing#costs")).toEqual([]);
 });
 
-test("pictures only", async () => {
-  expect(hrefs(await linksOf().links.pictures(""))).toEqual(["../Pictures/lamp.png"]);
+test("after ![ the pictures and the other notes, and the headings of one", async () => {
+  const { links } = linksOf();
+  expect(hrefs(await links.shown("lamp"))).toEqual(["../Pictures/lamp.png", "Lamp%20room.md"]);
+  expect(hrefs(await links.shown("lamp#wire"))).toEqual(["Lamp%20room.md#wire"]);
+  expect(await links.shown("#doors")).toEqual([]);
 });
 
 test("where an address leads, and what the preview of a part holds", async () => {

@@ -605,6 +605,39 @@
   color: var(--muted-foreground);
   font-style: italic;
 }
+/* A note shown inside another: a line at its side, its name above. */
+.sw-pt-embed {
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 16px;
+}
+.sw-pt-embed-name {
+  color: var(--muted-foreground);
+  font-size: 0.86em;
+  margin-bottom: 0.4em;
+}
+.sw-pt-embed-name .sw-pt-link {
+  color: inherit;
+  text-decoration: none;
+}
+.sw-pt-embed-name .sw-pt-link:is(:hover, :focus-visible) {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.sw-pt-embed .sw-pt > :first-child {
+  margin-top: 0;
+}
+.sw-pt-embed .sw-pt > :last-child {
+  margin-bottom: 0;
+}
+.sw-pt-table {
+  border-collapse: collapse;
+  margin: 0 0 1em;
+}
+.sw-pt-table :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  text-align: start;
+}
 .sw-pt-callout {
   border-inline-start: 3px solid var(--primary);
   background: var(--muted);

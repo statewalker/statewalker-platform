@@ -20,7 +20,7 @@ export const richTextHelp: HelpContribution = {
 
 **Links**
 
-- Type **[[** and a part of a name to link to a note or a file. After the name, **#** lists the headings of that note; **[[#** lists this note's own. **![** lists the pictures.
+- Type **[[** and a part of a name to link to a note or a file. After the name, **#** lists the headings of that note; **[[#** lists this note's own. **![** lists the pictures, and the notes to show inside this one.
 - A name that no note has can still be chosen, as **New note**. The note is made when you follow the link and choose **Create note**.
 - **Ctrl+K** makes the selected words a link, or changes the link you are in. Type a name to look for, or a web address.
 - A **click** follows a link in the same tab, where Back (Ctrl+Alt+Left) returns; **Ctrl+click** opens it in a new tab. Rest the pointer on a link to see the note it leads to.
@@ -40,6 +40,19 @@ To see the Markdown itself, choose **Open With…** on the file in the explorer.
         "reading view",
         "task",
       ],
+      views: [EDITOR],
+    },
+    {
+      id: "embeds",
+      group: "notes",
+      order: 0,
+      title: "A note inside another",
+      text: `A note can show another one, or the part of it under a heading. Type **![** and a part of its name, then **#** for its headings. In the file it is written as a picture is: \`![Costs](Roof.md#costs)\`.
+
+What is shown follows its own file, and is changed there: click its name to open it. Its links work, its tables and pictures are drawn, and its live cells show their code.
+
+A shown note can show others in turn, three deep and 20 in all, and a long one only its beginning. Beyond that, and for a note that would show itself, only the name stands there.`,
+      keywords: ["embed", "transclude", "include", "insert", "section", "reuse"],
       views: [EDITOR],
     },
     {

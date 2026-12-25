@@ -1350,7 +1350,15 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // Each defines its components before the first surface arrives, and gives the adapters it
   // provides on this page's own Workspace, built with the same tokens as the runtime's.
   const link: RuntimeLink = { run: (command, args) => rt("run", command, args), content };
-  const page = pageRegistry(link);
+  const page = pageRegistry({
+    ...link,
+    watch: (uri, changed) => {
+      const { workspace } = attached;
+      // made here, so that a lost connection tells of it too
+      const own = workspace.resource(uri).uri;
+      return workspace.onChange((other) => other === own && changed());
+    },
+  });
   const snapshot = (await rt("attach")) as AttachSnapshot;
   const halves: ClientHalf[] = [];
   const starts: NonNullable<ClientModule["start"]>[] = [];

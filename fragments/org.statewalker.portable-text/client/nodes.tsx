@@ -9,22 +9,17 @@ import {
   defineDecorator,
   defineInlineObject,
   defineTextBlock,
-  type PortableTextBlock,
   type PortableTextObject,
   type PortableTextTextBlock,
   useEditor,
 } from "@portabletext/editor";
-import type { ResourceContent } from "@statewalker/core.sdk/client";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef } from "react";
 import { cellOf } from "./cells/note.js";
 import { CellBlock } from "./cells/page.js";
 import { languageOf } from "./document.js";
 import { t } from "./i18n.js";
+import { Embedded, FileImage, HEADINGS, noteIn, StaticBlocks, safeHref, str } from "./static.js";
 
-/** The document's URI, so relative image paths resolve against it. */
-export const DocumentUri = createContext<string | undefined>(undefined);
-/** Resources' bytes through the runtime's content route: images next to the document. */
-export const Content = createContext<ResourceContent | undefined>(undefined);
 /** Whether the note is only read, what opens a link's target, and what shows it beside the link
  * while the pointer rests there. */
 export const Page = createContext<{
@@ -36,8 +31,6 @@ export const Page = createContext<{
   follow() {},
   rest() {},
 });
-
-const HEADINGS = { h1: "h1", h2: "h2", h3: "h3", h4: "h4", h5: "h5", h6: "h6" } as const;
 
 const textBlock = defineTextBlock({
   type: "block",
@@ -151,10 +144,6 @@ function LinkText({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** A link's address for the browser: the web's and mail's, and a path; never a script's. */
-const safeHref = (href: string) =>
-  /^(https?:|mailto:)/i.test(href) || !/^[^/?#]*:/.test(href) ? href : undefined;
-
 /** A non-editable block: the drawing, then the engine's caret anchor. */
 function ObjectBlock({
   attributes,
@@ -176,95 +165,6 @@ function ObjectBlock({
         {body}
       </div>
       {children}
-    </div>
-  );
-}
-
-const str = (value: unknown) => (typeof value === "string" ? value : "");
-
-/** Text blocks inside an object (callouts): their text with the common marks. */
-export function StaticBlocks({ value }: { value: unknown }) {
-  if (!Array.isArray(value)) return null;
-  return (
-    <>
-      {value.map((block, i) => {
-        const b = block as PortableTextTextBlock & { _key?: string };
-        if (b._type !== "block" || !Array.isArray(b.children)) return null;
-        const defs = new Map((b.markDefs ?? []).map((def) => [def._key, def]));
-        return (
-          <span key={b._key ?? i} className="sw-pt-static">
-            {b.children.map((child, j) => {
-              const c = child as { _key?: string; text?: string; marks?: string[] };
-              let out: ReactNode = c.text ?? "";
-              for (const mark of c.marks ?? []) {
-                if (mark === "strong") out = <strong>{out}</strong>;
-                else if (mark === "em") out = <em>{out}</em>;
-                else if (mark === "code") out = <code className="sw-pt-code">{out}</code>;
-                else if (mark === "strike-through") out = <s>{out}</s>;
-                else if (defs.get(mark)?._type === "link")
-                  out = <span className="sw-pt-link">{out}</span>;
-              }
-              return <span key={c._key ?? j}>{out}</span>;
-            })}
-          </span>
-        );
-      })}
-    </>
-  );
-}
-
-/** The most blocks of a note that a preview draws. */
-const PREVIEWED = 12;
-
-/** The beginning of a note as it reads, for a preview. */
-export function StaticNote({ blocks }: { blocks: readonly PortableTextBlock[] }) {
-  return (
-    <div className="sw-pt text-sm">
-      {blocks.slice(0, PREVIEWED).map((block) => {
-        const { _key: key, _type: type } = block;
-        const node = block as unknown as Record<string, unknown>;
-        const text = <StaticBlocks value={[block]} />;
-        if (type === "code")
-          return (
-            <pre key={key} className="sw-pt-pre">
-              {str(node.code)}
-            </pre>
-          );
-        if (type === "source")
-          return (
-            <pre key={key} className="sw-pt-pre">
-              {str(node.markdown)}
-            </pre>
-          );
-        if (type === "image")
-          return (
-            <FileImage key={key} src={str(node.src)} alt={str(node.alt)} className="sw-pt-image" />
-          );
-        if (type === "horizontal-rule") return <hr key={key} className="sw-pt-hr" />;
-        if (type === "callout")
-          return (
-            <p key={key}>
-              <StaticBlocks value={node.content} />
-            </p>
-          );
-        if (type !== "block") return null;
-        if (node.listItem)
-          return (
-            <div
-              key={key}
-              className="sw-pt-li"
-              data-list-item={node.listItem}
-              data-level={Math.min(Number(node.level ?? 1), 4)}
-            >
-              {node.listItem === "task" ? (
-                <input type="checkbox" disabled checked={!!node.checked} readOnly />
-              ) : null}
-              <div className="sw-pt-li-body">{text}</div>
-            </div>
-          );
-        const Tag = HEADINGS[node.style as keyof typeof HEADINGS] ?? "p";
-        return <Tag key={key}>{text}</Tag>;
-      })}
     </div>
   );
 }
@@ -311,58 +211,19 @@ const codeBlock = defineBlockObject({
   ),
 });
 
-/** An image's source: web and data URLs as they are, paths read through the files commands. */
-export function FileImage({
-  src,
-  alt,
-  className,
-}: {
-  src: string;
-  alt: string;
-  className: string;
-}) {
-  const base = useContext(DocumentUri);
-  const content = useContext(Content);
-  const [url, setUrl] = useState<string | undefined>();
-  useEffect(() => {
-    if (/^(https?|data|blob):/i.test(src)) {
-      setUrl(src);
-      return;
-    }
-    let target: string | undefined;
-    try {
-      target = base ? new URL(src, base).href : undefined;
-    } catch {
-      target = undefined;
-    }
-    if (!target?.startsWith("resource:") || !content) return;
-    let current = true;
-    const ext = target.split(".").pop()?.toLowerCase();
-    const type = ext === "svg" ? "image/svg+xml" : ext === "jpg" ? "image/jpeg" : `image/${ext}`;
-    content
-      .read(decodeURI(target))
-      .then((bytes) => {
-        if (current && bytes) setUrl(URL.createObjectURL(new Blob([bytes.slice()], { type })));
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [src, base, content]);
-  return url ? (
-    <img src={url} alt={alt} className={className} />
-  ) : (
-    <span className="sw-pt-missing">{alt || src}</span>
-  );
-}
-
 const image = defineBlockObject({
   type: "image",
   render: ({ attributes, children, node, selected }) => (
     <ObjectBlock
       attributes={attributes}
       selected={selected}
-      body={<FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-image" />}
+      body={
+        noteIn(node.src) ? (
+          <Embedded src={noteIn(node.src)} alt={str(node.alt)} />
+        ) : (
+          <FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-image" />
+        )
+      }
     >
       {children}
     </ObjectBlock>
@@ -374,7 +235,12 @@ const inlineImage = defineInlineObject({
   render: ({ attributes, children, node }) => (
     <span {...attributes}>
       <span contentEditable={false}>
-        <FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-inline-image" />
+        {noteIn(node.src) ? (
+          // among words there is room for its name alone
+          <LinkText href={noteIn(node.src)}>{str(node.alt) || str(node.src)}</LinkText>
+        ) : (
+          <FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-inline-image" />
+        )}
       </span>
       {children}
     </span>

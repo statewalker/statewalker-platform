@@ -31,9 +31,10 @@ import {
   writeDocument,
 } from "./document.js";
 import { Links, partIn, slugsOf } from "./links.js";
-import { Content, DocumentUri, nodes, Page } from "./nodes.js";
+import { nodes, Page } from "./nodes.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
+import { Content, DocumentUri, Embeds, MAX_EMBEDS } from "./static.js";
 import {
   type Shown as Card,
   type Edited,
@@ -171,6 +172,10 @@ function RichText({
     () => new Links(context, uri, fromTop, () => editor.current?.getSnapshot().context.value ?? []),
     [context, uri, fromTop],
   );
+  const embeds = useMemo(
+    () => ({ links, watch: context.watch, inside: [uri], room: { left: MAX_EMBEDS } }),
+    [links, context, uri],
+  );
   const [edited, setEdited] = useState<Edited>();
   const card = useLinkCard(links, editor);
   return (
@@ -188,71 +193,73 @@ function RichText({
     >
       <Content.Provider value={context.content}>
         <DocumentUri.Provider value={shown.uri}>
-          <Page.Provider value={{ follow: card.follow, rest: card.rest, reading }}>
-            <EditorProvider
-              initialConfig={{
-                schemaDefinition,
-                initialValue: shown.document.blocks.filter((block) => !isProperties(block)),
-                readOnly: reading,
-              }}
-            >
-              <EditorRefPlugin ref={editor} />
-              <EventListenerPlugin
-                on={(event) => {
-                  if (gone.current) return;
-                  if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
-                    outline();
-                  if (event.type === "mutation") changed();
-                  else if (event.type === "operation" && event.origin === "local") changed();
+          <Embeds.Provider value={embeds}>
+            <Page.Provider value={{ follow: card.follow, rest: card.rest, reading }}>
+              <EditorProvider
+                initialConfig={{
+                  schemaDefinition,
+                  initialValue: shown.document.blocks.filter((block) => !isProperties(block)),
+                  readOnly: reading,
                 }}
-              />
-              <NodePlugin nodes={nodes} />
-              <table.Plugin />
-              <Mode reading={reading} />
-              {reading ? null : <Suggestions links={links} />}
-              {edited ? (
-                <LinkField edited={edited} links={links} close={() => setEdited(undefined)} />
-              ) : null}
-              {card.element}
-              <PageTools
-                context={context}
-                reading={reading}
-                setReading={setReading}
-                addProperty={() => setAdding(true)}
-                editLink={() => editor.current && setEdited(editedLink(editor.current))}
-                onSave={save}
-                keys={keys}
-              />
-              <div className="min-h-0 flex-1 overflow-auto">
-                <CellsOfNote ask={shown.ask} tell={tell}>
-                  <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
-                    <Properties
-                      markdown={properties}
-                      reading={reading}
-                      adding={adding}
-                      setAdding={setAdding}
-                      onChange={(markdown) => {
-                        front.current = markdown
-                          ? propertiesBlock(markdown, front.current)
-                          : undefined;
-                        setProperties(markdown);
-                        changed();
-                        outline();
-                      }}
-                    />
-                    <PortableTextEditable
-                      className="sw-pt flex-1 outline-none"
-                      data-testid="pt-editable"
-                      spellCheck={!reading}
-                      renderPlaceholder={() => (
-                        <span className="text-muted-foreground">{shown.placeholder}</span>
-                      )}
-                    />
-                  </div>
-                </CellsOfNote>
-              </div>
-            </EditorProvider>
-          </Page.Provider>
+              >
+                <EditorRefPlugin ref={editor} />
+                <EventListenerPlugin
+                  on={(event) => {
+                    if (gone.current) return;
+                    if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
+                      outline();
+                    if (event.type === "mutation") changed();
+                    else if (event.type === "operation" && event.origin === "local") changed();
+                  }}
+                />
+                <NodePlugin nodes={nodes} />
+                <table.Plugin />
+                <Mode reading={reading} />
+                {reading ? null : <Suggestions links={links} />}
+                {edited ? (
+                  <LinkField edited={edited} links={links} close={() => setEdited(undefined)} />
+                ) : null}
+                {card.element}
+                <PageTools
+                  context={context}
+                  reading={reading}
+                  setReading={setReading}
+                  addProperty={() => setAdding(true)}
+                  editLink={() => editor.current && setEdited(editedLink(editor.current))}
+                  onSave={save}
+                  keys={keys}
+                />
+                <div className="min-h-0 flex-1 overflow-auto">
+                  <CellsOfNote ask={shown.ask} tell={tell}>
+                    <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
+                      <Properties
+                        markdown={properties}
+                        reading={reading}
+                        adding={adding}
+                        setAdding={setAdding}
+                        onChange={(markdown) => {
+                          front.current = markdown
+                            ? propertiesBlock(markdown, front.current)
+                            : undefined;
+                          setProperties(markdown);
+                          changed();
+                          outline();
+                        }}
+                      />
+                      <PortableTextEditable
+                        className="sw-pt flex-1 outline-none"
+                        data-testid="pt-editable"
+                        spellCheck={!reading}
+                        renderPlaceholder={() => (
+                          <span className="text-muted-foreground">{shown.placeholder}</span>
+                        )}
+                      />
+                    </div>
+                  </CellsOfNote>
+                </div>
+              </EditorProvider>
+            </Page.Provider>
+          </Embeds.Provider>
         </DocumentUri.Provider>
       </Content.Provider>
     </div>
