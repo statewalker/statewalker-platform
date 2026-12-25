@@ -45,7 +45,10 @@ export default defineFragment({
     objects: [
       {
         name: "COUNTER",
-        module: new URL("./counter.ts", import.meta.url).pathname,
+        // read by the build alone: a Worker's modules may have no address (workerd's compat dates)
+        module: import.meta.url
+          ? new URL("./counter.ts", import.meta.url).pathname
+          : "./counter.ts",
         export: "Counter",
       },
     ],

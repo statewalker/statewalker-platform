@@ -228,7 +228,7 @@ test("a fragment instance's server half keeps tables of its own in its own SQL s
 // A turn's writes are committed after it. A host that closes between the two drops them, and the
 // commit left over must not throw: nothing could catch it, and the process would end with it. The
 // call that wrote fails, though: it must not say that its writes are saved.
-// CellB 0.30 and 0.31 let it throw; `patches/cellb.patch` holds the fix until a CellB has it.
+// CellB before 0.31.1 let it throw.
 const Busy = commandToken("org.example.busy/work", {
   title: "Work",
   input: s.json<Record<string, never>>({ type: "object" }),
