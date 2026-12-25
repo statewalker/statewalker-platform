@@ -49,6 +49,7 @@
       "@statewalker/indexer-model2vec": "file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz"
     },
     "patchedDependencies": {
+      "@statewalker/cellb@0.30.0": "patches/cellb.patch",
       "unpdf": "patches/unpdf.patch"
     }
   }
