@@ -72,7 +72,7 @@ export interface Ways {
 const TEXT = "text";
 const text = newFullTextAccess(TEXT);
 /** How deep a search reads into an index at most, looking for hits the caller may read. */
-const MAX_DEPTH = 2000;
+const MAX_DEPTH = 2560;
 const VECTOR = "vector";
 const vector = newVectorAccess(VECTOR);
 const GRAMS = "grams";
@@ -408,10 +408,9 @@ function readable({ access }: Ctx) {
   const allowed = new Map<string, boolean>();
   return async (uris: string[]): Promise<(uri: string) => boolean> => {
     const unknown = [...new Set(uris.filter((u) => !allowed.has(u)))];
-    if (unknown.length) {
-      const checked = await access.check(unknown);
-      for (const u of unknown) allowed.set(u, checked[u] !== "hidden");
-    }
+    // asked in any case: how long a search takes must not tell that a hidden file matched
+    const checked = await access.check(unknown.length ? unknown : uris.slice(0, 1));
+    for (const u of unknown) allowed.set(u, checked[u] !== "hidden");
     return (uri) => allowed.get(uri) === true;
   };
 }
@@ -429,12 +428,11 @@ async function bestOf(
   const extensions = options.extensions?.length
     ? new Set(options.extensions.map((e) => e.replace(/^\./, "").toLowerCase()))
     : undefined;
-  for (let depth = Math.max(enough * 4, 40); ; depth *= 4) {
+  for (let depth = Math.max(enough * 4, 40); ; depth = Math.min(depth * 4, MAX_DEPTH)) {
     const found = await ask(depth, scope.prefix ? [pathOf(scope.prefix)] : undefined);
     const candidates = found.filter(
       (r) => inScope(r.path) && (!extensions || extensions.has(extensionOf(r.path))),
     );
-    // asked in any case: how long a search takes must not tell that a hidden file matched
     const uris = candidates.map((r) => uriOf(scope.project, r.path));
     const sees = await may([scope.project, ...uris]);
     const seen = candidates.filter((r) => sees(uriOf(scope.project, r.path)));
@@ -534,15 +532,20 @@ async function byParts(
   for (const scope of scopes) {
     const index = await gramsOf(ctx, scope.project);
     if (!index) continue;
+    // looked up once, as deep as it goes: each lookup reads all the blocks that hold the part
+    const found: Omit<Found, "scope">[] = [];
+    let asked = 0;
     all.push(
       ...(await bestOf(scope, options, enough, may, async (depth, paths) => {
-        const found: Omit<Found, "scope">[] = [];
-        const query = { pattern, regex: true, caseSensitive: false, topK: depth };
+        if (depth <= asked) return found.slice(0, depth);
+        asked = Math.max(depth, MAX_DEPTH);
+        found.length = 0;
+        const query = { pattern, regex: true, caseSensitive: false, topK: asked };
         for await (const r of grams.get(index).search({ ...query, ...(paths ? { paths } : {}) })) {
           const end = r.matches[0]?.end ?? 0;
           found.push({ path: r.path.slice(1), block: Number(r.blockId), score: 1 / end, part });
         }
-        return found;
+        return found.slice(0, depth);
       })),
     );
   }
