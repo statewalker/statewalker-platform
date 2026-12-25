@@ -490,10 +490,13 @@ function GroupHistory({ activePanel }: IDockviewHeaderActionsProps) {
 }
 
 /** Unfolds the side a view goes to. */
-const revealAt = (api: DockviewApi, { position }: Spot) =>
-  position &&
-  "referencePanel" in position &&
-  pageSides.reveal(api.getPanel(position.referencePanel)?.group.id);
+function revealAt(api: DockviewApi, { position }: Spot, dir: TextDirection) {
+  if (!position) return;
+  if ("referencePanel" in position)
+    pageSides.reveal(api.getPanel(position.referencePanel)?.group.id);
+  // in a column of its own at an edge, beside those folded there
+  else pageSides.unfold((position.direction === "left") === (dir === "ltr") ? "start" : "end");
+}
 
 /** The panels brought to the front, the last one first; kept as the dock is drawn again (another
  * device mode or direction, the explorer opened again). */
@@ -582,7 +585,7 @@ function Dock({
           const surfaceId = viewIn(panel);
           rememberChoice(client, RUNTIME, mode, surfaceId, zone);
           const spot = spotFor(api, client, dir, recent, id, zone, surfaceId);
-          revealAt(api, spot);
+          revealAt(api, spot, dir);
           moveTo(api, panel, spot, dir);
         },
       })),
@@ -667,7 +670,7 @@ function Dock({
         ? recent.map((r) => api.getPanel(r)).find(isFile)
         : undefined;
       if (beside) spot.position = { referencePanel: beside.id, direction: "within" };
-      revealAt(api, spot);
+      revealAt(api, spot, dir);
       api.addPanel({
         id,
         component: "surface",
@@ -857,8 +860,11 @@ function Stack({
   }, [awaited, awaitedIsHere]);
   const [seen, setSeen] = useState<string[]>([]);
   useEffect(() => {
-    if (wanted && ids.includes(wanted)) latest.current(wanted);
-  }, [wanted, ids]);
+    if (!wanted || !ids.includes(wanted)) return;
+    latest.current(wanted);
+    // in front already: nothing changes that would tell
+    if (wanted === active) pageTabs.inFront(wanted);
+  }, [wanted, ids, active]);
   const surfaceId = useSyncExternalStore(pageTabs.subscribe, () => pageTabs.surfaceOf(active));
   // the view on screen, told to the runtime (File Properties shows its file); the phone's layout
   // is the view in front, kept and restored as the dock's are (N7)

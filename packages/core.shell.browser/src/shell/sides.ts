@@ -138,15 +138,19 @@ export class Sides {
     const columns = shown()
       .map((group) => ({ group, rect: group.element.getBoundingClientRect() }))
       .sort((a, b) => a.rect.left - b.rect.left)
-      // of groups one above the other, one tells the width
-      .filter(({ rect }) => {
-        if (rect.left < end - 2) return false;
-        end = rect.right;
-        return true;
-      })
-      .map(({ group }) => ({
+      // of groups one above the other, one of the centre tells the width, else the first
+      .reduce<{ group: DockviewGroupPanel; rect: DOMRect; main: boolean }[]>((found, next) => {
+        const main = this.#isMain(next.group);
+        const last = found.at(-1);
+        if (!last || next.rect.left >= end - 2) found.push({ ...next, main });
+        else if (main && !last.main && next.rect.left <= last.rect.left + 2)
+          found[found.length - 1] = { ...next, main };
+        end = Math.max(end, next.rect.right);
+        return found;
+      }, [])
+      .map(({ group, main }) => ({
         group,
-        main: this.#isMain(group),
+        main,
         width: widths[group.id] ?? before.get(group.id) ?? group.api.width,
       }));
     const total = columns.reduce((n, { group }) => n + group.api.width, 0);
