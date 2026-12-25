@@ -2,10 +2,10 @@
 // from the files a person chose, following a tree of topics (its `contents.md`). Every statement
 // comes from those files, links its source, and is verified before its page is saved.
 
-import { declare, s } from "@statewalker/core.sdk/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.sites";
-const { command, adapter } = declare(ID);
+const { command, adapter, change, key } = declare(ID);
 
 /** Where a page of a site stands. */
 export const PAGE_STATES = [
@@ -53,7 +53,12 @@ export const NewSite = command("new", {
   title: "Write a Site from Files…",
   expose: ["agent", "mcp"],
   input: s.strict({
-    from: s.optional(s.string({ description: "The folder the first source is, by its URI" })),
+    from: s.optional(
+      s.string({
+        description:
+          "The folder the first source is, by its URI; when absent, the project, asked for when there are several",
+      }),
+    ),
     name: s.optional(
       s.string({ description: "Its name, and its folder's; asked in a dialog when absent" }),
     ),
@@ -157,6 +162,54 @@ export const SiteStatus = command("status", {
   }),
   errors: { "no-site": NoSite },
 });
+
+/** Where a whole site stands: the most urgent of what can be said of it. */
+export const SITE_STATES = [
+  /** The assistant writes its pages now. */
+  "writing",
+  "measuring",
+  /** Pages were not written: the model did not answer. */
+  "failed",
+  /** Its contents page has a line that cannot be followed. */
+  "problems",
+  /** Pages are planned or out of date. */
+  "waiting",
+  "current",
+] as const;
+export type SiteStanding = (typeof SITE_STATES)[number];
+
+const SiteInfoSchema = s.object({
+  uri: s.string(),
+  title: s.string(),
+  state: s.enum(SITE_STATES),
+  pages: s.integer(),
+  waiting: s.integer({ description: "Pages planned or out of date" }),
+  failed: s.integer({ description: "Pages that could not be written" }),
+});
+export type SiteInfo = Infer<typeof SiteInfoSchema>;
+
+/** The sites the caller may read, by title. */
+export const ListSites = command("list", {
+  title: "List Sites",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {},
+  output: s.object({ sites: s.array(SiteInfoSchema) }),
+});
+
+/** Opens the caller's Sites view. */
+export const ShowSites = command("show", {
+  title: "Sites",
+  access: "read",
+  input: {},
+  output: s.object({ surfaceId: s.string() }),
+});
+
+export const SITES_TYPE = key("sites");
+/** A member's own Sites view. */
+export const sitesView = (user: string) => `sites:${encodeURIComponent(user)}`;
+/** A site was made, moved on, or went. */
+export const SitesChanged = change("sites-changed");
 
 /** What a job does with a site: "write" its pages, only "mark" those its files changed, or
  * "measure" what it uses of its files. */

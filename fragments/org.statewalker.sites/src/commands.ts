@@ -1,21 +1,34 @@
 // The sites' commands. Each acts as its caller: a site they do not see is answered as none, and
 // writing one, or making one, needs write access to its folder.
 
-import { Access, type CommandScope, type Ctx, command, fail } from "@statewalker/core.sdk";
+import {
+  Access,
+  type CommandScope,
+  type Ctx,
+  command,
+  fail,
+  Projects,
+  Views,
+} from "@statewalker/core.sdk";
 import { Products } from "@statewalker/fragment.build/api";
 import { FileContent, OpenResource, ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import {
   AddFacts,
+  ListSites,
   MeasureSite,
   NewSite,
   RewritePage,
+  ShowSites,
+  SITES_TYPE,
   SiteJobs,
   SiteStatus,
+  sitesView,
   WriteSite,
 } from "./api.js";
 import { CONTENTS, parseContents, writeContents } from "./contents.js";
 import { addressOf, type Corpus, corpusOf, projectOf, type SitePlace, siteAt } from "./corpus.js";
+import { overview } from "./overview.js";
 import { propose } from "./prompts.js";
 import { sayIn, sitesOf } from "./sites.js";
 import type { Say } from "./texts.js";
@@ -124,6 +137,31 @@ async function outline(ctx: Ctx, project: string, corpus: Corpus) {
   );
 }
 
+/** The project a new site goes in, when nobody named a folder: the only one the caller may write
+ * to, or the one they pick. */
+const PICKED = 8;
+async function pickProject(ctx: Ctx, say: Say): Promise<string | undefined> {
+  const { workspace, caller } = ctx;
+  const projects = workspace.registry.has(Projects.id)
+    ? await workspace.require(Projects).list(caller ? { caller } : {})
+    : [];
+  const places = projects.length
+    ? projects.map(({ uri, name }) => ({ uri, name }))
+    : workspace.mounts().map(({ root }) => ({ uri: root, name: root.replace(/^.*:\/\//, "") }));
+  const own = places.filter(({ uri }) => mayWrite(ctx, uri.replace(/\/+$/, "")));
+  if (own.length < 2) return own[0]?.uri;
+  if (own.length > PICKED) return undefined;
+  const answer = await ask(ctx, {
+    title: say("new.where"),
+    message: say("new.where.message"),
+    choices: [
+      ...own.map(({ name }, i) => ({ id: String(i), label: name })),
+      { id: "cancel", label: say("cancel") },
+    ],
+  });
+  return own[Number(answer.choice)]?.uri ?? "";
+}
+
 async function newSite(
   ctx: Ctx,
   input: { from?: string; name?: string; sources?: string[]; write?: boolean },
@@ -131,8 +169,10 @@ async function newSite(
   const { workspace } = ctx;
   const say = await sayIn(workspace);
   // where: the project of the folder it is about
-  if (!input.from) return fail(NewSite, "no-folder", {});
-  const from = workspace.resource(input.from);
+  const folderUri = input.from ?? (input.name === undefined && (await pickProject(ctx, say)));
+  if (folderUri === "") return { cancelled: true as const };
+  if (!folderUri) return fail(NewSite, "no-folder", {});
+  const from = workspace.resource(folderUri);
   const at = [from.mount.root.replace(/\/+$/, ""), from.path].filter(Boolean).join("/");
   const project = await projectOf(workspace, at);
   if (!project || rights(ctx, at) === "hidden") return fail(NewSite, "no-folder", {});
@@ -278,6 +318,35 @@ export const commands = () => [
     );
     return "job" in started ? started : fail(AddFacts, "busy", { job: started.busy });
   }),
+  command(ListSites, async (ctx) => {
+    const level = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).level;
+    const sites = await overview(ctx.workspace, {
+      may: (uri) => rights(ctx, uri),
+      stops: (starter) => level === "admin" || starter === whose(ctx),
+    });
+    return {
+      sites: sites.map(({ uri, title, state, pages, waiting, failed }) => ({
+        uri,
+        title,
+        state,
+        pages,
+        waiting,
+        failed,
+      })),
+    };
+  }),
+  command(
+    ShowSites,
+    async (ctx) => {
+      const user = whose(ctx);
+      return {
+        surfaceId: await ctx
+          .get(Views)
+          .open({ id: sitesView(user), type: SITES_TYPE, params: user ? { user } : {} }),
+      };
+    },
+    { menu: { menu: "view", group: "assistant", order: 5, icon: "library" } },
+  ),
   command(SiteStatus, async (ctx, { uri }) => {
     const site = await siteFor(ctx, uri);
     if (!site) return fail(SiteStatus, "no-site", { uri });

@@ -3,13 +3,29 @@
 // time: what changes meanwhile starts another when it ends.
 
 import { Access, type JobInfo, Jobs, Settings, type Workspace } from "@statewalker/core.sdk";
+import { Products } from "@statewalker/fragment.build/api";
 import { Model, type ModelApi } from "@statewalker/system.agents/api";
 import { FileContent, FileInfoChanged, ProjectChanges } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID, type PageState, SiteJobs, type SiteJobsApi, type WriteParams } from "./api.js";
+import {
+  ID,
+  type PageState,
+  SiteJobs,
+  type SiteJobsApi,
+  SitesChanged,
+  type WriteParams,
+} from "./api.js";
 import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from "./contents.js";
-import { addressOf, type Corpus, corpusOf, type SitePlace, siteAt, textAt } from "./corpus.js";
+import {
+  addressOf,
+  type Corpus,
+  corpusOf,
+  type SitePlace,
+  siteAt,
+  sitesIn,
+  textAt,
+} from "./corpus.js";
 import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
 import type { PageTexts } from "./page.js";
@@ -115,6 +131,9 @@ export class Sites {
   async contents(site: SitePlace): Promise<Contents> {
     return parseContents((await textAt(this.#ws, `${site.uri}/${CONTENTS}`)) ?? "");
   }
+
+  /** The sites written here once. */
+  known = (): Promise<string[]> => this.#jobs().known();
 
   /** All there is to know of a site now. */
   async now(site: SitePlace): Promise<SiteNow> {
@@ -454,12 +473,13 @@ export class Sites {
     return { written: count, left: run.left };
   }
 
-  /** The explorer asks again about a site's pages. */
+  /** The explorer asks again about a site's pages, and the Sites view about the sites. */
   #tell(site: string): void {
     const uris = [addressOf(site), addressOf(`${site}/${CONTENTS}`)];
     const pages = Object.keys(this.#states.get(site)?.state.pages ?? {});
     uris.push(...pages.map((file) => addressOf(`${site}/${file}`)));
     this.#ws.publish(FileInfoChanged, { uris });
+    this.#ws.publish(SitesChanged, {});
   }
 
   // ---- what a change of files starts ----
@@ -500,6 +520,7 @@ export class Sites {
     const offChanges = ws.registry.has(ProjectChanges.id)
       ? ws.require(ProjectChanges).subscribe((batch) => {
           for (const uri of batch.uris) if (!uri.includes("/.site/")) uris.set(uri, Date.now());
+          this.#moved(batch.uris);
           if (!uris.size) return;
           clearTimeout(timer);
           timer = setTimeout(() => {
@@ -521,12 +542,33 @@ export class Sites {
           })().catch((e) => console.error(`${ID}: a job's end was not followed:`, e));
         })
       : () => {};
+    // a site made or copied in shows once the chain read its contents page
+    const read = new Map<string, string>();
+    const offProducts = ws.requireFor(Products, undefined).onChange((project) => {
+      void sitesIn(ws, project)
+        .then((found) => {
+          const now = found.map((site) => site.uri).join("\n");
+          if ((read.get(project) ?? "") !== now) ws.publish(SitesChanged, {});
+          read.set(project, now);
+        })
+        .catch(() => {});
+    });
     return () => {
       stopped = true;
+      offProducts();
       clearTimeout(timer);
       offChanges();
       offJobs();
     };
+  }
+
+  /** A contents page, or a page of a site, changed, or a folder went: the Sites view reads again. */
+  #moved(uris: readonly string[]): void {
+    const sites = [...this.#states.keys()];
+    const own = (uri: string) =>
+      uri.endsWith(`/${CONTENTS}`) || sites.some((site) => under(uri, site) || under(site, uri));
+    if (uris.some((uri) => !uri.includes("/.site/") && own(uri)))
+      this.#ws.publish(SitesChanged, {});
   }
 
   async #update(site: SitePlace): Promise<void> {
