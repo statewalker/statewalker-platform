@@ -23,7 +23,7 @@ import { Delete, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   Ask,
@@ -294,7 +294,7 @@ test("the wiki viewer asks, shows the answer's citations and their sections, sav
   await run(ShowWorkbench);
   await tab.act(surfaceId, "open-source", { uri: "resource://notes/guide/setup.md" });
   await tab.until(
-    () => tab.model("workbench")?.focus?.id === "editor:resource://notes/guide/setup.md",
+    () => tab.model(dialogsView("test"))?.focus?.id === "editor:resource://notes/guide/setup.md",
   );
   // a failure shows why
   await tab.act(surfaceId, "ask", { question: " " });
