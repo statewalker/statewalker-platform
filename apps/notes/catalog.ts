@@ -21,6 +21,7 @@ import notesExportPackage from "@statewalker/fragment.notes-export/package.json"
 };
 import { server as notesExportServer } from "@statewalker/fragment.notes-export/server";
 import pdfRuntime from "@statewalker/fragment.pdf";
+import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
 import explorer from "@statewalker/system.explorer";
@@ -56,6 +57,7 @@ const markdown = withServer(markdownRuntime, markdownServer, { version: markdown
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
 const sidecars = [
   imageTexts,
+  pdfTexts,
   markdownTexts,
   notesTexts,
   notesExportTexts,

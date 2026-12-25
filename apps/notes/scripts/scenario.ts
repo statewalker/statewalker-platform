@@ -306,9 +306,11 @@ export async function scenario({
   await ok(tab.act(EXP, "click", { uri: "resource://notes/paper.pdf", kind: "file" }));
   const PDF_ED = "editor:resource://notes/paper.pdf";
   await agent.until(() => agent.components(PDF_ED).length);
+  await agent.until(() => agent.model(PDF_ED)?.uri);
   const viewer = agent.components(PDF_ED).find((c) => c.component === "PdfViewer");
   show("paper.pdf opens in the PDF fragment's viewer", viewer);
-  assert.equal(viewer?.uri, "resource://notes/paper.pdf");
+  assert.ok(viewer);
+  assert.equal(agent.model(PDF_ED).uri, "resource://notes/paper.pdf");
   assert.match(
     atob(
       (

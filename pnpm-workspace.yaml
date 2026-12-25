@@ -103,7 +103,21 @@ catalog:
   ajv: ^8.20.0
   # The applications (apps/; apps/platform-model until statewalker-platform#338): what they need beyond the
   # entries above. playwright-core and workerd are pinned exactly: each fixes the binary it drives.
-  "@embedpdf/snippet": ^2.15.1
+  # one version for all: each needs exactly the others'
+  "@embedpdf/core": 2.15.1
+  "@embedpdf/engines": 2.15.1
+  "@embedpdf/models": 2.15.1
+  "@embedpdf/pdfium": 2.15.1
+  "@embedpdf/plugin-document-manager": 2.15.1
+  "@embedpdf/plugin-interaction-manager": 2.15.1
+  "@embedpdf/plugin-render": 2.15.1
+  "@embedpdf/plugin-rotate": 2.15.1
+  "@embedpdf/plugin-scroll": 2.15.1
+  "@embedpdf/plugin-search": 2.15.1
+  "@embedpdf/plugin-selection": 2.15.1
+  "@embedpdf/plugin-tiling": 2.15.1
+  "@embedpdf/plugin-viewport": 2.15.1
+  "@embedpdf/plugin-zoom": 2.15.1
   "@tanstack/react-virtual": ^3.13.12
   "@extend-ai/react-docx": 0.16.1
   "@extend-ai/react-pptx": 0.6.5

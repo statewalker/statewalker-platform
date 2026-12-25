@@ -27,8 +27,8 @@ export const { buildWorkerd, buildWeb, buildCloudflare, catalogFragments } = app
   catalog,
   fragmentFolder,
   vendor: [
-    // EmbedPDF as published (self-contained ES modules + PDFium wasm), for the PDF fragment
-    { from: "@embedpdf/snippet", files: /\.(js|wasm)$/, to: "vendor/embedpdf" },
+    // PDFium's wasm, for the PDF fragment
+    { from: "@embedpdf/pdfium", files: /^pdfium\.wasm$/, to: "vendor/embedpdf" },
     // SQLite for CellB in a tab
     { from: "@sqlite.org/sqlite-wasm", files: /^sqlite3\.wasm$/, to: "." },
   ],

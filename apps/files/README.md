@@ -58,7 +58,7 @@ PDF and rich-text viewers). Two known limits:
 ```sh
 pnpm --filter "@statewalker/files.app^..." run build   # the packages it uses, from the root
 cd apps/files
-pnpm build                 # workerd/ and web/build/ (EmbedPDF vendored)
+pnpm build                 # workerd/ and web/build/ (PDFium vendored)
 pnpm serve                 # its page, the app runtime in this process; `pnpm serve browser`: CellB in the tab
 pnpm test                  # the application in process
 node scripts/run.ts node   # its part of the scenario on a host: node, workerd, cloudflare, cellb, bun, browser
@@ -142,7 +142,7 @@ src/hosts/backends.ts   the storage backends it enables beside each host's own: 
 wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
 web/                    the page: index.html, main.tsx (its first files, the old app's data carried
                         over), styles.css, cellb-host.ts
-scripts/build.ts        workerd/ and web/build/ (EmbedPDF vendored); the application as devkit's hosts run it
+scripts/build.ts        workerd/ and web/build/ (PDFium vendored); the application as devkit's hosts run it
 scripts/run.ts          `<host>`: its part of the scenario; `serve [node|cellb|browser] [port]`: its page;
                         `screenshots`: its views into tests/screenshots/
 scripts/scenario.ts     the S3 step, on every host
