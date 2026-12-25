@@ -3,6 +3,7 @@
 
 import { type CommandFailure, defineFragment, provide } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
+import { headingAt } from "../src/addresses.js";
 import { MAX_ANSWER, MAX_SECTIONS, MarkdownAdapter, ReadDocument, WriteFile } from "../src/api.js";
 import {
   blocksToMarkdown,
@@ -362,3 +363,10 @@ test("a picture kept in the note itself is in its blocks", () => {
   const [first] = markdownDocument("a.md", `Text <img src="${data}" width="300"> after\n`).blocks();
   expect(JSON.stringify(first)).toMatch(/Text .*after/);
 }, 30_000); // three texts of 5 MB: seconds of parsing, more on a busy machine
+
+test("a section's key finds its heading again, one of the same title too", () => {
+  const titles = ["Budget", "Rooms", "Budget"];
+  expect(["budget", "budget-2", "budget-3", ""].map((key) => headingAt(key, titles))).toEqual([
+    0, 2, -1, -1,
+  ]);
+});

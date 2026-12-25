@@ -7,11 +7,12 @@ import {
   XlsxViewer,
   XlsxViewerProvider,
 } from "@extend-ai/react-xlsx";
+import type { DocumentPlace } from "@statewalker/core.sdk/client";
 import { useDocument } from "@statewalker/core.shell.browser";
 import { Tabs, TabsList, TabsTrigger } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useMemo, useRef } from "react";
-import { decodeText, parseCsv, workbookOf } from "./csv.js";
+import { useCallback, useMemo, useRef } from "react";
+import { decodeText, parseCsv, rowOfLine, workbookOf } from "./csv.js";
 import {
   Failed,
   Frame,
@@ -32,12 +33,19 @@ export default function SheetViewer(props: ComponentProps) {
   return <Sheet surfaceId={props.surfaceId} file={reading.file} t={t} />;
 }
 
+interface Book {
+  bytes: ArrayBuffer;
+  /** A CSV's rows. */
+  rows?: string[][];
+}
+
 /** The workbook to show: the file itself, or the one made of a CSV's rows. */
-function workbook({ name, bytes }: OfficeFile): ArrayBuffer | undefined {
-  if (!/\.(csv|tsv)$/i.test(name)) return bytes;
+function workbook({ name, bytes }: OfficeFile): Book | undefined {
+  if (!/\.(csv|tsv)$/i.test(name)) return { bytes };
   if (bytes.byteLength > MAX_BYTES) return undefined;
-  const made = workbookOf(parseCsv(decodeText(new Uint8Array(bytes))));
-  return made?.slice().buffer as ArrayBuffer | undefined;
+  const rows = parseCsv(decodeText(new Uint8Array(bytes)));
+  const made = workbookOf(rows);
+  return made && { bytes: made.slice().buffer as ArrayBuffer, rows };
 }
 
 function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
@@ -46,7 +54,7 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
   if (!book) return <Failed>{t("viewer.tooLarge")}</Failed>;
   return (
     <XlsxViewerProvider
-      file={book}
+      file={book.bytes}
       fileName={file.name.replace(/\.(csv|tsv)$/i, ".xlsx")}
       locale={t("viewer.locale")}
       maxFileSizeBytes={MAX_BYTES}
@@ -60,7 +68,7 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
         bar={<SheetZoom t={t} />}
         foot={<SheetTabs />}
       >
-        <SheetOutline surfaceId={surfaceId} />
+        <SheetOutline surfaceId={surfaceId} rows={book.rows} />
         <XlsxViewer
           className="min-h-0 min-w-0 flex-1"
           height="100%"
@@ -91,13 +99,16 @@ function SheetZoom({ t }: { t: Translate }) {
   );
 }
 
-/** The page's Outline of a workbook: its sheets. */
-function SheetOutline({ surfaceId }: { surfaceId: string }) {
-  const { tabs, activeTabIndex, setActiveTabIndex } = useXlsxViewer();
+/** What the page knows of a workbook: its Outline, which lists its sheets, and how to go to rows of
+ * one. */
+function SheetOutline({ surfaceId, rows }: { surfaceId: string; rows?: string[][] }) {
+  const { tabs, activeTabIndex, setActiveTabIndex, highlightRanges } = useXlsxViewer();
   const names = tabs.map((tab) => tab.name).join("\n");
   // the engine gives new functions as it draws: the last one is called
   const show = useRef(setActiveTabIndex);
   show.current = setActiveTabIndex;
+  const highlight = useRef(highlightRanges);
+  highlight.current = highlightRanges;
   const outline = useMemo(
     () => ({
       entries: names ? names.split("\n").map((label, i) => ({ id: String(i), label })) : [],
@@ -106,7 +117,22 @@ function SheetOutline({ surfaceId }: { surfaceId: string }) {
     }),
     [names, activeTabIndex],
   );
-  useDocument(surfaceId, { outline });
+  const goTo = useCallback(
+    ({ sheet, startRow, endRow, startLine, endLine }: DocumentPlace) => {
+      const all = names.split("\n");
+      const tab = sheet === undefined ? 0 : all.indexOf(sheet);
+      // a CSV is found as a text, by its lines
+      const rowOf = (line?: number) => line && rows && rowOfLine(rows, line);
+      const [first, last] = startRow ? [startRow, endRow] : [rowOf(startLine), rowOf(endLine)];
+      if (tab < 0 || (sheet === undefined && !first)) return;
+      show.current(tab);
+      // shown, and marked, by the engine once it drew the sheet
+      if (first)
+        highlight.current(`'${all[tab]?.replaceAll("'", "''")}'!${first}:${last ?? first}`);
+    },
+    [names, rows],
+  );
+  useDocument(surfaceId, { outline, goTo: names ? goTo : undefined });
   return null;
 }
 

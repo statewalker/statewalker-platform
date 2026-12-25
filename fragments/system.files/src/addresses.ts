@@ -57,3 +57,34 @@ export const isNote = (path: string) => /\.(md|markdown)$/i.test(path);
 /** A note's name, as `[[…]]` and people give it. */
 export const nameOfNote = (path: string) =>
   path.slice(path.lastIndexOf("/") + 1).replace(/\.(md|markdown)$/i, "");
+
+/** The longest title of a section, and the longest key made of one. */
+export const MAX_TITLE = 300;
+
+/** Gives a document's headings, in its order, the keys of its sections (`DocumentSection`): the
+ * words, lower case, joined by hyphens, numbered when they come again. */
+export function sectionKeys(): (title: string) => string {
+  const used = new Set<string>();
+  const last = new Map<string, number>();
+  return (title) => {
+    const base =
+      title
+        .slice(0, MAX_TITLE)
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s-]/gu, "")
+        .trim()
+        .replace(/[\s-]+/g, "-") || "section";
+    let n = (last.get(base) ?? 0) + 1;
+    while (used.has(n === 1 ? base : `${base}-${n}`)) n++;
+    last.set(base, n);
+    const key = n === 1 ? base : `${base}-${n}`;
+    used.add(key);
+    return key;
+  };
+}
+
+/** Which of a document's headings starts the section `key`; -1 when none does. */
+export function headingAt(key: string, titles: readonly string[]): number {
+  const keyOf = sectionKeys();
+  return titles.findIndex((title) => keyOf(title) === key);
+}
