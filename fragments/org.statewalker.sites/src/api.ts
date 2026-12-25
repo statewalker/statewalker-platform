@@ -159,9 +159,98 @@ export const SiteStatus = command("status", {
     sources: s.array(s.string()),
     pages: s.array(PageInfo),
     problems: s.array(s.string(), { description: "What its contents page says wrongly" }),
+    topics: s.array(
+      s.object({
+        at: s.string({ description: "Names it in `edit`" }),
+        depth: s.integer(),
+        title: s.string(),
+        description: s.string({ description: "What should go in it" }),
+        page: s.optional(s.string({ description: "Its page's URI; a section without" })),
+      }),
+    ),
   }),
   errors: { "no-site": NoSite },
 });
+
+const EditSchema = s.strict({
+  uri: Site,
+  do: s.enum(["title", "describe", "add", "remove", "move", "sources", "when"], {
+    description:
+      "title and describe: `at` gets `title`, `description`. add: a topic after `at`, or `under` it. remove: `at` with what is under it. sources: the files to read. when: what `change` of files does",
+  }),
+  at: s.optional(s.string({ description: "A topic, as `status` names it" })),
+  title: s.optional(s.string({ description: "The topic's title" })),
+  description: s.optional(s.string({ description: "What should go in the topic" })),
+  under: s.optional(s.boolean({ description: "Adds it as the last one under `at`" })),
+  page: s.optional(s.boolean({ description: "A page of its own (default), or a section" })),
+  to: s.optional(
+    s.enum(["up", "down", "in", "out"], {
+      description: "in: under the topic above it; out: after the one it is under",
+    }),
+  ),
+  sources: s.optional(s.array(s.string(), { description: "Paths and masks, as for `new`" })),
+  change: s.optional(
+    s.enum(["rewrite", "mark"], { description: "What happens to the pages when files change" }),
+  ),
+  confirm: s.optional(
+    s.boolean({ description: "Ask before a page is removed (default); false: removes it" }),
+  ),
+});
+export type EditInput = Infer<typeof EditSchema>;
+/** One change of a site's contents page. What it needs and is not given is asked for in a dialog. */
+export const EditContents = command("edit", {
+  title: "Edit the Contents of a Site",
+  expose: ["agent", "mcp"],
+  input: EditSchema,
+  output: s.object({
+    cancelled: s.optional(s.literal(true)),
+    at: s.optional(s.string({ description: "The topic's name now" })),
+  }),
+  errors: {
+    "no-site": NoSite,
+    "read-only": s.object({ uri: s.string() }, { description: "You may not change {uri}" }),
+    changed: s.object({}, { description: "This topic changed meanwhile" }),
+    title: s.object({}, { description: "Give the topic a title" }),
+    edge: s.object({}, { description: "It can't go further that way" }),
+    section: s.object({}, { description: "A section stands under a page" }),
+    many: s.object({}, { description: "The site has as many topics as it can" }),
+    sources: s.object({}, { description: "Name one file or folder to read at least" }),
+  },
+});
+
+/** Opens a site's contents to edit: the tree of its topics, and the files it reads. */
+export const ShowContents = command("contents", {
+  title: "Contents of a Site",
+  access: "read",
+  input: s.strict({ uri: Site }),
+  output: s.object({ surfaceId: s.string() }),
+  errors: { "no-site": NoSite },
+});
+export const CONTENTS_TYPE = key("contents-editor");
+/** The client half's component: the tree of topics. */
+export const TOPICS = "SiteTopics";
+export const contentsView = (user: string, site: string) =>
+  `site-contents:${encodeURIComponent(user)}:${encodeURIComponent(site)}`;
+/** A topic as the tree draws it. */
+/** The component of the masks a site is written from, drawn as they are written: the text component
+ * would take their stars for bold. */
+export const SOURCES = "SiteSources";
+export interface SourceRow {
+  source: string;
+  /** How many files it takes or leaves out; empty until they were counted. */
+  files: string;
+}
+
+export interface TopicRow {
+  at: string;
+  depth: number;
+  title: string;
+  description: string;
+  /** Its page, and where it stands; a section without. */
+  uri?: string;
+  state?: string;
+  problem?: string;
+}
 
 /** Where a whole site stands: the most urgent of what can be said of it. */
 export const SITE_STATES = [

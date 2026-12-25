@@ -12,7 +12,15 @@ import {
   ProjectFiles,
 } from "@statewalker/system.files/api";
 import { CancelJob } from "@statewalker/system.jobs/api";
-import { AddFacts, MeasureSite, NewSite, type PageState, RewritePage, WriteSite } from "./api.js";
+import {
+  AddFacts,
+  MeasureSite,
+  NewSite,
+  type PageState,
+  RewritePage,
+  ShowContents,
+  WriteSite,
+} from "./api.js";
 import { mayWrite, pageOf, problemsOf, siteFor } from "./commands.js";
 import { COVERAGE, REPORT } from "./contents.js";
 import type { SitePlace } from "./corpus.js";
@@ -166,7 +174,16 @@ export const fileActions = () =>
             ];
           if (!file) {
             const written = Object.values((await sites.state(site.uri)).pages).some((p) => p.saved);
-            return [{ ...whole, args: { uri } }, ...(written ? [measure] : [])];
+            return [
+              { ...whole, args: { uri } },
+              {
+                title: say("action.contents"),
+                icon: "list",
+                command: ShowContents.id,
+                args: { uri },
+              },
+              ...(written ? [measure] : []),
+            ];
           }
           const { pages } = await sites.contents(site);
           if (!pages.some((p) => p.file === file)) return [];

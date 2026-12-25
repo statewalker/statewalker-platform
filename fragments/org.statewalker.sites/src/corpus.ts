@@ -13,6 +13,7 @@ import {
   SPLIT,
 } from "@statewalker/fragment.build/api";
 import { FileContent } from "@statewalker/system.files/api";
+import { ID } from "./api.js";
 import { CONTENTS, isContents } from "./contents.js";
 import { chosen } from "./masks.js";
 import type { Fact } from "./page.js";
@@ -125,6 +126,55 @@ async function eachOf<T>(items: readonly T[], run: (item: T) => Promise<void>): 
   );
 }
 
+/** Whether a file may be read for a site: no site's own, and seen by all who see the site. */
+function mayRead(ws: Workspace, site: Pick<SitePlace, "uri" | "project">, sites: SitePlace[]) {
+  const own = [...sites.map((s) => s.uri), site.uri].map((u) => u.slice(site.project.length + 1));
+  const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+  return (path: string) =>
+    !own.some((folder) => under(path, folder)) &&
+    (!access?.covers || access.covers(addressOf(`${site.project}/${path}`), addressOf(site.uri)));
+}
+
+/** The projects whose files were read once, while the runtime is awake. */
+const counted = new WeakMap<Workspace, Set<string>>();
+const SOON = 500;
+
+/** How many of the project's files each source takes, or leaves out of what the others take.
+ * Undefined while the files are still read for the first time; `later` is called after that. */
+export async function countOf(
+  ws: Workspace,
+  site: SitePlace,
+  sources: readonly string[],
+  later: () => void,
+): Promise<number[] | undefined> {
+  const known = counted.get(ws) ?? new Set<string>();
+  counted.set(ws, known);
+  if (!known.has(site.project)) {
+    let late = false;
+    const ready = ws
+      .requireFor(Products, undefined)
+      .ready(site.project, [SPLIT])
+      .then(() => {
+        known.add(site.project);
+        if (late) later();
+      })
+      .catch((e) => console.error(`${ID}: the files of ${site.project} were not read:`, e));
+    await Promise.race([ready, new Promise((r) => setTimeout(r, SOON))]);
+    if (!known.has(site.project)) {
+      late = true;
+      return undefined;
+    }
+  }
+  const [content, sites] = await Promise.all([
+    ws.requireFor(Products, undefined).rows<ContentRow>(site.project, CONTENT),
+    sitesIn(ws, site.project),
+  ]);
+  const may = mayRead(ws, site, sites);
+  const takes = sources.filter((s) => !s.startsWith("!"));
+  const files = content.flatMap(({ path }) => (chosen(takes, path) && may(path) ? [path] : []));
+  return sources.map((s) => files.filter((path) => chosen([s.replace(/^!/, "")], path)).length);
+}
+
 /** The files `sources` name in the site's project, brought up to date first. `site`: who may read
  * them must be as many as who may read it. */
 export async function corpusOf(
@@ -139,13 +189,8 @@ export async function corpusOf(
     products.rows<PiecesRow>(site.project, PIECES),
     sitesIn(ws, site.project),
   ]);
-  const own = [...sites.map((s) => s.uri), site.uri].map((u) => u.slice(site.project.length + 1));
-  const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-  const wanted = content.filter(({ path }) => {
-    if (own.some((folder) => under(path, folder)) || !chosen(sources, path)) return false;
-    const from = addressOf(`${site.project}/${path}`);
-    return !access?.covers || access.covers(from, addressOf(site.uri));
-  });
+  const may = mayRead(ws, site, sites);
+  const wanted = content.filter(({ path }) => chosen(sources, path) && may(path));
   const hashes = new Map(rows.map((r) => [r.path, r.value.hash]));
   const readable = wanted.filter((r) => hashes.has(r.path)).map((r) => r.path);
   const files = readable.slice(0, LIMITS.files);
