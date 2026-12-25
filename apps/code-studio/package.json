@@ -12,6 +12,7 @@
     "lint": "biome check --write --unsafe .",
     "lint:check": "biome check .",
     "build": "node scripts/build.ts",
+    "model": "node ../../fragments/org.statewalker.search/scripts/ship-model.ts .",
     "serve": "node scripts/run.ts serve",
     "browser": "node scripts/run.ts browser",
     "screenshots": "node scripts/run.ts screenshots",

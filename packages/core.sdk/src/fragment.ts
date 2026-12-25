@@ -43,6 +43,7 @@ import {
 import { type ObjectDeclaration, type ObjectNamespace, objectBindingOf } from "./objects.js";
 import type { Registry } from "./registry.js";
 import { Access, type ResourceAccess, type RuntimeApi, Settings, Texts } from "./runtime-api.js";
+import { type ShippedFetcher, type ShippedFiles, shippedFiles } from "./shipped.js";
 import { checkStateDeclaration, type State, type StateDeclaration } from "./state.js";
 import type { FilesSpec } from "./storage.js";
 import type {
@@ -135,6 +136,8 @@ export interface SqlStorage {
 //   bindings: { objects: [{ name, module, export }] } -> ctx.objects.<name> (a Durable Object
 //                                                     namespace per class; objects.ts,
 //                                                     statewalker-root#940)
+//   bindings: { shipped: true }                    -> ctx.shipped        (files the application
+//                                                     ships for the server half: shipped.ts)
 
 /** One module of a loaded Worker (workerd's `WorkerCode.modules`): ES module source, or an entry
  * of another kind (`{ wasm: bytes }`, `{ text }`, `{ json }`, `{ cjs }`). */
@@ -177,6 +180,9 @@ export interface BindingDeclarations {
   /** Durable Object classes, each by its module and export, as `ctx.objects.<name>`
    * (objects.ts). */
   objects?: readonly ObjectDeclaration[];
+  /** The files the application ships for its server half (its folder `shipped/<fragment id>/`), as
+   * `ctx.shipped` (shipped.ts). */
+  shipped?: true;
 }
 
 /** What a host has of the bindings fragments may declare, by name. */
@@ -186,6 +192,8 @@ export interface HostBindings {
   workflows?: Readonly<Record<string, Workflow>>;
   /** The catalog's Durable Object namespaces, by their binding (`objectBindingOf`). */
   objects?: Readonly<Record<string, ObjectNamespace>>;
+  /** The application's `shipped/` folder, each fragment's files under its id. */
+  shipped?: ShippedFetcher;
 }
 
 /** The host's bindings that `fragment` declares, by name: what its server methods' context holds
@@ -195,10 +203,12 @@ export function bindingsOf(
   fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
   host: HostBindings | undefined,
   appRuntime?: string,
-): Pick<ServerContext, "loader" | "workflows" | "objects"> {
-  const out: Pick<ServerContext, "loader" | "workflows" | "objects"> = {};
+): Pick<ServerContext, "loader" | "workflows" | "objects" | "shipped"> {
+  const out: Pick<ServerContext, "loader" | "workflows" | "objects" | "shipped"> = {};
   if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
   const id = fragment?.id;
+  if (id && fragment?.bindings?.shipped && host?.shipped)
+    out.shipped = shippedFiles(host.shipped, id);
   const bound = (name: string) => (id ? host?.workflows?.[workflowBindingOf(id, name)] : undefined);
   if (id && appRuntime !== undefined && fragment?.bindings?.workflows?.some((w) => bound(w.name)))
     out.workflows = {
@@ -234,6 +244,11 @@ export interface ServerContext<D = {}> {
   /** The fragment's Durable Object namespaces, by the names it declares (`bindings.objects`);
    * undefined where the host runs no Worker of the application (plain Node). */
   objects?: Readonly<Record<string, ObjectNamespace>>;
+  /** The files the application ships for the fragment's server half, when it declares `bindings:
+   * { shipped: true }` and the host has them; undefined otherwise. An application may ship none:
+   * a file is then undefined too. The same object on every call, of every instance in an isolate:
+   * a cache of what is made of the files is keyed by it. */
+  shipped?: ShippedFiles;
   /** The fragment's Workflows started as the platform's jobs (jobs.ts): recorded in the app
    * runtime's job index as the call's principal's (and agent's), followed and cancelled through
    * the `Jobs` adapter; undefined where `workflows` is. */

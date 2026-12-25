@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-browser/
+# files an application ships for its fragments' server halves, made by its build
+apps/*/shipped/
 .turbo/
 *.log
 .DS_Store

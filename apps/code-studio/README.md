@@ -61,6 +61,7 @@ renderer. The editor is CodeMirror. Two known limits:
 ```sh
 pnpm --filter "@statewalker/code-studio.app^..." run build   # the packages it uses, from the root
 cd apps/code-studio
+pnpm model            # once: the model of search by meaning, 67 MB into shipped/ (optional)
 pnpm build            # workerd/ and web/build/, with esbuild.wasm and TypeScript's libraries
 pnpm serve            # its page, the app runtime in this process; `pnpm serve browser`: CellB in the tab
 pnpm test             # the application and its scenario on the Node host
