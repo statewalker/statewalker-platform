@@ -11,7 +11,8 @@ import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client
 import { openPicker } from "@statewalker/core.shell.browser";
 import { pageStorages, run } from "@statewalker/core.shell.browser/connection";
 import { EXPLORER_VIEW, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW, Refresh } from "../src/api.js";
-import { FileDetails, readsContent } from "./file-info.js";
+import { readsContent } from "./content.js";
+import { FileDetails } from "./file-info.js";
 import { filePicker } from "./file-picker.js";
 import { FilePanel, FilesTree, MountsTable } from "./files-components.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
