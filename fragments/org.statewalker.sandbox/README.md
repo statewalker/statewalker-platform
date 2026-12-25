@@ -47,7 +47,7 @@ Runs code nobody has reviewed, such as a user's or an agent's script, in an isol
   - `SandboxScript`: the sandbox's origin, a script, Run, and the sandbox's answer;
   - `src/origin.ts` (the entry `@statewalker/fragment.sandbox/origin`, which the notes' live cells use too): a random origin per sandbox, `sbx-<16 hex>.localhost` on the loopback, else the template in the page's `<meta name="sandbox-origin">` (`{id}` in its host name); never the page's origin. A host with such a template serves the page's files there and nothing else: no API, no login (the development server does so);
   - `frame.ts`: the iframe (`sandbox="allow-scripts allow-same-origin"`) on that origin, loading the asset `frame.html` (its CSP: `default-src 'none'; script-src 'self' blob:; connect-src 'none'; …`), handed two ports once it says it listens;
-  - `runtime.ts` (the client entry `runtime`, built to `fragments/org.statewalker.sandbox/runtime.js`): the iframe's page; each run evaluates the script as a Worker module in CellB with one binding, `BROKER` (`call`, `listFiles`, `readFile`, `writeFile`), and the global `fetch` proxied by the broker;
+  - `runtime.ts` (the client entry `runtime`, built to `fragments/org.statewalker.sandbox/runtime.js`): the iframe's page; each run evaluates the script as a Worker module in CellB (`script.ts`) with one binding, `BROKER` (`call`, `listFiles`, `readFile`, `writeFile`), and the global `fetch` proxied by the broker;
   - `broker.ts`: the broker. `call` refuses a system command at once and sends the others to the runtime; `files.list`, `files.read`, `files.write` run `system.files` commands inside the granted folder (any `.` or `..` segment, with either slash, refused; each name percent-encoded into the URI, so `%2e%2e` is a name in the folder, never its parent); `fetch` goes only to granted origins, with `credentials: "omit"` and `redirect: "error"`; anything else is `unknown-operation`. Each grant narrows the page's token (`ClientContext.narrow`) with a `granted(<command>)` fact per command (the file commands only with a folder) and `check if operation("run"), command($c), granted($c)`; the old token is revoked once the new one is in force, and closing revokes the last.
 
 A script is a Worker module:
@@ -63,7 +63,7 @@ export default {
 };
 ```
 
-A refused call rejects with an error whose `code` says why: `forbidden` (outside the grant, or refused by the runtime), `not-found`, `bad-request`, `unknown-operation`.
+A refused call rejects with an error whose `code` says why: `forbidden` (outside the grant, or refused by the runtime), `not-found`, `bad-request`, `unknown-operation`. What the script throws itself is shown as its answer, with the status 500.
 
 ## Requires
 

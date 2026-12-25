@@ -63,6 +63,9 @@ const BINDINGS = {
  * `alarms()` lists and `runAlarms()` fires (CellB keeps each alarm in its object's storage). */
 const HOST_DB = "__host/alarms";
 
+/** The Worker's name: the ids of its objects derive from it. */
+const NAME = "local";
+
 interface Stub {
   call(method: string, args?: unknown[]): Promise<unknown>;
 }
@@ -85,8 +88,11 @@ function serveOn(
   port.addEventListener("close", stop);
 }
 
-/** The databases CellB has open, by cell key: what `disk()` looks into. */
+/** The databases CellB has open, by cell key: what `disk()` looks into. What the storage holds is
+ * asked first, before the host opens a database of its own in it: CellB keeps the format it finds,
+ * and in another it would open every object anew, empty. */
 function tracked(open: OpenCellSql) {
+  const stored = open.storedData?.(NAME);
   const drivers = new Map<string, SyncSqlDriver>();
   const opener = Object.assign(
     (cellKey: string): SyncSqlDriver => {
@@ -99,7 +105,8 @@ function tracked(open: OpenCellSql) {
       };
       return driver;
     },
-    { dropClass: open.dropClass },
+    open,
+    stored ? { storedData: () => stored } : {},
   ) as OpenCellSql;
   return { opener, driver: (cellKey: string) => drivers.get(cellKey) };
 }
@@ -260,7 +267,7 @@ export function localHost(
   );
   // the Worker's configuration, as an application's wrangler.jsonc would hold it
   const config: WranglerConfig = {
-    name: "local",
+    name: NAME,
     compatibility_date: "2026-11-01",
     vars,
     durable_objects: {

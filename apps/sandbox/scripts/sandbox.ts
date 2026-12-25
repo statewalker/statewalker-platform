@@ -155,12 +155,8 @@ export async function sandboxChecks(
     // nothing granted: everything refused
     const before = await runInPage(tab, probe(origin));
     expect("the script's origin", before.origin, before.origin === frameOrigin);
-    // BROKER, and CellB's own blob store of the run (an in-memory MemFilesApi, new for each run)
-    expect(
-      "env",
-      before.env,
-      JSON.stringify([...before.env].sort()) === '["BROKER","MINIFLARE_BLOBS"]',
-    );
+    // BROKER, and nothing else
+    expect("env", before.env, JSON.stringify(before.env) === '["BROKER"]');
     for (const key of ["parentDocument", "parentSandbox"])
       expect(key, before[key], before[key].code === "SecurityError");
     expect(
