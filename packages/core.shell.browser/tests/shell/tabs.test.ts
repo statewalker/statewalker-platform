@@ -29,7 +29,7 @@ function start(files = ["a.md", "b.md", "c.md", "d.md"]) {
     say(id);
   });
   const run = vi.fn(async (command: string, args: object) => {
-    if (command === TellTabs.id) return { unused, free: [...open] };
+    if (command === TellTabs.id) return { unused, free: [...open], asked: 7 };
     const { uri: file, editor } = args as { uri: string; editor?: string };
     if (!files.some((f) => uri(f) === file)) throw new Error(`${file} was not found`);
     const surfaceId = `editor:${file}${editor ? `#${editor}` : ""}`;

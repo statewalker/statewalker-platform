@@ -18,13 +18,11 @@ it("follows the workbench's focus, and the member's own when this page asked", (
 });
 
 it("passes over what was asked of all the member's pages before this one, not what it asked", () => {
-  const old = { focus: { id: "editor:resource://w/a.md", n: 10 } };
-  passOver(old);
-  expect(focusRequest(old, true)).toBeUndefined();
+  passOver(10);
+  // however late the member's view arrives
+  expect(focusRequest({ focus: { id: "editor:resource://w/a.md", n: 10 } }, true)).toBeUndefined();
+  expect(focusRequest({ focus: { id: "outline", n: 9, page: PAGE } }, true)).toBe("outline");
   expect(focusRequest({ focus: { id: "search", n: 11 } }, true)).toBe("search");
-  const mine = { focus: { id: "outline", n: 12, page: PAGE } };
-  passOver(mine);
-  expect(focusRequest(mine, true)).toBe("outline");
 });
 
 it("names this page with each command it runs, and with nothing else", () => {

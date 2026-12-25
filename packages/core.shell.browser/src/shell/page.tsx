@@ -417,8 +417,6 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
     focusRequest(client.model(WORKBENCH), false);
-    for (const id of client.surfaceIds())
-      if (id.startsWith(DIALOGS_VIEW_PREFIX)) passOver(client.model(id));
     return client.onChange((id) => {
       const own = id.startsWith(DIALOGS_VIEW_PREFIX);
       const view = own || id === WORKBENCH ? focusRequest(client.model(id), own) : undefined;
@@ -1038,11 +1036,11 @@ async function startTabs(
   const runs = (command: string, args: object) => rt("run", command, args);
   pageTabs.connect({ page: PAGE, client, close, run: runs });
   const kept = keptTabs.load(RUNTIME);
-  if (kept) {
-    pageTabs.restore(kept);
-    return await pageTabs.reopen();
-  }
-  for (const id of new Set([...first, ...(await pageTabs.tell())])) pageTabs.show(id);
+  if (kept) pageTabs.restore(kept);
+  const free = await pageTabs.tell();
+  passOver(pageTabs.asked());
+  if (kept) return await pageTabs.reopen();
+  for (const id of new Set([...first, ...free])) pageTabs.show(id);
 }
 
 async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["afterStart"]) {

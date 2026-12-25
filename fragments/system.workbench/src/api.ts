@@ -275,7 +275,8 @@ export const ShowOutline = command("outline", {
  * shared by every page, and each page has its own tabs. The answer: the editors that pages showed
  * and none does any more (`unused`), which the page closes; and all that no page shows (`free`),
  * which a page with no tabs yet may show. A page that closes says so (`leaving`): one that only lost
- * its connection keeps its editors open, since what was typed there may still come. */
+ * its connection keeps its editors open, since what was typed there may still come. `asked` counts
+ * the views asked to the front until now: a page that starts passes over those. */
 export const PageTabs = command("page-tabs", {
   title: "A page's tabs",
   access: "read",
@@ -284,7 +285,11 @@ export const PageTabs = command("page-tabs", {
     open: s.array(s.string(), { description: "The ids of the editors it shows" }),
     leaving: s.optional(s.boolean({ description: "Whether the page is closing" })),
   },
-  output: s.object({ unused: s.array(s.string()), free: s.array(s.string()) }),
+  output: s.object({
+    unused: s.array(s.string()),
+    free: s.array(s.string()),
+    asked: s.number(),
+  }),
 });
 /**
  * Sets a setting: `key` is "<fragment-id>/<key>"; `scope` "workspace" (this runtime, the default)

@@ -81,5 +81,8 @@ test("the runtime knows which pages are connected, by the id they claimed", asyn
   const app = await start();
   const alice = new Subscriber("page-1", await app.connect("alice"));
   await alice.until(() => true);
-  expect(await app.run(PageTabs, { page: "page-1", open: [A] })).toEqual({ unused: [], free: [] });
+  expect(await app.run(PageTabs, { page: "page-1", open: [A] })).toMatchObject({
+    unused: [],
+    free: [],
+  });
 }, 60_000);

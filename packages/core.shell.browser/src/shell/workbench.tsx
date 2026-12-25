@@ -134,15 +134,17 @@ export function focusRequest(model: unknown, own: boolean): string | undefined {
   const focus = (model as Json)?.focus as { id: string; n: number; page?: string } | undefined;
   if (!focus || focus.n <= followed || (own && focus.page !== undefined && focus.page !== PAGE))
     return undefined;
+  if (focus.page === undefined && focus.n <= before) return undefined;
   followed = focus.n;
   return String(focus.id);
 }
 
-/** Passes over a request made to every page of the member before this one showed anything: a file
- * they closed since must not come back. One this page made itself is still to follow. */
-export function passOver(model: unknown): void {
-  const focus = (model as Json)?.focus as { n: number; page?: string } | undefined;
-  if (focus && focus.page === undefined) followed = Math.max(followed, focus.n);
+/** The last request made before this page started. */
+let before = 0;
+/** Passes over the first `asked` requests made to every page: a file the member closed since must
+ * not come back, whenever this page learns of them. One this page made itself is still followed. */
+export function passOver(asked: number): void {
+  before = asked;
 }
 
 const placed = (items: MenuItem[], select: (item: MenuItem) => void): Placed[] =>

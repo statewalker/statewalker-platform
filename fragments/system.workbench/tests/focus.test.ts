@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import {
   dialogsView,
   outlineView,
+  PageTabs,
   ShowOutline,
   ShowWorkbench,
   WORKBENCH_VIEW,
@@ -34,6 +35,10 @@ test("a view shown again from the menu comes to the front on the page that asked
   // open now: showing it again is a new request
   await show();
   await alice.until(() => focus(alice, own).n > first.n);
+  // a page that starts now passes over both
+  expect(await app.run(PageTabs, { page: "p9", open: [] })).toMatchObject({
+    asked: focus(alice, own).n,
+  });
 
   // no other member is told the view's id, on any view
   await app.run(NotifyTo, { message: "last", user: "bob" });

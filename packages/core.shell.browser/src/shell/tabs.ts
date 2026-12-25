@@ -58,6 +58,7 @@ export class PageTabs {
   /** The editors this page is closing, and those it is opening. */
   readonly #ending = new Map<string, Promise<unknown>>();
   #opening = 0;
+  #asked = 0;
   #listeners = new Set<() => void>();
   readonly #store: (tabs: readonly Tab[]) => void;
 
@@ -83,10 +84,11 @@ export class PageTabs {
     if (!link) return [];
     // told when what is opening is in its tab
     if (this.#opening) return [];
-    const { unused, free } = (await link.run(TellTabs.id, {
+    const { unused, free, asked } = (await link.run(TellTabs.id, {
       page: link.page,
       open: this.#shown(),
-    })) as { unused: string[]; free: string[] };
+    })) as { unused: string[]; free: string[]; asked: number };
+    this.#asked = asked;
     for (const id of unused) {
       // shown again meanwhile, or perhaps about to be
       if (this.#opening || this.#tabs.some((t) => t.surfaceId === id)) continue;
@@ -101,6 +103,9 @@ export class PageTabs {
     }
     return free;
   }
+
+  /** How many views had been asked to the front when the runtime was last told. */
+  asked = (): number => this.#asked;
 
   /** Tells the runtime that this page closes, or loads again. */
   leave(): void {

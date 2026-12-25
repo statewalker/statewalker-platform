@@ -184,7 +184,7 @@ export class WorkbenchState implements WorkbenchApi {
   /** The page's tabs show `open`: what no page shows any more, and what none shows. */
   async pageTabs(page: string, open: readonly string[], user?: string, leaving?: boolean) {
     const views = await this.#workspace.require(Views).list();
-    return this.#tabs.show(user, page, open, views, leaving);
+    return { ...this.#tabs.show(user, page, open, views, leaving), asked: this.#focuses };
   }
 
   /** The moves the pages of a member follow (without `user`: of the pages of no one). */
