@@ -1,0 +1,56 @@
+diff --git a/dist/core/object-host.js b/dist/core/object-host.js
+index c67ba57..67c1db4 100644
+--- a/dist/core/object-host.js
++++ b/dist/core/object-host.js
+@@ -473,6 +473,7 @@ export class ObjectHost {
+     close() {
+         this.shutdown();
+         this.#closed = true;
++        this.#sql.abandon(new ObjectClosedError(this.cellKey));
+         for (const facet of this.#facets)
+             void facet.close();
+         this.#facets.clear();
+diff --git a/dist/core/sql-storage.js b/dist/core/sql-storage.js
+index b4bf152..d8134cc 100644
+--- a/dist/core/sql-storage.js
++++ b/dist/core/sql-storage.js
+@@ -570,15 +570,29 @@ export class SqlStorage {
+                 return;
+             released = true;
+             if (--this.#holds === 0)
+-                afterTurn(() => this.commit());
++                afterTurn(() => this.#abandoned || this.commit());
+         };
+     }
+     /** True while an async transaction() holds auto-commit (no consistent snapshot possible). */
+     get held() {
+         return this.#holds > 0;
+     }
++    /** Set when the database closed: why, and whether it dropped writes of the last turn. */
++    #abandoned;
++    /**
++     * The database closes. What the last turn wrote is dropped: a call that waits for it fails with
++     * `cause`, and the commit scheduled after the turn, which nobody could catch, does nothing.
++     */
++    abandon(cause) {
++        this.#abandoned ??= { cause, dropped: this.#wrote || this.#lost !== undefined };
++        this.#inTxn = false;
++        this.#wrote = false;
++        this.#lost = undefined;
++    }
+     /** Commits the implicit transaction now (no-op if none, or if held). */
+     commit() {
++        if (this.#abandoned?.dropped)
++            throw this.#abandoned.cause;
+         if (this.#lost !== undefined && this.#holds === 0) {
+             const cause = this.#lost;
+             this.#lost = undefined;
+@@ -646,7 +660,7 @@ export class SqlStorage {
+             this.#schemaAtBegin = this.#schemaVersion();
+         }
+         this.#inTxn = true;
+-        afterTurn(() => this.commit());
++        afterTurn(() => this.#abandoned || this.commit());
+     }
+ }
+ /** Parameters a statement expects: anonymous `?` count, highest `?NNN`, distinct named ones. */

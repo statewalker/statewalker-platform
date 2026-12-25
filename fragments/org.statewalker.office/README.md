@@ -1,10 +1,17 @@
 # @statewalker/fragment.office
 
-Opens office files in viewers drawn in the page: Word documents, Excel workbooks, CSV tables and PowerPoint presentations. It reads files and never changes them. The engines are Extend's (`@extend-ai/react-docx`, `react-xlsx`, `react-pptx`, MIT): WebAssembly in the page, which sends the file nowhere. It also reads the content of Word, Excel, PowerPoint and OpenDocument files as documents, for the assistant and the other fragments. It has no commands and no server part.
+Opens office files in viewers drawn in the page: Word documents, Excel workbooks, CSV tables and PowerPoint presentations. Whoever may write a Word document edits it in its viewer; the other formats are only read. The engines are Extend's (`@extend-ai/react-docx`, `react-xlsx`, `react-pptx`, MIT): WebAssembly in the page, which sends the file nowhere. It also reads the content of Word, Excel, PowerPoint and OpenDocument files as documents, for the assistant and the other fragments. It has no server part.
 
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.office/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `can-edit` | Office: May Edit | read |  |
+| `prepare-save` | Office: Before a Save | write |  |
+
 **View types**
 
 `org.statewalker.office/document-viewer`, `org.statewalker.office/sheet-viewer`, `org.statewalker.office/slides-viewer`
@@ -25,10 +32,14 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 
 **Requires**
 
-`system.files/content` (adapter), `system.l10n/api` (adapter)
+`runtime/access` (adapter), `system.files/content` (adapter), `system.l10n/api` (adapter)
 <!-- provides:end -->
 
 - What each viewer opens, by MIME type or extension: the Document Viewer `.docx`, `.dotx`, `.docm`, `.dotm`, `.doc`, `.dot`, `.odt` and `.ott`; the Spreadsheet Viewer `.xlsx`, `.xlsm`, `.xls`, `.csv` and `.tsv`; the Presentation Viewer `.pptx`, `.ppt`, `.odp` and `.otp`. The engines call their OpenDocument support experimental. A CSV file still opens as text with "Open with".
+- **Editing a Word document** (`.docx`, `.docm`, `.dotx`, `.dotm`): text, bold, italic, underline and strike, paragraph styles, lists, alignment, links, pictures and tables (their rows and columns in the context menu). The tools are in the toolbox and in the File, Edit, Format and Insert menus while the document is the one worked in. `can-edit` answers whether the caller may write the file; without it the viewer is as before.
+- **A save** is asked for (Ctrl+S, the toolbox, File), and the toolbox says "Not saved", "Saving…" or "Saved". `prepare-save` first checks that the file is still the one edited, then keeps a version of it, where the application has `org.statewalker.doc-versions`; when none can be kept, the person is asked. A file changed elsewhere meanwhile is a question: keep mine, or take theirs. The version taken first holds what "keep mine" replaces.
+- **What a save writes** (`client/word-file.ts`): the engine leaves footnotes, comments, bookmarks, fields, formulas, content controls, tracked changes, section and page breaks, symbols, drawn shapes, embedded objects and properties it doesn't know out of a paragraph it changed. So its file is not the one saved: it is compared with what the engine makes of the unedited file, both as read and with every paragraph written anew, and only what differs from both is written into the file on disk, paragraph by paragraph, cell by cell and property by property, on that file's structure. A picture keeps its crop and outline, and takes a new size, place or description. An embedded object, or a shape in Word's older drawing format, keeps its size. A drawing moved to another place, which the engine writes as a new picture, is found by its image and is the original there. A form field keeps its control around the new value; one that shows the document's data is no longer linked to it once it has another value, which is told, as Word would show the old value again. The unedited file is the one that was opened, for as long as the document is open: Undo goes back past a save. In a text too long and too unlike to be compared, what is not found again is told, not taken for deleted. A part that was not edited keeps its bytes. What still cannot be kept is named before the file is written. On screen, a note's number is gone from a paragraph that was formatted until the document is opened again.
+- A document closed with unsaved edits keeps them in the page, says so, and has them when it is opened again; the browser asks before the page itself is left. Tracked changes and comments are shown, not answered.
 - A document is shown in pages, with its comments and tracked changes when their buttons are on; a presentation as its slides, one under another. Both have a page number to type, thumbnails, and a zoom that can follow the width or the page. A workbook is shown as a grid with its formulas' values, charts, images and a tab per sheet.
 - A CSV or TSV file is made into a workbook of one sheet in the page (`client/csv.ts`), so it has the same grid. Every value stays the text it is in the file ("007"). The separator is the one its first line uses (`,`, `;`, tab or `|`); the text is UTF-8, UTF-16 with its mark, or Windows-1252.
 - The view's data names the file by its `uri`, with a `rev` that changes when the file does, and its texts in `labels` (de, fr, ru in `org.statewalker.office.l10n`); never the file's bytes, which the client half reads through the runtime's content route, as the page's member. A changed file is read again.
@@ -42,6 +53,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 ## Requires
 
 - `@statewalker/fragment.compare` (its `/archive` and `/xml`: a document's parts, read within bounds).
+- `@statewalker/fragment.doc-versions` (`SaveVersion`'s token only: the fragment itself is optional).
 - `@statewalker/system.files` (`FileContent`, the file's bytes; `MarkdownAdapter` and its library `/content`) and `@statewalker/system.l10n` (`L10n`, the viewers' texts).
 - `@statewalker/core.sdk` (with `./a2ui`). The client half draws with `@statewalker/core.ui.view-shadcn` in `@statewalker/core.shell.browser`'s tree, React being the page's; `@tanstack/react-virtual` keeps a long strip of thumbnails light, and `fflate` writes a CSV's workbook.
 - `@statewalker/fragment.office/frame` is the viewers' frame (the toolbox controls, the strip of thumbnails, reading the file) for another fragment's client half, as `org.statewalker.pdf`'s; that half gives it the page (`setPage`) and the texts.
@@ -75,6 +87,9 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; the client half it declares is in the package.
 - `tests/app.test.ts`, on its own test application: each kind of file opens in its viewer, by its `uri` and with no bytes in its model; a write gives a new `rev`; a stranger opens nothing; every text is in every language.
 - `tests/content.test.ts`: what each format gives as a document, the same for the same bytes; files made to harm their reader, refused in time; `read-document` on a Word file.
+- `tests/commands.test.ts`: who may edit; a version kept before a save, a file changed meanwhile, a version that cannot be kept, no versions at all.
+- `tests/word-file.test.ts` (jsdom): what a save keeps of the file, on documents and exports written by hand.
+- `tests/editing.test.tsx` (jsdom, the engine replaced by a stand-in): unsaved edits, saving, conflicts, failures, a document closed and opened again.
 - `tests/csv.test.ts`: CSV text into rows (quotes, separators, encodings), and rows into a workbook.
 - `tests/client.test.tsx` (jsdom, the engines replaced by stand-ins): the client half registers the declared components; a file is read through the content route, and again at a new revision; one that cannot be read says so; the page number and the zoom steps, in the toolbox; the "…" menu lists the actions offered on the file and runs the chosen one, and is absent without any.
 
@@ -83,6 +98,6 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.compare`](../org.statewalker.compare), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.compare`](../org.statewalker.compare), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
 - Used by: [`org.statewalker.pdf`](../org.statewalker.pdf), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files).
 <!-- layer:end -->
