@@ -14,7 +14,17 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 | `rewrite` | Rewrite with a Remark… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
 | `measure` | Measure What It Uses of Its Files… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
 | `add-facts` | Add the Facts Left Out | write |  | `no-site`, `read-only`, `no-model`, `busy`, `nothing-left` |
+| `list` | List Sites | read | agent, mcp |  |
+| `show` | Sites | read |  |  |
 | `status` | Site Status | read | agent, mcp | `no-site` |
+
+**View types**
+
+`org.statewalker.sites/sites`
+
+**Menu items and keys**
+
+- View: Sites (`show`)
 
 **Adapters and resource views**
 
@@ -39,7 +49,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 
 **Requires**
 
-`system.l10n/api` (adapter), `system.agents/model` (adapter), `org.statewalker.build/products` (adapter), `system.files/project` (adapter), `system.workbench/api` (adapter)
+`system.l10n/api` (adapter), `system.agents/model` (adapter), `org.statewalker.build/products` (adapter), `system.files/project` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
 - **A site** is a folder of the project. Its `contents.md` says all there is to choose:
@@ -68,6 +78,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
   - **F1**: their harmonic mean.
 
   Each fact left out is listed with its file and exact words. One ticked there is not needed, and no longer counted. `add-facts` writes the pages of the others again with them, 100 for a topic at once and 240 in all; a page a person wrote is left as it is. What changed after a measurement is told as not measured until the next one, which reads only what changed. At most 2 million characters are read; the files after them are listed as unread.
+- **The Sites view** (View > Sites, `show`) lists the sites the member may read, each with its most urgent state (being written or measured, pages that failed, lines of its contents to check, pages to write, up to date) and one button for it: Stop, Try Again, Write or Report. A click on a title opens its contents. New Site… asks as `new` does, first for the project when there are several (by its name when there are more than eight). A viewer's rows have no buttons. `list` answers the same to an agent. A site is found at the top of a project, where it was written, or anywhere the chain has read.
 - **In the explorer**: where each page stands (planned, writing, out of date, nothing found, failed) and, in the context menus, Write a Site from This Folder…, Write the Site, Write This Page Again, Rewrite with a Remark…, Measure What It Uses of Its Files…, Add the Facts Left Out (on the report) and Stop Writing.
 - **When a source changes**, the pages of the sites written here are brought up to date by a job of the runtime's own once the files rest (setting `quiet`), at most `limit` pages at a time. A page a person edited is then only marked. With no model answering (its key is held by a page of the owner's), nothing starts until the next change or Write.
 
@@ -102,6 +113,7 @@ The model does part of the verification, and can be wrong: the report says so. S
 
 - `tests/sites.test.ts`, with a model that follows rules: planted statements without support, with a wrong number, a wrong total or a wrong reference are removed; a change rewrites its pages only; a person's text stays; two sites that do not start each other; pages that only get marked; failures; a new site.
 - `tests/access.test.ts`: a file hidden from some of the site's readers is never used; states and actions per member; the report after a file was hidden; a run that goes on after the runtime slept, or whose steps are taken twice at once; the dialogs.
+- `tests/view.test.ts`: the Sites view through a site's writing, a failure, its removal; what each member sees; a new site asked for from it.
 - `tests/coverage.test.ts`: the figures against a count by hand; nothing asked twice; facts ticked and added; a person's text; a file hidden since; a model that goes away; who is offered what.
 - `tests/run.test.ts`: a run stopped around a page's writing, with the page or its files changed meanwhile; a page that cannot be written; one that stood there before.
 - `tests/core.test.ts`: contents, masks, words, pages and the checks of code. `tests/contract.test.ts`: the contract and the texts in every language (de, fr, ru).

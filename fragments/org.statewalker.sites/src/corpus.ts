@@ -74,6 +74,9 @@ export async function siteAt(ws: Workspace, uri: string): Promise<SitePlace | un
   for (const folder of [at, at.slice(0, at.lastIndexOf("/"))]) {
     if (!under(folder, root) || folder === root) continue;
     if (!isContents((await textAt(ws, `${folder}/${CONTENTS}`).catch(() => "")) ?? "")) continue;
+    // a text read before its whole folder went is still remembered
+    const page = ws.resource(addressOf(`${folder}/${CONTENTS}`)).requireFor(FileContent, undefined);
+    if (!(await page.exists())) continue;
     const project = await projectOf(ws, folder);
     if (!project || project === folder) continue;
     return {
