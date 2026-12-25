@@ -28,6 +28,10 @@ export interface Tab {
 /** The editor (a provider id) an editor's view names, when it is not the file's default. */
 const editorOf = (surfaceId: string) => /#(.+)$/.exec(surfaceId)?.[1];
 
+/** Whether an editor asks which text to keep, the typed one or the one written elsewhere. */
+const inConflict = (model: unknown): boolean =>
+  !!(model as { conflict?: unknown[] } | undefined)?.conflict?.length;
+
 export interface TabsLink {
   /** This page, by the id its connection claims. */
   page: string;
@@ -35,7 +39,7 @@ export interface TabsLink {
   run(command: string, args: object): Promise<unknown>;
   /** Closes an editor for everyone. */
   close(surfaceId: string): Promise<unknown>;
-  client: Pick<ClientStub, "surface" | "onChange">;
+  client: Pick<ClientStub, "surface" | "model" | "onChange">;
 }
 
 let made = 0;
@@ -71,7 +75,9 @@ export class PageTabs {
   }
 
   /** Tells the runtime which editors this page shows, and closes those no page shows any more (an
-   * editor saves what was typed before it closes). Returns the open ones that no page shows. */
+   * editor saves what was typed before it closes). One whose file changed elsewhere meanwhile stays
+   * open until that is answered: closing it would drop what was typed. Returns the open ones that
+   * no page shows. */
   async tell(): Promise<string[]> {
     const link = this.#link;
     if (!link) return [];
@@ -79,12 +85,12 @@ export class PageTabs {
     if (this.#opening) return [];
     const { unused, free } = (await link.run(TellTabs.id, {
       page: link.page,
-      open: [...new Set(this.#tabs.map((t) => t.surfaceId))],
+      open: this.#shown(),
     })) as { unused: string[]; free: string[] };
     for (const id of unused) {
       // shown again meanwhile, or perhaps about to be
       if (this.#opening || this.#tabs.some((t) => t.surfaceId === id)) continue;
-      if (!link.client.surface(id)) continue;
+      if (!link.client.surface(id) || inConflict(link.client.model(id))) continue;
       this.#ending.set(
         id,
         link.close(id).then(
@@ -95,6 +101,16 @@ export class PageTabs {
     }
     return free;
   }
+
+  /** Tells the runtime that this page closes, or loads again. */
+  leave(): void {
+    const link = this.#link;
+    void link
+      ?.run(TellTabs.id, { page: link.page, open: this.#shown(), leaving: true })
+      .catch(() => undefined);
+  }
+
+  #shown = (): string[] => [...new Set(this.#tabs.map((t) => t.surfaceId))];
 
   /** Tells it soon, once for the changes until then. */
   #tellSoon(): void {

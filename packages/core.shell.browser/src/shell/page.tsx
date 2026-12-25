@@ -153,6 +153,7 @@ import {
   PageItems,
   PageTexts,
   pageNotices,
+  passOver,
   runOn,
   StatusBar,
   useCoarse,
@@ -452,6 +453,8 @@ function useFocus(client: ClientStub, show: (id: string) => void, onFile?: () =>
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
     focusRequest(client.model(WORKBENCH), false);
+    for (const id of client.surfaceIds())
+      if (id.startsWith(DIALOGS_VIEW_PREFIX)) passOver(client.model(id));
     return client.onChange((id) => {
       const own = id.startsWith(DIALOGS_VIEW_PREFIX);
       const view = own || id === WORKBENCH ? focusRequest(client.model(id), own) : undefined;
@@ -1386,6 +1389,11 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
         .reopen()
         .then(() => pageTabs.tell())
         .catch(() => undefined);
+  });
+  // closed or loaded again, it says so; one shown again from the browser's memory is back
+  addEventListener("pagehide", () => pageTabs.leave());
+  addEventListener("pageshow", (e) => {
+    if (e.persisted) void pageTabs.tell().catch(() => undefined);
   });
   // the network is back: no need to wait for the next try
   addEventListener("online", pageLink.retry);

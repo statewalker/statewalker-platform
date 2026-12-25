@@ -276,13 +276,15 @@ export const ShowOutline = command("outline", {
 /** A page says which files' editors its tabs show, all of them, each time they change: an editor is
  * shared by every page, and each page has its own tabs. The answer: the editors that pages showed
  * and none does any more (`unused`), which the page closes; and all that no page shows (`free`),
- * which a page with no tabs yet may show. */
+ * which a page with no tabs yet may show. A page that closes says so (`leaving`): one that only lost
+ * its connection keeps its editors open, since what was typed there may still come. */
 export const PageTabs = command("page-tabs", {
   title: "A page's tabs",
   access: "read",
   input: {
     page: s.string({ description: "The page, by the id its connection claims" }),
     open: s.array(s.string(), { description: "The ids of the editors it shows" }),
+    leaving: s.optional(s.boolean({ description: "Whether the page is closing" })),
   },
   output: s.object({ unused: s.array(s.string()), free: s.array(s.string()) }),
 });

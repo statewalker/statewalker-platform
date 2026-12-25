@@ -138,6 +138,13 @@ export function focusRequest(model: unknown, own: boolean): string | undefined {
   return String(focus.id);
 }
 
+/** Passes over a request made to every page of the member before this one showed anything: a file
+ * they closed since must not come back. One this page made itself is still to follow. */
+export function passOver(model: unknown): void {
+  const focus = (model as Json)?.focus as { n: number; page?: string } | undefined;
+  if (focus && focus.page === undefined) followed = Math.max(followed, focus.n);
+}
+
 const placed = (items: MenuItem[], select: (item: MenuItem) => void): Placed[] =>
   items.map((item) => ({
     label: item.title,
