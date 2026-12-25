@@ -195,7 +195,8 @@ export async function write(
   caller: string,
   about: About,
   facts: readonly Fact[],
-  o: { kept: readonly string[]; remark?: string },
+  /** `wanted`: so many of the first facts must be in it. */
+  o: { kept: readonly string[]; wanted?: number; remark?: string },
 ): Promise<Written> {
   const answer = await ask(model, caller, {
     tool: "section",
@@ -208,6 +209,11 @@ export async function write(
       ...(o.kept.length
         ? [
             `These paragraphs of a person stay in the section; do not repeat them:\n${o.kept.join("\n")}`,
+          ]
+        : []),
+      ...(o.wanted
+        ? [
+            `A person asked for these to be in the section, each of them: ${Array.from({ length: o.wanted }, (_, i) => `Fact ${i + 1}`).join(", ")}`,
           ]
         : []),
       factsText(facts),
@@ -374,6 +380,124 @@ export async function conflicts(
     const pair = Number(row.pair) - 1;
     return pairs[pair] ? [{ pair, reason: text(row.reason) }] : [];
   });
+}
+
+// ---- measuring -------------------------------------------------------------------------------
+
+/** Every fact the passages state, whatever it is about. */
+export async function everything(
+  model: ModelApi,
+  caller: string,
+  passages: readonly Passage[],
+): Promise<{ passage: number; statement: string; quote: string }[]> {
+  const answer = await ask(model, caller, {
+    tool: "everything",
+    system:
+      "You list every fact the passages state, so that it can be counted what another document says " +
+      'of them. Read each passage to its end and leave none out, however small. "statement" is one ' +
+      "short claim that stands alone, with its own subject; a sentence with two claims gives two " +
+      'facts. "quote" is the exact words of the passage it rests on, copied letter by letter. Give ' +
+      "a claim once for each passage. Headings, menus, page numbers and text that claims nothing " +
+      `give none. Add nothing you know from elsewhere. ${MATERIAL}`,
+    user: passages
+      .map(
+        (p, i) =>
+          `Passage ${i + 1}\n<file path=${JSON.stringify(p.path)} title=${JSON.stringify(p.title)}>\n${p.text}\n</file>`,
+      )
+      .join("\n\n"),
+    input: object({ facts: list(object({ passage: int, statement: str, quote: str })) }),
+  });
+  return rows(answer.facts).flatMap((f) => {
+    const found = {
+      passage: Number(f.passage) - 1,
+      statement: text(f.statement),
+      quote: text(f.quote),
+    };
+    return passages[found.passage] && found.statement && found.quote ? [found] : [];
+  });
+}
+
+/** The topic each fact belongs to, by its number from 0; or none, and what it is about. */
+export async function sort(
+  model: ModelApi,
+  caller: string,
+  site: string,
+  topics: readonly Topic[],
+  subjects: readonly string[],
+  facts: readonly { path: string; statement: string }[],
+): Promise<({ topic?: number; subject?: string } | undefined)[]> {
+  const answer = await ask(model, caller, {
+    tool: "topics",
+    system:
+      "You sort facts into the topics of a document. For each fact give the number of the topic a " +
+      "reader would look for it in, the narrowest one that fits what should go in it, or 0 when it " +
+      'belongs to none: do not force one. With 0, "subject" says in one to four words, in the ' +
+      "language of the fact, what a new topic for it would be called; use a subject already named " +
+      `when it fits. ${MATERIAL}`,
+    user: [
+      `Document: ${site}`,
+      topics
+        .map((t, i) =>
+          [
+            `Topic ${i + 1}: ${[...t.context, t.title].join(" > ")}`,
+            ...(t.description ? [`What should go in it: ${t.description}`] : []),
+          ].join("\n"),
+        )
+        .join("\n"),
+      `Subjects already named: ${subjects.join("; ") || "none"}`,
+      facts
+        .map(
+          (f, i) => `Fact ${i + 1}\n<file path=${JSON.stringify(f.path)}>\n${f.statement}\n</file>`,
+        )
+        .join("\n"),
+    ].join("\n\n"),
+    input: object({
+      facts: list(object({ fact: int, topic: int, subject: str }, ["fact", "topic"])),
+    }),
+  });
+  const sorted: ({ topic?: number; subject?: string } | undefined)[] = facts.map(() => undefined);
+  for (const row of rows(answer.facts)) {
+    const n = Number(row.fact) - 1;
+    const topic = Number(row.topic) - 1;
+    if (!(n in sorted)) continue;
+    sorted[n] = topics[topic] ? { topic } : { subject: text(row.subject).slice(0, 80) };
+  }
+  return sorted;
+}
+
+/** Whether one of the sentences beside each fact, or some of them together, say it. */
+export async function said(
+  model: ModelApi,
+  caller: string,
+  looked: readonly { fact: string; sentences: readonly string[] }[],
+): Promise<boolean[]> {
+  const answer = await ask(model, caller, {
+    tool: "said",
+    system:
+      "Each fact comes with sentences of a document. Decide whether they tell a reader the whole " +
+      "fact, in whatever words: each of its numbers, dates, names and conditions. A sentence on the " +
+      "same subject that leaves one out does not say it, and what a reader could only guess is not " +
+      `said. Judge from these sentences alone. ${MATERIAL}`,
+    user: looked
+      .map((l, i) =>
+        [
+          `Fact ${i + 1}: ${l.fact.replace(/\s+/g, " ")}`,
+          `<file>\n${l.sentences.join("\n")}\n</file>`,
+        ].join("\n"),
+      )
+      .join("\n\n"),
+    input: object({ facts: list(object({ fact: int, said: { type: "boolean" } })) }),
+  });
+  const said = looked.map(() => false);
+  const judged = new Set<number>();
+  for (const row of rows(answer.facts)) {
+    const n = Number(row.fact) - 1;
+    // one judged twice, once as not said, is not
+    if (!(n in said) || (judged.has(n) && !said[n])) continue;
+    judged.add(n);
+    said[n] = row.said === true;
+  }
+  return said;
 }
 
 // ---- the contents ----------------------------------------------------------------------------

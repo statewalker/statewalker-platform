@@ -31,7 +31,7 @@ import {
   statementsOf,
   takeBack,
 } from "./state.js";
-import { codeCheck, noteOf } from "./verify.js";
+import { claimOf, codeCheck } from "./verify.js";
 import { Finder, hashOf, plain, termsOf } from "./words.js";
 
 /** Passages judged in one request, and how many times more is searched for a topic. */
@@ -85,6 +85,7 @@ export const pageKey = (page: SitePage, record: PageRecord, corpus: Corpus) =>
         factsOf(record, t, corpus)
           .map((f) => f.id)
           .sort(),
+        ...(record.topics[t.key]?.wanted?.length ? [record.topics[t.key]?.wanted] : []),
       ]),
     ),
   );
@@ -306,7 +307,10 @@ export class Writer {
     const run = this.#run;
     const record = this.#record(page);
     const about = this.#about(page, topic);
-    const facts = factsOf(record, topic, corpus).slice(0, FACTS);
+    const wanted = new Set(record.topics[topic.key]?.wanted);
+    const facts = factsOf(record, topic, corpus)
+      .sort((a, b) => Number(wanted.has(b.id)) - Number(wanted.has(a.id)))
+      .slice(0, FACTS);
     const draft = run.drafts[topic.key];
     const finish = () => {
       run.topic++;
@@ -321,6 +325,7 @@ export class Writer {
       );
       const written = await prompts.write(model, caller, about, facts, {
         kept: kept.map((k) => k.text),
+        wanted: facts.filter((f) => wanted.has(f.id)).length,
         ...(params.remark ? { remark: params.remark } : {}),
       });
       const fresh: Draft = { written, failed: [], was: {}, checked: 0, changes: [] };
@@ -349,7 +354,7 @@ export class Writer {
         const verdicts = await prompts.support(
           model,
           caller,
-          some.map((at) => this.#claim(all[at] as Statement, record)),
+          some.map((at) => claimOf(all[at] as Statement, new Map(Object.entries(record.facts)))),
         );
         some.forEach((at, n) => {
           const verdict = verdicts[n];
@@ -419,19 +424,6 @@ export class Writer {
       finish();
     }
     return "more";
-  }
-
-  #claim(statement: Statement, record: PageRecord) {
-    const facts = new Map(Object.entries(record.facts));
-    const note = noteOf(statement, facts);
-    return {
-      text: statement.text,
-      quotes: statement.facts.flatMap((id) => {
-        const fact = facts.get(id);
-        return fact ? [{ path: fact.path, text: fact.quote }] : [];
-      }),
-      ...(note ? { note } : {}),
-    };
   }
 
   /** Puts another statement in the place of number `at`; none leaves it empty until `#drop`. */

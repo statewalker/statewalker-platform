@@ -11,6 +11,7 @@ import { ID, type PageState, SiteJobs, type SiteJobsApi, type WriteParams } from
 import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from "./contents.js";
 import { addressOf, corpusOf, type SitePlace, siteAt, textAt } from "./corpus.js";
 import { chosen } from "./masks.js";
+import { Measuring, type SiteNow } from "./measuring.js";
 import type { PageTexts } from "./page.js";
 import { renderReport } from "./report.js";
 import { newRun, Writer } from "./run.js";
@@ -82,6 +83,10 @@ export class Sites {
   #pending = new Set<string>();
   /** The last step taken on each site's run. */
   #turns = new Map<string, Promise<unknown>>();
+  readonly measuring = new Measuring((site) => ({
+    read: (name) => textAt(this.#ws, `${site}/${name}`),
+    write: (name, text) => this.#file(site, name).write(text),
+  }));
 
   constructor(ws: Workspace) {
     this.#ws = ws;
@@ -109,6 +114,16 @@ export class Sites {
 
   async contents(site: SitePlace): Promise<Contents> {
     return parseContents((await textAt(this.#ws, `${site.uri}/${CONTENTS}`)) ?? "");
+  }
+
+  /** All there is to know of a site now. */
+  async now(site: SitePlace): Promise<SiteNow> {
+    const [contents, state, say] = await Promise.all([
+      this.contents(site),
+      this.state(site.uri),
+      sayIn(this.#ws),
+    ]);
+    return { site, contents, state, say, corpus: await corpusOf(this.#ws, site, contents.sources) };
   }
 
   async state(site: string): Promise<SiteState> {
@@ -200,6 +215,7 @@ export class Sites {
     jobs: SiteJobsApi = this.#jobs(),
   ): Promise<{ job: string } | { busy: string }> {
     const ws = this.#ws;
+    const measure = params.mode === "measure";
     const job = await this.active(params.site);
     if (job) {
       const begun = (await this.state(params.site)).run?.job === job.id;
@@ -207,8 +223,10 @@ export class Sites {
       await ws.require(Jobs).cancel(job.id);
       await this.#jobs().ended(params.site, job.id);
     }
-    this.#started.set(params.site, Date.now());
+    // a measurement brings no page up to date: a change of files still starts what does
+    if (!measure) this.#started.set(params.site, Date.now());
     const id = await jobs.start(title, params);
+    if (measure && job) this.#pending.add(params.site);
     this.#tell(params.site);
     return { job: id };
   }
@@ -244,6 +262,13 @@ export class Sites {
 
   async #begin(job: string, params: WriteParams): Promise<Begun> {
     if (!(await this.#owns(params.site, job))) return { ok: false };
+    if (params.mode === "measure") {
+      if (await this.measuring.runs(params.site, job)) return { ok: true };
+      const site = await siteAt(this.#ws, addressOf(params.site));
+      if (!site) return { ok: false };
+      await this.measuring.begin(job, await this.now(site));
+      return { ok: true };
+    }
     const state = await this.state(params.site);
     // the step ran before, and its answer was lost
     if (state.run?.job === job) return { ok: true };
@@ -256,7 +281,9 @@ export class Sites {
     if (!site) return { ok: false };
     // another's that was stopped
     await this.#leave(site.uri, state);
-    state.run = newRun(job, await this.contents(site), params);
+    const run = newRun(job, await this.contents(site), params);
+    if (params.facts) run.pages = await this.measuring.give(await this.now(site));
+    state.run = run;
     await this.#keep(site.uri, state);
     this.#tell(site.uri);
     return { ok: true };
@@ -284,6 +311,15 @@ export class Sites {
       ...(error !== undefined && { error }),
     });
     const ws = this.#ws;
+    if (params.mode === "measure")
+      try {
+        const [site, model] = await Promise.all([siteAt(ws, addressOf(params.site)), this.model()]);
+        if (!site) return over();
+        if (!model) return over("No model answers");
+        return await this.measuring.work(job, await this.now(site), model, user);
+      } catch (e) {
+        return over(failure(e));
+      }
     const state = await this.state(params.site);
     const { run } = state;
     if (run?.job !== job) return over();
@@ -340,6 +376,14 @@ export class Sites {
 
   async #finish(job: string, params: WriteParams & { error?: string }) {
     const ws = this.#ws;
+    if (params.mode === "measure") {
+      const site = await siteAt(ws, addressOf(params.site));
+      if (!site) return null;
+      await this.measuring.finish(job, await this.now(site), params.error);
+      await this.#jobs().ended(site.uri, job);
+      this.#tell(site.uri);
+      return null;
+    }
     const state = await this.state(params.site);
     const { run } = state;
     if (run?.job !== job) return null;
@@ -378,6 +422,7 @@ export class Sites {
         }),
       );
     }
+    await this.measuring.refresh(await this.now(site));
     const count = run.written.length;
     const text = params.error
       ? say("notice.failed", { site: title, error: params.error })

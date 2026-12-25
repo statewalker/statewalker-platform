@@ -20,6 +20,8 @@ export const model = {
   plant: {} as Record<string, Planted[]>,
   /** What a sentence that failed is written again as; nothing: left out. */
   again: {} as Record<string, Planted>,
+  /** Facts with one of these words are left out of a section, unless a person asked for them. */
+  omit: [] as string[],
   /** Pairs of sentences that disagree. */
   disagree: [] as [string, string][],
   /** Throws for the requests it returns true for. */
@@ -34,12 +36,13 @@ export function reset(): void {
     plant: {},
     again: {},
     disagree: [],
+    omit: [],
     fails: () => false,
     gate: Promise.resolve(),
   });
 }
 
-const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const files = (text: string) =>
   [...text.matchAll(/<file [^>]*>\n([\s\S]*?)\n<\/file>/g)].map((m) => m[1] as string);
 const topicOf = (user: string) => /^Topic: (.*)$/m.exec(user)?.[1] ?? "";
@@ -57,7 +60,11 @@ export function answer(tool: string, user: string): object {
     return { facts, missing: [] };
   }
   if (tool === "section") {
-    const facts = [...user.matchAll(/^Fact (\d+): (.*)$/gm)].map((m) => ({
+    const wanted = /^A person asked for these.*$/m.exec(user)?.[0] ?? "";
+    const omitted = (m: RegExpMatchArray) =>
+      model.omit.some((w) => m[2]?.includes(w)) && !new RegExp(`Fact ${m[1]}\\b`).test(wanted);
+    const found = [...user.matchAll(/^Fact (\d+): (.*)$/gm)].filter((m) => !omitted(m));
+    const facts = found.map((m) => ({
       text: m[2],
       facts: [Number(m[1])],
     }));
@@ -101,6 +108,34 @@ export function answer(tool: string, user: string): object {
           sections: [{ title: "Payments", description: "What was paid" }],
         },
       ],
+    };
+  // every line of a passage is a fact
+  if (tool === "everything")
+    return {
+      facts: files(user).flatMap((passage, i) =>
+        passage
+          .split("\n")
+          .filter((line) => line && !line.startsWith("#"))
+          .map((line) => ({ passage: i + 1, statement: line, quote: line })),
+      ),
+    };
+  // the last topic a word of whose title it has
+  if (tool === "topics") {
+    const topics = [...user.matchAll(/^Topic (\d+): (?:.* > )?(.*)$/gm)];
+    return {
+      facts: [...user.matchAll(/^Fact (\d+)\n<file [^>]*>\n(.*)$/gm)].map((m) => {
+        const said = words(m[2] as string);
+        const topic = topics.findLast((t) => words(t[2] as string).some((w) => said.includes(w)));
+        return { fact: Number(m[1]), topic: Number(topic?.[1] ?? 0), subject: said[1] };
+      }),
+    };
+  }
+  if (tool === "said")
+    return {
+      facts: [...user.matchAll(/^Fact (\d+): (.*)\n<file>\n([\s\S]*?)\n<\/file>/gm)].map((m) => {
+        const sentences = new Set(words(m[3] as string));
+        return { fact: Number(m[1]), said: words(m[2] as string).every((w) => sentences.has(w)) };
+      }),
     };
   return { problems: [] };
 }

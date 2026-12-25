@@ -14,6 +14,8 @@ export interface TopicEvidence {
   seen: string[];
   /** The facts kept, by their ids. */
   facts: string[];
+  /** Those a person asked for: the section must have them. */
+  wanted?: string[];
 }
 
 export interface Change {
@@ -121,22 +123,22 @@ export const emptyPage = (): PageRecord => ({
   unsupported: [],
 });
 
-type Shape = (value: unknown) => boolean;
-const str: Shape = (v) => typeof v === "string";
-const num: Shape = (v) => typeof v === "number";
-const each =
+export type Shape = (value: unknown) => boolean;
+export const str: Shape = (v) => typeof v === "string";
+export const num: Shape = (v) => typeof v === "number";
+export const each =
   (is: Shape): Shape =>
   (v) =>
     Array.isArray(v) && v.every(is);
-const record =
+export const record =
   (is: Shape): Shape =>
   (v) =>
     !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every(is);
-const maybe =
+export const maybe =
   (is: Shape): Shape =>
   (v) =>
     v === undefined || is(v);
-const has =
+export const has =
   (fields: Record<string, Shape>): Shape =>
   (v) =>
     !!v &&
@@ -161,7 +163,9 @@ const savedShape = has({
   at: num,
 });
 const pageShape = has({
-  topics: record(has({ searches: each(str), seen: each(str), facts: each(str) })),
+  topics: record(
+    has({ searches: each(str), seen: each(str), facts: each(str), wanted: maybe(each(str)) }),
+  ),
   facts: record(
     has({
       id: str,
