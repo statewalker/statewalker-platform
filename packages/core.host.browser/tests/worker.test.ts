@@ -185,3 +185,18 @@ test("one holder of a pool: another waits, then is refused; a pool of another na
   expect(await holdPool("held-pool", 50)).toBe(false);
   expect(await holdPool("other-pool", 50)).toBe(true);
 });
+
+test("the shipped files are fetched beside the worker, wherever the page is", async () => {
+  const { scope } = fakeScope();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: URL) =>
+      String(url).endsWith("wrangler.json")
+        ? Response.json({ name: "app", vars: { SHIPPED_URL: "./shipped/" } })
+        : new Response("export default {}"),
+    ),
+  );
+  await serveBrowserHost({ name: "app", base: "http://app/build/cellb-host.js", scope });
+  const { config } = started[0] as { config: { vars: Record<string, string> } };
+  expect(config.vars.SHIPPED_URL).toBe("http://app/build/shipped/");
+});

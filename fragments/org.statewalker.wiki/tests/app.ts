@@ -17,9 +17,10 @@ export type Json = any;
 /** Runs a command as one caller: its value, or throws with the error. */
 export type Ok = (command: { id: string }, args?: object) => Promise<Json>;
 
-/** A runtime of the test application, owned by alice, with mount `notes`; `bob` a viewer. */
-export async function start() {
-  const h = localHost(catalog);
+/** A runtime of the test application, owned by alice, with mount `notes`; `bob` a viewer.
+ * `shipped`: the folder of the files the application ships (the model of search by meaning). */
+export async function start(shipped?: string) {
+  const h = localHost(catalog, shipped ? { shipped } : {});
   const alice = await h.login("alice");
   const bob = await h.login("bob");
   await h.api("runtime", RT, "create", {

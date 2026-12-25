@@ -15,8 +15,9 @@ import { join } from "node:path";
 import { asAgent, hex } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { rolldown } from "rolldown";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { type Hit, Search, Status } from "../src/api.js";
+import { shipModel } from "./model.js";
 
 const RT = "alice/search";
 const require = createRequire(import.meta.url);
@@ -42,6 +43,7 @@ beforeAll(async () => {
   });
   await build.write({ file: join(dir, "worker.js"), format: "esm", inlineDynamicImports: true });
   await build.close();
+  const shipped = await shipModel();
   const keys = generateKeypair();
   const port = await freePort();
   mkdirSync(join(dir, "data"));
@@ -50,6 +52,7 @@ beforeAll(async () => {
     `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [ (name = "app", worker = .app), (name = "disk", disk = (path = "${join(dir, "data")}", writable = true)),
+               (name = "shipped", disk = (path = "${shipped}", writable = false)),
                (name = "internet", network = (allow = ["public", "private", "local"])) ],
   sockets = [ (name = "http", address = "127.0.0.1:${port}", http = (), service = "app") ],
 );
@@ -61,6 +64,7 @@ const app :Workerd.Worker = (
   bindings = [ (name = "RUNTIME", durableObjectNamespace = "AppRuntimeDO"),
                (name = "FRAGMENT", durableObjectNamespace = "FragmentDO"),
                (name = "PROFILE", durableObjectNamespace = "ProfileDO"),
+               (name = "SHIPPED", service = "shipped"),
                (name = "AUTH_PUBLIC_KEY", text = "${hex(keys.publicKey)}"),
                (name = "AUTH_SECRET_KEY", text = "${hex(keys.secretKey)}"),
                (name = "AUTH_DEV", text = "1") ],
@@ -176,4 +180,22 @@ test("on workerd: a project the runtime stores, indexed in the instance's SQLite
   ]);
   const after = await ok<{ indexes: { indexed: number; documents: number }[] }>(alice, Status, {});
   expect(after.indexes[0]).toMatchObject({ indexed: indexes[0]?.indexed, documents: 3 });
+  // by meaning, on the shipped model (statewalker/statewalker-root#1088): the instance's alarm
+  // makes the vectors
+  await write("resource://p/guide/fleet.md", "# Fleet\nOur automobile is blue.");
+  await write("resource://p/secret/rental.md", "# Rental\nAn automobile to hire.");
+  await vi.waitFor(async () => {
+    const { indexes } = await ok<{ indexes: { documents: number; meaning: number }[] }>(
+      alice,
+      Status,
+      {},
+    );
+    expect(indexes[0]).toMatchObject({ documents: 5, meaning: 5 });
+  }, 20_000);
+  const near = await ok<{ results: Hit[] }>(alice, Search, { query: "car" });
+  expect(near.results.map((h) => [h.path, h.by])).toEqual([
+    ["guide/fleet.md", ["meaning"]],
+    ["secret/rental.md", ["meaning"]],
+  ]);
+  expect(uris(await ok(bob, Search, { query: "car" }))).toEqual(["resource://p/guide/fleet.md"]);
 }, 120_000);
