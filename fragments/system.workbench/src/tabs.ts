@@ -5,15 +5,18 @@
 
 import { type FileMoved, isEditor } from "./api.js";
 
-/** How long a page that went is waited for: one loading again shows its files again at once. */
+/** How long a page that left is waited for: one loading again shows its files again at once. */
 const AWAY = 60_000;
+/** How many pages of a member are remembered: the ones not connected go first, the oldest first. */
+const PAGES = 50;
 
 interface Page {
   user: string | undefined;
   page: string;
   open: ReadonlySet<string>;
-  /** Since when it is not connected. */
-  away?: number;
+  /** When it said that it leaves (closed, or loading again). One that only lost its connection did
+   * not: what was typed there may still come, so its editors stay open. */
+  left?: number;
 }
 
 /** How many moves are kept for the pages to follow. */
@@ -38,27 +41,40 @@ export class OpenTabs {
   }
 
   /** `page` of `user` shows `open` now. Of the open `views`: the editors that pages showed and none
-   * does any more (`unused`), and all that none shows (`free`). */
+   * does any more (`unused`), and all that none shows (`free`). With `leaving`, the page goes. */
   show(
     user: string | undefined,
     page: string,
     open: readonly string[],
     views: readonly string[],
+    leaving = false,
   ): { unused: string[]; free: string[] } {
-    this.#pages.set(`${user ?? ""}/${page}`, { user, page, open: new Set(open) });
-    for (const id of open) this.#shown.add(id);
     const now = this.#now();
+    const key = `${user ?? ""}/${page}`;
+    this.#pages.delete(key); // the last told is the last in the map
+    this.#pages.set(key, { user, page, open: new Set(open), ...(leaving ? { left: now } : {}) });
+    for (const id of open) this.#shown.add(id);
+    this.#forget(user);
     const held = new Set<string>();
     for (const [key, p] of this.#pages) {
-      if (p.page === page && p.user === user) p.away = undefined;
-      else if (this.#serves(p.page, p.user)) p.away = undefined;
-      else p.away ??= now;
-      if (p.away !== undefined && now - p.away >= AWAY) this.#pages.delete(key);
+      if (p.left !== undefined && now - p.left >= AWAY) this.#pages.delete(key);
       else for (const id of p.open) held.add(id);
     }
     const free = views.filter((id) => isEditor(id) && !held.has(id));
     for (const id of this.#shown) if (!held.has(id) && !views.includes(id)) this.#shown.delete(id);
     return { unused: free.filter((id) => this.#shown.has(id)), free };
+  }
+
+  /** Forgets the oldest pages of a member over `PAGES`, of those not connected. */
+  #forget(user: string | undefined): void {
+    const pages = [...this.#pages].filter(([, p]) => p.user === user);
+    let over = pages.length - PAGES;
+    for (const [key, p] of pages) {
+      if (over <= 0) return;
+      if (this.#serves(p.page, p.user)) continue;
+      this.#pages.delete(key);
+      over--;
+    }
   }
 
   /** The editor `from` is now `to` (its file was moved): the members whose pages show it, to tell. */

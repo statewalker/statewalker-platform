@@ -15,8 +15,10 @@ function start(files = ["a.md", "b.md", "c.md", "d.md"]) {
     for (const l of [...listeners]) l(id);
   };
   let unused: string[] = [];
+  const models = new Map<string, object>();
   const client = {
     surface: (id: string) => (open.has(id) ? ({ id } as never) : undefined),
+    model: (id: string) => models.get(id),
     onChange: (l: (id: string) => void) => {
       listeners.add(l);
       return () => void listeners.delete(l);
@@ -48,6 +50,7 @@ function start(files = ["a.md", "b.md", "c.md", "d.md"]) {
     stored,
     shown,
     drop,
+    models,
     unused: (ids: string[]) => {
       unused = ids;
     },
@@ -162,6 +165,29 @@ it("tells the runtime what it shows, and closes what no page shows any more", as
   await back;
   expect(open.has(at("a.md"))).toBe(true);
   expect(tabs.get(tab)?.surfaceId).toBe(at("a.md"));
+});
+
+it("leaves an editor open whose file changed elsewhere, until that is answered", async () => {
+  const { tabs, models, close, unused, open } = start();
+  open.add(at("a.md"));
+  unused([at("a.md")]);
+  models.set(at("a.md"), { text: "mine", conflict: [{ message: "Changed elsewhere" }] });
+  await tabs.tell();
+  expect(close).not.toHaveBeenCalled();
+  models.set(at("a.md"), { text: "mine", conflict: [] });
+  await tabs.tell();
+  expect(close).toHaveBeenCalledWith(at("a.md"));
+});
+
+it("says that it leaves, with what it showed", () => {
+  const { tabs, run } = start();
+  tabs.show(at("a.md"));
+  tabs.leave();
+  expect(run).toHaveBeenLastCalledWith(TellTabs.id, {
+    page: "p1",
+    open: [at("a.md")],
+    leaving: true,
+  });
 });
 
 it("opens the kept tabs' editors again; a tab whose file is no more goes", async () => {
