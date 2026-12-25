@@ -1,8 +1,8 @@
-// The vendored package (vendor/): statewalker-fsm's engine, packed at a commit until its first
-// release (vendor/statewalker-fsm/README.md, statewalker/statewalker-root#785). A package takes it
-// through the catalog, and the root's `pnpm.overrides` points it at the tarball. Only private
-// packages may depend on it, directly or through a workspace package: a published package would
-// name a version that is not on npm.
+// The vendored packages (vendor/), each packed at a commit until its first release (the folder's
+// README): statewalker-fsm's engine (statewalker/statewalker-root#785) and statewalker-search's text
+// embeddings. A package takes one through the catalog, and the root's `pnpm.overrides` points it at
+// the tarball. Only private packages may depend on it, directly or through a workspace package: a
+// published package would name a version that is not on npm.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -67,18 +67,16 @@ function reachingVendor(all: Map<string, Manifest>): Set<string> {
 }
 
 describe("vendored packages", () => {
-  it("the FSM process fragment takes statewalker-fsm's engine from the vendored tarball", () => {
-    const fragment = manifests().get("@statewalker/fragment.fsm-process");
-    expect(fragment?.dependencies?.["@statewalker/fsm.process"]).toBe("catalog:");
-    const spec = overrides()["@statewalker/fsm.process"] ?? "";
-    expect(spec).toMatch(/^file:vendor\/statewalker-fsm\/.+\.tgz$/);
+  it.each([
+    ["@statewalker/fsm.process", "@statewalker/fragment.fsm-process", "statewalker-fsm"],
+    ["@statewalker/indexer-model2vec", "@statewalker/fragment.search", "statewalker-search"],
+  ])("%s is taken by %s from the tarball its README names", (name, fragment, folder) => {
+    expect(manifests().get(fragment)?.dependencies?.[name]).toBe("catalog:");
+    const spec = overrides()[name] ?? "";
+    expect(spec.startsWith(`file:vendor/${folder}/`)).toBe(true);
     expect(existsSync(join(ROOT, spec.slice("file:".length)))).toBe(true);
-  });
-
-  it("the README names the commit the tarball's name carries", () => {
-    const spec = overrides()["@statewalker/fsm.process"] ?? "";
     const short = /-([0-9a-f]{7})\.tgz$/.exec(spec)?.[1];
-    const readme = readFileSync(join(ROOT, "vendor/statewalker-fsm/README.md"), "utf8");
+    const readme = readFileSync(join(ROOT, "vendor", folder, "README.md"), "utf8");
     const commit = /at commit\s+`([0-9a-f]{40})`/.exec(readme)?.[1];
     expect(short).toBeDefined();
     expect(commit?.slice(0, 7)).toBe(short);
@@ -89,6 +87,7 @@ describe("vendored packages", () => {
     const all = manifests();
     const reached = [...reachingVendor(all)];
     expect(reached).toContain("@statewalker/fragment.fsm-process");
+    expect(reached).toContain("@statewalker/fragment.search");
     expect(reached.filter((name) => all.get(name)?.private !== true)).toEqual([]);
   });
 });

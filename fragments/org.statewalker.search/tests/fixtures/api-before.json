@@ -133,11 +133,16 @@
         "query": {
           "type": "string",
           "pattern": "\\S",
-          "description": "Words to look for (not blank)"
+          "description": "Words or a question (not blank)"
         },
         "under": {
           "type": "string",
           "description": "Only under this folder (resource://<mount>/<path>); everywhere when absent"
+        },
+        "folders": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Only under these folders, in one order (instead of `under`)"
         },
         "limit": {
           "type": "integer",
@@ -194,6 +199,13 @@
               "score": {
                 "type": "number"
               },
+              "by": {
+                "type": "array",
+                "items": {
+                  "enum": ["words", "meaning"],
+                  "type": "string"
+                }
+              },
               "snippet": {
                 "type": "string"
               },
@@ -210,6 +222,7 @@
               "project",
               "path",
               "score",
+              "by",
               "snippet"
             ]
           }
@@ -285,6 +298,10 @@
               },
               "indexed": {
                 "type": "number"
+              },
+              "meaning": {
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": ["project", "documents", "blocks"]

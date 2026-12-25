@@ -240,6 +240,9 @@ catalogs:
     '@statewalker/indexer-sqlite':
       specifier: ^0.4.0
       version: 0.4.0
+    '@statewalker/indexer-vector':
+      specifier: ^0.1.6
+      version: 0.1.6
     '@statewalker/notebook-build':
       specifier: ^0.6.0
       version: 0.6.0
@@ -474,6 +477,7 @@ overrides:
   '@cloudflare/sandbox>zod': ^4.6.6
   '@statewalker/fsm.process': file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
   '@statewalker/fsm.process>@statewalker/webrun-views': ^0.4.0
+  '@statewalker/indexer-model2vec': file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
 
 patchedDependencies:
   '@statewalker/cellb@0.30.0':
@@ -3653,9 +3657,15 @@ importers:
       '@statewalker/indexer-fulltext':
         specifier: 'catalog:'
         version: 0.1.6
+      '@statewalker/indexer-model2vec':
+        specifier: file:../../vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
+        version: file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
       '@statewalker/indexer-sqlite':
         specifier: 'catalog:'
         version: 0.4.0
+      '@statewalker/indexer-vector':
+        specifier: 'catalog:'
+        version: 0.1.6
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -8496,6 +8506,10 @@ packages:
 
   '@statewalker/indexer-fulltext@0.1.6':
     resolution: {integrity: sha512-zDLvig3WLax7QcMzHAVXpfqPFo+QrTo5SZLLwUk5BG4j/pRcGMURmRcF6seYPnzonyOq0ddof3MOnmFiIhCIbg==}
+
+  '@statewalker/indexer-model2vec@file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz':
+    resolution: {integrity: sha512-uegvQyXgQgPXbKo5JHikzj/zJNRHF95fvoDXDZZ6Q0iWMkfeLrza4CjBjOxwLtqsiH7vBagzeMm0FSXzuLTvDA==, tarball: file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz}
+    version: 0.0.0
 
   '@statewalker/indexer-ngram@0.2.0':
     resolution: {integrity: sha512-ZoKbhaWZNqt4INvts2liM9dAx4WuxijU880AHTMVJzDJcmFHQU0X9+MiPWRjKDYX6jnm/OiENBHQNOwXn6oPlQ==}
@@ -15848,6 +15862,10 @@ snapshots:
       '@statewalker/indexer-vector': 0.1.6
 
   '@statewalker/indexer-fulltext@0.1.6':
+    dependencies:
+      '@statewalker/indexer-api': 0.1.5
+
+  '@statewalker/indexer-model2vec@file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz':
     dependencies:
       '@statewalker/indexer-api': 0.1.5
 

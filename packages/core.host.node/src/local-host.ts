@@ -47,6 +47,7 @@ import { forRuntime, hex, verifyToken } from "@statewalker/core.sdk/access/token
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { shippedIn } from "./shipped.js";
 
 export type { Kind };
 
@@ -125,6 +126,7 @@ export function localHost(
     data,
     env: extra = {},
     bindings = {},
+    shipped,
   }: {
     debug?: boolean;
     /** Where every object's storage is kept: a directory (one SQLite file per object, and CellB's
@@ -136,9 +138,12 @@ export function localHost(
     /** The host's bindings, given to the fragments that declare them (statewalker-platform#413):
      * none by default, as the in-process host has no Worker Loader of its own. */
     bindings?: HostBindings;
+    /** The folder of the application's shipped files (core.sdk shipped.ts). */
+    shipped?: string;
   } = {},
 ) {
   if (data) mkdirSync(data, { recursive: true });
+  const shippedFrom = shipped ? shippedIn(shipped) : undefined;
   const sql = tracked(nodeSqliteOpener(data));
   const hostDb = sql.opener(HOST_DB);
   hostDb.exec(
@@ -212,6 +217,7 @@ export function localHost(
       this.env.RUNTIME,
       alarmsOf("fragment", this.ctx as unknown as Ctx),
       {
+        ...(shippedFrom ? { shipped: shippedFrom } : {}),
         ...bindings,
         // the catalog's Workflows, by binding (each fragment gets its own: core.sdk bindingsOf)
         workflows: workflowBindings(catalog, this.env),

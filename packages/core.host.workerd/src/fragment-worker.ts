@@ -25,16 +25,19 @@ import {
   type AnyFragment,
   newCatalog,
   objectBindings,
+  type ShippedFetcher,
   type WorkerLoader,
 } from "@statewalker/core.sdk";
 import { type FragmentService, type RuntimeService, runtimeOf } from "./cloudflare.js";
 import { pinnedArgs } from "./instance-call.js";
-import { alarmPortOf, type DurableObjectClass, type WorkerOptions } from "./worker.js";
+import { alarmPortOf, type DurableObjectClass, shippedOf, type WorkerOptions } from "./worker.js";
 
 interface FragmentEnv {
   INSTANCE: CellNamespace<FragmentCell, MethodOf<"fragment">>;
   /** Its Worker Loader, bound when the fragment declares it (cloudflare.ts `cloudflareConfig`). */
   LOADER?: WorkerLoader;
+  /** Its shipped files, bound when it declares them and the application ships some. */
+  SHIPPED?: ShippedFetcher;
   /** The binding back to the app runtime's Worker (cloudflare.ts `cloudflareConfig`, #428). */
   RUNTIME_SERVICE?: RuntimeService;
 }
@@ -76,6 +79,7 @@ export function fragmentWorker(fragment: AnyFragment, options: WorkerOptions = {
       // them (cloudflare.ts `cloudflareConfig`)
       {
         loader: this.env.LOADER,
+        shipped: shippedOf(this.env),
         workflows: workflowBindings(catalog, this.env),
         objects: objectBindings(catalog, this.env),
       },
