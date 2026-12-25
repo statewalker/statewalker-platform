@@ -4,7 +4,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
-import { ListSites, ShowSites } from "../src/api.js";
+import { ListSites, MeasureSite, NewSite, ShowSites } from "../src/api.js";
 import { type Json, ROOT, SITE, setup } from "./app.js";
 import { model, reset } from "./model.js";
 
@@ -109,4 +109,89 @@ test("a new site is asked for from the view, which goes on meanwhile", async () 
   await answer("cancel");
   await tab.until(() => now().sites.length === 1);
   expect(now().sites[0]).toMatchObject({ open: [{ title: "Works" }], next: [{ label: "Write" }] });
+}, 60_000);
+
+/** Alice's dialog, as her page shows it. */
+const dialogs = (tab: Subscriber) => {
+  const dialog = () => (tab.model(dialogsView("alice")) as Json)?.dialog;
+  return {
+    dialog,
+    answer: (choice: string, values: object = {}) =>
+      tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice, values }),
+  };
+};
+
+test("a measurement is told as one while it goes on", async () => {
+  const a = await setup();
+  await a.site();
+  await a.run(ShowWorkbench);
+  const { tab, row } = await page(a);
+  await tab.until(() => row()?.next[0]?.label === "Report");
+  const { dialog, answer } = dialogs(tab);
+  let open = () => {};
+  model.gate = new Promise<void>((done) => {
+    open = done;
+  });
+  const asked = a.run(MeasureSite, { uri: SITE });
+  await tab.until(() => dialog()?.title.startsWith("Measure"));
+  await answer("ok");
+  await tab.until(() => row().detail === "Measuring what it uses of its files");
+  expect(row().next[0].label).toBe("Stop");
+  open();
+  await a.ended((await asked).job);
+  await tab.until(() => row().next[0]?.label === "Report");
+}, 60_000);
+
+test("a view that stays open follows its member's level", async () => {
+  const a = await setup();
+  await a.app.call("share", "bob", "editor");
+  await a.app.call("setRules", [{ path: `${ROOT}/about`, mode: "hidden", role: "viewer" }]);
+  const bob = await page(a, "bob");
+  await bob.tab.until(() => bob.row()?.next[0]);
+  await a.app.call("share", "bob", "viewer");
+  // his page connects again, to the view it had
+  const tab = new Subscriber("bob", await a.app.connect("bob"));
+  await tab.until(() => tab.model(bob.id)?.sites?.length === 0);
+  expect(tab.model(bob.id)).toMatchObject({ make: [], sites: [] });
+}, 60_000);
+
+test("with several projects, a new site asks for its own; many are asked for by name", async () => {
+  const a = await setup("");
+  const project = (name: string) =>
+    a.write(`${name}/.project/manifest.json`, JSON.stringify({ name }));
+  await project("garden");
+  await project("house");
+  await a.run(ShowWorkbench);
+  const { tab, id, now } = await page(a);
+  const { dialog, answer } = dialogs(tab);
+  const lost = { code: "no-folder" };
+  // nobody to ask: a call that names the site names its place too
+  await expect(a.run(NewSite, { name: "Works", sources: ["**"] })).rejects.toMatchObject(lost);
+  await tab.act(id, "new");
+  await tab.until(() => dialog()?.title === "In which project?");
+  await answer("cancel");
+  await tab.until(() => !dialog());
+  expect(now().sites).toEqual([]);
+  const asked = a.run(NewSite, {});
+  await tab.until(() => dialog()?.title === "In which project?");
+  await answer("0");
+  await tab.until(() => dialog()?.title === "Write a site");
+  await answer("cancel");
+  expect(await asked).toEqual({ cancelled: true });
+
+  for (let i = 1; i < 8; i++) await project(`p${i}`);
+  const typed = a.run(NewSite, {});
+  await tab.until(() => dialog()?.title === "In which project?");
+  expect(dialog().message).toContain("garden, house, p1");
+  await answer("ok", { project: "p3" });
+  await tab.until(() => dialog()?.title === "Write a site");
+  expect(dialog().inputs[0].value).toContain("p3");
+  await answer("cancel");
+  expect(await typed).toEqual({ cancelled: true });
+}, 60_000);
+
+test("a call that names the site only uses the one project there is", async () => {
+  const a = await setup("");
+  const made = await a.run(NewSite, { name: "Works", sources: ["src/**"], write: false });
+  expect(made.uri).toBe(`${ROOT}/Works/contents.md`);
 }, 60_000);

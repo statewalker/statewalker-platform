@@ -50,6 +50,7 @@
   "new.next": "Inhalt vorschlagen",
   "new.sources": "Zu lesende Dateien (Pfade und Masken, durch Kommas getrennt; ! schließt Dateien aus)",
   "new.title": "Website schreiben",
+  "new.project": "Projekt",
   "new.where": "In welchem Projekt?",
   "new.where.message": "Die Website ist ein Ordner darin und wird aus seinen Dateien geschrieben.",
   "notice.failed": "{site} wurde nicht fertig: {error}",

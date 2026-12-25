@@ -125,6 +125,7 @@ export const TEXTS = {
   "view.write": "Write",
   "view.again": "Try Again",
   "new.where": "In which project?",
+  "new.project": "Project",
   "new.where.message": "The site is a folder of it, and is written from its files.",
   // the notifications
   "notice.written": "{site} is up to date with its files. Pages written: {count}",

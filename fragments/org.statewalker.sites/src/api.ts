@@ -56,7 +56,7 @@ export const NewSite = command("new", {
     from: s.optional(
       s.string({
         description:
-          "The folder the first source is, by its URI; when absent, the project, asked for when there are several",
+          "The folder the first source is, by its URI; when absent, the only project the caller may write to. With several, needed when `name` is given, else asked for in a dialog",
       }),
     ),
     name: s.optional(

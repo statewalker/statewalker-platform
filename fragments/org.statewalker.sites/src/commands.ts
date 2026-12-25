@@ -138,9 +138,10 @@ async function outline(ctx: Ctx, project: string, corpus: Corpus) {
 }
 
 /** The project a new site goes in, when nobody named a folder: the only one the caller may write
- * to, or the one they pick. */
+ * to, or, when a person may be asked, the one they pick; by its name when they are many. "" when
+ * they gave up. */
 const PICKED = 8;
-async function pickProject(ctx: Ctx, say: Say): Promise<string | undefined> {
+async function pickProject(ctx: Ctx, say: Say, asks: boolean): Promise<string | undefined> {
   const { workspace, caller } = ctx;
   const projects = workspace.registry.has(Projects.id)
     ? await workspace.require(Projects).list(caller ? { caller } : {})
@@ -150,7 +151,18 @@ async function pickProject(ctx: Ctx, say: Say): Promise<string | undefined> {
     : workspace.mounts().map(({ root }) => ({ uri: root, name: root.replace(/^.*:\/\//, "") }));
   const own = places.filter(({ uri }) => mayWrite(ctx, uri.replace(/\/+$/, "")));
   if (own.length < 2) return own[0]?.uri;
-  if (own.length > PICKED) return undefined;
+  if (!asks) return undefined;
+  if (own.length > PICKED) {
+    const { choice, values } = await ask(ctx, {
+      title: say("new.where"),
+      message: `${say("new.where.message")}\n\n${own.map(({ name }) => name).join(", ")}`,
+      inputs: [{ name: "project", label: say("new.project"), value: own[0]?.name ?? "" }],
+      choices: buttons(say, say("new.next")),
+    });
+    if (choice !== "ok") return "";
+    const named = String(values.project ?? "").trim();
+    return own.find(({ name }) => name === named)?.uri;
+  }
   const answer = await ask(ctx, {
     title: say("new.where"),
     message: say("new.where.message"),
@@ -169,7 +181,7 @@ async function newSite(
   const { workspace } = ctx;
   const say = await sayIn(workspace);
   // where: the project of the folder it is about
-  const folderUri = input.from ?? (input.name === undefined && (await pickProject(ctx, say)));
+  const folderUri = input.from ?? (await pickProject(ctx, say, input.name === undefined));
   if (folderUri === "") return { cancelled: true as const };
   if (!folderUri) return fail(NewSite, "no-folder", {});
   const from = workspace.resource(folderUri);

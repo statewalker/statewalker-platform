@@ -50,6 +50,7 @@
   "new.next": "Proposer le sommaire",
   "new.sources": "Fichiers à lire (chemins et masques, séparés par des virgules ; ! exclut des fichiers)",
   "new.title": "Écrire un site",
+  "new.project": "Projet",
   "new.where": "Dans quel projet ?",
   "new.where.message": "Le site est un de ses dossiers, écrit à partir de ses fichiers.",
   "notice.failed": "{site} n’a pas été terminé : {error}",

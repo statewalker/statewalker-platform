@@ -2,7 +2,14 @@
 // as them; what a change of files starts is the runtime's own work. One job writes a site at a
 // time: what changes meanwhile starts another when it ends.
 
-import { Access, type JobInfo, Jobs, Settings, type Workspace } from "@statewalker/core.sdk";
+import {
+  Access,
+  type JobInfo,
+  Jobs,
+  Members,
+  Settings,
+  type Workspace,
+} from "@statewalker/core.sdk";
 import { Products } from "@statewalker/fragment.build/api";
 import { Model, type ModelApi } from "@statewalker/system.agents/api";
 import { FileContent, FileInfoChanged, ProjectChanges } from "@statewalker/system.files/api";
@@ -286,6 +293,7 @@ export class Sites {
       const site = await siteAt(this.#ws, addressOf(params.site));
       if (!site) return { ok: false };
       await this.measuring.begin(job, await this.now(site));
+      this.#tell(site.uri);
       return { ok: true };
     }
     const state = await this.state(params.site);
@@ -542,6 +550,10 @@ export class Sites {
           })().catch((e) => console.error(`${ID}: a job's end was not followed:`, e));
         })
       : () => {};
+    // a member's new level gives or takes the rows and buttons of a view that stays open
+    const offMembers = ws.registry.has(Members.id)
+      ? ws.require(Members).onChange(() => void ws.publish(SitesChanged, {}))
+      : () => {};
     // a site made or copied in shows once the chain read its contents page
     const read = new Map<string, string>();
     const offProducts = ws.requireFor(Products, undefined).onChange((project) => {
@@ -556,6 +568,7 @@ export class Sites {
     return () => {
       stopped = true;
       offProducts();
+      offMembers();
       clearTimeout(timer);
       offChanges();
       offJobs();
