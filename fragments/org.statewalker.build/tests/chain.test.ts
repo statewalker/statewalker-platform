@@ -336,7 +336,9 @@ test("a fragment installed meanwhile: the next workspace goes on with the same p
 });
 
 test("work left by a replaced workspace is taken up in a few writes, however much it is", async () => {
-  const files = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`f${i}.md`, `# F${i}\n`]));
+  const files = Object.fromEntries(
+    Array.from({ length: 200 }, (_, i) => [`f${i}.md`, `# F${i}\n`]),
+  );
   const a = await site(files, mkdtempSync(join(tmpdir(), "chain-")));
   gate.delay = 20;
   void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
