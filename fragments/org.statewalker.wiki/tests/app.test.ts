@@ -37,6 +37,7 @@ import {
   ShowWiki,
   wikiView,
 } from "../src/api.js";
+import { build, markdown } from "./app-catalog.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const wiki = await fragmentPackage(new URL("..", import.meta.url));
@@ -52,7 +53,18 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
-const fragments = () => [l10n, workbench, files, search, agents, assistant, chat, wiki];
+const fragments = () => [
+  l10n,
+  workbench,
+  files,
+  markdown,
+  build,
+  search,
+  agents,
+  assistant,
+  chat,
+  wiki,
+];
 
 async function wikiRuntime() {
   const app = await testApplication(fragments());
@@ -66,7 +78,7 @@ async function wikiRuntime() {
     text: "Why is the sky blue?\n\nBecause of Rayleigh scattering.",
   });
   await run(WriteFile, { uri: "resource://notes/guide/.project/secret.md", text: "# Rayleigh" });
-  await run(WriteFile, { uri: "resource://notes/guide/photo.pdf", text: "Rayleigh" });
+  await run(WriteFile, { uri: "resource://notes/guide/photo.pdf", text: "Rayleigh\0" });
   await run(WriteFile, {
     uri: "resource://notes/recipes/bread.md",
     text: "# Bread\nFlour, water.",
@@ -210,6 +222,15 @@ test("a search answers only what the caller may read: hidden documents and wikis
     questions: ["What is guide about?", "What is secret about?"],
   });
   expect(await run(bob, FirstQuestions)).toEqual({ questions: ["What is guide about?"] });
+  // the project around a wiki hidden from him: that wiki is searched all the same
+  await call(alice, "setRules", [
+    { path: "resource://notes", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/guide", mode: "read", role: "viewer" },
+    { path: "resource://notes/guide/private", mode: "hidden", role: "viewer" },
+  ]);
+  expect((await run(bob, SearchWiki, { query: "plan" })).results.map((r: Json) => r.uri)).toEqual([
+    "resource://notes/guide/open.md",
+  ]);
   // his search did not shrink the index: alice still finds all three
   expect((await run(alice, SearchWiki, { query: "plan" })).results).toHaveLength(3);
   // what alice saved is hers: bob neither lists it nor reads it

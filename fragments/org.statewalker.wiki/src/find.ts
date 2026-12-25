@@ -39,7 +39,7 @@ export async function find(
       .filter((w) => h.uri.startsWith(`${w.uri}/`))
       .sort((a, b) => b.uri.length - a.uri.length)[0];
     if (!w) continue;
-    const path = h.uri.slice(w.uri.length + 1);
+    const path = decodeURIComponent(h.uri.slice(w.uri.length + 1));
     // never a document under a dot folder of the wiki (the search skips them too)
     if (path.split("/").some((p) => p.startsWith("."))) continue;
     found.push({
@@ -48,8 +48,9 @@ export async function find(
       path,
       section: h.key,
       title: h.title,
-      startLine: h.startLine,
-      endLine: h.endLine,
+      // a wiki's documents are texts: their places are lines
+      startLine: h.startLine ?? 1,
+      endLine: h.endLine ?? 1,
       score: h.score,
       snippet: h.snippet,
       cite: citation(path, h.key),

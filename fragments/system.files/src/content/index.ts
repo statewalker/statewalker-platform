@@ -7,6 +7,7 @@ export {
   documentOf,
   MAX_CONTENT,
   MAX_TITLE,
+  neverText,
   readBytes,
   type SectionSource,
   sectionKeys,

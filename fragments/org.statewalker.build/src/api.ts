@@ -313,13 +313,15 @@ export interface StepSpec {
   /** Its fragment's id, or "<fragment id>/<name>". */
   id: string;
   /** Its code's version (and its settings'): a new one runs its builders again, and what depends
-   * on them only where the result is another. */
-  version?: string;
+   * on them only where the result is another. A function is asked each time the chain is opened
+   * (the runtime woke, or `Products.refresh`). */
+  version?: string | (() => Promise<string>);
   /** How many of a builder's tasks run as one piece of work, 1 to 32 (32 when absent): fewer for
    * slow ones, since a change waits for all of them. */
   batch?: number;
-  /** Its webrun-builder builders, each id its own or "<id>/<name>". */
-  builders(target: StepTarget): BuilderDef[];
+  /** Its webrun-builder builders, each id its own or "<id>/<name>"; none while it is turned off
+   * (turned on again, it runs on every file). */
+  builders(target: StepTarget): BuilderDef[] | Promise<BuilderDef[]>;
 }
 export const Step = adapter<StepSpec>("step");
 
@@ -330,13 +332,35 @@ export interface StepFailure {
   error: string;
 }
 
+/** What to look at again, for `Products.ready`: the files at or under `path` (a path in the project;
+ * all when absent). `force`: read them again even when they look the same, and run every step on
+ * them again. */
+export interface Again {
+  path?: string;
+  force?: boolean;
+}
+
+/** How a project's files stand in the chain. */
+export interface ProductsState {
+  /** When they were last compared with it since the runtime woke (ms), if ever. */
+  scanned?: number;
+  /** It has more files than a scan takes: the products are not of all of them. */
+  partial: boolean;
+}
+
 /** The chain's products as a caller reads them: rows and files they may not see left out. A
  * project is named by its folder's URI, a mount's files outside its projects by the mount's. */
 export interface ProductsApi {
   /** Brings a project's products up to date with its files, and waits for `steps` (their ids; all
    * when absent) and those they build on: a slower step goes on by itself. From then on the
-   * project follows its changes while the runtime is awake. */
-  ready(project: string, steps?: readonly string[]): Promise<void>;
+   * project follows its changes while the runtime is awake. `again`: files to look at now, however
+   * short ago they were. */
+  ready(project: string, steps?: readonly string[], again?: Again): Promise<void>;
+  /** As it stands now, with nothing brought up to date. */
+  state(project: string): Promise<ProductsState>;
+  /** A step has another version, or was turned on or off: the projects in use go on with the steps
+   * as they are now. */
+  refresh(): void;
   /** The rows of a collection keyed by file paths. */
   rows<T = unknown>(project: string, collection: string): Promise<{ path: string; value: T }[]>;
   sections(project: string, path: string): Promise<StoredSection[] | undefined>;

@@ -65,6 +65,17 @@ const fill = (label: string | undefined, params: Record<string, unknown>) =>
     name in params ? String(params[name]) : whole,
   );
 
+/** Where a section is in its file: its lines, its page, its slide, or its sheet and rows. */
+function placeOf(hit: Hit, labels: Labels): string[] {
+  if (hit.page) return [fill(labels.page, { page: hit.page })];
+  if (hit.slide) return [fill(labels.slide, { slide: hit.slide })];
+  if (hit.sheet !== undefined)
+    return hit.startRow
+      ? [fill(labels.rows, { sheet: hit.sheet, start: hit.startRow, end: hit.endRow })]
+      : [hit.sheet];
+  return hit.startLine ? [fill(labels.lines, { start: hit.startLine, end: hit.endLine })] : [];
+}
+
 /** A project as a search reads it: its files read, those left out, and reading it again. */
 function ReadingItem({
   item,
@@ -250,7 +261,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
                     {[
                       // the project only where the results are of several
                       several ? hit.uri.replace(/^resource:\/\//, "") : hit.path,
-                      fill(labels.lines, { start: hit.startLine, end: hit.endLine }),
+                      ...placeOf(hit, labels),
                       // said only where there are several ways to find
                       ...(ways
                         ? [

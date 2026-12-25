@@ -4,8 +4,7 @@
 
 import { Delete, MoveTo, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { GetBlock, Reindex, Search, Status, Unread } from "../src/api.js";
-import { LIMITS } from "../src/indexing.js";
+import { GetBlock, ID, Reindex, Search, Status, Unread } from "../src/api.js";
 import { type Json, RT, start } from "./app.js";
 
 async function seeded() {
@@ -152,6 +151,9 @@ test("a search never answers what the caller may not see: viewers, hidden folder
     (await run(bob, GetBlock, { uri: "resource://notes/guide/open.md" })).value?.block,
   ).toMatchObject({ title: "Plan" });
   // alice's agent never gets more than alice, and not what a rule hides from agents
+  const notForAgents = { uri: "resource://notes/guide/agents-not.md" };
+  expect((await run(alice, GetBlock, notForAgents)).value?.block).toMatchObject({ title: "Plan" });
+  expect((await run(agent, GetBlock, notForAgents)).value?.block).toBeUndefined();
   expect(plans(await ok(agent, Search, { query: "plan" }))).toEqual([
     "resource://notes/guide/open.md",
     "resource://notes/guide/private/plan.md",
@@ -166,6 +168,58 @@ test("a search never answers what the caller may not see: viewers, hidden folder
   });
   expect(block.block).toMatchObject({ title: "Vector index", startLine: 4 });
   expect(block.block.text).toContain("persists embeddings");
+});
+
+test("a caller who sees a folder and not the project around it searches that folder", async () => {
+  const { ok, run, owner, alice, bob, write } = await seeded();
+  await write("resource://notes/public/plan.md", "# Plan\nThe open plan.");
+  await write("resource://notes/public/blob.txt", "a\0b");
+  await write("resource://notes/closed.txt", "a\0b");
+  await ok(alice, Reindex, {});
+  await owner("setRules", [
+    { path: "resource://notes", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/public", mode: "read", role: "viewer" },
+  ]);
+  const under = "resource://notes/public";
+  expect((await ok(bob, Search, { query: "plan", under, text: true })).results).toMatchObject([
+    { uri: `${under}/plan.md`, text: expect.stringContaining("The open plan.") },
+  ]);
+  expect((await ok(bob, GetBlock, { uri: `${under}/plan.md` })).block).toMatchObject({
+    title: "Plan",
+  });
+  expect((await ok(bob, Unread, { under })).indexes).toMatchObject([
+    { files: [{ path: "public/blob.txt", reason: "kind" }], total: 1 },
+  ]);
+  // everything around it stays closed
+  expect((await run(bob, Search, { query: "plan", under: "resource://notes" })).status).not.toBe(
+    200,
+  );
+  expect((await run(bob, GetBlock, { uri: "resource://notes/guide/setup.md" })).value?.block).toBe(
+    undefined,
+  );
+});
+
+test("names an address reads otherwise: found and opened by their address, hidden by their rule", async () => {
+  const { ok, run, owner, alice, bob, write } = await seeded();
+  const uri = "resource://notes/plan%231/50%25%3F.md";
+  await write(uri, "# Plan\nThe plan of number one.");
+  await write("resource://notes/plan%232/x.md", "# Plan\nThe plan of number two.");
+  await owner("setRules", [{ path: "resource://notes/plan%232", mode: "hidden", role: "viewer" }]);
+  const of = (r: Json) => uris(r.results);
+  expect(of(await ok(alice, Search, { query: "number" }))).toEqual([
+    uri,
+    "resource://notes/plan%232/x.md",
+  ]);
+  expect(of(await ok(bob, Search, { query: "number" }))).toEqual([uri]);
+  expect(
+    of(await ok(bob, Search, { query: "number", under: "resource://notes/plan%231" })),
+  ).toEqual([uri]);
+  expect((await ok(bob, GetBlock, { uri })).block).toMatchObject({ uri, title: "Plan" });
+  const closed = await run(bob, GetBlock, { uri: "resource://notes/plan%232/x.md" });
+  expect(closed.value?.block).toBeUndefined();
+  expect((await ok(bob, Status)).indexes[0].documents).toBe(
+    (await ok(alice, Status)).indexes[0].documents - 1,
+  );
 });
 
 test("search and status are agents' and MCP's reads; reindex is not exposed", async () => {
@@ -266,44 +320,28 @@ test("the index's tables are the search instance's own, beside its kv and never 
     tables.filter((t) => t !== "kv" && t !== "__indexer_manifest" && !t.startsWith("idx_i")),
   ).toEqual([]);
   expect(tables.some((t) => t.endsWith("_text_fts"))).toBe(true);
-  // the kv works beside them: the documents are listed there
-  expect(dump.kv?.some((row) => String((row as unknown[])[0]).startsWith("doc/"))).toBe(true);
+  // the kv works beside them: the files are listed there, without their texts
+  const kv = dump.kv as unknown[][];
+  expect(kv.some((row) => String(row[0]).startsWith("file/"))).toBe(true);
+  expect(JSON.stringify(kv)).not.toContain("Rayleigh scattering");
   // another fragment's instance holds none of them
   const files = (await h.api("fragment", `${RT}/system.files`, "dump")) as Record<string, unknown>;
   expect(Object.keys(files).filter((t) => t.startsWith("idx_") || t.startsWith("__"))).toEqual([]);
 });
 
-test("a scan cut off at the file cap drops only what is gone, never what it did not reach", async () => {
-  const { ok, alice } = await seeded();
-  LIMITS.files = 1;
-  try {
-    // a full scan reaches one file of guide/; src/ is indexed apart
-    await ok(alice, Reindex, {});
-    await ok(alice, Reindex, { under: "resource://notes/src" });
-    const found = async () => uris((await ok(alice, Search, { query: "rayleighScatter" })).results);
-    expect(await found()).toEqual(["resource://notes/src/main.ts"]);
-    // a full scan again, cut off as before: what it did not reach stays in the index
-    expect((await ok(alice, Reindex, {})).indexes[0]).toMatchObject({ removed: 0 });
-    expect(await found()).toEqual(["resource://notes/src/main.ts"]);
-    // a file gone still leaves it
-    await ok(alice, Delete, { uri: "resource://notes/src/main.ts", confirm: false });
-    await ok(alice, Reindex, {});
-    expect(await found()).toEqual([]);
-  } finally {
-    LIMITS.files = 5000;
-  }
-});
-
 test("the files a search does not read, with why, as each caller sees them", async () => {
   const { ok, run, owner, alice, bob, agent, write } = await seeded();
   await write("resource://notes/big.txt", "x".repeat(2 * 1024 * 1024 + 1));
-  await write("resource://notes/private/scan.pdf", "scan");
+  await write("resource://notes/private/program", "a\0b");
+  // none was looked for yet
+  expect((await ok(alice, Unread)).indexes[0]).toMatchObject({ files: [], total: 0 });
+  await ok(alice, Search, { query: "anything" });
   const notes = {
     project: "resource://notes",
     files: [
       { path: "big.txt", reason: "size" },
       { path: "photo.png", reason: "kind" },
-      { path: "private/scan.pdf", reason: "kind" },
+      { path: "private/program", reason: "kind" },
     ],
     total: 3,
     partial: false,
@@ -314,7 +352,7 @@ test("the files a search does not read, with why, as each caller sees them", asy
     { project: "resource://notes/site", files: [], total: 0, partial: false },
   ]);
   const under = await ok(alice, Unread, { under: "resource://notes/private" });
-  expect(under.indexes[0].files).toEqual([{ path: "private/scan.pdf", reason: "kind" }]);
+  expect(under.indexes[0].files).toEqual([{ path: "private/program", reason: "kind" }]);
   // a file hidden from a caller is neither listed nor counted
   await owner("setRules", [{ path: "resource://notes/private", mode: "hidden", role: "viewer" }]);
   const theirs = (await ok(bob, Unread)).indexes[0];
@@ -323,30 +361,50 @@ test("the files a search does not read, with why, as each caller sees them", asy
   expect((await run(agent, Unread)).status).not.toBe(200);
 });
 
-test("a project with more files than a scan lists says its list is not whole", async () => {
-  const { ok, alice } = await seeded();
-  const before = LIMITS.files;
-  LIMITS.files = 1;
-  try {
-    expect((await ok(alice, Unread)).indexes[0].partial).toBe(true);
-  } finally {
-    LIMITS.files = before;
-  }
+test("a file of another type is found through its adapter, each section with its place", async () => {
+  const { ok, alice, write } = await seeded();
+  await write("resource://notes/guide/report.pages", "First words.\n\nThe deposit arrived.");
+  const { results } = await ok(alice, Search, { query: "deposit", text: true });
+  expect(results).toMatchObject([{ path: "guide/report.pages", key: "page-2", page: 2 }]);
+  expect(results[0].text).toContain("The deposit arrived.");
+  expect(results[0].startLine).toBeUndefined();
 });
 
-test("more files left out than are kept: the list says it is not whole", async () => {
-  const { ok, alice, owner, bob, write } = await seeded();
-  for (const n of [1, 2, 3]) await write(`resource://notes/scans/a/${n}.png`, "x");
-  await write("resource://notes/scans/b/seen.png", "x");
-  await owner("setRules", [{ path: "resource://notes/scans/a", mode: "hidden", role: "viewer" }]);
-  const before = LIMITS.files;
-  LIMITS.files = 3;
-  try {
-    const under = { under: "resource://notes/scans" };
-    expect((await ok(alice, Unread, under)).indexes[0]).toMatchObject({ total: 3, partial: true });
-    // what is hidden may fill the list: its reader is told there may be more
-    expect((await ok(bob, Unread, under)).indexes[0]).toMatchObject({ partial: true });
-  } finally {
-    LIMITS.files = before;
-  }
+test("a section is one result, whichever of its pieces is found, with its whole text", async () => {
+  const { ok, alice, write } = await seeded();
+  const long = Array.from({ length: 60 }, (_, i) => `Paragraph ${i} speaks of the harbour.`);
+  await write("resource://notes/long.md", `# Harbour\n\n${long.join("\n\n")}\n\nThe lighthouse.`);
+  await write("resource://notes/data.json", '{\n  "harbour": "a lighthouse"\n}\n');
+  const found = async (query: string) =>
+    (await ok(alice, Search, { query, text: true, extensions: ["md"] })).results;
+  const all = await found("harbour");
+  expect(all.map((r: Json) => r.key)).toEqual(["harbour"]);
+  expect(all[0].text).toBe(`${long.join("\n\n")}\n\nThe lighthouse.`);
+  const [end] = await found("lighthouse");
+  expect(end).toMatchObject({ key: "harbour", startLine: 1 });
+  expect(end.snippet).toContain("lighthouse");
+  // code and data as they are written
+  const { results } = await ok(alice, Search, {
+    query: "lighthouse",
+    text: true,
+    extensions: ["json"],
+  });
+  expect(results[0].text).toBe('{\n  "harbour": "a lighthouse"\n}');
+});
+
+test("an index and the chain that fills it set right what one of them lost", async () => {
+  const { h, ok, alice } = await seeded();
+  const find = async () => uris((await ok(alice, Search, { query: "vector rayleigh" })).results);
+  const all = await find();
+  expect(all).toHaveLength(3);
+  const invoke = (method: string, ...args: unknown[]) =>
+    h.api("fragment", `${RT}/org.statewalker.search`, "invoke", RT, ID, method, args, {
+      appRuntime: RT,
+    });
+  await invoke("remove", "resource://notes", "guide/setup.md");
+  const ghost = { path: "ghost.md", hash: "h", sections: [{ key: "g", title: "G" }] };
+  await invoke("put", "resource://notes", ghost, [["0.0", "G\nrayleigh"]]);
+  h.sleep();
+  expect(await find()).toEqual(all);
+  expect((await ok(alice, Status, {})).indexes[0].documents).toBe(3);
 });

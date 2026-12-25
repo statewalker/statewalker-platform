@@ -12,7 +12,14 @@ import jobsFragment from "@statewalker/system.jobs";
 import { type JobInfo, ListJobs } from "@statewalker/system.jobs/api";
 import { FilesKV } from "@statewalker/webrun-builder";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { CONTENT, type DocumentPiece, ID, PIECES, type StoredSection } from "../src/api.js";
+import {
+  type Again,
+  CONTENT,
+  type DocumentPiece,
+  ID,
+  PIECES,
+  type StoredSection,
+} from "../src/api.js";
 import { LIMITS } from "../src/chain.js";
 import { piecesOf } from "../src/pieces.js";
 import { start, until } from "./app.js";
@@ -25,9 +32,11 @@ import steps, {
   Listen,
   Read,
   Ready,
+  Refresh,
   Replaced,
   Rows,
   ran,
+  State,
   stored,
   WORDS,
 } from "./chain-steps.js";
@@ -42,7 +51,13 @@ beforeEach(() => {
   ran.length = 0;
   heard.length = 0;
   stored.clear();
-  Object.assign(gate, { open: Promise.resolve(), version: "1", delay: 0, batch: undefined });
+  Object.assign(gate, {
+    open: Promise.resolve(),
+    version: "1",
+    delay: 0,
+    batch: undefined,
+    off: false,
+  });
 });
 afterEach(async () => {
   Object.assign(LIMITS, limits);
@@ -59,9 +74,13 @@ async function site(files: Record<string, string>, data?: string) {
 }
 type App = Awaited<ReturnType<typeof site>>;
 
-const ready = (a: App, steps?: string[], project = PLACE) =>
+const ready = (a: App, steps?: string[], project = PLACE, again?: Again) =>
   a
-    .ok<{ error?: string }>(a.alice, Ready, { project, ...(steps ? { steps } : {}) })
+    .ok<{ error?: string }>(a.alice, Ready, {
+      project,
+      ...(steps ? { steps } : {}),
+      ...(again ? { again } : {}),
+    })
     .then(({ error }) => expect(error).toBeUndefined());
 const rows = async (a: App, collection: string, token = a.alice, project = PLACE) => {
   type Row = { path: string; value: unknown };
@@ -323,6 +342,54 @@ test("more files than a place holds: the first are kept, and those that go make 
   await a.ok(a.alice, Delete, { uri: `${SITE}/${kept[0]}`, confirm: false });
   await ready(a);
   expect(Object.keys(await rows(a, CONTENT))).toHaveLength(2);
+});
+
+test("files that never have text take no room of the others, and are not opened", async () => {
+  LIMITS.files = 1;
+  const a = await site({ "a.png": "text", "b.zip": "text", "c.md": "# C\n", "d.md": "# D\n" });
+  await ready(a);
+  const content = await rows(a, CONTENT);
+  expect(content).toMatchObject({ "a.png": { unread: "not-text" }, "b.zip": {} });
+  expect(Object.keys(content)).toHaveLength(3);
+  const state = () =>
+    a.ok<{ scanned?: number; partial: boolean }>(a.alice, State, { project: PLACE });
+  expect(await state()).toEqual({ scanned: expect.any(Number), partial: true });
+  LIMITS.files = 10;
+  await ready(a, undefined, PLACE, {});
+  expect(await state()).toMatchObject({ partial: false });
+});
+
+test("asked again, the files are looked at now; by force, every step runs on them", async () => {
+  const a = await site({ "a/one.md": "# A\n", "b.md": "# B\n" });
+  await ready(a);
+  ran.length = 0;
+  await ready(a, undefined, PLACE, {});
+  expect(ran).toEqual([]);
+  await ready(a, undefined, PLACE, { path: "a", force: true });
+  expect(ran).toEqual(["words a/one.md", "letters a/one.md"]);
+  ran.length = 0;
+  await ready(a, [WORDS], PLACE, { force: true });
+  expect(ran.slice(0, 2)).toEqual(["words a/one.md", "words b.md"]);
+});
+
+test("a step's new version, or a step turned off and on, is taken up while the runtime runs", async () => {
+  const a = await site({ "a.md": "# A\n" });
+  await ready(a);
+  ran.length = 0;
+  gate.version = "2";
+  await a.ok(a.alice, Refresh, {});
+  await ready(a);
+  expect(ran).toEqual(["words a.md"]);
+  gate.off = true;
+  await a.ok(a.alice, Refresh, {});
+  await a.write(a.alice, `${SITE}/b.md`, "# B\n");
+  await ready(a);
+  expect(ran).toEqual(["words a.md", "words b.md"]);
+  // what it missed too
+  gate.off = false;
+  await a.ok(a.alice, Refresh, {});
+  await ready(a);
+  expect(ran.slice(2)).toEqual(["letters a.md", "letters b.md"]);
 });
 
 test("a fragment installed meanwhile: the next workspace goes on with the same products", async () => {

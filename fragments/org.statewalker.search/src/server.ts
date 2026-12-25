@@ -1,29 +1,24 @@
-// The search fragment's server half (statewalker/statewalker-root#862): the indexes, one per
-// project, on statewalker-search's SQLite indexer (FTS5) in the instance's own SQLite storage
-// (`ctx.storage`, its Durable Object's on every host), so they survive the runtime's sleep with
-// nothing to load and are only brought up to date, never rebuilt. Beside each index, its documents
-// in its stored state (`doc/<project>/<path>`: hash, mtime, size and blocks with their text), which the
-// scan compares and a hit is read from. A search answers only what the caller may read
-// (`access.check`); the runtime drops a hidden URI again.
+// The search fragment's server half (statewalker/statewalker-root#862): the indexes, on
+// statewalker-search's SQLite indexer in the instance's own SQLite storage (`ctx.storage`, its
+// Durable Object's on every host), so they survive the runtime's sleep with nothing to load. A
+// project has up to three: of words (FTS5), of parts of words (statewalker/statewalker-root#1098,
+// parts.ts) and of vectors (statewalker/statewalker-root#1088, meaning.ts), all of the same blocks,
+// the pieces of its files.
 //
-// Beside a project's index of words, one of vectors (statewalker/statewalker-root#1088), when the
-// application ships a model (meaning.ts) and the setting is on: the same blocks, embedded in the
-// background by the instance's alarm, a slice at a time, so it goes on after a restart and no
-// search waits for it. `pending/<project>/<path>` names each document whose vectors are not made
-// yet, by its hash. The index of vectors remembers its model: another model makes a new one, and
-// the index of words stays.
+// Three steps of the build fragment's chain fill them (../steps.ts), a file at a time; nothing here
+// reads a file. `put` gives a file its place in the index of words, and a number (`rev`); the two
+// others follow with that number, and what they hold of an older one is gone by then. Every
+// method that writes may be called again with the same file: it then does nothing. Of a file only
+// its sections are kept beside the indexes, not their texts, which the chain has.
 //
-// A third index per project finds parts of words (statewalker/statewalker-root#1098, parts.ts),
-// while its setting is on: what changes is put into it with the words, and a project that had
-// documents before (the setting was just turned on) is caught up with by the alarm
-// (`behind/<project>/<path>`). Turned off, the index is dropped.
+// A search answers only what the caller may read (`access.check`); the runtime drops a hidden URI
+// again.
 
 import { defineServer, type Remote, type ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { newDoSqliteDb } from "@statewalker/db-sqlite-do";
-import type { DocumentPath, Index, Indexer } from "@statewalker/indexer-api";
+import type { CreateIndexParams, DocumentPath, Index, Indexer } from "@statewalker/indexer-api";
 import { newFullTextAccess, setFullTextConfig } from "@statewalker/indexer-fulltext";
-import type { EmbeddingModel } from "@statewalker/indexer-model2vec";
 import { newNgramAccess, setNgramConfig } from "@statewalker/indexer-ngram";
 import {
   createSqliteIndexer,
@@ -33,20 +28,20 @@ import {
 } from "@statewalker/indexer-sqlite";
 import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker/indexer-vector";
 import type { Hit, IndexStatus } from "./api.js";
-import { at, extensionOf, type TextBlock } from "./blocks.js";
+import { at, extensionOf, type IndexedBlock, type IndexedSection } from "./blocks.js";
 import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
-import { around, partsOf, patternOf } from "./parts.js";
+import { addressOf } from "./names.js";
+import { partsOf, patternOf } from "./parts.js";
 
-export { at };
-
-/** What the stored state keeps of a document. */
-export interface StoredDoc {
+/** What the stored state keeps of a file. */
+interface StoredFile {
   /** In its project: "guide/setup.md". */
   path: string;
+  /** Of what was put into the index. */
   hash: string;
-  mtime?: number;
-  size?: number;
-  blocks: TextBlock[];
+  /** The number it was put with: another one each time. */
+  rev: number;
+  sections: IndexedSection[];
 }
 
 /** Part of a project: its folder and, inside it, a folder's path ("" for all of it). */
@@ -58,7 +53,6 @@ export interface Scope {
 export interface SearchOptions {
   limit: number;
   extensions?: string[];
-  text?: boolean;
   /** Which ways to find by, beside the words. */
   ways: Ways;
 }
@@ -69,6 +63,15 @@ export interface Ways {
   parts: boolean;
 }
 
+/** A section found, without what only the chain has: its text, and a snippet when it was not
+ * found by its words. */
+export interface FoundSection extends Omit<Hit, "snippet" | "text"> {
+  snippet?: string;
+  /** Which of its pieces was found, and the part of a word it was found by. */
+  piece: number;
+  part?: string;
+}
+
 const TEXT = "text";
 const text = newFullTextAccess(TEXT);
 /** How deep a search reads into an index at most, looking for hits the caller may read. */
@@ -77,60 +80,64 @@ const VECTOR = "vector";
 const vector = newVectorAccess(VECTOR);
 const GRAMS = "grams";
 const grams = newNgramAccess(GRAMS);
-/** How many of the best blocks by words and by meaning are put in one order, at least. */
+/** How many of the best blocks of each way are put in one order, at least. */
 const FUSED = 40;
-/** How long the alarm embeds (ms) before it lets others in, and how many blocks at once. */
-const SLICE_MS = 250;
-const BATCH = 200;
-/** When a slice that failed is tried again (ms). */
-const RETRY_MS = 60_000;
-/** How long after a change its vectors are made (ms): files written one after another are first
- * all found by their words, and embedded together. */
-const SETTLE_MS = 1000;
+/** The indexes are made anew when what they hold is of another form. */
+const FORMAT = 2;
 
-/** Its stored state: each project's documents (`doc/<project, URI-encoded>/<path>`), its index's
- * name (`index/<project>`) beside the sequence the names come from (`index/next`), and when it
- * was last scanned (`scanned/<project>`). For search by meaning: whether it is on, each project's
- * index of vectors with its model (`vectors/<project>`), and the documents whose vectors are to be
- * made (`pending/<project, URI-encoded>/<path>`: the document's hash). For parts of words: whether it is on, each
- * project's index of them (`grams/<project>`), and the documents it doesn't hold yet
- * (`behind/<project, URI-encoded>/<path>`). */
+/** Its stored state: each project's files (`file/<project, URI-encoded>/<path>`), its index's name
+ * (`index/<project>`) beside the sequence the names come from (`index/next`), and when its files
+ * were last looked at (`scanned/<project>`). Its index of vectors with its model
+ * (`vectors/<project>`), its index of parts of words (`grams/<project>`), and the number of each
+ * file in them (`embedded/…`, `cut/…`, by `file`'s keys). How often the indexes of parts of words
+ * were dropped (`drops`). The maps `doc`, `pending` and `behind`
+ * are those of the form before `FORMAT` 2. */
 const state = {
-  doc: s.map(
-    s.json<StoredDoc>({
+  file: s.map(
+    s.json<StoredFile>({
       type: "object",
-      properties: { path: { type: "string" }, hash: { type: "string" }, blocks: { type: "array" } },
-      required: ["path", "hash", "blocks"],
+      properties: {
+        path: { type: "string" },
+        hash: { type: "string" },
+        rev: { type: "number" },
+        sections: { type: "array" },
+      },
+      required: ["path", "hash", "rev", "sections"],
     }),
   ),
   index: s.map(s.union([s.string(), s.integer()])),
   scanned: s.map(s.number()),
-  meaning: s.boolean({ default: true }),
   vectors: s.map(s.object({ name: s.string(), model: s.string() })),
-  pending: s.map(s.string()),
-  parts: s.boolean({ default: false }),
+  embedded: s.map(s.integer()),
   grams: s.map(s.string()),
-  behind: s.map(s.string()),
+  cut: s.map(s.integer()),
+  rev: s.integer({ default: 0 }),
+  drops: s.integer({ default: 0 }),
+  format: s.integer({ default: 0 }),
+  doc: s.map(s.unknown()),
+  pending: s.map(s.unknown()),
+  behind: s.map(s.unknown()),
 };
 type Ctx = ServerContext<typeof state>;
 
-const docPrefix = (project: string) => `${encodeURIComponent(project)}/`;
-const docKey = (project: string, path: string) => `${docPrefix(project)}${path}`;
-const uriOf = (project: string, path: string) => `${project}/${path}`;
-/** A project's documents, all or those at or under `scope.prefix` (a file's path or a folder's). */
-function docsOf({ state }: Ctx, scope: Scope): StoredDoc[] {
+const filePrefix = (project: string) => `${encodeURIComponent(project)}/`;
+const fileKey = (project: string, path: string) => `${filePrefix(project)}${path}`;
+const uriOf = (project: string, path: string) => addressOf(`${project}/${path}`);
+/** A project's files, all or those at or under `scope.prefix` (a file's path or a folder's). */
+function filesOf({ state }: Ctx, scope: Scope): StoredFile[] {
   const inScope = at(scope.prefix);
   return state
-    .map("doc")
-    .list(`${docPrefix(scope.project)}${scope.prefix}`)
+    .map("file")
+    .list(`${filePrefix(scope.project)}${scope.prefix}`)
     .map(([, v]) => v)
     .filter((d) => inScope(d.path));
 }
-/** A project's index's name, if it has one. */
-const indexNameOf = ({ state }: Ctx, project: string): string | undefined => {
-  const name = state.map("index").get(project);
-  return typeof name === "string" ? name : undefined;
-};
+/** The projects that have an index, with its name. */
+const indexNames = ({ state }: Ctx): [project: string, name: string][] =>
+  state
+    .map("index")
+    .list()
+    .flatMap(([project, name]) => (typeof name === "string" ? [[project, name]] : []));
 
 // The indexer of an instance's storage, opened once while it is awake: by its stored state, which
 // the instance replaces when it is purged (its tables dropped).
@@ -148,42 +155,45 @@ function indexerOf(ctx: Ctx): Promise<Indexer> {
   return indexer;
 }
 
-/** A new index's name: its tables' names stay short. */
-function nextName({ state }: Ctx, letter: "i" | "v" | "g"): string {
-  const indexes = state.map("index");
+/** A new index for a project: its tables' names stay short. */
+async function newIndex(
+  ctx: Ctx,
+  letter: "i" | "v" | "g",
+  project: string,
+  configure: (params: CreateIndexParams) => void,
+): Promise<{ name: string; index: Index }> {
+  const indexes = ctx.state.map("index");
   const n = Number(indexes.get("next") ?? 0) + 1;
   indexes.put("next", n);
-  return `${letter}${n}`;
+  const name = `${letter}${n}`;
+  const params: CreateIndexParams = { name, metadata: { project } };
+  configure(params);
+  return { name, index: await (await indexerOf(ctx)).createIndex({ ...params, overwrite: true }) };
 }
+/** The index of this name, when there is one. */
+const opened = async (ctx: Ctx, name: string | undefined): Promise<Index | null> =>
+  name ? (await indexerOf(ctx)).getIndex(name) : null;
 
-/** A project's index: named `i<n>` (its tables' names stay short), created when `create`. */
-async function indexOf(ctx: Ctx, project: string, create: true): Promise<Index>;
-async function indexOf(ctx: Ctx, project: string, create?: boolean): Promise<Index | null>;
-async function indexOf(ctx: Ctx, project: string, create = false) {
-  const indexes = ctx.state.map("index");
-  const indexer = await indexerOf(ctx);
-  let name = indexNameOf(ctx, project);
-  if (name) {
-    const found = await indexer.getIndex(name);
-    if (found || !create) return found;
-  }
-  if (!create) return null;
-  if (!name) {
-    name = nextName(ctx, "i");
-    indexes.put(project, name);
-  }
-  const params = { name, metadata: { project } };
-  setFullTextConfig(params, TEXT, { language: "en" });
-  return indexer.createIndex({ ...params, overwrite: true });
-}
+const wordsOf = (ctx: Ctx, project: string) => {
+  const name = ctx.state.map("index").get(project);
+  return opened(ctx, typeof name === "string" ? name : undefined);
+};
+const vectorsOf = (ctx: Ctx, project: string) =>
+  opened(ctx, ctx.state.map("vectors").get(project)?.name);
+const gramsOf = (ctx: Ctx, project: string) => opened(ctx, ctx.state.map("grams").get(project));
 
 const pathOf = (path: string) => `/${path}` as DocumentPath;
+const placed = (path: string, blocks: readonly IndexedBlock[]) =>
+  blocks.map(([blockId, content]) => ({ path: pathOf(path), blockId, content }));
 
-// ---- writing: one piece of work at a time, as the alarm's slices and the scans' interleave ------
+// ---- writing: one piece of work at a time ------------------------------------------------------
 
 const queues = new WeakMap<object, Promise<unknown>>();
 function serial<T>(ctx: Ctx, work: () => Promise<T>): Promise<T> {
-  const run = (queues.get(ctx.state) ?? Promise.resolve()).then(work, work);
+  const run = (queues.get(ctx.state) ?? Promise.resolve()).then(async () => {
+    await renew(ctx);
+    return work();
+  });
   queues.set(
     ctx.state,
     run.catch(() => {}),
@@ -191,212 +201,92 @@ function serial<T>(ctx: Ctx, work: () => Promise<T>): Promise<T> {
   return run;
 }
 
-// ---- meaning: the vectors, made in the background ----------------------------------------------
-
-/** A project's index of vectors, if it has one. */
-async function vectorsOf(ctx: Ctx, project: string): Promise<Index | null> {
-  const made = ctx.state.map("vectors").get(project);
-  return made ? (await indexerOf(ctx)).getIndex(made.name) : null;
+/** Drops the indexes of another form: the chain's steps fill the new ones. */
+async function renew(ctx: Ctx): Promise<void> {
+  const { state } = ctx;
+  if (state.get("format") === FORMAT) return;
+  const indexer = await indexerOf(ctx);
+  for (const name of [
+    ...indexNames(ctx).map(([, name]) => name),
+    ...state
+      .map("vectors")
+      .list()
+      .map(([, { name }]) => name),
+    ...state
+      .map("grams")
+      .list()
+      .map(([, name]) => name),
+  ])
+    await indexer.deleteIndex(name);
+  for (const [project] of indexNames(ctx)) state.map("index").delete(project);
+  for (const map of ["doc", "pending", "behind", "file", "embedded", "cut"] as const)
+    for (const [key] of state.map(map).list()) state.map(map).delete(key);
+  for (const map of ["vectors", "grams", "scanned"] as const)
+    for (const [key] of state.map(map).list()) state.map(map).delete(key);
+  state.put("format", FORMAT);
 }
 
-/** Drops a project's vectors, and what was still to be made. */
-async function dropVectors(ctx: Ctx, project: string): Promise<void> {
+/** Takes a file out of every index. */
+async function remove(ctx: Ctx, project: string, path: string): Promise<void> {
   const { state } = ctx;
-  const pending = state.map("pending");
-  for (const [sub] of pending.list(docPrefix(project))) pending.delete(sub);
-  const made = state.map("vectors").get(project);
-  if (!made) return;
-  await (await indexerOf(ctx)).deleteIndex(made.name);
-  state.map("vectors").delete(project);
-}
-
-/** Gives a project an empty index for `model`'s vectors, all its documents to be embedded. */
-async function renewVectors(ctx: Ctx, project: string, model: EmbeddingModel): Promise<void> {
-  const { state } = ctx;
-  await dropVectors(ctx, project);
-  const name = nextName(ctx, "v");
-  const params = { name, metadata: { project } };
-  setVectorConfig(params, VECTOR, { dimensionality: model.dimensionality, model: model.id });
-  await (await indexerOf(ctx)).createIndex({ ...params, overwrite: true });
-  for (const doc of docsOf(ctx, { project, prefix: "" }))
-    state.map("pending").put(docKey(project, doc.path), doc.hash);
-  state.map("vectors").put(project, { name, model: model.id });
-}
-
-/** The project whose document `sub` (`docKey`) names. */
-const projectOf = (sub: string) => decodeURIComponent(sub.slice(0, sub.indexOf("/")));
-
-/** Embeds pending documents for a while; whether some are left. */
-async function embedSome(ctx: Ctx, model: EmbeddingModel): Promise<boolean> {
-  const { state } = ctx;
-  const until = Date.now() + SLICE_MS;
-  for (const [project, name] of state.map("index").list())
-    if (typeof name === "string" && state.map("vectors").get(project)?.model !== model.id)
-      await renewVectors(ctx, project, model);
-  const pending = state.map("pending");
-  const left = pending.list().map(([sub]) => sub);
-  while (left.length) {
-    if (Date.now() >= until) return true;
-    // the documents of one project, until there are enough blocks
-    const project = projectOf(left[0] as string);
-    const done: string[] = [];
-    const blocks: VectorBlock[] = [];
-    while (left.length && blocks.length < BATCH && projectOf(left[0] as string) === project) {
-      const sub = left.shift() as string;
-      done.push(sub);
-      const doc = state.map("doc").get(sub);
-      for (const [i, block] of (doc?.blocks ?? []).entries()) {
-        const embedding = await embedText(model, contentOf(block));
-        // no vector for a text of which the model knows no word: found by its words only
-        if (embedding)
-          blocks.push({ path: pathOf(doc?.path as string), blockId: String(i), embedding });
-      }
-    }
-    const index = await vectorsOf(ctx, project);
-    if (index && blocks.length) {
-      await vector.get(index).addDocument(blocks);
-      await index.flush();
-    }
-    for (const sub of done) pending.delete(sub);
+  const key = fileKey(project, path);
+  const gone = [{ path: pathOf(path) }];
+  // first, so that what a stop leaves half done is put again
+  state.map("file").delete(key);
+  const words = await wordsOf(ctx, project);
+  if (words) {
+    await text.get(words).deleteDocuments(gone);
+    await words.flush();
   }
-  return false;
+  for (const [made, open, access] of [
+    ["embedded", vectorsOf, vector],
+    ["cut", gramsOf, grams],
+  ] as const) {
+    const index = await open(ctx, project);
+    if (!index) continue;
+    await access.get(index).deleteDocuments(gone);
+    await index.flush();
+    state.map(made).delete(key);
+  }
 }
 
-/** When each instance's alarm comes, as far as it knows while it is awake. */
-const due = new WeakMap<object, number>();
-/** Sets the alarm in `ms`, unless it comes sooner: work that goes on never puts it off. */
-function wakeIn(ctx: Ctx, ms: number): void {
-  const at = Date.now() + ms;
-  if ((due.get(ctx.state) ?? Number.POSITIVE_INFINITY) <= at) return;
-  due.set(ctx.state, at);
-  ctx.alarm.set(at);
-}
-
-/** Takes the settings, and wakes the alarm when there may be something to make, or to drop. */
-function follow(ctx: Ctx, { meaning, parts }: Ways, ms = 0): void {
-  const { state, shipped } = ctx;
-  if (state.get("meaning") !== meaning) state.put("meaning", meaning);
-  if (state.get("parts") !== parts) state.put("parts", parts);
-  if ((meaning && shipped) || partsLate(ctx)) wakeIn(ctx, ms);
-}
-const waysOf = ({ state }: Ctx): Ways => ({
-  meaning: state.get("meaning"),
-  parts: state.get("parts"),
-});
-/** Takes the settings when they changed. */
-function heed(ctx: Ctx, ways: Ways): void {
-  const { meaning, parts } = waysOf(ctx);
-  if (meaning !== ways.meaning || parts !== ways.parts) follow(ctx, ways);
-}
-
-/** What a block is found by. */
-const contentOf = (block: TextBlock) => `${block.title}\n${block.text}`;
-
-// ---- parts of words -----------------------------------------------------------------------------
-
-/** A project's index of parts of words, if it has one. */
-async function gramsOf(ctx: Ctx, project: string): Promise<Index | null> {
-  const name = ctx.state.map("grams").get(project);
-  return name ? (await indexerOf(ctx)).getIndex(name) : null;
-}
-
-/** Drops a project's index of parts of words, and what it was behind with. */
-async function dropGrams(ctx: Ctx, project: string): Promise<void> {
-  const behind = ctx.state.map("behind");
-  for (const [sub] of behind.list(docPrefix(project))) behind.delete(sub);
-  const name = ctx.state.map("grams").get(project);
+/** Drops one of a project's other indexes. */
+async function dropOther(ctx: Ctx, project: string, which: "vectors" | "grams"): Promise<void> {
+  const { state } = ctx;
+  const made = state.map(which === "vectors" ? "embedded" : "cut");
+  for (const [key] of made.list(filePrefix(project))) made.delete(key);
+  const name =
+    which === "vectors" ? state.map("vectors").get(project)?.name : state.map("grams").get(project);
   if (!name) return;
   await (await indexerOf(ctx)).deleteIndex(name);
-  ctx.state.map("grams").delete(project);
+  state.map(which).delete(project);
 }
 
-/** Gives a project an empty index of parts of words, behind with all its documents. */
-async function newGrams(ctx: Ctx, project: string): Promise<Index> {
+/** Drops all that is kept of a project. */
+async function drop(ctx: Ctx, project: string): Promise<void> {
   const { state } = ctx;
-  const name = nextName(ctx, "g");
-  const params = { name, metadata: { project } };
-  setNgramConfig(params, GRAMS, {});
-  const index = await (await indexerOf(ctx)).createIndex({ ...params, overwrite: true });
-  for (const doc of docsOf(ctx, { project, prefix: "" }))
-    state.map("behind").put(docKey(project, doc.path), doc.hash);
-  state.map("grams").put(project, name);
-  return index;
+  const files = state.map("file");
+  for (const [key] of files.list(filePrefix(project))) files.delete(key);
+  state.map("scanned").delete(project);
+  const name = state.map("index").get(project);
+  if (typeof name === "string") await (await indexerOf(ctx)).deleteIndex(name);
+  state.map("index").delete(project);
+  await dropOther(ctx, project, "vectors");
+  await dropOther(ctx, project, "grams");
 }
 
-/** Puts documents into an index of parts of words that holds none of their blocks. */
-async function addGrams(index: Index, docs: StoredDoc[]): Promise<void> {
-  const blocks = docs.flatMap((d) =>
-    d.blocks.map((b, i) => ({
-      path: pathOf(d.path),
-      blockId: String(i),
-      content: contentOf(b),
-    })),
-  );
-  if (blocks.length) await grams.get(index).addDocument(blocks);
-  await index.flush();
-}
-
-/** Brings a project's index of parts of words along with what changed; without one while it is off. */
-async function changeGrams(
-  ctx: Ctx,
-  project: string,
-  put: StoredDoc[],
-  gone: { path: DocumentPath }[],
-): Promise<void> {
-  if (!ctx.state.get("parts")) return dropGrams(ctx, project);
-  const index = (await gramsOf(ctx, project)) ?? (await newGrams(ctx, project));
-  await grams.get(index).deleteDocuments(gone);
-  await addGrams(index, put);
-  const behind = ctx.state.map("behind");
-  for (const { path } of gone) behind.delete(docKey(project, path.slice(1)));
-}
-
-/** Whether an index of parts of words is to be made, caught up with, or dropped. */
-function partsLate({ state }: Ctx): boolean {
-  const made = state.map("grams");
-  if (!state.get("parts")) return made.list().length > 0;
-  return (
-    state.map("behind").list().length > 0 ||
-    state
-      .map("index")
-      .list()
-      .some(([project, name]) => typeof name === "string" && !made.get(project))
-  );
-}
-
-/** Catches up with the documents the indexes of parts of words don't hold, for a while; whether
- * some are left. */
-async function catchUp(ctx: Ctx): Promise<boolean> {
-  const { state } = ctx;
-  const until = Date.now() + SLICE_MS;
-  if (!state.get("parts")) {
-    for (const [project] of state.map("grams").list()) await dropGrams(ctx, project);
-    return false;
-  }
-  for (const [project, name] of state.map("index").list())
-    if (typeof name === "string" && !state.map("grams").get(project)) await newGrams(ctx, project);
-  const behind = state.map("behind");
-  for (const [sub] of behind.list()) {
-    if (Date.now() >= until) return true;
-    const doc = state.map("doc").get(sub);
-    const index = await gramsOf(ctx, projectOf(sub));
-    if (doc && index) {
-      // a slice cut short may have put it there already
-      await grams.get(index).deleteDocuments([{ path: pathOf(doc.path) }]);
-      await addGrams(index, [doc]);
-    }
-    behind.delete(sub);
-  }
-  return false;
-}
+/** Whether a step may go on with a file: it is still the one it was given. */
+const current = ({ state }: Ctx, project: string, path: string, rev: number) =>
+  state.map("file").get(fileKey(project, path))?.rev === rev;
 
 // ---- searching ----------------------------------------------------------------------------------
 
-/** A block found by one of the two ways. */
+/** A block found by one of the ways. */
 interface Found {
   scope: Scope;
   path: string;
-  block: number;
+  /** `<section>.<piece>`. */
+  block: string;
   score: number;
   snippet?: string;
   /** The part of a word it was found by. */
@@ -434,7 +324,7 @@ async function bestOf(
       (r) => inScope(r.path) && (!extensions || extensions.has(extensionOf(r.path))),
     );
     const uris = candidates.map((r) => uriOf(scope.project, r.path));
-    const sees = await may([scope.project, ...uris]);
+    const sees = await may([addressOf(scope.project), ...uris]);
     const seen = candidates.filter((r) => sees(uriOf(scope.project, r.path)));
     if (seen.length >= enough || found.length < depth || depth >= MAX_DEPTH)
       return seen.map((r) => ({ ...r, scope }));
@@ -443,7 +333,7 @@ async function bestOf(
 
 const uriOfFound = (f: Found) => uriOf(f.scope.project, f.path);
 const byScore = (a: Found, b: Found) =>
-  b.score - a.score || uriOfFound(a).localeCompare(uriOfFound(b)) || a.block - b.block;
+  b.score - a.score || uriOfFound(a).localeCompare(uriOfFound(b)) || (a.block < b.block ? -1 : 1);
 
 /** The blocks nearest to `query` in meaning; none without a model, or before there are vectors. */
 async function byMeaning(
@@ -470,7 +360,7 @@ async function byMeaning(
         for await (const r of index.search(request)) {
           const native = vector.getResult(r);
           if (native && native.score >= MIN_SIMILARITY)
-            found.push({ path: r.path.slice(1), block: Number(r.blockId), score: native.score });
+            found.push({ path: r.path.slice(1), block: r.blockId, score: native.score });
         }
         return found;
       })),
@@ -490,7 +380,7 @@ async function byWords(
 ): Promise<Found[]> {
   const all: Found[] = [];
   for (const scope of scopes) {
-    const index = await indexOf(ctx, scope.project);
+    const index = await wordsOf(ctx, scope.project);
     if (!index) continue;
     all.push(
       ...(await bestOf(scope, options, enough, may, async (depth, paths) => {
@@ -502,7 +392,7 @@ async function byWords(
           if (native)
             found.push({
               path: r.path.slice(1),
-              block: Number(r.blockId),
+              block: r.blockId,
               score: native.score,
               snippet: native.snippet,
             });
@@ -543,7 +433,7 @@ async function byParts(
         const query = { pattern, regex: true, caseSensitive: false, topK: asked };
         for await (const r of grams.get(index).search({ ...query, ...(paths ? { paths } : {}) })) {
           const end = r.matches[0]?.end ?? 0;
-          found.push({ path: r.path.slice(1), block: Number(r.blockId), score: 1 / end, part });
+          found.push({ path: r.path.slice(1), block: r.blockId, score: 1 / end, part });
         }
         return found.slice(0, depth);
       })),
@@ -552,120 +442,187 @@ async function byParts(
   return all.sort(byScore);
 }
 
-/** The start of a block's text, as the snippet of one found by its meaning only. */
-const startOf = (text: string) => {
-  const plain = text.slice(0, 1000).replace(/\s+/g, " ").trim();
-  return plain.length > 200 ? `${plain.slice(0, 200).replace(/\s\S*$/, "")}…` : plain;
-};
-
 export const server = defineServer(
   {
-    /** A project's documents (under a folder) as the scan compares them: no blocks. */
-    docs: (ctx: Ctx, scope: Scope): Omit<StoredDoc, "blocks">[] =>
-      docsOf(ctx, scope).map(({ path, hash, mtime, size }) => ({ path, hash, mtime, size })),
-    /** Puts documents into a project's index (replacing their blocks) and drops others. */
-    apply: (ctx: Ctx, project: string, put: StoredDoc[], removed: string[]): Promise<void> =>
+    /** Puts a file into its project's index of words, instead of what is there of it: its number,
+     * another one when `hash` is. Out of the other indexes until their steps come to it. */
+    put: (
+      ctx: Ctx,
+      project: string,
+      file: { path: string; hash: string; sections: IndexedSection[] },
+      blocks: IndexedBlock[],
+    ): Promise<number> =>
       serial(ctx, async () => {
-        if (!put.length && !removed.length) return;
-        const index = await indexOf(ctx, project, true);
-        const fulltext = text.get(index);
-        const gone = [...removed, ...put.map((d) => d.path)].map((p) => ({ path: pathOf(p) }));
-        // their vectors are made later, by the alarm (all of them, for an index with none yet)
-        const vectors = await vectorsOf(ctx, project);
-        const pending = ctx.state.map("pending");
-        if (vectors) for (const doc of put) pending.put(docKey(project, doc.path), doc.hash);
-        for (const path of removed) pending.delete(docKey(project, path));
-        if (vectors) {
-          await vector.get(vectors).deleteDocuments(gone);
-          await vectors.flush();
+        const { state } = ctx;
+        const key = fileKey(project, file.path);
+        const before = state.map("file").get(key);
+        if (before?.hash === file.hash) return before.rev;
+        await remove(ctx, project, file.path);
+        let index = await wordsOf(ctx, project);
+        if (!index) {
+          const made = await newIndex(ctx, "i", project, (params) =>
+            setFullTextConfig(params, TEXT, { language: "en" }),
+          );
+          index = made.index;
+          state.map("index").put(project, made.name);
         }
-        await fulltext.deleteDocuments(gone);
-        const blocks = put.flatMap((d) =>
-          d.blocks.map((b, i) => ({
-            path: pathOf(d.path),
-            blockId: String(i),
-            content: contentOf(b),
-          })),
-        );
-        if (blocks.length) await fulltext.addDocument(blocks);
+        if (blocks.length) await text.get(index).addDocument(placed(file.path, blocks));
         await index.flush();
-        await changeGrams(ctx, project, put, gone);
-        for (const path of removed) ctx.state.map("doc").delete(docKey(project, path));
-        for (const doc of put) ctx.state.map("doc").put(docKey(project, doc.path), doc);
-        follow(ctx, waysOf(ctx), SETTLE_MS);
+        const rev = state.get("rev") + 1;
+        state.put("rev", rev);
+        const { path, hash, sections } = file;
+        state.map("file").put(key, { path, hash, sections, rev });
+        return rev;
       }),
-    /** A document touched, not changed: its mtime and size only. */
-    touch: ({ state }: Ctx, project: string, path: string, mtime?: number, size?: number): void => {
-      const doc = state.map("doc").get(docKey(project, path));
-      if (doc) state.map("doc").put(docKey(project, path), { ...doc, mtime, size });
-    },
-    scanned: ({ state }: Ctx, project: string, at: number): void =>
-      state.map("scanned").put(project, at),
-    /** When each of `projects` was last scanned; null for one that never was. */
-    scans: ({ state }: Ctx, projects: string[]): (number | null)[] =>
-      projects.map((p) => state.map("scanned").get(p) ?? null),
-    /** A project's index is gone with its project: its documents and its tables. */
-    drop: (ctx: Ctx, project: string): Promise<void> =>
+    /** A file is gone. */
+    remove: (ctx: Ctx, project: string, path: string): Promise<void> =>
+      serial(ctx, () => remove(ctx, project, path)),
+    /** Puts the file numbered `rev` into its project's index of parts of words. */
+    cut: (
+      ctx: Ctx,
+      project: string,
+      path: string,
+      rev: number,
+      blocks: IndexedBlock[],
+    ): Promise<void> =>
       serial(ctx, async () => {
-        const docs = ctx.state.map("doc");
-        for (const [sub] of docs.list(docPrefix(project))) docs.delete(sub);
-        ctx.state.map("scanned").delete(project);
-        const name = indexNameOf(ctx, project);
-        if (name) await (await indexerOf(ctx)).deleteIndex(name);
-        ctx.state.map("index").delete(project);
-        await dropVectors(ctx, project);
-        await dropGrams(ctx, project);
+        const { state } = ctx;
+        const key = fileKey(project, path);
+        if (!current(ctx, project, path, rev) || state.map("cut").get(key) === rev) return;
+        let index = await gramsOf(ctx, project);
+        if (!index) {
+          const made = await newIndex(ctx, "g", project, (params) =>
+            setNgramConfig(params, GRAMS, {}),
+          );
+          index = made.index;
+          state.map("grams").put(project, made.name);
+        }
+        // one cut short may have put it there already
+        await grams.get(index).deleteDocuments([{ path: pathOf(path) }]);
+        if (blocks.length) await grams.get(index).addDocument(placed(path, blocks));
+        await index.flush();
+        state.map("cut").put(key, rev);
       }),
-    /** The ways to find beside the words, on or off: off, vectors are made no more and not searched,
-     * and the indexes of parts of words are dropped. Whether there are vectors to make: search by
-     * meaning is on, and the application ships a model. */
-    follow: async (ctx: Ctx, ways: Ways): Promise<boolean> => {
-      follow(ctx, ways);
-      return ways.meaning && (await modelOf(ctx.shipped)) !== undefined;
+    /** Makes the vectors of some blocks of the file numbered `rev`, the first ones or, with
+     * `part`, more, or the last. Whether to go on with the next: not when they are all made. */
+    embed: (
+      ctx: Ctx,
+      project: string,
+      path: string,
+      rev: number,
+      blocks: IndexedBlock[],
+      part: { first: boolean; last: boolean },
+    ): Promise<boolean> =>
+      serial(ctx, async () => {
+        const { state } = ctx;
+        const model = await modelOf(ctx.shipped);
+        const key = fileKey(project, path);
+        if (!model || !current(ctx, project, path, rev)) return false;
+        if (state.map("vectors").get(project)?.model !== model.id) {
+          // another model's vectors can't be compared
+          await dropOther(ctx, project, "vectors");
+          const { name } = await newIndex(ctx, "v", project, (params) =>
+            setVectorConfig(params, VECTOR, {
+              dimensionality: model.dimensionality,
+              model: model.id,
+            }),
+          );
+          state.map("vectors").put(project, { name, model: model.id });
+        }
+        if (state.map("embedded").get(key) === rev) return false;
+        const index = await vectorsOf(ctx, project);
+        if (!index) throw new Error("The index of vectors is gone");
+        if (part.first) await vector.get(index).deleteDocuments([{ path: pathOf(path) }]);
+        const made: VectorBlock[] = [];
+        for (const [blockId, content] of blocks) {
+          const embedding = await embedText(model, content);
+          // no vector for a text of which the model knows no word: found by its words only
+          if (embedding) made.push({ path: pathOf(path), blockId, embedding });
+        }
+        if (made.length) await vector.get(index).addDocument(made);
+        await index.flush();
+        if (part.last) state.map("embedded").put(key, rev);
+        return !part.last;
+      }),
+    /** The model the application ships for search by meaning, if any. */
+    model: async (ctx: Ctx): Promise<string | undefined> => (await modelOf(ctx.shipped))?.id,
+    /** The ways to find beside the words, as set now: the indexes of parts of words are dropped when
+     * they are off. */
+    follow: async (ctx: Ctx, { parts }: Ways): Promise<void> => {
+      if (parts || !ctx.state.map("grams").list().length) return;
+      await serial(ctx, async () => {
+        // first: a stop on the way leaves them to be made again all the same
+        ctx.state.put("drops", ctx.state.get("drops") + 1);
+        for (const [project] of ctx.state.map("grams").list())
+          await dropOther(ctx, project, "grams");
+      });
     },
-    /** The instance's alarm: a slice of the parts of words and the vectors to make, then the next. */
-    alarm: async (ctx: Ctx): Promise<void> => {
-      due.delete(ctx.state);
-      try {
-        if (partsLate(ctx) && (await serial(ctx, () => catchUp(ctx)))) wakeIn(ctx, 0);
-        const model = ctx.state.get("meaning") ? await modelOf(ctx.shipped) : undefined;
-        if (model && (await serial(ctx, () => embedSome(ctx, model)))) wakeIn(ctx, 0);
-      } catch (e) {
-        console.error("Search: an index was not brought up to date, trying again:", e);
-        wakeIn(ctx, RETRY_MS);
-      }
+    /** How often the indexes of parts of words were dropped: each time, all files are to be put in
+     * them again. */
+    drops: (ctx: Ctx): number => ctx.state.get("drops"),
+    /** Notes when a project's files were last looked at. */
+    scanned: (ctx: Ctx, project: string, at: number): Promise<void> =>
+      serial(ctx, async () => ctx.state.map("scanned").put(project, at)),
+    /** Which of `projects` have files that `ways` don't find yet, or none that was ever looked for. */
+    late: async (ctx: Ctx, projects: string[], ways: Ways): Promise<string[]> => {
+      const { state } = ctx;
+      const model = ways.meaning ? (await modelOf(ctx.shipped))?.id : undefined;
+      if (!model && !ways.parts) return [];
+      return projects.filter((project) => {
+        if (state.map("scanned").get(project) === undefined) return model !== undefined;
+        const made = [
+          ...(model ? [state.map("embedded")] : []),
+          ...(ways.parts ? [state.map("cut")] : []),
+        ].map((map) => new Map(map.list(filePrefix(project))));
+        return state
+          .map("file")
+          .list(filePrefix(project))
+          .some(([key, { rev }]) => made.some((m) => m.get(key) !== rev));
+      });
     },
-    /** The indexes as the caller sees them: only the documents they may read are counted. */
+    /** How a project's index differs from `known`, the files the chain has put there with their
+     * numbers: those it holds besides, and those it lacks. */
+    compare: (
+      ctx: Ctx,
+      project: string,
+      known: [path: string, rev: number][],
+    ): { strays: string[]; missing: string[] } => {
+      const held = new Map(filesOf(ctx, { project, prefix: "" }).map((f) => [f.path, f.rev]));
+      const missing = known.filter(([path, rev]) => (held.get(path) ?? 0) < rev);
+      for (const [path] of known) held.delete(path);
+      return { strays: [...held.keys()], missing: missing.map(([path]) => path) };
+    },
+    /** Drops what is kept of projects that are not among these. */
+    keep: (ctx: Ctx, projects: string[]): Promise<void> =>
+      serial(ctx, async () => {
+        for (const [project] of indexNames(ctx))
+          if (!projects.includes(project)) await drop(ctx, project);
+      }),
+    /** The indexes as the caller sees them: only the files they may read are counted. */
     status: async (ctx: Ctx, scopes: Scope[], ways: Ways): Promise<IndexStatus[]> => {
       const { state, access } = ctx;
-      heed(ctx, ways);
       const model = ways.meaning
         ? (await modelOf(ctx.shipped).catch(() => undefined))?.id
         : undefined;
-      const docs = scopes.map((scope) => ({ scope, docs: docsOf(ctx, scope) }));
-      const uris = docs.flatMap(({ scope, docs }) => docs.map((d) => uriOf(scope.project, d.path)));
+      const files = scopes.map((scope) => ({ scope, files: filesOf(ctx, scope) }));
+      const uris = files.flatMap(({ scope, files }) =>
+        files.map((f) => uriOf(scope.project, f.path)),
+      );
       const allowed = await access.check(uris);
-      return docs.map(({ scope, docs }) => {
-        const seen = docs.filter((d) => allowed[uriOf(scope.project, d.path)] !== "hidden");
-        const indexed = state.map("scanned").get(scope.project);
-        const made = state.map("vectors").get(scope.project)?.model === model;
-        const pending = new Set(
-          state
-            .map("pending")
-            .list(docPrefix(scope.project))
-            .map(([sub]) => sub),
-        );
+      return files.map(({ scope: { project }, files }) => {
+        const seen = files.filter((f) => allowed[uriOf(project, f.path)] !== "hidden");
+        const indexed = state.map("scanned").get(project);
+        const made =
+          model && state.map("vectors").get(project)?.model === model
+            ? new Map(state.map("embedded").list(filePrefix(project)))
+            : undefined;
         return {
-          project: scope.project,
+          project,
           documents: seen.length,
-          blocks: seen.reduce((n, d) => n + d.blocks.length, 0),
+          blocks: seen.reduce((n, f) => n + f.sections.length, 0),
           ...(indexed ? { indexed } : {}),
           ...(model
-            ? {
-                meaning: made
-                  ? seen.filter((d) => !pending.has(docKey(scope.project, d.path))).length
-                  : 0,
-              }
+            ? { meaning: seen.filter((f) => made?.get(fileKey(project, f.path)) === f.rev).length }
             : {}),
         };
       });
@@ -675,28 +632,18 @@ export const server = defineServer(
       const allowed = await access.check(uris);
       return uris.filter((u) => allowed[u] !== "hidden");
     },
-    /** A document's block with its text; undefined when the caller may not read it. */
-    block: async ({ state, access }: Ctx, project: string, path: string, key?: string) => {
-      const doc = state.map("doc").get(docKey(project, path));
-      const block =
-        (key === undefined ? undefined : doc?.blocks.find((b) => b.key === key)) ?? doc?.blocks[0];
-      if (!doc || !block) return undefined;
-      const uri = uriOf(project, path);
-      if ((await access.check([uri]))[uri] === "hidden") return undefined;
-      return { uri, project, path, ...block };
-    },
-    /** The blocks that match `query` best in `scopes`, only those the caller may read: by their
+    /** The sections that match `query` best in `scopes`, only those the caller may read: by their
      * words, and by parts of words and their meaning when those are on, in one order. */
     search: async (
       ctx: Ctx,
       scopes: Scope[],
       query: string,
       options: SearchOptions,
-    ): Promise<Hit[]> => {
+    ): Promise<FoundSection[]> => {
       const limit = Math.max(0, options.limit);
       const { meaning, parts } = options.ways;
-      heed(ctx, options.ways);
       const may = readable(ctx);
+      // a section may be found by several of its pieces
       const deep = Math.max(limit, FUSED);
       // when one of these fails, the words are found all the same
       const missed = (way: string) => (e: unknown) => {
@@ -710,18 +657,22 @@ export const server = defineServer(
         ? await byParts(ctx, scopes, query, options, deep, may).catch(missed("parts of words"))
         : [];
       const several = near.length + within.length > 0;
-      const words = await byWords(ctx, scopes, query, options, several ? deep : limit, may);
+      const words = await byWords(ctx, scopes, query, options, deep, may);
       const best = new Map<string, Found & { by: Hit["by"] }>();
       for (const [by, list] of [
         ["words", words],
         ["parts", within],
         ["meaning", near],
-      ] as const)
-        list.forEach((f, rank) => {
-          const key = `${uriOfFound(f)}#${f.block}`;
-          const other = best.get(key);
+      ] as const) {
+        /** The sections of this list so far: each counts once, by its best piece. */
+        const listed = new Set<string>();
+        for (const f of list) {
+          const key = `${uriOfFound(f)}#${f.block.split(".")[0]}`;
+          if (listed.has(key)) continue;
           // one list alone keeps its own scores
-          const score = several ? rankScore(rank) : f.score;
+          const score = several ? rankScore(listed.size) : f.score;
+          listed.add(key);
+          const other = best.get(key);
           best.set(
             key,
             other
@@ -733,31 +684,25 @@ export const server = defineServer(
                 }
               : { ...f, score, by: [by] },
           );
-        });
-      const hits: Hit[] = [];
-      const docs = new Map<string, StoredDoc | undefined>();
+        }
+      }
+      const hits: FoundSection[] = [];
       for (const f of [...best.values()].sort(byScore)) {
         if (hits.length >= limit) break;
         const { project } = f.scope;
-        const uri = uriOfFound(f);
-        if (!docs.has(uri)) docs.set(uri, ctx.state.map("doc").get(docKey(project, f.path)));
-        const block = docs.get(uri)?.blocks[f.block];
-        if (!block) continue;
+        const [section, piece] = f.block.split(".").map(Number);
+        const found = ctx.state.map("file").get(fileKey(project, f.path))?.sections[section ?? 0];
+        if (!found) continue;
         hits.push({
-          uri,
+          ...found,
+          uri: uriOfFound(f),
           project,
           path: f.path,
-          key: block.key,
-          title: block.title,
-          startLine: block.startLine,
-          endLine: block.endLine,
           score: f.score,
           by: f.by,
-          snippet:
-            f.snippet?.replace(/\s+/g, " ").trim() ??
-            (f.part && around(block.text, f.part)?.replace(/\s+/g, " ").trim()) ??
-            startOf(block.text),
-          ...(options.text ? { text: block.text } : {}),
+          piece: piece ?? 0,
+          ...(f.snippet ? { snippet: f.snippet.replace(/\s+/g, " ").trim() } : {}),
+          ...(f.part ? { part: f.part } : {}),
         });
       }
       return hits;
@@ -766,5 +711,5 @@ export const server = defineServer(
   { state },
 );
 
-/** The server part as the runtime half calls it (through the fragment's adapter, `SearchIndex`). */
+/** The server part as the runtime half calls it (through the fragment's adapters, adapter.ts). */
 export type ServerPart = Remote<typeof server>;

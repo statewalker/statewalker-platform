@@ -123,12 +123,13 @@ export async function suggest(workspace: Workspace, ctx: AgentContextScope): Pro
     const root = project.root.replace(/\/+$/, "");
     for (const wiki of wikis.filter((w) => w.uri.startsWith(`${root}/`))) {
       const documents = async function* () {
-        for await (const e of files.list(wiki.uri.slice(root.length), { recursive: true }))
-          if (e.kind === "file" && indexable(e.path)) yield `${root}${e.path}`;
+        for await (const e of files.list(`/${wiki.title}`, { recursive: true }))
+          if (e.kind === "file" && indexable(e.path))
+            yield `${root}${e.path.replace(/[%#?]/g, encodeURIComponent)}`;
       };
       const found = await firstVisible(documents(), (uris) => store.visible(uris), share);
       if (!found.length) continue;
-      paths.push(...found);
+      paths.push(...found.map((uri) => decodeURIComponent(uri)));
       folders.push(wiki.title);
     }
   }

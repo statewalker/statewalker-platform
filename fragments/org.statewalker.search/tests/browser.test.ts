@@ -73,7 +73,6 @@ test("in a browser page: an instance's index on sqlite-wasm, searched per caller
   expect(result.again[0]).toMatchObject({
     path: "guide/setup.md",
     key: "vector-index",
-    text: "The vector index persists embeddings.",
   });
   // the index's tables beside the instance's kv
   expect(result.tables).toContain("kv");

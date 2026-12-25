@@ -37,7 +37,7 @@ test("the search view searches as its member and opens a result", async () => {
 
   await app.run(ShowWorkbench);
   // read again, and told so by a notification of alice's own
-  await app.run(WriteFile, { uri: "resource://notes/b/scan.pdf", text: "scan" });
+  await app.run(WriteFile, { uri: "resource://notes/b/scan.pdf", text: "a\0b" });
   const reading: unknown[] = [];
   const seen = setInterval(() => reading.push(alice.model(surfaceId)?.rereading), 1);
   await alice.act(surfaceId, "read", { project: "resource://notes" });

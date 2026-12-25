@@ -21,6 +21,7 @@ export const gate = {
   version: "1",
   delay: 0,
   batch: undefined as number | undefined,
+  off: false,
 };
 /** What "words" finds in its storage, and the projects `Listen`'s caller heard of. */
 export const stored = new Set<string>();
@@ -35,9 +36,21 @@ const any = s.unknown();
 export const Ready = own.command("ready", {
   title: "Ready",
   access: "read",
-  input: { project, steps: s.optional(s.array(s.string())) },
+  input: {
+    project,
+    steps: s.optional(s.array(s.string())),
+    again: s.optional(s.object({ path: s.optional(s.string()), force: s.optional(s.boolean()) })),
+  },
   output: s.object({ error: s.optional(s.string()) }),
 });
+export const State = own.command("state", {
+  title: "State",
+  access: "read",
+  input: { project },
+  output: any,
+});
+/** Tells the chain that its steps changed. */
+export const Refresh = own.command("refresh", { title: "Refresh", access: "read", input: {} });
 export const Rows = own.command("rows", {
   title: "Rows",
   access: "read",
@@ -93,7 +106,7 @@ export default defineFragment({
       level: "workspace",
       create: () => ({
         id: WORDS,
-        version: gate.version,
+        version: async () => gate.version,
         builders: ({ pieces, storage }) => [
           {
             id: WORDS,
@@ -118,24 +131,32 @@ export default defineFragment({
       create: () => ({
         id: LETTERS,
         ...(gate.batch !== undefined && { batch: gate.batch }),
-        builders: ({ pieces }) => [
-          {
-            id: LETTERS,
-            inputs: [PIECES],
-            outputs: ["letters"],
-            async run(ctx) {
-              await ctx.get(PIECES, ctx.key);
-              await gate.open;
-              ran.push(`letters ${ctx.key}`);
-              ctx.emit("letters", ctx.key, ((await pieces(ctx.key)) ?? []).join("").length);
-            },
-          },
-        ],
+        builders: async ({ pieces }) =>
+          gate.off
+            ? []
+            : [
+                {
+                  id: LETTERS,
+                  inputs: [PIECES],
+                  outputs: ["letters"],
+                  async run(ctx) {
+                    await ctx.get(PIECES, ctx.key);
+                    await gate.open;
+                    ran.push(`letters ${ctx.key}`);
+                    ctx.emit("letters", ctx.key, ((await pieces(ctx.key)) ?? []).join("").length);
+                  },
+                },
+              ],
       }),
     }),
-    command(Ready, async (ctx, { project, steps }) => {
+    command(State, (ctx, { project }) => ctx.get(Products).state(uriOf(project))),
+    command(Refresh, async (ctx) => {
+      ctx.get(Products).refresh();
+      return {};
+    }),
+    command(Ready, async (ctx, { project, steps, again }) => {
       try {
-        await ctx.get(Products).ready(uriOf(project), steps);
+        await ctx.get(Products).ready(uriOf(project), steps, again);
         return {};
       } catch (e) {
         return { error: (e as Error).message };

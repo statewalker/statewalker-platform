@@ -150,7 +150,12 @@ export const views = () => [
           key: found.section,
         });
         object.data.source = block
-          ? { ...found, startLine: block.startLine, endLine: block.endLine, text: block.text }
+          ? {
+              ...found,
+              startLine: block.startLine ?? found.startLine,
+              endLine: block.endLine ?? found.endLine,
+              text: block.text,
+            }
           : null;
       },
       async save({ object, ctx }) {

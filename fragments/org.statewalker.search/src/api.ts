@@ -6,6 +6,7 @@
 // (plain JSON Schema), so a build can evaluate it into `api.json`.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import type { SectionPlace } from "@statewalker/system.files/api";
 
 export const ID = "org.statewalker.search";
 const { command, key } = declare(ID);
@@ -20,15 +21,13 @@ export const PARTS = "parts";
 export const LIMIT = 10;
 export const MAX_LIMIT = 100;
 
-/** A block of a document an index holds: a Markdown section (at its headings) or a chunk of text
- * (at blank lines). `key` names it in the document: a heading's slug ("vector-index", "" for a
- * Markdown preamble) or "p<n>" for a text chunk. */
-export interface Block {
+/** A section of a document an index holds: what follows a heading, a page, a sheet, or a chunk of
+ * a text with no headings (at blank lines). `key` names it in the document: a heading's slug
+ * ("vector-index", "" for what is before the first) or "p<n>" for a text chunk. Its place is in
+ * lines for a text, else its page, its slide, or its sheet and rows. */
+export interface Block extends SectionPlace {
   key: string;
   title: string;
-  /** Its lines in the document, 1-based, inclusive. */
-  startLine: number;
-  endLine: number;
 }
 
 /** A block a search found. */
@@ -62,8 +61,9 @@ export interface IndexStatus {
   meaning?: number;
 }
 
-/** Why a file is not in its index: it is no text file, or it is too large. */
-export type UnreadReason = "kind" | "size";
+/** Why a file is not in its index: it holds no text, it is too large, it is protected (by a
+ * password), or its text can't be had (damaged, or the server lacks what reading it needs). */
+export type UnreadReason = "kind" | "size" | "protected" | "unreadable";
 
 /** The files of an index's project it does not hold. */
 export interface UnreadFiles {
@@ -92,11 +92,17 @@ export interface IndexReport {
 export type BlockText = Block & { uri: string; project: string; path: string; text: string };
 
 const Count = s.integer({ minimum: 0 });
+const Place = s.optional(Count);
 const blockShape = {
   key: s.string(),
   title: s.string(),
-  startLine: Count,
-  endLine: Count,
+  startLine: Place,
+  endLine: Place,
+  page: Place,
+  sheet: s.optional(s.string()),
+  startRow: Place,
+  endRow: Place,
+  slide: Place,
 };
 const HitSchema = s.object({
   ...blockShape,
@@ -117,7 +123,9 @@ const IndexStatusSchema = s.object({
 });
 const UnreadFilesSchema = s.object({
   project: s.string(),
-  files: s.array(s.object({ path: s.string(), reason: s.enum(["kind", "size"]) })),
+  files: s.array(
+    s.object({ path: s.string(), reason: s.enum(["kind", "size", "protected", "unreadable"]) }),
+  ),
   total: Count,
   partial: s.boolean(),
 });
@@ -184,7 +192,8 @@ export const Status = command("status", {
   errors: { "nothing-there": NothingThere },
 });
 
-/** The files the indexes leave out, and why, as the caller sees them. Dot folders and
+/** The files the indexes left out when they were last brought up to date, and why, as the caller
+ * sees them. Dot folders and
  * `node_modules` are not listed: they hold tools' files, not the project's. */
 export const Unread = command("unread", {
   title: "Files Not Read",

@@ -8,7 +8,7 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { FragmentCell } from "@statewalker/core.host";
 import { newCatalog, type SqlStorage, withServer } from "@statewalker/core.sdk";
-import { blocksOf, hashOf } from "../../src/blocks.js";
+import type { IndexedBlock } from "../../src/blocks.js";
 import runtime from "../../src/index.js";
 import { server } from "../../src/server.js";
 
@@ -66,10 +66,21 @@ const runtimes = {
   }),
 };
 
-const doc = (path: string, text: string) => ({
-  path,
-  hash: hashOf(text),
-  blocks: blocksOf(path, text),
+/** What the chain's steps put of a file whose sections are `texts`, by title. */
+const file = (path: string, texts: Record<string, string>) => ({
+  file: {
+    path,
+    hash: path,
+    sections: Object.keys(texts).map((title, i) => ({
+      key: title.toLowerCase().replace(" ", "-"),
+      title,
+      startLine: i * 3 + 1,
+      endLine: i * 3 + 2,
+    })),
+  },
+  blocks: Object.entries(texts).map(
+    ([title, text], i): IndexedBlock => [`${i}.0`, `${title}\n${text}`],
+  ),
 });
 
 async function run() {
@@ -86,17 +97,17 @@ async function run() {
     });
   const ways = { meaning: false, parts: true };
   await call("follow", [ways]);
-  await call("apply", [
-    "resource://notes",
-    [
-      doc(
-        "guide/setup.md",
-        "# Install\nRun it.\n\n# Vector index\nThe vector index persists embeddings.",
-      ),
-      doc("secret/plan.md", "# Plan\nThe vector plan."),
-    ],
-    [],
-  ]);
+  const project = "resource://notes";
+  for (const { file: f, blocks } of [
+    file("guide/setup.md", {
+      Install: "Run it.",
+      "Vector index": "The vector index persists embeddings.",
+    }),
+    file("secret/plan.md", { Plan: "The vector plan." }),
+  ]) {
+    const rev = await call("put", [project, f, blocks]);
+    await call("cut", [project, f.path, rev, blocks]);
+  }
   const scopes = [{ project: "resource://notes", prefix: "" }];
   const alice = await call("search", [scopes, "vector", { limit: 10, ways }], "alice");
   const bob = await call("search", [scopes, "vector", { limit: 10, ways }], "bob");
@@ -106,7 +117,7 @@ async function run() {
     RT,
     search.id,
     "search",
-    [scopes, "embeddings", { limit: 10, text: true, ways }],
+    [scopes, "embeddings", { limit: 10, ways }],
     {
       appRuntime: RT,
     },
