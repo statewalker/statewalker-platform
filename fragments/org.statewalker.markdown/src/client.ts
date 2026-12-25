@@ -112,7 +112,10 @@ function preview(
     if (!a) return;
     if (a.dataset.fileUri) {
       e.preventDefault();
-      void context.run(OpenResource.id, { uri: a.dataset.fileUri });
+      const uri = a.dataset.fileUri;
+      // in the preview's own tab, or in a new one, as a browser's links do
+      if (context.open) void context.open(uri, { newTab: e.ctrlKey || e.metaKey });
+      else void context.run(OpenResource.id, { uri });
     } else if (a.getAttribute("href")?.startsWith("#")) {
       e.preventDefault();
       element

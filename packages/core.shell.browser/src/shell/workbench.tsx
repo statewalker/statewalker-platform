@@ -49,7 +49,7 @@ import { matches, typing } from "./keys.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
-import { keyOwner, pageTools, useTools } from "./tools.js";
+import { frontView, keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -115,24 +115,36 @@ const ASKING = '[role=menu], [role=dialog]:not([aria-modal="false"])';
 /** An item's arguments; with the view in front, for an item about it (`page: "view"`). */
 export const argsOf = (item: MenuItem): Json => ({
   ...(item.args ?? {}),
-  ...(item.page === "view" && pageTools.front() ? { view: pageTools.front() } : {}),
+  ...(item.page === "view" && frontView() ? { view: frontView() } : {}),
 });
 
-/** This page, among its member's: sent with each command it runs (`run`), so that the view the
- * command shows comes to the front here alone (the workbench's `focus` on a page). */
-export const PAGE = Math.random().toString(36).slice(2);
+/** This page, among its member's: the id its connection claims, sent with each command it runs
+ * (`run`), so that the view the command shows comes to the front here alone (the workbench's `focus`
+ * on a page). */
+export const PAGE = `page-${Math.random().toString(36).slice(2)}`;
 
 /** The last request `focusRequest` gave: kept while the page lives, as the dock is drawn again
  * (another width, another direction), so none is followed twice. */
 let followed = 0;
 
 /** The view the runtime newly asks this page to bring to the front, in a changed model: the
- * workbench's `focus` (every page's), or the member's own (`own`), when this page asked. */
+ * workbench's `focus` (every page's), or the member's own (`own`), when this page asked or it is for
+ * every page of theirs. */
 export function focusRequest(model: unknown, own: boolean): string | undefined {
   const focus = (model as Json)?.focus as { id: string; n: number; page?: string } | undefined;
-  if (!focus || focus.n <= followed || (own && focus.page !== PAGE)) return undefined;
+  if (!focus || focus.n <= followed || (own && focus.page !== undefined && focus.page !== PAGE))
+    return undefined;
+  if (focus.page === undefined && focus.n <= before) return undefined;
   followed = focus.n;
   return String(focus.id);
+}
+
+/** The last request made before this page started. */
+let before = 0;
+/** Passes over the first `asked` requests made to every page: a file the member closed since must
+ * not come back, whenever this page learns of them. One this page made itself is still followed. */
+export function passOver(asked: number): void {
+  before = asked;
 }
 
 const placed = (items: MenuItem[], select: (item: MenuItem) => void): Placed[] =>

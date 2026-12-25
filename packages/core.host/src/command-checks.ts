@@ -85,12 +85,12 @@ export function checked(command: Command, workspace: () => Workspace | undefined
   };
   return {
     ...command,
-    async run(args, caller, ask) {
+    async run(args, caller, ask, page) {
       const refused = await inputFailure(command, args, t);
       if (refused) throw refused;
       let result: unknown;
       try {
-        result = await command.run(args, caller, ask);
+        result = await command.run(args, caller, ask, page);
       } catch (e) {
         if (passes(e)) throw e;
         const schema =

@@ -99,7 +99,7 @@ Two more keys exist for editors: `watches(object, uri)` (reload when that resour
   ```ts
           async load(object: ViewObject, scope: CommandScope) {
             // one view object serves every connection: its load acts as the runtime
-            const { caller: _, ask: __, ...runtime } = scope;
+            const { caller: _, ask: __, page: ___, ...runtime } = scope;
             const ctx = ctxOf(runtime);
             if (title) object.data.title = await ctx.t(`views.${local}`, title);
             await load?.(object, ctx);

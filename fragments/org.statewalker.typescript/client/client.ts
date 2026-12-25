@@ -34,6 +34,13 @@ import {
 /** Runs a command of the runtime (the page's `context.run`). */
 export type Run = (command: string, args?: unknown) => Promise<unknown>;
 
+/** Opens a file: in the editor's own tab, whose Back returns to it, where the page has tabs. */
+type Open = (uri: string) => Promise<unknown>;
+const openBy =
+  (run: Run): Open =>
+  (uri) =>
+    run(OpenResource.id, { uri });
+
 /** CodeMirror's icon of a TypeScript kind. */
 const TYPES: Record<string, string> = {
   function: "function",
@@ -150,12 +157,13 @@ export const hoverSource =
   };
 
 /** Goes to the definition of what is at `pos`: in this file, the cursor moves there; in
- * another of the project, that file opens. A library's declaration goes nowhere. */
+ * another of the project, that file opens (`open`). A library's declaration goes nowhere. */
 export async function goToDefinition(
   run: Run,
   uri: string,
   view: EditorView,
   pos: number,
+  open: Open = openBy(run),
 ): Promise<Definition | undefined> {
   const text = view.state.doc.toString();
   const found = await quietly(
@@ -169,12 +177,12 @@ export async function goToDefinition(
     const at = Math.min(target.offset, view.state.doc.length);
     view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
     view.focus();
-  } else await quietly(() => run(OpenResource.id, { uri: target.uri }), undefined);
+  } else await quietly(() => open(String(target.uri)), undefined);
   return target;
 }
 
 /** The language service's extensions for the editor of `uri`. */
-export function languageService(run: Run, uri: string): Extension[] {
+export function languageService(run: Run, uri: string, open?: Open): Extension[] {
   return [
     autocompletion({ override: [completionSource(run, uri)] }),
     linter(lintSource(run, uri), { delay: 600 }),
@@ -184,7 +192,7 @@ export function languageService(run: Run, uri: string): Extension[] {
       {
         key: "F12",
         run: (view) => {
-          void goToDefinition(run, uri, view, view.state.selection.main.head);
+          void goToDefinition(run, uri, view, view.state.selection.main.head, open);
           return true;
         },
       },
@@ -195,7 +203,7 @@ export function languageService(run: Run, uri: string): Extension[] {
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
         if (pos === null) return false;
         event.preventDefault();
-        void goToDefinition(run, uri, view, pos);
+        void goToDefinition(run, uri, view, pos, open);
         return true;
       },
     }),
@@ -222,7 +230,7 @@ export function activate(renderer: ClientRenderer): void {
           },
         },
         {
-          extensions: languageService(run, uri),
+          extensions: languageService(run, uri, context.open),
           outline: (o) => context.outline?.(o),
           tools: (tools) => context.tools?.(tools),
         },

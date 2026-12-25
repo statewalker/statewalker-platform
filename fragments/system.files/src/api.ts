@@ -441,6 +441,7 @@ export const OpenResource = command("open", {
     uri: Target("The file, folder or view URI; the selection's when absent"),
     editor: optional(s.string(), "An editor (its provider id); the file's default when absent"),
     reveal: optional(s.boolean(), "false: not revealed in the explorer"),
+    focus: optional(s.boolean(), "false: opened, but not brought to the front"),
   }),
   output: Shown,
   errors: opening,

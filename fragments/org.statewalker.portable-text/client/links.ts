@@ -269,8 +269,10 @@ export class Links {
     return withoutProperties(new TextDecoder().decode(bytes?.subarray(0, MAX_READ)));
   }
 
-  open(uri: string) {
-    return this.#context.run(OpenResource.id, { uri });
+  /** In the note's own tab, whose Back returns to it, or in a new one. */
+  async open(uri: string, newTab = false): Promise<void> {
+    if (this.#context.open) await this.#context.open(uri, { newTab });
+    else await this.#context.run(OpenResource.id, { uri });
   }
 
   /** Makes the note a link names, unless someone did meanwhile, and opens it. */

@@ -34,7 +34,8 @@ const save = (name: string, base64: string) => {
   URL.revokeObjectURL(a.href);
 };
 
-const notifyError = (e: unknown) =>
+/** Says an error in a notification. */
+export const notifyError = (e: unknown) =>
   rt("run", "system.workbench/notify", {
     level: "error",
     message: String((e as Error)?.message ?? e),

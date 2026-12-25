@@ -531,6 +531,9 @@ export interface CommandScope {
    * runs asks the same caller. The runtime may answer by running the call again from the start
    * (MCP's multi-round-trip requests are stateless), so a command asks before it acts. */
   ask?: AskCaller;
+  /** The page the call came from: the id its connection to the view hub claimed, when a view's
+   * action started it; a command it runs gets the same. What opens a view shows it there. */
+  page?: string;
 }
 
 /** A question for the caller's person: `fields` names the text answers asked for; none asks to
@@ -597,27 +600,30 @@ export interface AdapterLink<S = ServerMethods, St extends SettingValues = Setti
 
 /** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller,
  * and its mount changes (`runtime.addMount`, …) carry it to the owner's profile. With `ask`, the
- * scope and the commands it runs ask that caller (`CommandScope.ask`). */
+ * scope and the commands it runs ask that caller (`CommandScope.ask`); with `page`, they are that
+ * page's (`CommandScope.page`). */
 export function withCaller(
   scope: CommandScope,
   caller: string | undefined,
   ask?: AskCaller,
+  page?: string,
 ): CommandScope {
-  if (!caller) return ask ? { ...scope, ask } : scope;
+  const given = { ...(ask ? { ask } : {}), ...(page ? { page } : {}) };
+  if (!caller) return { ...scope, ...given };
   const run: RuntimeApi["run"] = async (command, args) => {
     const c = scope.workspace.registry.command(command.id);
     if (!c) throw new Error(`No command "${command.id}"`);
     // the runtime entry's checks, for a call that does not pass the entry (#345)
     const ws = scope.workspace;
     const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-    const go = async () => (await c.run(args, caller, ask)) as never;
+    const go = async () => (await c.run(args, caller, ask, page)) as never;
     return access?.run ? access.run(c, args, { caller }, go) : go();
   };
   const { runtime } = scope;
   return {
     ...scope,
     caller,
-    ...(ask ? { ask } : {}),
+    ...given,
     runtime: {
       ...runtime,
       run,
@@ -1498,7 +1504,7 @@ export function contribute(
         ...(c.output ? { output: c.output } : {}),
         ...(c.errors ? { errors: c.errors } : {}),
         ...(c.http ? { http: c.http } : {}),
-        run: (args, caller, ask) => c.run(ctxOf(withCaller(scope, caller, ask)), args),
+        run: (args, caller, ask, page) => c.run(ctxOf(withCaller(scope, caller, ask, page)), args),
       });
       for (const m of c.menus ?? []) registry.addMenu({ ...m, source: fragment.id });
     }
@@ -1581,7 +1587,7 @@ function viewOf(
       ? {
           async load(object: ViewObject, scope: CommandScope) {
             // one view object serves every connection: its load acts as the runtime
-            const { caller: _, ask: __, ...runtime } = scope;
+            const { caller: _, ask: __, page: ___, ...runtime } = scope;
             const ctx = ctxOf(runtime);
             if (title) object.data.title = await ctx.t(`views.${local}`, title);
             await load?.(object, ctx);

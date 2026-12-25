@@ -2007,6 +2007,10 @@
         "reveal": {
           "type": "boolean",
           "description": "false: not revealed in the explorer"
+        },
+        "focus": {
+          "type": "boolean",
+          "description": "false: opened, but not brought to the front"
         }
       },
       "required": [],

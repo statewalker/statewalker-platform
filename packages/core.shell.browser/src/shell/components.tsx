@@ -25,10 +25,13 @@ import {
   useClientChanges,
 } from "@statewalker/webrun-views-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { notifyError } from "../connection/index.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { CopyValue } from "./copy-value.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
+import { pageTabs } from "./page-tabs.js";
+import { usePanelId } from "./panel.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
@@ -126,6 +129,8 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
     const live = useRef<ClientElement | undefined>(undefined);
     const latest = useRef(p);
     latest.current = p;
+    const panel = useRef("");
+    panel.current = usePanelId(p.surfaceId);
     const values = Object.fromEntries(
       Object.entries(p.props).flatMap(([k, v]) =>
         typeof v === "string" || typeof v === "number" ? [[k, String(v)]] : [],
@@ -138,10 +143,12 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
         write: (prop: string, value: unknown) => void latest.current.write(prop, value),
         action: (name: string, ctx: Record<string, unknown> = {}) =>
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
+        open: (uri: string, options?: { newTab?: boolean }) =>
+          pageTabs.open(uri, { from: panel.current, ...options }).catch((e) => void notifyError(e)),
         outline: (outline: DocumentOutline | undefined) =>
-          pageOutlines.publish(latest.current.surfaceId, host, outline),
+          pageOutlines.publish(panel.current, host, outline),
         tools: (tools: readonly EditorTool[] | undefined) =>
-          pageTools.publish(latest.current.surfaceId, host, tools),
+          pageTools.publish(panel.current, host, tools),
       }),
       [],
     );
@@ -223,5 +230,6 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     surface: (info) => pageSurfaces.add(info),
     pageItems: (menu, items) => pageItems.add(menu, items),
     thumbnail: (mime, draw) => pageThumbnails.add(mime, draw),
+    opensFiles: (command) => pageTabs.opensWith(command),
   };
 }

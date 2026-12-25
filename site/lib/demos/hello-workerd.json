@@ -126,6 +126,11 @@
               "title": "Show the workbench"
             },
             {
+              "id": "system.workbench/page-tabs",
+              "source": "system.workbench",
+              "title": "A page's tabs"
+            },
+            {
               "id": "system.workbench/set-setting",
               "source": "system.workbench",
               "title": "Set a setting"

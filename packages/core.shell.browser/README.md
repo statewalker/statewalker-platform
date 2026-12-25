@@ -6,7 +6,7 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 
 | Entry | What you use it for |
 | --- | --- |
-| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `useWorkedFile` (the file worked in, for a panel that follows it), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens). `CopyValue`, a value with its Copy button. `openPicker`, the page's dialog to find one thing by typing, and `recentFiles`, the files last opened on this page |
+| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `useWorkedFile` (the file worked in, for a panel that follows it), `openFile` (opens a file in the tab last worked in, or in a new one), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens). `CopyValue`, a value with its Copy button. `openPicker`, the page's dialog to find one thing by typing, and `recentFiles`, the files last opened on this page |
 | `./connection` | How a page talks to its runtime, without React: `run`, `call`, `content`, `connect`, `narrow`, `servePageStorages` |
 | `./vault` | The user's vault for secrets, on the page's side: `createVault`, `unlockVault`, `seal`, `unseal`, and passkeys. It needs only Web Crypto, so it works outside a page too |
 | `./styles.css` | The page's styles, for the application's Tailwind stylesheet |
@@ -129,7 +129,7 @@ A view reaches the page as [A2UI](https://a2ui.org/) data. The page registry has
 
 `pnpm test`, in jsdom:
 
-- **The shell**: where panels open, layouts kept per device and per direction, menus, the tools and keys of the document worked in, bars, notifications, languages and text direction, styles.
+- **The shell**: where panels open, the page's own tabs of files with their history (`tabs.ts`), layouts kept per device and per direction, menus, the tools and keys of the document worked in, bars, notifications, languages and text direction, styles.
 - **The connection**: how it starts the browser host, a narrowed token that runs only what it was given, copying, downloading and uploading.
 - **The vault**: the right and the wrong password, passkeys, and asking the user once.
 - **Layering**: the connection and the vault never import React.

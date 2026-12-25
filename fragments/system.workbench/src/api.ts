@@ -113,10 +113,21 @@ export interface NotifyOptions {
   setting?: string;
 }
 
-/** One page of a member: `page` is what the page sends with each `run` action. */
+/** A member's page: `page` is what the page sends with each `run` action, and a call's
+ * `ctx.page`; without it, every page of theirs. */
 export interface FocusedPage {
   user: string;
-  page: string;
+  page?: string;
+}
+
+/** Whether a view is a file's editor or viewer. */
+export const isEditor = (surfaceId: string) => surfaceId.startsWith("editor:");
+
+/** An editor whose file was moved: `from` is closed, `to` is open in its place. `n` grows. */
+export interface FileMoved {
+  from: string;
+  to: string;
+  n: number;
 }
 
 export interface WorkbenchApi {
@@ -129,8 +140,12 @@ export interface WorkbenchApi {
    * not see (statewalker-platform#415). Each member keeps their last 20. */
   notify(level: Level, message: string | MemberText, options?: NotifyOptions): void;
   /** Brings a view to the front on every connection's page (an editor opened again); with `on`,
-   * on that page of that member alone, and no other member is told the view's id. */
+   * on that page of that member alone (every page of theirs without `page`), and no other member
+   * is told the view's id. A file's editor opens there in a tab. */
   focus(surfaceId: string, on?: FocusedPage): void;
+  /** The editor `from` was opened again as `to`, since its file moved: the tabs that show it follow.
+   * Call it once `to` is open, and close `from` after. */
+  moved(from: string, to: string): Promise<void>;
   /** After a command a page ran (`run`, with the page's `page`) for `user`: the view it opened or
    * found open, if its output names one (`surfaceId`), comes to the front on that page. */
   focusOutput(output: unknown, on: { user: string | undefined; page: unknown }): void;
@@ -255,6 +270,26 @@ export const ShowOutline = command("outline", {
   access: "read",
   input: {},
   output: Shown,
+});
+/** A page says which files' editors its tabs show, all of them, each time they change: an editor is
+ * shared by every page, and each page has its own tabs. The answer: the editors that pages showed
+ * and none does any more (`unused`), which the page closes; and all that no page shows (`free`),
+ * which a page with no tabs yet may show. A page that closes says so (`leaving`): one that only lost
+ * its connection keeps its editors open, since what was typed there may still come. `asked` counts
+ * the views asked to the front until now: a page that starts passes over those. */
+export const PageTabs = command("page-tabs", {
+  title: "A page's tabs",
+  access: "read",
+  input: {
+    page: s.string({ description: "The page, by the id its connection claims" }),
+    open: s.array(s.string(), { description: "The ids of the editors it shows" }),
+    leaving: s.optional(s.boolean({ description: "Whether the page is closing" })),
+  },
+  output: s.object({
+    unused: s.array(s.string()),
+    free: s.array(s.string()),
+    asked: s.number(),
+  }),
 });
 /**
  * Sets a setting: `key` is "<fragment-id>/<key>"; `scope` "workspace" (this runtime, the default)

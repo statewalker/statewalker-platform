@@ -4,7 +4,6 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { OpenResource } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
@@ -12,6 +11,12 @@ import { activate, NoteEditor, start } from "../client/client.js";
 import { LinksOf } from "../client/links.js";
 import { ListLinks, ListMentions, NOTES_TYPE } from "../src/api.js";
 import fragment from "../src/index.js";
+
+const opened = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@statewalker/core.shell.browser", async (real) => ({
+  ...(await real<object>()),
+  openFile: opened,
+}));
 
 it("is the client half the fragment declares, and in the package", () => {
   const source = fragment.client?.source ?? "";
@@ -78,7 +83,8 @@ it("the Links panel shows the links of the note worked in, and opens one", async
   fireEvent.click(screen.getByText("Named without a link"));
   await screen.findByText("There may be more.");
   fireEvent.click(screen.getByText("b"));
-  expect(run).toHaveBeenCalledWith(OpenResource.id, { uri: "resource://w/b.md" });
+  // in the note's own tab, or a new one: the shell's
+  expect(opened).toHaveBeenCalledWith("resource://w/b.md");
   rerender(panel("resource://w/pic.png"));
   screen.getByText("Open a Markdown note to see what links to it.");
 });

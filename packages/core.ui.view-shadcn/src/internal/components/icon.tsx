@@ -7,6 +7,8 @@
 import {
   AlertCircle,
   AppWindow,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ArrowUpNarrowWide,
   Bell,
@@ -148,6 +150,8 @@ const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   "app-window": AppWindow,
   // chrome
   alert: AlertCircle,
+  "arrow-left": ArrowLeft,
+  "arrow-right": ArrowRight,
   "arrow-up": ArrowUp,
   "arrow-up-narrow-wide": ArrowUpNarrowWide,
   bell: Bell,
@@ -276,7 +280,16 @@ export const setAssetBase = (url: URL) => {
 };
 
 /** The icons that point along the text (statewalker-root#914): mirrored under right-to-left. */
-const DIRECTIONAL = new Set(["chevron-right", "file-input", "list", "list-tree", "quote", "send"]);
+const DIRECTIONAL = new Set([
+  "arrow-left",
+  "arrow-right",
+  "chevron-right",
+  "file-input",
+  "list",
+  "list-tree",
+  "quote",
+  "send",
+]);
 
 export function Icon({
   name,

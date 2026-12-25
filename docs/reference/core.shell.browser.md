@@ -41,6 +41,17 @@ Files are named relative to the page's build, where `web/assets/` is copied as `
 
 The page never shows the platform's name. These identifiers keep it, because changing them would lose data or break peers: the header `x-statewalker-peer`, the storage keys `statewalker.layout:…`, the label in the vault's key derivation, and the drag type `application/x-statewalker-files`.
 
+## Tabs of files
+
+A file's editor is one view object, which every page may show. Each page has its own tabs, and a tab shows one file at a time:
+
+- A link followed in a file opens in the same tab. Back and Forward go through what the tab showed. Ctrl+click opens a new tab. A client half's component opens a file this way with `context.open(uri, { newTab })`.
+- A file opened from the explorer or a menu comes to the front in the tab that shows it, or in a new one, on the page that asked. A call that comes from no page (an agent's) opens it on every page of its member.
+- The page tells the runtime which editors it shows (`system.workbench/page-tabs`). The last page to close a file's tab closes its editor, which first saves what was typed. A page that closes says so, and is waited for a minute, since it may be loading again. One that only lost its connection keeps its editors open: what was typed there may still come. An editor that asks which text to keep, the typed one or the one written elsewhere, stays open until that is answered.
+- A moved file stays in its tab. A deleted one leaves it.
+
+The tabs are kept in `sessionStorage` for the window, so a page loaded again has them, and in `localStorage` for a new window. The arrangement is kept the same way.
+
 ## Layouts
 
 On a desktop and a tablet the views are panels in DockView; on a phone they are a stack of tabs. The arrangement is kept in this browser, separately for each runtime, kind of device and text direction. After a reload, only views that are still open come back.
