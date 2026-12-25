@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The office fragment (id `org.statewalker.office`): opens Word, Excel, PowerPoint and CSV files in viewers drawn in the page, on Extend's engines, which the page's build serves; no server part.",
+  "description": "The office fragment (id `org.statewalker.office`): opens Word, Excel, PowerPoint and CSV files in viewers drawn in the page, and edits Word documents there, on Extend's engines, which the page's build serves; no server part.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -67,6 +67,7 @@
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/fragment.compare": "workspace:^",
+    "@statewalker/fragment.doc-versions": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/webrun-views-react": "catalog:",

@@ -236,7 +236,9 @@ export interface ClientModule {
  * what was typed (batched, `flush` at once), `remote` takes a value from the surface and calls
  * `apply` only for another writer's text, never for the echo of this one's own writes, which may
  * arrive after newer typing. Typing not yet sent wins over another writer's text: `remote` sends
- * it at once and drops that text (statewalker/statewalker-root#906). */
+ * it at once and drops that text (statewalker/statewalker-root#906). `flush` writes nothing when
+ * nothing was typed since: an editor that closes with an older text must not write it over a newer
+ * one. */
 export function draftText(
   context: InstanceContext,
   prop: string,
@@ -245,11 +247,14 @@ export function draftText(
 ) {
   const sent: string[] = [];
   let last = initial;
+  /** The field's text as this editor knows it: last read, or last written by it. */
+  let known = initial;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const flush = () => {
     clearTimeout(timer);
     timer = undefined;
-    if (sent.at(-1) === last) return;
+    if (last === known) return;
+    known = last;
     sent.push(last);
     if (sent.length > 64) sent.shift();
     context.write(prop, last);
@@ -270,9 +275,9 @@ export function draftText(
         sent.splice(0, echo + 1);
         return;
       }
+      if (last !== known) return flush();
       if (text === last) return;
-      if (timer !== undefined) return flush();
-      last = text;
+      last = known = text;
       apply(text);
     },
     dispose: () => clearTimeout(timer),

@@ -129,6 +129,8 @@ async function cellsCheck(tab: Json) {
       .contentFrame()
       .getByText(said)
       .waitFor();
+  // nothing runs before the reader says so
+  await note.getByText("Run the cells of this note").first().click();
   await result(0, "to pay 430");
   await result(2, "no network");
   await result(3, "no page");

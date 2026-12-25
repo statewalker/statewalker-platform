@@ -1,13 +1,15 @@
 // Office files: Word documents, Excel workbooks, CSV tables and PowerPoint presentations, each
 // opened in a viewer that the client half (client/client.tsx) draws; and the content of Word, Excel,
-// PowerPoint and OpenDocument files as documents, read in the runtime. No server half.
+// PowerPoint and OpenDocument files as documents, read in the runtime. A Word document is edited in
+// its viewer; the runtime checks each save and keeps a version before it. No server half.
 
-import { defineFragment, provide } from "@statewalker/core.sdk";
+import { Access, defineFragment, provide } from "@statewalker/core.sdk";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { readBytes } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { DOCUMENT_VIEWER, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
+import { commands } from "./commands.js";
 import { OFFICE_EXTENSIONS, officeDocument } from "./content/index.js";
 import { officeHelp } from "./help.js";
 import { views } from "./views.js";
@@ -18,9 +20,10 @@ const MAX_SIZE = 100 * 1024 * 1024;
 export default defineFragment({
   id: ID,
   title: "Office files",
-  requires: [FileContent, L10n],
+  requires: [Access, FileContent, L10n],
   contributes: [
     ...views(),
+    ...commands(),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => officeHelp }) }),
     provide(MarkdownAdapter, {
       level: "resource",

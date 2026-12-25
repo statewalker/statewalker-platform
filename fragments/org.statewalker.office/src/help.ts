@@ -11,14 +11,29 @@ export const officeHelp: HelpContribution = {
       id: "documents",
       group: "documents",
       title: "Word documents",
-      text: `A Word document opens as pages. The tools under the menu bar go to a page, zoom, and show or hide its thumbnails.
+      text: `A Word document opens as pages. Click in the text to change it, if you may write the file. The tools under the menu bar and in the Edit, Format and Insert menus set the style, lists and alignment, and add links, pictures and tables. Right-click a table for its rows and columns.
 
+- **Save** (Ctrl+S) writes your changes. Where the application keeps versions, the document as it was before is kept as one.
+- If the file changed elsewhere meanwhile, you choose between your version and theirs. If a save could not keep something in the document, it names it and asks first.
+- A document closed with unsaved changes has them again when you reopen it, until the page is reloaded.
+- Other tools go to a page, zoom, and show or hide the thumbnails.
 - **Comments** and **Tracked changes** show what is in the document.
 - View › Outline lists the headings; a click goes there.
 - The **"…"** menu holds what else can be done with the file, such as its versions.
 
-OpenDocument texts (.odt) open too. A file that is damaged or protected by a password can't be shown.`,
-      keywords: ["docx", "doc", "odt", "writer", "page", "thumbnails", "zoom", "track changes"],
+OpenDocument texts (.odt) and old Word files (.doc) can be read but not changed here. A file that is damaged or protected by a password can't be shown.`,
+      keywords: [
+        "docx",
+        "doc",
+        "odt",
+        "writer",
+        "page",
+        "thumbnails",
+        "zoom",
+        "track changes",
+        "edit",
+        "save",
+      ],
       views: [`${ID}/document-viewer`],
       related: ["sheets", "slides"],
     },
