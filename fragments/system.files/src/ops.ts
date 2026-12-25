@@ -23,7 +23,7 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
 import { type OnClash, ProjectFiles } from "./api.js";
 import { Refusal, resourceAt } from "./failures.js";
-import { type FileMove, tellMoved } from "./moves.js";
+import { movesOf } from "./moves.js";
 
 export { childUri, nameOf, parentUri, within };
 
@@ -296,7 +296,7 @@ export async function transfer(
   if ((await kindOf(folder)) !== "directory")
     throw new Refusal("not-a-folder", { uri: to }, "{uri} is not a folder");
   const done: string[] = [];
-  const moves: FileMove[] = [];
+  const moves = movesOf(at);
   try {
     for (const uri of sources) {
       const from = locate(at, uri);
@@ -356,15 +356,17 @@ export async function transfer(
         await copyEntry(from, target, kind);
         if (move) await from.files.remove(from.path);
       }
-      if (move) await followEditors(workspace, from.uri, target.uri);
+      if (move) {
+        moves.moved({ from: from.uri, to: target.uri });
+        await followEditors(workspace, from.uri, target.uri);
+      }
       from.resource.changed();
       target.resource.changed();
       done.push(target.uri);
-      if (move) moves.push({ from: from.uri, to: target.uri });
     }
   } finally {
     // those moved before one that failed did move
-    await tellMoved(at, moves);
+    await moves.settled();
   }
   return done;
 }

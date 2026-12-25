@@ -1,4 +1,4 @@
-// What other fragments do once a member's command renamed or moved files (`FileMoves`, api.ts): the
+// What other fragments do when a member's command renames or moves files (`FileMoves`, api.ts): the
 // notes change their links.
 
 import type { Ctx } from "@statewalker/core.sdk";
@@ -9,20 +9,43 @@ export interface FileMove {
   from: string;
   to: string;
 }
-/** It acts as that member, and the command waits for it; what it throws is logged, as the files did
- * move. */
+/** It acts as that member. What it throws is logged, as the files did move. */
 export interface FileMovesApi {
-  moved(moves: readonly FileMove[], ctx: Ctx): Promise<void>;
+  /** Hears of each file as soon as it moved: a command that moves several may ask the member
+   * something between two of them, while others go on. */
+  moved(move: FileMove, ctx: Ctx): void;
+  /** The command moved its last file, and waits for this before it answers. */
+  settled(ctx: Ctx): Promise<void>;
 }
 
-/** Tells the fragments that asked (`FileMoves`) what the caller moved. */
-export async function tellMoved(ctx: Ctx, moves: readonly FileMove[]) {
-  if (!moves.length) return;
+/** Tells the fragments that asked (`FileMoves`) what the caller moves. */
+export function movesOf(ctx: Ctx) {
   const { workspace } = ctx;
-  for (const provider of workspace.registry.match(workspace, FileMoves.id))
-    try {
-      await (provider.create(workspace) as FileMovesApi).moved(moves, ctx);
-    } catch (e) {
-      console.error(`${provider.source}: did not follow the moved files:`, e);
-    }
+  const told = workspace.registry.match(workspace, FileMoves.id).map((provider) => ({
+    source: provider.source,
+    api: provider.create(workspace) as FileMovesApi,
+  }));
+  const failed = (source: string, e: unknown) =>
+    console.error(`${source}: did not follow the moved files:`, e);
+  let any = false;
+  return {
+    moved(move: FileMove) {
+      any = true;
+      for (const { source, api } of told)
+        try {
+          api.moved(move, ctx);
+        } catch (e) {
+          failed(source, e);
+        }
+    },
+    async settled() {
+      if (!any) return;
+      for (const { source, api } of told)
+        try {
+          await api.settled(ctx);
+        } catch (e) {
+          failed(source, e);
+        }
+    },
+  };
 }

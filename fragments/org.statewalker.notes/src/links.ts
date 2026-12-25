@@ -320,7 +320,7 @@ export async function mentionsOf(ctx: Ctx, uri: string) {
 
 export const noteMoves = provide(FileMoves, {
   level: "workspace",
-  create: (): FileMovesApi => ({ moved: movedFiles }),
+  create: (): FileMovesApi => ({ moved, settled }),
 });
 
 /** A file or folder that moved in the mount at `root`. */
@@ -328,14 +328,17 @@ interface Moved {
   root: string;
   from: string;
   to: string;
+  /** The command that moved it, and for whom. */
+  by: Ctx;
 }
 
-/** The moves of a runtime's files whose links are still being followed, in the order they were made.
+/** The moves of a runtime's files whose links are not followed yet, in the order they were made.
  * It outlives a workspace: installing a fragment replaces it, and the work goes on in the next. */
 class Follow {
   scope: CommandScope | undefined;
   log: Moved[] = [];
-  waiting = 0;
+  /** How many of them are followed. */
+  done = 0;
   turn: Promise<void> = Promise.resolve();
   #started = new Set<() => void>();
 
@@ -362,18 +365,15 @@ class Follow {
     return this.scope;
   }
 }
-const follows = new Map<string, Follow>();
+// a runtime keeps its own `runtime` through all its workspaces
+const follows = new WeakMap<object, Follow>();
 
 /** Follows the moves of the runtime's files from now on; returns what stops it. */
 export function followFrom(scope: CommandScope): () => void {
-  const { id } = scope.workspace;
-  const follow = follows.get(id) ?? new Follow();
-  follows.set(id, follow);
-  const stop = follow.start(scope);
-  return () => {
-    stop();
-    if (!follow.scope && !follow.waiting) follows.delete(id);
-  };
+  const follow = follows.get(scope.runtime) ?? new Follow();
+  follows.set(scope.runtime, follow);
+  follows.set(scope.workspace, follow);
+  return follow.start(scope);
 }
 
 /** How long a rename waits for the links (a large project's files are read first, once), and the
@@ -382,28 +382,38 @@ const WAIT = 2000;
 const REPLACED = 30_000;
 const READS = 10;
 
-/** Follows `moves` after those made before them, since each reads what the one before wrote.
- * Answers when it is done, or after `WAIT` while it goes on. */
-async function movedFiles(moves: readonly FileMove[], ctx: Ctx): Promise<void> {
-  const { workspace, caller } = ctx;
-  const follow = follows.get(workspace.id);
-  if (!follow || !indexed(workspace)) return;
+function moved({ from, to }: FileMove, ctx: Ctx): void {
+  const { workspace } = ctx;
+  if (!indexed(workspace)) return;
+  const [old, now] = [workspace.resource(from), workspace.resource(to)];
   // links between projects are left: each project's notes lead inside it
-  const mine = moves.flatMap(({ from, to }): Moved[] => {
-    const [old, now] = [workspace.resource(from), workspace.resource(to)];
-    if (old.mount !== now.mount) return [];
-    return [{ root: trim(now.mount.root), from: old.path, to: now.path }];
+  if (old.mount !== now.mount) return;
+  follows
+    .get(workspace)
+    ?.log.push({ root: trim(now.mount.root), from: old.path, to: now.path, by: ctx });
+}
+
+/** Follows the moves made so far, one command's after another's, since each reads what the one
+ * before wrote. Answers when it is done, or after `WAIT` while it goes on. */
+async function settled({ workspace }: Ctx): Promise<void> {
+  const follow = follows.get(workspace);
+  if (!follow?.log.length) return;
+  const goal = follow.log.length;
+  follow.turn = follow.turn.then(async () => {
+    const { log } = follow;
+    while (follow.done < Math.min(goal, log.length)) {
+      const by = log[follow.done]?.by;
+      let end = follow.done + 1;
+      while (end < log.length && log[end]?.by === by) end++;
+      await followMoves(follow, follow.done, end, by?.caller).catch((e) =>
+        console.error(`${ID}: the links did not follow the moved files:`, e),
+      );
+      follow.done = end;
+    }
+    if (follow.done < log.length) return;
+    follow.log = [];
+    follow.done = 0;
   });
-  if (!mine.length) return;
-  const start = follow.log.length;
-  const end = follow.log.push(...mine);
-  follow.waiting++;
-  follow.turn = follow.turn
-    .then(() => followMoves(follow, start, end, caller))
-    .catch((e) => console.error(`${ID}: the links did not follow the moved files:`, e))
-    .then(() => {
-      if (--follow.waiting === 0) follow.log = [];
-    });
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     follow.turn,
@@ -441,7 +451,7 @@ async function followMoves(follow: Follow, start: number, end: number, caller?: 
     const its = (from: number, to?: number) =>
       follow.log.slice(from, to).filter((m) => m.root === root);
     const mine = its(start, end);
-    const found = await settled(follow, root, mine, end, caller);
+    const found = await upToDate(follow, root, mine, end, caller);
     if (!found) return;
     const { all, files, rows, access, through } = found;
     const later = its(end, through);
@@ -502,7 +512,7 @@ const actingAs = async (follow: Follow, caller: string | undefined) =>
 /** The files and links of the projects that `mine` touched, as they are after the first `through`
  * moves of the log: read again when files moved meanwhile, or the workspace was replaced. Nothing
  * when the setting is off. */
-async function settled(
+async function upToDate(
   follow: Follow,
   root: string,
   mine: readonly Moved[],
