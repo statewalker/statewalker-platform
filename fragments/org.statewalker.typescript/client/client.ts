@@ -232,6 +232,7 @@ export function activate(renderer: ClientRenderer): void {
         {
           extensions: languageService(run, uri, context.open),
           outline: (o) => context.outline?.(o),
+          places: (go) => context.places?.(go),
           tools: (tools) => context.tools?.(tools),
         },
       );

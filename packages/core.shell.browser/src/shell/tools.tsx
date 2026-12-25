@@ -2,7 +2,7 @@
 // and the menu bar show, and their keys. They follow the document as the Outline does
 // (followed.ts), and go with it: without an editor in front there is no toolbox.
 
-import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
+import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
 import { isEditor } from "@statewalker/system.workbench/api";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -11,6 +11,7 @@ import { matches, typing } from "./keys.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { usePanelId } from "./panel.js";
+import { pagePlaces } from "./places.js";
 import { fileOf } from "./recent.js";
 
 export class Tools extends FollowedViews<readonly EditorTool[]> {
@@ -54,21 +55,31 @@ export function frontView(tools = pageTools): string | undefined {
   return panel === undefined ? undefined : pageTabs.surfaceOf(panel);
 }
 
-/** What a view's component drawn by the page's React tells of the document it shows: its tools and
- * its outline, as a client half's DOM component does with `context.tools` and `context.outline`.
+/** What a view's component drawn by the page's React tells of the document it shows: its tools,
+ * its outline and, once it can, how to go to a place of it, as a client half's DOM component does
+ * with `context.tools`, `context.outline` and `context.places`.
  * Give values that change only when what they say does (`useMemo`). */
 export function useDocument(
   surfaceId: string,
-  { tools = NONE, outline }: { tools?: readonly EditorTool[]; outline?: DocumentOutline },
+  {
+    tools = NONE,
+    outline,
+    goTo,
+  }: { tools?: readonly EditorTool[]; outline?: DocumentOutline; goTo?: GoToPlace },
 ): void {
   const by = useRef({}).current;
   const panel = usePanelId(surfaceId);
   useEffect(() => pageTools.publish(panel, by, tools), [panel, by, tools]);
   useEffect(() => pageOutlines.publish(panel, by, outline), [panel, by, outline]);
   useEffect(
+    () => pagePlaces.publish({ panelId: panel, surfaceId }, by, goTo),
+    [panel, surfaceId, by, goTo],
+  );
+  useEffect(
     () => () => {
       pageTools.retire(by);
       pageOutlines.retire(by);
+      pagePlaces.retire(by);
     },
     [by],
   );

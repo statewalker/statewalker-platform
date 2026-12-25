@@ -16,7 +16,7 @@ import {
   headingEntries,
   type InstanceContext,
 } from "@statewalker/core.sdk/client";
-import { isNote } from "@statewalker/system.files/addresses";
+import { headingAt, isNote } from "@statewalker/system.files/addresses";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
@@ -31,6 +31,7 @@ import {
   writeDocument,
 } from "./document.js";
 import { Links, partIn, slugsOf } from "./links.js";
+import { blocksToMarkdown } from "./markdown.js";
 import { nodes, Page } from "./nodes.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
@@ -46,8 +47,8 @@ import {
 import { table } from "./table.js";
 import { type Keys, PageTools } from "./tools.js";
 
-/** Tells the page the outline of what `editor` holds: its headings, and the one the cursor is
- * under. */
+/** Tells the page the outline of what `editor` holds (its headings, and the one the cursor is
+ * under), and how to go to one of its sections. */
 export function publishOutline(
   editor: Pick<Editor, "getSnapshot" | "send" | "dom">,
   context: InstanceContext,
@@ -66,6 +67,15 @@ export function publishOutline(
     go(id) {
       goTo(editor, headings[ids.indexOf(id)]?.key);
     },
+  });
+  context.places?.(({ section }) => {
+    if (section === undefined) return;
+    const now = editor.getSnapshot().context.value;
+    const keys = new Set(headingsOf(now).map((h) => h.key));
+    const headings = now.filter((b) => keys.has(b._key));
+    // a section's key is of its heading's source
+    const sources = headings.map((b) => blocksToMarkdown([b]).replace(/^#+\s*/, ""));
+    goTo(editor, section ? headings[headingAt(section, sources)]?._key : now[0]?._key);
   });
 }
 

@@ -60,7 +60,33 @@ export interface InstanceContext extends ClientContext {
    * instance's view is the one worked in: buttons in the toolbox under the menu bar, entries in
    * the menu bar's menus. Optional: a page without a toolbox has none. */
   tools?(tools: readonly EditorTool[] | undefined): void;
+  /** Gives the page how to go to a place of the document this instance shows (`openFile` with a
+   * `place`), once it can: the page goes to a place asked for before that. Undefined when it no
+   * longer can. Optional: a page that opens no file at a place has none. */
+  places?(go: GoToPlace | undefined): void;
 }
+
+/** A place in a document, as what names it knows it (a search result): each kind of document reads
+ * its own fields, and goes nowhere when it knows none of them. */
+export interface DocumentPlace {
+  /** Lines of a text, from 1. */
+  startLine?: number;
+  endLine?: number;
+  /** A page, from 1. */
+  page?: number;
+  /** A slide, from 1. */
+  slide?: number;
+  /** A sheet of a workbook, by its name, and rows of it, from 1. */
+  sheet?: string;
+  startRow?: number;
+  endRow?: number;
+  /** A section, by its key (system.files' `DocumentSection`); "" for what is before the first
+   * heading. */
+  section?: string;
+}
+
+/** Shows a place of a document. */
+export type GoToPlace = (place: DocumentPlace) => void;
 
 /** A tool of an editor or a viewer: a button of the page's toolbox, an entry of a menu, or both. */
 export interface EditorTool {
