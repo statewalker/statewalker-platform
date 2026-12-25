@@ -45,7 +45,10 @@ export function Toolbox({ tools = pageTools }) {
           })}
         </ToolbarRow>
       ) : null}
-      <div ref={tools.setSlot} className="flex min-w-0 flex-1 flex-wrap items-center gap-2" />
+      <div
+        ref={tools.setSlot}
+        className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:flex-none max-md:flex-nowrap"
+      />
     </div>
   );
 }
