@@ -16,7 +16,7 @@ import { views } from "./views.js";
 export default defineFragment({
   id: PORTABLE_TEXT,
   title: "Rich Text",
-  settings: { [LINKS_FROM_TOP]: false, [RUN_CELLS]: true },
+  settings: { [LINKS_FROM_TOP]: false, [RUN_CELLS]: false },
   requires: [FileContent, L10n],
   // `cells` and `cell` are the scripts of the frames a note's cells run in, served beside it
   client: {
