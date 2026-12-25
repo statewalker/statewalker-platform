@@ -109,6 +109,24 @@ export const TEXTS = {
   "coverage.others.unnamed": "Other",
   "coverage.unsupported": "Statements the files do not support",
   "coverage.skipped": "Ticked as not needed",
+  // the Sites view
+  "view.new": "New Site…",
+  "view.none":
+    "No site yet. The assistant writes one from the files you choose, and links each statement to its source.",
+  "view.none.read": "No site yet.",
+  "view.starting": "Waiting to be written",
+  "view.writing": "Writing “{page}”, page {at} of {pages}",
+  "view.measuring": "Measuring what it uses of its files",
+  "view.failed": "Pages not written: {count}",
+  "view.problems": "Its contents page has lines to check",
+  "view.waiting": "Pages to write: {count} of {pages}",
+  "view.current": "Up to date. Pages: {pages}",
+  "view.stop": "Stop",
+  "view.write": "Write",
+  "view.again": "Try Again",
+  "new.where": "In which project?",
+  "new.project": "Project",
+  "new.where.message": "The site is a folder of it, and is written from its files.",
   // the notifications
   "notice.written": "{site} is up to date with its files. Pages written: {count}",
   "notice.left":

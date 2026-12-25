@@ -4,7 +4,7 @@
 // whatever its type. Writing is a job (workflow.ts), followed and stopped as any other. Its pages
 // open in the Markdown viewer; the explorer shows where each stands and starts the rest.
 
-import { adapter, defineFragment, setting, settingsGroup } from "@statewalker/core.sdk";
+import { adapter, defineFragment, setting, settingsGroup, Views } from "@statewalker/core.sdk";
 import { Products } from "@statewalker/fragment.build/api";
 import { Model } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
@@ -15,11 +15,12 @@ import { commands } from "./commands.js";
 import { fileActions, fileStatus } from "./info.js";
 import type { server } from "./server.js";
 import { LIMIT, NOTIFY, QUIET, sitesOf } from "./sites.js";
+import { sitesType } from "./views.js";
 
 export default defineFragment({
   id: ID,
   title: "Sites",
-  requires: [L10n, Model, Products, ProjectFiles, Workbench],
+  requires: [L10n, Model, Products, ProjectFiles, Views, Workbench],
   steps: {
     begin: ({ workspace, job }, params: WriteParams) => sitesOf(workspace).begin(job.id, params),
     work: ({ workspace, job, caller }, params: WriteParams) =>
@@ -41,6 +42,7 @@ export default defineFragment({
     ...commands(),
     fileStatus(),
     fileActions(),
+    sitesType,
     setting({
       key: NOTIFY,
       group: NOTICES_GROUP,
