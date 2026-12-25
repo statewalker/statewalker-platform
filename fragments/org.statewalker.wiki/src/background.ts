@@ -7,7 +7,7 @@
 // It asks as the runtime, never as a member: a change batch names no author, and the index is the
 // runtime's. Each search filters what it answers per caller (`access.check`).
 
-import type { Ctx, Workspace } from "@statewalker/core.sdk";
+import { type Ctx, Projects, type Workspace } from "@statewalker/core.sdk";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { ID } from "./api.js";
 import { refresh, type WikiRef } from "./indexer.js";
@@ -43,12 +43,22 @@ const refOf = (uri: string): WikiRef => {
 export function start(scope: Ctx): (() => void) | undefined {
   const { workspace } = scope;
   if (!workspace.registry.has(ProjectChanges.id)) return undefined;
-  /** The wikis whose changes the chain follows. */
+  /** The wikis whose changes the chain follows, with the projects as they were. */
   const followed = new Set<string>();
+  let known = "";
+  const projects = async () =>
+    workspace.registry.has(Projects.id)
+      ? (await workspace.require(Projects).list())
+          .map((p) => p.uri)
+          .sort()
+          .join("\n")
+      : "";
   return workspace.require(ProjectChanges).subscribe(({ uris }) => {
-    // a project made in a wiki has an index of its own, which nobody asked for yet
-    if (uris.some((uri) => uri.split("/").includes(".project"))) followed.clear();
     void (async () => {
+      // a project made, moved or renamed in a wiki has an index of its own, which nobody asked for
+      const now = await projects();
+      if (now !== known) followed.clear();
+      known = now;
       for (const uri of uris) {
         const wiki = await wikiOf(workspace, uri);
         if (!wiki || followed.has(wiki)) continue;

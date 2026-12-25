@@ -2,7 +2,8 @@
 // has the build fragment's chain index it, with no search asking. On the wiki's test application
 // (tests/app.ts), driven through its commands as every caller runs them, through the edge.
 
-import { Delete, WriteFile } from "@statewalker/system.files/api";
+import { Status } from "@statewalker/fragment.search/api";
+import { Delete, Rename, WriteFile } from "@statewalker/system.files/api";
 import { ListJobs } from "@statewalker/system.jobs/api";
 import { expect, test } from "vitest";
 import { ID, ListWikis, SearchWiki } from "../src/api.js";
@@ -59,7 +60,7 @@ test("later changes, deletions and other wikis are followed too", async () => {
   expect((await ok(SearchWiki, { query: "bananas" })).results).toEqual([]);
 }, 60_000);
 
-test("a project made inside a wiki is followed in its turn", async () => {
+test("a project made or renamed inside a wiki is followed in its turn", async () => {
   const { ok } = await alice();
   await ok(WriteFile, { uri: "resource://notes/guide/a.md", text: "# A\nApples." });
   await holds(ok, "notes/guide", 1);
@@ -69,6 +70,12 @@ test("a project made inside a wiki is followed in its turn", async () => {
   });
   await ok(WriteFile, { uri: "resource://notes/guide/inner/b.md", text: "# B\nBananas." });
   await holds(ok, "notes/guide", 2);
+  // renamed, it is another project: no `.project` file is reported
+  await ok(Rename, { uri: "resource://notes/guide/inner", name: "other" });
+  await until(async () => {
+    const { indexes } = await ok(Status, { under: "resource://notes/guide/other" });
+    return (indexes as Json[]).reduce((n, i) => n + i.documents, 0) === 1;
+  });
 }, 60_000);
 
 test("a file at the top or in a dot folder is of no wiki: nothing is asked for", async () => {
