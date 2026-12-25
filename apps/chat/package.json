@@ -37,13 +37,14 @@
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.help": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
-    "@embedpdf/snippet": "catalog:",
+    "@embedpdf/pdfium": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/ai-environment": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",

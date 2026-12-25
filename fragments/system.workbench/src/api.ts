@@ -170,6 +170,67 @@ export interface MoreSettingsApi {
 /** Provided by any number of fragments (`provide(MoreSettings, …)`), on the workspace. */
 export const MoreSettings = adapter<MoreSettingsApi>("more-settings");
 
+/** In a help page's `views`: every file's editor or viewer that no page names by its type. */
+export const ANY_EDITOR = "editor";
+
+/** A page of the help. Its texts are English; the fragment's messages translate them, under
+ * `help.<id>.title`, `help.<id>.text` and `help.<id>.keywords` (separated by commas). */
+export interface HelpTopic {
+  /** Its id among the fragment's own: small letters, digits and hyphens (the full id is
+   * "<fragment id>/<id>"). */
+  id: string;
+  /** The group of the contents it is in (`HelpGroup`). */
+  group: string;
+  /** Lower first in its group (0 by default); then as contributed. */
+  order?: number;
+  title: string;
+  /** Markdown: headings, paragraphs, lists, bold, italic and code. `[text](help:<id>)` goes to
+   * another page: one of the fragment's own by its short id, any other by its full id. */
+  text: string;
+  /** Words people look for it with that its text does not use; pages that share them are
+   * related. */
+  keywords?: readonly string[];
+  /** The types of the views it explains: its page opens for them (F1); or `ANY_EDITOR`. */
+  views?: readonly string[];
+  /** The commands it explains, by id: those in a menu are listed with their menu and key. */
+  commands?: readonly string[];
+  /** Pages always given as related, by id as in a link, before those found by their words. */
+  related?: readonly string[];
+}
+
+/** A group of the help's contents; any fragment may declare it, others add pages to it.
+ * Translated as `help.groups.<id>`. */
+export interface HelpGroup {
+  id: string;
+  title: string;
+  /** Lower first. */
+  order?: number;
+}
+
+/** A word of the application explained; a search for one of its synonyms finds what uses it.
+ * Translated under `help.terms.<id>.term`, `.definition` and `.synonyms` (separated by commas). */
+export interface HelpTerm {
+  id: string;
+  term: string;
+  definition: string;
+  synonyms?: readonly string[];
+}
+
+export interface HelpContribution {
+  groups?: readonly HelpGroup[];
+  topics?: readonly HelpTopic[];
+  terms?: readonly HelpTerm[];
+}
+
+/** What a fragment adds to the help, read each time the help is shown. */
+export interface HelpSourceApi {
+  help(): HelpContribution | Promise<HelpContribution>;
+}
+
+/** Provided by any number of fragments (`provide(HelpSource, …)`), on the workspace; shown by
+ * `system.help`, in an application that has it. */
+export const HelpSource = adapter<HelpSourceApi>("help-source");
+
 /** The longest notification a caller sends, in characters. */
 export const MAX_MESSAGE = 2000;
 /** The longest language tag, in characters (BCP 47's longest useful tags are shorter). */

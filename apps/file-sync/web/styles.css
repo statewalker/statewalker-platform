@@ -20,3 +20,5 @@
 @source "../../../fragments/system.peers/src";
 @source "../../../fragments/system.workbench/src";
 @source "../web";
+@source "../../../fragments/system.help/client";
+@source "../../../fragments/system.help/src";

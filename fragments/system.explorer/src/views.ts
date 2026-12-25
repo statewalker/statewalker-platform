@@ -24,8 +24,9 @@
 //   properties (one per workspace)  the selection of the view last used: name, kind, storage,
 //            size, dates, MIME type, the editors that take it. actions: open, openWith {editor},
 //            reveal; Copy Path is a CopyButton, the page copying the URI in the click
-//   panel-<n>  a Midnight-Commander-style file panel: fields folder, sort, selection (several).
-//            data: breadcrumb, rows (`..` first). actions: navigate, open, select, sort, run, drop
+//   panel-<n>  a Midnight-Commander-style file panel: fields folder, sort, selection (several), look
+//            (rows with their details, or thumbnails).
+//            data: breadcrumb, rows (`..` first). actions: navigate, open, select, sort, look, run, drop
 //
 // None returns UI: the commands do the work (commands.ts), every action that may ask a dialog
 // runs its command detached, so the dialog's answer (an action of the workbench object) is never
@@ -1009,13 +1010,14 @@ export const views = () => [
     title: "File Panel",
     icon: "columns-2",
     on: [FilesRefreshed, FileInfoChanged],
-    fields: ["folder", "sort", "selection"],
-    data: ["title", "crumbs", "rows", "status", "menu", "menuGroups", "info"],
+    fields: ["folder", "sort", "selection", "look"],
+    data: ["title", "crumbs", "rows", "status", "menu", "menuGroups", "info", "labels"],
     async load(object, ctx) {
       const { workspace } = ctx;
       object.fields.folder ||= object.params.folder;
       object.fields.sort ??= { by: "name", desc: false };
       object.fields.selection ??= [];
+      const { look } = object.fields;
       let folder = locate(workspace, object.fields.folder);
       if ((await kindOf(folder).catch(() => undefined)) !== "directory") {
         // gone (deleted, moved): back to its project's root
@@ -1081,6 +1083,10 @@ export const views = () => [
               kind: e.kind,
               size: e.kind === "file" ? await formatSize(ctx, e.size) : "",
               modified: e.kind === "file" ? formatDate(locale, e.lastModified) : "",
+              // which version it is, for the thumbnail a page keeps of it
+              ...(look === "thumbnails" && e.kind === "file"
+                ? { rev: `${e.size}-${e.lastModified}` }
+                : {}),
               type: e.kind === "file" ? workspace.resource(uri).mime : folderKind,
               selected: selection.has(uri),
             };
@@ -1097,6 +1103,11 @@ export const views = () => [
         })),
       ];
       object.data.title = folder.uri;
+      object.data.labels = await texts({
+        options: ctx.t("explorer.options", "More options"),
+        details: ctx.t("panel.details", "Details"),
+        thumbnails: ctx.t("panel.thumbnails", "Thumbnails"),
+      });
       object.data.status = selection.size
         ? await ctx.t("panel.selected", "{selected} of {count} selected", {
             selected: selection.size,
@@ -1137,6 +1148,10 @@ export const views = () => [
         const by = String(input.by);
         const { by: was, desc } = object.fields.sort ?? {};
         object.fields.sort = { by, desc: was === by ? !desc : false };
+      },
+      /** Rows with their details, or thumbnails. */
+      async look({ object, input }) {
+        object.fields.look = input.look === "thumbnails" ? "thumbnails" : "details";
       },
       async run({ object, input, ctx }) {
         ctx.get(State).lastView = object.id;

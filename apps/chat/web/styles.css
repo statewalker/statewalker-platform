@@ -17,6 +17,7 @@
 @source "../../../fragments/org.statewalker.office/src";
 @source "../../../fragments/org.statewalker.office/client";
 @source "../../../fragments/org.statewalker.pdf/src";
+@source "../../../fragments/org.statewalker.pdf/client";
 @source "../../../fragments/org.statewalker.search/src";
 @source "../../../fragments/org.statewalker.search/client";
 @source "../../../fragments/org.statewalker.sites/src";
@@ -30,3 +31,5 @@
 @source "../../../fragments/system.l10n/src";
 @source "../../../fragments/system.workbench/src";
 @source "../web";
+@source "../../../fragments/system.help/client";
+@source "../../../fragments/system.help/src";

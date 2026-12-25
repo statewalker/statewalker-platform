@@ -9,7 +9,7 @@ on notes runtimes, on every host the platform supports.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.notes`, "Notes", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.notes/show`.
 
@@ -180,7 +180,7 @@ Its `tests/` run on Node in the `ci` job:
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 
@@ -294,10 +294,9 @@ Everything else is a package of its own. Its README says where its code is:
   picked in another browser, whose IndexedDB holds its handle; mount it here again.
 - A file changed on a mounted folder by another program shows its old text until the runtime
   sleeps: the runtime memoizes content per resource version and does not watch folders.
-- `PDF viewer failed: …` in place of a PDF: the client half could not import
-  `build/vendor/embedpdf/embedpdf.js`, or the bytes did not arrive. `scripts/build.ts` copies
-  EmbedPDF at every build, and a page served from an old `web/build` lacks it. The first PDF
-  opened loads about 7 MB (the viewer and PDFium's wasm); later ones reuse it.
+- "This file could not be shown" in place of a sound PDF: PDFium did not start in 30 seconds.
+  `scripts/build.ts` copies `build/vendor/embedpdf/pdfium.wasm` at every build, and a page served
+  from an old `web/build` lacks it. The first PDF opened loads about 5 MB; later ones reuse it.
 - `Fragment "…" requires adapter "system.files/content", which nothing in this runtime provides` on
   `remove`: another fragment of the runtime declares it in `requires`. The runtime refuses the
   change and keeps its configuration.

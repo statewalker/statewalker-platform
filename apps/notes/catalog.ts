@@ -3,7 +3,6 @@
 // assistant is apps/assistant, the chat apps/chat,
 // PeerShare apps/peershare, the sandbox apps/sandbox, the processes
 // apps/processes, the files apps/files.
-
 import { newCatalog, withServer } from "@statewalker/core.sdk";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
@@ -22,6 +21,7 @@ import notesExportPackage from "@statewalker/fragment.notes-export/package.json"
 };
 import { server as notesExportServer } from "@statewalker/fragment.notes-export/server";
 import pdfRuntime from "@statewalker/fragment.pdf";
+import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
 import explorer from "@statewalker/system.explorer";
@@ -30,6 +30,10 @@ import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
 import { server as filesServer } from "@statewalker/system.files/server";
+import helpRuntime from "@statewalker/system.help";
+import helpTexts from "@statewalker/system.help/l10n";
+import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
+import { server as helpServer } from "@statewalker/system.help/server";
 import jobs from "@statewalker/system.jobs";
 import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
@@ -53,6 +57,7 @@ const markdown = withServer(markdownRuntime, markdownServer, { version: markdown
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
 const sidecars = [
   imageTexts,
+  pdfTexts,
   markdownTexts,
   notesTexts,
   notesExportTexts,
@@ -61,9 +66,25 @@ const sidecars = [
   jobsTexts,
   l10nTexts,
   workbenchTexts,
+  helpTexts,
 ];
+// so are the help's
+const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
 export const catalog = newCatalog(
   [notesApp],
-  [files, l10n, workbench, jobs, markdown, image, explorer, pdf, notes, notesExport, ...sidecars],
+  [
+    files,
+    l10n,
+    workbench,
+    help,
+    jobs,
+    markdown,
+    image,
+    explorer,
+    pdf,
+    notes,
+    notesExport,
+    ...sidecars,
+  ],
 );

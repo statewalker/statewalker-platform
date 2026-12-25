@@ -26,6 +26,7 @@ import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as PEERS } from "@statewalker/system.peers/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -38,6 +39,7 @@ export const codeStudioApp: Application = {
     FILES,
     L10N,
     WORKBENCH,
+    HELP,
     EXPLORER,
     // editors: TypeScript and JavaScript on the language service, Markdown beside its preview
     TYPESCRIPT,

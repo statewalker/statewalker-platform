@@ -8,7 +8,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
-import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import { FilesInfo, OpenResource, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -43,13 +43,27 @@ test("a PDF opens in its viewer, named by its path, the page's viewer given its 
   const { surfaceId } = await run(OpenResource, { uri: DOC });
   await tab.until(() => tab.model(surfaceId)?.title);
   expect(tab.model(surfaceId).title).toBe("docs/report.pdf");
-  // its surface holds the page's PDF viewer, for this document
-  const viewer = tab.components(surfaceId).find((c: Json) => c.component === "PdfViewer");
-  expect(viewer).toMatchObject({ uri: DOC });
+  // its surface holds the page's PDF viewer, its data this document's URI and revision
+  expect(tab.components(surfaceId).map((c: Json) => c.component)).toContain("PdfViewer");
+  const { uri, rev, labels } = tab.model(surfaceId);
+  expect(uri).toBe(DOC);
+  expect(labels["viewer.page"]).toBe("Page");
+  // a changed file has another revision, by which the page reads it again
+  await run(WriteFile, { uri: DOC, text: `${PDF}\n` });
+  await tab.until(() => tab.model(surfaceId).rev !== rev);
 }, 60_000);
 
 test("a stranger opens no PDF", async () => {
   const { app, run } = await pdfRuntime();
   await run(WriteFile, { uri: DOC, text: PDF });
   await expect(app.runAs("mallory", OpenResource, { uri: DOC })).rejects.toThrow();
+}, 60_000);
+
+test("a PDF has a preview in its details, drawn by the page; a list is told nothing", async () => {
+  const { run } = await pdfRuntime();
+  await run(WriteFile, { uri: DOC, text: PDF });
+  const { files: details } = await run(FilesInfo, { uris: [DOC], detailed: true });
+  expect(details[0].preview).toEqual({ uri: DOC, mime: "application/pdf" });
+  const { files: list } = await run(FilesInfo, { uris: [DOC] });
+  expect(list).toEqual([]);
 }, 60_000);

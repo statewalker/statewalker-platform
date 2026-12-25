@@ -70,10 +70,11 @@ export interface ClientModule {
 
 | Method | Registers | Used by |
 | --- | --- | --- |
-| `component(name, Component)` | a React component of the page's registry; it gets webrun-views-react's `ComponentProps` (`client`, `surfaceId`, `props`, `write`) and draws its view object's data model | notes, fsm-process, chat, wiki, explorer |
-| `define(name, render, props)` | a plain-DOM component: `render(props, context)` returns an element or `{ element, update, dispose }`; `props` are its bindable properties | markdown, system.files (`CodeEditor`), pdf |
+| `component(name, Component)` | a React component of the page's registry; it gets webrun-views-react's `ComponentProps` (`client`, `surfaceId`, `props`, `write`) and draws its view object's data model | notes, fsm-process, chat, wiki, explorer, pdf |
+| `define(name, render, props)` | a plain-DOM component: `render(props, context)` returns an element or `{ element, update, dispose }`; `props` are its bindable properties | markdown, system.files (`CodeEditor`) |
 | `surface(info)` | a surface's tab: `match`, `title`, `shortTitle`, `icon`, `zone` (`main`, `side`, `aside`, `settings`), `width`, `group`, `home` | most client halves |
 | `pageItems(menu, items)` | menu items only a page can run | system.explorer |
+| `thumbnail(mime, draw)` | small pictures of files a browser has no image of | org.statewalker.pdf |
 
 A view places a registered component by its type name, among the base components. Notes' view
 puts its editor above the list ([views and A2UI](05-views-and-a2ui.md)):
@@ -269,7 +270,7 @@ builds the application's web code.
 | --- | --- | --- | --- |
 | `client` (in `defineFragment`) | `{ source, components, entries? }` | `packages/core.sdk/src/fragment.ts` | today |
 | `ClientModule` | `{ activate?(renderer), contributes?(link), start?(context) }` | `packages/core.sdk/src/client-half.ts` | today |
-| `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)` | `packages/core.sdk/src/client-half.ts` | today |
+| `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)`, `thumbnail?(mime, draw)` | `packages/core.sdk/src/client-half.ts` | today |
 | `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home?, embeds? }` | `packages/core.sdk/src/client-half.ts` | today |
 | `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.sdk/src/client-half.ts` | today |
 | `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)`, `outline(outline)`, `tools(tools)` | `packages/core.sdk/src/client-half.ts` | today |

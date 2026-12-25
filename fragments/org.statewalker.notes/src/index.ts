@@ -14,13 +14,14 @@ import {
   fail,
   forward,
   isFailed,
+  provide,
   setting,
   settingsGroup,
   Views,
   via,
 } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ACTIVITYBAR, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
+import { ACTIVITYBAR, HelpSource, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
   AddNote,
   CopyNote,
@@ -33,6 +34,7 @@ import {
   RemoveNote,
   ShowNotes,
 } from "./api.js";
+import { notesHelp } from "./help.js";
 import { notesView } from "./views.js";
 
 export default defineFragment({
@@ -120,6 +122,7 @@ export default defineFragment({
     }),
 
     notesView,
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => notesHelp }) }),
 
     settingsGroup({ id: "notes", title: "Notes", icon: "notebook-pen", order: 20 }),
     setting({

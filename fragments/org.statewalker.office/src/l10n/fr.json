@@ -16,5 +16,15 @@
   "viewer.next": "Suivant",
   "viewer.comments": "Commentaires",
   "viewer.changes": "Suivi des modifications",
-  "viewer.more": "Plus"
+  "viewer.more": "Plus",
+  "help.groups.documents": "Documents Office",
+  "help.documents.title": "Documents Word",
+  "help.documents.text": "Un document Word s’ouvre en pages. Les outils sous la barre de menus vont à une page, zooment, et affichent ou cachent les vignettes.\n\n- **Commentaires** et **Suivi des modifications** montrent ce que contient le document.\n- Le plan, dans le menu Affichage, liste les titres ; un clic y mène.\n- Le menu **« … »** contient ce qu’on peut faire d’autre avec le fichier, comme ses versions.\n\nLes textes OpenDocument (.odt) s’ouvrent aussi. Un fichier endommagé ou protégé par un mot de passe ne peut pas être affiché.",
+  "help.documents.keywords": "docx, doc, odt, page, vignettes, zoom, révision",
+  "help.sheets.title": "Classeurs Excel et tableaux CSV",
+  "help.sheets.text": "Un classeur s’ouvre en grille, avec les valeurs de ses formules, ses graphiques et ses images, et un onglet par feuille. Le plan, dans le menu Affichage, liste les feuilles.\n\nUn fichier CSV ou TSV s’affiche dans la même grille. Ses valeurs restent le texte du fichier : « 007 » ne devient pas 7. **Ouvrir avec…** dans l’explorateur l’ouvre comme texte.\n\nLa grille montre le fichier sans le modifier.",
+  "help.sheets.keywords": "xlsx, xls, csv, tsv, tableur, tableau, formule, feuille, graphique",
+  "help.slides.title": "Présentations PowerPoint",
+  "help.slides.text": "Une présentation s’ouvre avec ses diapositives l’une sous l’autre. Les outils sous la barre de menus vont à une diapositive, zooment, et affichent ou cachent les vignettes. Le plan, dans le menu Affichage, liste les diapositives par titre.\n\nLa visionneuse montre le fichier sans le modifier.",
+  "help.slides.keywords": "pptx, ppt, odp, diapositive, diaporama, vignettes"
 }

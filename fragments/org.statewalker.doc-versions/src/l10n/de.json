@@ -50,5 +50,12 @@
   "files.changed": "Nicht gespeichert",
   "files.changed.text": "Das Dokument hat sich seit seiner letzten Version geändert.",
   "files.open": "Versionen anzeigen",
-  "files.show": "Versionen…"
+  "files.show": "Versionen…",
+  "help.groups.documents": "Office-Dokumente",
+  "help.versions.title": "Versionen eines Dokuments",
+  "help.versions.text": "Word-, Excel-, PowerPoint- und OpenDocument-Dateien können ihre früheren Versionen behalten. Klicken Sie im Explorer mit rechts auf eine und wählen Sie **Versionen…**.\n\n- **Version speichern** hält das Dokument fest, wie es jetzt ist, auf Wunsch mit einem Namen.\n- Hat ein Dokument eine Version, wird auch jede spätere Änderung festgehalten.\n- Ein Klick auf eine Version vergleicht sie mit dem jetzigen Dokument.\n- Das Menü **„…“** einer Version vergleicht sie mit einer anderen, benennt sie, speichert eine Kopie, lädt sie herunter oder stellt sie wieder her.\n\nVor dem Wiederherstellen wird das jetzige Dokument als Version gespeichert, Sie können also zurück. Ältere Versionen über der eingestellten Zahl werden entfernt, benannte nie.",
+  "help.versions.keywords": "Verlauf, wiederherstellen, vergleichen, rückgängig, frühere, Sicherung, Revision",
+  "help.terms.version.term": "Version",
+  "help.terms.version.definition": "Ein Dokument, wie es zu einem Zeitpunkt war, aufbewahrt zum Vergleichen oder Wiederherstellen.",
+  "help.terms.version.synonyms": "Revision, Verlauf, Schnappschuss, Sicherung"
 }

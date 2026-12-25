@@ -222,11 +222,14 @@ export async function filesPageChecks(
     text: minimalPdf("Hello from a PDF"),
   });
   await row("paper.pdf").click();
-  const viewer = panel("editor:resource://notes/paper.pdf").locator(".pdf-viewer");
-  await viewer.waitFor();
-  // EmbedPDF draws pages as images inside its (open) shadow root; Playwright's locators pierce it
-  await viewer.locator("img").first().waitFor({ timeout: 30000 });
-  console.log("   pages drawn:", await viewer.locator("img").count());
+  const sheet = panel("editor:resource://notes/paper.pdf").locator('[data-page="1"]');
+  await sheet.locator("img").first().waitFor({ timeout: 30000 });
+  await page.getByRole("textbox", { name: "Page" }).waitFor(); // its controls, in the toolbox
+  await page.getByRole("button", { name: "Find", exact: true }).click();
+  await page.getByRole("textbox", { name: "Find" }).fill("hello");
+  await page.getByText("1 / 1", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  console.log("   the page is drawn, and its text found");
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${root}data/browser-pdf.png` });
   await tab("paper.pdf").getByRole("button", { name: "Close", exact: true }).click(); // close it

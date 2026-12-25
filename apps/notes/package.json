@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
-    "@embedpdf/snippet": "catalog:",
+    "@embedpdf/pdfium": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/db-sqlite-do": "catalog:",
     "@tailwindcss/cli": "catalog:",
@@ -52,6 +52,7 @@
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.help": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^"

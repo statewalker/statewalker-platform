@@ -1,5 +1,4 @@
-// The ID fragment's public contract, shared by its two halves: the component the runtime sends
-// (views.ts) and the page draws (client.ts), with its props.
+// The PDF fragment's public contract, shared by its halves.
 
 import { declare } from "@statewalker/core.sdk";
 import type { UnreadableReason } from "@statewalker/system.files/api";
@@ -8,12 +7,11 @@ import type { Limits, PdfPages } from "./pages.js";
 export const ID = "org.statewalker.pdf";
 const { adapter } = declare(ID);
 
+/** The viewer's component, drawn by the client half (client/client.tsx). It shows the file named by
+ * the view's `uri`, its bytes read through the runtime's content route. */
 export const PDF_VIEWER = "PdfViewer";
-
-export interface PdfViewerProps {
-  uri: string;
-  name: string;
-}
+/** The files it shows. */
+export const PDF = "application/pdf";
 
 /** A PDF's text, or why there is none. */
 export type PdfText = PdfPages | { reason: UnreadableReason };
