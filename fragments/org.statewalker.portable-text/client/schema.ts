@@ -98,7 +98,11 @@ export const schemaDefinition = {
                         {
                           name: "value",
                           type: "array",
-                          of: [{ type: "block" }, { type: "image" }],
+                          // a cell is a line of text: Markdown's tables hold no lists or headings
+                          of: [
+                            { type: "block", styles: [{ name: "normal" }], lists: [] },
+                            { type: "image" },
+                          ],
                         },
                       ],
                     },

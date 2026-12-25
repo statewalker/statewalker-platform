@@ -93,7 +93,7 @@ catalog:
   "@lezer/highlight": ^1.2.5
   "@portabletext/editor": ^8.3.0
   "@portabletext/markdown": ^2.9.7
-  "@portabletext/toolbar": ^9.0.32
+  "@portabletext/plugin-table": ^2.0.31
   "marked": ^16.0.0
   wrangler: ^4.150.0
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1

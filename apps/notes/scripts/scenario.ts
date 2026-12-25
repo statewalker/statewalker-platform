@@ -130,6 +130,7 @@ export async function scenario({
     "system.help",
     "system.jobs",
     "org.statewalker.markdown",
+    "org.statewalker.portable-text",
     "system.explorer",
     "org.statewalker.pdf",
     "org.statewalker.notes",
@@ -266,8 +267,8 @@ export async function scenario({
     agent.components(ED).map((c) => c.id),
   );
   assert.ok(
-    agent.components(ED).some((c) => c.component === "MarkdownEditor"),
-    "the markdown editor",
+    agent.components(ED).some((c) => c.component === "RichTextEditor"),
+    "the rich-text editor",
   );
   const typed = "# Edited\n\n## In the page\n";
   await ok(tab.write(ED, "/text", typed));
@@ -429,8 +430,10 @@ export async function scenario({
     id: "org.statewalker.markdown/editor",
     name: "Markdown Editor (source and preview)",
     source: "org.statewalker.markdown",
-    default: true,
+    default: false,
   });
+  // the application's setting: its notes open as rich text
+  assert.equal(editors.find((e: Json) => e.default)?.id, "org.statewalker.portable-text/editor");
   await run(OpenWith, { uri: README, editor: "system.files/text-editor" });
   const PLAIN = `${ED}#system.files/text-editor`;
   await agent.until(() => agent.model(PLAIN)?.title);

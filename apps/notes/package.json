@@ -50,6 +50,7 @@
     "@statewalker/fragment.notes": "workspace:^",
     "@statewalker/fragment.notes-export": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
+    "@statewalker/fragment.portable-text": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.help": "workspace:^",

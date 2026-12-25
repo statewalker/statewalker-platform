@@ -1,21 +1,19 @@
 // The Portable Text fragment's client half: `RichTextEditor`, a rich-text editor of a Markdown
-// file on @portabletext/editor, under apps/files' toolbar (./toolbar.tsx). It is rendered with
-// the page's React: the page and the client halves are one build, React one chunk of it.
+// file on @portabletext/editor. It is rendered with the page's React: the page and the client
+// halves are one build, React one chunk of it. Its tools are in the page's toolbox and menus
+// (./tools.tsx); the note's properties are lines above the text (./properties-view.tsx).
 //
 // The Markdown is the view object's draft field, shared by every connection: the editor's blocks
 // are written back as Markdown after a pause in typing, the parts nobody edited letter for letter
 // (./document.ts), and another connection's text replaces the blocks. Mod-S runs the object's
-// `save`.
-//
-// Source: statewalker-platform apps/files fragments/org.statewalker.portable-text/client/index.tsx. Dropped: the
-// status bar's style and word count, the dirty marker and "Save changes?" (the draft is shared and
-// outlives the tab), re-reading on activation (a write reloads the object).
+// `save`. The reading view (Ctrl+E) shows the same blocks, which nobody types in.
 
 import {
   type Editor,
   EditorProvider,
   type PortableTextBlock,
   PortableTextEditable,
+  useEditor,
 } from "@portabletext/editor";
 import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/editor/plugins";
 import {
@@ -24,13 +22,23 @@ import {
   headingEntries,
   type InstanceContext,
 } from "@statewalker/core.sdk/client";
-import { useEffect, useRef } from "react";
+import { OpenResource } from "@statewalker/system.files/api";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
-import { type MarkdownDocument, readDocument, writeDocument } from "./document.js";
-import { Content, DocumentUri, nodes } from "./nodes.js";
+import {
+  frontMatter,
+  isProperties,
+  type MarkdownDocument,
+  propertiesBlock,
+  readDocument,
+  writeDocument,
+} from "./document.js";
+import { Content, DocumentUri, nodes, Page } from "./nodes.js";
+import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
-import { Toolbar } from "./toolbar.js";
+import { table } from "./table.js";
+import { type Keys, PageTools } from "./tools.js";
 
 /** The document's headings, in its order, each with its block's key. */
 export function headingsOf(blocks: readonly PortableTextBlock[]) {
@@ -80,22 +88,44 @@ export function publishOutline(
   });
 }
 
+/** Opens what a link of the note at `uri` points to: the web in a new tab, a file in its editor. */
+function follow(context: InstanceContext, uri: string, href: string) {
+  if (/^(https?:|mailto:)/i.test(href)) {
+    window.open(href, "_blank", "noopener,noreferrer");
+    return;
+  }
+  if (!href || href.startsWith("#")) return;
+  let target: URL;
+  try {
+    target = new URL(href, uri);
+  } catch {
+    return;
+  }
+  if (target.protocol !== "resource:") return;
+  target.hash = "";
+  void context.run(OpenResource.id, { uri: target.href });
+}
+
 interface Shown {
   document: MarkdownDocument;
   /** Bumped when the blocks come from elsewhere: the editor starts again with them. */
   revision: number;
   uri: string;
   placeholder: string;
+  /** Whether the note is only read. It outlives another writer's text. */
+  reading: boolean;
 }
 
 function RichText({
   shown,
+  setReading,
   context,
   leaving,
   onChange,
   onSave,
 }: {
   shown: Shown;
+  setReading(on: boolean): void;
   /** Given what writes at once the edit still waiting for its pause: called as the editor closes. */
   leaving: { flush?(): void };
   context: InstanceContext;
@@ -103,6 +133,13 @@ function RichText({
   onSave(): void;
 }) {
   const editor = useRef<Editor | null>(null);
+  // the properties are not the editor's: they are written with its blocks
+  const [first] = useState(() => shown.document.blocks.find(isProperties));
+  const [properties, setProperties] = useState(() => frontMatter(first));
+  const front = useRef(first);
+  const [adding, setAdding] = useState(false);
+  const keys = useRef<Keys>({}).current;
+  const { reading } = shown;
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // after a burst of operations, the editor's value as Markdown (a toolbar change makes no
   // mutation event until the next typing, so operations are watched too)
@@ -110,7 +147,8 @@ function RichText({
     clearTimeout(pending.current);
     pending.current = undefined;
     const value = editor.current?.getSnapshot().context.value;
-    if (value) onChange(writeDocument(shown.document, value));
+    const top = front.current;
+    if (value) onChange(writeDocument(shown.document, top ? [top, ...value] : value));
   };
   const changed = () => {
     clearTimeout(pending.current);
@@ -136,51 +174,104 @@ function RichText({
       clearTimeout(pending.current);
     };
   }, []);
+  const save = () => {
+    write();
+    onSave();
+  };
+  const [page] = useState(() => ({
+    follow: (href: string) => follow(context, shown.uri, href),
+  }));
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Mod-S inside the editor saves
     <div
-      className="sw-fill flex min-h-64 flex-col overflow-hidden rounded-md border bg-background"
+      className="sw-fill flex min-h-64 flex-col overflow-hidden bg-background"
       data-testid="portable-text-editor"
-      onKeyDown={(e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-          e.preventDefault();
-          write();
-          onSave();
-        }
+      data-reading={reading || undefined}
+      onKeyDownCapture={(e) => {
+        // the page runs the keys pressed elsewhere in the view
+        const where = typedIn(e.target);
+        if (!where || !keys.press?.(e.nativeEvent, where)) return;
+        e.preventDefault();
+        e.stopPropagation();
       }}
     >
       <Content.Provider value={context.content}>
         <DocumentUri.Provider value={shown.uri}>
-          <EditorProvider initialConfig={{ schemaDefinition, initialValue: shown.document.blocks }}>
-            <EditorRefPlugin ref={editor} />
-            <EventListenerPlugin
-              on={(event) => {
-                if (gone.current) return;
-                if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
-                  outline();
-                if (event.type === "mutation") changed();
-                else if (event.type === "operation" && event.origin === "local") changed();
+          <Page.Provider value={{ ...page, reading }}>
+            <EditorProvider
+              initialConfig={{
+                schemaDefinition,
+                initialValue: shown.document.blocks.filter((block) => !isProperties(block)),
+                readOnly: reading,
               }}
-            />
-            <NodePlugin nodes={nodes} />
-            <div className="border-b">
-              <Toolbar />
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto">
-              <PortableTextEditable
-                className="sw-pt mx-auto min-h-full max-w-3xl px-8 py-6 outline-none"
-                data-testid="pt-editable"
-                spellCheck
-                renderPlaceholder={() => (
-                  <span className="text-muted-foreground">{shown.placeholder}</span>
-                )}
+            >
+              <EditorRefPlugin ref={editor} />
+              <EventListenerPlugin
+                on={(event) => {
+                  if (gone.current) return;
+                  if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
+                    outline();
+                  if (event.type === "mutation") changed();
+                  else if (event.type === "operation" && event.origin === "local") changed();
+                }}
               />
-            </div>
-          </EditorProvider>
+              <NodePlugin nodes={nodes} />
+              <table.Plugin />
+              <Mode reading={reading} />
+              <PageTools
+                context={context}
+                reading={reading}
+                setReading={setReading}
+                addProperty={() => setAdding(true)}
+                onSave={save}
+                keys={keys}
+              />
+              <div className="min-h-0 flex-1 overflow-auto">
+                <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
+                  <Properties
+                    markdown={properties}
+                    reading={reading}
+                    adding={adding}
+                    setAdding={setAdding}
+                    onChange={(markdown) => {
+                      front.current = markdown
+                        ? propertiesBlock(markdown, front.current)
+                        : undefined;
+                      setProperties(markdown);
+                      changed();
+                    }}
+                  />
+                  <PortableTextEditable
+                    className="sw-pt flex-1 outline-none"
+                    data-testid="pt-editable"
+                    spellCheck={!reading}
+                    renderPlaceholder={() => (
+                      <span className="text-muted-foreground">{shown.placeholder}</span>
+                    )}
+                  />
+                </div>
+              </div>
+            </EditorProvider>
+          </Page.Provider>
         </DocumentUri.Provider>
       </Content.Provider>
     </div>
   );
+}
+
+/** Whether a key goes to a field (a property, a code block) or to the note's text. */
+function typedIn(target: EventTarget): "field" | "text" | undefined {
+  if (!(target instanceof HTMLElement)) return undefined;
+  if (target.closest("input, textarea")) return "field";
+  return target.closest("[contenteditable=true]") ? "text" : undefined;
+}
+
+/** Turns the editor's typing off and on with the reading view. */
+function Mode({ reading }: { reading: boolean }) {
+  const editor = useEditor();
+  useEffect(() => {
+    editor.send({ type: "update readOnly", readOnly: reading });
+  }, [editor, reading]);
+  return null;
 }
 
 export function activate(renderer: ClientRenderer): void {
@@ -194,6 +285,7 @@ export function activate(renderer: ClientRenderer): void {
         revision: 0,
         uri: props.uri,
         placeholder: props.placeholder,
+        reading: false,
       };
       // the Markdown these blocks save as
       let current = props.text ?? "";
@@ -209,6 +301,11 @@ export function activate(renderer: ClientRenderer): void {
           <RichText
             key={shown.revision}
             shown={shown}
+            setReading={(reading) => {
+              leaving.flush?.();
+              shown = { ...shown, reading };
+              render();
+            }}
             leaving={leaving}
             context={context}
             onChange={(markdown) => {
