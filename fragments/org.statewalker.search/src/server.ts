@@ -35,7 +35,7 @@ import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker
 import type { Hit, IndexStatus } from "./api.js";
 import { at, extensionOf, type TextBlock } from "./blocks.js";
 import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
-import { around, partsOf, piecesOf } from "./parts.js";
+import { around, partsOf, patternOf } from "./parts.js";
 
 export { at };
 
@@ -77,9 +77,6 @@ const VECTOR = "vector";
 const vector = newVectorAccess(VECTOR);
 const GRAMS = "grams";
 const grams = newNgramAccess(GRAMS);
-/** How many pieces that hold a part are read at most: each place in them is told, and kept in
- * memory. */
-const MAX_PIECES = 500;
 /** How many of the best blocks by words and by meaning are put in one order, at least. */
 const FUSED = 40;
 /** How long the alarm embeds (ms) before it lets others in, and how many blocks at once. */
@@ -329,13 +326,11 @@ async function newGrams(ctx: Ctx, project: string): Promise<Index> {
 /** Puts documents into an index of parts of words that holds none of their blocks. */
 async function addGrams(index: Index, docs: StoredDoc[]): Promise<void> {
   const blocks = docs.flatMap((d) =>
-    d.blocks.flatMap((b, i) =>
-      piecesOf(contentOf(b)).map((content, n) => ({
-        path: pathOf(d.path),
-        blockId: `${i}.${n}`,
-        content,
-      })),
-    ),
+    d.blocks.map((b, i) => ({
+      path: pathOf(d.path),
+      blockId: String(i),
+      content: contentOf(b),
+    })),
   );
   if (blocks.length) await grams.get(index).addDocument(blocks);
   await index.flush();
@@ -439,7 +434,9 @@ async function bestOf(
     const candidates = found.filter(
       (r) => inScope(r.path) && (!extensions || extensions.has(extensionOf(r.path))),
     );
-    const sees = await may(candidates.map((r) => uriOf(scope.project, r.path)));
+    // asked in any case: how long a search takes must not tell that a hidden file matched
+    const uris = candidates.map((r) => uriOf(scope.project, r.path));
+    const sees = await may([scope.project, ...uris]);
     const seen = candidates.filter((r) => sees(uriOf(scope.project, r.path)));
     if (seen.length >= enough || found.length < depth || depth >= MAX_DEPTH)
       return seen.map((r) => ({ ...r, scope }));
@@ -520,7 +517,7 @@ async function byWords(
 }
 
 /** The blocks whose text holds each of `query`'s words, at least as parts of others: those that hold
- * them most often first. */
+ * the longest one earliest first (in their title, that is, before in their text). */
 async function byParts(
   ctx: Ctx,
   scopes: Scope[],
@@ -532,43 +529,20 @@ async function byParts(
   const parts = partsOf(query);
   const [part] = parts;
   if (!part) return [];
+  const pattern = patternOf(parts);
   const all: Found[] = [];
   for (const scope of scopes) {
     const index = await gramsOf(ctx, scope.project);
     if (!index) continue;
-    // all there are, however many are asked for
-    let once: Omit<Found, "scope">[] | undefined;
     all.push(
-      ...(await bestOf(scope, options, enough, may, async (_, paths) => {
-        if (once) return once;
-        let found = new Map<string, Omit<Found, "scope">>();
-        // the longest first; the others only in the documents that hold it
-        for (const [i, pattern] of parts.entries()) {
-          const holds = new Map<string, Omit<Found, "scope">>();
-          const within = i ? [...new Set([...found.values()].map((f) => pathOf(f.path)))] : paths;
-          if (i && !within?.length) break;
-          for await (const r of grams.get(index).search({
-            pattern,
-            caseSensitive: false,
-            topK: MAX_PIECES,
-            ...(within ? { paths: within } : {}),
-          })) {
-            const block = Number.parseInt(r.blockId, 10);
-            const key = `${block} ${r.path}`;
-            const before = i ? found.get(key) : undefined;
-            if (i && !before) continue;
-            const same = holds.get(key) ?? before;
-            holds.set(key, {
-              path: r.path.slice(1),
-              block,
-              score: (same?.score ?? 0) + r.count,
-              part,
-            });
-          }
-          found = holds;
+      ...(await bestOf(scope, options, enough, may, async (depth, paths) => {
+        const found: Omit<Found, "scope">[] = [];
+        const query = { pattern, regex: true, caseSensitive: false, topK: depth };
+        for await (const r of grams.get(index).search({ ...query, ...(paths ? { paths } : {}) })) {
+          const end = r.matches[0]?.end ?? 0;
+          found.push({ path: r.path.slice(1), block: Number(r.blockId), score: 1 / end, part });
         }
-        once = [...found.values()];
-        return once;
+        return found;
       })),
     );
   }

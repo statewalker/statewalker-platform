@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { ID, PARTS, Reindex, Search } from "../src/api.js";
-import { around, partsOf, piecesOf } from "../src/parts.js";
+import { around, partsOf, patternOf } from "../src/parts.js";
 import { type Json, RT, start } from "./app.js";
 
 type App = Awaited<ReturnType<typeof start>>;
@@ -119,31 +119,42 @@ test("the index follows the files, and its setting", async () => {
   expect(await find(a, "ampsh")).toEqual([["shop.md", ["parts"]]]);
 }, 30_000);
 
-test("a text made to be slow is not", async () => {
+test("common parts, and texts made to be slow, are answered at once", async () => {
   const same = `${"a".repeat(7000)}\n\n`.repeat(200);
+  const common = Array.from(
+    { length: 900 },
+    (_, i) => `# S${i}\n\nexport function step${i}() {}\n`,
+  );
   const a = await seeded({
     "one.md": same,
     "two.md": same,
-    "three.md": `${"a".repeat(5000)} needle`,
+    "steps.md": common.join("\n"),
+    "znew.md": "# New\n\nexport function myFooBar(xy) {}\n",
   });
   const started = performance.now();
   expect(await find(a, "aaa")).not.toEqual([]);
-  expect(await find(a, "aaa eedl")).toEqual([["three.md", ["parts"]]]);
+  const long = [40, 39, 38, 37, 36].map((n) => "a".repeat(n)).join(" ");
+  expect(await find(a, long)).not.toEqual([]);
+  // one part in every section, the other in one: found, however many come before it
+  expect(await find(a, "unction ooBar(")).toEqual([["znew.md", ["parts"]]]);
+  expect((await find(a, "function FooBar"))[0]).toBeDefined();
   expect(performance.now() - started).toBeLessThan(3000);
 }, 30_000);
 
-test("a text is cut into pieces that hold each part whole", () => {
-  const text = Array.from({ length: 5000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join("");
-  const pieces = piecesOf(text);
-  for (let at = 0; at + 100 <= text.length; at += 7)
-    expect(pieces.some((p) => p.includes(text.slice(at, at + 100)))).toBe(true);
-  expect(piecesOf("short")).toEqual(["short"]);
-  expect(piecesOf("")).toEqual([""]);
-});
+test("hidden files don't use up what a search may find", async () => {
+  const many = Array.from({ length: 900 }, (_, i) => `# S${i}\n\nA function.\n`).join("\n");
+  const a = await seeded({ "secret/many.md": many, "znew.md": "# New\n\nMy function.\n" });
+  await a.owner("setRules", [{ path: "resource://notes/secret", mode: "hidden", role: "viewer" }]);
+  expect(await find(a, "unctio", a.bob)).toEqual([["znew.md", ["parts"]]]);
+}, 30_000);
 
 test("the parts a query looks for, and the words around one", () => {
   expect(partsOf('Is "fooBar(" in a lamp, or lamp?')).toEqual(["foobar(", "lamp"]);
-  expect(partsOf(`${"x".repeat(101)} of`)).toEqual([]);
+  expect(partsOf("lamps lamp amp")).toEqual(["lamps"]);
+  expect(partsOf(`${"x".repeat(41)} of`)).toEqual([]);
+  const match = (parts: string[], text: string) => new RegExp(patternOf(parts), "gi").exec(text);
+  expect(match(["a.b(", "c$"], "A C$ and a.b(")?.[0]).toBe("A C$ and a.b(");
+  expect(match(["a.b(", "c$"], "axb( c$")).toBeNull();
   const text = `${"before ".repeat(40)}Smartphones${" after".repeat(40)}`;
   expect(around(text, "martph")).toMatch(/^…before .*Smartphones after.* after…$/);
   expect(around("Smartphones", "martph")).toBe("Smartphones");
