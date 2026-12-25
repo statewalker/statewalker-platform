@@ -8,13 +8,7 @@
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
-  Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -24,11 +18,22 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { type Hit, SEARCH_PANEL, Status, Unread, type UnreadFiles } from "../src/api.js";
+import {
+  type Hit,
+  type IndexStatus,
+  SEARCH_PANEL,
+  Status,
+  Unread,
+  type UnreadFiles,
+} from "../src/api.js";
 
 type Labels = Record<string, string>;
 
-type Reading = UnreadFiles & { documents: number; indexed?: number };
+type Reading = UnreadFiles & { documents: number; indexed?: number; meaning?: number };
+
+/** How often the page asks again while search by meaning is being prepared (ms). */
+const PREPARING_MS = 2000;
+const preparing = (r: Reading) => r.meaning !== undefined && r.meaning < r.documents;
 
 /** Runs a command as the page's member; held from the page's start. */
 let runCommand: ClientContext["run"] | undefined;
@@ -36,13 +41,21 @@ let runCommand: ClientContext["run"] | undefined;
 /** What a search reads, project by project, as the member sees it. */
 async function readingOf(run: ClientContext["run"]): Promise<Reading[]> {
   const [{ indexes }, unread] = (await Promise.all([run(Status.id, {}), run(Unread.id, {})])) as [
-    { indexes: { project: string; documents: number; indexed?: number }[] },
+    { indexes: IndexStatus[] },
     { indexes: UnreadFiles[] },
   ];
   const left = new Map(unread.indexes.map((u) => [u.project, u]));
-  return indexes.map(({ project, documents, indexed }) => {
+  return indexes.map(({ project, documents, indexed, meaning }) => {
     const { files = [], total = 0, partial = false } = left.get(project) ?? {};
-    return { project, documents, ...(indexed ? { indexed } : {}), files, total, partial };
+    return {
+      project,
+      documents,
+      ...(indexed ? { indexed } : {}),
+      ...(meaning !== undefined ? { meaning } : {}),
+      files,
+      total,
+      partial,
+    };
   });
 }
 
@@ -53,7 +66,7 @@ const fill = (label: string | undefined, params: Record<string, unknown>) =>
   );
 
 /** A project as a search reads it: its files read, those left out, and reading it again. */
-function ReadingCard({
+function ReadingItem({
   item,
   labels,
   busy,
@@ -69,12 +82,18 @@ function ReadingCard({
   const read = item.indexed
     ? `${fill(labels.read, { count: item.documents })} · ${fill(labels.checked, { when: new Date(item.indexed).toLocaleString() })}`
     : labels.notYet;
+  const progress = preparing(item)
+    ? ` · ${fill(labels.meaning, { count: item.meaning, total: item.documents })}`
+    : "";
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
+    <div className="flex flex-col gap-2 py-1">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <CardTitle className="truncate text-sm">{name}</CardTitle>
-          <CardDescription>{read}</CardDescription>
+          <h3 className="truncate text-sm font-medium">{name}</h3>
+          <p className="text-sm text-muted-foreground">
+            {read}
+            {progress}
+          </p>
         </div>
         <Button
           type="button"
@@ -87,9 +106,9 @@ function ReadingCard({
           <Icon name="refresh-cw" plain className={busy ? "animate-spin" : undefined} />
           {labels.again}
         </Button>
-      </CardHeader>
+      </div>
       {(item.total > 0 || item.partial) && (
-        <CardContent className="flex flex-col gap-2 text-sm text-muted-foreground">
+        <div className="flex flex-col gap-2 text-sm text-muted-foreground">
           {item.partial && <p>{labels.partial}</p>}
           {item.total > 0 && (
             <Collapsible>
@@ -114,9 +133,9 @@ function ReadingCard({
               </CollapsibleContent>
             </Collapsible>
           )}
-        </CardContent>
+        </div>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -124,11 +143,14 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const results = (model.results ?? null) as Hit[] | null;
+  const both = results?.some((hit) => hit.by?.includes("meaning")) === true;
+  const several = new Set(results?.map((hit) => hit.project)).size > 1;
   const busy = model.busy === true;
   const [query, setQuery] = useState(String(model.query ?? ""));
   const [under, setUnder] = useState(String(model.under ?? ""));
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
   const [reading, setReading] = useState<Reading[] | null>(null);
+  const [turned, setTurned] = useState(0);
   const [failed, setFailed] = useState("");
   const asked = useRef(0);
   const idle = !query.trim();
@@ -150,14 +172,21 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
     return () => {
       asked.current++;
     };
-  }, [idle, reread]);
+  }, [idle, reread, turned]);
+  // the vectors are made in the background: asked again until all are there
+  useEffect(() => {
+    if (!idle || !reading?.some(preparing)) return;
+    const timer = setTimeout(() => setTurned((n) => n + 1), PREPARING_MS);
+    return () => clearTimeout(timer);
+  }, [idle, reading]);
   const search = (e?: FormEvent) => {
     e?.preventDefault();
     if (!query.trim() || busy) return;
     run("search", { query, under });
   };
   return (
-    <ScrollArea className="h-full">
+    // a scroll area lays its content out as a table, as wide as its longest line
+    <ScrollArea className="h-full [&>div>div]:!block">
       <div className="flex flex-col gap-3 p-1">
         <form className="flex flex-wrap items-center gap-2" onSubmit={search}>
           <Input
@@ -193,7 +222,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
             <h2 className="text-sm font-medium">{labels.reading}</h2>
             <p className="text-sm text-muted-foreground">{labels.readingHint}</p>
             {reading.map((item) => (
-              <ReadingCard
+              <ReadingItem
                 key={item.project}
                 item={item}
                 labels={labels}
@@ -207,35 +236,35 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
           <p className="text-sm text-muted-foreground">{labels.none}</p>
         )}
         {!idle && results && results.length > 0 && (
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col">
             {results.map((hit) => (
               <li key={`${hit.uri}#${hit.key}`}>
-                <Card>
-                  <CardHeader className="flex flex-row items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <CardTitle className="truncate text-sm">{hit.title}</CardTitle>
-                      <CardDescription className="truncate">
-                        {`${hit.path} · ${fill(labels.lines, { start: hit.startLine, end: hit.endLine })}`}
-                      </CardDescription>
-                    </div>
-                    <Badge variant="secondary" className="shrink-0">
-                      {hit.project.replace(/^resource:\/\//, "")}
-                    </Badge>
-                  </CardHeader>
-                  <CardContent className="flex items-start justify-between gap-2">
-                    <p className="text-sm text-muted-foreground">{hit.snippet}</p>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`${labels.open} ${hit.path}`}
-                      onClick={() => run("open", { uri: hit.uri })}
-                    >
-                      <Icon name="external-link" plain />
-                      {labels.open}
-                    </Button>
-                  </CardContent>
-                </Card>
+                <button
+                  type="button"
+                  className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                  aria-label={`${labels.open} ${hit.path}: ${hit.title}`}
+                  onClick={() => run("open", { uri: hit.uri })}
+                >
+                  <span className="truncate font-medium">{hit.title}</span>
+                  <span className="truncate text-xs text-muted-foreground" title={hit.uri}>
+                    {[
+                      // the project only where the results are of several
+                      several ? hit.uri.replace(/^resource:\/\//, "") : hit.path,
+                      fill(labels.lines, { start: hit.startLine, end: hit.endLine }),
+                      // said only where there are two ways to find
+                      ...(both
+                        ? [
+                            hit.by
+                              .map((b) => (b === "words" ? labels.byWords : labels.byMeaning))
+                              .join(" + "),
+                          ]
+                        : []),
+                    ].join(" · ")}
+                  </span>
+                  <span className="line-clamp-3 break-words text-muted-foreground">
+                    {hit.snippet}
+                  </span>
+                </button>
               </li>
             ))}
           </ul>

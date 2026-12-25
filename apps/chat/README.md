@@ -53,6 +53,7 @@ open chat doesn't bring it to the front.
 ```sh
 pnpm --filter "@statewalker/chat.app^..." run build   # the packages it uses, from the root
 cd apps/chat
+pnpm model            # once: the model of search by meaning, 67 MB into shipped/ (optional)
 pnpm build            # workerd/ and web/build/ (PDFium vendored)
 pnpm serve            # its page, the app runtime in this process; `pnpm serve browser`: CellB in the tab
 pnpm test             # the application on the in-process host

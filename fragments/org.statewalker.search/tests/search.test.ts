@@ -181,7 +181,7 @@ test("an empty query is refused by the search's input", async () => {
   const { run, alice } = await seeded();
   const refused = await run(alice, Search, { query: "  " });
   expect(refused.code).toBe("invalid-input");
-  expect(refused.error).toMatch(/query: Words to look for/);
+  expect(refused.error).toMatch(/query: Words or a question/);
   expect((await run(alice, Search, { query: "plan", limit: 0 })).code).toBe("invalid-input");
 });
 

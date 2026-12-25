@@ -7,6 +7,8 @@
 // An index is brought up to date by a scan when first used while the runtime is awake (a file
 // whose mtime and size are unchanged is not read again, one whose text hashes the same is not
 // split again, a file gone leaves it), and again once its last scan is older than `RESCAN_MS`.
+// Where vectors are made (search by meaning), a project that never had a scan has its first one when
+// the runtime wakes, or when it is made: its vectors take a while, and are ready sooner.
 // In between it follows the change stream (`ProjectChanges`): what changed in an index used since
 // the runtime woke is indexed again in the background, and a search waits for it.
 
@@ -219,6 +221,7 @@ export class Indexes {
   #dirty = new Set<string>();
   #queues = new Map<string, Promise<unknown>>();
   #flushing: Promise<void> | undefined;
+  #ahead = false;
 
   constructor(ws: Workspace, server: ServerPart) {
     this.#ws = ws;
@@ -250,7 +253,11 @@ export class Indexes {
         this.#dirty.clear();
         const scopes = await scopesOf(this.#ws);
         // a `.project` change may add or remove a project: those indexes are scanned again
-        if (uris.some((u) => u.split("/").includes(".project"))) this.#scanned.clear();
+        if (uris.some((u) => u.split("/").includes(".project"))) {
+          this.#scanned.clear();
+          if (this.#ahead)
+            void this.#first().catch((e) => console.error("indexing a new project failed:", e));
+        }
         const work = new Map<string, { scope: ProjectScope; paths: Set<string> }>();
         for (const uri of uris) {
           const found = scopeOf(scopes, uri);
@@ -287,6 +294,20 @@ export class Indexes {
       }
       await this.reindex(scope);
     }
+  }
+
+  /** Reads the projects ahead of their first use, those there are and those made later. */
+  ahead(): Promise<void> {
+    this.#ahead = true;
+    return this.#first();
+  }
+
+  /** Scans the projects whose index never was. */
+  async #first(): Promise<void> {
+    const scopes = await scopesOf(this.#ws);
+    const known = await this.#server.scans(scopes.map((s) => s.project));
+    for (const [i, scope] of scopes.entries())
+      if (known[i] === null && !this.#scanned.has(scope.project)) await this.reindex(scope);
   }
 
   /** Brings an index up to date with the files at or under `prefix` (all: a scan). */

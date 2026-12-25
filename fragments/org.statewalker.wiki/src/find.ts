@@ -23,34 +23,40 @@ export async function find(
   const words = query.trim();
   if (!words) fail(SearchWiki, "no-query", {});
   const found: (SearchResult & { text: string })[] = [];
-  for (const w of await wikisFor(ctx, wiki)) {
-    const { results } = await ctx.runtime.run(Search, {
-      query: words,
-      under: w.uri,
-      limit,
-      extensions: WIKI_EXTENSIONS,
-      text: true,
+  const wikis = await wikisFor(ctx, wiki);
+  if (!wikis.length) return found;
+  // one search for all of them: the scores of two searches can't be compared
+  const { results } = await ctx.runtime.run(Search, {
+    query: words,
+    folders: wikis.map((w) => w.uri),
+    limit,
+    extensions: WIKI_EXTENSIONS,
+    text: true,
+  });
+  for (const h of results) {
+    // of a wiki inside another, the inner one
+    const w = wikis
+      .filter((w) => h.uri.startsWith(`${w.uri}/`))
+      .sort((a, b) => b.uri.length - a.uri.length)[0];
+    if (!w) continue;
+    const path = h.uri.slice(w.uri.length + 1);
+    // never a document under a dot folder of the wiki (the search skips them too)
+    if (path.split("/").some((p) => p.startsWith("."))) continue;
+    found.push({
+      wiki: w.id,
+      uri: h.uri,
+      path,
+      section: h.key,
+      title: h.title,
+      startLine: h.startLine,
+      endLine: h.endLine,
+      score: h.score,
+      snippet: h.snippet,
+      cite: citation(path, h.key),
+      text: h.text ?? "",
     });
-    for (const h of results) {
-      const path = h.uri.slice(w.uri.length + 1);
-      // never a document under a dot folder of the wiki (the search skips them too)
-      if (path.split("/").some((p) => p.startsWith("."))) continue;
-      found.push({
-        wiki: w.id,
-        uri: h.uri,
-        path,
-        section: h.key,
-        title: h.title,
-        startLine: h.startLine,
-        endLine: h.endLine,
-        score: h.score,
-        snippet: h.snippet,
-        cite: citation(path, h.key),
-        text: h.text ?? "",
-      });
-    }
   }
-  return found.sort((a, b) => b.score - a.score || a.uri.localeCompare(b.uri)).slice(0, limit);
+  return found;
 }
 
 /** The wikis the caller may read (`wiki` alone when given): a hidden folder is no wiki to them. */

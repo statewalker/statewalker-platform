@@ -26,6 +26,8 @@ The detail behind [`@statewalker/devkit.app.node`](../../packages/devkit.app.nod
 
 When fragments declare workflows or Durable Object classes, the build writes a module beside the entry that exports each class by its name. For workflows, the entry must export `workflows`.
 
+The files of the application's folder `shipped/<fragment id>/` go with every build, for the fragments that [declare them](core.sdk.md#shipped-files). In `web/build/shipped/` anyone who can open the page can fetch them, so they hold no secret.
+
 An asset that a fragment declares and does not have, or has and does not declare, stops the build.
 
 ## Serving a page: `servePage`

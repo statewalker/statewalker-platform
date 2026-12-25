@@ -27,6 +27,8 @@ The detail behind [`@statewalker/core.host.workerd`](../../packages/core.host.wo
 | `RUNTIME`, `FRAGMENT`, `PROFILE` | The Durable Object namespaces |
 | `AUTH_PUBLIC_KEY`, `AUTH_SECRET_KEY` | The keys that check and sign session tokens |
 | `LOADER` | A Worker Loader, when a fragment declares `bindings: { loader: true }` |
+| `SHIPPED` | The application's [shipped files](core.sdk.md#shipped-files): a static assets binding, or a disk on workerd |
+| `SHIPPED_URL` | Where they are served instead, for a page that runs in the tab |
 | `STORE` | The archive store, when fragments are installed at run time |
 
 The other variables are in [the core.host reference](core.host.md#the-cells).
@@ -47,6 +49,7 @@ It returns the text of a configuration for `workerd serve`. You write the file.
 | `workflows` | Its workflows: `catalogWorkflows(catalog)`, and `FRAGMENT_WORKFLOW` for loaded fragments |
 | `network` | Which addresses it may call. Public ones only, by default |
 | `loader` | Whether it has a Worker Loader |
+| `shipped` | The folder of the application's [shipped files](core.sdk.md#shipped-files), bound read-only as `SHIPPED` |
 
 | Result | Is |
 | --- | --- |
@@ -67,6 +70,7 @@ CellB reads a wrangler configuration. `wranglerWorkflows(catalog)` gives its `wo
 | `prefix` | The name of the runtime's Worker, and the start of the fragments' Worker names |
 | `compatibilityDate` | The Workers compatibility date |
 | `main` | The file each Worker starts from. `index.js` by default |
+| `ships(id)` | Whether the application ships files for that fragment. Its Worker then binds the folder `shipped` beside its configuration as `SHIPPED`, and answers no request with them |
 
 It returns the configuration of the runtime's Worker and one for each fragment with a server part.
 

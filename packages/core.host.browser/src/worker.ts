@@ -98,6 +98,9 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       fetch(new URL("./worker.js", base)).then((r) => r.text()),
     ]);
     if (base.searchParams.get("debug") === "1") config.vars = { ...config.vars, DEBUG_API: "1" };
+    // the application's shipped files, where the build put them: beside this worker
+    if (config.vars?.SHIPPED_URL)
+      config.vars.SHIPPED_URL = new URL(config.vars.SHIPPED_URL, base).href;
     // The gateway's key pair, made in this tab for its platform (the Worker holds it). No
     // development sign-in: `signIn` below is the page's.
     const keys = generateKeypair();
