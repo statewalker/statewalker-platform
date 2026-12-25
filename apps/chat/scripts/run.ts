@@ -55,6 +55,26 @@ else if (command === "browser") {
     );
     await sky.waitFor();
     console.log("   an open chat opened again comes to the front of its group (#347)");
+    // a search result opens its file at the page found
+    const made = await page.context().newPage();
+    await made.setContent(
+      ["Plan", "Rooms", "The kitchen deposit is paid."]
+        .map((text) => `<p style="break-after: page">${text}</p>`)
+        .join(""),
+    );
+    const base64 = (await made.pdf()).toString("base64");
+    await made.close();
+    await runIn(page, "system.files/write", { uri: "resource://notes/guide/report.pdf", base64 });
+    await runIn(page, "org.statewalker.search/show");
+    await page.getByPlaceholder("Search the projects").fill("kitchen deposit");
+    await page.getByPlaceholder("Search the projects").press("Enter");
+    await page.getByRole("button", { name: /^Open .*report\.pdf/ }).click();
+    await page.waitForFunction(
+      () => document.querySelector<HTMLInputElement>('input[aria-label="Page"]')?.value === "3",
+      undefined,
+      { timeout: 30_000 },
+    );
+    console.log("   a search result in a PDF opens it at its page");
   });
   console.log("\nOK: every step passed");
 } else if (command === "screenshots")

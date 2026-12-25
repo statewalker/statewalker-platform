@@ -67,6 +67,17 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
+/** The row (from 1) a line of the text (from 1) is in: a quoted field may hold line breaks. */
+export function rowOfLine(rows: readonly string[][], line: number): number {
+  let next = 1;
+  for (const [i, row] of rows.entries()) {
+    next += 1;
+    for (const value of row) next += value.match(/\r\n?|\n/g)?.length ?? 0;
+    if (line < next) return i + 1;
+  }
+  return Math.max(1, rows.length);
+}
+
 const letters = (column: number): string =>
   (column >= 26 ? letters(Math.floor(column / 26) - 1) : "") +
   String.fromCharCode(65 + (column % 26));

@@ -10,7 +10,7 @@ export const searchHelp: HelpContribution = {
       id: "search",
       group: "files",
       title: "Search in the files",
-      text: `View › Search finds words in the files of every project you can see, or only under a folder: notes, code and data, and the Word, Excel, PowerPoint, OpenDocument and PDF files this application can read. A click on a result opens its file.
+      text: `View › Search finds words in the files of every project you can see, or only under a folder: notes, code and data, and the Word, Excel, PowerPoint, OpenDocument and PDF files this application can read. A click on a result opens its file at the page, the slide, the rows, the heading or the lines found; with Ctrl, in a new tab.
 
 - Files that hold the words themselves come first.
 - **By meaning**: "car" finds a text on automobiles, in other languages too, where the application has a model for it. The texts stay here.

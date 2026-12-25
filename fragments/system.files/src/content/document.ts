@@ -1,6 +1,7 @@
 // What every reader of a file's content shares (the `MarkdownAdapter`s of this fragment and of
 // others): why a file can't be read, a document made of its sections, and the sections' keys.
 
+import { MAX_TITLE, sectionKeys } from "../addresses.js";
 import type {
   ContentBlock,
   ContentDocument,
@@ -8,6 +9,8 @@ import type {
   FileContent,
   UnreadableReason,
 } from "../api.js";
+
+export { MAX_TITLE, sectionKeys };
 
 const NEVER_TEXT =
   /\.(png|jpe?g|jfif|gif|webp|avif|hei[cf]|bmp|ico|tiff?|psd|raw|mp[34]|m4[av]|mov|avi|mkv|webm|wav|flac|og[agv]|opus|aac|zip|gz|tgz|bz2|xz|zst|7z|rar|tar|jar|war|iso|dmg|exe|dll|so|dylib|bin|o|a|class|pyc|wasm|woff2?|ttf|otf|eot|sqlite3?|db|parquet|safetensors|onnx)$/i;
@@ -62,31 +65,6 @@ export function decodeText(bytes: Uint8Array): string {
   }
   if (text.length > MAX_CONTENT) throw new Unreadable("too-large");
   return text.replace(/\r\n?/g, "\n");
-}
-
-/** The longest title of a section, and the longest key made of one. */
-export const MAX_TITLE = 300;
-
-/** Gives headings their keys: the words, lower case, joined by hyphens, numbered when they come
- * again. */
-export function sectionKeys(): (title: string) => string {
-  const used = new Set<string>();
-  const last = new Map<string, number>();
-  return (title) => {
-    const base =
-      title
-        .slice(0, MAX_TITLE)
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}\s-]/gu, "")
-        .trim()
-        .replace(/[\s-]+/g, "-") || "section";
-    let n = (last.get(base) ?? 0) + 1;
-    while (used.has(n === 1 ? base : `${base}-${n}`)) n++;
-    last.set(base, n);
-    const key = n === 1 ? base : `${base}-${n}`;
-    used.add(key);
-    return key;
-  };
 }
 
 /** A section and how its content is made, when it is asked for. */
