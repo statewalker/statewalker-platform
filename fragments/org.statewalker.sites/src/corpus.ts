@@ -45,6 +45,7 @@ export interface Corpus {
   files: string[];
   /** Chosen, and not read: no text can be had from them, or the limit was reached. */
   unread: string[];
+  passages: readonly PassageOf[];
   finder: Finder<PassageOf>;
   /** Whether a passage, by its fingerprint, is still in it. */
   has(passage: string): boolean;
@@ -177,6 +178,7 @@ export async function corpusOf(
     key,
     files: taken,
     unread: wanted.map((r) => r.path).filter((path) => !read.has(path)),
+    passages,
     has: (passage) => hashesOf.has(passage),
     finder: new Finder(passages, (p) => `${p.path} ${p.piece.title} ${p.piece.text}`),
     stands({ path, section, quote }) {

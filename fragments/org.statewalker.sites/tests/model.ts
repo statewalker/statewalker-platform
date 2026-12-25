@@ -20,8 +20,14 @@ export const model = {
   plant: {} as Record<string, Planted[]>,
   /** What a sentence that failed is written again as; nothing: left out. */
   again: {} as Record<string, Planted>,
+  /** Facts with one of these words are left out of a section, unless a person asked for them. */
+  omit: [] as string[],
+  /** Leaves them out even then. */
+  deaf: false,
   /** Pairs of sentences that disagree. */
   disagree: [] as [string, string][],
+  /** Answers without what was asked for, as an answer cut off does. */
+  cut: (_tool: string, _user: string): boolean => false,
   /** Throws for the requests it returns true for. */
   fails: (_tool: string, _user: string): boolean => false,
   /** Every request waits for it. */
@@ -34,17 +40,21 @@ export function reset(): void {
     plant: {},
     again: {},
     disagree: [],
+    omit: [],
+    deaf: false,
     fails: () => false,
+    cut: () => false,
     gate: Promise.resolve(),
   });
 }
 
-const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const files = (text: string) =>
   [...text.matchAll(/<file [^>]*>\n([\s\S]*?)\n<\/file>/g)].map((m) => m[1] as string);
 const topicOf = (user: string) => /^Topic: (.*)$/m.exec(user)?.[1] ?? "";
 
 export function answer(tool: string, user: string): object {
+  if (model.cut(tool, user)) return {};
   const topic = topicOf(user);
   if (tool === "facts") {
     const wanted = new Set(words(topic).filter((w) => w.length > 3));
@@ -57,10 +67,17 @@ export function answer(tool: string, user: string): object {
     return { facts, missing: [] };
   }
   if (tool === "section") {
-    const facts = [...user.matchAll(/^Fact (\d+): (.*)$/gm)].map((m) => ({
+    const wanted = /^A person asked for these.*$/m.exec(user)?.[0] ?? "";
+    const omitted = (m: RegExpMatchArray) =>
+      model.omit.some((w) => m[2]?.includes(w)) &&
+      (model.deaf || !new RegExp(`Fact ${m[1]}\\b`).test(wanted));
+    const found = [...user.matchAll(/^Fact (\d+): (.*)$/gm)].filter((m) => !omitted(m));
+    const facts = found.map((m) => ({
       text: m[2],
       facts: [Number(m[1])],
     }));
+    // more does not fit in an answer
+    if ((user.match(/^Fact \d+: /gm)?.length ?? 0) > 60) return {};
     const planted = (model.plant[topic] ?? []).map((p) => ({ facts: [1], ...p }));
     return { paragraphs: [{ statements: [...facts, ...planted] }] };
   }
@@ -101,6 +118,34 @@ export function answer(tool: string, user: string): object {
           sections: [{ title: "Payments", description: "What was paid" }],
         },
       ],
+    };
+  // every line of a passage is a fact
+  if (tool === "everything")
+    return {
+      facts: files(user).flatMap((passage, i) =>
+        passage
+          .split("\n")
+          .filter((line) => line && !line.startsWith("#"))
+          .map((line) => ({ passage: i + 1, statement: line, quote: line })),
+      ),
+    };
+  // the last topic a word of whose title it has
+  if (tool === "topics") {
+    const topics = [...user.matchAll(/^Topic (\d+): (?:.* > )?(.*)$/gm)];
+    return {
+      facts: [...user.matchAll(/^Fact (\d+)\n<file [^>]*>\n(.*)$/gm)].map((m) => {
+        const said = words(m[2] as string);
+        const topic = topics.findLast((t) => words(t[2] as string).some((w) => said.includes(w)));
+        return { fact: Number(m[1]), topic: Number(topic?.[1] ?? 0), subject: said[1] };
+      }),
+    };
+  }
+  if (tool === "said")
+    return {
+      facts: [...user.matchAll(/^Fact (\d+): (.*)\n<file>\n([\s\S]*?)\n<\/file>/gm)].map((m) => {
+        const sentences = new Set(words(m[3] as string));
+        return { fact: Number(m[1]), said: words(m[2] as string).every((w) => sentences.has(w)) };
+      }),
     };
   return { problems: [] };
 }

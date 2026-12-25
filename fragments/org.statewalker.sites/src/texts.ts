@@ -7,6 +7,9 @@ export const TEXTS = {
   "action.page": "Write This Page Again",
   "action.rewrite": "Rewrite with a Remark…",
   "action.stop": "Stop Writing",
+  "action.measure": "Measure What It Uses of Its Files…",
+  "action.stop.measure": "Stop Measuring",
+  "action.facts": "Add the Facts Left Out",
   "new.title": "Write a site",
   "new.message":
     "The assistant writes its pages from the files you choose, and links each statement to its source.",
@@ -24,9 +27,14 @@ export const TEXTS = {
   "rewrite.message": "It is written again from the same sources, and verified.",
   "rewrite.remark": "What should be different?",
   "rewrite.do": "Rewrite",
+  "measure.title": "Measure “{site}”?",
+  "measure.message":
+    "The assistant reads every file of the site, lists the facts they state, and looks for each one in the site. Files: {files}. Requests to the model: about {requests}.",
+  "measure.do": "Measure",
   cancel: "Cancel",
   "job.write": "Write {site}",
   "job.page": "Write {page}",
+  "job.measure": "Measure {site}",
   "job.auto": "Bring {site} up to date",
   // where a page stands, in the explorer
   "state.planned": "Planned",
@@ -77,6 +85,30 @@ export const TEXTS = {
   "report.sample": "Check these yourself",
   "report.sample.text":
     "Statements picked at random: {count}, each with the words it rests on. Do the words say it?",
+  // how much of its files it uses
+  "coverage.title": "What {site} uses of its files",
+  "coverage.figure": "Measure",
+  "coverage.precision": "Precision",
+  "coverage.precision.text": "{count} of the site's {all} statements are supported by the files",
+  "coverage.recall": "Recall",
+  "coverage.recall.text": "{count} of the files' {all} facts about its topics are in the site",
+  "coverage.f1": "F1",
+  "coverage.f1.text": "Both in one number (their harmonic mean)",
+  "coverage.limit":
+    "A model lists the facts, sorts them and looks for them, and can be wrong: a fact it did not see in a file is not counted. Each fact listed here holds the exact words of its file.",
+  "coverage.unmeasured":
+    "Not measured, because it changed since or got no answer: {count}. Measure again to count it.",
+  "coverage.left": "Facts left out",
+  "coverage.left.none": "Every fact found about the site's topics is in it.",
+  "coverage.left.text":
+    "Tick those the site does not need: they are no longer counted. Then choose Add the Facts Left Out in this file's menu, and the others are written into their pages.",
+  "coverage.more": "Not listed here: {count} more.",
+  "coverage.others": "Facts of no topic",
+  "coverage.others.text":
+    "They are not counted. To have them in the site, add a topic to its contents page.",
+  "coverage.others.unnamed": "Other",
+  "coverage.unsupported": "Statements the files do not support",
+  "coverage.skipped": "Ticked as not needed",
   // the notifications
   "notice.written": "{site} is up to date with its files. Pages written: {count}",
   "notice.left":

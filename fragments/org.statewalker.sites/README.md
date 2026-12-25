@@ -1,6 +1,6 @@
 # @statewalker/fragment.sites
 
-Sites the assistant writes from your files: you choose the files and a tree of topics, and it writes a folder of Markdown pages where every statement links the exact words it rests on. Nothing is kept that the files do not say: each statement is verified before its page is saved, and a report lists what was rewritten, removed or found to disagree.
+Sites the assistant writes from your files: you choose the files and a tree of topics, and it writes a folder of Markdown pages where every statement links the exact words it rests on. Nothing is kept that the files do not say: each statement is verified before its page is saved, and a report lists what was rewritten, removed or found to disagree. Another measures how much of the files the site uses.
 
 ## Provides
 
@@ -12,6 +12,8 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 | `new` | Write a Site from Files… | write | agent, mcp | `no-folder`, `no-files`, `not-a-name`, `exists`, `read-only`, `no-model` |
 | `write` | Write the Site | write | agent, mcp | `no-site`, `read-only`, `no-model`, `busy` |
 | `rewrite` | Rewrite with a Remark… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
+| `measure` | Measure What It Uses of Its Files… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
+| `add-facts` | Add the Facts Left Out | write |  | `no-site`, `read-only`, `no-model`, `busy`, `nothing-left` |
 | `status` | Site Status | read | agent, mcp | `no-site` |
 
 **Adapters and resource views**
@@ -60,7 +62,13 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 - **Its sources** are read through the build fragment's `Products`, so whatever a fragment can read as a document (Markdown, text, Word, Excel, PowerPoint, OpenDocument, PDF) can be a source. A site's own folder and other sites' never are. Neither is a file that fewer people may read than the site: the site would show it to them. A file hidden from a reader later goes from the pages and the report the next time the site is written; a change of the access rules alone starts nothing, so write the site again after one. At most 1,000 files and 20 million characters are read.
 - **Its pages** are Markdown files anyone can read, move and version. A number after a statement links the file and shows the words. What a person writes on a page stays whenever the page is written again: paragraphs under their heading, headings of their own, the page's properties, and what comes after the list of sources. Text the model wrote and a person changed counts as theirs. A file of a page's name that stood there before is left as it is, until Write This Page Again is asked for it. Paragraphs the files do not support are listed in the report.
 - `new` asks for a name and the sources, proposes the contents from the files' headings, writes `contents.md`, opens it and asks whether to write the pages. With `name`, it asks nothing. `write` writes every page that is not current, or the one `uri` names (`page`), with a `remark`. `rewrite` asks for the remark. `status` says where each page stands. Writing needs write access to the site's folder, and is a job of its caller: they follow and stop it as any other.
-- **In the explorer**: where each page stands (planned, writing, out of date, nothing found, failed) and, in the context menus, Write a Site from This Folder…, Write the Site, Write This Page Again, Rewrite with a Remark… and Stop Writing.
+- `measure` asks whether to, naming the files and about how many requests it takes, then reads the site's files to the end and writes `coverage-report.md` in its folder:
+  - **Precision**: of what the site's pages say, a person's paragraphs too, the share its files support, judged again.
+  - **Recall**: of the facts in the files about the site's topics, the share the site says. A fact of no topic is not counted; it is listed by subject, for whoever wants a topic for it.
+  - **F1**: their harmonic mean.
+
+  Each fact left out is listed with its file and exact words. One ticked there is not needed, and no longer counted. `add-facts` writes the pages of the others again with them, 100 for a topic at once and 240 in all; a page a person wrote is left as it is. What changed after a measurement is told as not measured until the next one, which reads only what changed. At most 2 million characters are read; the files after them are listed as unread.
+- **In the explorer**: where each page stands (planned, writing, out of date, nothing found, failed) and, in the context menus, Write a Site from This Folder…, Write the Site, Write This Page Again, Rewrite with a Remark…, Measure What It Uses of Its Files…, Add the Facts Left Out (on the report) and Stop Writing.
 - **When a source changes**, the pages of the sites written here are brought up to date by a job of the runtime's own once the files rest (setting `quiet`), at most `limit` pages at a time. A page a person edited is then only marked. With no model answering (its key is held by a page of the owner's), nothing starts until the next change or Write.
 
 ## Requires
@@ -88,12 +96,13 @@ An application includes it by listing `org.statewalker.sites` and `org.statewalk
 4. **Verification.** Code checks that each reference holds its words, that every number stands in them, and that a total is what its numbers make. Another request, which sees only the sentences and the words they rest on, judges whether they say it. A third looks at the section as a whole for sentences off the topic, repeated or contradicting each other. One that fails is written again once, checked again, and removed if it fails again.
 5. **Between pages.** Sentences of different topics that speak of the same things are compared, and those that cannot both be true are listed in the report, `verification.md`, with twenty statements picked at random for a person to check.
 
-The model does part of the verification, and can be wrong: the report says so. Where a run stands is kept in the site's `.site/state.json` after each request, so a run cut by a restart goes on from there. That file is the members' like the pages: evidence in it is checked against the files again before it is used.
+The model does part of the verification, and can be wrong: the report says so. So it is for a measurement: it lists the facts of each passage, sorts them into the topics, and looks for each one among the site's sentences nearest to it; code only checks that a fact's words stand in its file, and counts. Where a run stands is kept in the site's `.site/state.json` (a measurement's in `.site/coverage.json`) after each request, so a run cut by a restart goes on from there. That file is the members' like the pages: evidence in it is checked against the files again before it is used.
 
 ## Test
 
 - `tests/sites.test.ts`, with a model that follows rules: planted statements without support, with a wrong number, a wrong total or a wrong reference are removed; a change rewrites its pages only; a person's text stays; two sites that do not start each other; pages that only get marked; failures; a new site.
 - `tests/access.test.ts`: a file hidden from some of the site's readers is never used; states and actions per member; the report after a file was hidden; a run that goes on after the runtime slept, or whose steps are taken twice at once; the dialogs.
+- `tests/coverage.test.ts`: the figures against a count by hand; nothing asked twice; facts ticked and added; a person's text; a file hidden since; a model that goes away; who is offered what.
 - `tests/run.test.ts`: a run stopped around a page's writing, with the page or its files changed meanwhile; a page that cannot be written; one that stood there before.
 - `tests/core.test.ts`: contents, masks, words, pages and the checks of code. `tests/contract.test.ts`: the contract and the texts in every language (de, fr, ru).
 

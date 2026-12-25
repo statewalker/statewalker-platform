@@ -2,21 +2,11 @@
 // loaded apart from the runtime half: the snapshots (saved answers and reports), kept in the
 // fragment's instance (one per app runtime), so they survive the runtime's sleep, and which
 // resources a caller may read (`access.check`). The wikis' index is the search fragment's
-// (statewalker/statewalker-root#862). It starts the background re-index jobs and carries their
-// steps to the runtime half and back (workflow.ts, background.ts; statewalker-platform#323).
+// (statewalker/statewalker-root#862).
 
-import { defineServer, failed, type ServerOf, workflowOf } from "@statewalker/core.sdk";
+import { defineServer, failed, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import {
-  type Answer,
-  REINDEX_FLOW,
-  type ReindexParams,
-  type Snapshot,
-  type SnapshotInfo,
-  type WikiStoreApi,
-} from "./api.js";
-import type { IndexRequest } from "./events.js";
-import { type Indexed, indexedEvent, ReindexFlow } from "./workflow.js";
+import type { Answer, Snapshot, SnapshotInfo, WikiStoreApi } from "./api.js";
 
 /** Its stored state: each member's snapshots (`snapshot/<user>/<id>`; the answers as the
  * contract's commands checked them), and the sequence their ids come from (`snapshots/next`). */
@@ -32,24 +22,6 @@ const state = {
 };
 
 const methods = {
-  // ---- the background re-index (workflow.ts): the runtime half starts it as the runtime's own
-  // work; each step asks the runtime half through the instance, and its answer goes back to the
-  // job as an event.
-  /** Starts a re-index job of `params.wikis` (as the call's principal: the runtime, called with
-   * no caller): its id. */
-  startReindex: async ({ jobs }, title: string, params: ReindexParams): Promise<string> => {
-    if (!jobs) throw new Error("This host runs no Workflows");
-    return jobs.start(ReindexFlow, { title, params, resources: params.wikis });
-  },
-  /** A step of job `job` asks the runtime half to index `wiki`. */
-  requestIndex: ({ emit }, job: string, step: number, wiki: string): void => {
-    emit({ type: "index", job, step, wiki } satisfies IndexRequest);
-  },
-  /** The runtime half's answer to step `step` of job `job`. */
-  indexed: async (ctx, job: string, step: number, report: Indexed): Promise<void> => {
-    const instance = await workflowOf(ctx, ReindexFlow).get(job);
-    await instance.sendEvent({ type: indexedEvent(step), payload: report });
-  },
   /** Which of `uris` the caller may read. */
   visible: async ({ access }, uris: string[]): Promise<string[]> => {
     const allowed = await access.check(uris);
@@ -96,8 +68,4 @@ const methods = {
   },
 } satisfies ServerOf<WikiStoreApi, typeof state>; // the gateway's methods, each with its context
 
-// the background re-index, a job per batch of changed wikis (statewalker-platform#323)
-export const server = defineServer(methods, {
-  state,
-  workflows: { [REINDEX_FLOW]: ReindexFlow },
-});
+export const server = defineServer(methods, { state });

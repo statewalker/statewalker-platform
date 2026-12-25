@@ -1,4 +1,4 @@
-// The wiki's test application for its background re-index (statewalker-platform#323,
+// The wiki's test application for how its index follows its pages (statewalker-platform#323,
 // statewalker/statewalker-root#883): the fragment, the search fragment that keeps its index,
 // org.statewalker.build whose chain fills it,
 // system.files (the projects' storages and the change stream), system.jobs (its jobs for people),

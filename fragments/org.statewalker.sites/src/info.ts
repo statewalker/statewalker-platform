@@ -12,9 +12,9 @@ import {
   ProjectFiles,
 } from "@statewalker/system.files/api";
 import { CancelJob } from "@statewalker/system.jobs/api";
-import { NewSite, type PageState, RewritePage, WriteSite } from "./api.js";
+import { AddFacts, MeasureSite, NewSite, type PageState, RewritePage, WriteSite } from "./api.js";
 import { mayWrite, pageOf, problemsOf, siteFor } from "./commands.js";
-import { REPORT } from "./contents.js";
+import { COVERAGE, REPORT } from "./contents.js";
 import type { SitePlace } from "./corpus.js";
 import { sayIn, sitesOf } from "./sites.js";
 
@@ -134,7 +134,11 @@ export const fileActions = () =>
             if (theirs)
               return [
                 {
-                  title: say("action.stop"),
+                  title: say(
+                    (await sites.measuring.runs(site.uri, job.id))
+                      ? "action.stop.measure"
+                      : "action.stop",
+                  ),
                   icon: "square",
                   command: CancelJob.id,
                   args: { job: job.id },
@@ -144,7 +148,26 @@ export const fileActions = () =>
           const file = pageOf(scope, site, uri as string);
           if (file === REPORT) return [];
           const whole = { title: say("action.write"), icon: "file-pen", command: WriteSite.id };
-          if (!file) return [{ ...whole, args: { uri } }];
+          const measure = {
+            title: say("action.measure"),
+            icon: "list-checks",
+            command: MeasureSite.id,
+            args: { uri },
+          };
+          if (file === COVERAGE)
+            return [
+              {
+                title: say("action.facts"),
+                icon: "file-plus",
+                command: AddFacts.id,
+                args: { uri },
+              },
+              measure,
+            ];
+          if (!file) {
+            const written = Object.values((await sites.state(site.uri)).pages).some((p) => p.saved);
+            return [{ ...whole, args: { uri } }, ...(written ? [measure] : [])];
+          }
           const { pages } = await sites.contents(site);
           if (!pages.some((p) => p.file === file)) return [];
           return [

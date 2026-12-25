@@ -41,6 +41,19 @@ export function codeCheck(
 /** A difference may be told without its sign ("spent 200 less"). */
 const same = (a: number, b: number) => Math.abs(Math.abs(a) - Math.abs(b)) < 1e-6;
 
+/** A statement with the words it rests on, as it is given to whoever judges it. */
+export function claimOf(statement: Statement, facts: ReadonlyMap<string, Fact>) {
+  const note = noteOf(statement, facts);
+  return {
+    text: statement.text,
+    quotes: statement.facts.flatMap((id) => {
+      const fact = facts.get(id);
+      return fact ? [{ path: fact.path, text: fact.quote }] : [];
+    }),
+    ...(note ? { note } : {}),
+  };
+}
+
 /** What the model that judges a statement is told to look at. */
 export function noteOf(statement: Statement, facts: ReadonlyMap<string, Fact>): string | undefined {
   const source = statement.facts.map((id) => facts.get(id)?.quote ?? "").join("\n");
