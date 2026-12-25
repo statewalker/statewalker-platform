@@ -3,7 +3,8 @@
 // the files were already found.
 
 import { EditorProvider, PortableTextEditable, useEditor } from "@portabletext/editor";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Links, Target } from "../client/links.js";
 import { schemaDefinition } from "../client/schema.js";
@@ -18,8 +19,12 @@ const LAMP: Target = { key: "a", label: "Lamp room", href: "Lamp%20room.md" };
 
 async function field(targets: (text: string) => Promise<Target[]>) {
   let editor: ReturnType<typeof useEditor> | undefined;
+  // the editor drops what it is told before it has taken its first value
+  const ready = vi.fn();
   const Take = () => {
-    editor = useEditor();
+    const own = useEditor();
+    editor = own;
+    useEffect(() => own.on("ready", ready).unsubscribe, [own]);
     return null;
   };
   const span = { _type: "span", _key: "s", text: "Hello", marks: [] };
@@ -40,6 +45,7 @@ async function field(targets: (text: string) => Promise<Target[]>) {
       />
     </EditorProvider>,
   );
+  await waitFor(() => expect(ready).toHaveBeenCalled());
   const input = screen.getByRole("textbox", { name: "Link" });
   const type = (value: string) => act(async () => fireEvent.change(input, { target: { value } }));
   const enter = () => act(async () => fireEvent.keyDown(input, { key: "Enter" }));
@@ -57,8 +63,8 @@ test("Enter before the files are found waits for them", async () => {
   await enter();
   expect(close).not.toHaveBeenCalled();
   await act(async () => answer([LAMP]));
-  expect(links()).toEqual(["Lamp%20room.md"]);
-  expect(close).toHaveBeenCalled();
+  await waitFor(() => expect(links()).toEqual(["Lamp%20room.md"]));
+  await waitFor(() => expect(close).toHaveBeenCalled());
 });
 
 test("another name typed meanwhile is the one that counts", async () => {
@@ -76,11 +82,11 @@ test("a file is found by its path too; an address nobody has is written so that 
   const one = await field(asked);
   await one.type("Rooms/Lamp room");
   await one.enter();
-  expect(one.links()).toEqual(["Lamp%20room.md"]);
+  await waitFor(() => expect(one.links()).toEqual(["Lamp%20room.md"]));
   cleanup();
   const other = await field(asked);
   await other.type("./My plans (old)/a.md");
   await other.enter();
-  expect(other.links()).toEqual(["./My%20plans%20%28old%29/a.md"]);
+  await waitFor(() => expect(other.links()).toEqual(["./My%20plans%20%28old%29/a.md"]));
   expect(asked).toHaveBeenCalledTimes(1);
 });
