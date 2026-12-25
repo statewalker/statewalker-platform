@@ -100,7 +100,7 @@ catalog:
   "@portabletext/plugin-typeahead-picker": ^7.0.32
   d3: ^7.9.2
   htl: ^1.0.0
-  "marked": ^16.0.0
+  "marked": ^18.4.4
   wrangler: ^4.150.0
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1
   # MCP 2026-07-28 (statewalker/statewalker-root#921): the official client, and Ajv for the
