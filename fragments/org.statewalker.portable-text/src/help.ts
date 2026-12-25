@@ -56,7 +56,7 @@ To see the Markdown itself, choose **Open With…** on the file in the explorer.
 
 The button beside a result shows its code. A cell whose language is **js cell echo** always shows it. A code block that is not marked **cell** never runs.
 
-Cells run apart from the page: they can't load anything from the network, and can't reach your other files or your account. In a note from someone you don't trust, a cell could still pass on what that note itself holds. To be asked before a note's cells run, turn off **Run the cells of a note** in the settings.`,
+Cells run apart from the page: they can't load anything from the network, and can't reach your other files or your account. In a note from someone you don't trust, a cell could still pass on what that note itself holds. So each note asks before its cells run; to run them as soon as a note opens, turn on **Run the cells of a note** in the settings.`,
       keywords: [
         "observable",
         "javascript",

@@ -21,7 +21,7 @@ Edits a Markdown file as rich text, built on Portable Text: the note's propertie
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
 | `org.statewalker.portable-text/links-from-top` | `false` | Links from the top of the project (boolean, group `files.editors`) |
-| `org.statewalker.portable-text/run-cells` | `true` | Run the cells of a note (boolean, group `files.editors`) |
+| `org.statewalker.portable-text/run-cells` | `false` | Run the cells of a note (boolean, group `files.editors`) |
 
 **Halves**
 
@@ -51,7 +51,7 @@ Edits a Markdown file as rich text, built on Portable Text: the note's propertie
   - **The card beside a link**, after the pointer rests on it, shows the note it leads to, or the part under its heading. For a note that isn't there it offers Create note.
   - Its **tools** are in the page's toolbox and in the Edit, Format, Insert and View menus (`context.tools`), and its headings in the page's Outline panel.
 - `./styles.css`: the tables' styles, which an application imports after the page's own.
-- A setting, `links-from-top` ("Links from the top of the project", off): how the links picked while writing are addressed. Another, `run-cells` ("Run the cells of a note", on): off, each note asks before its cells run.
+- A setting, `links-from-top` ("Links from the top of the project", off): how the links picked while writing are addressed. Another, `run-cells` ("Run the cells of a note", off): on, the cells of a note run as it opens; off, each note asks first.
 - No commands or server part.
 
 ## Requires
