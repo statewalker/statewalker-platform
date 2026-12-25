@@ -14,21 +14,23 @@ import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { readBytes, Unreadable } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { ID as PDF, PDF_VIEWER, PdfReader, type PdfReaderApi } from "./api.js";
+import { ID, PDF_VIEWER, PdfReader, type PdfReaderApi } from "./api.js";
 import { pdfDocument } from "./document.js";
+import { fileInfo } from "./file-info.js";
 import { pdfHelp } from "./help.js";
 import { LIMITS } from "./pages.js";
 import type { server } from "./server.js";
 import { views } from "./views.js";
 
 export default defineFragment({
-  id: PDF,
+  id: ID,
   title: "PDF",
   requires: [FileContent, L10n],
   bindings: { loader: true },
   client: { source: "../client/client.tsx", components: [PDF_VIEWER] },
   contributes: [
     ...views(),
+    ...fileInfo(),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => pdfHelp }) }),
     // its server part, as the runtime: the file's bytes come from the resource
     adapter<PdfReaderApi, typeof server>(PdfReader, (f) => {

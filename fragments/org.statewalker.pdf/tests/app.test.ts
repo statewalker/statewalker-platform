@@ -8,7 +8,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
-import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import { FilesInfo, OpenResource, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -57,4 +57,13 @@ test("a stranger opens no PDF", async () => {
   const { app, run } = await pdfRuntime();
   await run(WriteFile, { uri: DOC, text: PDF });
   await expect(app.runAs("mallory", OpenResource, { uri: DOC })).rejects.toThrow();
+}, 60_000);
+
+test("a PDF has a preview in its details, drawn by the page; a list is told nothing", async () => {
+  const { run } = await pdfRuntime();
+  await run(WriteFile, { uri: DOC, text: PDF });
+  const { files: details } = await run(FilesInfo, { uris: [DOC], detailed: true });
+  expect(details[0].preview).toEqual({ uri: DOC, mime: "application/pdf" });
+  const { files: list } = await run(FilesInfo, { uris: [DOC] });
+  expect(list).toEqual([]);
 }, 60_000);

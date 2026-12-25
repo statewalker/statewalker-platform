@@ -135,7 +135,18 @@ export interface ClientRenderer {
   /** Adds menu items only a page can run (a folder picker needs a user gesture) to the
    * workbench's menu `menu` ("file", "edit", …). */
   pageItems?(menu: string, items: readonly PageItem[]): void;
+  /** Draws small pictures of the files of a MIME type a browser has no image of (a PDF's first
+   * page), for whatever shows files. */
+  thumbnail?(mime: string, draw: DrawThumbnail): void;
 }
+
+/** A small picture of a file, from its bytes, within `width` and `height` pixels; nothing when it
+ * has none. A file may be written by anyone: `signal` aborts when it took too long, and the work
+ * must end then. */
+export type DrawThumbnail = (
+  bytes: Uint8Array,
+  options: { width: number; height: number; signal: AbortSignal },
+) => Promise<Blob | undefined>;
 
 /** A translation of the page: a key of the workbench's texts, its English, its parameters. */
 export type PageTranslate = (
