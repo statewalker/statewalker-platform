@@ -157,6 +157,75 @@ test("the properties an edit is not about stay as they were", () => {
   );
 });
 
+test("topics whose lines say the same are never taken for one another", () => {
+  const text = "- [A](a.md)\n  - Summary\n- [B](b.md)\n  - Summary\n- [C](c.md)\n  - Summary\n";
+  const [, a, , b, , c] = itemsOf(text).map((x) => x.id) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  expect(new Set([a, b, c]).size).toBe(3);
+  const renamed = make(text, { do: "title", at: a, title: "Overview" });
+  expect(tree(make(renamed, { do: "remove", at: b }))).toEqual([
+    "A <a.md>",
+    "  Overview",
+    "B <b.md>",
+    "C <c.md>",
+    "  Summary",
+  ]);
+  // the last one left is named by its line alone: an older name is refused
+  const one = make(renamed, { do: "remove", at: b });
+  expect(edit(one, { do: "remove", at: b })).toEqual({ refused: "changed" });
+  // equal in all: which one is meant cannot be told once one is gone
+  const twins = "- [A](a.md)\n  - Same\n  - Same\n  - Same\n";
+  const [, first, second] = itemsOf(twins).map((x) => x.id) as [string, string, string];
+  const less = make(twins, { do: "remove", at: first });
+  expect(edit(less, { do: "remove", at: second })).toEqual({ refused: "changed" });
+});
+
+test("siblings at different depths stay siblings", () => {
+  const text = "- [A](a.md)\n    - B\n      - Under B\n  - C\n- [D](d.md)\n";
+  const up = make(text, { do: "move", at: id(text, "C"), to: "up" });
+  expect(tree(up)).toEqual(["A <a.md>", "  C", "  B", "    Under B", "D <d.md>"]);
+  expect(make(up, { do: "move", at: id(up, "C"), to: "down" })).toBe(text);
+  const added = make(text, { do: "add", at: id(text, "A"), under: true, title: "N", page: false });
+  expect(tree(added)).toEqual(["A <a.md>", "  B", "    Under B", "  C", "  N", "D <d.md>"]);
+  const inside = make(text, { do: "move", at: id(text, "D"), to: "in" });
+  expect(tree(inside)).toEqual(["A <a.md>", "  B", "    Under B", "  C", "  D <d.md>"]);
+});
+
+test("comments among the properties stay", () => {
+  const text = `---
+sources:
+  # the contracts
+  - src/**
+  # nobody reads these
+  - '!old/**'
+
+# who owns this page
+owner: alice
+when-files-change: mark
+# mark because legal reviews
+lang: fr
+---
+# X
+`;
+  expect(changed(text, make(text, { do: "when", change: "rewrite" }))).toEqual([
+    ["when-files-change: rewrite"],
+    ["when-files-change: mark"],
+  ]);
+  const next = make(text, { do: "sources", sources: ["src/**", "Dupont, Martin/**"] });
+  expect(changed(text, next)).toEqual([['  - "Dupont, Martin/**"'], ["  - '!old/**'"]]);
+  expect(parseContents(next).sources).toEqual(["src/**", "Dupont, Martin/**"]);
+  const inline = "---\nsources: [a, b]\nowner: x\n---\n# X\n";
+  expect(make(inline, { do: "sources", sources: ["b"] })).toBe(
+    '---\nsources:\n  - "b"\nowner: x\n---\n# X\n',
+  );
+});
+
 test("any chain of edits leaves the text around the tree alone", () => {
   let seed = 7;
   const pick = (n: number) => {

@@ -91,6 +91,18 @@ when-files-change: mark
 `);
 }, 60_000);
 
+test("a path with a comma stays one path, given or typed", async () => {
+  const a = await setup();
+  const p = await page(a);
+  const paths = ["**", "!Contracts, private/**"];
+  await a.app.run(EditContents, { uri: SITE, do: "sources", sources: paths });
+  await p.tab.until(() => p.now().sources[1]?.source === paths[1]);
+  await p.act("edit", { do: "sources" });
+  await p.answer("Change the Files…", "ok", '"!Contracts, private/**", src/**');
+  await p.tab.until(() => p.now().sources[1]?.source === "src/**");
+  expect(p.now().sources.map((x: Json) => x.source)).toEqual([paths[1], "src/**"]);
+}, 60_000);
+
 test("a page goes only once its removal is confirmed", async () => {
   const a = await setup();
   const p = await page(a);

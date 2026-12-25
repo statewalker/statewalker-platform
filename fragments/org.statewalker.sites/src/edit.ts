@@ -1,7 +1,7 @@
 // Edits of a contents page's text, one at a time: a topic renamed, described, added, removed or
 // moved, and the page's sources. Only the lines an edit is about change; what a person wrote
-// around the tree stays. A topic is named by its line and what the line says, so an edit made on
-// an older text finds its topic again, or is refused.
+// around the tree stays. A topic is named by what its line says, and lines that say the same by
+// where they stand too, so an edit made on an older text finds its topic again, or is refused.
 
 import {
   fileFor,
@@ -58,9 +58,9 @@ function bodyOf(lines: readonly string[]): number {
 /** The tree's lines, in order. */
 export function itemsOf(text: string): Item[] {
   const lines = text.split(/\r?\n/);
-  const seen = new Map<string, number>();
   const out: Item[] = [];
   const above: Item[] = [];
+  const parents = new Map<Item, Item | undefined>();
   for (let i = bodyOf(lines); i < lines.length; i++) {
     const line = lines[i] as string;
     const m = ITEM.exec(line);
@@ -69,24 +69,55 @@ export function itemsOf(text: string): Item[] {
     if (!title) continue;
     const indent = indentOf(line);
     while (above.length && (above.at(-1)?.indent ?? 0) >= indent) above.pop();
-    // equal lines are told apart by their order
-    const said = hashOf(line.trim());
-    const n = seen.get(said) ?? 0;
-    seen.set(said, n + 1);
     const item: Item = {
-      id: `${said}.${n}`,
+      id: "",
       line: i,
       end: endOf(lines, i, indent),
       indent,
       title,
       description,
-      ...(above.length && { parent: above.at(-1)?.id }),
       ...(href !== undefined && { href }),
     };
+    parents.set(item, above.at(-1));
     out.push(item);
     above.push(item);
   }
+  const said = (item: Item) => (lines[item.line] as string).trim();
+  const path = (item: Item): string => {
+    const parent = parents.get(item);
+    return `${parent ? path(parent) : ""}\n${said(item)}`;
+  };
+  // Lines that say the same are told apart by what they stand under and what is under them; those
+  // equal in that too, by their order and number: one more or less, and none is taken for another.
+  named(out, said, (item, name, alike) => {
+    item.id = name;
+    if (alike.length > 1)
+      item.id += `.${hashOf([path(item), ...lines.slice(item.line, item.end)].join("\n"))}`;
+  });
+  named(
+    out,
+    (item) => item.id,
+    (item, _, alike) => {
+      if (alike.length > 1) item.id += `.${alike.indexOf(item)}.${alike.length}`;
+    },
+  );
+  for (const item of out) {
+    const parent = parents.get(item);
+    if (parent) item.parent = parent.id;
+  }
   return out;
+}
+
+/** Gives each item its name, with the items `of` says the same of. */
+function named(
+  items: readonly Item[],
+  of: (item: Item) => string,
+  give: (item: Item, name: string, alike: readonly Item[]) => void,
+) {
+  const groups = new Map<string, Item[]>();
+  for (const item of items) groups.set(of(item), [...(groups.get(of(item)) ?? []), item]);
+  for (const [said, alike] of groups)
+    for (const item of alike) give(item, item.id || hashOf(said), alike);
 }
 
 /** The line after an item's last one: its own text goes on, and the items under it. */
@@ -138,7 +169,8 @@ export function edit(text: string, e: Edit, taken: Iterable<string> = []): Edite
     }
     const last = items.filter((x) => x.parent === undefined).at(-1);
     const after = item ?? last;
-    const child = item && items.find((x) => x.parent === item.id);
+    // as the last one there: siblings may stand at different depths, each no deeper than the last
+    const child = item && items.findLast((x) => x.parent === item.id);
     const indent = e.under && item ? (child?.indent ?? item.indent + 2) : (after?.indent ?? 0);
     let line = after?.end ?? lines.length;
     if (!after) {
@@ -166,6 +198,12 @@ export function edit(text: string, e: Edit, taken: Iterable<string> = []): Edite
   return move(lines, items, item, e.to, done);
 }
 
+/** The lines, `by` columns deeper. */
+const shifted = (lines: readonly string[], by: number) =>
+  lines.map((line) =>
+    by && line.trim() ? " ".repeat(Math.max(0, indentOf(line) + by)) + line.trimStart() : line,
+  );
+
 function move(
   lines: string[],
   items: readonly Item[],
@@ -184,8 +222,9 @@ function move(
     const [first, second] = to === "up" ? [other, item] : [item, other];
     // what stands between the two, an empty line say, stays between them
     const between = lines.slice(first.end, second.line);
-    const upper = lines.slice(first.line, first.end);
-    const lower = lines.slice(second.line, second.end);
+    // each takes the depth of its new place
+    const upper = shifted(lines.slice(first.line, first.end), second.indent - first.indent);
+    const lower = shifted(lines.slice(second.line, second.end), first.indent - second.indent);
     lines.splice(first.line, second.end - first.line, ...lower, ...between, ...upper);
     return done(to === "up" ? first.line : first.line + lower.length + between.length);
   }
@@ -193,48 +232,57 @@ function move(
   if (!under) return { refused: "edge" };
   if (to === "out" && item.href === undefined && under.parent === undefined)
     return { refused: "section" };
-  const child = items.find((x) => x.parent === under.id);
+  const child = items.findLast((x) => x.parent === under.id);
   const indent = to === "in" ? (child?.indent ?? under.indent + 2) : under.indent;
-  const moved = block.map((line) =>
-    line.trim()
-      ? " ".repeat(Math.max(0, indentOf(line) + indent - item.indent)) + line.trimStart()
-      : line,
-  );
+  const moved = shifted(block, indent - item.indent);
   lines.splice(item.line, block.length);
   const line = to === "in" ? under.end : under.end - block.length;
   lines.splice(line, 0, ...moved);
   return done(line);
 }
 
-/** One of the page's properties written again; the others, and their order, stay. */
+const MASK = /^\s*-\s/;
+/** The mask a line of the sources gives. */
+const maskOf = (line: string) =>
+  parseContents(["---", "sources:", line, "---"].join("\n")).sources[0];
+
+/** One of the page's properties written again; the others, their order and every comment stay. */
 function properties(
   lines: string[],
   eol: string,
   e: Extract<Edit, { do: "sources" | "when" }>,
 ): Edited {
-  const [name, written] =
-    e.do === "sources"
-      ? ([
-          "sources",
-          e.sources
-            .map(oneLine)
-            .filter(Boolean)
-            .map((s) => `  - ${JSON.stringify(s)}`),
-        ] as const)
-      : (["when-files-change", []] as const);
-  if (e.do === "sources" && !written.length) return { refused: "sources" };
-  const head = e.do === "when" ? `${name}: ${e.change}` : `${name}:`;
+  const masks = e.do === "sources" ? [...new Set(e.sources.map(oneLine).filter(Boolean))] : [];
+  if (e.do === "sources" && !masks.length) return { refused: "sources" };
+  const name = e.do === "sources" ? "sources" : "when-files-change";
+  const write = (list: readonly string[]) => list.map((s) => `  - ${JSON.stringify(s)}`);
   let end = bodyOf(lines);
   if (!end) {
     lines.unshift("---", "---");
     end = 2;
   }
   const at = lines.findIndex((line, i) => i > 0 && i < end - 1 && line.startsWith(`${name}:`));
-  if (at < 0) lines.splice(end - 1, 0, head, ...written);
+  if (e.do === "when") {
+    lines.splice(at < 0 ? end - 1 : at, at < 0 ? 0 : 1, `${name}: ${e.change}`);
+  } else if (at < 0) lines.splice(end - 1, 0, `${name}:`, ...write(masks));
   else {
+    // its lines, up to the last that belongs to it: a comment after that is the next one's
     let last = at + 1;
-    while (last < end - 1 && /^\s*(-\s|#|$)|^\s+\S/.test(lines[last] as string)) last++;
-    lines.splice(at, last - at, head, ...written);
+    for (let i = last; i < end - 1; i++) {
+      const line = lines[i] as string;
+      if (MASK.test(line) || /^\s+[^\s#]/.test(line)) last = i + 1;
+      else if (line.trim() && !/^\s*#/.test(line)) break;
+    }
+    const kept: string[] = [];
+    const left = new Set(masks);
+    for (const line of lines.slice(at + 1, last)) {
+      const note = !line.trim() || /^\s*#/.test(line);
+      const mask = MASK.test(line) ? maskOf(line) : undefined;
+      if (note || (mask !== undefined && left.delete(mask))) kept.push(line);
+    }
+    const head = lines[at] as string;
+    const bare = /^\w+:\s*$/.test(head);
+    lines.splice(at, last - at, bare ? head : `${name}:`, ...kept, ...write([...left]));
   }
   return { text: lines.join(eol) };
 }

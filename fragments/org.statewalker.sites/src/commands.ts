@@ -508,17 +508,17 @@ async function editContents(ctx: Ctx, input: EditInput) {
     e = { do: "remove", at };
   } else if (input.do === "move") e = { do: "move", at, to: input.to ?? "down" };
   else if (input.do === "sources") {
-    const given = input.sources?.join(",");
-    const now = parseContents(before).sources.join(", ");
-    const sources = await line(given, say("contents.sources.change"), say("new.sources"), now);
-    if (sources === undefined) return cancelled;
-    e = {
-      do: "sources",
-      sources: sources
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean),
-    };
+    let sources = input.sources;
+    if (!sources) {
+      // a path with a comma stands in quotes
+      const now = parseContents(before)
+        .sources.map((x) => (x.includes(",") ? `"${x}"` : x))
+        .join(", ");
+      const text = await line(undefined, say("contents.sources.change"), say("new.sources"), now);
+      if (text === undefined || text === now) return cancelled;
+      sources = [...text.matchAll(/"([^"]*)"|[^,]+/g)].map((m) => (m[1] ?? m[0]).trim());
+    }
+    e = { do: "sources", sources };
   } else {
     const other = parseContents(before).onChange === "mark" ? "rewrite" : "mark";
     e = { do: "when", change: input.change ?? other };
