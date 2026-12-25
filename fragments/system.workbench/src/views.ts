@@ -49,6 +49,7 @@ import {
   ACTIVITYBAR,
   type ComputedSetting,
   DialogsChanged,
+  MENU_BAR_SETTING,
   MoreSettings,
   type MoreSettingsApi,
   SetSetting,
@@ -131,7 +132,17 @@ export const views = () => [
   viewType({
     type: WORKBENCH_TYPE,
     on: [WorkbenchChanged],
-    data: ["menus", "dialog", "notifications", "focus", "moves", "locale", "texts", "theme"],
+    data: [
+      "menus",
+      "dialog",
+      "notifications",
+      "focus",
+      "moves",
+      "locale",
+      "texts",
+      "theme",
+      "menuBar",
+    ],
     async load(object, ctx) {
       const { workspace } = ctx;
       const l10n = ctx.get(L10n);
@@ -177,6 +188,7 @@ export const views = () => [
         }),
       );
       object.data.theme = (await ctx.get(Settings).get(THEME_SETTING)) ?? "light";
+      object.data.menuBar = (await ctx.get(Settings).get(MENU_BAR_SETTING)) !== false;
     },
     components: () => [{ id: "root", component: "Workbench" }],
     actions: {

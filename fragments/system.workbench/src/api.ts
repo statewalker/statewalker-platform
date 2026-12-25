@@ -11,6 +11,8 @@ export const ID = "system.workbench";
 const { adapter, change, command, key } = declare(ID);
 /** The page's theme, "light" or "dark": a setting, set in the User scope (the profile). */
 export const THEME_SETTING = key("theme");
+/** Whether the menu bar shows; hidden, one button opens its menus. */
+export const MENU_BAR_SETTING = key("menu-bar");
 
 /** The status bar at the page's foot: a fragment's `menu()` items there are buttons, at its
  * `align` end, shown while a surface of their `when` (if any) is in front. */

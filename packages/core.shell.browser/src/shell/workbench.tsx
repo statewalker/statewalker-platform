@@ -398,15 +398,21 @@ function BarEntries({ items }: { items: BarEntry[] }) {
   ));
 }
 
+/** Opens the commands' list (Ctrl+P), as a button of the page does; the workbench gives it. */
+export const commandList = { open() {} };
+
 /** The menu bar: shadcn's Menubar (statewalker-platform#289), one menu per bar menu, its triggers
  * sharing keyboard navigation (arrows between menus), each menu's entries in its groups (`arrange`)
  * with their icons and key hints, the page's own items for that menu among them. */
 export function MenuBar({
   menus: given,
   tools,
+  hidden = false,
   run,
 }: {
   menus: Json[];
+  /** One button opens them all, each menu a submenu. */
+  hidden?: boolean;
   /** Those of the document worked in: their entries come first in their groups. */
   tools?: readonly EditorTool[];
   run(item: MenuItem): void;
@@ -415,16 +421,36 @@ export function MenuBar({
   const t = useT();
   const narrow = useNarrow();
   const menus = withToolMenus(given, tools, t);
+  const itemsOf = (m: Json): BarEntry[] =>
+    arrange(
+      [...toolEntries(m.id, tools, t), ...placed(m.items ?? [], run), ...(page[m.id] ?? [])],
+      narrow ? unfolded(m.groups) : m.groups,
+    );
+  const className = "h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none";
+  const all = t("menu.all", "Menu");
+  if (hidden)
+    return (
+      <Menubar aria-label={t("menu.bar", "Menu bar")} className={className}>
+        <MenubarMenu>
+          <MenubarTrigger
+            className="p-1.5 text-muted-foreground hover:bg-accent"
+            aria-label={all}
+            title={all}
+          >
+            <Icon name="menu" className="size-4" />
+          </MenubarTrigger>
+          <MenubarContent aria-label={all} className="z-[1000] min-w-48" collisionPadding={4}>
+            <BarEntries
+              items={menus.map((m) => ({ label: m.title, items: itemsOf(m), onSelect() {} }))}
+            />
+          </MenubarContent>
+        </MenubarMenu>
+      </Menubar>
+    );
   return (
-    <Menubar
-      aria-label={t("menu.bar", "Menu bar")}
-      className="h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none"
-    >
+    <Menubar aria-label={t("menu.bar", "Menu bar")} className={className}>
       {menus.map((m) => {
-        const items = arrange(
-          [...toolEntries(m.id, tools, t), ...placed(m.items ?? [], run), ...(page[m.id] ?? [])],
-          narrow ? unfolded(m.groups) : m.groups,
-        );
+        const items = itemsOf(m);
         return (
           <MenubarMenu key={m.id}>
             <MenubarTrigger className="px-2.5 hover:bg-accent">{m.title}</MenubarTrigger>
@@ -761,6 +787,9 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     ],
   };
   useEffect(() => {
+    commandList.open = () => page.view?.at(-1)?.onSelect();
+  });
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const { document: inDocument, tool } = keyOwner(e);
       // a key the document worked in uses is its own; an editor typed in has taken its by now
@@ -802,7 +831,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   return (
     <>
       <PageItems.Provider value={page}>
-        <MenuBar menus={bar} tools={tools} run={run} />
+        <MenuBar menus={bar} tools={tools} run={run} hidden={model.menuBar === false} />
       </PageItems.Provider>
       <PickerDialog
         t={t}

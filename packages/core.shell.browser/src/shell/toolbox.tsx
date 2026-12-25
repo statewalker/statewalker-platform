@@ -19,10 +19,10 @@ export function Toolbox({ tools = pageTools }) {
   return (
     <div
       data-toolbox
-      className="flex min-h-10 flex-wrap items-center gap-2 border-b bg-background px-3 py-1"
+      className="flex min-h-10 flex-wrap items-center gap-2 border-b bg-background px-3 py-1 max-md:flex-nowrap max-md:overflow-x-auto"
     >
       {buttons.length ? (
-        <ToolbarRow aria-label={t("tools.label", "Tools")} className="flex-nowrap gap-0.5">
+        <ToolbarRow aria-label={t("tools.label", "Tools")} className="shrink-0 flex-nowrap gap-0.5">
           {buttons.map((tool, i) => {
             const title = titleOfTool(tool, t);
             const apart = i > 0 && buttons[i - 1]?.group !== tool.group;
@@ -45,7 +45,10 @@ export function Toolbox({ tools = pageTools }) {
           })}
         </ToolbarRow>
       ) : null}
-      <div ref={tools.setSlot} className="flex min-w-0 flex-1 flex-wrap items-center gap-2" />
+      <div
+        ref={tools.setSlot}
+        className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:flex-none max-md:flex-nowrap"
+      />
     </div>
   );
 }

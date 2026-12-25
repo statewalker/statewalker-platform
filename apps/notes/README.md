@@ -13,7 +13,7 @@ on notes runtimes, on every host the platform supports.
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.notes/show`.
 
-**Setting defaults:** `org.statewalker.markdown/theme` `"notes-light"`, `system.files/markdown-editor` `"org.statewalker.portable-text/editor"`.
+**Setting defaults:** `system.workbench/menu-bar` `false`, `org.statewalker.markdown/theme` `"notes-light"`, `system.files/markdown-editor` `"org.statewalker.portable-text/editor"`.
 
 **Hosts:** `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser`.
 <!-- provides:end -->

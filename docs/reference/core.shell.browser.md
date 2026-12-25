@@ -54,7 +54,7 @@ The tabs are kept in `sessionStorage` for the window, so a page loaded again has
 
 ## Layouts
 
-On a desktop and a tablet the views are panels in DockView; on a phone they are a stack of tabs. The arrangement is kept in this browser, separately for each runtime, kind of device and text direction. After a reload, only views that are still open come back.
+On a desktop and a tablet the views are panels in DockView; on a phone the files are a stack of tabs, and the views of the sides are in drawers (`phonePlace` in `src/shell/phone.tsx`: a view's own wish, else its layout's zone, else its client half's). The arrangement, with the sides folded (`src/shell/sides.ts`), is kept in this browser, separately for each runtime, kind of device and text direction. After a reload, only views that are still open come back.
 
 A view opens in its area: the one the layout names, otherwise the one its component asks for, otherwise `main`. A view in the main area can ask to open beside the editors (`"end"`) or `"below"`.
 

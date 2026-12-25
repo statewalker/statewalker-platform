@@ -38,6 +38,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
 | `system.workbench/theme` | `"light"` | Theme (choice, group `appearance`) |
+| `system.workbench/menu-bar` | `true` | Show the menu bar (boolean, group `appearance`) |
 
 **Halves**
 

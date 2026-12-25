@@ -76,6 +76,7 @@ async function attachChecks(
     console.log(`   tab two heard the write of tab one; its outline: ${before} -> ${after}`);
     await cellsCheck(one);
     await tabsCheck(one, two);
+    await sidesCheck(one);
   } finally {
     await context.close();
     server.close();
@@ -207,6 +208,45 @@ async function tabsCheck(one: Json, two: Json) {
   console.log(
     "   a link followed, back, forward, a new tab; the other page's stay; kept on reload",
   );
+}
+
+/** A side of the page folds and comes back as wide as it was, with two groups in it too; the menus
+ * open from one button; at phone width the explorer is in a drawer. */
+async function sidesCheck(page: Json) {
+  console.log("\n27. Sides: they fold away, and are drawers on a phone");
+  const explorer = page.locator('[data-panel="explorer"]');
+  const side = page.getByRole("button", { name: "Left Side" });
+  await explorer.waitFor();
+  const wide = (await explorer.boundingBox()).width;
+  await side.click();
+  await explorer.waitFor({ state: "hidden" });
+  await page.reload();
+  await page.evaluate(() => (window as Json).pm.booted);
+  await page.getByTestId("pt-editable").waitFor();
+  assert.equal(await explorer.isVisible(), false, "the side is open after a reload");
+  await side.click();
+  await explorer.waitFor();
+  const back = (await explorer.boundingBox()).width;
+  assert.ok(Math.abs(back - wide) < 2, `the explorer is ${back} px wide, not ${wide}`);
+  await side.click();
+  await explorer.waitFor({ state: "hidden" });
+  await page.getByRole("menuitem", { name: "Menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Explorer/ }).click();
+  await explorer.waitFor();
+
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 800 });
+  const drawer = page.locator("[data-drawer]");
+  const foot = page.locator('nav[aria-label="Actions"]');
+  await foot.getByRole("button", { name: "Explorer" }).click();
+  await drawer.locator('[data-uri="resource://notes/sea.md"]').first().click();
+  await drawer.waitFor({ state: "detached" });
+  await page.getByTestId("pt-editable").getByText("Deep water.").waitFor();
+  const across = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(across <= 390, `the phone's page is ${across} px wide`);
+  await page.setViewportSize(size);
+  console.log("   the explorer folded, kept so on reload, as wide as before; a drawer on a phone");
 }
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
