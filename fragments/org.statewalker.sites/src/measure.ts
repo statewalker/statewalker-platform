@@ -11,8 +11,9 @@ import { type Claim, type Coverage, factsIn, nearest, passagesOf, topicsOf } fro
 import type { Fact } from "./page.js";
 import * as prompts from "./prompts.js";
 
-/** What one request holds: letters and passages read, facts sorted, claims judged, facts looked for. */
-const LETTERS = 6000;
+/** What one request holds: letters and passages read (the facts of more do not fit in an answer),
+ * facts sorted, claims judged, facts looked for. */
+const LETTERS = 3000;
 const PASSAGES = 6;
 const SORTED = 40;
 const CLAIMS = 12;
@@ -84,11 +85,13 @@ export class Measurer {
   #next(skipped: ReadonlySet<string>): { ids: string[]; ask(): Promise<void> } | undefined {
     const { coverage } = this.#o;
     const unread: PassageOf[] = [];
+    // what got no answer is asked again one passage at a time
+    const most = coverage.run?.tries ? 1 : PASSAGES;
     let letters = 0;
     for (const p of this.#passages) {
       if (Object.hasOwn(coverage.read, p.hash) || skipped.has(p.hash)) continue;
       letters += p.piece.text.length;
-      if (unread.length && (letters > LETTERS || unread.length >= PASSAGES)) break;
+      if (unread.length && (letters > LETTERS || unread.length >= most)) break;
       unread.push(p);
     }
     if (unread.length) return { ids: unread.map((p) => p.hash), ask: () => this.#read(unread) };

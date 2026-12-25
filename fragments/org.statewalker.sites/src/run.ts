@@ -37,7 +37,8 @@ import { Finder, hashOf, plain, termsOf } from "./words.js";
 /** Passages judged in one request, and how many times more is searched for a topic. */
 const PASSAGES = 8;
 const ROUNDS = 3;
-/** The most facts one topic is written from. */
+/** The most facts one topic is written from, unless a person asked for more, and those of one
+ * request: what is written of more does not fit in an answer. */
 const FACTS = 60;
 /** Statements judged in one request. */
 const CLAIMS = 12;
@@ -327,11 +328,15 @@ export class Writer {
       const kept = this.#kept(record, await this.#o.read(page.file)).filter(
         (k) => says(k) && !k.at && k.heading === (topic.depth ? topic.title : ""),
       );
-      const written = await prompts.write(model, caller, about, facts, {
-        kept: kept.map((k) => k.text),
-        wanted: must.length,
-        ...(params.remark ? { remark: params.remark } : {}),
-      });
+      const written: Written = [];
+      for (let i = 0; i < facts.length; i += FACTS)
+        written.push(
+          ...(await prompts.write(model, caller, about, facts.slice(i, i + FACTS), {
+            kept: kept.map((k) => k.text),
+            wanted: Math.min(FACTS, Math.max(0, must.length - i)),
+            ...(params.remark ? { remark: params.remark } : {}),
+          })),
+        );
       const fresh: Draft = { written, failed: [], was: {}, checked: 0, changes: [] };
       run.drafts[topic.key] = fresh;
       run.phase = "support";

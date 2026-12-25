@@ -272,6 +272,29 @@ test("a subject named after a hidden file's fact goes with it", async () => {
   expect(await a.read(REPORT)).toContain("**roof** (1)");
 }, 60_000);
 
+test("an answer cut off is none: its passage is told as not measured, the others are read", async () => {
+  const a = await setup();
+  await a.site();
+  model.cut = (tool, user) => tool === "everything" && user.includes("Planning starts");
+  expect((await measure(a)).job).toMatchObject({ status: "complete" });
+  const report = await a.read(REPORT);
+  expect(report).toContain("got no answer: 1.");
+  expect(row(report, "Recall")).toContain("3 of the files' 3 facts");
+  model.cut = () => false;
+  await measure(a);
+  expect(row(await a.read(REPORT), "Recall")).toContain("4 of the files' 4 facts");
+}, 60_000);
+
+test("a page whose text was cut off stays as it was, and is told as failed", async () => {
+  const a = await setup();
+  await a.site();
+  const before = await a.read("about/budget.md");
+  model.cut = (tool) => tool === "section";
+  await a.site({ uri: `${SITE}/budget.md`, page: true });
+  expect(await a.read("about/budget.md")).toBe(before);
+  expect((await a.states())["budget.md"]).toBe("failed");
+}, 60_000);
+
 test("the shares: a harmonic mean, and all is said only of all", () => {
   const of = (supported: number, bad: number, used: number, left: number) =>
     sharesOf({

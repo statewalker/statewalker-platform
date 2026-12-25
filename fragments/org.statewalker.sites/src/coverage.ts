@@ -12,7 +12,7 @@ import type { Say } from "./texts.js";
 import { claimOf, codeCheck } from "./verify.js";
 import { Finder, hashOf, plain } from "./words.js";
 
-/** The most letters a measurement reads: some 400 requests; the files after it are told as unread. */
+/** The most letters a measurement reads: some 700 requests; the files after it are told as unread. */
 export const READ_LETTERS = 2_000_000;
 /** Facts told in the report, of each part. */
 const TOLD = 1000;

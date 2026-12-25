@@ -14,7 +14,8 @@ interface Asked {
   tool: string;
   system: string;
   user: string;
-  input: object;
+  /** Its first field is the list asked for: an answer cut off lacks it. */
+  input: ReturnType<typeof object>;
 }
 
 const str = { type: "string" } as const;
@@ -70,9 +71,10 @@ async function ask(
     } catch {
       args = undefined;
     }
-  if (!args || typeof args !== "object" || Array.isArray(args))
+  const read = args as Record<string, unknown> | undefined;
+  if (!Array.isArray(read?.[asked.input.required[0] as string]))
     throw new Unanswered("The model's answer could not be read");
-  return args as Record<string, unknown>;
+  return read as Record<string, unknown>;
 }
 
 type Row = Record<string, unknown>;

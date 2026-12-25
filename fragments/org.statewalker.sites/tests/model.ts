@@ -26,6 +26,8 @@ export const model = {
   deaf: false,
   /** Pairs of sentences that disagree. */
   disagree: [] as [string, string][],
+  /** Answers without what was asked for, as an answer cut off does. */
+  cut: (_tool: string, _user: string): boolean => false,
   /** Throws for the requests it returns true for. */
   fails: (_tool: string, _user: string): boolean => false,
   /** Every request waits for it. */
@@ -41,6 +43,7 @@ export function reset(): void {
     omit: [],
     deaf: false,
     fails: () => false,
+    cut: () => false,
     gate: Promise.resolve(),
   });
 }
@@ -51,6 +54,7 @@ const files = (text: string) =>
 const topicOf = (user: string) => /^Topic: (.*)$/m.exec(user)?.[1] ?? "";
 
 export function answer(tool: string, user: string): object {
+  if (model.cut(tool, user)) return {};
   const topic = topicOf(user);
   if (tool === "facts") {
     const wanted = new Set(words(topic).filter((w) => w.length > 3));
@@ -72,6 +76,8 @@ export function answer(tool: string, user: string): object {
       text: m[2],
       facts: [Number(m[1])],
     }));
+    // more does not fit in an answer
+    if ((user.match(/^Fact \d+: /gm)?.length ?? 0) > 60) return {};
     const planted = (model.plant[topic] ?? []).map((p) => ({ facts: [1], ...p }));
     return { paragraphs: [{ statements: [...facts, ...planted] }] };
   }
