@@ -4,6 +4,7 @@
 
 import { EditorProvider, PortableTextEditable, useEditor } from "@portabletext/editor";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Links, Target } from "../client/links.js";
 import { schemaDefinition } from "../client/schema.js";
@@ -18,8 +19,12 @@ const LAMP: Target = { key: "a", label: "Lamp room", href: "Lamp%20room.md" };
 
 async function field(targets: (text: string) => Promise<Target[]>) {
   let editor: ReturnType<typeof useEditor> | undefined;
+  // the editor drops what it is told before it has taken its first value
+  const ready = vi.fn();
   const Take = () => {
-    editor = useEditor();
+    const own = useEditor();
+    editor = own;
+    useEffect(() => own.on("ready", ready).unsubscribe, [own]);
     return null;
   };
   const span = { _type: "span", _key: "s", text: "Hello", marks: [] };
@@ -40,6 +45,7 @@ async function field(targets: (text: string) => Promise<Target[]>) {
       />
     </EditorProvider>,
   );
+  await waitFor(() => expect(ready).toHaveBeenCalled());
   const input = screen.getByRole("textbox", { name: "Link" });
   const type = (value: string) => act(async () => fireEvent.change(input, { target: { value } }));
   const enter = () => act(async () => fireEvent.keyDown(input, { key: "Enter" }));
