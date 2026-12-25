@@ -4,7 +4,7 @@
 import type { DockviewApi, DockviewGroupPanel } from "dockview-react";
 import { expect, test, vi } from "vitest";
 import { type PhoneView, phonePlace } from "../../src/shell/phone.js";
-import { foldedIn, Sides, sidesOf } from "../../src/shell/sides.js";
+import { foldedIn, Sides, shareWidth, sidesOf } from "../../src/shell/sides.js";
 
 test("what ends before the centre is at its start, what begins after it at its end", () => {
   const groups = [
@@ -19,17 +19,28 @@ test("what ends before the centre is at its start, what begins after it at its e
   expect(sidesOf(groups.slice(0, 2), "ltr")).toEqual({ start: [], end: [] });
 });
 
-/** A dock of groups side by side, each `[id, width, its panel]`. */
+/** A dock of groups side by side, each `[id, width, its panel]`. As in DockView, the last one shown
+ * gets what the others leave, or gives what they take. */
 function dock(...widths: [id: string, width: number, main: boolean][]) {
   const listeners = new Set<() => void>();
-  let left = 0;
+  const total = widths.reduce((n, [, width]) => n + width, 0);
+  const fill = () => {
+    const shown = groups.filter((g) => g.api.isVisible);
+    const last = shown.at(-1);
+    if (last) last.api.width += total - shown.reduce((n, g) => n + g.api.width, 0);
+  };
   const groups = widths.map(([id, width, main]) => {
-    const rect = { left, right: left + width };
-    left += width;
     const group = {
       id,
       main,
-      element: { getBoundingClientRect: () => rect, style: {} as CSSStyleDeclaration },
+      element: {
+        getBoundingClientRect: (): { left: number; right: number } => {
+          const before = groups.slice(0, groups.indexOf(group)).filter((g) => g.api.isVisible);
+          const left = before.reduce((n, g) => n + g.api.width, 0);
+          return { left, right: left + group.api.width };
+        },
+        style: {} as CSSStyleDeclaration,
+      },
       activePanel: { api: { setActive: vi.fn() } },
       api: {
         location: { type: "grid" },
@@ -37,8 +48,12 @@ function dock(...widths: [id: string, width: number, main: boolean][]) {
         width,
         setVisible(visible: boolean) {
           group.api.isVisible = visible;
+          fill();
         },
-        setSize: vi.fn(),
+        setSize({ width }: { width: number }) {
+          group.api.width = width;
+          fill();
+        },
       },
     };
     return group;
@@ -72,8 +87,61 @@ test("a side folds with all its groups, and each is as wide as it was when it is
   expect(api.groups[1]?.activePanel.api.setActive).toHaveBeenCalled();
   sides.toggle("start");
   expect(visible()).toEqual(["tree", "file"]);
-  expect(api.groups[0]?.api.setSize).toHaveBeenCalledWith({ width: 280 });
+  expect(api.groups.map((g) => g.api.width)).toEqual([280, 700]);
   expect(heard).toHaveBeenCalledTimes(2);
+});
+
+test("only the centre gets narrower or wider, however often the sides fold", () => {
+  const { api, sides } = dock(
+    ["tree", 300, false],
+    ["file", 420, true],
+    ["links", 280, false],
+    ["outline", 200, false],
+  );
+  const shown = () => api.groups.filter((g) => g.api.isVisible).map((g) => [g.id, g.api.width]);
+  const all = shown();
+  sides.fold("start");
+  expect(shown()).toEqual([
+    ["file", 720],
+    ["links", 280],
+    ["outline", 200],
+  ]);
+  sides.fold("end");
+  sides.unfold("start");
+  expect(shown()).toEqual([
+    ["tree", 300],
+    ["file", 900],
+  ]);
+  sides.unfold("end");
+  expect(shown()).toEqual(all);
+  for (let n = 0; n < 3; n++) {
+    sides.toggle("end");
+    sides.toggle("end");
+  }
+  expect(shown()).toEqual(all);
+});
+
+test("the files keep a width when the sides want it all", () => {
+  const columns = [
+    { width: 300, main: false },
+    { width: 100, main: true },
+    { width: 500, main: false },
+  ];
+  expect(shareWidth(columns, 900)).toEqual([300, 100, 500]);
+  expect(shareWidth(columns, 500)).toEqual([150, 100, 250]);
+  expect(shareWidth(columns.slice(1, 2), 500)).toEqual([500]);
+});
+
+test("a view that comes to the front by itself does not open its side", () => {
+  const { api, sides, visible } = dock(["tree", 280, false], ["file", 700, true]);
+  expect(sides.keepOut("tree")).toBe(false);
+  sides.fold("start");
+  expect(sides.keepOut("tree")).toBe(true);
+  expect(api.groups[1]?.activePanel.api.setActive).toHaveBeenCalled();
+  expect(visible()).toEqual(["file"]);
+  // with no file there is nothing else to show
+  api.groups[1]?.api.setVisible(false);
+  expect(sides.keepOut("tree")).toBe(false);
 });
 
 test("a view asked for, or a centre left empty, unfolds a side", () => {

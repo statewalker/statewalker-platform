@@ -225,8 +225,9 @@ const iconOf = (surfaceId: string, client?: ClientStub) =>
   pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
   fileIconName(surfaceId.replace(/#.*$/, ""));
 
-/** Whether a panel's tab is its icon alone: it is docked at a side. */
-function useAtSide(api: IDockviewPanelHeaderProps["api"]): boolean {
+/** Whether a panel's tab is its icon alone: it is docked at a side. `params`: those the panel was
+ * made with, which its `api` gives only once they change. */
+function useAtSide(api: IDockviewPanelHeaderProps["api"], params: object): boolean {
   const subscribe = useCallback(
     (cb: () => void) => {
       const offs = [api.onDidParametersChange(cb), api.onDidLocationChange(cb)];
@@ -237,7 +238,7 @@ function useAtSide(api: IDockviewPanelHeaderProps["api"]): boolean {
     [api],
   );
   return useSyncExternalStore(subscribe, () => {
-    const zone = zoneOf({ id: api.id, params: api.getParameters() });
+    const zone = zoneOf({ id: api.id, params: { ...params, ...api.getParameters() } });
     return api.location.type === "grid" && (zone === "side" || zone === "aside");
   });
 }
@@ -245,13 +246,10 @@ function useAtSide(api: IDockviewPanelHeaderProps["api"]): boolean {
 /** A panel's tab: DockView's default tab (its classes), with the surface's icon and the menu that
  * moves the view, opened by its button, a right click or a long press, or, on the tab, by the menu
  * key or Shift+F10. */
-function SurfaceTab({
-  api,
-  params: { surfaceId: named },
-}: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
+function SurfaceTab({ api, params: made }: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
   // the tab's header is not drawn again with its panel's parameters
   const surfaceId = useSyncExternalStore(pageTabs.subscribe, () => pageTabs.get(api.id)?.surfaceId);
-  const params = { surfaceId: surfaceId ?? named };
+  const params = { surfaceId: surfaceId ?? made.surfaceId };
   const [title, setTitle] = useState(api.title);
   const [icon, setIcon] = useState("");
   useEffect(() => {
@@ -267,7 +265,7 @@ function SurfaceTab({
   }, [params.surfaceId]);
   const t = useT();
   const openMenu = useContext(TabMenu);
-  const atSide = useAtSide(api);
+  const atSide = useAtSide(api, made);
   if (atSide && icon)
     return (
       <div
@@ -616,7 +614,7 @@ function Dock({
   // the panels are added, so the first ones count too.
   useEffect(() => {
     const off = api?.onDidActivePanelChange(({ panel }) => {
-      if (!panel) return;
+      if (!panel || pageSides.keepOut(panel.group.id)) return;
       pageSides.reveal(panel.group.id);
       recent = [panel.id, ...recent.filter((id) => id !== panel.id)];
       inFront(panel.id, isWorkedIn(panel));
@@ -706,7 +704,10 @@ function Dock({
     const panel = wanted ? api.getPanel(wanted) : undefined;
     if (panel === undefined) return;
     if (api.activePanel === panel) pageTabs.inFront(panel.id);
-    else panel.api.setActive();
+    else {
+      pageSides.reveal(panel.group.id);
+      panel.api.setActive();
+    }
   }, [api, ids, ready, closing, t, client, dir, mode, wanted]);
 
   // A change of language retitles the panels.
@@ -805,7 +806,9 @@ function Stack({
     () => new Map(views.map((view) => [view.id, phonePlace(view, views)])),
     [views],
   );
-  const at = (place: "front" | Side) => ids.filter((id) => places.get(id) === place);
+  // a view's place is known with its data, which may come after it
+  const isReady = (id: string) => withModel.includes(pageTabs.surfaceOf(id));
+  const at = (place: "front" | Side) => ids.filter((id) => isReady(id) && places.get(id) === place);
   const files = at("front");
   const wanted = useSyncExternalStore(pageTabs.subscribe, pageTabs.wanted);
   const home = pageSurfaces.home() ?? "";
@@ -824,8 +827,12 @@ function Stack({
       : ids.includes(home)
         ? home
         : (ids[0] ?? home);
-  const show = (id: string) => {
+  /** The view to show once its data is here; `quiet`: without opening a drawer. */
+  const [awaited, setAwaited] = useState<{ id: string; quiet: boolean }>();
+  const show = (id: string, quiet = false) => {
     if (!ids.includes(id)) return;
+    setAwaited(isReady(id) ? undefined : { id, quiet });
+    if (!isReady(id)) return;
     const place = places.get(id);
     if (!place || place === "front") {
       setFile(id);
@@ -834,7 +841,7 @@ function Stack({
     }
     setAlone(id);
     setLast({ ...last, [place]: id });
-    if (files.length) setDrawer(place);
+    if (files.length && !quiet) setDrawer(place);
   };
   const latest = useRef(show);
   latest.current = show;
@@ -844,6 +851,10 @@ function Stack({
     () => setDrawer(undefined),
   );
   useReveal((id) => latest.current(id));
+  const awaitedIsHere = !!awaited && isReady(awaited.id);
+  useEffect(() => {
+    if (awaited && awaitedIsHere) latest.current(awaited.id, awaited.quiet);
+  }, [awaited, awaitedIsHere]);
   const [seen, setSeen] = useState<string[]>([]);
   useEffect(() => {
     if (wanted && ids.includes(wanted)) latest.current(wanted);
@@ -868,11 +879,8 @@ function Stack({
       ? (layouts.load(RUNTIME, "phone", dir) as { active?: string } | undefined)?.active
       : undefined;
     const next = stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() });
-    if (next !== active) {
-      latest.current(next);
-      // the views there at the start open no drawer
-      if (first) setDrawer(undefined);
-    }
+    // the views there at the start open no drawer
+    if (next !== active) latest.current(next, first);
     if (first) restored.current = true;
     setSeen(ids);
   }, [ids, seen, active, home]);
@@ -896,6 +904,10 @@ function Stack({
       },
     ];
   };
+  // without a file the views of the side shown are in the row, as files are
+  const place = places.get(active);
+  const alike = !files.length && place && place !== "front" ? at(place) : [];
+  const row = alike.length > 1 ? alike : files;
   const act = (item: MenuItem) => ({
     id: `${item.command}:${item.title}`,
     label: item.title,
@@ -913,13 +925,13 @@ function Stack({
   return (
     <>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {files.length ? (
+        {row.length ? (
           <nav
             className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted px-2 py-1.5"
             aria-label={t("views", "Views")}
           >
-            <TabHistory id={active} />
-            {files.map((id) => {
+            {files.length ? <TabHistory id={active} /> : null}
+            {row.map((id) => {
               const short = pageSurfaces.info(pageTabs.surfaceOf(id))?.shortTitle;
               return (
                 <Button

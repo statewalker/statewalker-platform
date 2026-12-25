@@ -98,7 +98,27 @@ export function Drawer({
   children: ReactNode;
 }) {
   const drawer = useRef<HTMLDivElement>(null);
-  useEffect(() => drawer.current?.focus(), []);
+  useEffect(() => {
+    const before = document.activeElement;
+    drawer.current?.focus();
+    // closed, the keys go back to what opened it, unless something else has them
+    return () => {
+      const now = document.activeElement;
+      if ((!now || now === document.body) && before instanceof HTMLElement) before.focus();
+    };
+  }, []);
+  // Escape closes it from within, and when a view that went took the focus with it
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const at = document.activeElement;
+      const here = !at || at === document.body || drawer.current?.contains(at);
+      if (e.key === "Escape" && !e.defaultPrevented && here) close.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <div className="absolute inset-0 z-40 flex">
       <button
@@ -120,9 +140,6 @@ export function Drawer({
           "relative flex h-full w-[min(85vw,24rem)] flex-col bg-background shadow-lg outline-none",
           side === "end" && "ms-auto",
         )}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && !e.defaultPrevented) onClose();
-        }}
       >
         {views.length > 1 ? (
           <div className="flex shrink-0 gap-1 overflow-x-auto px-2 py-1">

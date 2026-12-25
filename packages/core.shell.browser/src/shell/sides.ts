@@ -31,6 +31,24 @@ export function sidesOf(groups: readonly Drawn[], dir: TextDirection): Record<Si
     : { start: ids(left), end: ids(right) };
 }
 
+/** The narrowest a column gets. */
+const NARROW = 100;
+
+/** The widths of the dock's columns in `total`: one at a side takes its own, and those of the
+ * centre share the rest as they shared it. Too narrow for that, the sides give way. */
+export function shareWidth(
+  columns: readonly { width: number; main: boolean }[],
+  total: number,
+): number[] {
+  const sum = (main: boolean) =>
+    columns.reduce((n, c) => (c.main === main ? n + c.width : n), 0) || 1;
+  const centre = columns.filter((c) => c.main).length;
+  if (!centre) return columns.map((c) => (c.width * total) / sum(false));
+  const rest = Math.max(total - (centre < columns.length ? sum(false) : 0), centre * NARROW);
+  const sides = Math.min(1, (total - rest) / sum(false));
+  return columns.map((c) => c.width * (c.main ? rest / sum(true) : sides));
+}
+
 /** What is folded away: its groups, and how wide each was. */
 export type Folded = Partial<Record<Side, Record<string, number>>>;
 
@@ -79,6 +97,8 @@ export class Sides {
       off.dispose();
       if (this.#api !== api) return;
       this.#api = undefined;
+      // nothing is folded where there is no dock (a phone's page)
+      this.#folded = {};
       this.#changed();
     };
   }
@@ -104,6 +124,43 @@ export class Sides {
       });
     const ids = sidesOf(drawn, this.#dir)[side];
     return api.groups.filter((g) => ids.includes(g.id));
+  }
+
+  /** Shows or hides groups, the other columns at the sides as wide as they were: DockView would
+   * give the space to the last column, or take it there. `widths`: those of the groups that come
+   * back. */
+  #change(change: () => void, widths: Record<string, number> = {}) {
+    const shown = () =>
+      (this.#api?.groups ?? []).filter((g) => g.api.location.type === "grid" && g.api.isVisible);
+    const before = new Map(shown().map((g) => [g.id, g.api.width]));
+    change();
+    let end = Number.NEGATIVE_INFINITY;
+    const columns = shown()
+      .map((group) => ({ group, rect: group.element.getBoundingClientRect() }))
+      .sort((a, b) => a.rect.left - b.rect.left)
+      // of groups one above the other, one tells the width
+      .filter(({ rect }) => {
+        if (rect.left < end - 2) return false;
+        end = rect.right;
+        return true;
+      })
+      .map(({ group }) => ({
+        group,
+        main: this.#isMain(group),
+        width: widths[group.id] ?? before.get(group.id) ?? group.api.width,
+      }));
+    const total = columns.reduce((n, { group }) => n + group.api.width, 0);
+    const wanted = shareWidth(columns, total);
+    const changes = columns
+      .map(({ group }, i) => ({ group, width: Math.round(wanted[i] ?? 0) }))
+      // the ones that get narrower first: they make the room
+      .sort((a, b) => a.width - a.group.api.width - (b.width - b.group.api.width));
+    // the last column takes what each change leaves: once more when it had not enough
+    for (let pass = 0; pass < 3; pass++) {
+      const wrong = changes.filter((c) => Math.abs(c.group.api.width - c.width) > 1);
+      if (!wrong.length) break;
+      for (const { group, width } of wrong) group.api.setSize({ width });
+    }
   }
 
   /** What is folded now, to keep with the arrangement. */
@@ -134,7 +191,9 @@ export class Sides {
       [side]: Object.fromEntries(groups.map((g) => [g.id, g.api.width])),
     };
     const active = api.activeGroup;
-    for (const group of groups) setVisible(group, false);
+    this.#change(() => {
+      for (const group of groups) setVisible(group, false);
+    });
     // the keys go to what is still in view
     if (active && groups.includes(active))
       api.groups.find((g) => g.api.isVisible && this.#isMain(g))?.activePanel?.api.setActive();
@@ -148,18 +207,28 @@ export class Sides {
     const { [side]: _, ...rest } = this.#folded;
     this.#folded = rest;
     const groups = api.groups.filter((g) => g.id in widths);
-    for (const group of groups) setVisible(group, true);
-    // DockView gives a column of several groups another width: each takes its own again
-    for (const group of groups) {
-      const width = widths[group.id];
-      if (width) group.api.setSize({ width });
-    }
+    this.#change(() => {
+      for (const group of groups) setVisible(group, true);
+    }, widths);
     this.#changed();
+  }
+
+  #sideOf(group: string | undefined): Side | undefined {
+    return SIDES.find((s) => group !== undefined && group in (this.#folded[s] ?? {}));
+  }
+
+  /** A view came to the front that nobody asked for (the one before it closed): from a folded side,
+   * a view of the centre takes its place. Whether it did. */
+  keepOut(group: string): boolean {
+    if (!this.#sideOf(group)) return false;
+    const shown = this.#api?.groups.find((g) => g.api.isVisible && this.#isMain(g));
+    shown?.activePanel?.api.setActive();
+    return !!shown?.activePanel;
   }
 
   /** Unfolds the side the group is folded at, if it is: something in it is asked for. */
   reveal(group: string | undefined) {
-    const side = SIDES.find((s) => group !== undefined && group in (this.#folded[s] ?? {}));
+    const side = this.#sideOf(group);
     if (side) this.unfold(side);
   }
 
