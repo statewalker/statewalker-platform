@@ -3,13 +3,16 @@
 // reads the notes through `Notes`, and reloads when they change (`on: [NotesChanged]`), whoever
 // changed them. Its tab's title and icon are the view type's.
 
-import type { Provider, Workspace } from "@statewalker/core.sdk";
-import { viewType } from "@statewalker/core.sdk";
+import type { Ctx, Provider, Workspace } from "@statewalker/core.sdk";
+import { Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   AddNote,
   CopyNote,
+  LINKS_PANEL,
+  LINKS_TYPE,
+  LinksChanged,
   type Note,
   type NoteAction,
   NoteActions,
@@ -18,6 +21,8 @@ import {
   NotesView,
   RemoveNote,
 } from "./api.js";
+import { LABELS } from "./labels.js";
+import { watchLinks } from "./links.js";
 
 const sorted = (notes: Note[], sort: string) =>
   sort === "alphabetical"
@@ -124,3 +129,33 @@ export const notesView = viewType({
     },
   },
 });
+
+/** The Links view, one per member. Its data holds no link: its panel asks for those of the note
+ * worked in, as its member, and again when `rev` changes. */
+export const linksView = viewType({
+  type: LINKS_TYPE,
+  title: "Links",
+  icon: "link",
+  // right of the document: it follows what is worked in
+  place: { zone: "aside", width: 280 },
+  on: [LinksChanged],
+  data: ["rev", "labels"],
+  async load(object, ctx) {
+    watchLinks(ctx);
+    object.data.rev = Number(object.data.rev ?? 0) + 1;
+    object.data.labels = Object.fromEntries(
+      await Promise.all(
+        Object.entries(LABELS).map(async ([key, english]) => [key, await ctx.t(key, english)]),
+      ),
+    );
+  },
+  components: () => [{ id: "root", component: LINKS_PANEL }],
+});
+
+export async function showLinks(ctx: Ctx) {
+  const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+  const id = `note-links-${encodeURIComponent(user)}`;
+  return {
+    surfaceId: await ctx.get(Views).open({ id, type: LINKS_TYPE, params: user ? { user } : {} }),
+  };
+}

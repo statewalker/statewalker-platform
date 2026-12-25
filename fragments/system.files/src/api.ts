@@ -11,6 +11,7 @@ import type { CommandToken, FilesSpec, ProjectData } from "@statewalker/core.sdk
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
+import type { FileMovesApi } from "./moves.js";
 
 export type { FilesSpec };
 
@@ -422,6 +423,11 @@ export interface FileSelectionApi {
   refresh(): Promise<void>;
 }
 export const FileSelection = adapter<FileSelectionApi>("selection");
+
+/** A point: what a fragment does once a member's command renamed or moved files, provided on the
+ * workspace. */
+export const FileMoves = adapter<FileMovesApi>("moves");
+export type { FileMove, FileMovesApi } from "./moves.js";
 
 // ---- opening --------------------------------------------------------------------------------
 const AskedEditor = optional(s.string(), "The editor (its provider id); asked when absent");

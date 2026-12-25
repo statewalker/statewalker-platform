@@ -2,7 +2,7 @@
 // demo): a component of its own, NoteEditor (CodeMirror, from system.files/code-editor), which the
 // notes view places to write a note. The view's tab is its view type's (title and icon).
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel } from "@statewalker/core.shell.browser";
 import { Button } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -12,6 +12,8 @@ import {
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
+import { LINKS_PANEL } from "../src/api.js";
+import { NoteLinks, usePage } from "./links.js";
 
 /** A note being written, in Markdown: its button (or Mod-S) runs the view's `add` with the text,
  * then it empties. Its labels are the view's (`/labels`), in the interface language. */
@@ -59,4 +61,9 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("NoteEditor", NoteEditor);
+  renderer.component?.(LINKS_PANEL, NoteLinks);
+}
+
+export function start(context: ClientContext): void {
+  usePage(context);
 }

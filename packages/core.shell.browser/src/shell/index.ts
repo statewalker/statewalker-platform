@@ -10,7 +10,7 @@ export { openPicker, type Picker, type PickerItem, type PickerList } from "./pic
 export { QrCode } from "./qr-code.js";
 export { recentFiles } from "./recent.js";
 export { pageThumbnails } from "./surfaces.js";
-export { ToolControls, useDocument } from "./tools.js";
+export { ToolControls, useDocument, useWorkedFile } from "./tools.js";
 export {
   DRAG_TYPE,
   dragProps,

@@ -58,6 +58,9 @@ export class FollowedViews<T> {
   current = (): Published<T> | undefined =>
     this.#followed === undefined ? undefined : this.published.get(this.#followed);
 
+  /** The view followed, whether or not it told anything. */
+  followed = (): string | undefined => this.#followed;
+
   /** The view in front, followed or not. */
   front = (): string | undefined => this.#front;
 

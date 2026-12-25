@@ -45,6 +45,7 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/fragment.build": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.notes": "workspace:^",

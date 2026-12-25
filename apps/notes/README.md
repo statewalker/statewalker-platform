@@ -1,7 +1,7 @@
 # Notes
 
-A notes application: browse files in the explorer, write notes as rich text saved as Markdown, read PDFs,
-and keep quick notes in a list. Its cross-host scenario also runs the platform's whole model
+A notes application: browse files in the explorer, write notes as rich text saved as Markdown, see
+what links to a note, read PDFs, and keep quick notes in a list. Its cross-host scenario also runs the platform's whole model
 on notes runtimes, on every host the platform supports.
 
 ## Provides
@@ -9,7 +9,7 @@ on notes runtimes, on every host the platform supports.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.notes`, "Notes", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.notes/show`.
 
@@ -107,6 +107,7 @@ Cloudflare deployment under `wrangler dev`; the CI jobs `notes (node)`, `notes (
       it, and the note's outline follows;
     - a write through the JSON API reloads the open editor;
     - `todo.txt` opens in the plain editor, a PNG in the image viewer, a PDF in the PDF viewer;
+    - the links to a note are listed, and follow it when it is renamed;
     - attach: a client's snapshot, and the runtime's events on its own connection.
 11. **The files commands**, by URI:
     - new folder; new file (opened and revealed);
@@ -185,7 +186,7 @@ Its `tests/` run on Node in the `ci` job:
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 
