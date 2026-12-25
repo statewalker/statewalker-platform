@@ -1,5 +1,6 @@
-// Word documents (and OpenDocument texts), read-only, on Extend's engine (@extend-ai/react-docx):
-// it lays the document out in pages and shows its comments and tracked changes beside them.
+// Word documents (and OpenDocument texts, read-only) on Extend's engine (@extend-ai/react-docx): it
+// lays the document out in pages, shows its comments and tracked changes beside them, and lets
+// whoever may write the file edit it (editing.tsx).
 
 import {
   type DocxCommentCardRenderProps,
@@ -24,6 +25,16 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  Asked,
+  contextMenu,
+  LinkDialog,
+  PictureField,
+  Saved,
+  StyleControl,
+  useEditing,
+  useEditingTools,
+} from "./editing.js";
 import {
   Failed,
   Frame,
@@ -109,14 +120,24 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     renderWindow: { visiblePageIndexes: inSight },
   });
 
+  const editing = useEditing(editor, file, t);
+  const { opened, editable } = editing;
+  const picture = useRef<HTMLInputElement>(null);
+  const [linking, setLinking] = useState(false);
+  const tools = useEditingTools(editor, editing, t, {
+    link: () => setLinking(true),
+    picture: () => picture.current?.click(),
+  });
+
   // the engine holds one document and reads one file at a time: a newer file waits its turn
   const queue = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
+    if (!opened) return;
     let live = true;
     queue.current = queue.current.then(async () => {
       if (!live) return;
       try {
-        await importDocxFile(new File([file.bytes], file.name));
+        await importDocxFile(new File([opened.bytes], file.name));
         if (live) setState("shown");
       } catch {
         if (live) setState("failed");
@@ -125,7 +146,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     return () => {
       live = false;
     };
-  }, [file, importDocxFile]);
+  }, [opened, file.name, importDocxFile]);
   // the engine reports a file it cannot read by its status, not by a rejection
   const refused = /^(Failed to load|Only \.)/.test(editor.status);
 
@@ -189,7 +210,10 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       },
     };
   }, [nodes, state, scroller]);
-  useDocument(surfaceId, { outline });
+  useDocument(surfaceId, { outline, tools });
+  const live = useRef(editor);
+  live.current = editor;
+  const menu = useMemo(() => contextMenu(t, live), [t]);
 
   const virtualization = useMemo(
     () => ({ enabled: true, overscan: 1, scrollElement: scroller }),
@@ -202,8 +226,10 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       surfaceId={surfaceId}
       t={t}
       uri={file.uri}
+      top={<Asked editing={editing} t={t} />}
       bar={
         <>
+          {editable ? <StyleControl editor={editor} t={t} /> : null}
           <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />
           <PageControl
             t={t}
@@ -235,6 +261,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
             </Toggle>
           ) : null}
           <ZoomControl t={t} zoom={zoom} percent={percent} fits onZoom={setZoom} />
+          <Saved editing={editing} t={t} />
         </>
       }
     >
@@ -260,11 +287,27 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
           }}
         </Thumbnails>
       ) : null}
-      <div ref={setScroller} className="min-w-0 flex-1 overflow-auto bg-muted/40">
+      {editable ? <PictureField field={picture} editor={editor} /> : null}
+      {linking ? <LinkDialog t={t} editor={editor} onClose={() => setLinking(false)} /> : null}
+      <div
+        ref={setScroller}
+        className="min-w-0 flex-1 overflow-auto bg-muted/40"
+        // on the way down: the engine's text field lets neither keys nor input out
+        onBeforeInputCapture={editing.onTyped}
+        onInputCapture={editing.onTyped}
+        onKeyDownCapture={(e) => {
+          // the page leaves the keys of a text typed in to its editor, and the engine has none for this
+          if (!editable || !(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "s")
+            return;
+          e.preventDefault();
+          void editing.save();
+        }}
+      >
         {ready ? (
           <DocxEditorViewer
             editor={editor}
-            mode="read-only"
+            mode={editable ? "edit" : "read-only"}
+            renderContextMenu={menu}
             zoom={zoom}
             onZoomChange={(z) => setPercent(z.resolvedZoom)}
             onPageCountChange={setCount}
@@ -283,8 +326,8 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   );
 }
 
-// The cards beside the page. The engine's own have buttons (Resolve, Accept, Reject) that would
-// change only the copy on the screen: a viewer has none.
+// The cards beside the page. The engine's own have buttons (Resolve, Accept, Reject) for what a save
+// does not write (word-file.ts keeps the file's own comments and changes): these have none.
 
 function Card(p: {
   style: CSSProperties;
