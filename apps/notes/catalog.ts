@@ -28,6 +28,7 @@ import pdfRuntime from "@statewalker/fragment.pdf";
 import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
+import portableText from "@statewalker/fragment.portable-text";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import filesRuntime from "@statewalker/system.files";
@@ -87,6 +88,7 @@ export const catalog = newCatalog(
     jobs,
     build,
     markdown,
+    portableText,
     image,
     explorer,
     pdf,

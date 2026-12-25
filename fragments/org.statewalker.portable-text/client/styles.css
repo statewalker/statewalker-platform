@@ -1,0 +1,30 @@
+/* The rich-text editor's tables: the table plugin's styles in the page's colours. An application
+ * with this fragment imports it after the page's own (core.shell.browser's styles.css). */
+@import "@portabletext/plugin-table/ui/styles.css";
+
+:root {
+  --pt-plugin-table-accent: var(--ring);
+  --pt-plugin-table-accent-fg: var(--background);
+  --pt-plugin-table-bg: var(--background);
+  --pt-plugin-table-fg: var(--foreground);
+  --pt-plugin-table-border: var(--border);
+  --pt-plugin-table-header-bg: transparent;
+  --pt-plugin-table-selected-bg: color-mix(in oklab, var(--primary) 12%, transparent);
+  --pt-plugin-table-lane-bg: transparent;
+  --pt-plugin-table-lane-bg-hover: var(--muted);
+  --pt-plugin-table-lane-icon: var(--muted-foreground);
+  --pt-plugin-table-lane-icon-hover: var(--foreground);
+  --pt-plugin-table-handle-rest: var(--border);
+  --pt-plugin-table-handle-bg: var(--background);
+  --pt-plugin-table-handle-dots: var(--muted-foreground);
+  --pt-plugin-table-handle-ring: var(--background);
+  --pt-plugin-table-boundary-dot: var(--border);
+  --pt-plugin-table-trash-bg: var(--foreground);
+  --pt-plugin-table-trash-fg: var(--background);
+  --pt-plugin-table-danger: var(--destructive);
+  --pt-plugin-table-font-family: inherit;
+  --pt-plugin-table-cell-padding: 6px 12px;
+}
+.sw-pt .pt-plugin-table .sw-pt-block {
+  margin: 0;
+}

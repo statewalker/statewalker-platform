@@ -529,7 +529,6 @@
 }
 .sw-pt-pre {
   background: var(--muted);
-  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 12px 14px;
   overflow: auto;
@@ -544,24 +543,26 @@
   resize: none;
   field-sizing: content;
 }
+/* A code block's language, on the corner of its code. */
+.sw-pt-language {
+  display: block;
+  width: 8em;
+  margin: 0 0 -1.9em auto;
+  padding: 3px 8px;
+  position: relative;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  text-align: end;
+  outline: none;
+}
+.sw-pt-language:focus-visible {
+  color: var(--foreground);
+  text-decoration: underline;
+}
 .sw-pt-source:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
-}
-.sw-pt-table {
-  border-collapse: collapse;
-  display: block;
-  overflow: auto;
-}
-.sw-pt-table th,
-.sw-pt-table td {
-  border: 1px solid var(--border);
-  padding: 6px 12px;
-  text-align: start;
-}
-.sw-pt-table th {
-  background: var(--muted);
-  font-weight: 600;
 }
 .sw-pt-static + .sw-pt-static::before {
   content: " ";

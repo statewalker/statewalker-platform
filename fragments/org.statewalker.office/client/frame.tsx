@@ -27,7 +27,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { LABELS, type LabelKey } from "../src/labels.js";
 
 /** The page's context (its content route, as its member), once the page shows its runtime. */
@@ -35,6 +35,7 @@ let page: ClientContext | undefined;
 export const setPage = (context: ClientContext) => {
   page = context;
 };
+export const currentPage = () => page;
 
 export type Translate = (key: LabelKey) => string;
 
@@ -75,7 +76,13 @@ export function useFile({ client, surfaceId }: ComponentProps): { reading: Readi
       live = false;
     };
   }, [uri, rev, title]);
-  return { reading, t: (key) => labels?.[key] ?? LABELS[key] };
+  // the same function while the texts are the same: tools are made with it
+  const texts = JSON.stringify(labels ?? {});
+  const t = useMemo<Translate>(() => {
+    const own = JSON.parse(texts) as Model["labels"];
+    return (key) => own?.[key] ?? LABELS[key];
+  }, [texts]);
+  return { reading, t };
 }
 
 const watchTheme = (changed: () => void) => {
@@ -110,6 +117,8 @@ export function Frame(p: {
   t: Translate;
   uri: string;
   bar: ReactNode;
+  /** Above the file: a question it waits on. */
+  top?: ReactNode;
   foot?: ReactNode;
   children: ReactNode;
 }) {
@@ -119,6 +128,7 @@ export function Frame(p: {
         {p.bar}
         <OfferedActions key={p.uri} t={p.t} uri={p.uri} />
       </ToolControls>
+      {p.top}
       <div className="relative flex min-h-0 flex-1">{p.children}</div>
       {p.foot}
     </div>
@@ -156,9 +166,11 @@ export function OfferedActions({ t, uri }: { t: Translate; uri: string }) {
     </DropdownMenu>
   );
 }
+/** A message in the page's corner. */
+export const tell = (level: "info" | "error", message: string) =>
+  void page?.run("system.workbench/notify", { level, message }).catch(() => {});
 /** An action that fails says so, as a menu's does. */
-const notify = (e: Error) =>
-  page?.run("system.workbench/notify", { level: "error", message: e.message });
+export const notify = (e: Error) => tell("error", e.message);
 
 export function ThumbnailsToggle(p: { t: Translate; on: boolean; onChange(on: boolean): void }) {
   const label = p.t("viewer.thumbnails");

@@ -1,0 +1,355 @@
+// @vitest-environment jsdom
+// Editing a Word document, the engine replaced by a stand-in whose model is the document's text: what
+// is unsaved, what a save writes, and what it asks first.
+
+import type { DocxEditorController } from "@extend-ai/react-docx";
+import { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { useCallback, useState } from "react";
+import { afterEach, expect, test, vi } from "vitest";
+import { start } from "../client/client.js";
+import DocumentViewer from "../client/document.js";
+import { Asked, useEditing, useEditingTools } from "../client/editing.js";
+import { CanEdit, PrepareSave } from "../src/api.js";
+import { LABELS, type LabelKey } from "../src/labels.js";
+import { revisionOf } from "../src/revision.js";
+
+const NOTE = `<w:r><w:footnoteReference w:id="2"/></w:r>`;
+const word = (text: string, more = "") =>
+  zipSync({
+    "word/document.xml": strToU8(
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${text}</w:t></w:r>${more}</w:p></w:body></w:document>`,
+    ),
+  });
+const xmlOf = (bytes: Uint8Array) => strFromU8(unzipSync(bytes)["word/document.xml"] as Uint8Array);
+/** The document's text, in however many runs. */
+const textOf = (bytes: Uint8Array) =>
+  [...xmlOf(bytes).matchAll(/<w:t[^>]*>([^<]*)</g)].map((m) => m[1]).join("");
+const buffer = (bytes: Uint8Array) => bytes.slice().buffer as ArrayBuffer;
+
+interface Paragraph {
+  type: "paragraph";
+  sourceXml?: string;
+  children: { type: "image"; paintBounds?: object }[];
+}
+const shown = vi.hoisted(() => ({
+  editor: {} as object,
+  nodes: () => [] as Paragraph[],
+}));
+// the engine writes the text only: the note is left out
+vi.mock("@extend-ai/react-docx", () => ({
+  parseDocx: async (bytes: ArrayBuffer) => bytes,
+  buildDocModel: async () => ({ nodes: shown.nodes() }),
+  // it refuses a floating shape in a paragraph it writes anew, while it knows where it is painted
+  serializeDocx: async (
+    { nodes = [], text }: { nodes?: Paragraph[]; text?: string },
+    bytes: ArrayBuffer,
+  ) => {
+    if (nodes.some((p) => !p.sourceXml && p.children.some((c) => c.paintBounds)))
+      throw new Error("Inline image paint bounds require an inline layout frame");
+    return buffer(word(text ?? textOf(new Uint8Array(bytes))));
+  },
+  useDocxEditor: () => {
+    const [documentLoadNonce, load] = useState(0);
+    const importDocxFile = useCallback(async () => load((n) => n + 1), []);
+    return { ...shown.editor, documentLoadNonce, importDocxFile };
+  },
+  useDocxComments: () => ({ comments: [] }),
+  useDocxTrackChanges: () => ({ trackedChanges: [] }),
+  useDocxPageThumbnails: () => ({ thumbnails: [] }),
+  // its text field keeps its keys and its input to itself
+  DocxEditorViewer: () => (
+    <textarea
+      aria-label="text"
+      onKeyDown={(e) => e.stopPropagation()}
+      onInput={(e) => e.stopPropagation()}
+    />
+  ),
+}));
+
+afterEach(() => {
+  cleanup();
+  shown.nodes = () => [];
+});
+const t = (key: LabelKey) => LABELS[key];
+let documents = 0;
+
+/** An open document of the file `original`; `prepared` answers the check before a save. */
+async function open(
+  original: Uint8Array,
+  o: { editable?: boolean; uri?: string; refuses?: boolean } = {},
+) {
+  const uri = o.uri ?? `resource://notes/${++documents}.docx`;
+  let disk = original;
+  const prepared = { state: "ready", version: "kept" };
+  const run = vi.fn(async (id: string, _args?: object) => {
+    if (id === CanEdit.id) return { editable: o.editable ?? true };
+    return { ...prepared };
+  });
+  const write = vi.fn(async (_uri: string, bytes: Uint8Array) => {
+    disk = bytes;
+  });
+  start({ run, content: { read: vi.fn(async () => disk), write } } as never);
+  const engine = { model: { text: "" }, documentLoadNonce: 0, isImporting: false };
+  const editor = () =>
+    ({
+      ...engine,
+      getDocxBytes: async () => {
+        if (o.refuses) throw new Error("Image paint fallback is unsupported for floating images.");
+        return buffer(word(engine.model.text));
+      },
+    }) as unknown as DocxEditorController;
+  const props = (bytes: Uint8Array) => ({
+    editor: editor(),
+    file: { uri, name: "report.docx", bytes: buffer(bytes) } as never,
+  });
+  const files = { now: props(original) };
+  const hook = renderHook((p: typeof files.now) => useEditing(p.editor, p.file, t), {
+    initialProps: files.now,
+  });
+  const draw = () => {
+    if (o.refuses)
+      Object.assign(engine.model, { shape: { type: "image", floating: {}, paintBounds: {} } });
+    files.now = { ...files.now, editor: editor() };
+    hook.rerender(files.now);
+  };
+  /** The engine opens what it is given. */
+  const load = async () => {
+    await waitFor(() => expect(hook.result.current.opened).toBeDefined());
+    engine.model = {
+      text: textOf(new Uint8Array(hook.result.current.opened?.bytes as ArrayBuffer)),
+    };
+    engine.documentLoadNonce++;
+    draw();
+  };
+  await load();
+  if (o.editable !== false) await waitFor(() => expect(hook.result.current.editable).toBe(true));
+  return {
+    uri,
+    run,
+    write,
+    prepared,
+    hook,
+    load,
+    get now() {
+      return hook.result.current;
+    },
+    edit(text: string) {
+      engine.model = { text };
+      draw();
+    },
+    /** The file as the page has it now. */
+    file(bytes: Uint8Array) {
+      disk = bytes;
+      files.now = { ...files.now, file: props(bytes).file };
+      hook.rerender(files.now);
+    },
+    save: () => act(() => hook.result.current.save()),
+  };
+}
+
+test("a save checks the file, then writes the edits with what the engine leaves out", async () => {
+  const original = word("Hello", NOTE);
+  const d = await open(original);
+  expect(d.now.unsaved).toBe(false);
+  await d.save();
+  expect(d.write).not.toHaveBeenCalled();
+  d.edit("Hello there");
+  expect(d.now.unsaved).toBe(true);
+  await d.save();
+  expect(d.run).toHaveBeenLastCalledWith(PrepareSave.id, { uri: d.uri, rev: revisionOf(original) });
+  const saved = d.write.mock.calls[0]?.[1] as Uint8Array;
+  expect(textOf(saved)).toBe("Hello there");
+  expect(xmlOf(saved)).toContain("footnoteReference");
+  expect(d.now.unsaved).toBe(false);
+  // the change it made comes back, and is no news
+  const { opened } = d.now;
+  d.file(saved);
+  expect(d.now.opened).toBe(opened);
+  expect(d.now.question).toBeUndefined();
+  // and the next save is of that file
+  d.edit("Hello again");
+  await d.save();
+  expect(d.run).toHaveBeenLastCalledWith(PrepareSave.id, { uri: d.uri, rev: revisionOf(saved) });
+  expect(xmlOf(d.write.mock.calls[1]?.[1] as Uint8Array)).toContain("footnoteReference");
+});
+
+test("a document with a floating text box is saved", async () => {
+  shown.nodes = () => [
+    { type: "paragraph", sourceXml: "<w:p/>", children: [{ type: "image", paintBounds: {} }] },
+  ];
+  const page = await open(word("One", NOTE));
+  page.edit("One more");
+  await act(() => page.now.save());
+  expect(page.write).toHaveBeenCalledTimes(1);
+  expect(textOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toBe("One more");
+});
+
+test("a document is saved of which the engine refuses even the unedited file", async () => {
+  shown.nodes = () => [
+    { type: "paragraph", children: [{ type: "image", floating: {}, paintBounds: {} } as never] },
+  ];
+  const page = await open(word("One", NOTE));
+  page.edit("One more");
+  await act(() => page.now.save());
+  expect(textOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toBe("One more");
+  expect(xmlOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toContain("footnoteReference");
+});
+
+test("what was deleted and saved is back whole when it is undone and saved again", async () => {
+  const page = await open(word("One", `${NOTE}<w:r><w:t> two</w:t></w:r>`));
+  page.edit("");
+  await act(() => page.now.save());
+  const written = (n: number) => page.write.mock.calls[n]?.[1] as Uint8Array;
+  expect(xmlOf(written(0))).not.toContain("footnoteReference");
+  page.edit("One two");
+  await act(() => page.now.save());
+  expect(xmlOf(written(1))).toContain("footnoteReference");
+  expect(textOf(written(1))).toBe("One two");
+});
+
+test("the paragraph of a floating text box is edited and saved, which the engine refuses", async () => {
+  const page = await open(word("One", NOTE), { refuses: true });
+  page.edit("One centred");
+  await act(() => page.now.save());
+  expect(textOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toBe("One centred");
+});
+
+test("text being typed is unsaved before it is in the engine's model", async () => {
+  const d = await open(word("Hello"));
+  act(() => d.now.onTyped());
+  expect(d.now.unsaved).toBe(true);
+});
+
+test("a file changed elsewhere is opened when nothing was edited, and asked about when something was", async () => {
+  const d = await open(word("Hello"));
+  d.file(word("Theirs"));
+  await d.load();
+  expect(d.now.question).toBeUndefined();
+  d.edit("Mine");
+  const other = word("Theirs again");
+  d.file(other);
+  render(<Asked editing={d.now} t={t} />);
+  fireEvent.click(screen.getByRole("button", { name: LABELS["edit.keepMine"] }));
+  await waitFor(() => expect(d.write).toHaveBeenCalledTimes(1));
+  expect(d.run).toHaveBeenLastCalledWith(PrepareSave.id, { uri: d.uri, rev: revisionOf(other) });
+  expect(textOf(d.write.mock.calls[0]?.[1] as Uint8Array)).toBe("Mine");
+});
+
+test("a save that finds another file asks, and theirs may be taken", async () => {
+  const d = await open(word("Hello"));
+  d.edit("Mine");
+  d.prepared.state = "changed";
+  await d.save();
+  expect(d.write).not.toHaveBeenCalled();
+  expect(d.now.question?.ask).toBe("conflict");
+  expect(d.now.unsaved).toBe(true);
+  act(() => d.now.takeTheirs());
+  await d.load();
+  expect(d.now.unsaved).toBe(false);
+});
+
+test("without a version the person is asked before the file is written", async () => {
+  const d = await open(word("Hello"));
+  d.edit("Mine");
+  d.prepared.version = "failed";
+  await d.save();
+  expect(d.write).not.toHaveBeenCalled();
+  render(<Asked editing={d.now} t={t} />);
+  fireEvent.click(screen.getByRole("button", { name: LABELS["edit.saveAnyway"] }));
+  await waitFor(() => expect(d.write).toHaveBeenCalledTimes(1));
+});
+
+test("a save that fails leaves the edits unsaved", async () => {
+  const d = await open(word("Hello"));
+  d.edit("Mine");
+  d.write.mockRejectedValueOnce(new Error("no connection"));
+  await d.save();
+  expect(d.now.unsaved).toBe(true);
+  await d.save();
+  expect(d.write).toHaveBeenCalledTimes(2);
+  expect(d.now.unsaved).toBe(false);
+});
+
+test("edits left unsaved in a closed document are there when it is opened again", async () => {
+  const original = word("Hello", NOTE);
+  const d = await open(original);
+  d.edit("Mine");
+  await act(async () => d.hook.unmount());
+  const again = await open(original, { uri: d.uri });
+  expect(textOf(new Uint8Array(again.now.opened?.bytes as ArrayBuffer))).toBe("Mine");
+  expect(again.now.unsaved).toBe(true);
+  await again.save();
+  expect(xmlOf(again.write.mock.calls[0]?.[1] as Uint8Array)).toContain("footnoteReference");
+});
+
+test("edits of a document closed again before it is loaded are kept", async () => {
+  const original = word("Hello");
+  const d = await open(original);
+  d.edit("Mine");
+  await act(async () => d.hook.unmount());
+  // opened, and closed before the engine has read it
+  const loading = {
+    editor: { model: {}, documentLoadNonce: 0, isImporting: false } as never,
+    file: { uri: d.uri, name: "report.docx", bytes: buffer(original) } as never,
+  };
+  const brief = renderHook(() => useEditing(loading.editor, loading.file, t));
+  await waitFor(() => expect(brief.result.current.opened).toBeDefined());
+  await waitFor(() => expect(brief.result.current.editable).toBe(true));
+  expect(brief.result.current.unsaved).toBe(false);
+  await act(async () => brief.unmount());
+  const again = await open(original, { uri: d.uri });
+  expect(textOf(new Uint8Array(again.now.opened?.bytes as ArrayBuffer))).toBe("Mine");
+  expect(again.now.unsaved).toBe(true);
+});
+
+test("whoever may only read has no tools", async () => {
+  const d = await open(word("Hello"), { editable: false });
+  const tools = renderHook(() =>
+    useEditingTools({} as DocxEditorController, d.now, t, { link() {}, picture() {} }),
+  );
+  expect(tools.result.current).toEqual([]);
+  expect(d.now.unsaved).toBe(false);
+});
+
+test("Ctrl+S pressed in the engine's text field, right after typing, saves", async () => {
+  const uri = "resource://notes/typed.docx";
+  shown.editor = {
+    model: { nodes: [], text: "Hello" },
+    isImporting: false,
+    status: "",
+    availableParagraphStyles: [],
+    setDocumentTheme() {},
+    getDocxBytes: async () => buffer(word("Hello you")),
+  };
+  const run = vi.fn(async (id: string) =>
+    id === CanEdit.id ? { editable: true } : { state: "ready", version: "kept", actions: [] },
+  );
+  const write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {});
+  start({ run, content: { read: async () => word("Hello"), write } } as never);
+  const client = new ClientStub("test");
+  const model = { uri, title: "typed.docx", rev: "1" };
+  vi.spyOn(client, "model").mockImplementation((() => model) as never);
+  render(
+    <DocumentViewer
+      {...({ client, surfaceId: "typed", props: {}, node: {} } as unknown as ComponentProps)}
+    />,
+  );
+  const field = await screen.findByRole("textbox", { name: "text" });
+  await waitFor(() => expect(run).toHaveBeenCalledWith(CanEdit.id, { uri }));
+  await act(async () => {});
+  fireEvent.input(field, { target: { value: "x" } });
+  fireEvent.keyDown(field, { key: "s", ctrlKey: true });
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  expect(textOf(write.mock.calls[0]?.[1] as Uint8Array)).toBe("Hello you");
+});

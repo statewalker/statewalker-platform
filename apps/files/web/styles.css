@@ -5,6 +5,7 @@
 
 @import "tailwindcss";
 @import "@statewalker/core.shell.browser/styles.css";
+@import "@statewalker/fragment.portable-text/styles.css";
 
 @source "../../../fragments/org.statewalker.compare/src";
 @source "../../../fragments/org.statewalker.compare/client";
