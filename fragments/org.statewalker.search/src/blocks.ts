@@ -101,3 +101,15 @@ export function sectionText(
     ? text.slice(from, from + TEXT_MAX)
     : text.slice(0, TEXT_MAX);
 }
+
+const TABLE_RULE = /\|(?:\s*:?-{3,}:?\s*\|)+/g;
+/** A snippet without the marks of a table: its cells, separated by dots. `sheet`: it is of a
+ * sheet, which is one whole table, also where the cut left its second line out. */
+export function untabled(snippet: string, sheet: boolean): string {
+  if (!sheet && snippet.search(TABLE_RULE) < 0) return snippet;
+  return snippet
+    .replace(TABLE_RULE, "|")
+    .replace(/\s*\|[\s|]*/g, " · ")
+    .replace(/^ · | · $/g, "")
+    .trim();
+}

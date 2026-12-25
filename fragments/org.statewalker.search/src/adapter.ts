@@ -16,7 +16,7 @@ import {
   MEANING,
   PARTS,
 } from "./api.js";
-import { sectionText, textsOf } from "./blocks.js";
+import { sectionText, textsOf, untabled } from "./blocks.js";
 import { type Indexes, indexesOf, type ProjectScope } from "./indexing.js";
 import { around } from "./parts.js";
 import type { FoundSection, Scope, SearchOptions, server, Ways } from "./server.js";
@@ -85,15 +85,17 @@ export const searchIndex = () =>
       return Promise.all(
         found.map(async (hit) => {
           const { piece, part, ...rest } = hit;
-          if (rest.snippet !== undefined && !withText) return { ...rest, snippet: rest.snippet };
+          const cells = (snippet: string) => untabled(snippet, hit.sheet !== undefined);
+          if (rest.snippet !== undefined && !withText)
+            return { ...rest, snippet: cells(rest.snippet) };
           const pieces = read.get(hit.uri) ?? piecesOf(hit);
           read.set(hit.uri, pieces);
           const text =
             (await pieces).find((p) => p.section === hit.key && p.part === piece)?.text ?? "";
-          const snippet =
+          const snippet = cells(
             rest.snippet ??
-            (part && around(text, part)?.replace(/\s+/g, " ").trim()) ??
-            startOf(text);
+              ((part && around(text, part)?.replace(/\s+/g, " ").trim()) || startOf(text)),
+          );
           if (!withText) return { ...rest, snippet };
           const section = (await products().sections(hit.project, hit.path))?.find(
             (s) => s.key === hit.key,

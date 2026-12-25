@@ -15,7 +15,7 @@ import buildRuntime from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import filesRuntime from "@statewalker/system.files";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
-import { markdownDocument } from "@statewalker/system.files/content";
+import { documentOf, markdownDocument } from "@statewalker/system.files/content";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -27,7 +27,7 @@ const files = withServer(filesRuntime, filesServer);
 const build = withServer(buildRuntime, buildServer);
 const search = withServer(searchRuntime, searchServer);
 
-/** Reads Markdown, as the Markdown fragment does. */
+/** Reads Markdown, as the Markdown fragment does, and `.pages`: a page a paragraph, as a PDF. */
 const markdown = defineFragment({
   id: "org.statewalker.search.tests-markdown",
   contributes: [
@@ -39,6 +39,28 @@ const markdown = defineFragment({
           const text = await resource.require(FileContent).text();
           const name = resource.path.split("/").pop() ?? "";
           return text === undefined ? undefined : markdownDocument(name, text);
+        },
+      }),
+    }),
+    provide(MarkdownAdapter, {
+      level: "resource",
+      extensions: [".pages"],
+      create: (resource) => ({
+        document: async () => {
+          const text = await resource.require(FileContent).text();
+          return (
+            text &&
+            documentOf(
+              text.split("\n\n").map((page, i) => ({
+                key: `page-${i + 1}`,
+                title: `Page ${i + 1}`,
+                level: 1,
+                place: { page: i + 1 },
+                blocks: () => [],
+                markdown: () => page,
+              })),
+            )
+          );
         },
       }),
     }),

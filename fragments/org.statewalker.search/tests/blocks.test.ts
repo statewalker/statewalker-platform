@@ -3,7 +3,7 @@
 
 import type { DocumentPiece } from "@statewalker/fragment.build/api";
 import { expect, test } from "vitest";
-import { headingOf, indexed, sectionText, textsOf } from "../src/blocks.js";
+import { headingOf, indexed, sectionText, textsOf, untabled } from "../src/blocks.js";
 
 const piece = (section: string, part: number, title: string, text: string): DocumentPiece => ({
   section,
@@ -80,4 +80,13 @@ test("a long heading is read in no time, whatever it holds", () => {
   for (const text of [`# a${gap}b\nText.`, `${gap}\n===`, "`".repeat(200_000), `---${gap}x`])
     expect(indexed([piece("a", 0, "a", text), piece("p1", 0, "a", text)]).blocks).toHaveLength(2);
   expect(performance.now() - start).toBeLessThan(1000);
+});
+
+test("a snippet of a table shows its cells, without the table's marks", () => {
+  const table = "Costs | Item | Euros | | --- | :---: | | Deposit | 6000 | | Tiles | 1250 |";
+  expect(untabled(table, true)).toBe("Costs · Item · Euros · Deposit · 6000 · Tiles · 1250");
+  expect(untabled(table, false)).toBe("Costs · Item · Euros · Deposit · 6000 · Tiles · 1250");
+  // a cut that left the table's second line out
+  expect(untabled("| Tiles | 1250 |", true)).toBe("Tiles · 1250");
+  expect(untabled("if (a || b) c | d", false)).toBe("if (a || b) c | d");
 });

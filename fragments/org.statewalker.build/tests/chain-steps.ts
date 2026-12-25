@@ -150,7 +150,10 @@ export default defineFragment({
       }),
     }),
     command(State, (ctx, { project }) => ctx.get(Products).state(uriOf(project))),
-    command(Refresh, (ctx) => ctx.get(Products).refresh()),
+    command(Refresh, async (ctx) => {
+      ctx.get(Products).refresh();
+      return {};
+    }),
     command(Ready, async (ctx, { project, steps, again }) => {
       try {
         await ctx.get(Products).ready(uriOf(project), steps, again);

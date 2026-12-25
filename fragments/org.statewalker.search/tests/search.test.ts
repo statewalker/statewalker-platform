@@ -151,6 +151,9 @@ test("a search never answers what the caller may not see: viewers, hidden folder
     (await run(bob, GetBlock, { uri: "resource://notes/guide/open.md" })).value?.block,
   ).toMatchObject({ title: "Plan" });
   // alice's agent never gets more than alice, and not what a rule hides from agents
+  const notForAgents = { uri: "resource://notes/guide/agents-not.md" };
+  expect((await run(alice, GetBlock, notForAgents)).value?.block).toMatchObject({ title: "Plan" });
+  expect((await run(agent, GetBlock, notForAgents)).value?.block).toBeUndefined();
   expect(plans(await ok(agent, Search, { query: "plan" }))).toEqual([
     "resource://notes/guide/open.md",
     "resource://notes/guide/private/plan.md",
@@ -304,6 +307,15 @@ test("the files a search does not read, with why, as each caller sees them", asy
   expect(theirs).toMatchObject({ total: 2, files: notes.files.slice(0, 2) });
   // not offered to agents
   expect((await run(agent, Unread)).status).not.toBe(200);
+});
+
+test("a file of another type is found through its adapter, each section with its place", async () => {
+  const { ok, alice, write } = await seeded();
+  await write("resource://notes/guide/report.pages", "First words.\n\nThe deposit arrived.");
+  const { results } = await ok(alice, Search, { query: "deposit", text: true });
+  expect(results).toMatchObject([{ path: "guide/report.pages", key: "page-2", page: 2 }]);
+  expect(results[0].text).toContain("The deposit arrived.");
+  expect(results[0].startLine).toBeUndefined();
 });
 
 test("a section is one result, whichever of its pieces is found, with its whole text", async () => {
