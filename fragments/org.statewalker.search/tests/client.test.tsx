@@ -49,6 +49,7 @@ const labels = {
   meaning: "found by meaning: {count} of {total}",
   byWords: "Words",
   byMeaning: "Meaning",
+  byParts: "Parts",
 };
 const hit = {
   uri: "resource://notes/guide/setup.md",
@@ -105,18 +106,20 @@ it("draws the blocks found; one opens its document", () => {
   });
 });
 
-it("says what found each block, where there are two ways to find", () => {
+it("says what found each block, where there are several ways to find", () => {
   const { props } = clientWith({
     labels,
     query: "store",
     results: [
       { ...hit, by: ["words", "meaning"] },
       { ...hit, key: "b", by: ["meaning"] },
+      { ...hit, key: "c", by: ["parts"] },
     ],
   });
   render(<SearchPanel {...props} />);
   expect(screen.getByText("guide/setup.md · lines 4–6 · Words + Meaning")).toBeTruthy();
   expect(screen.getByText("guide/setup.md · lines 4–6 · Meaning")).toBeTruthy();
+  expect(screen.getByText("guide/setup.md · lines 4–6 · Parts")).toBeTruthy();
 });
 
 it("shows how far search by meaning is prepared, until it is", async () => {

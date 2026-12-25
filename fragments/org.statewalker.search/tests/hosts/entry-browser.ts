@@ -84,6 +84,8 @@ async function run() {
       appRuntime: RT,
       ...(principal ? { principal } : {}),
     });
+  const ways = { meaning: false, parts: true };
+  await call("follow", [ways]);
   await call("apply", [
     "resource://notes",
     [
@@ -96,14 +98,15 @@ async function run() {
     [],
   ]);
   const scopes = [{ project: "resource://notes", prefix: "" }];
-  const alice = await call("search", [scopes, "vector", { limit: 10 }], "alice");
-  const bob = await call("search", [scopes, "vector", { limit: 10 }], "bob");
+  const alice = await call("search", [scopes, "vector", { limit: 10, ways }], "alice");
+  const bob = await call("search", [scopes, "vector", { limit: 10, ways }], "bob");
+  const parts = await call("search", [scopes, "ecto", { limit: 10, ways }], "bob");
   // a new instance over the same storage (the runtime slept): the index is there
   const again = await cell().invoke(
     RT,
     search.id,
     "search",
-    [scopes, "embeddings", { limit: 10, text: true }],
+    [scopes, "embeddings", { limit: 10, text: true, ways }],
     {
       appRuntime: RT,
     },
@@ -112,7 +115,7 @@ async function run() {
     .exec("SELECT name FROM sqlite_master WHERE type = 'table'")
     .toArray()
     .map((r) => String(r.name));
-  return { alice, bob, again, tables };
+  return { alice, bob, parts, again, tables };
 }
 
 (globalThis as { searchResult?: Promise<unknown> }).searchResult = run().catch((e) => ({

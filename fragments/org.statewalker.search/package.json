@@ -68,6 +68,7 @@
     "@statewalker/indexer-api": "catalog:",
     "@statewalker/indexer-fulltext": "catalog:",
     "@statewalker/indexer-model2vec": "catalog:",
+    "@statewalker/indexer-ngram": "catalog:",
     "@statewalker/indexer-sqlite": "catalog:",
     "@statewalker/indexer-vector": "catalog:",
     "@statewalker/system.files": "workspace:^",

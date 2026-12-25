@@ -12,6 +12,11 @@
 // search waits for it. `pending/<project>/<path>` names each document whose vectors are not made
 // yet, by its hash. The index of vectors remembers its model: another model makes a new one, and
 // the index of words stays.
+//
+// A third index per project finds parts of words (statewalker/statewalker-root#1098, parts.ts),
+// while its setting is on: what changes is put into it with the words, and a project that had
+// documents before (the setting was just turned on) is caught up with by the alarm
+// (`behind/<project>/<path>`). Turned off, the index is dropped.
 
 import { defineServer, type Remote, type ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
@@ -19,15 +24,18 @@ import { newDoSqliteDb } from "@statewalker/db-sqlite-do";
 import type { DocumentPath, Index, Indexer } from "@statewalker/indexer-api";
 import { newFullTextAccess, setFullTextConfig } from "@statewalker/indexer-fulltext";
 import type { EmbeddingModel } from "@statewalker/indexer-model2vec";
+import { newNgramAccess, setNgramConfig } from "@statewalker/indexer-ngram";
 import {
   createSqliteIndexer,
   newSqliteFullTextProvider,
+  newSqliteNgramProvider,
   newSqliteVectorProvider,
 } from "@statewalker/indexer-sqlite";
 import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker/indexer-vector";
 import type { Hit, IndexStatus } from "./api.js";
 import { at, extensionOf, type TextBlock } from "./blocks.js";
 import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
+import { around, partsOf, patternOf } from "./parts.js";
 
 export { at };
 
@@ -51,16 +59,24 @@ export interface SearchOptions {
   limit: number;
   extensions?: string[];
   text?: boolean;
-  /** Whether to find by meaning too (the setting). */
-  meaning?: boolean;
+  /** Which ways to find by, beside the words. */
+  ways: Ways;
+}
+
+/** The ways to find beside the words, on or off (the settings). */
+export interface Ways {
+  meaning: boolean;
+  parts: boolean;
 }
 
 const TEXT = "text";
 const text = newFullTextAccess(TEXT);
 /** How deep a search reads into an index at most, looking for hits the caller may read. */
-const MAX_DEPTH = 2000;
+const MAX_DEPTH = 2560;
 const VECTOR = "vector";
 const vector = newVectorAccess(VECTOR);
+const GRAMS = "grams";
+const grams = newNgramAccess(GRAMS);
 /** How many of the best blocks by words and by meaning are put in one order, at least. */
 const FUSED = 40;
 /** How long the alarm embeds (ms) before it lets others in, and how many blocks at once. */
@@ -76,7 +92,9 @@ const SETTLE_MS = 1000;
  * name (`index/<project>`) beside the sequence the names come from (`index/next`), and when it
  * was last scanned (`scanned/<project>`). For search by meaning: whether it is on, each project's
  * index of vectors with its model (`vectors/<project>`), and the documents whose vectors are to be
- * made (`pending/<project, URI-encoded>/<path>`: the document's hash). */
+ * made (`pending/<project, URI-encoded>/<path>`: the document's hash). For parts of words: whether it is on, each
+ * project's index of them (`grams/<project>`), and the documents it doesn't hold yet
+ * (`behind/<project, URI-encoded>/<path>`). */
 const state = {
   doc: s.map(
     s.json<StoredDoc>({
@@ -90,6 +108,9 @@ const state = {
   meaning: s.boolean({ default: true }),
   vectors: s.map(s.object({ name: s.string(), model: s.string() })),
   pending: s.map(s.string()),
+  parts: s.boolean({ default: false }),
+  grams: s.map(s.string()),
+  behind: s.map(s.string()),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -119,7 +140,7 @@ function indexerOf(ctx: Ctx): Promise<Indexer> {
   if (!indexer) {
     indexer = createSqliteIndexer({
       db: newDoSqliteDb(ctx.storage),
-      providers: [newSqliteFullTextProvider(), newSqliteVectorProvider()],
+      providers: [newSqliteFullTextProvider(), newSqliteVectorProvider(), newSqliteNgramProvider()],
     });
     indexers.set(ctx.state, indexer);
     indexer.catch(() => indexers.delete(ctx.state));
@@ -128,7 +149,7 @@ function indexerOf(ctx: Ctx): Promise<Indexer> {
 }
 
 /** A new index's name: its tables' names stay short. */
-function nextName({ state }: Ctx, letter: "i" | "v"): string {
+function nextName({ state }: Ctx, letter: "i" | "v" | "g"): string {
   const indexes = state.map("index");
   const n = Number(indexes.get("next") ?? 0) + 1;
   indexes.put("next", n);
@@ -251,15 +272,123 @@ function wakeIn(ctx: Ctx, ms: number): void {
   ctx.alarm.set(at);
 }
 
-/** Takes the setting, and wakes the alarm when there may be vectors to make. */
-function follow(ctx: Ctx, on: boolean, ms = 0): void {
+/** Takes the settings, and wakes the alarm when there may be something to make, or to drop. */
+function follow(ctx: Ctx, { meaning, parts }: Ways, ms = 0): void {
   const { state, shipped } = ctx;
-  if (state.get("meaning") !== on) state.put("meaning", on);
-  if (on && shipped) wakeIn(ctx, ms);
+  if (state.get("meaning") !== meaning) state.put("meaning", meaning);
+  if (state.get("parts") !== parts) state.put("parts", parts);
+  if ((meaning && shipped) || partsLate(ctx)) wakeIn(ctx, ms);
+}
+const waysOf = ({ state }: Ctx): Ways => ({
+  meaning: state.get("meaning"),
+  parts: state.get("parts"),
+});
+/** Takes the settings when they changed. */
+function heed(ctx: Ctx, ways: Ways): void {
+  const { meaning, parts } = waysOf(ctx);
+  if (meaning !== ways.meaning || parts !== ways.parts) follow(ctx, ways);
 }
 
 /** What a block is found by. */
 const contentOf = (block: TextBlock) => `${block.title}\n${block.text}`;
+
+// ---- parts of words -----------------------------------------------------------------------------
+
+/** A project's index of parts of words, if it has one. */
+async function gramsOf(ctx: Ctx, project: string): Promise<Index | null> {
+  const name = ctx.state.map("grams").get(project);
+  return name ? (await indexerOf(ctx)).getIndex(name) : null;
+}
+
+/** Drops a project's index of parts of words, and what it was behind with. */
+async function dropGrams(ctx: Ctx, project: string): Promise<void> {
+  const behind = ctx.state.map("behind");
+  for (const [sub] of behind.list(docPrefix(project))) behind.delete(sub);
+  const name = ctx.state.map("grams").get(project);
+  if (!name) return;
+  await (await indexerOf(ctx)).deleteIndex(name);
+  ctx.state.map("grams").delete(project);
+}
+
+/** Gives a project an empty index of parts of words, behind with all its documents. */
+async function newGrams(ctx: Ctx, project: string): Promise<Index> {
+  const { state } = ctx;
+  const name = nextName(ctx, "g");
+  const params = { name, metadata: { project } };
+  setNgramConfig(params, GRAMS, {});
+  const index = await (await indexerOf(ctx)).createIndex({ ...params, overwrite: true });
+  for (const doc of docsOf(ctx, { project, prefix: "" }))
+    state.map("behind").put(docKey(project, doc.path), doc.hash);
+  state.map("grams").put(project, name);
+  return index;
+}
+
+/** Puts documents into an index of parts of words that holds none of their blocks. */
+async function addGrams(index: Index, docs: StoredDoc[]): Promise<void> {
+  const blocks = docs.flatMap((d) =>
+    d.blocks.map((b, i) => ({
+      path: pathOf(d.path),
+      blockId: String(i),
+      content: contentOf(b),
+    })),
+  );
+  if (blocks.length) await grams.get(index).addDocument(blocks);
+  await index.flush();
+}
+
+/** Brings a project's index of parts of words along with what changed; without one while it is off. */
+async function changeGrams(
+  ctx: Ctx,
+  project: string,
+  put: StoredDoc[],
+  gone: { path: DocumentPath }[],
+): Promise<void> {
+  if (!ctx.state.get("parts")) return dropGrams(ctx, project);
+  const index = (await gramsOf(ctx, project)) ?? (await newGrams(ctx, project));
+  await grams.get(index).deleteDocuments(gone);
+  await addGrams(index, put);
+  const behind = ctx.state.map("behind");
+  for (const { path } of gone) behind.delete(docKey(project, path.slice(1)));
+}
+
+/** Whether an index of parts of words is to be made, caught up with, or dropped. */
+function partsLate({ state }: Ctx): boolean {
+  const made = state.map("grams");
+  if (!state.get("parts")) return made.list().length > 0;
+  return (
+    state.map("behind").list().length > 0 ||
+    state
+      .map("index")
+      .list()
+      .some(([project, name]) => typeof name === "string" && !made.get(project))
+  );
+}
+
+/** Catches up with the documents the indexes of parts of words don't hold, for a while; whether
+ * some are left. */
+async function catchUp(ctx: Ctx): Promise<boolean> {
+  const { state } = ctx;
+  const until = Date.now() + SLICE_MS;
+  if (!state.get("parts")) {
+    for (const [project] of state.map("grams").list()) await dropGrams(ctx, project);
+    return false;
+  }
+  for (const [project, name] of state.map("index").list())
+    if (typeof name === "string" && !state.map("grams").get(project)) await newGrams(ctx, project);
+  const behind = state.map("behind");
+  for (const [sub] of behind.list()) {
+    if (Date.now() >= until) return true;
+    const doc = state.map("doc").get(sub);
+    const index = await gramsOf(ctx, projectOf(sub));
+    if (doc && index) {
+      // a slice cut short may have put it there already
+      await grams.get(index).deleteDocuments([{ path: pathOf(doc.path) }]);
+      await addGrams(index, [doc]);
+    }
+    behind.delete(sub);
+  }
+  return false;
+}
 
 // ---- searching ----------------------------------------------------------------------------------
 
@@ -270,6 +399,8 @@ interface Found {
   block: number;
   score: number;
   snippet?: string;
+  /** The part of a word it was found by. */
+  part?: string;
 }
 
 /** What the caller may read, asked once per document in one search. */
@@ -277,10 +408,9 @@ function readable({ access }: Ctx) {
   const allowed = new Map<string, boolean>();
   return async (uris: string[]): Promise<(uri: string) => boolean> => {
     const unknown = [...new Set(uris.filter((u) => !allowed.has(u)))];
-    if (unknown.length) {
-      const checked = await access.check(unknown);
-      for (const u of unknown) allowed.set(u, checked[u] !== "hidden");
-    }
+    // asked in any case: how long a search takes must not tell that a hidden file matched
+    const checked = await access.check(unknown.length ? unknown : uris.slice(0, 1));
+    for (const u of unknown) allowed.set(u, checked[u] !== "hidden");
     return (uri) => allowed.get(uri) === true;
   };
 }
@@ -298,12 +428,13 @@ async function bestOf(
   const extensions = options.extensions?.length
     ? new Set(options.extensions.map((e) => e.replace(/^\./, "").toLowerCase()))
     : undefined;
-  for (let depth = Math.max(enough * 4, 40); ; depth *= 4) {
+  for (let depth = Math.max(enough * 4, 40); ; depth = Math.min(depth * 4, MAX_DEPTH)) {
     const found = await ask(depth, scope.prefix ? [pathOf(scope.prefix)] : undefined);
     const candidates = found.filter(
       (r) => inScope(r.path) && (!extensions || extensions.has(extensionOf(r.path))),
     );
-    const sees = await may(candidates.map((r) => uriOf(scope.project, r.path)));
+    const uris = candidates.map((r) => uriOf(scope.project, r.path));
+    const sees = await may([scope.project, ...uris]);
     const seen = candidates.filter((r) => sees(uriOf(scope.project, r.path)));
     if (seen.length >= enough || found.length < depth || depth >= MAX_DEPTH)
       return seen.map((r) => ({ ...r, scope }));
@@ -383,6 +514,44 @@ async function byWords(
   return all.sort(byScore);
 }
 
+/** The blocks whose text holds each of `query`'s words, at least as parts of others: those that hold
+ * the longest one earliest first (in their title, that is, before in their text). */
+async function byParts(
+  ctx: Ctx,
+  scopes: Scope[],
+  query: string,
+  options: SearchOptions,
+  enough: number,
+  may: ReturnType<typeof readable>,
+): Promise<Found[]> {
+  const parts = partsOf(query);
+  const [part] = parts;
+  if (!part) return [];
+  const pattern = patternOf(parts);
+  const all: Found[] = [];
+  for (const scope of scopes) {
+    const index = await gramsOf(ctx, scope.project);
+    if (!index) continue;
+    // looked up once, as deep as it goes: each lookup reads all the blocks that hold the part
+    const found: Omit<Found, "scope">[] = [];
+    let asked = 0;
+    all.push(
+      ...(await bestOf(scope, options, enough, may, async (depth, paths) => {
+        if (depth <= asked) return found.slice(0, depth);
+        asked = Math.max(depth, MAX_DEPTH);
+        found.length = 0;
+        const query = { pattern, regex: true, caseSensitive: false, topK: asked };
+        for await (const r of grams.get(index).search({ ...query, ...(paths ? { paths } : {}) })) {
+          const end = r.matches[0]?.end ?? 0;
+          found.push({ path: r.path.slice(1), block: Number(r.blockId), score: 1 / end, part });
+        }
+        return found.slice(0, depth);
+      })),
+    );
+  }
+  return all.sort(byScore);
+}
+
 /** The start of a block's text, as the snippet of one found by its meaning only. */
 const startOf = (text: string) => {
   const plain = text.slice(0, 1000).replace(/\s+/g, " ").trim();
@@ -420,9 +589,10 @@ export const server = defineServer(
         );
         if (blocks.length) await fulltext.addDocument(blocks);
         await index.flush();
+        await changeGrams(ctx, project, put, gone);
         for (const path of removed) ctx.state.map("doc").delete(docKey(project, path));
         for (const doc of put) ctx.state.map("doc").put(docKey(project, doc.path), doc);
-        follow(ctx, ctx.state.get("meaning"), SETTLE_MS);
+        follow(ctx, waysOf(ctx), SETTLE_MS);
       }),
     /** A document touched, not changed: its mtime and size only. */
     touch: ({ state }: Ctx, project: string, path: string, mtime?: number, size?: number): void => {
@@ -444,30 +614,34 @@ export const server = defineServer(
         if (name) await (await indexerOf(ctx)).deleteIndex(name);
         ctx.state.map("index").delete(project);
         await dropVectors(ctx, project);
+        await dropGrams(ctx, project);
       }),
-    /** Search by meaning is on, or off: its vectors are then made no more, and not searched.
-     * Whether there are vectors to make: it is on, and the application ships a model. */
-    follow: async (ctx: Ctx, on: boolean): Promise<boolean> => {
-      follow(ctx, on);
-      return on && (await modelOf(ctx.shipped)) !== undefined;
+    /** The ways to find beside the words, on or off: off, vectors are made no more and not searched,
+     * and the indexes of parts of words are dropped. Whether there are vectors to make: search by
+     * meaning is on, and the application ships a model. */
+    follow: async (ctx: Ctx, ways: Ways): Promise<boolean> => {
+      follow(ctx, ways);
+      return ways.meaning && (await modelOf(ctx.shipped)) !== undefined;
     },
-    /** The instance's alarm: a slice of the vectors to make, then the next. */
+    /** The instance's alarm: a slice of the parts of words and the vectors to make, then the next. */
     alarm: async (ctx: Ctx): Promise<void> => {
       due.delete(ctx.state);
-      if (!ctx.state.get("meaning")) return;
       try {
-        const model = await modelOf(ctx.shipped);
+        if (partsLate(ctx) && (await serial(ctx, () => catchUp(ctx)))) wakeIn(ctx, 0);
+        const model = ctx.state.get("meaning") ? await modelOf(ctx.shipped) : undefined;
         if (model && (await serial(ctx, () => embedSome(ctx, model)))) wakeIn(ctx, 0);
       } catch (e) {
-        console.error("Search by meaning: vectors were not made, trying again:", e);
+        console.error("Search: an index was not brought up to date, trying again:", e);
         wakeIn(ctx, RETRY_MS);
       }
     },
     /** The indexes as the caller sees them: only the documents they may read are counted. */
-    status: async (ctx: Ctx, scopes: Scope[], meaning = false): Promise<IndexStatus[]> => {
+    status: async (ctx: Ctx, scopes: Scope[], ways: Ways): Promise<IndexStatus[]> => {
       const { state, access } = ctx;
-      if (state.get("meaning") !== meaning) follow(ctx, meaning);
-      const model = meaning ? (await modelOf(ctx.shipped).catch(() => undefined))?.id : undefined;
+      heed(ctx, ways);
+      const model = ways.meaning
+        ? (await modelOf(ctx.shipped).catch(() => undefined))?.id
+        : undefined;
       const docs = scopes.map((scope) => ({ scope, docs: docsOf(ctx, scope) }));
       const uris = docs.flatMap(({ scope, docs }) => docs.map((d) => uriOf(scope.project, d.path)));
       const allowed = await access.check(uris);
@@ -512,7 +686,7 @@ export const server = defineServer(
       return { uri, project, path, ...block };
     },
     /** The blocks that match `query` best in `scopes`, only those the caller may read: by their
-     * words, and by their meaning when it is on, in one order. */
+     * words, and by parts of words and their meaning when those are on, in one order. */
     search: async (
       ctx: Ctx,
       scopes: Scope[],
@@ -520,38 +694,43 @@ export const server = defineServer(
       options: SearchOptions,
     ): Promise<Hit[]> => {
       const limit = Math.max(0, options.limit);
-      const on = options.meaning === true;
-      if (ctx.state.get("meaning") !== on) follow(ctx, on);
+      const { meaning, parts } = options.ways;
+      heed(ctx, options.ways);
       const may = readable(ctx);
-      const near = on
-        ? await byMeaning(ctx, scopes, query, options, Math.max(limit, FUSED), may).catch((e) => {
-            // the words are found all the same
-            console.error("Search by meaning failed:", e);
-            return [];
-          })
+      const deep = Math.max(limit, FUSED);
+      // when one of these fails, the words are found all the same
+      const missed = (way: string) => (e: unknown) => {
+        console.error(`Search by ${way} failed:`, e);
+        return [];
+      };
+      const near = meaning
+        ? await byMeaning(ctx, scopes, query, options, deep, may).catch(missed("meaning"))
         : [];
-      const words = await byWords(
-        ctx,
-        scopes,
-        query,
-        options,
-        near.length ? Math.max(limit, FUSED) : limit,
-        may,
-      );
+      const within = parts
+        ? await byParts(ctx, scopes, query, options, deep, may).catch(missed("parts of words"))
+        : [];
+      const several = near.length + within.length > 0;
+      const words = await byWords(ctx, scopes, query, options, several ? deep : limit, may);
       const best = new Map<string, Found & { by: Hit["by"] }>();
       for (const [by, list] of [
         ["words", words],
+        ["parts", within],
         ["meaning", near],
       ] as const)
         list.forEach((f, rank) => {
           const key = `${uriOfFound(f)}#${f.block}`;
           const other = best.get(key);
           // one list alone keeps its own scores
-          const score = near.length ? rankScore(rank) : f.score;
+          const score = several ? rankScore(rank) : f.score;
           best.set(
             key,
             other
-              ? { ...other, score: other.score + score, by: [...other.by, by] }
+              ? {
+                  ...other,
+                  score: other.score + score,
+                  // a whole word is a part too: not said twice
+                  by: by === "parts" ? other.by : [...other.by, by],
+                }
               : { ...f, score, by: [by] },
           );
         });
@@ -574,7 +753,10 @@ export const server = defineServer(
           endLine: block.endLine,
           score: f.score,
           by: f.by,
-          snippet: f.snippet?.replace(/\s+/g, " ").trim() ?? startOf(block.text),
+          snippet:
+            f.snippet?.replace(/\s+/g, " ").trim() ??
+            (f.part && around(block.text, f.part)?.replace(/\s+/g, " ").trim()) ??
+            startOf(block.text),
           ...(options.text ? { text: block.text } : {}),
         });
       }

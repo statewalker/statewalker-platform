@@ -160,7 +160,7 @@ function indexerOf(ctx: Ctx): Promise<Indexer> {
   if (!indexer) {
     indexer = createSqliteIndexer({
       db: newDoSqliteDb(ctx.storage),
-      providers: [newSqliteFullTextProvider(), newSqliteVectorProvider()],
+      providers: [newSqliteFullTextProvider(), newSqliteVectorProvider(), newSqliteNgramProvider()],
     });
 ```
 

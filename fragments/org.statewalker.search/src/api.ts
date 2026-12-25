@@ -12,6 +12,9 @@ const { command, key } = declare(ID);
 
 /** The setting that turns search by meaning on (true by default). */
 export const MEANING = "meaning";
+/** The setting that turns search by parts of words on (false by default: its index is about five times as
+ * large as the texts). */
+export const PARTS = "parts";
 
 /** The default and the largest number of results a search answers. */
 export const LIMIT = 10;
@@ -38,8 +41,9 @@ export interface Hit extends Block {
   path: string;
   /** Higher is better, comparable within one search only. */
   score: number;
-  /** What found it: the query's words, its meaning, or both. */
-  by: ("words" | "meaning")[];
+  /** What found it: the query's words, its meaning, or both; `parts` when its words are only parts
+   * of the block's ("phone" in "smartphones"). */
+  by: ("words" | "parts" | "meaning")[];
   snippet: string;
   /** The block's text, when the search asked for it (`text: true`). */
   text?: string;
@@ -100,7 +104,7 @@ const HitSchema = s.object({
   project: s.string(),
   path: s.string(),
   score: s.number(),
-  by: s.array(s.enum(["words", "meaning"])),
+  by: s.array(s.enum(["words", "parts", "meaning"])),
   snippet: s.string(),
   text: s.optional(s.string()),
 });
@@ -138,8 +142,8 @@ const Under = (description: string) => s.optional(s.string({ description }));
  * URI: a message naming a resource hidden from the caller is dropped on its way. */
 const NothingThere = s.object({}, { description: "Nothing to search there" });
 
-/** The blocks that match a query best, by their words and by their meaning, in every project the
- * caller sees or under one folder.
+/** The blocks that match a query best, by their words, by parts of words and by their meaning, in
+ * every project the caller sees or under one folder.
  * Only what the caller may read is answered; each index is brought up to date first. */
 export const Search = command("search", {
   title: "Search",
