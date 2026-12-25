@@ -29,6 +29,10 @@ import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
 import portableText from "@statewalker/fragment.portable-text";
+import searchRuntime from "@statewalker/fragment.search";
+import searchTexts from "@statewalker/fragment.search/l10n";
+import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
+import { server as searchServer } from "@statewalker/fragment.search/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import filesRuntime from "@statewalker/system.files";
@@ -50,6 +54,7 @@ import { notesApp } from "./application.ts";
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 // the PDF fragment's server part reads a PDF in a Worker of its own
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
 // the notes fragments' halves are built apart: each runtime half, its server part, its version
@@ -65,6 +70,7 @@ const sidecars = [
   buildTexts,
   imageTexts,
   pdfTexts,
+  searchTexts,
   markdownTexts,
   notesTexts,
   notesExportTexts,
@@ -87,6 +93,7 @@ export const catalog = newCatalog(
     help,
     jobs,
     build,
+    search,
     markdown,
     portableText,
     image,
