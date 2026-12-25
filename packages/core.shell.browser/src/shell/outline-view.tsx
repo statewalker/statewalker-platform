@@ -56,11 +56,11 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
   const root = useRef<HTMLDivElement>(null);
   const entries = shown?.value.entries;
   const parents = useMemo(() => parentsOf(entries ?? []), [entries]);
-  const closed = (shown && collapsed[shown.surfaceId]) || [];
+  const closed = (shown && collapsed[shown.panelId]) || [];
   const active = shown?.value.active;
   // the entry the cursor is in, or the collapsed one that hides it
   const at = active && ((parents.get(active) ?? []).find((p) => closed.includes(p)) ?? active);
-  const surfaceId = shown?.surfaceId;
+  const surfaceId = shown?.panelId;
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolled as the entry or the view changes
   useEffect(() => {
     root.current?.querySelector("[aria-selected=true] > *")?.scrollIntoView?.({ block: "nearest" });
@@ -80,14 +80,14 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
   return (
     <div ref={root} className="flex flex-col gap-2">
       <Tree
-        key={shown.surfaceId}
+        key={shown.panelId}
         aria-label={t("outline.label", "Outline")}
         selected={at ? [at] : []}
         expanded={[...parents.keys()].filter((id) => !closed.includes(id))}
         onExpandedChange={(open) =>
           setCollapsed({
             ...collapsed,
-            [shown.surfaceId]: [...parents.keys()].filter((id) => !open.includes(id)),
+            [shown.panelId]: [...parents.keys()].filter((id) => !open.includes(id)),
           })
         }
         onActivate={(id) => outlines.go(id)}

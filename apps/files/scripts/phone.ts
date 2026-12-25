@@ -84,9 +84,12 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       const runtime = `alice/phone-${name}-${Date.now().toString(36)}`;
       await page.goto(`${base}/?host=browser&runtime=${runtime}`);
       await page.evaluate(() => (window as Json).pm.booted);
-      const views = page.locator('nav[aria-label="Views"]');
-      const tabs = views.getByRole("button");
-      const files = views.getByRole("button", { name: "Files", exact: true });
+      // the open files, over them the explorer in its drawer, which the bar at the foot opens
+      const open = page.locator('nav[aria-label="Views"]');
+      const tabs = open.getByRole("button", { name: /\.\w+$/ });
+      const foot = page.locator('nav[aria-label="Actions"]');
+      const files = foot.getByRole("button", { name: "Explorer", exact: true });
+      const drawer = page.locator("[data-drawer]");
       const row = (kind: string, name: string) =>
         page.locator(`[role="treeitem"][data-kind="${kind}"]`, { hasText: name }).first();
       // the phone's page, in landscape too (one surface, no dock)
@@ -108,7 +111,7 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       const menu = page.getByRole("menu");
       await menu.waitFor();
       check((await target.getAttribute("aria-selected")) === "true", "long press: not selected");
-      check((await tabs.count()) === 1, "long press opened the file");
+      check((await tabs.count()) === 0, "long press opened the file");
       await touchSized(menu.getByRole("menuitem"), "context menu entries");
       await shot("2-long-press");
       await page.keyboard.press("Escape");
@@ -150,26 +153,33 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       );
       await shot("4-saved");
 
-      // six views: the explorer, four files and File Properties; the explorer is the first tab
+      // four files, each opened from the explorer's drawer, which it closes; File Properties at the
+      // other side
       await files.tap();
+      await drawer.waitFor();
       await row("directory", "notes").tap();
       await row("directory", "data").tap();
       for (const f of ["ideas.md", "todo.txt", "sample.json"]) {
-        await files.tap();
+        if (!(await drawer.count())) await files.tap();
         await row("file", f).tap();
+        await drawer.waitFor({ state: "detached" });
         await page.locator(".cm-content:visible").first().waitFor();
       }
       await bar.getByRole("menuitem", { name: "View", exact: true }).tap();
       await page.getByRole("menuitem", { name: /File Properties/ }).tap();
-      // the sixth view's tab: Properties comes from the runtime, and to the front when it does
-      await tabs.nth(5).waitFor();
+      await page.locator('[data-drawer="end"]').waitFor();
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "detached" });
+      check((await tabs.count()) === 4, `${await tabs.count()} files' tabs, not 4`);
+      await touchSized(tabs, "tabs");
+      await touchSized(foot.getByRole("button"), "the bar at the foot");
       await files.tap();
       await page.locator('[role="treeitem"][data-kind="mount"]').first().waitFor();
-      check((await tabs.first().textContent())?.trim() === "Files", "Files is not the first tab");
-      await touchSized(tabs, "tabs");
       await shot("5-views");
       check(errors.length === 0, `page errors: ${errors.join("; ")}`);
-      console.log(`   ${name}: phone page, 44 px targets, long press, menus, tap and save`);
+      console.log(
+        `   ${name}: phone page, 44 px targets, long press, menus, drawers, tap and save`,
+      );
     } finally {
       await context.close();
     }

@@ -61,6 +61,11 @@ export async function filesPageChecks(
   const panel = (surfaceId: string) => page.locator(`[data-panel="${surfaceId}"]`);
   const tree = panel("explorer");
   const tab = (title: string) => page.locator(".dv-tab", { hasText: title });
+  /** Closes a view at a side, whose tab is an icon: with its menu. */
+  const closeAside = async (title: string) => {
+    await tab(title).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Close", exact: true }).click();
+  };
   const row = (name: string) => tree.getByRole("treeitem", { name, exact: false }).first();
   // the editors are CodeMirror: its content element takes fill() and shows the text
   const code = (surfaceId: string) => panel(surfaceId).locator(".cm-content").first();
@@ -103,7 +108,7 @@ export async function filesPageChecks(
   const outline = page.getByRole("tree", { name: "Outline" });
   await outline.getByText("Saved from the page").click();
   await panel(WELCOME).locator(".cm-activeLine", { hasText: "## Saved from the page" }).waitFor();
-  await tab("Outline").getByRole("button", { name: "Close" }).click();
+  await closeAside("Outline");
   console.log("   the Outline panel goes to a heading");
   // while typing in the editor: Ctrl+O finds a file, Ctrl+P a command, by the keyboard alone
   await code(WELCOME).click();
@@ -121,7 +126,7 @@ export async function filesPageChecks(
   await page.getByPlaceholder("Find a command").fill("propert");
   await page.keyboard.press("Enter");
   await tab("Properties").waitFor();
-  await tab("Properties").getByRole("button", { name: "Close" }).click();
+  await closeAside("Properties");
   await tab("sample.json").getByRole("button", { name: "Close" }).click();
   await tab("welcome.md").click();
   console.log("   Ctrl+O opens a file and Ctrl+P runs a command, from the editor");
@@ -208,11 +213,11 @@ export async function filesPageChecks(
   console.log("   Ctrl+C: a notification");
   await page.screenshot({ path: `${root}data/browser.png` });
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.getByRole("button", { name: "Files", exact: true }).click();
+  await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await row("welcome.md").waitFor();
   await page.screenshot({ path: `${root}data/browser-phone.png` });
   await page.setViewportSize({ width: 1280, height: 800 });
-  console.log("   phone width: no docking, one view at a time (data/browser-phone.png)");
+  console.log("   phone width: no docking, the explorer in a drawer (data/browser-phone.png)");
 
   console.log(
     "\n17. A PDF opens in the PDF fragment's viewer (EmbedPDF, loaded by its client half)",
@@ -425,7 +430,7 @@ export async function filesPageChecks(
     );
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Files", exact: true }).click();
+  await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await shot("9-phone-tree");
   await row("api.md").click();
   await code("editor:resource://notes/docs/specs/api.md").waitFor();
@@ -597,7 +602,7 @@ export async function filesPageChecks(
   console.log("   typed in up.txt: written to the file with no Save");
   // on a phone one view shows at a time: Properties must replace the explorer on screen
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.getByRole("button", { name: "Files", exact: true }).click();
+  await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await row("welcome.md").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Properties", exact: true }).click();
   await panel("properties").getByText("URI: resource://notes/welcome.md").waitFor();

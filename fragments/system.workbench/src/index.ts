@@ -20,7 +20,9 @@ import {
   BROWSER_DATA_VIEW,
   NOTICES_GROUP,
   Notify,
+  OUTLINE_TYPE,
   outlineView,
+  PageTabs,
   SETTINGS_VIEW,
   SetLanguage,
   SetSetting,
@@ -36,9 +38,9 @@ import {
 } from "./api.js";
 import { menuGroups } from "./menus.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
+import { BROWSER_DATA_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
 
-const defaults = { theme: "light" };
+const defaults = { theme: "light", "menu-bar": true };
 
 export default defineFragment({
   id: WORKBENCH,
@@ -54,6 +56,10 @@ export default defineFragment({
     command(ShowWorkbench, async (ctx) => ({
       surfaceId: await ctx.get(Views).open({ id: WORKBENCH_VIEW, type: WORKBENCH_TYPE }),
     })),
+    command(PageTabs, async (ctx, { page, open, leaving }) => {
+      const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+      return await (ctx.get(Workbench) as WorkbenchState).pageTabs(page, open, user, leaving);
+    }),
     // the runtime's `Settings` reloads every open view once it is set: any of them may read it
     // (the explorer's hidden files, the default editor)
     command(SetSetting, async (ctx, { key, value, scope = "workspace" }) => {
@@ -102,6 +108,13 @@ export default defineFragment({
         { value: "light", label: "Light" },
         { value: "dark", label: "Dark" },
       ],
+    }),
+    setting<typeof defaults>({
+      key: "menu-bar",
+      group: "appearance",
+      title: "Show the menu bar",
+      description: "When off, one button opens the same menus",
+      type: "boolean",
     }),
     settingsGroup({
       id: "you",

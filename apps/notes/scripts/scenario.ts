@@ -29,6 +29,7 @@ import {
   OutlineOf,
   RecentNotes,
 } from "@statewalker/fragment.markdown/api";
+import { DailyNote, ListLinks, ListTags, MapLinks } from "@statewalker/fragment.notes/api";
 import {
   Drop,
   ID as EXPLORER,
@@ -130,6 +131,8 @@ export async function scenario({
     "system.help",
     "system.jobs",
     "org.statewalker.markdown",
+    "org.statewalker.portable-text",
+    "org.statewalker.build",
     "system.explorer",
     "org.statewalker.pdf",
     "org.statewalker.notes",
@@ -266,8 +269,8 @@ export async function scenario({
     agent.components(ED).map((c) => c.id),
   );
   assert.ok(
-    agent.components(ED).some((c) => c.component === "MarkdownEditor"),
-    "the markdown editor",
+    agent.components(ED).some((c) => c.component === "RichTextEditor"),
+    "the rich-text editor",
   );
   const typed = "# Edited\n\n## In the page\n";
   await ok(tab.write(ED, "/text", typed));
@@ -330,6 +333,37 @@ export async function scenario({
     "client halves the page loads",
     (await rt(A, "clientModules")).map((m: Json) => m.id),
   );
+
+  // what links to what, kept by the build fragment's chain; a renamed note's links follow it
+  const [LAMP, HOUSE] = ["resource://notes/Lamp room.md", "resource://notes/house.md"];
+  await rt(A, "run", WriteFile.id, { uri: LAMP, text: "# Lamp room\n" });
+  await rt(A, "run", WriteFile.id, { uri: HOUSE, text: "The [lamp](Lamp%20room.md#top).\n" });
+  const { backlinks } = await rt(A, "run", ListLinks.id, { uri: LAMP });
+  show("the links to Lamp room.md", backlinks);
+  assert.deepEqual(backlinks, [{ uri: HOUSE, line: 1, text: "The [lamp](Lamp%20room.md#top)." }]);
+  await rt(A, "run", Rename.id, { uri: LAMP, name: "Attic.md" });
+  const moved = (await rt(A, "run", ReadFile.id, { uri: HOUSE })).text;
+  show("house.md once the note is renamed", moved);
+  assert.equal(moved, "The [lamp](Attic.md#top).\n");
+  // the notes around it, the tags of the project, and the note of a day
+  const map = await rt(A, "run", MapLinks.id, { uri: HOUSE });
+  show("the map around house.md", map);
+  assert.deepEqual(map.notes, [
+    { uri: HOUSE, steps: 0 },
+    { uri: "resource://notes/Attic.md", steps: 1 },
+  ]);
+  await rt(A, "run", WriteFile.id, { uri: HOUSE, text: `${moved}\n#roof/slate\n` });
+  const { tags } = await rt(A, "run", ListTags.id, { uri: HOUSE });
+  show("the tags", tags);
+  assert.deepEqual(
+    tags.filter((t: Json) => t.tag.startsWith("roof")),
+    [
+      { tag: "roof", notes: 1 },
+      { tag: "roof/slate", notes: 1 },
+    ],
+  );
+  const day = await rt(A, "run", DailyNote.id, { date: "2026-12-25" });
+  assert.deepEqual(day, { uri: "resource://notes/Daily/2026-12-25.md", created: true });
 
   step("10b. Attach: a client's snapshot, and the runtime's events on its own connection (#739)");
   const snapshot = await rt(A, "attach");
@@ -429,8 +463,10 @@ export async function scenario({
     id: "org.statewalker.markdown/editor",
     name: "Markdown Editor (source and preview)",
     source: "org.statewalker.markdown",
-    default: true,
+    default: false,
   });
+  // the application's setting: its notes open as rich text
+  assert.equal(editors.find((e: Json) => e.default)?.id, "org.statewalker.portable-text/editor");
   await run(OpenWith, { uri: README, editor: "system.files/text-editor" });
   const PLAIN = `${ED}#system.files/text-editor`;
   await agent.until(() => agent.model(PLAIN)?.title);

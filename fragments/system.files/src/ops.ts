@@ -7,22 +7,15 @@
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
 import type { CommandScope, Ctx, Resource, ResourceAccess } from "@statewalker/core.sdk";
-import {
-  Access,
-  childUri,
-  nameOf,
-  parentUri,
-  Views,
-  Workspace,
-  within,
-} from "@statewalker/core.sdk";
-import { Editor } from "@statewalker/core.sdk/a2ui";
+import { Access, childUri, nameOf, parentUri, Workspace, within } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
 import { type OnClash, ProjectFiles } from "./api.js";
+import { closeEditors, followEditors } from "./editors.js";
 import { Refusal, resourceAt } from "./failures.js";
+import { movesOf } from "./moves.js";
 
 export { childUri, nameOf, parentUri, within };
 
@@ -220,35 +213,6 @@ export async function freeName(at: Acting, folder: string, name: string) {
   }
 }
 
-/** The ids of the open editors of `uri` and of everything under it. */
-async function editorsOf(workspace: Workspace, uri: string) {
-  const own = `editor:${uri}`;
-  return (await workspace.require(Views).list()).filter(
-    (id) => id === own || id.startsWith(`${own}#`) || id.startsWith(`${own}/`),
-  );
-}
-
-/** Closes the editors of `uri` and of everything under it. */
-export async function closeEditors(workspace: Workspace, uri: string) {
-  const views = workspace.require(Views);
-  for (const id of await editorsOf(workspace, uri)) views.close(id);
-}
-
-/** The editors of a moved entry follow it: each closes and opens again at the new URI. */
-export async function followEditors(workspace: Workspace, from: string, to: string) {
-  const views = workspace.require(Views);
-  for (const id of await editorsOf(workspace, from)) {
-    views.close(id);
-    const moved = id.slice("editor:".length).replace(from, to).replace(/#.*$/, "");
-    const ref = await workspace
-      .resource(moved)
-      .view(Editor)
-      .open()
-      .catch(() => undefined);
-    if (ref) await views.open(ref);
-  }
-}
-
 /** Every file and folder under a folder, deepest last (folders before their files). */
 async function* walk(files: FilesApi, path: string) {
   for await (const e of files.list(path, { recursive: true })) yield e;
@@ -295,68 +259,77 @@ export async function transfer(
   if ((await kindOf(folder)) !== "directory")
     throw new Refusal("not-a-folder", { uri: to }, "{uri} is not a folder");
   const done: string[] = [];
-  for (const uri of sources) {
-    const from = locate(at, uri);
-    if (isRoot(from))
-      throw new Refusal("move-root", { uri: from.uri }, "{uri} is a project's root");
-    const kind = await kindOf(from);
-    if (!kind) throw new Refusal("not-found", { uri: from.uri }, "No {uri}");
-    const sameProject = from.resource.mount === folder.resource.mount;
-    if (kind === "directory" && sameProject && `${folder.path}/`.startsWith(`${from.path}/`))
-      throw new Refusal("into-itself", { name: from.name }, "Cannot put {name} inside itself");
-    // across projects a move is a copy, then a remove: refused before the copy writes anything
-    if (move && !sameProject) await assertRemovable(from);
-    let name = from.name;
-    if (parentUri(from.uri) === folder.uri) {
-      if (move) continue;
-      name = await freeName(at, folder.uri, name);
-    }
-    let target = locate(at, childUri(folder.uri, name));
-    if (await target.files.exists(target.path)) {
-      const choice =
-        onClash ??
-        ((
-          await ask(at, {
-            title: await t("clash.title", '"{name}" exists', { name }),
-            message: await t(
-              "clash.message",
-              '{folder} already has "{name}". Replace it, keep both, or skip {uri}?',
-              { folder: folder.uri, name, uri: from.uri },
-            ),
-            choices: [
-              {
-                id: "replace",
-                label: await t("clash.replace", "Replace"),
-                variant: "destructive",
-              },
-              { id: "keep", label: await t("clash.keep", "Keep Both"), variant: "primary" },
-              { id: "skip", label: await t("clash.skip", "Skip") },
-            ],
-          })
-        ).choice as OnClash | "cancel");
-      if (choice === "skip" || choice === "cancel") continue;
-      if (choice === "keep")
-        target = locate(at, childUri(folder.uri, await freeName(at, folder.uri, name)));
-      else {
-        await target.files.remove(target.path);
-        await closeEditors(workspace, target.uri);
+  const moves = movesOf(at);
+  try {
+    for (const uri of sources) {
+      const from = locate(at, uri);
+      if (isRoot(from))
+        throw new Refusal("move-root", { uri: from.uri }, "{uri} is a project's root");
+      const kind = await kindOf(from);
+      if (!kind) throw new Refusal("not-found", { uri: from.uri }, "No {uri}");
+      const sameProject = from.resource.mount === folder.resource.mount;
+      if (kind === "directory" && sameProject && `${folder.path}/`.startsWith(`${from.path}/`))
+        throw new Refusal("into-itself", { name: from.name }, "Cannot put {name} inside itself");
+      // across projects a move is a copy, then a remove: refused before the copy writes anything
+      if (move && !sameProject) await assertRemovable(from);
+      let name = from.name;
+      if (parentUri(from.uri) === folder.uri) {
+        if (move) continue;
+        name = await freeName(at, folder.uri, name);
       }
+      let target = locate(at, childUri(folder.uri, name));
+      if (await target.files.exists(target.path)) {
+        const choice =
+          onClash ??
+          ((
+            await ask(at, {
+              title: await t("clash.title", '"{name}" exists', { name }),
+              message: await t(
+                "clash.message",
+                '{folder} already has "{name}". Replace it, keep both, or skip {uri}?',
+                { folder: folder.uri, name, uri: from.uri },
+              ),
+              choices: [
+                {
+                  id: "replace",
+                  label: await t("clash.replace", "Replace"),
+                  variant: "destructive",
+                },
+                { id: "keep", label: await t("clash.keep", "Keep Both"), variant: "primary" },
+                { id: "skip", label: await t("clash.skip", "Skip") },
+              ],
+            })
+          ).choice as OnClash | "cancel");
+        if (choice === "skip" || choice === "cancel") continue;
+        if (choice === "keep")
+          target = locate(at, childUri(folder.uri, await freeName(at, folder.uri, name)));
+        else {
+          await target.files.remove(target.path);
+          await closeEditors(workspace, target.uri);
+        }
+      }
+      if (move && sameProject) {
+        if (!(await from.files.move(from.path, target.path)))
+          throw new Refusal(
+            "cannot-move",
+            { from: from.uri, to: target.uri },
+            "Cannot move {from} to {to}",
+          );
+      } else {
+        await copyEntry(from, target, kind);
+        if (move) await from.files.remove(from.path);
+      }
+      if (move) {
+        moves.moved({ from: from.uri, to: target.uri });
+        await followEditors(workspace, from.uri, target.uri);
+      }
+      from.resource.changed();
+      target.resource.changed();
+      done.push(target.uri);
     }
-    if (move && sameProject) {
-      if (!(await from.files.move(from.path, target.path)))
-        throw new Refusal(
-          "cannot-move",
-          { from: from.uri, to: target.uri },
-          "Cannot move {from} to {to}",
-        );
-    } else {
-      await copyEntry(from, target, kind);
-      if (move) await from.files.remove(from.path);
-    }
-    if (move) await followEditors(workspace, from.uri, target.uri);
-    from.resource.changed();
-    target.resource.changed();
-    done.push(target.uri);
+  } finally {
+    // those moved before one that failed did move
+    await moves.settled();
   }
   return done;
 }

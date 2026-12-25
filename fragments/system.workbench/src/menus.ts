@@ -11,11 +11,13 @@ export const menuGroups = () => [
     { id: "new", title: "New", submenu: true, icon: "file-plus" },
     { id: "open", title: "Open" },
     { id: "open.storage", title: "Storage", submenu: true, icon: "database" },
+    { id: "close" },
     { id: "exchange", title: "Import and export" },
     { id: "settings" },
   ]),
   ...groups("edit", [{ id: "undo" }, { id: "clipboard" }, { id: "find" }, { id: "change" }]),
   ...groups("view", [
+    { id: "history" },
     { id: "commands" },
     { id: "files", title: "Files" },
     { id: "notes", title: "Notes" },

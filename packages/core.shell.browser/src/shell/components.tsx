@@ -14,6 +14,7 @@ import type {
   ComponentRender,
   DocumentOutline,
   EditorTool,
+  InstanceContext,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -25,10 +26,13 @@ import {
   useClientChanges,
 } from "@statewalker/webrun-views-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { notifyError } from "../connection/index.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { CopyValue } from "./copy-value.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
+import { pageTabs } from "./page-tabs.js";
+import { usePanelId } from "./panel.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
@@ -119,13 +123,18 @@ function Image(p: ComponentProps) {
 /** A client half's DOM component as a React component of the registry: one per type, made once
  * when the client half defines it (never during a render). The element is built once; a change
  * of a property updates it in place when it can, else builds it again. */
-function domComponent(render: ComponentRender<Record<string, string>>, context: ClientContext) {
+function domComponent(
+  render: ComponentRender<Record<string, string>>,
+  context: Parameters<typeof pageRegistry>[0],
+) {
   return function Dom(p: ComponentProps) {
     useClientChanges(p.client, p.surfaceId);
     const host = useRef<HTMLDivElement>(null);
     const live = useRef<ClientElement | undefined>(undefined);
     const latest = useRef(p);
     latest.current = p;
+    const panel = useRef("");
+    panel.current = usePanelId(p.surfaceId);
     const values = Object.fromEntries(
       Object.entries(p.props).flatMap(([k, v]) =>
         typeof v === "string" || typeof v === "number" ? [[k, String(v)]] : [],
@@ -138,10 +147,12 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
         write: (prop: string, value: unknown) => void latest.current.write(prop, value),
         action: (name: string, ctx: Record<string, unknown> = {}) =>
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
+        open: (uri: string, options?: { newTab?: boolean }) =>
+          pageTabs.open(uri, { from: panel.current, ...options }).catch((e) => void notifyError(e)),
         outline: (outline: DocumentOutline | undefined) =>
-          pageOutlines.publish(latest.current.surfaceId, host, outline),
+          pageOutlines.publish(panel.current, host, outline),
         tools: (tools: readonly EditorTool[] | undefined) =>
-          pageTools.publish(latest.current.surfaceId, host, tools),
+          pageTools.publish(panel.current, host, tools),
       }),
       [],
     );
@@ -167,7 +178,9 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
 }
 
 /** The page's registry, and `define` for the fragments' client halves (`@statewalker/core.sdk/client`, the client half's contract). */
-export function pageRegistry(context: ClientContext): ClientRenderer & {
+export function pageRegistry(
+  context: ClientContext & Pick<InstanceContext, "watch">,
+): ClientRenderer & {
   readonly registry: ReturnType<typeof createRegistry>;
 } {
   let registry = createRegistry({
@@ -223,5 +236,6 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     surface: (info) => pageSurfaces.add(info),
     pageItems: (menu, items) => pageItems.add(menu, items),
     thumbnail: (mime, draw) => pageThumbnails.add(mime, draw),
+    opensFiles: (command) => pageTabs.opensWith(command),
   };
 }

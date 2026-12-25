@@ -27,6 +27,15 @@ const TYPES: Record<string, string> = {
 /** Paths the host's `fetch` answers. */
 const ROUTED = ["/runtimes/", "/api/", "/auth/", "/.well-known/"];
 
+/** The origins untrusted code runs on, one for each frame (`sandboxOrigin` of fragment.sandbox). */
+const APART = /^sbx-[^.]*\.localhost$/;
+/** They get files and nothing else, whatever page is opened there: no network, frames or workers. */
+const APART_POLICY =
+  "connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
+
+const hostnameOf = (host: string | undefined) =>
+  (host ?? "").replace(/\.?(:\d+)?$/, "").toLowerCase();
+
 /** A connection's kind: the page's views, the runtime's events, or the page's storages. */
 export type ConnectionKind = "runtime" | "events" | "storage";
 
@@ -68,14 +77,19 @@ export async function servePage({
   const frameHeaders = hostingHeaders(hosting, "frame");
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://local");
-    const hostname = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
+    const hostname = hostnameOf(req.headers.host);
     const own = hosts.find((h) => h.match.test(hostname));
     if (own) {
       for (const [k, v] of Object.entries(frameHeaders)) res.setHeader(k, v);
       return serveFolder(resolve(own.root), url.pathname, res);
     }
     for (const [k, v] of Object.entries(pageHeaders)) res.setHeader(k, v);
-    if (ROUTED.some((p) => url.pathname.startsWith(p)) && fetch) {
+    const routed = ROUTED.some((p) => url.pathname.startsWith(p));
+    if (APART.test(hostname)) {
+      res.setHeader("content-security-policy", APART_POLICY);
+      if (routed) return void res.writeHead(404).end();
+    }
+    if (routed && fetch) {
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(c as Buffer);
       // every request header goes to the host (the edge keeps the credentials), and every
@@ -143,7 +157,8 @@ export async function servePage({
       // a malformed name: refused, never thrown out of the listener (it would stop the server)
       return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     }
-    if (!at || !connect) return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
+    if (!at || !connect || APART.test(hostnameOf(req.headers.host)))
+      return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
     const token = url.searchParams.get("token") ?? "";
     const runtime = await connect(at.name, at.kind, token).catch(
       (e) =>

@@ -1,22 +1,14 @@
 // The Portable Text fragment's client half: `RichTextEditor`, a rich-text editor of a Markdown
-// file on @portabletext/editor, under apps/files' toolbar (./toolbar.tsx). It is rendered with
-// the page's React: the page and the client halves are one build, React one chunk of it.
+// file on @portabletext/editor. It is rendered with the page's React: the page and the client
+// halves are one build, React one chunk of it. Its tools are in the page's toolbox and menus
+// (./tools.tsx); the note's properties are lines above the text (./properties-view.tsx).
 //
 // The Markdown is the view object's draft field, shared by every connection: the editor's blocks
 // are written back as Markdown after a pause in typing, the parts nobody edited letter for letter
 // (./document.ts), and another connection's text replaces the blocks. Mod-S runs the object's
-// `save`.
-//
-// Source: statewalker-platform apps/files fragments/org.statewalker.portable-text/client/index.tsx. Dropped: the
-// status bar's style and word count, the dirty marker and "Save changes?" (the draft is shared and
-// outlives the tab), re-reading on activation (a write reloads the object).
+// `save`. The reading view (Ctrl+E) shows the same blocks, which nobody types in.
 
-import {
-  type Editor,
-  EditorProvider,
-  type PortableTextBlock,
-  PortableTextEditable,
-} from "@portabletext/editor";
+import { type Editor, EditorProvider, PortableTextEditable, useEditor } from "@portabletext/editor";
 import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/editor/plugins";
 import {
   type ClientRenderer,
@@ -24,25 +16,35 @@ import {
   headingEntries,
   type InstanceContext,
 } from "@statewalker/core.sdk/client";
-import { useEffect, useRef } from "react";
+import { isNote } from "@statewalker/system.files/addresses";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
-import { type MarkdownDocument, readDocument, writeDocument } from "./document.js";
-import { Content, DocumentUri, nodes } from "./nodes.js";
+import { CellsOfNote, type Tell } from "./cells/page.js";
+import {
+  frontMatter,
+  headingsOf,
+  isProperties,
+  type MarkdownDocument,
+  propertiesBlock,
+  readDocument,
+  writeDocument,
+} from "./document.js";
+import { Links, partIn, slugsOf } from "./links.js";
+import { nodes, Page } from "./nodes.js";
+import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
-import { Toolbar } from "./toolbar.js";
-
-/** The document's headings, in its order, each with its block's key. */
-export function headingsOf(blocks: readonly PortableTextBlock[]) {
-  return blocks.flatMap((b) => {
-    const level = /^h([1-6])$/.exec(String(b.style ?? ""))?.[1];
-    if (!level || !Array.isArray(b.children)) return [];
-    const words = (b.children as { text?: unknown }[]).map((c) =>
-      typeof c.text === "string" ? c.text : "",
-    );
-    return [{ key: b._key, level: Number(level), label: words.join("").trim() || "…" }];
-  });
-}
+import { Content, DocumentUri, Embeds, MAX_EMBEDS } from "./static.js";
+import {
+  type Shown as Card,
+  type Edited,
+  editedLink,
+  LinkCard,
+  LinkField,
+  Suggestions,
+} from "./suggest.js";
+import { table } from "./table.js";
+import { type Keys, PageTools } from "./tools.js";
 
 /** Tells the page the outline of what `editor` holds: its headings, and the one the cursor is
  * under. */
@@ -62,22 +64,26 @@ export function publishOutline(
     entries,
     ...(at >= 0 ? { active: ids[at] } : {}),
     go(id) {
-      const heading = headings[ids.indexOf(id)];
-      const block = editor.getSnapshot().context.value.find((b) => b._key === heading?.key);
-      if (!block) return;
-      const child = (block.children as { _key: string }[])[0]?._key;
-      const point = {
-        path: [{ _key: block._key }, ...(child ? ["children", { _key: child }] : [])],
-        offset: 0,
-      };
-      editor.send({ type: "focus" });
-      editor.send({ type: "select", at: { anchor: point, focus: point } });
-      // once the selection is drawn
-      requestAnimationFrame(() =>
-        editor.dom.getStartBlockElement(editor.getSnapshot())?.scrollIntoView({ block: "start" }),
-      );
+      goTo(editor, headings[ids.indexOf(id)]?.key);
     },
   });
+}
+
+/** Puts the cursor on the block `key`, and shows it. */
+function goTo(editor: Pick<Editor, "getSnapshot" | "send" | "dom">, key: string | undefined) {
+  const block = editor.getSnapshot().context.value.find((b) => b._key === key);
+  if (!block) return;
+  const child = (block.children as { _key: string }[])[0]?._key;
+  const point = {
+    path: [{ _key: block._key }, ...(child ? ["children", { _key: child }] : [])],
+    offset: 0,
+  };
+  editor.send({ type: "focus" });
+  editor.send({ type: "select", at: { anchor: point, focus: point } });
+  // once the selection is drawn
+  requestAnimationFrame(() =>
+    editor.dom.getStartBlockElement(editor.getSnapshot())?.scrollIntoView({ block: "start" }),
+  );
 }
 
 interface Shown {
@@ -86,16 +92,24 @@ interface Shown {
   revision: number;
   uri: string;
   placeholder: string;
+  /** Whether links are written from the top of the project. */
+  fromTop: boolean;
+  /** Whether the note's cells wait for the reader to let them run. */
+  ask: boolean;
+  /** Whether the note is only read. It outlives another writer's text. */
+  reading: boolean;
 }
 
 function RichText({
   shown,
+  setReading,
   context,
   leaving,
   onChange,
   onSave,
 }: {
   shown: Shown;
+  setReading(on: boolean): void;
   /** Given what writes at once the edit still waiting for its pause: called as the editor closes. */
   leaving: { flush?(): void };
   context: InstanceContext;
@@ -103,6 +117,13 @@ function RichText({
   onSave(): void;
 }) {
   const editor = useRef<Editor | null>(null);
+  // the properties are not the editor's: they are written with its blocks
+  const [first] = useState(() => shown.document.blocks.find(isProperties));
+  const [properties, setProperties] = useState(() => frontMatter(first));
+  const front = useRef(first);
+  const [adding, setAdding] = useState(false);
+  const keys = useRef<Keys>({}).current;
+  const { reading } = shown;
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // after a burst of operations, the editor's value as Markdown (a toolbar change makes no
   // mutation event until the next typing, so operations are watched too)
@@ -110,19 +131,25 @@ function RichText({
     clearTimeout(pending.current);
     pending.current = undefined;
     const value = editor.current?.getSnapshot().context.value;
-    if (value) onChange(writeDocument(shown.document, value));
+    const top = front.current;
+    if (value) onChange(writeDocument(shown.document, top ? [top, ...value] : value));
   };
   const changed = () => {
     clearTimeout(pending.current);
     pending.current = setTimeout(write, 150);
   };
   leaving.flush = () => pending.current !== undefined && write();
-  // the outline too, after a pause: of a change from anywhere, and of the cursor's moves
+  /** Tells the note's cells what it holds. */
+  const tell = useRef<Tell>(undefined);
+  // the outline and the cells too, after a pause: of a change from anywhere, and of the cursor's
+  // moves
   const outlined = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const outline = () => {
     clearTimeout(outlined.current);
     outlined.current = setTimeout(() => {
-      if (editor.current) publishOutline(editor.current, context);
+      if (!editor.current) return;
+      publishOutline(editor.current, context);
+      tell.current?.(editor.current.getSnapshot().context.value, frontMatter(front.current));
     }, 150);
   };
   // An editor belongs to the document it was started with (RichText's key): once another writer's
@@ -136,51 +163,194 @@ function RichText({
       clearTimeout(pending.current);
     };
   }, []);
+  const save = () => {
+    write();
+    onSave();
+  };
+  const { uri, fromTop } = shown;
+  const links = useMemo(
+    () => new Links(context, uri, fromTop, () => editor.current?.getSnapshot().context.value ?? []),
+    [context, uri, fromTop],
+  );
+  const embeds = useMemo(
+    () => ({ links, watch: context.watch, inside: [uri], room: { left: MAX_EMBEDS } }),
+    [links, context, uri],
+  );
+  const [edited, setEdited] = useState<Edited>();
+  const card = useLinkCard(links, editor);
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Mod-S inside the editor saves
     <div
-      className="sw-fill flex min-h-64 flex-col overflow-hidden rounded-md border bg-background"
+      className="sw-fill flex min-h-64 flex-col overflow-hidden bg-background"
       data-testid="portable-text-editor"
-      onKeyDown={(e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-          e.preventDefault();
-          write();
-          onSave();
-        }
+      data-reading={reading || undefined}
+      onKeyDownCapture={(e) => {
+        // the page runs the keys pressed elsewhere in the view
+        const where = typedIn(e.target);
+        if (!where || !keys.press?.(e.nativeEvent, where)) return;
+        e.preventDefault();
+        e.stopPropagation();
       }}
     >
       <Content.Provider value={context.content}>
         <DocumentUri.Provider value={shown.uri}>
-          <EditorProvider initialConfig={{ schemaDefinition, initialValue: shown.document.blocks }}>
-            <EditorRefPlugin ref={editor} />
-            <EventListenerPlugin
-              on={(event) => {
-                if (gone.current) return;
-                if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
-                  outline();
-                if (event.type === "mutation") changed();
-                else if (event.type === "operation" && event.origin === "local") changed();
-              }}
-            />
-            <NodePlugin nodes={nodes} />
-            <div className="border-b">
-              <Toolbar />
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto">
-              <PortableTextEditable
-                className="sw-pt mx-auto min-h-full max-w-3xl px-8 py-6 outline-none"
-                data-testid="pt-editable"
-                spellCheck
-                renderPlaceholder={() => (
-                  <span className="text-muted-foreground">{shown.placeholder}</span>
-                )}
-              />
-            </div>
-          </EditorProvider>
+          <Embeds.Provider value={embeds}>
+            <Page.Provider value={{ follow: card.follow, rest: card.rest, reading }}>
+              <EditorProvider
+                initialConfig={{
+                  schemaDefinition,
+                  initialValue: shown.document.blocks.filter((block) => !isProperties(block)),
+                  readOnly: reading,
+                }}
+              >
+                <EditorRefPlugin ref={editor} />
+                <EventListenerPlugin
+                  on={(event) => {
+                    if (gone.current) return;
+                    if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
+                      outline();
+                    if (event.type === "mutation") changed();
+                    else if (event.type === "operation" && event.origin === "local") changed();
+                  }}
+                />
+                <NodePlugin nodes={nodes} />
+                <table.Plugin />
+                <Mode reading={reading} />
+                {reading ? null : <Suggestions links={links} />}
+                {edited ? (
+                  <LinkField edited={edited} links={links} close={() => setEdited(undefined)} />
+                ) : null}
+                {card.element}
+                <PageTools
+                  context={context}
+                  reading={reading}
+                  setReading={setReading}
+                  addProperty={() => setAdding(true)}
+                  editLink={() => editor.current && setEdited(editedLink(editor.current))}
+                  onSave={save}
+                  keys={keys}
+                />
+                <div className="min-h-0 flex-1 overflow-auto">
+                  <CellsOfNote ask={shown.ask} tell={tell}>
+                    <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
+                      <Properties
+                        markdown={properties}
+                        reading={reading}
+                        adding={adding}
+                        setAdding={setAdding}
+                        onChange={(markdown) => {
+                          front.current = markdown
+                            ? propertiesBlock(markdown, front.current)
+                            : undefined;
+                          setProperties(markdown);
+                          changed();
+                          outline();
+                        }}
+                      />
+                      <PortableTextEditable
+                        className="sw-pt flex-1 outline-none"
+                        data-testid="pt-editable"
+                        spellCheck={!reading}
+                        renderPlaceholder={() => (
+                          <span className="text-muted-foreground">{shown.placeholder}</span>
+                        )}
+                      />
+                    </div>
+                  </CellsOfNote>
+                </div>
+              </EditorProvider>
+            </Page.Provider>
+          </Embeds.Provider>
         </DocumentUri.Provider>
       </Content.Provider>
     </div>
   );
+}
+
+/** How long the pointer rests on a link before its card opens, and leaves before it closes. */
+const REST = 450;
+const LEAVE = 250;
+
+/** Follows the note's links, and shows where the one under the pointer leads. */
+function useLinkCard(links: Links, editor: RefObject<Editor | null>) {
+  const [shown, setShown] = useState<Card>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** The last link asked about: an answer for one left meanwhile is dropped. */
+  const asked = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const soon = (ms: number, run: () => void) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(run, ms);
+  };
+  const close = () => {
+    asked.current++;
+    setShown(undefined);
+  };
+  /** Where `href` leads, and whether a file is there; a member not allowed to know hears no. */
+  const look = async (href: string) => {
+    const place = await links.placeOf(href);
+    return place && { place, exists: await links.exists(place.uri).catch(() => false) };
+  };
+  const [on] = useState(() => ({
+    rest(href: string, link: HTMLElement | undefined) {
+      if (!link) return soon(LEAVE, close);
+      if (/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith("resource:")) return;
+      soon(REST, async () => {
+        const turn = ++asked.current;
+        const found = await look(href).catch(() => undefined);
+        if (!found || !isNote(found.place.path)) return;
+        const { uri, part } = found.place;
+        const blocks = found.exists ? await links.preview(uri, part) : undefined;
+        if (asked.current === turn && link.isConnected)
+          setShown({ rect: link.getBoundingClientRect(), place: found.place, blocks });
+      });
+    },
+    async follow(href: string, link: HTMLElement, newTab = false) {
+      if (/^(https?:|mailto:)/i.test(href)) {
+        window.open(href, "_blank", "noopener,noreferrer");
+        return;
+      }
+      if (href.startsWith("#")) {
+        const at = editor.current;
+        const headings = headingsOf(at?.getSnapshot().context.value ?? []);
+        const index = slugsOf(headings.map((h) => h.label)).indexOf(partIn(href));
+        if (at) goTo(at, headings[index]?.key);
+        return;
+      }
+      clearTimeout(timer.current);
+      const turn = ++asked.current;
+      const found = await look(href);
+      if (asked.current !== turn || !found) return;
+      if (found.exists || !isNote(found.place.path)) {
+        close();
+        await links.open(found.place.uri, newTab);
+      } else setShown({ rect: link.getBoundingClientRect(), place: found.place });
+    },
+  }));
+  const element = shown ? (
+    <LinkCard
+      shown={shown}
+      links={links}
+      stay={(over) => (over ? clearTimeout(timer.current) : soon(LEAVE, close))}
+      close={close}
+    />
+  ) : null;
+  return { ...on, element };
+}
+
+/** Whether a key goes to a field (a property, a code block) or to the note's text. */
+function typedIn(target: EventTarget): "field" | "text" | undefined {
+  if (!(target instanceof HTMLElement)) return undefined;
+  if (target.closest("input, textarea")) return "field";
+  return target.closest("[contenteditable=true]") ? "text" : undefined;
+}
+
+/** Turns the editor's typing off and on with the reading view. */
+function Mode({ reading }: { reading: boolean }) {
+  const editor = useEditor();
+  useEffect(() => {
+    editor.send({ type: "update readOnly", readOnly: reading });
+  }, [editor, reading]);
+  return null;
 }
 
 export function activate(renderer: ClientRenderer): void {
@@ -194,6 +364,9 @@ export function activate(renderer: ClientRenderer): void {
         revision: 0,
         uri: props.uri,
         placeholder: props.placeholder,
+        fromTop: !!props.fromTop,
+        ask: props.cells === "ask",
+        reading: false,
       };
       // the Markdown these blocks save as
       let current = props.text ?? "";
@@ -209,6 +382,11 @@ export function activate(renderer: ClientRenderer): void {
           <RichText
             key={shown.revision}
             shown={shown}
+            setReading={(reading) => {
+              leaving.flush?.();
+              shown = { ...shown, reading };
+              render();
+            }}
             leaving={leaving}
             context={context}
             onChange={(markdown) => {
@@ -226,8 +404,8 @@ export function activate(renderer: ClientRenderer): void {
       return {
         element,
         update(next) {
-          if (next.placeholder !== shown.placeholder) {
-            shown = { ...shown, placeholder: next.placeholder ?? "" };
+          if (next.placeholder !== shown.placeholder || !!next.fromTop !== shown.fromTop) {
+            shown = { ...shown, placeholder: next.placeholder ?? "", fromTop: !!next.fromTop };
             render();
           }
           // what is typed is a local edit from now on, not after its pause: it is not replaced
@@ -243,6 +421,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "placeholder"],
+    ["text", "uri", "placeholder", "fromTop", "cells"],
   );
 }

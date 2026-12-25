@@ -2,7 +2,8 @@
 // a layout remembered per mode", statewalker-root#253). Which surfaces are open is the runtime's
 // (its view objects are shared by every connection); how this page arranges them is this
 // browser's: DockView's arrangement for the desktop and the tablet, the tab in front for the
-// phone, kept per runtime and mode in localStorage. A saved arrangement comes back with only the
+// phone, kept per runtime and mode, this window's in its session, the last one in localStorage for a
+// new window. A saved arrangement comes back with only the
 // surfaces still open. Under right-to-left (statewalker-root ADR rtl-and-white-labelling, decision
 // 2) the zones are mirrored, and the arrangement is kept apart (`…:<mode>:rtl`): nothing migrates.
 
@@ -25,18 +26,21 @@ const keyOf = (runtime: string, mode: DeviceMode, dir: TextDirection) =>
 export const layouts = {
   load(runtime: string, mode: DeviceMode, dir: TextDirection = "ltr"): unknown {
     try {
-      const text = localStorage.getItem(keyOf(runtime, mode, dir));
+      const key = keyOf(runtime, mode, dir);
+      const text = sessionStorage.getItem(key) ?? localStorage.getItem(key);
       return text ? JSON.parse(text) : undefined;
     } catch {
       return undefined;
     }
   },
   save(runtime: string, mode: DeviceMode, layout: unknown, dir: TextDirection = "ltr"): void {
-    try {
-      localStorage.setItem(keyOf(runtime, mode, dir), JSON.stringify(layout));
-    } catch {
-      // storage refused or full: the layout is not remembered
-    }
+    const text = JSON.stringify(layout);
+    for (const storage of ["sessionStorage", "localStorage"] as const)
+      try {
+        globalThis[storage].setItem(keyOf(runtime, mode, dir), text);
+      } catch {
+        // storage refused or full: the layout is not remembered
+      }
   },
 };
 

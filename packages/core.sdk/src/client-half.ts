@@ -43,6 +43,13 @@ export interface InstanceContext extends ClientContext {
   write(prop: string, value: unknown): void;
   /** Runs an action of the component's view object (`save`). */
   action(name: string, context?: Record<string, unknown>): void;
+  /** Opens a file from this instance (a link followed in it): in its own tab, whose Back returns
+   * here, or in a new tab. The page says a failure in a notification. Optional: a page without tabs
+   * has none. */
+  open?(uri: string, options?: { newTab?: boolean }): Promise<void>;
+  /** Hears each change of the file at `uri`, whoever made it, until the returned function is called;
+   * also when a change may have been missed. Optional: a page without it tells of none. */
+  watch?(uri: string, changed: () => void): () => void;
   /** Tells the page the outline of what this instance shows now (a document's headings, a
    * module's declarations), or undefined when it has none; called again as it changes, unsaved
    * typing included. The page's Outline view shows it while the instance's view is the one worked
@@ -138,6 +145,10 @@ export interface ClientRenderer {
   /** Draws small pictures of the files of a MIME type a browser has no image of (a PDF's first
    * page), for whatever shows files. */
   thumbnail?(mime: string, draw: DrawThumbnail): void;
+  /** Names the command that opens a file in its editor, for the links and the tabs of the page. It
+   * takes `{ uri, editor?, reveal?, focus? }` (`focus: false`: the page itself shows it) and answers
+   * `{ surfaceId }`. */
+  opensFiles?(command: string): void;
 }
 
 /** A small picture of a file, from its bytes, within `width` and `height` pixels; nothing when it

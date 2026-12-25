@@ -24,7 +24,7 @@ test("every command the api names is under the fragment's id", () => {
     .map((v) => v as { kind?: unknown; id?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command")
     .map((v) => v.id);
-  expect(keys.length).toBe(6);
+  expect(keys.length).toBe(15);
   for (const key of keys) expect(String(key).startsWith(`${api.ID}/`), String(key)).toBe(true);
 });
 
@@ -48,6 +48,10 @@ test("New Note has apps/notes' key, Ctrl+Alt+N (N3a), and its menu items as befo
     "view: Notes (show)",
     "system.workbench/statusbar: Notes view (show)",
     "system.workbench/activitybar: Notes (show)",
+    "view: Links (show-links)",
+    "view: Tags (show-tags)",
+    "view: Map of Links (show-map)",
+    "file: Today's Note (daily-note)",
   ]);
   expect(menus.find((m) => m.command === api.NewNote.id)?.key).toBe("Ctrl+Alt+N");
 });
@@ -64,8 +68,31 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "command",
     "command",
     "viewType",
+    // the help
     "adapter",
+    // the links: the chain's step, what follows moved files, three commands and the panel
+    "adapter",
+    "adapter",
+    "command",
+    "command",
+    "command",
+    "viewType",
+    // the tags
+    "adapter",
+    "command",
+    "command",
+    "command",
+    "viewType",
+    // the map of links
+    "command",
+    "command",
+    "viewType",
+    // the daily note
+    "command",
     "settingsGroup",
+    "setting",
+    "setting",
+    "setting",
     "setting",
     "setting",
   ]);

@@ -48,27 +48,19 @@ import {
 } from "./api.js";
 import {
   ASSOCIATIONS,
+  closeEditors,
   defaultEditor,
   editorChoices,
   editorName,
   editorsOf,
+  followEditors,
   openEditor,
   openRendition,
   parseAssociations,
 } from "./editors.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
-import {
-  ask,
-  childUri,
-  closeEditors,
-  followEditors,
-  isRoot,
-  kindOf,
-  locate,
-  nameOf,
-  parentUri,
-  transfer,
-} from "./ops.js";
+import { movesOf } from "./moves.js";
+import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
 
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
@@ -161,14 +153,15 @@ function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: 
 export const operations = () => [
   command(
     OpenResource,
-    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true }) => {
-      if (uri && parseUri(uri).kind === "view") return { surfaceId: await openRendition(ctx, uri) };
+    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true, focus }) => {
+      if (uri && parseUri(uri).kind === "view")
+        return { surfaceId: await openRendition(ctx, uri, focus) };
       const target = await targetOf(ctx, uri);
       const at = locate(ctx, target);
       const kind = await kindOf(at);
       if (!kind) return fail(OpenResource, "not-found", { uri: at.uri });
       if (kind === "directory") return { surfaceId: (await reveal(ctx, at.uri)) ?? "" };
-      const surfaceId = await openEditor(ctx, at.uri, editor);
+      const surfaceId = await openEditor(ctx, at.uri, editor, focus);
       if (show) await reveal(ctx, at.uri);
       return { surfaceId };
     }),
@@ -356,11 +349,14 @@ export const operations = () => [
       if (await to.files.exists(to.path)) return fail(Rename, "exists", { uri: to.uri });
       if (!(await from.files.move(from.path, to.path)))
         return fail(Rename, "cannot-move", { from: from.uri, to: to.uri });
+      const moves = movesOf(ctx);
+      moves.moved({ from: from.uri, to: to.uri });
       await followEditors(workspace, from.uri, to.uri);
       from.resource.changed();
       to.resource.changed();
       await selectionOf(ctx)?.moved(from.uri, to.uri);
       await reveal(ctx, to.uri);
+      await moves.settled();
       return { uri: to.uri };
     }),
   ),
@@ -381,9 +377,12 @@ export const operations = () => [
       if (await target.files.exists(target.path)) return fail(Move, "exists", { uri: target.uri });
       if (!(await source.files.move(source.path, target.path)))
         return fail(Move, "cannot-move", { from: source.uri, to: target.uri });
+      const moves = movesOf(ctx);
+      moves.moved({ from: source.uri, to: target.uri });
       await followEditors(ctx.workspace, source.uri, target.uri);
       source.resource.changed();
       target.resource.changed();
+      await moves.settled();
       return { uri: target.uri };
     }),
   ),

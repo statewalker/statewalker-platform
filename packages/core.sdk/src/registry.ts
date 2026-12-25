@@ -88,8 +88,9 @@ export interface Command {
   /** The route it answers at, under its fragment (`source`). */
   http?: HttpRoute;
   /** `caller`: the caller's token (`CommandScope.caller`), server-side only; `ask`: how the call
-   * asks that caller in band (`CommandScope.ask`). */
-  run: (args: unknown, caller?: string, ask?: AskCaller) => Promise<unknown>;
+   * asks that caller in band (`CommandScope.ask`); `page`: the page it came from
+   * (`CommandScope.page`). */
+  run: (args: unknown, caller?: string, ask?: AskCaller, page?: string) => Promise<unknown>;
 }
 
 export class Registry {

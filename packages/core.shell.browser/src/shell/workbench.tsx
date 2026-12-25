@@ -49,7 +49,7 @@ import { matches, typing } from "./keys.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
-import { keyOwner, pageTools, useTools } from "./tools.js";
+import { frontView, keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -66,7 +66,7 @@ export interface MenuItem {
   /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
   icon?: string;
   /** What the page does around the command (page-actions.ts). */
-  page?: "upload" | "download" | "copy" | "view";
+  page?: "upload" | "download" | "copy" | "view" | "today";
   /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
   align?: "start" | "end";
 }
@@ -112,27 +112,47 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
  * modal) leaves them. */
 const ASKING = '[role=menu], [role=dialog]:not([aria-modal="false"])';
 
-/** An item's arguments; with the view in front, for an item about it (`page: "view"`). */
+/** The day it is here, as "2026-12-25". */
+const today = (now = new Date()) =>
+  [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((n, i) => String(n).padStart(i ? 2 : 4, "0"))
+    .join("-");
+
+/** An item's arguments; with the view in front, for an item about it (`page: "view"`), or the day
+ * (`page: "today"`). */
 export const argsOf = (item: MenuItem): Json => ({
   ...(item.args ?? {}),
-  ...(item.page === "view" && pageTools.front() ? { view: pageTools.front() } : {}),
+  ...(item.page === "view" && frontView() ? { view: frontView() } : {}),
+  ...(item.page === "today" ? { date: today() } : {}),
 });
 
-/** This page, among its member's: sent with each command it runs (`run`), so that the view the
- * command shows comes to the front here alone (the workbench's `focus` on a page). */
-export const PAGE = Math.random().toString(36).slice(2);
+/** This page, among its member's: the id its connection claims, sent with each command it runs
+ * (`run`), so that the view the command shows comes to the front here alone (the workbench's `focus`
+ * on a page). */
+export const PAGE = `page-${Math.random().toString(36).slice(2)}`;
 
 /** The last request `focusRequest` gave: kept while the page lives, as the dock is drawn again
  * (another width, another direction), so none is followed twice. */
 let followed = 0;
 
 /** The view the runtime newly asks this page to bring to the front, in a changed model: the
- * workbench's `focus` (every page's), or the member's own (`own`), when this page asked. */
+ * workbench's `focus` (every page's), or the member's own (`own`), when this page asked or it is for
+ * every page of theirs. */
 export function focusRequest(model: unknown, own: boolean): string | undefined {
   const focus = (model as Json)?.focus as { id: string; n: number; page?: string } | undefined;
-  if (!focus || focus.n <= followed || (own && focus.page !== PAGE)) return undefined;
+  if (!focus || focus.n <= followed || (own && focus.page !== undefined && focus.page !== PAGE))
+    return undefined;
+  if (focus.page === undefined && focus.n <= before) return undefined;
   followed = focus.n;
   return String(focus.id);
+}
+
+/** The last request made before this page started. */
+let before = 0;
+/** Passes over the first `asked` requests made to every page: a file the member closed since must
+ * not come back, whenever this page learns of them. One this page made itself is still followed. */
+export function passOver(asked: number): void {
+  before = asked;
 }
 
 const placed = (items: MenuItem[], select: (item: MenuItem) => void): Placed[] =>
@@ -386,15 +406,21 @@ function BarEntries({ items }: { items: BarEntry[] }) {
   ));
 }
 
+/** Opens the commands' list (Ctrl+P), as a button of the page does; the workbench gives it. */
+export const commandList = { open() {} };
+
 /** The menu bar: shadcn's Menubar (statewalker-platform#289), one menu per bar menu, its triggers
  * sharing keyboard navigation (arrows between menus), each menu's entries in its groups (`arrange`)
  * with their icons and key hints, the page's own items for that menu among them. */
 export function MenuBar({
   menus: given,
   tools,
+  hidden = false,
   run,
 }: {
   menus: Json[];
+  /** One button opens them all, each menu a submenu. */
+  hidden?: boolean;
   /** Those of the document worked in: their entries come first in their groups. */
   tools?: readonly EditorTool[];
   run(item: MenuItem): void;
@@ -403,16 +429,36 @@ export function MenuBar({
   const t = useT();
   const narrow = useNarrow();
   const menus = withToolMenus(given, tools, t);
+  const itemsOf = (m: Json): BarEntry[] =>
+    arrange(
+      [...toolEntries(m.id, tools, t), ...placed(m.items ?? [], run), ...(page[m.id] ?? [])],
+      narrow ? unfolded(m.groups) : m.groups,
+    );
+  const className = "h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none";
+  const all = t("menu.all", "Menu");
+  if (hidden)
+    return (
+      <Menubar aria-label={t("menu.bar", "Menu bar")} className={className}>
+        <MenubarMenu>
+          <MenubarTrigger
+            className="p-1.5 text-muted-foreground hover:bg-accent"
+            aria-label={all}
+            title={all}
+          >
+            <Icon name="menu" className="size-4" />
+          </MenubarTrigger>
+          <MenubarContent aria-label={all} className="z-[1000] min-w-48" collisionPadding={4}>
+            <BarEntries
+              items={menus.map((m) => ({ label: m.title, items: itemsOf(m), onSelect() {} }))}
+            />
+          </MenubarContent>
+        </MenubarMenu>
+      </Menubar>
+    );
   return (
-    <Menubar
-      aria-label={t("menu.bar", "Menu bar")}
-      className="h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none"
-    >
+    <Menubar aria-label={t("menu.bar", "Menu bar")} className={className}>
       {menus.map((m) => {
-        const items = arrange(
-          [...toolEntries(m.id, tools, t), ...placed(m.items ?? [], run), ...(page[m.id] ?? [])],
-          narrow ? unfolded(m.groups) : m.groups,
-        );
+        const items = itemsOf(m);
         return (
           <MenubarMenu key={m.id}>
             <MenubarTrigger className="px-2.5 hover:bg-accent">{m.title}</MenubarTrigger>
@@ -749,6 +795,9 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     ],
   };
   useEffect(() => {
+    commandList.open = () => page.view?.at(-1)?.onSelect();
+  });
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const { document: inDocument, tool } = keyOwner(e);
       // a key the document worked in uses is its own; an editor typed in has taken its by now
@@ -790,7 +839,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   return (
     <>
       <PageItems.Provider value={page}>
-        <MenuBar menus={bar} tools={tools} run={run} />
+        <MenuBar menus={bar} tools={tools} run={run} hidden={model.menuBar === false} />
       </PageItems.Provider>
       <PickerDialog
         t={t}

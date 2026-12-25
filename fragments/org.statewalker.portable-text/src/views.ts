@@ -1,27 +1,25 @@
 // The rich-text editor of Markdown files: an "editor" view for text/markdown at priority -5
 // (after the Markdown editor, before the text editor; the setting "Markdown editor" or Open With
 // picks it), and its view object, the same shape as the Markdown editor's: the Markdown is a
-// draft field every connection shares, Save (or a pause in typing) writes it, a write from anywhere reloads it.
+// draft field every connection shares, a pause in typing (or Save, in the File menu) writes it, a
+// write from anywhere reloads it.
 
 import { Access, declare, provide, type View, viewType } from "@statewalker/core.sdk";
 import {
-  act,
   bind,
   column,
   Editor,
   editorConflict,
-  editorHead,
   editorRef,
-  row,
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
+import { LINKS_FROM_TOP, ID as PORTABLE_TEXT, RICH_TEXT_EDITOR, RUN_CELLS } from "./api.js";
 
 const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
-const EDITOR = RichText.id;
+export const EDITOR = RichText.id;
 
 export const views = () => [
   provide(RichText, {
@@ -36,10 +34,9 @@ export const views = () => [
   viewType({
     type: EDITOR,
     fields: ["text"],
-    data: ["title", "status", "labels"],
+    data: ["title", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {
-        save: await ctx.t("editor.save", "Save"),
         placeholder: await ctx.t("editor.placeholder", "Start writing…"),
         conflict: await ctx.t(
           "editor.conflict",
@@ -51,13 +48,19 @@ export const views = () => [
       const resource = ctx.workspace.resource(object.params.uri);
       object.data.title = resource.path;
       object.data.status ??= "";
+      // a client half's component is given texts and numbers only; bound to a datum itself, not to
+      // a part of one, it would be read-only
+      object.data.options = {
+        fromTop: (await ctx.setting<boolean>(LINKS_FROM_TOP)) ? "yes" : "",
+        cells: (await ctx.setting<boolean>(RUN_CELLS)) ? "" : "ask",
+      };
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     watches: watchesOwn,
     autosave: "save",
     components: (object) => [
-      column("root", ["head", "conflict", "body", "actions", "status"]),
-      ...editorHead(bind("/title")),
+      // its tab has the file's name and its Close
+      column("root", ["conflict", "body", "status"]),
       ...editorConflict(),
       {
         id: "body",
@@ -65,9 +68,9 @@ export const views = () => [
         text: bind("/text"),
         uri: object.params.uri,
         placeholder: bind("/labels/placeholder"),
+        fromTop: bind("/options/fromTop"),
+        cells: bind("/options/cells"),
       },
-      row("actions", ["save"]),
-      act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),
     ],
     actions: {

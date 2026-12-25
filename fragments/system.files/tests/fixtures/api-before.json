@@ -846,6 +846,10 @@
     "kind": "adapter",
     "id": "system.files/content"
   },
+  "FileMoves": {
+    "kind": "adapter",
+    "id": "system.files/moves"
+  },
   "FileSelection": {
     "kind": "adapter",
     "id": "system.files/selection"
@@ -2003,6 +2007,10 @@
         "reveal": {
           "type": "boolean",
           "description": "false: not revealed in the explorer"
+        },
+        "focus": {
+          "type": "boolean",
+          "description": "false: opened, but not brought to the front"
         }
       },
       "required": [],

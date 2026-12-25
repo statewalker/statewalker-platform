@@ -71,9 +71,20 @@ export async function defaultEditor(workspace: Workspace, resource: Resource) {
   return editors[0]?.id;
 }
 
-/** Opens `uri` in `editor` (else its default) and brings it to the front; its surface id. One
- * not the default is its own object (`editor:<uri>#<editor>`), beside the default's. */
-export async function openEditor(ctx: Ctx, uri: string, editor?: string) {
+/** Brings an editor to the front where it was asked for: on the page the call came from, else on
+ * its member's pages; on every page when nobody's (the runtime's own work). Each page keeps its own
+ * tabs. */
+function bringForward(ctx: Ctx, id: string) {
+  const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+  ctx
+    .get(Workbench)
+    .focus(id, user ? { user, ...(ctx.page ? { page: ctx.page } : {}) } : undefined);
+}
+
+/** Opens `uri` in `editor` (else its default) and, unless `focus` is false, brings it to the
+ * front; its surface id. One not the default is its own object (`editor:<uri>#<editor>`), beside
+ * the default's. */
+export async function openEditor(ctx: Ctx, uri: string, editor?: string, focus = true) {
   const { workspace } = ctx;
   const resource = resourceAt(workspace, uri);
   const chosen = editor ?? (await defaultEditor(workspace, resource));
@@ -84,13 +95,13 @@ export async function openEditor(ctx: Ctx, uri: string, editor?: string) {
   const ref = await resource.view<ViewRef>(Editor).openWith(chosen);
   const isDefault = chosen === (await defaultEditor(workspace, resource));
   const id = await ctx.get(Views).open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
-  ctx.get(Workbench).focus(id); // open before: its tab comes to the front
+  if (focus) bringForward(ctx, id); // open before: its tab comes to the front
   return id;
 }
 
 /** Opens a view URI (`resource+<view>://…`) in the read-only rendition viewer, which reloads
  * when the view's file changes; its surface id, `editor:<view uri>`. */
-export async function openRendition(ctx: Ctx, uri: string) {
+export async function openRendition(ctx: Ctx, uri: string, focus = true) {
   const { workspace } = ctx;
   let view: unknown;
   try {
@@ -105,6 +116,44 @@ export async function openRendition(ctx: Ctx, uri: string) {
     type: RENDITION_VIEWER,
     params: { uri, source: view.resource.uri },
   });
-  ctx.get(Workbench).focus(id);
+  if (focus) bringForward(ctx, id);
   return id;
+}
+
+/** The ids of the open editors of `uri` and of everything under it. */
+async function openEditorsOf(workspace: Workspace, uri: string) {
+  const own = `editor:${uri}`;
+  return (await workspace.require(Views).list()).filter(
+    (id) => id === own || id.startsWith(`${own}#`) || id.startsWith(`${own}/`),
+  );
+}
+
+/** Closes the editors of `uri` and of everything under it. */
+export async function closeEditors(workspace: Workspace, uri: string) {
+  const views = workspace.require(Views);
+  for (const id of await openEditorsOf(workspace, uri)) views.close(id);
+}
+
+/** The editors of a moved entry follow it: each opens again at the new URI, in the editor it was
+ * open in, the tabs that showed it show that one, and the old one closes. */
+export async function followEditors(workspace: Workspace, from: string, to: string) {
+  const views = workspace.require(Views);
+  for (const id of await openEditorsOf(workspace, from)) {
+    const [old = "", kept] = id.slice("editor:".length).split("#");
+    const resource = workspace.resource(old.replace(from, to));
+    // a file of another type now may not open in it
+    const named = editorsOf(resource).some((e) => e.id === kept) ? kept : undefined;
+    const editor = named ?? (await defaultEditor(workspace, resource));
+    const ref = editor
+      ? await resource
+          .view<ViewRef>(Editor)
+          .openWith(editor)
+          .catch(() => undefined)
+      : undefined;
+    if (ref) {
+      const moved = await views.open(named ? { ...ref, id: `${ref.id}#${named}` } : ref);
+      await workspace.require(Workbench).moved(id, moved);
+    }
+    views.close(id);
+  }
 }

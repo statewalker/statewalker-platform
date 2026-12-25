@@ -23,9 +23,9 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
 import { ID, type OfferedCommand, Sandbox } from "../src/api.js";
 import { EMPTY_GRANT, type SandboxGrant as Grant } from "../src/grant.js";
+import { pageTemplate, sandboxOrigin } from "../src/origin.js";
 import { createSandboxBroker, type SandboxBroker } from "./broker.js";
 import { openSandboxFrame, type SandboxFrame } from "./frame.js";
-import { sandboxOrigin } from "./origin.js";
 
 /** What the page gave this client half when it started (its `narrow` above all). */
 let page: ClientContext | undefined;
@@ -239,10 +239,7 @@ export function SandboxScript({ client, surfaceId }: ComponentProps) {
     }
     let opened: { broker: SandboxBroker; frame: SandboxFrame };
     try {
-      const template =
-        document.querySelector<HTMLMetaElement>('meta[name="sandbox-origin"]')?.content ||
-        undefined;
-      const location = sandboxOrigin(new URL(window.location.href), template);
+      const location = sandboxOrigin(new URL(window.location.href), pageTemplate());
       const broker = createSandboxBroker({ id: location.id, narrow });
       const frame = openSandboxFrame({
         origin: location.origin,

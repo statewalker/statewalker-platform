@@ -19,6 +19,7 @@ import {
   type DialogSpec,
   DialogsChanged,
   dialogsView,
+  type FileMoved,
   type FocusedPage,
   ID,
   type Level,
@@ -30,6 +31,7 @@ import {
   type WorkbenchApi,
   WorkbenchChanged,
 } from "./api.js";
+import { OpenTabs } from "./tabs.js";
 
 const { key } = declare(ID);
 
@@ -68,12 +70,15 @@ export class WorkbenchState implements WorkbenchApi {
   /** The view last brought to the front, and a count the page tells one request from the next by. */
   focused: Focused | null = null;
   /** The same per member, for the page that asked (`focus` on it), in their dialogs view alone. */
-  #focused = new Map<string, Focused & { page: string }>();
+  #focused = new Map<string, Focused & { page?: string }>();
+  /** Which editors each page shows. */
+  readonly #tabs: OpenTabs;
   active: string | null = null;
   #onActive = new Set<(surfaceId: string) => void>();
 
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
+    this.#tabs = new OpenTabs((page, user) => !!workspace.require(Views).serves?.(page, user));
   }
 
   /** The workbench object reloads, so every connection sees the change; with `user`, that
@@ -165,15 +170,39 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   /** The view last brought to the front on one of a member's pages. */
-  focusedOf(user: string): (Focused & { page: string }) | null {
+  focusedOf(user: string): (Focused & { page?: string }) | null {
     return this.#focused.get(user) ?? null;
   }
 
   focus(surfaceId: string, on?: FocusedPage): void {
     const focused = { id: surfaceId, n: ++this.#focuses };
-    if (on) this.#focused.set(on.user, { ...focused, page: on.page });
+    if (on) this.#focused.set(on.user, { ...focused, ...(on.page ? { page: on.page } : {}) });
     else this.focused = focused;
     this.#show(on?.user);
+  }
+
+  /** The page's tabs show `open`: what no page shows any more, and what none shows. */
+  async pageTabs(page: string, open: readonly string[], user?: string, leaving?: boolean) {
+    const views = await this.#workspace.require(Views).list();
+    return { ...this.#tabs.show(user, page, open, views, leaving), asked: this.#focuses };
+  }
+
+  /** The moves the pages of a member follow (without `user`: of the pages of no one). */
+  movesOf(user?: string): readonly FileMoved[] {
+    return this.#tabs.movesOf(user);
+  }
+
+  async moved(from: string, to: string): Promise<void> {
+    const views = this.#workspace.require(Views);
+    // shown before `from` closes: a page is told of the move first
+    for (const user of this.#tabs.moved(from, to)) {
+      const id = await views.open(
+        user
+          ? { id: dialogsView(user), type: DIALOGS_TYPE, params: { user } }
+          : { id: WORKBENCH_VIEW, type: WORKBENCH_TYPE },
+      );
+      await views.reload(id);
+    }
   }
 
   focusOutput(output: unknown, { user, page }: { user: string | undefined; page: unknown }): void {

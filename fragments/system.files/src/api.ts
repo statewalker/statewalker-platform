@@ -11,6 +11,7 @@ import type { CommandToken, FilesSpec, ProjectData } from "@statewalker/core.sdk
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
+import type { FileMovesApi } from "./moves.js";
 
 export type { FilesSpec };
 
@@ -423,6 +424,11 @@ export interface FileSelectionApi {
 }
 export const FileSelection = adapter<FileSelectionApi>("selection");
 
+/** A point: what a fragment does once a member's command renamed or moved files, provided on the
+ * workspace. */
+export const FileMoves = adapter<FileMovesApi>("moves");
+export type { FileMove, FileMovesApi } from "./moves.js";
+
 // ---- opening --------------------------------------------------------------------------------
 const AskedEditor = optional(s.string(), "The editor (its provider id); asked when absent");
 
@@ -435,6 +441,7 @@ export const OpenResource = command("open", {
     uri: Target("The file, folder or view URI; the selection's when absent"),
     editor: optional(s.string(), "An editor (its provider id); the file's default when absent"),
     reveal: optional(s.boolean(), "false: not revealed in the explorer"),
+    focus: optional(s.boolean(), "false: opened, but not brought to the front"),
   }),
   output: Shown,
   errors: opening,

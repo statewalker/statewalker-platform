@@ -30,7 +30,8 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
-    }
+    },
+    "./styles.css": "./client/styles.css"
   },
   "files": [
     "dist",
@@ -48,20 +49,26 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@observablehq/inputs": "catalog:",
+    "@observablehq/notebook-kit": "catalog:",
+    "@observablehq/plot": "catalog:",
     "@portabletext/editor": "catalog:",
     "@portabletext/markdown": "catalog:",
-    "@portabletext/toolbar": "catalog:",
+    "@portabletext/plugin-table": "catalog:",
+    "@portabletext/plugin-typeahead-picker": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/fragment.sandbox": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "lucide-react": "catalog:",
+    "@statewalker/system.workbench": "workspace:^",
+    "d3": "catalog:",
+    "htl": "catalog:",
     "marked": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

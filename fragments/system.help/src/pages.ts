@@ -13,12 +13,25 @@ export const workbenchHelp: HelpContribution = {
       text: `Each view (a file, the explorer, this help) is a tab. Click a tab to bring its view to the front.
 
 - Drag a tab to another side of the page, or onto other tabs.
-- The arrow on a tab opens a menu that moves the view to the left, the centre or the right.
+- The arrow on a tab, or a right click, opens a menu that moves the view to the left, the centre or the right.
 - **Float** makes it a window over the others. This help opens that way.
 - **Reset location** puts the view back where it opens by itself.
 
-The page remembers where you put your views. On a phone one view shows at a time, and the row at the top lists them.`,
-      keywords: ["tab", "panel", "layout", "dock", "float", "move", "split"],
+Each window has its own tabs of files. A link in a file opens in the same tab: the arrows before the tabs go back (\`Ctrl+Alt+Left\`) and forward (\`Ctrl+Alt+Right\`). Ctrl+click opens the link in a new tab, and \`Alt+W\` closes the tab.
+
+The page remembers where you put your views. The button at each end of the header folds the views at that side away, and brings them back. On a phone the files you opened are in the row at the top, and the bar at the bottom opens the explorer and the other views over them.`,
+      keywords: [
+        "tab",
+        "panel",
+        "layout",
+        "dock",
+        "float",
+        "move",
+        "split",
+        "back",
+        "forward",
+        "close",
+      ],
       related: ["commands"],
     },
     {

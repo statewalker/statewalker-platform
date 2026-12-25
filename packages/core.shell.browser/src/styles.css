@@ -529,7 +529,6 @@
 }
 .sw-pt-pre {
   background: var(--muted);
-  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 12px 14px;
   overflow: auto;
@@ -544,24 +543,46 @@
   resize: none;
   field-sizing: content;
 }
+/* A code block's language, on the corner of its code. */
+.sw-pt-language {
+  display: block;
+  width: 8em;
+  margin: 0 0 -1.9em auto;
+  padding: 3px 8px;
+  position: relative;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  text-align: end;
+  outline: none;
+}
+.sw-pt-language:focus-visible {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+/* A live cell: its result, and the button that opens its code in the margin beside it. */
+.sw-pt-cell {
+  position: relative;
+  color: var(--foreground);
+}
+.sw-pt-cell-code {
+  position: absolute;
+  inset-inline-end: 100%;
+  top: 0;
+  margin-inline-end: 4px;
+  opacity: 0.45;
+}
+.sw-pt-cell:hover .sw-pt-cell-code,
+.sw-pt-cell-code:focus-visible {
+  opacity: 1;
+}
+.sw-pt-cell .sw-pt-language,
+.sw-pt-cell .sw-pt-pre {
+  margin-top: 6px;
+}
 .sw-pt-source:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
-}
-.sw-pt-table {
-  border-collapse: collapse;
-  display: block;
-  overflow: auto;
-}
-.sw-pt-table th,
-.sw-pt-table td {
-  border: 1px solid var(--border);
-  padding: 6px 12px;
-  text-align: start;
-}
-.sw-pt-table th {
-  background: var(--muted);
-  font-weight: 600;
 }
 .sw-pt-static + .sw-pt-static::before {
   content: " ";
@@ -583,6 +604,39 @@
 .sw-pt-missing {
   color: var(--muted-foreground);
   font-style: italic;
+}
+/* A note shown inside another: a line at its side, its name above. */
+.sw-pt-embed {
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 16px;
+}
+.sw-pt-embed-name {
+  color: var(--muted-foreground);
+  font-size: 0.86em;
+  margin-bottom: 0.4em;
+}
+.sw-pt-embed-name .sw-pt-link {
+  color: inherit;
+  text-decoration: none;
+}
+.sw-pt-embed-name .sw-pt-link:is(:hover, :focus-visible) {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.sw-pt-embed .sw-pt > :first-child {
+  margin-top: 0;
+}
+.sw-pt-embed .sw-pt > :last-child {
+  margin-bottom: 0;
+}
+.sw-pt-table {
+  border-collapse: collapse;
+  margin: 0 0 1em;
+}
+.sw-pt-table :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  text-align: start;
 }
 .sw-pt-callout {
   border-inline-start: 3px solid var(--primary);

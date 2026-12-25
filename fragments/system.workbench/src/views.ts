@@ -49,8 +49,10 @@ import {
   ACTIVITYBAR,
   type ComputedSetting,
   DialogsChanged,
+  MENU_BAR_SETTING,
   MoreSettings,
   type MoreSettingsApi,
+  OUTLINE_TYPE,
   SetSetting,
   STATUSBAR,
   THEME_SETTING,
@@ -63,7 +65,6 @@ import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
-export const OUTLINE_TYPE = declare(WORKBENCH).key("outline");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
  * elsewhere: the settings' pages, and what only the list of commands (Ctrl+P) has. */
@@ -131,7 +132,17 @@ export const views = () => [
   viewType({
     type: WORKBENCH_TYPE,
     on: [WorkbenchChanged],
-    data: ["menus", "dialog", "notifications", "focus", "locale", "texts", "theme"],
+    data: [
+      "menus",
+      "dialog",
+      "notifications",
+      "focus",
+      "moves",
+      "locale",
+      "texts",
+      "theme",
+      "menuBar",
+    ],
     async load(object, ctx) {
       const { workspace } = ctx;
       const l10n = ctx.get(L10n);
@@ -166,6 +177,7 @@ export const views = () => [
       object.data.dialog = state.current();
       object.data.notifications = state.notifications;
       object.data.focus = state.focused;
+      object.data.moves = state.movesOf();
       // the page's own texts in the interface language: every `page.*` key a bundle covers (the
       // page keeps the English inline), and the user's theme
       object.data.locale = t.locale;
@@ -176,6 +188,7 @@ export const views = () => [
         }),
       );
       object.data.theme = (await ctx.get(Settings).get(THEME_SETTING)) ?? "light";
+      object.data.menuBar = (await ctx.get(Settings).get(MENU_BAR_SETTING)) !== false;
     },
     components: () => [{ id: "root", component: "Workbench" }],
     actions: {
@@ -200,7 +213,7 @@ export const views = () => [
   viewType({
     type: DIALOGS_TYPE,
     on: [DialogsChanged],
-    data: ["dialog", "notifications", "focus"],
+    data: ["dialog", "notifications", "focus", "moves"],
     async load(object, ctx) {
       const user = object.params.user;
       const state = stateOf(ctx);
@@ -208,6 +221,7 @@ export const views = () => [
       object.data.dialog = member ? state.current(member) : null;
       object.data.notifications = member ? state.notificationsOf(member) : [];
       object.data.focus = member ? state.focusedOf(member) : null;
+      object.data.moves = member ? state.movesOf(member) : [];
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
     actions: {

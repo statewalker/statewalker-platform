@@ -76,7 +76,10 @@ async function moveJobs(page: Page) {
   const start = await left();
   await pick("Move to the left");
   if ((await left()) !== 0) throw new Error(`Jobs did not move to the left: ${await left()}`);
-  await tab.getByRole("button", { name: "Close", exact: true }).click();
+  // at a side the tab is its icon: the view closes from its menu
+  await tab.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Close", exact: true }).press("Enter");
   await tab.waitFor({ state: "detached" });
   await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitem", { name: "Jobs", exact: true }).click();

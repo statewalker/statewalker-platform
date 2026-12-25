@@ -3767,6 +3767,7 @@ export class RuntimeCell {
         update: async (id: string, fields: Record<string, unknown>) =>
           this.#hubNow().update(id, fields),
         connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
+        serves: (page: string, user?: string) => this.#hubObject?.serves(page, user) ?? false,
         // what each member may see, under every token their connections hold: the tokens stay
         // here, never handed to a fragment (#415)
         members: () =>

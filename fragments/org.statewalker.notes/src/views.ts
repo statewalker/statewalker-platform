@@ -3,13 +3,19 @@
 // reads the notes through `Notes`, and reloads when they change (`on: [NotesChanged]`), whoever
 // changed them. Its tab's title and icon are the view type's.
 
-import type { Provider, Workspace } from "@statewalker/core.sdk";
-import { viewType } from "@statewalker/core.sdk";
+import type { Ctx, Provider, Workspace } from "@statewalker/core.sdk";
+import { Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
+import { OUTLINE_TYPE } from "@statewalker/system.workbench/api";
 import {
   AddNote,
   CopyNote,
+  LINKS_PANEL,
+  LINKS_TYPE,
+  LinksChanged,
+  MAP_PANEL,
+  MAP_TYPE,
   type Note,
   type NoteAction,
   NoteActions,
@@ -17,7 +23,11 @@ import {
   NotesChanged,
   NotesView,
   RemoveNote,
+  TAGS_PANEL,
+  TAGS_TYPE,
 } from "./api.js";
+import { LABELS } from "./labels.js";
+import { watchLinks } from "./links.js";
 
 const sorted = (notes: Note[], sort: string) =>
   sort === "alphabetical"
@@ -124,3 +134,46 @@ export const notesView = viewType({
     },
   },
 });
+
+/** A panel that follows what is worked in, one per member. Its data holds nothing of the notes: its
+ * component asks for them, as its member, and again when `rev` changes. */
+const panel = (type: string, title: string, icon: string, component: string) =>
+  viewType({
+    type,
+    title,
+    icon,
+    // right of the document, a tab with what else follows it
+    place: [
+      ...[LINKS_TYPE, TAGS_TYPE, MAP_TYPE, OUTLINE_TYPE]
+        .filter((other) => other !== type)
+        .map((beside) => ({ beside, side: "tab" as const })),
+      { zone: "aside", width: 280 },
+    ],
+    on: [LinksChanged],
+    data: ["rev", "labels"],
+    async load(object, ctx) {
+      watchLinks(ctx);
+      object.data.rev = Number(object.data.rev ?? 0) + 1;
+      object.data.labels = Object.fromEntries(
+        await Promise.all(
+          Object.entries(LABELS).map(async ([key, english]) => [key, await ctx.t(key, english)]),
+        ),
+      );
+    },
+    components: () => [{ id: "root", component }],
+  });
+export const linksView = panel(LINKS_TYPE, "Links", "link", LINKS_PANEL);
+export const tagsView = panel(TAGS_TYPE, "Tags", "tag", TAGS_PANEL);
+export const mapView = panel(MAP_TYPE, "Map of links", "waypoints", MAP_PANEL);
+
+/** Opens the caller's own panel of `type`. */
+const showPanel = (type: string, name: string) => async (ctx: Ctx) => {
+  const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+  const id = `${name}-${encodeURIComponent(user)}`;
+  return {
+    surfaceId: await ctx.get(Views).open({ id, type, params: user ? { user } : {} }),
+  };
+};
+export const showLinks = showPanel(LINKS_TYPE, "note-links");
+export const showTags = showPanel(TAGS_TYPE, "note-tags");
+export const showMap = showPanel(MAP_TYPE, "note-map");

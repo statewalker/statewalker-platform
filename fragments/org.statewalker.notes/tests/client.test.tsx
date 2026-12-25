@@ -7,9 +7,25 @@ import { join } from "node:path";
 import { ClientStub } from "@statewalker/webrun-views";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { activate, NoteEditor } from "../client/client.js";
-import { NOTES_TYPE } from "../src/api.js";
+import { activate, NoteEditor, start } from "../client/client.js";
+import { LinksOf } from "../client/links.js";
+import { layOut, MapOf } from "../client/map.js";
+import { TagsOf } from "../client/tags.js";
+import { ListLinks, ListMentions, ListTagged, ListTags, NOTES_TYPE } from "../src/api.js";
 import fragment from "../src/index.js";
+
+// jsdom has none
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+const opened = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@statewalker/core.shell.browser", async (real) => ({
+  ...(await real<object>()),
+  openFile: opened,
+}));
 
 it("is the client half the fragment declares, and in the package", () => {
   const source = fragment.client?.source ?? "";
@@ -47,4 +63,129 @@ it("adds what is written with its button, then empties itself", async () => {
   fireEvent.click(add);
   expect(run).toHaveBeenCalledWith("notes", { name: "add", context: { text: "buy bread" } });
   expect(view?.state.doc.toString()).toBe("");
+});
+
+it("the Links panel shows the links of the note worked in, and opens one", async () => {
+  const client = new ClientStub("test");
+  const answers: Record<string, unknown> = {
+    [ListLinks.id]: {
+      backlinks: [{ uri: "resource://w/My%231.md", line: 3, text: "see [a](a.md)" }],
+      links: [
+        { href: "b.md", uri: "resource://w/b.md", line: 1, text: "", exists: true },
+        { href: "no.md", uri: "resource://w/no.md", line: 1, text: "", exists: false },
+      ],
+    },
+    [ListMentions.id]: { mentions: [], more: true },
+  };
+  const run = vi.fn(async (id: string) => answers[id]);
+  start({ run } as never);
+  const panel = (file?: string) => <LinksOf client={client} surfaceId="links" file={file} />;
+  const { rerender } = render(panel());
+  screen.getByText("Open a Markdown note to see what links to it.");
+  const uri = "resource://w/a.md";
+  rerender(panel(uri));
+  await screen.findByText("My#1");
+  screen.getByText("see [a](a.md)");
+  screen.getByText("Not found");
+  // nobody looked for the mentions yet
+  expect(run.mock.calls).toEqual([[ListLinks.id, { uri }]]);
+  fireEvent.click(screen.getByText("Named without a link"));
+  await screen.findByText("There may be more.");
+  fireEvent.click(screen.getByText("b"));
+  // in the note's own tab, or a new one: the shell's
+  expect(opened).toHaveBeenCalledWith("resource://w/b.md");
+  rerender(panel("resource://w/pic.png"));
+  screen.getByText("Open a Markdown note to see what links to it.");
+});
+
+it("the Tags panel shows a project's tags as a tree, and the notes of an open one", async () => {
+  const client = new ClientStub("test");
+  const answers: Record<string, unknown> = {
+    [ListTags.id]: {
+      tags: [
+        { tag: "Roof", notes: 3 },
+        { tag: "roof/slate", notes: 1 },
+      ],
+      more: false,
+    },
+    [ListTagged.id]: {
+      places: [{ uri: "resource://w/b.md", line: 1, text: "the #roof" }],
+      more: false,
+    },
+  };
+  const run = vi.fn(async (id: string) => answers[id]);
+  start({ run } as never);
+  const panel = (file?: string) => <TagsOf client={client} surfaceId="tags" file={file} />;
+  const { rerender } = render(panel());
+  screen.getByText("Open a file to see the tags of its project.");
+  rerender(panel("resource://w/a.txt"));
+  fireEvent.click(await screen.findByText("Roof"));
+  screen.getByText("slate");
+  fireEvent.click(await screen.findByText("the #roof"));
+  expect(opened).toHaveBeenLastCalledWith("resource://w/b.md");
+  expect(run.mock.calls).toEqual([
+    [ListTags.id, { uri: "resource://w/a.txt" }],
+    [ListTagged.id, { uri: "resource://w/a.txt", tag: "Roof" }],
+  ]);
+  // nothing worked in: the tags stay
+  rerender(panel());
+  screen.getByText("slate");
+});
+
+it("the map draws the notes around the one worked in, and opens one by click or key", async () => {
+  const client = new ClientStub("test");
+  const uri = (name: string) => `resource://w/${name}.md`;
+  const map = {
+    notes: [
+      { uri: uri("a"), steps: 0 },
+      { uri: uri("b"), steps: 1 },
+      { uri: uri("c"), steps: 2 },
+    ],
+    links: [
+      { from: 0, to: 1 },
+      { from: 1, to: 2 },
+    ],
+    more: false,
+  };
+  start({ run: async () => map } as never);
+  render(<MapOf client={client} surfaceId="map" file={uri("a")} />);
+  const b = await screen.findByRole("link", { name: "b" });
+  const c = screen.getByRole("link", { name: "c" });
+  expect(screen.queryByRole("link", { name: "a" })).toBeNull();
+  expect([b, c].map((n) => n.getAttribute("tabindex"))).toEqual(["0", "-1"]);
+  fireEvent.click(c);
+  expect(opened).toHaveBeenLastCalledWith(uri("c"));
+  b.focus();
+  fireEvent.keyDown(b, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(c);
+  fireEvent.keyDown(c, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(b);
+  fireEvent.keyDown(b, { key: "Enter" });
+  expect(opened).toHaveBeenLastCalledWith(uri("b"));
+});
+
+it("no two notes of a map are drawn on one another, however many there are", () => {
+  for (const [near, far] of [
+    [1, 0],
+    [5, 5],
+    [59, 0],
+    [1, 58],
+    [20, 39],
+  ] as const) {
+    const notes = [
+      { uri: "a", steps: 0 },
+      ...Array.from({ length: near }, () => ({ uri: "b", steps: 1 })),
+      ...Array.from({ length: far }, () => ({ uri: "c", steps: 2 })),
+    ];
+    const links = [
+      ...Array.from({ length: near }, (_, i) => ({ from: 0, to: i + 1 })),
+      ...Array.from({ length: far }, (_, i) => ({ from: (i % near) + 1, to: near + i + 1 })),
+    ];
+    const { spots, size } = layOut({ notes, links });
+    for (const [i, a] of spots.entries()) {
+      expect(Math.max(Math.abs(a.x), Math.abs(a.y))).toBeLessThan(size / 2);
+      for (const b of spots.slice(0, i))
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(20);
+    }
+  }
 });

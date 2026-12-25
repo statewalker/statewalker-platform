@@ -1,4 +1,3 @@
-// COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/nodes.tsx, images read through the runtime.
 // How the editor draws each type of the schema: text blocks by style and list item, the marks,
 // links, and the block objects Markdown gives (code blocks, tables, images, rules, HTML,
 // callouts), the objects as non-editable blocks; the Markdown none of them holds as its text, to
@@ -14,18 +13,24 @@ import {
   type PortableTextTextBlock,
   useEditor,
 } from "@portabletext/editor";
-import type { ResourceContent } from "@statewalker/core.sdk/client";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef } from "react";
+import { cellOf } from "./cells/note.js";
+import { CellBlock } from "./cells/page.js";
+import { languageOf } from "./document.js";
 import { t } from "./i18n.js";
+import { Embedded, FileImage, HEADINGS, noteIn, StaticBlocks, safeHref, str } from "./static.js";
 
-/** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
-
-/** The document's URI, so relative image paths resolve against it. */
-export const DocumentUri = createContext<string | undefined>(undefined);
-/** Resources' bytes through the runtime's content route: images next to the document. */
-export const Content = createContext<ResourceContent | undefined>(undefined);
-
-const HEADINGS = { h1: "h1", h2: "h2", h3: "h3", h4: "h4", h5: "h5", h6: "h6" } as const;
+/** Whether the note is only read, what opens a link's target, and what shows it beside the link
+ * while the pointer rests there. */
+export const Page = createContext<{
+  reading: boolean;
+  follow(href: string, link: HTMLElement, newTab?: boolean): void;
+  rest(href: string, link: HTMLElement | undefined): void;
+}>({
+  reading: false,
+  follow() {},
+  rest() {},
+});
 
 const textBlock = defineTextBlock({
   type: "block",
@@ -70,9 +75,10 @@ const textBlock = defineTextBlock({
   },
 });
 
-/** A task item's checkbox: toggles the block's `checked`. */
+/** A task item's checkbox: toggles the block's `checked`, while reading too. */
 function TaskBox({ checked, path }: { checked: boolean; path: unknown }) {
   const editor = useEditor();
+  const { reading } = useContext(Page);
   return (
     <span contentEditable={false} className="sw-pt-task">
       <input
@@ -80,11 +86,14 @@ function TaskBox({ checked, path }: { checked: boolean; path: unknown }) {
         checked={checked}
         aria-label={checked ? t("task.done", {}, "Done") : t("task.todo", {}, "To do")}
         onChange={() => {
+          // the editor takes no change while it is read-only
+          if (reading) editor.send({ type: "update readOnly", readOnly: false });
           editor.send({
             type: "block.set",
             at: path as never,
             props: { checked: !checked },
           });
+          if (reading) editor.send({ type: "update readOnly", readOnly: true });
         }}
       />
     </span>
@@ -104,17 +113,36 @@ const decorators = [
 
 const link = defineAnnotation({
   type: "link",
-  render: ({ annotation, children }) => (
+  render: ({ annotation, children }) => <LinkText href={str(annotation.href)}>{children}</LinkText>,
+});
+
+/** A link: a click follows it in the note's own tab, Ctrl+click (⌘ on a Mac) or the middle button in
+ * a new one. A click that ends a selection of text selects it. */
+function LinkText({ href, children }: { href: string; children: ReactNode }) {
+  const { follow, rest } = useContext(Page);
+  return (
     <a
       className="sw-pt-link"
-      href={typeof annotation.href === "string" ? annotation.href : undefined}
-      title={typeof annotation.href === "string" ? annotation.href : undefined}
-      onClick={(event) => event.preventDefault()}
+      href={safeHref(href)}
+      title={href}
+      onMouseEnter={(event) => rest(href, event.currentTarget)}
+      onMouseLeave={() => rest(href, undefined)}
+      onClick={(event) => {
+        event.preventDefault();
+        const newTab = event.ctrlKey || event.metaKey;
+        if (newTab || getSelection()?.isCollapsed !== false)
+          follow(href, event.currentTarget, newTab);
+      }}
+      onAuxClick={(event) => {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        follow(href, event.currentTarget, true);
+      }}
     >
       {children}
     </a>
-  ),
-});
+  );
+}
 
 /** A non-editable block: the drawing, then the engine's caret anchor. */
 function ObjectBlock({
@@ -141,128 +169,47 @@ function ObjectBlock({
   );
 }
 
-const str = (value: unknown) => (typeof value === "string" ? value : "");
-
-/** Text blocks inside an object (table cells, callouts): their text with the common marks. */
-export function StaticBlocks({ value }: { value: unknown }) {
-  if (!Array.isArray(value)) return null;
-  return (
+/** A code block: its language and its code are fields of the document. One marked as a cell shows
+ * what its code gives. */
+function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) {
+  const { reading } = useContext(Page);
+  const cell = cellOf(str(node.language));
+  const code = reading ? (
+    <pre className="sw-pt-pre">{str(node.code) || " "}</pre>
+  ) : (
     <>
-      {value.map((block, i) => {
-        const b = block as PortableTextTextBlock & { _key?: string };
-        if (b._type !== "block" || !Array.isArray(b.children)) return null;
-        const defs = new Map((b.markDefs ?? []).map((def) => [def._key, def]));
-        return (
-          <span key={b._key ?? i} className="sw-pt-static">
-            {b.children.map((child, j) => {
-              const c = child as { _key?: string; text?: string; marks?: string[] };
-              let out: ReactNode = c.text ?? "";
-              for (const mark of c.marks ?? []) {
-                if (mark === "strong") out = <strong>{out}</strong>;
-                else if (mark === "em") out = <em>{out}</em>;
-                else if (mark === "code") out = <code className="sw-pt-code">{out}</code>;
-                else if (mark === "strike-through") out = <s>{out}</s>;
-                else if (defs.get(mark)?._type === "link")
-                  out = <span className="sw-pt-link">{out}</span>;
-              }
-              return <span key={c._key ?? j}>{out}</span>;
-            })}
-          </span>
-        );
-      })}
+      <OwnField
+        value={str(node.language)}
+        field="language"
+        label={t("code.language", {}, "Language")}
+        placeholder={t("code.label", {}, "code")}
+        path={path}
+        line
+      />
+      <OwnField
+        value={str(node.code)}
+        field="code"
+        label={t("code.code", {}, "Code")}
+        path={path}
+      />
     </>
   );
+  if (!cell) return code;
+  return <CellBlock id={node._key} empty={!str(node.code)} echo={cell.echo} code={code} />;
 }
 
 const codeBlock = defineBlockObject({
   type: "code",
-  render: ({ attributes, children, node, selected }) => (
+  render: ({ attributes, children, node, selected, path }) => (
     <ObjectBlock
       attributes={attributes}
       selected={selected}
-      label={str(node.language) || t("code.label", {}, "code")}
-      body={<pre className="sw-pt-pre">{str(node.code) || " "}</pre>}
+      body={<CodeBlock node={node} path={path} />}
     >
       {children}
     </ObjectBlock>
   ),
 });
-
-interface TableNode extends PortableTextObject {
-  headerRows?: number;
-  rows?: { _key?: string; cells?: { _key?: string; value?: unknown }[] }[];
-}
-
-const table = defineBlockObject({
-  type: "table",
-  render: ({ attributes, children, node, selected }) => {
-    const t = node as TableNode;
-    const header = t.headerRows ?? 1;
-    return (
-      <ObjectBlock
-        attributes={attributes}
-        selected={selected}
-        body={
-          <table className="sw-pt-table">
-            <tbody>
-              {(t.rows ?? []).map((row, r) => (
-                <tr key={row._key ?? r}>
-                  {(row.cells ?? []).map((cell, c) => {
-                    const Cell = r < header ? "th" : "td";
-                    return (
-                      <Cell key={cell._key ?? c}>
-                        <StaticBlocks value={cell.value} />
-                      </Cell>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        }
-      >
-        {children}
-      </ObjectBlock>
-    );
-  },
-});
-
-/** An image's source: web and data URLs as they are, paths read through the files commands. */
-function FileImage({ src, alt, className }: { src: string; alt: string; className: string }) {
-  const base = useContext(DocumentUri);
-  const content = useContext(Content);
-  const [url, setUrl] = useState<string | undefined>();
-  useEffect(() => {
-    if (/^(https?|data|blob):/i.test(src)) {
-      setUrl(src);
-      return;
-    }
-    let target: string | undefined;
-    try {
-      target = base ? new URL(src, base).href : undefined;
-    } catch {
-      target = undefined;
-    }
-    if (!target?.startsWith("resource:") || !content) return;
-    let current = true;
-    const ext = target.split(".").pop()?.toLowerCase();
-    const type = ext === "svg" ? "image/svg+xml" : ext === "jpg" ? "image/jpeg" : `image/${ext}`;
-    content
-      .read(decodeURI(target))
-      .then((bytes) => {
-        if (current && bytes) setUrl(URL.createObjectURL(new Blob([bytes.slice()], { type })));
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [src, base, content]);
-  return url ? (
-    <img src={url} alt={alt} className={className} />
-  ) : (
-    <span className="sw-pt-missing">{alt || src}</span>
-  );
-}
 
 const image = defineBlockObject({
   type: "image",
@@ -270,7 +217,13 @@ const image = defineBlockObject({
     <ObjectBlock
       attributes={attributes}
       selected={selected}
-      body={<FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-image" />}
+      body={
+        noteIn(node.src) ? (
+          <Embedded src={noteIn(node.src)} alt={str(node.alt)} />
+        ) : (
+          <FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-image" />
+        )
+      }
     >
       {children}
     </ObjectBlock>
@@ -282,7 +235,12 @@ const inlineImage = defineInlineObject({
   render: ({ attributes, children, node }) => (
     <span {...attributes}>
       <span contentEditable={false}>
-        <FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-inline-image" />
+        {noteIn(node.src) ? (
+          // among words there is room for its name alone
+          <LinkText href={noteIn(node.src)}>{str(node.alt) || str(node.src)}</LinkText>
+        ) : (
+          <FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-inline-image" />
+        )}
       </span>
       {children}
     </span>
@@ -330,27 +288,35 @@ const callout = defineBlockObject({
   ),
 });
 
-/** Markdown edited as text inside the document, which has what is typed at once; Escape and
- * Mod-Enter leave the field. */
-function SourceField({
-  markdown,
+/** A block's own text (its Markdown, its code) edited inside the document, which has what is
+ * typed at once; Escape and Mod-Enter leave the field, Tab indents code. */
+function OwnField({
+  value,
+  field: name,
   label,
+  placeholder,
   path,
+  line = false,
 }: {
-  markdown: string;
+  value: string;
+  /** The block's field it edits. */
+  field: "markdown" | "code" | "language";
   label: string;
+  placeholder?: string;
   path: unknown;
+  /** One line, not a text. */
+  line?: boolean;
 }) {
   const editor = useEditor();
-  const field = useRef<HTMLTextAreaElement>(null);
-  const editing = useRef({ editor, markdown, path });
-  editing.current = { editor, markdown, path };
+  const field = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+  const editing = useRef({ editor, value, path });
+  editing.current = { editor, value, path };
   useEffect(() => {
     const el = field.current;
     if (!el) return;
-    if (el.value !== markdown && document.activeElement !== el) el.value = markdown;
-    el.rows = el.value.split("\n").length;
-  }, [markdown]);
+    if (el.value !== value && document.activeElement !== el) el.value = value;
+    if (!line) el.rows = el.value.split("\n").length;
+  }, [value, line]);
   // The document's editor listens above this field, and would take its keys, its clipboard and
   // its input for the document's: they stop here, so they are heard here and not through React.
   useEffect(() => {
@@ -358,25 +324,35 @@ function SourceField({
     if (!el) return;
     const commit = () => {
       const now = editing.current;
-      if (el.value === now.markdown) return;
+      if (name === "language" && el.value !== languageOf(el.value)) {
+        const at = languageOf(el.value.slice(0, el.selectionStart ?? undefined)).length;
+        el.value = languageOf(el.value);
+        el.setSelectionRange(at, at);
+      }
+      if (el.value === now.value) return;
       now.editor.send({
         type: "block.set",
         at: now.path as never,
-        props: { markdown: el.value },
+        props: { [name]: el.value },
       });
     };
+    const typed = () => {
+      if (!line) el.rows = el.value.split("\n").length;
+      commit();
+    };
     const heard = (event: Event) => {
-      if (event.type === "input") {
-        el.rows = el.value.split("\n").length;
-        commit();
-      }
+      if (event.type === "input") typed();
       if (event instanceof KeyboardEvent && event.type === "keydown") {
         const mod = event.ctrlKey || event.metaKey;
         // Mod-S saves the document with what is typed here
         if (mod && event.key.toLowerCase() === "s") return commit();
-        if (event.key === "Escape" || (mod && event.key === "Enter")) {
+        if (event.key === "Escape" || (event.key === "Enter" && (mod || line))) {
           event.preventDefault();
           el.blur();
+        } else if (event.key === "Tab" && name === "code" && !event.shiftKey && !mod) {
+          event.preventDefault();
+          el.setRangeText("  ", el.selectionStart ?? 0, el.selectionEnd ?? 0, "end");
+          typed();
         }
       }
       event.stopPropagation();
@@ -387,16 +363,18 @@ function SourceField({
       for (const type of OWN_EVENTS) el.removeEventListener(type, heard);
       el.removeEventListener("blur", commit);
     };
-  }, []);
-  return (
-    <textarea
-      ref={field}
-      className="sw-pt-pre sw-pt-source"
-      aria-label={label}
-      spellCheck={false}
-      defaultValue={markdown}
-      rows={markdown.split("\n").length}
-    />
+  }, [line, name]);
+  const props = {
+    ref: field,
+    "aria-label": label,
+    placeholder,
+    spellCheck: false,
+    defaultValue: value,
+  };
+  return line ? (
+    <input {...props} className="sw-pt-language" />
+  ) : (
+    <textarea {...props} className="sw-pt-pre sw-pt-source" rows={value.split("\n").length} />
   );
 }
 
@@ -416,23 +394,33 @@ const OWN_EVENTS = [
   "compositionend",
 ];
 
+/** Markdown the editor has no blocks for, as its text. */
+function Source({ node, path }: { node: PortableTextObject; path: unknown }) {
+  const { reading } = useContext(Page);
+  const markdown = str(node.markdown);
+  if (reading) return <pre className="sw-pt-pre">{markdown}</pre>;
+  return (
+    <OwnField
+      value={markdown}
+      field="markdown"
+      label={t("schema.block.source", {}, "Markdown")}
+      path={path}
+    />
+  );
+}
+
 const source = defineBlockObject({
   type: "source",
-  render: ({ attributes, children, node, selected, path }) => {
-    const label = node.properties
-      ? t("schema.block.properties", {}, "Properties")
-      : t("schema.block.source", {}, "Markdown");
-    return (
-      <ObjectBlock
-        attributes={attributes}
-        selected={selected}
-        label={label}
-        body={<SourceField markdown={str(node.markdown)} label={label} path={path} />}
-      >
-        {children}
-      </ObjectBlock>
-    );
-  },
+  render: ({ attributes, children, node, selected, path }) => (
+    <ObjectBlock
+      attributes={attributes}
+      selected={selected}
+      label={t("schema.block.source", {}, "Markdown")}
+      body={<Source node={node} path={path} />}
+    >
+      {children}
+    </ObjectBlock>
+  ),
 });
 
 export const nodes = [
@@ -440,7 +428,6 @@ export const nodes = [
   ...decorators,
   link,
   codeBlock,
-  table,
   image,
   inlineImage,
   rule,

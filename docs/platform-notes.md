@@ -393,7 +393,8 @@ schemas and submit checks, the access policy and read-only marks, the client's p
     on top (scenario step 13).
 - **Fragments publish through the runtime's `Views` adapter** (`open(ref)`, `reload`, `close`,
   `list`). The `editor` view now opens to a **ref**, `{ id: "editor:<uri>", type, params: { uri }
-  }`, and `OpenResource` publishes it: one editor per resource, shared by every connection.
+  }`, and `OpenResource` publishes it: one editor per resource, shared by every connection
+  (each page shows it in tabs of its own, and the last tab closed closes it).
   "Open with" opens another provider's ref under `editor:<uri>#<provider>`.
 - **Input comes back two ways:**
   - a **write**, `callAgentFunction setData { path, value }`, sets one field. Every connection,
