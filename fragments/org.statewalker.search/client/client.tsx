@@ -143,7 +143,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const results = (model.results ?? null) as Hit[] | null;
-  const both = results?.some((hit) => hit.by?.includes("meaning")) === true;
+  const ways = results?.some((hit) => hit.by?.some((by) => by !== "words")) === true;
   const several = new Set(results?.map((hit) => hit.project)).size > 1;
   const busy = model.busy === true;
   const [query, setQuery] = useState(String(model.query ?? ""));
@@ -251,11 +251,18 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
                       // the project only where the results are of several
                       several ? hit.uri.replace(/^resource:\/\//, "") : hit.path,
                       fill(labels.lines, { start: hit.startLine, end: hit.endLine }),
-                      // said only where there are two ways to find
-                      ...(both
+                      // said only where there are several ways to find
+                      ...(ways
                         ? [
                             hit.by
-                              .map((b) => (b === "words" ? labels.byWords : labels.byMeaning))
+                              .map(
+                                (by) =>
+                                  ({
+                                    words: labels.byWords,
+                                    parts: labels.byParts,
+                                    meaning: labels.byMeaning,
+                                  })[by],
+                              )
                               .join(" + "),
                           ]
                         : []),

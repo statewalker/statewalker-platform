@@ -8,12 +8,14 @@
 // declaration per command, its view's tab with its type; its
 // client half draws the view's data (SearchPanel, a React component).
 
-import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.sdk";
+import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { SearchIndex, searchIndex } from "./adapter.js";
-import { ID, MEANING, SEARCH_PANEL } from "./api.js";
+import { ID, MEANING, PARTS, SEARCH_PANEL } from "./api.js";
 import { commands } from "./commands.js";
+import { searchHelp } from "./help.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -24,11 +26,12 @@ export default defineFragment({
   // its server part is the `./server` entry (src/server.ts), paired by the host
   // the model of search by meaning, where the application ships one (meaning.ts)
   bindings: { shipped: true },
-  settings: { [MEANING]: true },
+  settings: { [MEANING]: true, [PARTS]: false },
   contributes: [
     searchIndex(),
     ...commands(),
     ...views(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => searchHelp }) }),
     settingsGroup({ id: "search", title: "Search", icon: "search", order: 45 }),
     setting({
       key: MEANING,
@@ -36,6 +39,14 @@ export default defineFragment({
       title: "Search by meaning",
       description:
         "Finds texts that say the same in other words. The texts stay here: no language model or outside service reads them.",
+      type: "boolean",
+    }),
+    setting({
+      key: PARTS,
+      group: "search",
+      title: "Search by parts of words",
+      description:
+        "Finds what you type inside longer words too: phone finds smartphones. Its index takes about five times the room of the texts. Turning it off removes it.",
       type: "boolean",
     }),
   ],

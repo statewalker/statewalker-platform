@@ -178,6 +178,12 @@ test("on workerd: a project the runtime stores, indexed in the instance's SQLite
   expect(uris(await ok(alice, Search, { query: "package manager" }))).toEqual([
     "resource://p/guide/setup.md",
   ]);
+  // by parts of words, on in this Worker (statewalker/statewalker-root#1098); what was read before
+  // the first search is caught up with by the instance's alarm
+  await vi.waitFor(async () => {
+    const within = await ok<{ results: Hit[] }>(alice, Search, { query: "ackag" });
+    expect(within.results.map((h) => [h.path, h.by])).toEqual([["guide/setup.md", ["parts"]]]);
+  }, 20_000);
   const after = await ok<{ indexes: { indexed: number; documents: number }[] }>(alice, Status, {});
   expect(after.indexes[0]).toMatchObject({ indexed: indexes[0]?.indexed, documents: 3 });
   // by meaning, on the shipped model (statewalker/statewalker-root#1088): the instance's alarm

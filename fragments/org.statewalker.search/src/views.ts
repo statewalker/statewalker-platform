@@ -50,6 +50,7 @@ export const views = () => [
         notYet: await ctx.t("view.notYet", "Not read yet: the first search reads it"),
         meaning: await ctx.t("view.meaning", "found by meaning: {count} of {total}"),
         byWords: await ctx.t("view.byWords", "Words"),
+        byParts: await ctx.t("view.byParts", "Parts"),
         byMeaning: await ctx.t("view.byMeaning", "Meaning"),
         checked: await ctx.t("view.checked", "checked {when}"),
         unread: await ctx.t("view.unread", "Files not read: {count}"),

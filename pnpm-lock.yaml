@@ -237,6 +237,9 @@ catalogs:
     '@statewalker/indexer-fulltext':
       specifier: ^0.1.6
       version: 0.1.6
+    '@statewalker/indexer-ngram':
+      specifier: ^0.2.0
+      version: 0.2.0
     '@statewalker/indexer-sqlite':
       specifier: ^0.4.0
       version: 0.4.0
@@ -3654,6 +3657,9 @@ importers:
       '@statewalker/indexer-model2vec':
         specifier: file:../../vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
         version: file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
+      '@statewalker/indexer-ngram':
+        specifier: 'catalog:'
+        version: 0.2.0
       '@statewalker/indexer-sqlite':
         specifier: 'catalog:'
         version: 0.4.0

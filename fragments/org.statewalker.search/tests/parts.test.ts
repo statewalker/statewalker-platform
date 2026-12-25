@@ -1,0 +1,151 @@
+// Search by parts of words (statewalker/statewalker-root#1098): what is typed is found inside longer
+// words too, after the whole ones, and said to be a part; only for who may read it; the index
+// follows the files and its setting.
+
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { WriteFile } from "@statewalker/system.files/api";
+import { afterEach, expect, test, vi } from "vitest";
+import { ID, PARTS, Reindex, Search } from "../src/api.js";
+import { around, partsOf, piecesOf } from "../src/parts.js";
+import { type Json, RT, start } from "./app.js";
+
+type App = Awaited<ReturnType<typeof start>>;
+let app: App | undefined;
+afterEach(async () => {
+  await app?.h.close();
+  app = undefined;
+});
+
+async function seeded(docs: Record<string, string>) {
+  app = await start(["notes"]);
+  await turn(app, true);
+  // the server part learns of its settings with a search
+  await find(app, "first");
+  for (const [path, text] of Object.entries(docs))
+    await app.ok(app.alice, WriteFile, { uri: `resource://notes/${path}`, text });
+  await app.ok(app.alice, Reindex, {});
+  return app;
+}
+const DOCS = {
+  "phone.md": "# Phone\nOne phone.",
+  "shop.md": "# Shop\nWe sell smartphones.",
+  "code.md": "# Code\nCall fooBar(1) first.",
+};
+const turn = (a: App, on: boolean) =>
+  a.h.api("runtime", RT, "setSetting", `workspace://${RT}`, `${ID}/${PARTS}`, on);
+const find = async (a: App, query: string, token = a.alice, args = {}) =>
+  (await a.ok(token, Search, { query, ...args })).results.map((r: Json) => [r.path, r.by]);
+
+test("what is typed is found inside longer words, after the whole ones", async () => {
+  const a = await seeded(DOCS);
+  expect(await find(a, "Phone")).toEqual([
+    ["phone.md", ["words"]],
+    ["shop.md", ["parts"]],
+  ]);
+  expect(await find(a, "oBar(1")).toEqual([["code.md", ["parts"]]]);
+  // each of the words, in the same block
+  expect(await find(a, "martph sel")).toEqual([["shop.md", ["parts"]]]);
+  expect(await find(a, "martph fooB")).toEqual([]);
+  // too short to look for inside others
+  expect(await find(a, "ph")).toEqual([]);
+  const [hit] = (await a.ok(a.alice, Search, { query: "martph" })).results;
+  expect(hit).toMatchObject({ key: "shop", snippet: "We sell smartphones." });
+  expect(await find(a, "martph", a.alice, { extensions: ["txt"] })).toEqual([]);
+  expect(await find(a, "martph", a.alice, { under: "resource://notes/shop.md" })).toHaveLength(1);
+});
+
+test("a caller gets only what they may read", async () => {
+  const a = await seeded(DOCS);
+  await a.owner("setRules", [
+    { path: "resource://notes/shop.md", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/code.md", mode: "hidden", agent: true },
+  ]);
+  expect(await find(a, "martph", a.bob)).toEqual([]);
+  expect(await find(a, "oBar", a.bob)).toEqual([["code.md", ["parts"]]]);
+  expect(await find(a, "oBar", a.agent)).toEqual([]);
+});
+
+test("off until it is turned on in Settings", async () => {
+  const data = mkdtempSync(join(tmpdir(), "search-parts-"));
+  app = await start(["notes"], { data });
+  const a = app;
+  await a.ok(a.alice, WriteFile, { uri: "resource://notes/shop.md", text: DOCS["shop.md"] });
+  expect(await find(a, "martph")).toEqual([]);
+  /** The tables of the indexes of parts, in the objects' files. */
+  const tables = () =>
+    readdirSync(data)
+      .filter((f) => f.startsWith("FragmentDO") && f.endsWith(".sqlite"))
+      .flatMap((f) => {
+        const db = new DatabaseSync(join(data, f), { readOnly: true });
+        const names = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'idx_g%'").all();
+        db.close();
+        return names;
+      }).length;
+  expect(tables()).toBe(0);
+  await turn(a, true);
+  await vi.waitFor(async () => expect(await find(a, "martph")).toHaveLength(1), 10_000);
+  expect(tables()).toBeGreaterThan(0);
+  await turn(a, false);
+  expect(await find(a, "martph")).toEqual([]);
+  await vi.waitFor(() => expect(tables()).toBe(0), 10_000);
+}, 30_000);
+
+test("the index follows the files, and its setting", async () => {
+  const a = await seeded(DOCS);
+  const shop = { uri: "resource://notes/shop.md", text: "# Shop\nWe sell lampshades." };
+  await a.ok(a.alice, WriteFile, shop);
+  expect(await find(a, "martph")).toEqual([]);
+  expect(await find(a, "ampsh")).toEqual([["shop.md", ["parts"]]]);
+  await turn(a, false);
+  expect(await find(a, "ampsh")).toEqual([]);
+  await a.ok(a.alice, WriteFile, {
+    uri: "resource://notes/new.md",
+    text: "# New\nStreetlamps.",
+  });
+  expect(await find(a, "streetlamps")).toEqual([["new.md", ["words"]]]);
+  await turn(a, true);
+  // caught up with in the background
+  await vi.waitFor(async () => {
+    expect((await find(a, "lamp")).map(([path]: [string]) => path).sort()).toEqual([
+      "new.md",
+      "shop.md",
+    ]);
+    expect(await find(a, "oBar")).toHaveLength(1);
+  }, 10_000);
+  await a.h.sleep();
+  expect(await find(a, "ampsh")).toEqual([["shop.md", ["parts"]]]);
+}, 30_000);
+
+test("a text made to be slow is not", async () => {
+  const same = `${"a".repeat(7000)}\n\n`.repeat(200);
+  const a = await seeded({
+    "one.md": same,
+    "two.md": same,
+    "three.md": `${"a".repeat(5000)} needle`,
+  });
+  const started = performance.now();
+  expect(await find(a, "aaa")).not.toEqual([]);
+  expect(await find(a, "aaa eedl")).toEqual([["three.md", ["parts"]]]);
+  expect(performance.now() - started).toBeLessThan(3000);
+}, 30_000);
+
+test("a text is cut into pieces that hold each part whole", () => {
+  const text = Array.from({ length: 5000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join("");
+  const pieces = piecesOf(text);
+  for (let at = 0; at + 100 <= text.length; at += 7)
+    expect(pieces.some((p) => p.includes(text.slice(at, at + 100)))).toBe(true);
+  expect(piecesOf("short")).toEqual(["short"]);
+  expect(piecesOf("")).toEqual([""]);
+});
+
+test("the parts a query looks for, and the words around one", () => {
+  expect(partsOf('Is "fooBar(" in a lamp, or lamp?')).toEqual(["foobar(", "lamp"]);
+  expect(partsOf(`${"x".repeat(101)} of`)).toEqual([]);
+  const text = `${"before ".repeat(40)}Smartphones${" after".repeat(40)}`;
+  expect(around(text, "martph")).toMatch(/^…before .*Smartphones after.* after…$/);
+  expect(around("Smartphones", "martph")).toBe("Smartphones");
+  expect(around(text, "lamp")).toBeUndefined();
+});

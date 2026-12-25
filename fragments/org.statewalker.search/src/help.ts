@@ -1,0 +1,25 @@
+// What the help says of the search. English here; the other languages are the sidecar's, under
+// `help.*`.
+
+import type { HelpContribution } from "@statewalker/system.workbench/api";
+import { SEARCH_TYPE } from "./api.js";
+
+export const searchHelp: HelpContribution = {
+  topics: [
+    {
+      id: "search",
+      group: "files",
+      title: "Search in the files",
+      text: `View › Search finds words in the text files of every project you can see, or only under a folder. A click on a result opens its file.
+
+- Files that hold the words themselves come first.
+- **By meaning**: "car" finds a text on automobiles, in other languages too, where the application has a model for it. The texts stay here.
+- **By parts of words**: "phone" finds "smartphones", and "fooBar(" what holds exactly that. It is off at first, as it needs more room: turn it on in File › Settings… › Search. A part has three letters or more.
+
+When there are several ways to find, each result says which found it. With no words typed, the view lists what is read in each project, and which files are left out.`,
+      keywords: ["search", "find", "words", "meaning", "parts of words", "index"],
+      views: [SEARCH_TYPE],
+      order: 70,
+    },
+  ],
+};

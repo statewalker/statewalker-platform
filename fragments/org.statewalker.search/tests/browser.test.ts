@@ -63,6 +63,9 @@ test("in a browser page: an instance's index on sqlite-wasm, searched per caller
     "resource://notes/secret/plan.md",
   ]);
   expect(uris(result.bob)).toEqual(["resource://notes/guide/setup.md"]);
+  expect(result.parts.map((h: Partial<Record<string, unknown>>) => [h.uri, h.by])).toEqual([
+    ["resource://notes/guide/setup.md", ["parts"]],
+  ]);
   expect(result.alice.find((h: { key: string }) => h.key === "vector-index")).toMatchObject({
     title: "Vector index",
     startLine: 4,

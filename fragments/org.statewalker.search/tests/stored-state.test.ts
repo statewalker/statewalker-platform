@@ -24,9 +24,9 @@ test("reads the documents, index names and scans stored in the format before sta
   expect(await one.call("docs", { project, prefix: "" })).toEqual([
     { path: "guide/setup.md", hash: "h1", mtime: 1, size: 2 },
   ]);
-  expect(await one.call("status", [{ project, prefix: "guide" }])).toEqual([
-    { project, documents: 1, blocks: 1, indexed: 7 },
-  ]);
+  expect(
+    await one.call("status", [{ project, prefix: "guide" }], { meaning: false, parts: false }),
+  ).toEqual([{ project, documents: 1, blocks: 1, indexed: 7 }]);
   expect(await one.call("block", project, "guide/setup.md")).toMatchObject({ text: "Install it" });
   await one.call("touch", project, "guide/setup.md", 9, 10);
   expect(one.stored()[`doc/${encodeURIComponent(project)}/guide/setup.md`]).toMatchObject({
