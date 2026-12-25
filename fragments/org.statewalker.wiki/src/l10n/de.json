@@ -6,7 +6,6 @@
   "error.no-snapshot": "Keine gespeicherte Antwort „{id}“",
   "error.no-wiki": "Kein Wiki „{wiki}“",
   "error.not-an-answer": "Keine Antwort",
-  "job.reindex": "Wikis indizieren: {wikis}",
   "menus.view.org.statewalker.wiki/show": "Wiki",
   "viewer.all": "Alle Wikis",
   "viewer.answer": "Antwort",
