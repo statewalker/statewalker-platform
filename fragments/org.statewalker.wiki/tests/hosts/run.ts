@@ -1,5 +1,5 @@
-// The wiki's background re-index on the platform's hosts (statewalker/statewalker-root#883), in the
-// CI matrix (.github/workflows/ci.yml, job `apps`):
+// The wikis' index following their pages on the platform's hosts
+// (statewalker/statewalker-root#883), in the CI matrix (.github/workflows/ci.yml, job `apps`):
 //
 //   node tests/hosts/run.ts node|workerd|cellb|bun|browser|cloudflare
 //

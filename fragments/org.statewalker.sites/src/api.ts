@@ -112,6 +112,36 @@ export const RewritePage = command("rewrite", {
   errors: { "no-site": NoSite, "read-only": ReadOnly, "no-model": NoModel, busy: Busy },
 });
 
+/** Asks whether to, then reads every file of the site for its facts, and tells in the site's
+ * `coverage-report.md` which of them it uses, and which of its statements they support. */
+export const MeasureSite = command("measure", {
+  title: "Measure What It Uses of Its Files…",
+  input: s.strict({ uri: Site }),
+  output: s.union([s.object({ job: s.string() }), s.object({ cancelled: s.literal(true) })]),
+  errors: { "no-site": NoSite, "read-only": ReadOnly, "no-model": NoModel, busy: Busy },
+});
+
+/** Writes the pages again with the facts the last measurement found left out, but those ticked in
+ * its report. */
+export const AddFacts = command("add-facts", {
+  title: "Add the Facts Left Out",
+  input: s.strict({ uri: Site }),
+  output: s.object({ job: s.string({ description: "The job that writes them" }) }),
+  errors: {
+    "no-site": NoSite,
+    "read-only": ReadOnly,
+    "no-model": NoModel,
+    busy: Busy,
+    "nothing-left": s.object(
+      {},
+      {
+        description:
+          "No fact can be added: none is left out, all are ticked, or their topics are full",
+      },
+    ),
+  },
+});
+
 /** A site's pages, and where each stands. */
 export const SiteStatus = command("status", {
   title: "Site Status",
@@ -128,13 +158,16 @@ export const SiteStatus = command("status", {
   errors: { "no-site": NoSite },
 });
 
-/** What a job does with a site: "write" its pages, or only "mark" those its files changed. */
+/** What a job does with a site: "write" its pages, only "mark" those its files changed, or
+ * "measure" what it uses of its files. */
 export interface WriteParams {
   site: string;
-  mode: "write" | "mark";
+  mode: "write" | "mark" | "measure";
   /** Only this page's file, written even when it is current. */
   only?: string;
   remark?: string;
+  /** Writes only the pages that lack a fact the last measurement found left out, with it. */
+  facts?: boolean;
   /** Started by a change of files: it waits until they rest, and stops at the limit of pages. */
   auto?: boolean;
 }

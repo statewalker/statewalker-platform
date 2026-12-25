@@ -5,7 +5,15 @@ import { Access, type CommandScope, type Ctx, command, fail } from "@statewalker
 import { Products } from "@statewalker/fragment.build/api";
 import { FileContent, OpenResource, ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
-import { NewSite, RewritePage, SiteJobs, SiteStatus, WriteSite } from "./api.js";
+import {
+  AddFacts,
+  MeasureSite,
+  NewSite,
+  RewritePage,
+  SiteJobs,
+  SiteStatus,
+  WriteSite,
+} from "./api.js";
 import { CONTENTS, parseContents, writeContents } from "./contents.js";
 import { addressOf, type Corpus, corpusOf, projectOf, type SitePlace, siteAt } from "./corpus.js";
 import { propose } from "./prompts.js";
@@ -82,6 +90,16 @@ async function write(
     ctx.get(SiteJobs),
   );
   return "job" in started ? started.job : fail(token, "busy", { job: started.busy });
+}
+
+/** The site the caller may change, with a model that answers. */
+async function ready(ctx: Ctx, token: typeof MeasureSite | typeof AddFacts, uri: string) {
+  const site = await siteFor(ctx, uri);
+  if (!site) return fail(token, "no-site", { uri });
+  if (!mayWrite(ctx, site.uri)) return fail(token, "read-only", { uri });
+  const sites = sitesOf(ctx.workspace);
+  if (!(await sites.model())) return fail(token, "no-model", {});
+  return { site, sites, say: await sayIn(ctx.workspace) };
 }
 
 // ---- a new site ------------------------------------------------------------------------------
@@ -229,6 +247,36 @@ export const commands = () => [
     if (answer.choice !== "ok") return { cancelled: true as const };
     const remark = String(answer.values.remark ?? "");
     return { job: await write(ctx, RewritePage, { uri, page: true, remark }) };
+  }),
+  command(MeasureSite, async (ctx, { uri }) => {
+    const { site, sites, say } = await ready(ctx, MeasureSite, uri);
+    const now = await sites.now(site);
+    const title = now.contents.title || site.name;
+    const answer = await ask(ctx, {
+      title: say("measure.title", { site: title }),
+      message: say("measure.message", await sites.measuring.estimate(now)),
+      choices: buttons(say, say("measure.do")),
+    });
+    if (answer.choice !== "ok") return { cancelled: true as const };
+    const started = await sites.start(
+      say("job.measure", { site: title }),
+      { site: site.uri, mode: "measure" },
+      ctx.get(SiteJobs),
+    );
+    return "job" in started
+      ? { job: started.job }
+      : fail(MeasureSite, "busy", { job: started.busy });
+  }),
+  command(AddFacts, async (ctx, { uri }) => {
+    const { site, sites, say } = await ready(ctx, AddFacts, uri);
+    const now = await sites.now(site);
+    if (!(await sites.measuring.addable(now)).size) return fail(AddFacts, "nothing-left", {});
+    const started = await sites.start(
+      say("job.write", { site: now.contents.title || site.name }),
+      { site: site.uri, mode: "write", facts: true },
+      ctx.get(SiteJobs),
+    );
+    return "job" in started ? started : fail(AddFacts, "busy", { job: started.busy });
   }),
   command(SiteStatus, async (ctx, { uri }) => {
     const site = await siteFor(ctx, uri);

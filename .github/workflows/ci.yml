@@ -49,8 +49,8 @@ jobs:
   # against the fsm-process fragment's server half on each host (statewalker-root#790,
   # fragments/org.statewalker.fsm-process/tests/conformance/), and its agent states on the model
   # provider through the runtime half (statewalker-root#789, tests/agents/, `self`: its test
-  # application imports the fragment by its package); the wiki's background re-index as a
-  # job (statewalker-root#883, fragments/org.statewalker.wiki/tests/hosts/), whose test application
+  # application imports the fragment by its package); the wiki's index following its
+  # pages (statewalker-root#883, fragments/org.statewalker.wiki/tests/hosts/), whose test application
   # imports the fragment itself by its package: `self` builds it too; a build interrupted by a
   # restart of each host resuming by itself (statewalker-root#882, fragments/org.statewalker.build/
   # tests/on-hosts/, `self` too).

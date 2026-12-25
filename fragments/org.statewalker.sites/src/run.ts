@@ -31,13 +31,14 @@ import {
   statementsOf,
   takeBack,
 } from "./state.js";
-import { codeCheck, noteOf } from "./verify.js";
+import { claimOf, codeCheck } from "./verify.js";
 import { Finder, hashOf, plain, termsOf } from "./words.js";
 
 /** Passages judged in one request, and how many times more is searched for a topic. */
 const PASSAGES = 8;
 const ROUNDS = 3;
-/** The most facts one topic is written from. */
+/** The most facts one topic is written from, unless a person asked for more, and those of one
+ * request: what is written of more does not fit in an answer. */
 const FACTS = 60;
 /** Statements judged in one request. */
 const CLAIMS = 12;
@@ -85,6 +86,7 @@ export const pageKey = (page: SitePage, record: PageRecord, corpus: Corpus) =>
         factsOf(record, t, corpus)
           .map((f) => f.id)
           .sort(),
+        ...(record.topics[t.key]?.wanted?.length ? [record.topics[t.key]?.wanted] : []),
       ]),
     ),
   );
@@ -270,7 +272,8 @@ export class Writer {
     const current = !!saved && text !== undefined && saved.key === key;
     const empty = page.topics.every((t) => !factsOf(record, t, corpus).length);
     if (empty) record.mark = "nothing";
-    if (current && !params.only) {
+    // asked for facts it lacks, it is written even when it was given them before
+    if (current && !params.only && !params.facts) {
       // another title: only the title changes
       if (!edited && saved) {
         const written = new Map(saved.written);
@@ -306,7 +309,13 @@ export class Writer {
     const run = this.#run;
     const record = this.#record(page);
     const about = this.#about(page, topic);
-    const facts = factsOf(record, topic, corpus).slice(0, FACTS);
+    const wanted = new Set(record.topics[topic.key]?.wanted);
+    const all = factsOf(record, topic, corpus);
+    const must = all.filter((f) => wanted.has(f.id));
+    const facts = [...must, ...all.filter((f) => !wanted.has(f.id))].slice(
+      0,
+      Math.max(FACTS, must.length),
+    );
     const draft = run.drafts[topic.key];
     const finish = () => {
       run.topic++;
@@ -319,26 +328,31 @@ export class Writer {
       const kept = this.#kept(record, await this.#o.read(page.file)).filter(
         (k) => says(k) && !k.at && k.heading === (topic.depth ? topic.title : ""),
       );
-      const written = await prompts.write(model, caller, about, facts, {
-        kept: kept.map((k) => k.text),
-        ...(params.remark ? { remark: params.remark } : {}),
-      });
+      const written: Written = [];
+      for (let i = 0; i < facts.length; i += FACTS)
+        written.push(
+          ...(await prompts.write(model, caller, about, facts.slice(i, i + FACTS), {
+            kept: kept.map((k) => k.text),
+            wanted: Math.min(FACTS, Math.max(0, must.length - i)),
+            ...(params.remark ? { remark: params.remark } : {}),
+          })),
+        );
       const fresh: Draft = { written, failed: [], was: {}, checked: 0, changes: [] };
       run.drafts[topic.key] = fresh;
       run.phase = "support";
       return "more";
     }
 
-    const all = statementsOf(draft.written);
+    const said = statementsOf(draft.written);
     const again = Object.keys(draft.was).map(Number);
 
     if (run.phase === "support") {
       // the first time all of them, then those written again
-      const asked = again.length ? again : all.map((_, i) => i);
+      const asked = again.length ? again : said.map((_, i) => i);
       const failed: Draft["failed"] = [];
       const judged: number[] = [];
       for (const at of asked) {
-        const statement = all[at];
+        const statement = said[at];
         if (!statement) continue;
         const reason = codeCheck(statement, new Map(facts.map((f) => [f.id, f])), corpus.stands);
         if (reason) failed.push({ at, reason });
@@ -349,7 +363,7 @@ export class Writer {
         const verdicts = await prompts.support(
           model,
           caller,
-          some.map((at) => this.#claim(all[at] as Statement, record)),
+          some.map((at) => claimOf(said[at] as Statement, new Map(Object.entries(record.facts)))),
         );
         some.forEach((at, n) => {
           const verdict = verdicts[n];
@@ -361,7 +375,7 @@ export class Writer {
         this.#drop(draft, topic);
         finish();
       } else {
-        draft.checked = all.length;
+        draft.checked = said.length;
         run.phase = "coherence";
       }
       return "more";
@@ -369,18 +383,18 @@ export class Writer {
 
     if (run.phase === "coherence") {
       run.phase = "rewrite";
-      if (all.length < 2) return "again";
+      if (said.length < 2) return "again";
       const problems = await prompts.coherence(
         model,
         caller,
         about,
-        all.map((s) => s.text),
+        said.map((s) => s.text),
       );
       const failed = new Set(draft.failed.map((f) => f.at));
       for (const { sentence, problem, other, reason } of problems) {
         if (problem === "contradicts") {
           // both are what their files say: the files disagree, and the report says so
-          const [a, b] = [all[sentence], other === undefined ? undefined : all[other]];
+          const [a, b] = [said[sentence], other === undefined ? undefined : said[other]];
           if (a && b && other !== undefined && !failed.has(sentence) && !failed.has(other))
             this.#conflict(page, a.text, b.text, reason);
         } else if (!failed.has(sentence)) {
@@ -399,10 +413,10 @@ export class Writer {
       caller,
       about,
       facts,
-      failed.map(({ at, reason }) => ({ text: all[at]?.text ?? "", reason })),
+      failed.map(({ at, reason }) => ({ text: said[at]?.text ?? "", reason })),
     );
     failed.forEach(({ at, reason }, i) => {
-      const from = all[at]?.text ?? "";
+      const from = said[at]?.text ?? "";
       const statement = next[i];
       if (statement) {
         draft.was[at] = { from, reason };
@@ -419,19 +433,6 @@ export class Writer {
       finish();
     }
     return "more";
-  }
-
-  #claim(statement: Statement, record: PageRecord) {
-    const facts = new Map(Object.entries(record.facts));
-    const note = noteOf(statement, facts);
-    return {
-      text: statement.text,
-      quotes: statement.facts.flatMap((id) => {
-        const fact = facts.get(id);
-        return fact ? [{ path: fact.path, text: fact.quote }] : [];
-      }),
-      ...(note ? { note } : {}),
-    };
   }
 
   /** Puts another statement in the place of number `at`; none leaves it empty until `#drop`. */
