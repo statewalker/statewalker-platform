@@ -16,6 +16,12 @@ Edits a Markdown file as rich text, built on Portable Text: the note's propertie
 | `org.statewalker.portable-text/editor` | resource | text/markdown, ..md, ..markdown | `editor` |
 | `system.workbench/help-source` | workspace | any |  |
 
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.portable-text/links-from-top` | `false` | Links from the top of the project (boolean, group `files.editors`) |
+
 **Halves**
 
 - Client half (`../client/client.tsx`): the components `RichTextEditor`.
@@ -35,14 +41,18 @@ Edits a Markdown file as rich text, built on Portable Text: the note's propertie
   - **Tables** are edited in their cells, with handles that insert, move and delete rows and columns (`@portabletext/plugin-table`). A Markdown table holds a header row and one line of text a cell, so lines typed in a cell are saved with `<br />` between them.
   - **Code blocks** are edited in place, their language on their corner. What the editor has no blocks for, such as footnotes, math or a list that starts at 3, is a field with its Markdown.
   - **The reading view** (Ctrl+E) shows the same note with nothing to type in: a click follows a link, a task can still be ticked. While writing, Ctrl+click follows a link.
+  - **Suggestions while typing** (`client/suggest.tsx`, on `@portabletext/plugin-typeahead-picker`): `[[` lists the project's notes and files, `#` after a name the headings of that note, `![` the pictures, and `/` at the start of a line the blocks to insert. What is chosen is written as a Markdown link or picture, relative to the note or, with the setting, from the top of the project. A name that no note has is offered as a new note. The files are the member's own list (`FindFiles`).
+  - **The link field** (Ctrl+K) opens at the selection, with the same suggestions. It takes a web address too, and empty it removes the link.
+  - **The card beside a link**, after the pointer rests on it, shows the note it leads to, or the part under its heading. For a note that isn't there it offers Create note.
   - Its **tools** are in the page's toolbox and in the Edit, Format, Insert and View menus (`context.tools`), and its headings in the page's Outline panel.
 - `./styles.css`: the tables' styles, which an application imports after the page's own.
-- No commands, settings or server part.
+- A setting, `links-from-top` ("Links from the top of the project", off): how the links picked while writing are addressed.
+- No commands or server part.
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`) and `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.sdk` (with `./a2ui`); for the client half, `@statewalker/core.ui.view-shadcn` (the properties' lines), `@portabletext/editor`, `@portabletext/markdown` and `@portabletext/plugin-table`, and `marked`, which cuts a file into its parts.
+- `@statewalker/system.files` (`FileContent`, `./addresses`, its commands to find, look at, open and write files) and `@statewalker/system.l10n` (`L10n`).
+- `@statewalker/core.sdk` (with `./a2ui`); for the client half, `@statewalker/core.ui.view-shadcn` (the properties' lines), `@portabletext/editor`, `@portabletext/markdown`, `@portabletext/plugin-table` and `@portabletext/plugin-typeahead-picker`, and `marked`, which cuts a file into its parts.
 
 ## Use
 
@@ -78,7 +88,8 @@ An application includes it by listing `org.statewalker.portable-text` in its `Ap
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; its client half is in the package.
 - `tests/document.test.ts`: a file unchanged is the same letter for letter (properties, footnotes, link definitions, Windows line ends), and an edit rewrites only its own part.
 - `tests/properties.test.ts`: what each line of the YAML is, and that an edit writes its own line and no other.
-- `tests/editor.test.tsx`, in jsdom with the editor: opening a file writes nothing; a ticked task, a property, a code block and a field each write only their part; another writer's text is never respelled; the tools, their keys and the reading view.
+- `tests/editor.test.tsx`, in jsdom with the editor: opening a file writes nothing; a ticked task, a property, a code block and a field each write only their part; another writer's text is never respelled; the tools, their keys and the reading view; a link to a missing note offers to make it.
+- `tests/links.test.ts`: which notes, headings and pictures are found for what is typed, how their addresses are written, and what a preview holds.
 - `tests/markdown.test.ts`: the Markdown round trip in the page: seeded files, what the toolbar makes, an empty document.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a note opened in the rich-text editor shows its text and saves an edit to the file; a reader is refused the editor and the note stays as it was.
 - Choosing it as the editor also runs in `apps/files/tests/editors.test.ts`.

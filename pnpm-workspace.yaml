@@ -94,6 +94,7 @@ catalog:
   "@portabletext/editor": ^8.3.0
   "@portabletext/markdown": ^2.9.7
   "@portabletext/plugin-table": ^2.0.31
+  "@portabletext/plugin-typeahead-picker": ^7.0.32
   "marked": ^16.0.0
   wrangler: ^4.150.0
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1

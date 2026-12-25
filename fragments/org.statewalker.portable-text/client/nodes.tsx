@@ -9,6 +9,7 @@ import {
   defineDecorator,
   defineInlineObject,
   defineTextBlock,
+  type PortableTextBlock,
   type PortableTextObject,
   type PortableTextTextBlock,
   useEditor,
@@ -22,10 +23,16 @@ import { t } from "./i18n.js";
 export const DocumentUri = createContext<string | undefined>(undefined);
 /** Resources' bytes through the runtime's content route: images next to the document. */
 export const Content = createContext<ResourceContent | undefined>(undefined);
-/** Whether the note is only read, and what opens a link's target. */
-export const Page = createContext<{ reading: boolean; follow(href: string): void }>({
+/** Whether the note is only read, what opens a link's target, and what shows it beside the link
+ * while the pointer rests there. */
+export const Page = createContext<{
+  reading: boolean;
+  follow(href: string, link: HTMLElement): void;
+  rest(href: string, link: HTMLElement | undefined): void;
+}>({
   reading: false,
   follow() {},
+  rest() {},
 });
 
 const HEADINGS = { h1: "h1", h2: "h2", h3: "h3", h4: "h4", h5: "h5", h6: "h6" } as const;
@@ -116,15 +123,17 @@ const link = defineAnnotation({
 
 /** A link: followed by a click while reading, by Ctrl+click (⌘ on a Mac) while writing. */
 function LinkText({ href, children }: { href: string; children: ReactNode }) {
-  const { reading, follow } = useContext(Page);
+  const { reading, follow, rest } = useContext(Page);
   return (
     <a
       className="sw-pt-link"
       href={safeHref(href)}
       title={href}
+      onMouseEnter={(event) => rest(href, event.currentTarget)}
+      onMouseLeave={() => rest(href, undefined)}
       onClick={(event) => {
         event.preventDefault();
-        if (reading || event.ctrlKey || event.metaKey) follow(href);
+        if (reading || event.ctrlKey || event.metaKey) follow(href, event.currentTarget);
       }}
     >
       {children}
@@ -194,6 +203,62 @@ export function StaticBlocks({ value }: { value: unknown }) {
   );
 }
 
+/** The most blocks of a note that a preview draws. */
+const PREVIEWED = 12;
+
+/** The beginning of a note as it reads, for a preview. */
+export function StaticNote({ blocks }: { blocks: readonly PortableTextBlock[] }) {
+  return (
+    <div className="sw-pt text-sm">
+      {blocks.slice(0, PREVIEWED).map((block) => {
+        const { _key: key, _type: type } = block;
+        const node = block as unknown as Record<string, unknown>;
+        const text = <StaticBlocks value={[block]} />;
+        if (type === "code")
+          return (
+            <pre key={key} className="sw-pt-pre">
+              {str(node.code)}
+            </pre>
+          );
+        if (type === "source")
+          return (
+            <pre key={key} className="sw-pt-pre">
+              {str(node.markdown)}
+            </pre>
+          );
+        if (type === "image")
+          return (
+            <FileImage key={key} src={str(node.src)} alt={str(node.alt)} className="sw-pt-image" />
+          );
+        if (type === "horizontal-rule") return <hr key={key} className="sw-pt-hr" />;
+        if (type === "callout")
+          return (
+            <p key={key}>
+              <StaticBlocks value={node.content} />
+            </p>
+          );
+        if (type !== "block") return null;
+        if (node.listItem)
+          return (
+            <div
+              key={key}
+              className="sw-pt-li"
+              data-list-item={node.listItem}
+              data-level={Math.min(Number(node.level ?? 1), 4)}
+            >
+              {node.listItem === "task" ? (
+                <input type="checkbox" disabled checked={!!node.checked} readOnly />
+              ) : null}
+              <div className="sw-pt-li-body">{text}</div>
+            </div>
+          );
+        const Tag = HEADINGS[node.style as keyof typeof HEADINGS] ?? "p";
+        return <Tag key={key}>{text}</Tag>;
+      })}
+    </div>
+  );
+}
+
 /** A code block: its language and its code are fields of the document. */
 function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) {
   const { reading } = useContext(Page);
@@ -232,7 +297,15 @@ const codeBlock = defineBlockObject({
 });
 
 /** An image's source: web and data URLs as they are, paths read through the files commands. */
-function FileImage({ src, alt, className }: { src: string; alt: string; className: string }) {
+export function FileImage({
+  src,
+  alt,
+  className,
+}: {
+  src: string;
+  alt: string;
+  className: string;
+}) {
   const base = useContext(DocumentUri);
   const content = useContext(Content);
   const [url, setUrl] = useState<string | undefined>();

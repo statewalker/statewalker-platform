@@ -40,6 +40,10 @@ export interface MarkdownDocument {
 
 const FRONT_MATTER = /^---[ \t]*\n(?:[\s\S]*?\n)?---[ \t]*(?:\n+|$)/;
 
+/** A note's text without its properties, its lines ended by `\n`. */
+export const withoutProperties = (text: string) =>
+  text.replace(/\r\n/g, "\n").replace(FRONT_MATTER, "");
+
 const FOOTNOTE = /^ {0,3}\[\^[^\]]+\]:/m;
 
 let made = 0;
@@ -370,4 +374,16 @@ export function writeDocument(
   if (parts.at(-1)?.source !== doc.pieces.at(-1)?.source) text = text.trimEnd();
   if (text && !text.endsWith("\n")) text += doc.eol;
   return text;
+}
+
+/** The document's headings, in its order, each with its block's key. */
+export function headingsOf(blocks: readonly PortableTextBlock[]) {
+  return blocks.flatMap((b) => {
+    const level = /^h([1-6])$/.exec(String(b.style ?? ""))?.[1];
+    if (!level || !Array.isArray(b.children)) return [];
+    const words = (b.children as { text?: unknown }[]).map((c) =>
+      typeof c.text === "string" ? c.text : "",
+    );
+    return [{ key: b._key, level: Number(level), label: words.join("").trim() || "…" }];
+  });
 }

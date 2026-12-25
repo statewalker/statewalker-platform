@@ -52,6 +52,7 @@
     "@portabletext/editor": "catalog:",
     "@portabletext/markdown": "catalog:",
     "@portabletext/plugin-table": "catalog:",
+    "@portabletext/plugin-typeahead-picker": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/system.files": "workspace:^",

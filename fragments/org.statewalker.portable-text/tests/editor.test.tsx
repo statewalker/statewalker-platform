@@ -33,7 +33,14 @@ async function opened(text: string) {
   activate({ define: (...args: Define) => (make = args[1]) } as unknown as ClientRenderer);
   const written: string[] = [];
   const action = vi.fn();
-  const run = vi.fn();
+  /** The project's files, as the files' commands tell them. */
+  const paths = ["plan.md", "notes/a.md"];
+  const run = vi.fn(async (id: string, input: { uri?: string }) => {
+    if (id === "system.files/find-files") return { projects: [{ uri: "resource://p/", paths }] };
+    const path = input.uri?.slice("resource://p/".length) ?? "";
+    if (id === "system.files/write") paths.push(path);
+    return { exists: paths.includes(path) };
+  });
   let tools: readonly EditorTool[] = [];
   const context = {
     run,
@@ -43,7 +50,7 @@ async function opened(text: string) {
     action,
   } as unknown as InstanceContext;
   const instance = await act(
-    async () => make?.({ text, uri: "resource://a.md", placeholder: "" }, context) as never,
+    async () => make?.({ text, uri: "resource://p/notes/a.md", placeholder: "" }, context) as never,
   );
   const made = instance as unknown as {
     element: HTMLElement;
@@ -57,7 +64,7 @@ async function opened(text: string) {
   };
   await screen.findByTestId("pt-editable");
   const update = (next: string) =>
-    act(async () => made.update({ text: next, uri: "resource://a.md", placeholder: "" }));
+    act(async () => made.update({ text: next, uri: "resource://p/notes/a.md", placeholder: "" }));
   /** The tool the page would show, and what it does when used there. */
   const tool = (id: string) => tools.find((t) => t.id === id);
   const use = (id: string) => act(async () => tool(id)?.run());
@@ -172,11 +179,26 @@ test("the reading view: nothing to type in, a click follows a link, a key comes 
   expect(screen.queryByRole("textbox", { name: "Code" })).toBeNull();
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "a" }).disabled).toBe(true);
   await act(async () => fireEvent.click(link()));
-  expect(run).toHaveBeenCalledWith("system.files/open", { uri: "resource://a.md/plan.md" });
+  await waitFor(() =>
+    expect(run).toHaveBeenCalledWith("system.files/open", { uri: "resource://p/plan.md" }),
+  );
   await use("reading");
   expect(screen.getByTestId("pt-editable").getAttribute("contenteditable")).toBe("true");
   await later(400);
   expect(written).toEqual([]);
+});
+
+test("a link to a note that isn't there offers to make it, once", async () => {
+  const { run, use } = await opened("See [the lamp](Lamp%20room.md).\n");
+  await use("reading");
+  await act(async () => fireEvent.click(screen.getByText("the lamp")));
+  const create = await screen.findByRole("button", { name: "Create note" });
+  expect(run).not.toHaveBeenCalledWith("system.files/open", expect.anything());
+  await act(async () => fireEvent.click(create));
+  const uri = "resource://p/notes/Lamp room.md";
+  await waitFor(() => expect(run).toHaveBeenCalledWith("system.files/open", { uri }));
+  expect(run).toHaveBeenCalledWith("system.files/write", { uri, text: "# Lamp room\n" });
+  expect(screen.queryByTestId("pt-link-card")).toBeNull();
 });
 
 test("a task is ticked while reading", async () => {

@@ -1,8 +1,9 @@
 // The links of a Markdown text (src/markdown-links.ts): which are read and where they stand, where
 // they lead, what they become when a file moves; and that a text made to be slow is not.
 
+import { hrefTo, pathOf } from "@statewalker/system.files/addresses";
 import { expect, test } from "vitest";
-import { hrefTo, linksIn, Names, pathOf, relink } from "../src/markdown-links.js";
+import { linksIn, Names, relink } from "../src/markdown-links.js";
 
 const hrefs = (text: string) =>
   linksIn(text).map((l) => {

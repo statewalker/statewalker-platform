@@ -12,8 +12,9 @@ import { OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { ID } from "../src/api.js";
+import { ID, LINKS_FROM_TOP } from "../src/api.js";
 import portableText from "../src/index.js";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
@@ -44,6 +45,20 @@ test("a note opened in the rich-text editor: its text, an edit saved to the file
   expect(await tab.act(surfaceId, "save")).toEqual({ ok: true });
   expect((await run(ReadFile, { uri: NOTE })).text).toBe("# Dear Ada\n\nHello again.\n");
   await tab.until(() => /Saved/.test(tab.model(surfaceId).status));
+}, 60_000);
+
+test("the setting for links reaches the editor, which can still be written in", async () => {
+  const { app, run } = await richTextRuntime();
+  await run(WriteFile, { uri: NOTE, text: "# Dear Ada\n" });
+  await run(SetSetting, { key: `${ID}/${LINKS_FROM_TOP}`, value: true });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(OpenResource, { uri: NOTE, editor: EDITOR });
+  await tab.until(() => tab.model(surfaceId)?.text);
+  expect(tab.model(surfaceId).options).toEqual({ fromTop: "yes" });
+  const body = tab.components(surfaceId).find((c) => c.id === "body");
+  expect(body).toMatchObject({ fromTop: { "@path": "/options/fromTop" } });
+  // the page writes nothing of a component marked so
+  expect(JSON.stringify(body)).not.toContain("readOnly");
 }, 60_000);
 
 test("a reader is refused the editor, and the note stays as it was", async () => {
