@@ -7,6 +7,7 @@ import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as NOTES, ShowNotes } from "@statewalker/fragment.notes/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
+import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as HELP } from "@statewalker/system.help/api";
@@ -19,7 +20,7 @@ export const notesApp: Application = {
   version: "1.0.0",
   title: "Notes",
   // system.jobs: the jobs of its fragments (notes-export's, once installed) for their starters
-  // org.statewalker.build: its chain keeps what links to what among the notes
+  // org.statewalker.build: its chain keeps what links to what among the notes, and what the search reads
   fragments: [
     FILES,
     L10N,
@@ -29,6 +30,7 @@ export const notesApp: Application = {
     MARKDOWN,
     PORTABLE_TEXT,
     BUILD,
+    SEARCH,
     EXPLORER,
     PDF,
     NOTES,
