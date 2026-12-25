@@ -91,6 +91,7 @@ test("its menu items and keys, and the groups of the View menu", () => {
     },
   ]);
   expect(registry.menuGroups("view").map((g) => g.id)).toEqual([
+    "history",
     "commands",
     "files",
     "notes",

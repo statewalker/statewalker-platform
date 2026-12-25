@@ -125,6 +125,11 @@ function callerOf(tokens: Tokens, client: string): string | undefined {
   return [...held][0];
 }
 
+/** The id a client's page claimed: its client id without the user the hub put before it. The
+ * runtime's own acts ("app") come from no page. */
+const pageOf = (client: string, user: string | undefined): string | undefined =>
+  client === "app" ? undefined : user === undefined ? client : client.slice(user.length + 1);
+
 export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The subscriber connections served now. */
   connections = 0;
@@ -141,7 +146,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   readonly #tokens: Tokens;
   /** The user of each client id an authenticated connection claimed. An id missing here is the
    * runtime's own (an in-process connection, or "app"). */
-  readonly #users = new Map<string, string>();
+  readonly #users: Map<string, string>;
   /** The live connections under each client id, authenticated or not: its connection views go
    * with the last one. */
   readonly #clients = new Map<string, Set<object>>();
@@ -156,6 +161,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     const readOnly = new Set<string>();
     const tokens: Tokens = new Map();
+    const users = new Map<string, string>();
     super({
       // Looked up live: the types come and go with the runtime's fragments.
       types: (name) => {
@@ -164,11 +170,13 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       },
       context: scope,
       // View objects are shared, so an action acts for the connection that ran it.
-      actionContext: (by) => withCaller(scope, callerOf(tokens, by)),
+      actionContext: (by) =>
+        withCaller(scope, callerOf(tokens, by), undefined, pageOf(by, users.get(by))),
       readOnly: (clientId) => readOnly.has(clientId),
     });
     this.#readOnly = readOnly;
     this.#tokens = tokens;
+    this.#users = users;
     this.#types = types;
     // A member's view reaches only that member (and the runtime's own connections): it is never
     // sent to another member, and their writes and actions on it are refused as for a view that
@@ -201,6 +209,11 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     for (const who of this.#served.values())
       if (who === undefined || (who.user === user && !who.readOnly)) n++;
     return n;
+  }
+
+  /** Whether a live connection claimed the id `page`, as `user`. */
+  serves(page: string, user?: string): boolean {
+    return this.#clients.has(user === undefined ? page : `${user}/${page}`);
   }
 
   /** The members served now, each with the tokens their live connections hold (a connection

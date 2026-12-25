@@ -23,7 +23,7 @@ export const richTextHelp: HelpContribution = {
 - Type **[[** and a part of a name to link to a note or a file. After the name, **#** lists the headings of that note; **[[#** lists this note's own. **![** lists the pictures.
 - A name that no note has can still be chosen, as **New note**. The note is made when you follow the link and choose **Create note**.
 - **Ctrl+K** makes the selected words a link, or changes the link you are in. Type a name to look for, or a web address.
-- **Ctrl+click** follows a link. Rest the pointer on a link to see the note it leads to.
+- A **click** follows a link in the same tab, where Back (Ctrl+Alt+Left) returns; **Ctrl+click** opens it in a new tab. Rest the pointer on a link to see the note it leads to.
 - Links are written relative to the note. The setting **Links from the top of the project** writes them from the project's own folder instead.
 
 **Ctrl+E** shows the note as it reads, and Ctrl+E again goes back to writing. While you read, a click follows a link and ticks a task.

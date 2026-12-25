@@ -5,10 +5,11 @@
 // Source: statewalker-platform apps/files fragments/text-editor (CodeMirror, one tab per file).
 
 import { type ClientRenderer, draftText } from "@statewalker/core.sdk/client";
-import { CODE_EDITOR, type CodeEditorProps } from "./api.js";
+import { CODE_EDITOR, type CodeEditorProps, OpenResource } from "./api.js";
 import { createCodeEditor, languageOf } from "./code-editor.js";
 
 export function activate(renderer: ClientRenderer): void {
+  renderer.opensFiles?.(OpenResource.id);
   renderer.define(
     CODE_EDITOR,
     ({ text, uri }: CodeEditorProps, context) => {

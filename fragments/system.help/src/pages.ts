@@ -17,8 +17,21 @@ export const workbenchHelp: HelpContribution = {
 - **Float** makes it a window over the others. This help opens that way.
 - **Reset location** puts the view back where it opens by itself.
 
+Each window has its own tabs of files. A link in a file opens in the same tab: the arrows before the tabs go back (\`Ctrl+Alt+Left\`) and forward (\`Ctrl+Alt+Right\`). Ctrl+click opens the link in a new tab, and \`Alt+W\` closes the tab.
+
 The page remembers where you put your views. On a phone one view shows at a time, and the row at the top lists them.`,
-      keywords: ["tab", "panel", "layout", "dock", "float", "move", "split"],
+      keywords: [
+        "tab",
+        "panel",
+        "layout",
+        "dock",
+        "float",
+        "move",
+        "split",
+        "back",
+        "forward",
+        "close",
+      ],
       related: ["commands"],
     },
     {

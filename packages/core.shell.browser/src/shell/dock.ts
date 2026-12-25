@@ -3,6 +3,7 @@
 // where the application's layout puts it, else its view type's `place`, else its client half's zone,
 // else the centre.
 
+import { isEditor } from "@statewalker/system.workbench/api";
 import type { ClientStub } from "@statewalker/webrun-views";
 import type { DockviewApi, IDockviewPanel } from "dockview-react";
 import type { TextDirection } from "./direction.js";
@@ -18,16 +19,17 @@ export interface PanelParams {
   surfaceId: string;
   zone?: PanelZone;
 }
-export const zoneOf = (panel: {
-  id: string;
-  params?: Partial<PanelParams> | undefined;
-}): PanelZone => panel.params?.zone ?? pageSurfaces.zone(panel.id);
+type Panel = { id: string; params?: Partial<PanelParams> | undefined };
+/** The view a panel shows: a file's tab has an id of its own. */
+export const viewIn = (panel: Panel): string => panel.params?.surfaceId ?? panel.id;
+export const zoneOf = (panel: Panel): PanelZone =>
+  panel.params?.zone ?? pageSurfaces.zone(viewIn(panel));
 
 /** Whether a view is worked in (the Outline and the toolbox follow it): it is in the centre. A
  * window over the others (the help) is beside the work, unless it shows a file. */
 export const isWorkedIn = (panel: IDockviewPanel): boolean =>
   zoneOf(panel) === "main" &&
-  (panel.group.api.location.type !== "floating" || panel.id.startsWith("editor:"));
+  (panel.group.api.location.type !== "floating" || isEditor(viewIn(panel)));
 
 /** The view worked in on a dock just drawn from a saved arrangement: the one in front in the
  * centre, the latest of `recent` when several are; the dock itself names only its active panel,
@@ -69,8 +71,9 @@ export interface Spot {
   editor: boolean;
 }
 
-/** Where the view `id` goes among the other panels. `recent`: the panels, the last in front
- * first; `chosen`: the zone the person chose for it. */
+/** Where the panel `id` goes among the others, to show the view `surfaceId` (by default the one it is
+ * named after). `recent`: the panels, the last in front first; `chosen`: the zone the person chose
+ * for it. */
 export function spotFor(
   api: DockviewApi,
   client: Pick<ClientStub, "model">,
@@ -78,22 +81,23 @@ export function spotFor(
   recent: readonly string[],
   id: string,
   chosen?: ChosenZone,
+  surfaceId = id,
 ): Spot {
   const homeId = pageSurfaces.home();
-  const info = pageSurfaces.info(id);
-  const wishes = pageSurfaces.places(client.model(id));
+  const info = pageSurfaces.info(surfaceId);
+  const wishes = pageSurfaces.places(client.model(surfaceId));
   const front = (panel: string) => {
     const at = recent.indexOf(panel);
     return at < 0 ? recent.length : at;
   };
   const others = api.panels.filter((p) => p.id !== id);
   const met = meetPlace(
-    chosen ? [chosenPlace(chosen, wishes)] : pageSurfaces.layoutZone(id) ? [] : wishes,
+    chosen ? [chosenPlace(chosen, wishes)] : pageSurfaces.layoutZone(surfaceId) ? [] : wishes,
     [...others]
       .sort((a, b) => front(a.id) - front(b.id))
       .map((p) => ({
         id: p.id,
-        type: pageSurfaces.type(client.model(p.id)),
+        type: pageSurfaces.type(client.model(viewIn(p))),
         floating: p.group.api.location.type === "floating",
       })),
     dir,
@@ -104,7 +108,7 @@ export function spotFor(
     if (p.group.api.location.type !== "grid" || zone === "beside") return [];
     // one its type or the person put in the centre is there, not in its client half's group
     const group =
-      zone === "main" && !p.params?.zone ? pageSurfaces.info(p.id)?.group?.id : undefined;
+      zone === "main" && !p.params?.zone ? pageSurfaces.info(viewIn(p))?.group?.id : undefined;
     return [{ id: p.id, zone, group }];
   });
   const editor = placed.some((p) => p.zone === "main" && !p.group);
@@ -117,7 +121,7 @@ export function spotFor(
     const zone = panelZoneOf(met, api);
     return { position: { referencePanel, direction }, zone, width, height, editor };
   }
-  const zone = met?.zone ?? pageSurfaces.zone(id);
+  const zone = met?.zone ?? pageSurfaces.zone(surfaceId);
   const group = zone === "main" && !met ? info?.group : undefined;
   // a view moved to the end joins the column there, if any
   const column = chosen === "aside" ? placed.find((p) => p.zone === "aside") : undefined;
@@ -199,7 +203,7 @@ export const homeInPlace = (home: IDockviewPanel | undefined): boolean =>
 /** What a person's choice for a view is remembered under: its view type. An editor has none:
  * moving one file is no wish for every other. */
 const choiceKey = (client: Pick<ClientStub, "model">, id: string) =>
-  id.startsWith("editor:") ? undefined : (pageSurfaces.type(client.model(id)) ?? id);
+  isEditor(id) ? undefined : (pageSurfaces.type(client.model(id)) ?? id);
 
 /** The zone the person last chose for the views of `id`'s type, in this browser. */
 export function chosenFor(

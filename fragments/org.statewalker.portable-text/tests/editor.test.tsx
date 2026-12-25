@@ -164,13 +164,18 @@ test("a code block's language and code are written as they are typed", async () 
   );
 });
 
-test("the reading view: nothing to type in, a click follows a link, a key comes back", async () => {
+test("the reading view: nothing to type in, a key comes back; a click follows a link in both", async () => {
   const { written, run, tool, tools, use } = await opened(
     "---\na: b\n---\n\nSee [the plan](../plan.md#roof).\n\n```\ncode\n```\n",
   );
   const link = () => screen.getByText("the plan").closest("a") as HTMLElement;
-  await act(async () => fireEvent.click(link()));
-  expect(run).not.toHaveBeenCalled();
+  const plan = ["system.files/open", { uri: "resource://p/plan.md" }];
+  const follow = async () => {
+    run.mockClear();
+    await act(async () => fireEvent.click(link()));
+    await waitFor(() => expect(run).toHaveBeenCalledWith(...plan));
+  };
+  await follow();
   expect(tools()).toContain("bold");
   await use("reading");
   expect(tools()).toEqual(["reading"]);
@@ -178,10 +183,7 @@ test("the reading view: nothing to type in, a click follows a link, a key comes 
   expect(screen.getByTestId("pt-editable").getAttribute("contenteditable")).toBe("false");
   expect(screen.queryByRole("textbox", { name: "Code" })).toBeNull();
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "a" }).disabled).toBe(true);
-  await act(async () => fireEvent.click(link()));
-  await waitFor(() =>
-    expect(run).toHaveBeenCalledWith("system.files/open", { uri: "resource://p/plan.md" }),
-  );
+  await follow();
   await use("reading");
   expect(screen.getByTestId("pt-editable").getAttribute("contenteditable")).toBe("true");
   await later(400);

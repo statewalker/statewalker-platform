@@ -3,10 +3,9 @@
 // hold what others may not read. The mentions are looked for only once they are opened.
 
 import type { ClientContext } from "@statewalker/core.sdk/client";
-import { useModel, useWorkedFile } from "@statewalker/core.shell.browser";
+import { openFile, useModel, useWorkedFile } from "@statewalker/core.shell.browser";
 import { Tree, TreeGroup, TreeItem, TreeItemContent } from "@statewalker/core.ui.view-shadcn";
 import { isNote, nameOfNote } from "@statewalker/system.files/addresses";
-import { OpenResource } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { type LinkPlace, ListLinks, ListMentions, type NoteLink } from "../src/api.js";
@@ -163,7 +162,7 @@ export function LinksOf({
       onExpandedChange={setOpen}
       onActivate={(id) => {
         const target = uriIn(id);
-        if (target) void page?.run(OpenResource.id, { uri: target });
+        if (target) void openFile(target);
         else if (GROUPS.includes(id))
           setOpen(open.includes(id) ? open.filter((g) => g !== id) : [...open, id]);
       }}

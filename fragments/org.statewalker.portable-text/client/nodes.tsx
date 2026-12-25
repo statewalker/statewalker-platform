@@ -29,7 +29,7 @@ export const Content = createContext<ResourceContent | undefined>(undefined);
  * while the pointer rests there. */
 export const Page = createContext<{
   reading: boolean;
-  follow(href: string, link: HTMLElement): void;
+  follow(href: string, link: HTMLElement, newTab?: boolean): void;
   rest(href: string, link: HTMLElement | undefined): void;
 }>({
   reading: false,
@@ -123,9 +123,10 @@ const link = defineAnnotation({
   render: ({ annotation, children }) => <LinkText href={str(annotation.href)}>{children}</LinkText>,
 });
 
-/** A link: followed by a click while reading, by Ctrl+click (⌘ on a Mac) while writing. */
+/** A link: a click follows it in the note's own tab, Ctrl+click (⌘ on a Mac) or the middle button in
+ * a new one. A click that ends a selection of text selects it. */
 function LinkText({ href, children }: { href: string; children: ReactNode }) {
-  const { reading, follow, rest } = useContext(Page);
+  const { follow, rest } = useContext(Page);
   return (
     <a
       className="sw-pt-link"
@@ -135,7 +136,14 @@ function LinkText({ href, children }: { href: string; children: ReactNode }) {
       onMouseLeave={() => rest(href, undefined)}
       onClick={(event) => {
         event.preventDefault();
-        if (reading || event.ctrlKey || event.metaKey) follow(href, event.currentTarget);
+        const newTab = event.ctrlKey || event.metaKey;
+        if (newTab || getSelection()?.isCollapsed !== false)
+          follow(href, event.currentTarget, newTab);
+      }}
+      onAuxClick={(event) => {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        follow(href, event.currentTarget, true);
       }}
     >
       {children}

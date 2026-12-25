@@ -3,11 +3,14 @@
 // (followed.ts), and go with it: without an editor in front there is no toolbox.
 
 import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
+import { isEditor } from "@statewalker/system.workbench/api";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { FollowedViews } from "./followed.js";
 import { matches, typing } from "./keys.js";
 import { pageOutlines } from "./outlines.js";
+import { pageTabs } from "./page-tabs.js";
+import { usePanelId } from "./panel.js";
 import { fileOf } from "./recent.js";
 
 export class Tools extends FollowedViews<readonly EditorTool[]> {
@@ -17,7 +20,7 @@ export class Tools extends FollowedViews<readonly EditorTool[]> {
   /** `by` is no longer drawn: its tools would act on nothing. */
   retire(by: object): void {
     for (const p of [...this.published.values()])
-      if (p.by === by) this.publish(p.surfaceId, by, undefined);
+      if (p.by === by) this.publish(p.panelId, by, undefined);
   }
 
   slot = (): HTMLElement | null => this.#slot;
@@ -41,8 +44,14 @@ export function useTools(tools = pageTools): readonly EditorTool[] | undefined {
 export function useWorkedFile(tools = pageTools): string | undefined {
   return useSyncExternalStore(tools.subscribe, () => {
     const shown = tools.followed();
-    return shown === undefined ? undefined : fileOf(shown);
+    return shown === undefined ? undefined : fileOf(pageTabs.surfaceOf(shown));
   });
+}
+
+/** The view in front. */
+export function frontView(tools = pageTools): string | undefined {
+  const panel = tools.front();
+  return panel === undefined ? undefined : pageTabs.surfaceOf(panel);
 }
 
 /** What a view's component drawn by the page's React tells of the document it shows: its tools and
@@ -53,8 +62,9 @@ export function useDocument(
   { tools = NONE, outline }: { tools?: readonly EditorTool[]; outline?: DocumentOutline },
 ): void {
   const by = useRef({}).current;
-  useEffect(() => pageTools.publish(surfaceId, by, tools), [surfaceId, by, tools]);
-  useEffect(() => pageOutlines.publish(surfaceId, by, outline), [surfaceId, by, outline]);
+  const panel = usePanelId(surfaceId);
+  useEffect(() => pageTools.publish(panel, by, tools), [panel, by, tools]);
+  useEffect(() => pageOutlines.publish(panel, by, outline), [panel, by, outline]);
   useEffect(
     () => () => {
       pageTools.retire(by);
@@ -67,11 +77,18 @@ export function useDocument(
 /** Controls of a view's own (a page number, a zoom) in the page's toolbox, while its document is the
  * one worked in: drawn there, in its component's tree. Its component calls `useDocument`. */
 export function ToolControls({ surfaceId, children }: { surfaceId: string; children: ReactNode }) {
+  const panel = usePanelId(surfaceId);
   const slot = useSyncExternalStore(pageTools.subscribe, () =>
-    pageTools.current()?.surfaceId === surfaceId ? pageTools.slot() : null,
+    pageTools.current()?.panelId === panel ? pageTools.slot() : null,
   );
   return slot ? createPortal(children, slot) : null;
 }
+
+/** The dock's panel an element is in: a tab's own id, else its view's. */
+export const panelAt = (at: Element | undefined): string | undefined => {
+  const panel = at?.closest<HTMLElement>("[data-panel]")?.dataset;
+  return panel?.panelId ?? panel?.panel;
+};
 
 /** What a key is for: `document`, when it is pressed in a file's editor or viewer, in another view
  * with tools, or in the toolbox, so the keys of what is selected elsewhere (the explorer's Delete)
@@ -80,11 +97,9 @@ export function ToolControls({ surfaceId, children }: { surfaceId: string; child
 export function keyOwner(e: KeyboardEvent, tools = pageTools) {
   const at = e.target instanceof Element ? e.target : undefined;
   const current = tools.current();
-  const panel = at?.closest("[data-toolbox]")
-    ? current?.surfaceId
-    : (at?.closest<HTMLElement>("[data-panel]")?.dataset.panel ?? tools.front());
-  const document = !!panel && (panel.startsWith("editor:") || tools.has(panel));
-  const mine = document && panel === current?.surfaceId && !typing(e.target);
+  const panel = at?.closest("[data-toolbox]") ? current?.panelId : (panelAt(at) ?? tools.front());
+  const document = !!panel && (isEditor(pageTabs.surfaceOf(panel)) || tools.has(panel));
+  const mine = document && panel === current?.panelId && !typing(e.target);
   return {
     document,
     tool: mine

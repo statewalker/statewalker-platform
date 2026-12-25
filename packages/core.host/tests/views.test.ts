@@ -162,12 +162,14 @@ test("waking does not write a saved editor's old text over a write made while as
  * `who` action records the caller it ran with. */
 function members() {
   const callers: (string | undefined)[] = [];
+  const pages: (string | undefined)[] = [];
   const Who: ViewType = {
     ...Note,
     type: "who",
     actions: {
       who: async ({ scope }) => {
         callers.push(scope.caller);
+        pages.push(scope.page);
       },
     },
   };
@@ -184,7 +186,7 @@ function members() {
   const close = () => {
     for (const p of ports) p.close();
   };
-  return { views, connect, close, callers };
+  return { views, connect, close, callers, pages };
 }
 
 test("a member's view reaches only that member's connections (#324)", async () => {
@@ -208,6 +210,23 @@ test("a member's view reaches only that member's connections (#324)", async () =
   expect(await bob2.client.act("mine", "rename")).toMatchObject({ ok: false });
   expect(await bob2.client.write("mine", "/name", "x")).toMatchObject({ ok: false });
   expect(views.get("mine")?.fields.name).toBe("untitled");
+  close();
+});
+
+test("an action names the page it came from, by the id it claimed, and knows which are connected", async () => {
+  const { views, connect, close, pages } = members();
+  await views.open({ id: "w", type: "who", params: { n: 1 } });
+  const alice = connect("page-1", { user: "alice", readOnly: false, token: "t-alice" });
+  const local = connect("host");
+  for (const { client } of [alice, local]) {
+    await client.until(() => client.model("w"));
+    expect(await client.act("w", "who")).toEqual({ ok: true });
+  }
+  expect(pages).toEqual(["page-1", "host"]);
+  expect(views.serves("page-1", "alice")).toBe(true);
+  expect(views.serves("page-1", "bob")).toBe(false);
+  alice.stop();
+  expect(views.serves("page-1", "alice")).toBe(false);
   close();
 });
 

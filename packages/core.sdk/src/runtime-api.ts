@@ -127,6 +127,9 @@ export interface ViewsApi {
    * (statewalker-platform#415). Their tokens stay in the runtime. Absent where no hub serves
    * members. */
   members?(): { user: string; sees(uri: string): boolean }[];
+  /** Whether a page of `user`'s (`CommandScope.page`) is connected now. Absent where no hub
+   * serves pages. */
+  serves?(page: string, user?: string): boolean;
 }
 
 export const Views = adapterToken<ViewsApi>("runtime/views");

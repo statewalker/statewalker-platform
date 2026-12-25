@@ -297,7 +297,7 @@ function useLinkCard(links: Links, editor: RefObject<Editor | null>) {
           setShown({ rect: link.getBoundingClientRect(), place: found.place, blocks });
       });
     },
-    async follow(href: string, link: HTMLElement) {
+    async follow(href: string, link: HTMLElement, newTab = false) {
       if (/^(https?:|mailto:)/i.test(href)) {
         window.open(href, "_blank", "noopener,noreferrer");
         return;
@@ -315,7 +315,7 @@ function useLinkCard(links: Links, editor: RefObject<Editor | null>) {
       if (asked.current !== turn || !found) return;
       if (found.exists || !isNote(found.place.path)) {
         close();
-        await links.open(found.place.uri);
+        await links.open(found.place.uri, newTab);
       } else setShown({ rect: link.getBoundingClientRect(), place: found.place });
     },
   }));

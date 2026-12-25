@@ -9,6 +9,7 @@
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/ (statewalker-platform#338)
 
+import assert from "node:assert/strict";
 import { localHost } from "@statewalker/core.host.node";
 import {
   HOSTS,
@@ -74,6 +75,7 @@ async function attachChecks(
     if (!after.includes("Written in tab one")) throw new Error(`tab two's outline: ${after}`);
     console.log(`   tab two heard the write of tab one; its outline: ${before} -> ${after}`);
     await cellsCheck(one);
+    await tabsCheck(one, two);
   } finally {
     await context.close();
     server.close();
@@ -117,6 +119,71 @@ async function cellsCheck(tab: Json) {
   await tab.keyboard.type("0");
   await result(0, "to pay 700");
   console.log("   a cost edited in the table: to pay 430 -> 700; no network, no page");
+}
+
+/** Each page has its own tabs of files: a link opens in its note's tab, whose Back returns, or with
+ * Ctrl in a new one; what one page opens or closes, the other does not. */
+async function tabsCheck(one: Json, two: Json) {
+  console.log("\n26. Tabs: each page has its own, and each tab its history");
+  const at = (name: string) => `resource://notes/${name}.md`;
+  const write = (name: string, text: string) =>
+    one.evaluate(
+      ([uri, text]: string[]) =>
+        (window as Json).pm.call("runtime", "alice/notes", "run", "system.files/write", {
+          uri,
+          text,
+        }),
+      [at(name), text],
+    );
+  await write("shore", "# Shore\n\nSee [the pier](pier.md).\n");
+  await write("pier", "# Pier\n\nBeyond is [the sea](sea.md).\n");
+  await write("sea", "# Sea\n\nDeep water.\n");
+  /** The page's tabs of these notes, in order. */
+  const tabs = async (page: Json, expected: string[]) => {
+    const now = () =>
+      page
+        .locator('[data-tab^="editor:"]')
+        .evaluateAll((all: HTMLElement[]) => all.map((e) => e.dataset.tab)) as Promise<string[]>;
+    const wanted = expected.map((name) => `editor:${at(name)}`);
+    for (let i = 0; ; i++) {
+      const shown = (await now()).filter((id) => /\/(shore|pier|sea)\.md/.test(id));
+      if (shown.join() === wanted.join()) return;
+      assert.ok(i < 50, `tabs: ${shown.join()} instead of ${wanted.join()}`);
+      await page.waitForTimeout(100);
+    }
+  };
+  const link = (page: Json, text: string) => page.getByTestId("pt-editable").getByText(text);
+  await one
+    .locator(`[data-uri="${at("shore")}"]`)
+    .first()
+    .click();
+  await link(one, "the pier").click();
+  await link(one, "the sea").waitFor();
+  await tabs(one, ["pier"]);
+  await one.getByRole("button", { name: "Back" }).click();
+  await link(one, "the pier").waitFor();
+  await tabs(one, ["shore"]);
+  await one.keyboard.press("Control+Alt+ArrowRight");
+  await link(one, "the sea").click({ modifiers: ["Control"] });
+  await link(one, "Deep water.").waitFor();
+  await tabs(one, ["pier", "sea"]);
+  await tabs(two, []);
+  await two
+    .locator(`[data-uri="${at("sea")}"]`)
+    .first()
+    .click();
+  await tabs(two, ["sea"]);
+  await one.keyboard.press("Alt+w");
+  await tabs(one, ["pier"]);
+  await link(two, "Deep water.").waitFor();
+  await one.reload();
+  await one.evaluate(() => (window as Json).pm.booted);
+  await tabs(one, ["pier"]);
+  await one.getByRole("button", { name: "Back" }).click();
+  await link(one, "the pier").waitFor();
+  console.log(
+    "   a link followed, back, forward, a new tab; the other page's stay; kept on reload",
+  );
 }
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);

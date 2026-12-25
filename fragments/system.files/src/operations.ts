@@ -48,28 +48,19 @@ import {
 } from "./api.js";
 import {
   ASSOCIATIONS,
+  closeEditors,
   defaultEditor,
   editorChoices,
   editorName,
   editorsOf,
+  followEditors,
   openEditor,
   openRendition,
   parseAssociations,
 } from "./editors.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { movesOf } from "./moves.js";
-import {
-  ask,
-  childUri,
-  closeEditors,
-  followEditors,
-  isRoot,
-  kindOf,
-  locate,
-  nameOf,
-  parentUri,
-  transfer,
-} from "./ops.js";
+import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
 
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
@@ -162,14 +153,15 @@ function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: 
 export const operations = () => [
   command(
     OpenResource,
-    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true }) => {
-      if (uri && parseUri(uri).kind === "view") return { surfaceId: await openRendition(ctx, uri) };
+    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true, focus }) => {
+      if (uri && parseUri(uri).kind === "view")
+        return { surfaceId: await openRendition(ctx, uri, focus) };
       const target = await targetOf(ctx, uri);
       const at = locate(ctx, target);
       const kind = await kindOf(at);
       if (!kind) return fail(OpenResource, "not-found", { uri: at.uri });
       if (kind === "directory") return { surfaceId: (await reveal(ctx, at.uri)) ?? "" };
-      const surfaceId = await openEditor(ctx, at.uri, editor);
+      const surfaceId = await openEditor(ctx, at.uri, editor, focus);
       if (show) await reveal(ctx, at.uri);
       return { surfaceId };
     }),

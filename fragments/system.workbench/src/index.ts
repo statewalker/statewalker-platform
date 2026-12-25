@@ -21,6 +21,7 @@ import {
   NOTICES_GROUP,
   Notify,
   outlineView,
+  PageTabs,
   SETTINGS_VIEW,
   SetLanguage,
   SetSetting,
@@ -54,6 +55,10 @@ export default defineFragment({
     command(ShowWorkbench, async (ctx) => ({
       surfaceId: await ctx.get(Views).open({ id: WORKBENCH_VIEW, type: WORKBENCH_TYPE }),
     })),
+    command(PageTabs, async (ctx, { page, open }) => {
+      const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+      return await (ctx.get(Workbench) as WorkbenchState).pageTabs(page, open, user);
+    }),
     // the runtime's `Settings` reloads every open view once it is set: any of them may read it
     // (the explorer's hidden files, the default editor)
     command(SetSetting, async (ctx, { key, value, scope = "workspace" }) => {

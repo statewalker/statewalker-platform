@@ -7,21 +7,13 @@
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
 import type { CommandScope, Ctx, Resource, ResourceAccess } from "@statewalker/core.sdk";
-import {
-  Access,
-  childUri,
-  nameOf,
-  parentUri,
-  Views,
-  Workspace,
-  within,
-} from "@statewalker/core.sdk";
-import { Editor } from "@statewalker/core.sdk/a2ui";
+import { Access, childUri, nameOf, parentUri, Workspace, within } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
 import { type OnClash, ProjectFiles } from "./api.js";
+import { closeEditors, followEditors } from "./editors.js";
 import { Refusal, resourceAt } from "./failures.js";
 import { movesOf } from "./moves.js";
 
@@ -218,35 +210,6 @@ export async function freeName(at: Acting, folder: string, name: string) {
     const candidate = i === 0 ? name : `${base} copy${i > 1 ? ` ${i}` : ""}${ext}`;
     const { files, path } = locate(at, childUri(folder, candidate));
     if (!(await files.exists(path))) return candidate;
-  }
-}
-
-/** The ids of the open editors of `uri` and of everything under it. */
-async function editorsOf(workspace: Workspace, uri: string) {
-  const own = `editor:${uri}`;
-  return (await workspace.require(Views).list()).filter(
-    (id) => id === own || id.startsWith(`${own}#`) || id.startsWith(`${own}/`),
-  );
-}
-
-/** Closes the editors of `uri` and of everything under it. */
-export async function closeEditors(workspace: Workspace, uri: string) {
-  const views = workspace.require(Views);
-  for (const id of await editorsOf(workspace, uri)) views.close(id);
-}
-
-/** The editors of a moved entry follow it: each closes and opens again at the new URI. */
-export async function followEditors(workspace: Workspace, from: string, to: string) {
-  const views = workspace.require(Views);
-  for (const id of await editorsOf(workspace, from)) {
-    views.close(id);
-    const moved = id.slice("editor:".length).replace(from, to).replace(/#.*$/, "");
-    const ref = await workspace
-      .resource(moved)
-      .view(Editor)
-      .open()
-      .catch(() => undefined);
-    if (ref) await views.open(ref);
   }
 }
 
