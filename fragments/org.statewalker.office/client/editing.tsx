@@ -66,7 +66,13 @@ async function exportOf(bytes: Uint8Array, anew = false): Promise<Uint8Array> {
   const parts = await parseDocx(bytes.slice().buffer as ArrayBuffer);
   const model = await buildDocModel(parts);
   if (anew) forgetSource(model);
-  return bytesOf(await serializeDocx(model, parts));
+  try {
+    return bytesOf(await serializeDocx(model, parts));
+  } catch (e) {
+    // it refuses some of its own: a floating shape beside a form field
+    if (!forgetPainted(model)) throw e;
+    return bytesOf(await serializeDocx(model, parts));
+  }
 }
 /** The engine's file of the document as edited. It refuses one in which the paragraph of a floating
  * shape changed; then the same is written without where that is painted on the screen. */

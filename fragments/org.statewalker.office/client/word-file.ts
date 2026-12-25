@@ -122,6 +122,8 @@ function imagesOf(parts: Record<string, Uint8Array>, name: string): ImageOf {
 interface Merging {
   dropped: Count;
   images: Images;
+  /** The original's drawings written in a paragraph made anew, by their copy there. */
+  copies: Map<Element, Element>;
 }
 
 function mergePart([original, exported, rewritten, edited]: Texts, images: Images) {
@@ -135,7 +137,10 @@ function mergePart([original, exported, rewritten, edited]: Texts, images: Image
     const [o, b, a, n] = [before, parse(exported), parse(rewritten), parse(edited)].map(
       (d) => child(d.documentElement, "body") ?? d.documentElement,
     ) as [Element, Element, Element, Element];
-    mergeBlocks(o, [b, a], n, { dropped, images });
+    const merging: Merging = { dropped, images, copies: new Map() };
+    const drawings = drawingsIn(o, a);
+    mergeBlocks(o, [b, a], n, merging);
+    movedDrawings(o, drawings, merging);
     if (!balanced(before.documentElement)) throw new Unlike();
     unbind(before, bound);
     xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${xmlOf(before.documentElement)}`;
@@ -716,7 +721,7 @@ function paragraphsOn(
   os: Element[],
   were: Was[],
   ns: Element[],
-  { dropped, images }: Merging,
+  { dropped, images, copies }: Merging,
 ): Made[] {
   const doc = (os[0] as Element).ownerDocument;
   const tokens = os.flatMap(tokensOf);
@@ -724,7 +729,7 @@ function paragraphsOn(
   const before = [0, 1].map((x) => sameIn(old, listOf(were.map((w) => w[x] as Element))));
   const known = controlsOf(were.flatMap((w) => tokensOf(w[1])));
   const compared = compare(tokens, old, before[1] as Same, ns);
-  const { kept, typed, filled } = compared;
+  const { kept, typed, moved, filled } = compared;
   const wereOf = (t: Char) => before.map((b) => b.of.get(t));
   const gone = emptied(tokens, compared, known, dropped);
 
@@ -771,7 +776,10 @@ function paragraphsOn(
       );
       return;
     }
-    if (from?.type !== "char") return out.char(t.char, t.node, t.run, linkOf(t));
+    if (from?.type !== "char") {
+      out.char(t.char, t.node, t.run, linkOf(t));
+      return;
+    }
     // a picture may have been changed; what else is one character is the original's
     const drawn = was.map((w, x) =>
       w?.type === "char" ? drawingOf(w.node, images[x] as ImageOf) : undefined,
@@ -780,14 +788,11 @@ function paragraphsOn(
     const changed = is && !drawn.some((d) => d?.xml === is.xml);
     // the engine's unedited drawing of the same image: what differs from it is the person's
     const same = was.find((_, x) => is?.image !== undefined && drawn[x]?.image === is.image);
-    out.char(
-      t.char,
-      changed
-        ? pictureOf(from.node, same?.type === "char" ? same.node : undefined, t.node)
-        : from.node,
-      runOf(from.run, was, t.run),
-      linkOf(t),
-    );
+    const node = changed
+      ? pictureOf(from.node, same?.type === "char" ? same.node : undefined, t.node)
+      : from.node;
+    const copy = out.char(t.char, node, runOf(from.run, was, t.run), linkOf(t));
+    if (copy && node !== t.node) copies.set(copy, from.node);
   };
 
   let at = 0; // characters of the original met
@@ -800,18 +805,20 @@ function paragraphsOn(
     const place = between.reduce((last, t, y) => (closes(t) ? y + 1 : last), 0);
     const add = typed.get(at) ?? [];
     between.forEach((t, y) => {
-      if (y === place) for (const c of add) write(c);
-      for (const c of filled.before.get(t) ?? []) write(c);
+      if (y === place) for (const c of add) write(c, moved.get(c));
+      for (const c of filled.before.get(t) ?? []) write(c, moved.get(c));
       if (!gone.has(t)) out.token(t);
-      for (const c of filled.after.get(t) ?? []) write(c);
+      for (const c of filled.after.get(t) ?? []) write(c, moved.get(c));
     });
-    if (place === between.length) for (const c of add) write(c);
+    if (place === between.length) for (const c of add) write(c, moved.get(c));
     const t = tokens[next] as Char | undefined;
     if (t) {
       const n = kept.get(t);
       if (n) write(n, t);
-      else if (compared.unseen.has(t) && !gone.has(t) && t.type === "char")
-        out.char(t.char, t.node, t.run, undefined);
+      else if (compared.unseen.has(t) && !gone.has(t) && t.type === "char") {
+        const copy = out.char(t.char, t.node, t.run, undefined);
+        if (copy) copies.set(copy, t.node);
+      }
       at++;
     }
     x = next + 1;
@@ -861,6 +868,50 @@ function drawingOf(node: Element, imageOf: ImageOf): { xml: string; image?: stri
 const partOf = (e: Element, name: string) => e.getElementsByTagNameNS("*", name)[0];
 /** Whether a drawing is an image, and not a shape, which may have text in it. */
 const isPicture = (e: Element) => !!partOf(e, "blip") && !partOf(e, "wsp") && !partOf(e, "wgp");
+/** The original's drawings (shapes and objects too), and what the engine writes for each. */
+function drawingsIn(o: Element, was: Element, found = new Map<Element, Element>()) {
+  const pair = (os: Element[], bs: Element[], each: (a: Element, b: Element) => void) => {
+    if (os.length === bs.length) os.forEach((e, i) => void each(e, bs[i] as Element));
+  };
+  const part = (e: Element, name: string) => [...e.children].filter((c) => isW(c, name));
+  pair(blocksOf(o), blocksOf(was), (e, b) => {
+    if (isW(e, "tbl"))
+      pair(part(e, "tr"), part(b, "tr"), (row, r) =>
+        pair(part(row, "tc"), part(r, "tc"), (cell, c) => drawingsIn(cell, c, found)),
+      );
+    const own = listOf([e]);
+    if (!own.some((t) => charOf(t) === PICTURE)) return;
+    for (const [t, w] of sameIn(own, listOf([b])).of)
+      if (t.type === "char" && w.type === "char" && t.char === PICTURE) found.set(t.node, w.node);
+  });
+  return found;
+}
+
+/** Puts the original's drawings back where the person moved them: at another place the engine
+ * writes one as a new picture, of the same image as it writes for the original. */
+function movedDrawings(
+  o: Element,
+  drawings: Map<Element, Element>,
+  { dropped, images, copies }: Merging,
+): void {
+  const there = new Set(copies.values());
+  const missing = [...drawings].filter(([own]) => !there.has(own) && !o.contains(own));
+  if (!missing.length) return;
+  const imageOf = (e: Element, x: 1 | 2) => drawingOf(e, images[x]).image;
+  for (const now of [...o.getElementsByTagNameNS(W, "drawing")]) {
+    if (drawings.has(now) || copies.has(now) || !isPicture(now)) continue;
+    const image = imageOf(now, 2);
+    const at = missing.findIndex(([, was]) => image !== undefined && imageOf(was, 1) === image);
+    const [own, was] = missing[at] ?? [];
+    if (!own || !was) continue;
+    missing.splice(at, 1);
+    now.replaceWith(o.ownerDocument.importNode(pictureOf(own, was, now), true));
+    // it was counted where it is no more
+    const kind = kindOf(own);
+    if (kind && dropped.get(kind)) add(dropped, kind, -1);
+  }
+}
+
 /** Half a pixel, in a drawing's units: the engine rounds a size it writes. */
 const ROUNDED = 9525 / 2;
 
@@ -928,6 +979,8 @@ interface Compared {
   kept: Map<Char, Char>;
   /** What is typed, by the place in the original's characters before which it is. */
   typed: Map<number, Char[]>;
+  /** The original's breaks that are among what is typed. */
+  moved: Map<Char, Char>;
   unseen: Set<Char>;
   /** The notes whose marks the engine has: they are there, whatever became of the text around. */
   present: Set<Element>;
@@ -1117,7 +1170,24 @@ function compare(tokens: Token[], old: Char[], anew: Same, ns: Element[]): Compa
     } else if (!w?.group || !full(w.group)) waiting.push(t);
   });
   if (waiting.length) type(old.length, waiting);
-  return { kept, typed, unseen, present, filled, cut: gaps.some((gap) => gap.cut) };
+  // a paragraph ended before a break, and not after it: the break is the same one
+  const isBreak = (t: Char) => t.type === "char" && kindOf(t.node) === "break";
+  const breaks = new Map<number, Char[]>();
+  let texts = 0;
+  for (const t of old) {
+    if (kept.has(t)) texts += t.type === "end" ? 0 : 1;
+    else if (isBreak(t) && !unseen.has(t)) breaks.set(texts, [...(breaks.get(texts) ?? []), t]);
+  }
+  const moved = new Map<Char, Char>();
+  texts = 0;
+  for (const t of now) {
+    if (inside.has(t)) texts += t.type === "end" ? 0 : 1;
+    else if (charOf(t) === ONE.br) {
+      const own = breaks.get(texts)?.shift();
+      if (own) moved.set(t, own);
+    }
+  }
+  return { kept, typed, moved, unseen, present, filled, cut: gaps.some((gap) => gap.cut) };
 }
 
 /** A control's properties once it has another value: it shows no prompt, and what they say of the
@@ -1149,7 +1219,7 @@ function drawnAs(node: Element): string {
  * and those in the middle of it. Counted in `dropped`. */
 function emptied(
   tokens: Token[],
-  { kept, typed, unseen, present, filled, cut }: Compared,
+  { kept, typed, moved, unseen, present, filled, cut }: Compared,
   known: Controls,
   counted: Count,
 ): Set<Token> {
@@ -1220,7 +1290,9 @@ function emptied(
   });
   // what the person took out: a break, a picture
   const chars = tokens.filter(isChar);
+  const elsewhere = new Set(moved.values());
   for (const t of chars) {
+    if (elsewhere.has(t)) continue;
     const kind = t.type === "char" && !kept.has(t) && !unseen.has(t) && kindOf(t.node);
     if (kind) add(dropped, kind);
   }
@@ -1283,7 +1355,8 @@ class Writer {
     }
   }
 
-  char(char: string, node: Element, run: Element, link: Element | undefined): void {
+  /** Writes a character; the copy of `node`, when it is one by itself. */
+  char(char: string, node: Element, run: Element, link: Element | undefined): Element | undefined {
     if (this.#link?.of !== link) {
       this.#leave();
       if (link) {
@@ -1293,10 +1366,7 @@ class Writer {
       }
     }
     if (this.#run?.of !== run) this.#start(run, this.#link?.copy ?? this.#content());
-    if (!isW(node, "t")) {
-      this.#add(node);
-      return;
-    }
+    if (!isW(node, "t")) return this.#add(node);
     const current = this.#run as { copy: Element; text?: Element };
     if (!current.text) {
       current.text = this.#doc.createElementNS(W, "w:t");
@@ -1304,6 +1374,7 @@ class Writer {
       current.copy.append(current.text);
     }
     current.text.append(char);
+    return undefined;
   }
 
   /** Ends the paragraph; a wrapper still open goes on in the next one. */
@@ -1355,9 +1426,11 @@ class Writer {
     this.#run = { of: run, copy };
   }
 
-  #add(node: Element): void {
+  #add(node: Element): Element {
     const run = this.#run as { copy: Element; text?: Element };
-    run.copy.append(this.#doc.importNode(node, true));
+    const copy = this.#doc.importNode(node, true);
+    run.copy.append(copy);
     run.text = undefined;
+    return copy;
   }
 }

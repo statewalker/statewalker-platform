@@ -195,6 +195,17 @@ test("a document with a floating text box is saved", async () => {
   expect(textOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toBe("One more");
 });
 
+test("a document is saved of which the engine refuses even the unedited file", async () => {
+  shown.nodes = () => [
+    { type: "paragraph", children: [{ type: "image", floating: {}, paintBounds: {} } as never] },
+  ];
+  const page = await open(word("One", NOTE));
+  page.edit("One more");
+  await act(() => page.now.save());
+  expect(textOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toBe("One more");
+  expect(xmlOf(page.write.mock.calls[0]?.[1] as Uint8Array)).toContain("footnoteReference");
+});
+
 test("what was deleted and saved is back whole when it is undone and saved again", async () => {
   const page = await open(word("One", `${NOTE}<w:r><w:t> two</w:t></w:r>`));
   page.edit("");

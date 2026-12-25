@@ -327,6 +327,72 @@ test("of two text boxes the one whose line is formatted stays a text box", () =>
   expect(other.lost).toEqual({ shape: 1 });
 });
 
+test("a shape, an object or a cropped picture moved to another place is the same one there", () => {
+  const RELS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const drawing = (inner: string, embed = "") =>
+    `<w:r><w:drawing xmlns:wp="wp" xmlns:wps="wps" xmlns:a="a" xmlns:r="${RELS}"><wp:inline><wp:extent cx="900000" cy="400000"/>${embed && `<a:blip r:embed="${embed}"/>`}${inner}</wp:inline></w:drawing></w:r>`;
+  const file = (body: string) =>
+    word(body, {
+      "word/_rels/document.xml.rels": `<Relationships>${["shape", "object", "photo"]
+        .map((name) => `<Relationship Id="${name}" Target="media/${name}.png"/>`)
+        .join("")}</Relationships>`,
+      ...Object.fromEntries(["shape", "object", "photo"].map((n) => [`word/media/${n}.png`, n])),
+    });
+  const originals = [
+    drawing("<wps:wsp>TEXT</wps:wsp>"),
+    `<w:r><w:object>OLE</w:object></w:r>`,
+    drawing(`<a:srcRect l="20000"/>`, "photo"),
+  ];
+  const engines = ["shape", "object", "photo"].map((name) => drawing("", name));
+  const read = (own: string) =>
+    p(run("Start"), own) + table(row(cell(p(run("Cell"))))) + p(run("End"));
+  for (const [i, marker] of ["wps:wsp", "w:object", "a:srcRect"].entries()) {
+    const own = file(read(originals[i] as string));
+    const merge = (edited: string) => {
+      const unedited = { exported: own, rewritten: file(read(engines[i] as string)) };
+      const { bytes, lost } = mergeWord(own, unedited, file(edited));
+      return { lost, saved: strFromU8(unzipSync(bytes)["word/document.xml"] as Uint8Array) };
+    };
+    const engine = engines[i] as string;
+    const start = p(run("Start"));
+    for (const edited of [
+      start + table(row(cell(p(run("Cell"))))) + p(run("End"), engine),
+      start + table(row(cell(p(run("Cell"), engine)))) + p(run("End")),
+      table(row(cell(p(run("Cell"))))) + p(run("End")) + p(engine),
+    ]) {
+      const { saved, lost } = merge(edited);
+      expect(saved.split(`<${marker}`)).toHaveLength(2);
+      expect(saved.indexOf(`<${marker}`)).toBeGreaterThan(saved.indexOf("Cell"));
+      expect(lost).toEqual({});
+    }
+    // taken out, it is gone, and that is no loss
+    const gone = merge(start + table(row(cell(p(run("Cell"))))) + p(run("End")));
+    expect(gone.saved).not.toContain(marker);
+    expect(gone.lost).toEqual({});
+  }
+});
+
+test("a paragraph ended between a form field and a page break keeps the break", () => {
+  const page = `<w:r><w:br w:type="page"/></w:r>`;
+  const field = control("Mary", "<w:text/>");
+  const read = p(run("Name "), field, page) + p(run("Last"));
+  const anew = p(run("Name "), field, "<w:r><w:br/></w:r>") + p(run("Last"));
+  const { saved, lost } = save(
+    read,
+    read,
+    p(run("Name "), field) + p("<w:r><w:br/></w:r>") + p(run("Last")),
+    anew,
+  );
+  expect(saved.match(/<w:br [^>]*page/g)).toHaveLength(1);
+  expect(saved.match(/<w:br/g)).toHaveLength(1);
+  expect(saved.indexOf("<w:br")).toBeGreaterThan(saved.indexOf("</w:p>"));
+  expect(lost).toEqual({});
+  // deleted, it is gone
+  const gone = save(read, read, p(run("Name "), field) + p(run("Last")), anew);
+  expect(gone.saved).not.toContain("<w:br");
+  expect(gone.lost).toEqual({});
+});
+
 test("a footnote whose mark is still there stays when the text around it is deleted", () => {
   const mark = `<w:r><w:footnoteReference w:id="2"/></w:r>`;
   const block = (inner: string) =>
