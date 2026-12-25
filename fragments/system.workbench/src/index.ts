@@ -39,7 +39,7 @@ import { menuGroups } from "./menus.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
 import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
 
-const defaults = { theme: "light" };
+const defaults = { theme: "light", "menu-bar": true };
 
 export default defineFragment({
   id: WORKBENCH,
@@ -107,6 +107,13 @@ export default defineFragment({
         { value: "light", label: "Light" },
         { value: "dark", label: "Dark" },
       ],
+    }),
+    setting<typeof defaults>({
+      key: "menu-bar",
+      group: "appearance",
+      title: "Show the menu bar",
+      description: "When off, one button opens the same menus",
+      type: "boolean",
     }),
     settingsGroup({
       id: "you",

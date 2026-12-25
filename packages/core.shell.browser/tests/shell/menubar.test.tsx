@@ -38,6 +38,17 @@ it("draws the menus as a Menubar whose triggers open their entries and run them"
   expect(run).toHaveBeenCalledWith(menus[0]?.items[0]);
 });
 
+it("hidden, one button opens every menu", async () => {
+  const run = vi.fn();
+  render(<MenuBar menus={menus} run={run} hidden />);
+  expect(screen.queryByRole("menuitem", { name: "File" })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "Menu" }), { key: "Enter" });
+  const view = await screen.findByRole("menuitem", { name: "View" });
+  fireEvent.keyDown(view, { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Settings/ }));
+  expect(run).toHaveBeenCalledWith(menus[1]?.items[0]);
+});
+
 it("titles a menu's groups, and opens a submenu to run its entries", async () => {
   const run = vi.fn();
   const items = [

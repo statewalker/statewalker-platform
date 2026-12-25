@@ -12,7 +12,7 @@ import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as JOBS } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
-import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
+import { MENU_BAR_SETTING, ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
 export const notesApp: Application = {
   id: "org.statewalker.app.notes",
@@ -35,6 +35,7 @@ export const notesApp: Application = {
   ],
   branding: { title: "Notes", accent: "#2f6fde" },
   settings: {
+    [MENU_BAR_SETTING]: false,
     [`${MARKDOWN}/theme`]: "notes-light",
     // a note opens as rich text; Open With has its Markdown source
     [`${FILES}/markdown-editor`]: `${PORTABLE_TEXT}/editor`,

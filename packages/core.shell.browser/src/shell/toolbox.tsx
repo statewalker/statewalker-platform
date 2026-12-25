@@ -19,10 +19,10 @@ export function Toolbox({ tools = pageTools }) {
   return (
     <div
       data-toolbox
-      className="flex min-h-10 flex-wrap items-center gap-2 border-b bg-background px-3 py-1"
+      className="flex min-h-10 flex-wrap items-center gap-2 border-b bg-background px-3 py-1 max-md:flex-nowrap max-md:overflow-x-auto"
     >
       {buttons.length ? (
-        <ToolbarRow aria-label={t("tools.label", "Tools")} className="flex-nowrap gap-0.5">
+        <ToolbarRow aria-label={t("tools.label", "Tools")} className="shrink-0 flex-nowrap gap-0.5">
           {buttons.map((tool, i) => {
             const title = titleOfTool(tool, t);
             const apart = i > 0 && buttons[i - 1]?.group !== tool.group;

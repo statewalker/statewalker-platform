@@ -70,6 +70,10 @@ export const notes = {
 
 ### A list to choose from
 
+The columns beside the centre are the page's sides. Their tabs show the view's icon, with its name in a tooltip. A button at each end of the header folds a side away and brings it back as wide as it was; the View menu has the same under Appearance, and a view asked for in a folded side opens it. A file's editor fills its tab, without padding. The setting `system.workbench/menu-bar` replaces the menu bar with one button that opens the same menus.
+
+On a phone the open files are in front, and the views of the sides open in drawers over them. The bar at the foot has the explorer, the items of the activity bar, those of the status bar with an icon, the commands and the views of the other side.
+
 Ctrl+P (Cmd+P on a Mac) opens a dialog of the menu bar's commands. A fragment's client half shows a list of its own in the same dialog. The key of a page item works while the user types, unless the editor uses that key itself:
 
 ```ts

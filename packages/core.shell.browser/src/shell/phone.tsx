@@ -1,0 +1,138 @@
+// A phone's page around the file in front: the drawer that holds the views of a side, and the bar
+// at the foot, in reach of a thumb: the files, what fragments put in the activity and status bars,
+// the commands and the views at the other side.
+
+import type { ViewPlace } from "@statewalker/core.sdk/views";
+import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
+import { type ReactNode, useEffect, useRef } from "react";
+import type { Side } from "./sides.js";
+import { meetPlace } from "./view-place.js";
+
+/** A view as a phone knows it. */
+export interface PhoneView {
+  id: string;
+  type: string | undefined;
+  /** Where its page puts it when its type has no wish: the layout's zone, its client half's. */
+  zone: "main" | "side" | "aside" | "settings";
+  /** Its type's wishes; none when the application's layout placed it. */
+  places: readonly ViewPlace[];
+}
+
+/** Where a view is on a phone: in front, as files are, or in the drawer of a side. */
+export function phonePlace(
+  view: PhoneView,
+  views: readonly PhoneView[],
+  seen: readonly string[] = [],
+): "front" | Side {
+  const others = views.filter((v) => v.id !== view.id && !seen.includes(v.id));
+  const met = meetPlace(
+    view.places,
+    others.map(({ id, type }) => ({ id, type, floating: false })),
+  );
+  if (met?.kind === "floating") return "front";
+  if (met?.kind === "beside") {
+    const mate = others.find((v) => v.id === met.referencePanel);
+    return mate ? phonePlace(mate, views, [...seen, view.id]) : "front";
+  }
+  const zone = met?.zone ?? view.zone;
+  return zone === "side" ? "start" : zone === "aside" ? "end" : "front";
+}
+
+/** A button of the bar or of a drawer: an icon with its name for a screen reader. */
+export interface PhoneAction {
+  id: string;
+  label: string;
+  icon: string;
+  pressed?: boolean;
+  run(): void;
+}
+
+const Action = ({ action }: { action: PhoneAction }) => (
+  <Button
+    variant="ghost"
+    size="icon"
+    className={cn("size-11 shrink-0", action.pressed && "bg-accent")}
+    aria-label={action.label}
+    aria-pressed={action.pressed}
+    title={action.label}
+    onClick={action.run}
+  >
+    <Icon name={action.icon} plain className="size-5" />
+  </Button>
+);
+
+/** The bar at the foot of a phone's page. */
+export const PhoneBar = ({
+  label,
+  actions,
+}: {
+  label: string;
+  actions: readonly PhoneAction[];
+}) => (
+  <nav
+    aria-label={label}
+    className="flex shrink-0 items-center justify-around gap-1 overflow-x-auto border-t bg-sidebar px-2 py-0.5 pb-[env(safe-area-inset-bottom)]"
+  >
+    {actions.map((action) => (
+      <Action key={action.id} action={action} />
+    ))}
+  </nav>
+);
+
+/** The views of a side, over the file: one shown, the others by their icons. A tap beside it, or
+ * Escape, closes it. */
+export function Drawer({
+  side,
+  title,
+  views,
+  closeLabel,
+  onClose,
+  children,
+}: {
+  side: Side;
+  /** The name of the view shown. */
+  title: string;
+  views: readonly PhoneAction[];
+  closeLabel: string;
+  onClose(): void;
+  children: ReactNode;
+}) {
+  const drawer = useRef<HTMLDivElement>(null);
+  useEffect(() => drawer.current?.focus(), []);
+  return (
+    <div className="absolute inset-0 z-40 flex">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={closeLabel}
+        className="absolute inset-0 bg-black/40"
+        onClick={onClose}
+      />
+      <div
+        ref={drawer}
+        // not modal: the menus of the view in it, and its keys, stay its own
+        role="dialog"
+        aria-modal="false"
+        aria-label={title}
+        tabIndex={-1}
+        data-drawer={side}
+        className={cn(
+          "relative flex h-full w-[min(85vw,24rem)] flex-col bg-background shadow-lg outline-none",
+          side === "end" && "ms-auto",
+        )}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !e.defaultPrevented) onClose();
+        }}
+      >
+        {views.length > 1 ? (
+          <div className="flex shrink-0 gap-1 overflow-x-auto px-2 py-1">
+            {views.map((view) => (
+              <Action key={view.id} action={view} />
+            ))}
+          </div>
+        ) : null}
+        {children}
+      </div>
+    </div>
+  );
+}
