@@ -44,12 +44,6 @@ test("every command declares its title, its output and descriptions (statewalker
   expect(contractProblems(api)).toEqual([]);
 });
 
-test("the fragment declares its Workflow, the background re-index, in its server part, under its recorded name", () => {
-  // a Workflow's name is its identity: running jobs and instances store it, so a rename fails here
-  expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["reindex"]);
-  expect(api.REINDEX_FLOW).toBe("reindex");
-});
-
 // The amended declaration API (statewalker/statewalker-root#1021): the runtime half carries no
 // version (its package's, paired by the host) and no server part, and declares its contributions
 // as data; its tokens, built by `declare(ID)` and core.sdk's schemas, equal those of the API

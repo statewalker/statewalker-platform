@@ -2,8 +2,7 @@
 // every top-level folder of a project is a wiki, its sections the blocks of its Markdown and text
 // files in the search fragment's index (statewalker/statewalker-root#862). Its search is a read for
 // agents and MCP, and an agent plugin tells every assistant session to search before it reads.
-// A change to a wiki's pages re-indexes it in the background, as a job of the runtime's own (its
-// Workflow, workflow.ts; its runtime half, background.ts; statewalker-platform#323).
+// A change to a wiki's pages has the search's index follow it in the background (background.ts).
 
 import { defineFragment, provide, Views } from "@statewalker/core.sdk";
 import { AgentPlugin, Questions } from "@statewalker/fragment.assistant/api";
@@ -28,8 +27,7 @@ export default defineFragment({
   title: "Wiki",
   // its index is the search fragment's (statewalker/statewalker-root#862)
   requires: [L10n, ProjectFiles, Views, Search],
-  // its server part (server.ts, the `./server` entry, with its Workflow, the background
-  // re-index) is built apart; the host pairs the two halves
+  // its server part (server.ts, the `./server` entry) is built apart; the host pairs the halves
   start,
   client: { source: "../client/client.tsx", components: ["WikiViewer"] },
   contributes: [

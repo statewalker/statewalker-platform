@@ -5,6 +5,6 @@ import { catalog } from "../../catalog.ts";
 
 const worker = runtimeWorker(catalog);
 // `workflows`: the fragments' Workflows' classes, which the build exports by name
-// (statewalker/statewalker-root#879): the wiki's background re-index (statewalker-platform#323)
+// (statewalker/statewalker-root#879)
 export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint, workflows } = worker;
 export default worker.default;

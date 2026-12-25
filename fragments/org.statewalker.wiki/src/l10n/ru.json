@@ -6,7 +6,6 @@
   "error.no-snapshot": "Нет сохранённого ответа «{id}»",
   "error.no-wiki": "Нет вики «{wiki}»",
   "error.not-an-answer": "Это не ответ",
-  "job.reindex": "Индексация вики: {wikis}",
   "menus.view.org.statewalker.wiki/show": "Вики",
   "viewer.all": "Все вики",
   "viewer.answer": "Ответ",
