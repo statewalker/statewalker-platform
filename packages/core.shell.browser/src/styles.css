@@ -560,6 +560,26 @@
   color: var(--foreground);
   text-decoration: underline;
 }
+/* A live cell: its result, and the button that opens its code in the margin beside it. */
+.sw-pt-cell {
+  position: relative;
+  color: var(--foreground);
+}
+.sw-pt-cell-code {
+  position: absolute;
+  inset-inline-end: 100%;
+  top: 0;
+  margin-inline-end: 4px;
+  opacity: 0.45;
+}
+.sw-pt-cell:hover .sw-pt-cell-code,
+.sw-pt-cell-code:focus-visible {
+  opacity: 1;
+}
+.sw-pt-cell .sw-pt-language,
+.sw-pt-cell .sw-pt-pre {
+  margin-top: 6px;
+}
 .sw-pt-source:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;

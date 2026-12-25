@@ -16,6 +16,8 @@ import {
 } from "@portabletext/editor";
 import type { ResourceContent } from "@statewalker/core.sdk/client";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { cellOf } from "./cells/note.js";
+import { CellBlock } from "./cells/page.js";
 import { languageOf } from "./document.js";
 import { t } from "./i18n.js";
 
@@ -259,11 +261,14 @@ export function StaticNote({ blocks }: { blocks: readonly PortableTextBlock[] })
   );
 }
 
-/** A code block: its language and its code are fields of the document. */
+/** A code block: its language and its code are fields of the document. One marked as a cell shows
+ * what its code gives. */
 function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) {
   const { reading } = useContext(Page);
-  if (reading) return <pre className="sw-pt-pre">{str(node.code) || " "}</pre>;
-  return (
+  const cell = cellOf(str(node.language));
+  const code = reading ? (
+    <pre className="sw-pt-pre">{str(node.code) || " "}</pre>
+  ) : (
     <>
       <OwnField
         value={str(node.language)}
@@ -281,6 +286,8 @@ function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) 
       />
     </>
   );
+  if (!cell) return code;
+  return <CellBlock id={node._key} empty={!str(node.code)} echo={cell.echo} code={code} />;
 }
 
 const codeBlock = defineBlockObject({

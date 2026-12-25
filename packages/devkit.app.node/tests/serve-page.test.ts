@@ -46,6 +46,21 @@ test("serves web/: the page at /, its build with its type", async () => {
   expect((await fetch(`${base}/build/none.js`)).status).toBe(404);
 });
 
+test("the origins untrusted code runs on get files under a policy, and no API or login", async () => {
+  const { base, seen } = await app();
+  const at = (path: string, host: string) => get(Number(new URL(base).port), host, path);
+  const apart = "sbx-0123456789abcdef.localhost:80";
+  const policy = async (path: string) => (await at(path, apart)).headers["content-security-policy"];
+  expect((await at("/build/app.js", apart)).status).toBe(200);
+  for (const path of ["/build/app.js", "/none", "/api/x"])
+    expect(await policy(path), path).toContain("connect-src 'none'; frame-src 'none'");
+  for (const path of ["/api/x", "/auth/dev-login", "/runtimes/alice/x", "/.well-known/x"])
+    expect((await at(path, apart)).status, path).toBe(404);
+  expect((await at("/api/x", "SBX-0123456789abcdef.localhost.:80")).status).toBe(404);
+  expect(seen).toEqual([]);
+  expect((await at("/api/x", "localhost")).status).toBe(200);
+});
+
 test("nothing outside web/, however the path is spelled", async () => {
   const { base } = await app();
   for (const path of ["/../secret.txt", "/%2e%2e/secret.txt", "/build/..%2f..%2fsecret.txt"])

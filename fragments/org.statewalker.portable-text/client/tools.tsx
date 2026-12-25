@@ -55,6 +55,12 @@ export const BLOCKS = [
     icon: "code-xml",
     block: { _type: "code", language: "", code: "" },
   },
+  {
+    id: "cell",
+    title: "Live Cell",
+    icon: "play",
+    block: { _type: "code", language: "js cell", code: "" },
+  },
   { id: "rule", title: "Horizontal Rule", icon: "minus", block: { _type: "horizontal-rule" } },
 ] as const;
 

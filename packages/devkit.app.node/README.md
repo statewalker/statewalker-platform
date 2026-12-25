@@ -107,7 +107,7 @@ for (const host of HOSTS) {
 `pnpm test`:
 
 - **Builds**: assets copied, a missing one refused, the page's parts, and the schema libraries each fragment's bundle carries.
-- **The page's server**: it serves the page's folder and nothing outside it, and passes on requests and connections.
+- **The page's server**: it serves the page's folder and nothing outside it, and passes on requests and connections. The origins untrusted code runs on (`sbx-<id>.localhost`) get the files only, under a policy with no network, frames or workers.
 - **Fragments installed at run time**, on workerd, CellB, in a browser tab and under `wrangler dev`: install, upgrade, restart, remove, and workflows that finish on the code they started with.
 
 The hosts are also tested by every application's own scenario.

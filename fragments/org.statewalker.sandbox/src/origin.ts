@@ -19,6 +19,10 @@ export interface SandboxLocation {
   readonly origin: string;
 }
 
+/** The template of the page's host, if it has one. */
+export const pageTemplate = (): string | undefined =>
+  document.querySelector<HTMLMetaElement>('meta[name="sandbox-origin"]')?.content || undefined;
+
 /** A new sandbox's id and origin, for a shell at `shell`; `template` as above. */
 export function sandboxOrigin(shell: URL, template?: string): SandboxLocation {
   const id = randomId();
