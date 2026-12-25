@@ -37,5 +37,10 @@ test("a long text is read in the time its length asks for", () => {
   for (const piece of ["#", "`", "[#", "#a", "](#", "`#a ", "#a/"])
     for (const _ of tagsIn(piece.repeat(200_000 / piece.length)));
   for (const _ of tagsIn("#a\n".repeat(100_000)));
+  // dashes that end nothing, in the text and in the properties; many links before many tags
+  const dashes = `${"-".repeat(200_000)}a`;
+  expect(tags(`#${dashes}`)).toEqual([]);
+  expect(tags(`---\ntags: ${dashes}\n---\n`)).toEqual([]);
+  for (const _ of tagsIn("[a](b) ".repeat(50_000) + "#a ".repeat(100_000)));
   expect(performance.now() - started).toBeLessThan(5000);
 });

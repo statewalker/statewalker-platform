@@ -20,11 +20,13 @@ const CODE = /`+[^`]*`+/g;
 
 /** `written` as a tag; undefined for what is none, a number for one. */
 function tagOf(written: string): string | undefined {
-  const tag = written
+  const whole = written
     .split("/")
     .filter((part) => part)
-    .join("/")
-    .replace(/-+$/, "");
+    .join("/");
+  let end = whole.length;
+  while (whole[end - 1] === "-") end--;
+  const tag = whole.slice(0, end);
   return tag && tag.length <= MAX_TAG && /[^\p{N}/-]/u.test(tag) ? tag : undefined;
 }
 
@@ -41,10 +43,15 @@ export function* tagsIn(text: string): Generator<WrittenTag> {
     const plain = line.replace(CODE, (code) => " ".repeat(code.length));
     const links: WrittenLink[] = [];
     lineLinks(line, 0, links);
+    links.sort((a, b) => a.start - b.start);
+    // where the links that began before a tag end, at most
+    let next = 0;
+    let linked = 0;
     for (const found of plain.matchAll(TAG)) {
       const tag = tagOf(found[1] ?? "");
-      const inLink = links.some((l) => found.index >= l.start && found.index < l.end);
-      if (tag && !inLink) yield { tag, line: number, at: found.index, text: line };
+      for (let l = links[next]; l && l.start <= found.index; l = links[++next])
+        linked = Math.max(linked, l.end);
+      if (tag && found.index >= linked) yield { tag, line: number, at: found.index, text: line };
     }
   }
 }
