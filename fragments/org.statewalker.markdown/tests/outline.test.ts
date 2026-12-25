@@ -2,7 +2,7 @@
 // The editor's outline: going to a heading moves the source's cursor there and shows the same
 // heading in the preview, also below a front matter, which the preview draws as one more.
 
-import type { DocumentOutline } from "@statewalker/core.sdk/client";
+import type { DocumentOutline, GoToPlace } from "@statewalker/core.sdk/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { MARKDOWN_EDITOR } from "../src/api.js";
 import { activate } from "../src/client.js";
@@ -45,5 +45,36 @@ test.each([
       new RegExp(`^#+ ${entry?.label}$`),
     );
   }
+  editor.dispose();
+});
+
+test("goes to a section in the source and in the preview, once its text came", async () => {
+  // biome-ignore lint/suspicious/noExplicitAny: the renderer's factory, as the page calls it
+  let create: any;
+  activate({
+    define: (name: string, f: unknown) => {
+      if (name === MARKDOWN_EDITOR) create = f;
+    },
+  } as never);
+  const places = vi.fn<(go: GoToPlace) => void>();
+  const context = { write: vi.fn(), action: vi.fn(), run: vi.fn(), content: {}, places };
+  const text = "# Plan\n\n> ## Goals\n\n## Goals\n\n## See [the guide](guide.md)\n";
+  const uri = "resource://notes/a.md";
+  const editor = create({ uri, text: "" }, context);
+  document.body.append(editor.element);
+  const shown: Element[] = [];
+  Element.prototype.scrollIntoView = function () {
+    shown.push(this);
+  };
+  const line = () => editor.element.querySelector(".cm-activeLine")?.textContent;
+  places.mock.lastCall?.[0]({ startLine: 7, section: "see-the-guideguidemd" });
+  editor.update({ uri, text });
+  await vi.waitFor(() => expect(shown.map((h) => h.textContent)).toEqual(["See the guide"]));
+  expect(line()).toBe("## See [the guide](guide.md)");
+  // the note's own heading, not the one it quotes
+  places.mock.lastCall?.[0]({ startLine: 5, section: "goals" });
+  expect(shown.at(-1)?.closest("blockquote")).toBeNull();
+  expect(shown.at(-1)?.textContent).toBe("Goals");
+  expect(line()).toBe("## Goals");
   editor.dispose();
 });

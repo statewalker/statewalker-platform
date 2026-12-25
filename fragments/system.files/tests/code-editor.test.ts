@@ -3,7 +3,7 @@
 // without being reported back as typing.
 
 import { EditorView } from "@codemirror/view";
-import type { EditorTool } from "@statewalker/core.sdk/client";
+import type { EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
 import { expect, test } from "vitest";
 import { createCodeEditor, languageOf } from "../src/code-editor.js";
 
@@ -42,6 +42,37 @@ test("a text from elsewhere with Windows line ends adds no line of its own", () 
   expect(editor.view.state.doc.toString()).toBe("one\n2\nthree");
   editor.setText("one\r2\rthree\r");
   expect(editor.view.state.doc.toString()).toBe("one\n2\nthree\n");
+  editor.dispose();
+});
+
+test("goes to a line of the text, the last one for a line past its end", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  let go: GoToPlace | undefined;
+  const editor = createCodeEditor(
+    parent,
+    "one\ntwo\nthree",
+    languageOf("a.txt"),
+    { onChange: () => undefined },
+    { places: (told) => (go = told) },
+  );
+  const line = () => {
+    const { doc, selection } = editor.view.state;
+    return doc.lineAt(selection.main.head).number;
+  };
+  go?.({ startLine: 2 });
+  expect(line()).toBe(2);
+  go?.({ page: 3 });
+  expect(line()).toBe(2);
+  go?.({ startLine: 90 });
+  expect(line()).toBe(3);
+  // asked for before the text came
+  editor.setText("");
+  go?.({ startLine: 2 });
+  editor.setText("one\ntwo\nthree");
+  expect(line()).toBe(2);
+  editor.setText("one\ntwo\nthree\nfour");
+  expect(line()).toBe(2);
   editor.dispose();
 });
 

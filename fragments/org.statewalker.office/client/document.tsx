@@ -11,7 +11,7 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
-import { headingEntries } from "@statewalker/core.sdk/client";
+import { type DocumentPlace, headingEntries } from "@statewalker/core.sdk/client";
 import { useDocument } from "@statewalker/core.shell.browser";
 import { Toggle } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -50,6 +50,7 @@ import {
   type Zoom,
   ZoomControl,
 } from "./frame.js";
+import { headingsOf, sectionStart } from "./headings.js";
 
 export default function DocumentViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
@@ -59,20 +60,6 @@ export default function DocumentViewer(props: ComponentProps) {
 }
 
 const PAGE = '[data-docx-page-wrapper="true"]';
-
-type Nodes = ReturnType<typeof useDocxEditor>["model"]["nodes"];
-
-/** The document's headings, each with the place of its paragraph among the document's parts. */
-const headingsOf = (nodes: Nodes) =>
-  nodes.flatMap((node, i) => {
-    const level = node.type === "paragraph" ? node.style?.headingLevel : undefined;
-    if (node.type !== "paragraph" || !level) return [];
-    const label = node.children
-      .map((c) => (c.type === "text" ? c.text : ""))
-      .join("")
-      .trim();
-    return label ? [{ level, label, node: i }] : [];
-  });
 
 const NODE = "data-docx-paragraph-node-index";
 /** Shows the paragraph `node` at the top. Only the pages in sight are mounted: from where it should
@@ -210,7 +197,21 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       },
     };
   }, [nodes, state, scroller]);
-  useDocument(surfaceId, { outline, tools });
+  const goTo = useCallback(
+    ({ section }: DocumentPlace) => {
+      if (section === undefined || !scroller) return;
+      const start = sectionStart(nodes, section);
+      if (start === "start") scroller.scrollTo({ top: 0 });
+      else if (start === "end") scroller.scrollTo({ top: scroller.scrollHeight });
+      else if (start !== undefined) showParagraph(scroller, start, nodes.length);
+    },
+    [nodes, scroller],
+  );
+  useDocument(surfaceId, {
+    outline,
+    tools,
+    goTo: state === "shown" && scroller ? goTo : undefined,
+  });
   const live = useRef(editor);
   live.current = editor;
   const menu = useMemo(() => contextMenu(t, live), [t]);

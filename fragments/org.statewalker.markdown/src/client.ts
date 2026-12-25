@@ -21,10 +21,11 @@ import {
   type InstanceContext,
   type OutlineEntry,
 } from "@statewalker/core.sdk/client";
+import { headingAt } from "@statewalker/system.files/addresses";
 import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
 import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.js";
-import { createRenderer } from "./render.js";
+import { createRenderer, headingSources } from "./render.js";
 import { tick, todoLines } from "./tasks.js";
 
 type Layout = "edit" | "split" | "preview";
@@ -123,9 +124,17 @@ function preview(
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
-  return {
+  /** What is drawn. */
+  let text = "";
+  /** The section asked for before the text came. */
+  let wanted: string | undefined;
+  const made = {
     element,
-    now,
+    now(next: string) {
+      text = next;
+      now(text);
+      if (wanted !== undefined) made.section(wanted);
+    },
     /** Shows its heading `at`, counted from the last one: a front matter the source's outline
      * leaves out may be drawn as one more, at the top. */
     heading(at: number) {
@@ -133,12 +142,23 @@ function preview(
         .at(at)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
-    later(text: string) {
+    /** Shows the heading of the section `key`; the top for what is before the first. */
+    section(key: string) {
+      // a section's key is of its heading's source, and one in a quote or a list starts none
+      const drawn = element.querySelectorAll(":scope > :is(h1, h2, h3, h4, h5, h6)");
+      const at = headingAt(key, headingSources(text));
+      // its text has not come yet
+      wanted = element.childElementCount ? undefined : key;
+      if (key) drawn[at]?.scrollIntoView({ block: "start" });
+      else element.scrollTop = 0;
+    },
+    later(next: string) {
       clearTimeout(timer);
-      timer = setTimeout(() => now(text), 150);
+      timer = setTimeout(() => made.now(next), 150);
     },
     dispose: () => clearTimeout(timer),
   };
+  return made;
 }
 
 /** The adapters this half provides on the client's Workspace. */
@@ -250,6 +270,11 @@ export function activate(renderer: ClientRenderer): void {
         {
           tools: (tools) => context.tools?.(tools),
           more: formatting(() => editor.view),
+          places: (go) =>
+            context.places?.((place) => {
+              go(place);
+              if (place.section !== undefined) shown.section(place.section);
+            }),
           // going to a heading shows it in the preview too
           outline: (o) => {
             const ids = entryIds(o.entries);

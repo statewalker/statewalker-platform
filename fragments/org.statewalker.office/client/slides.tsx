@@ -2,6 +2,7 @@
 // slides one under another, drawn as they come into view.
 
 import { ReactPptxViewer, usePptxViewer, usePptxViewerThumbnails } from "@extend-ai/react-pptx";
+import type { DocumentPlace } from "@statewalker/core.sdk/client";
 import { useDocument } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import type { ComponentProps as ComponentPropsOf } from "react";
@@ -57,6 +58,8 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   const [refused, setRefused] = useState<OfficeFile>();
   const [titles, setTitles] = useState<readonly string[]>([]);
   const count = titles.length;
+  // before its first slide is drawn, the engine goes nowhere
+  const [drawn, setDrawn] = useState<OfficeFile>();
   const [slide, setSlide] = useState(1);
   const [zoom, setZoom] = useState<Zoom>("fit-width");
   const [percent, setPercent] = useState(100);
@@ -85,7 +88,11 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
     }),
     [titles, slide, go],
   );
-  useDocument(surfaceId, { outline });
+  const goTo = useCallback(
+    ({ slide: to }: DocumentPlace) => to && go(Math.min(to, count)),
+    [go, count],
+  );
+  useDocument(surfaceId, { outline, goTo: count && drawn === file ? goTo : undefined });
   if (refused === file) return <Failed>{t("viewer.unreadable")}</Failed>;
   return (
     <Frame
@@ -134,6 +141,7 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
           viewportClassName={VIEWPORT}
           renderLoading={() => <Loading t={t} />}
           onLoad={(presentation) => setTitles(presentation.document.slides.map(titleOf))}
+          onSlideRendered={() => setDrawn(file)}
           onError={() => setRefused(file)}
           onSlideChange={(index) => setSlide(index + 1)}
           onZoomChange={(z) => setPercent(z.resolvedZoom)}

@@ -27,7 +27,11 @@ export function activate(renderer: ClientRenderer): void {
             context.action("save");
           },
         },
-        { outline: (o) => context.outline?.(o), tools: (tools) => context.tools?.(tools) },
+        {
+          outline: (o) => context.outline?.(o),
+          tools: (tools) => context.tools?.(tools),
+          places: (go) => context.places?.(go),
+        },
       );
       return {
         element,

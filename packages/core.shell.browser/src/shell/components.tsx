@@ -14,6 +14,7 @@ import type {
   ComponentRender,
   DocumentOutline,
   EditorTool,
+  GoToPlace,
   InstanceContext,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
@@ -33,6 +34,7 @@ import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { usePanelId } from "./panel.js";
+import { pagePlaces } from "./places.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
@@ -148,11 +150,20 @@ function domComponent(
         action: (name: string, ctx: Record<string, unknown> = {}) =>
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
         open: (uri: string, options?: { newTab?: boolean }) =>
-          pageTabs.open(uri, { from: panel.current, ...options }).catch((e) => void notifyError(e)),
+          pageTabs.open(uri, { from: panel.current, ...options }).then(
+            () => undefined,
+            (e) => void notifyError(e),
+          ),
         outline: (outline: DocumentOutline | undefined) =>
           pageOutlines.publish(panel.current, host, outline),
         tools: (tools: readonly EditorTool[] | undefined) =>
           pageTools.publish(panel.current, host, tools),
+        places: (go: GoToPlace | undefined) =>
+          pagePlaces.publish(
+            { panelId: panel.current, surfaceId: latest.current.surfaceId },
+            host,
+            go,
+          ),
       }),
       [],
     );
@@ -170,6 +181,7 @@ function domComponent(
         live.current = undefined;
         pageOutlines.retire(host);
         pageTools.retire(host);
+        pagePlaces.retire(host);
       },
       [],
     );

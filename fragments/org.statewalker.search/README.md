@@ -124,7 +124,7 @@ It downloads `minishlab/blink-multilingual-64M` (MIT license) at a fixed revisio
 - `tests/views.test.ts`: the Search view searches as its member and opens a result; a project read again shows while it is, and the view's data never names the files left out.
 - `tests/blocks.test.ts`: Markdown split at its headings, text into paragraph chunks, which files are indexable, and the text hash.
 - `tests/stored-state.test.ts`: an index stored in the form of an earlier version is made anew; a step that comes late adds nothing.
-- `tests/client.test.tsx` (jsdom): `SearchPanel` searches what is typed, draws the blocks found with their place and opens one, and says when nothing matches, while searching, and why it failed.
+- `tests/client.test.tsx` (jsdom): `SearchPanel` searches what is typed, draws the blocks found with their place and opens one there, and says when nothing matches, while searching, and why it failed.
 - `tests/contract.test.ts`: its id and commands, agents get only reads, `contractProblems` is empty, its tokens are plain data, the menu item of `show`. `tests/l10n.test.ts`: the sidecar has every key, and only those.
 - `tests/workerd.test.ts` (workerd) and `tests/browser.test.ts` (a browser page, sqlite-wasm): a Project indexed in the instance's SQLite, searched per caller, and kept; on workerd by meaning too.
 
