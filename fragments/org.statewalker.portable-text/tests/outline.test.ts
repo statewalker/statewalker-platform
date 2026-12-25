@@ -3,7 +3,8 @@
 
 import type { DocumentOutline } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
-import { headingsOf, publishOutline } from "../client/client.js";
+import { publishOutline } from "../client/client.js";
+import { headingsOf } from "../client/document.js";
 import { markdownToBlocks } from "../client/markdown.js";
 
 const blocks = markdownToBlocks("intro\n\n# A *b* `c`\n\ntext\n\n### Deep\n\n- # not\n");

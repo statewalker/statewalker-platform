@@ -168,6 +168,9 @@ catalogs:
     '@portabletext/plugin-table':
       specifier: ^2.0.31
       version: 2.0.31
+    '@portabletext/plugin-typeahead-picker':
+      specifier: ^7.0.32
+      version: 7.0.32
     '@radix-ui/react-alert-dialog':
       specifier: ^1.1.23
       version: 1.2.1
@@ -3401,6 +3404,9 @@ importers:
       '@portabletext/plugin-table':
         specifier: 'catalog:'
         version: 2.0.31(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@portabletext/plugin-typeahead-picker':
+        specifier: 'catalog:'
+        version: 7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -6617,6 +6623,13 @@ packages:
     resolution: {integrity: sha512-Qlp/605kEv6RUiSrDHz0kCyzwOKqzM9QMa68ZR4d1zZ1TCRI82y1Xu3n1g8wupqpNCC0GvVp7+OlzvVZCnGXAw==}
     engines: {node: '>=22.12'}
 
+  '@portabletext/plugin-input-rule@7.0.32':
+    resolution: {integrity: sha512-VGTxG/7q7QD01ovL2OgFvwTG0FulRt+NjWeEY6YzOORKIGPhfJER/oMZny+NWtVBSNRspAYD2TFTH8Cm/YU0BA==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@portabletext/editor': ^8.3.0
+      react: ^19.2
+
   '@portabletext/plugin-table@2.0.31':
     resolution: {integrity: sha512-Kdz7QiNDGSepjoVk5HKBddoc9bLWaVo/LWJYeSm0+CmYN32R6pR3cV3nz6M+EySUaPg2XlgQPLkgGuUr0kbTfg==}
     engines: {node: '>=22.12'}
@@ -6624,6 +6637,13 @@ packages:
       '@portabletext/editor': ^8.3.0
       react: ^19.2
       react-dom: ^19.2
+
+  '@portabletext/plugin-typeahead-picker@7.0.32':
+    resolution: {integrity: sha512-WUheM59LfhKfeOMIGzoCB3uTB0D3vZOk1kB/RbUtAmtuGCfYq+58MIekoRqSwYNFNokw8GLyM2kUqpQUsSsKrA==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@portabletext/editor': ^8.3.0
+      react: ^19.2
 
   '@portabletext/repair@1.0.6':
     resolution: {integrity: sha512-T5n1lC4I3qv/u04jjfXctnQSxIU8hcW9Le8DkU63dK40XzJC05l0dap2kwpjeo/8ohqzjbLmDtQvwT6wJygAmQ==}
@@ -13690,6 +13710,15 @@ snapshots:
     dependencies:
       '@sanity/diff-match-patch': 3.2.1
 
+  '@portabletext/plugin-input-rule@7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
+    dependencies:
+      '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
+      '@xstate/react': 6.1.0(@types/react@19.3.0)(react@19.3.1)(xstate@5.33.5)
+      react: 19.3.1
+      xstate: 5.33.5
+    transitivePeerDependencies:
+      - '@types/react'
+
   '@portabletext/plugin-table@2.0.31(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@floating-ui/dom': 1.8.0
@@ -13697,6 +13726,17 @@ snapshots:
       '@portabletext/keyboard-shortcuts': 3.0.2
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
+
+  '@portabletext/plugin-typeahead-picker@7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
+    dependencies:
+      '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
+      '@portabletext/keyboard-shortcuts': 3.0.2
+      '@portabletext/plugin-input-rule': 7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
+      '@xstate/react': 6.1.0(@types/react@19.3.0)(react@19.3.1)(xstate@5.33.5)
+      react: 19.3.1
+      xstate: 5.33.5
+    transitivePeerDependencies:
+      - '@types/react'
 
   '@portabletext/repair@1.0.6':
     dependencies:

@@ -16,7 +16,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
+import { LINKS_FROM_TOP, ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
 
 const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
 export const EDITOR = RichText.id;
@@ -34,7 +34,7 @@ export const views = () => [
   viewType({
     type: EDITOR,
     fields: ["text"],
-    data: ["title", "status", "labels"],
+    data: ["title", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {
         placeholder: await ctx.t("editor.placeholder", "Start writing…"),
@@ -48,6 +48,9 @@ export const views = () => [
       const resource = ctx.workspace.resource(object.params.uri);
       object.data.title = resource.path;
       object.data.status ??= "";
+      // a client half's component is given texts and numbers only; bound to a datum itself, not to
+      // a part of one, it would be read-only
+      object.data.options = { fromTop: (await ctx.setting<boolean>(LINKS_FROM_TOP)) ? "yes" : "" };
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     watches: watchesOwn,
@@ -62,6 +65,7 @@ export const views = () => [
         text: bind("/text"),
         uri: object.params.uri,
         placeholder: bind("/labels/placeholder"),
+        fromTop: bind("/options/fromTop"),
       },
       text("status", bind("/status"), "caption"),
     ],

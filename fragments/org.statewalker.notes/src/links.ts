@@ -14,6 +14,7 @@ import {
   withCaller,
 } from "@statewalker/core.sdk";
 import { CONTENT, Products, Step } from "@statewalker/fragment.build/api";
+import { isNote, nameOfNote, pathOf } from "@statewalker/system.files/addresses";
 import {
   type FileMove,
   FileMoves,
@@ -26,16 +27,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { tryReadFile } from "@statewalker/webrun-files";
 import { ID, type LinkPlace, LinksChanged, type NoteLink } from "./api.js";
-import {
-  isNote,
-  linksIn,
-  Names,
-  nameOfNote,
-  pathOf,
-  type Relink,
-  relink,
-  relinked,
-} from "./markdown-links.js";
+import { linksIn, Names, type Relink, relink, relinked } from "./markdown-links.js";
 
 /** The step, and the collection it writes: one row per note that has links, keyed by its path. */
 export const LINKS_STEP = `${ID}/links`;

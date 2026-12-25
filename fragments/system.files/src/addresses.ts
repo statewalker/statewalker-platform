@@ -1,0 +1,59 @@
+// How a link in one file of a project names another: relative to it ("../Lamp%20room.md#part"), or
+// from the top of the project ("/Rooms/Lamp%20room.md"), as GitHub reads both.
+//
+// Paths are a project's own ("Rooms/Lamp room.md"), as its files are named; addresses are written
+// as a link needs them.
+
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+const decoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+/** `path` as an address: each name escaped, parentheses too, which would end a link. */
+export const addressOf = (path: string) =>
+  path
+    .split("/")
+    .map((name) => encodeURIComponent(name).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29")))
+    .join("/");
+
+/** An address cut in two: what comes before its `?` or `#`, and the rest. */
+export function splitHref(href: string): [address: string, rest: string] {
+  const at = href.search(/[?#]/);
+  return at < 0 ? [href, ""] : [href.slice(0, at), href.slice(at)];
+}
+
+/** The path an address in the file `from` leads to, in the project whose address is `root`
+ * ("resource://notes"); undefined when it leaves the project (the web),
+ * or stays in the file (`#part`). */
+export function pathOf(href: string, from: string, root: string): string | undefined {
+  let [address] = splitHref(href);
+  const own = `${root}/`;
+  if (address.startsWith(own)) address = address.slice(own.length - 1);
+  if (!address || /^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith("//")) return;
+  const parts = address.startsWith("/") ? [] : folderOf(from).split("/").slice(0, -1);
+  for (const part of address.split("/")) {
+    if (part === "..") {
+      if (!parts.length) return;
+      parts.pop();
+    } else if (part && part !== ".") parts.push(decoded(part));
+  }
+  return parts.join("/") || undefined;
+}
+
+/** `to` as the file `from` names it: relative to it, or from the top of the project. */
+export function hrefTo(to: string, from: string, fromTop = false): string {
+  if (fromTop) return `/${addressOf(to)}`;
+  const here = folderOf(from).split("/").slice(0, -1);
+  const there = to.split("/");
+  let same = 0;
+  while (same < here.length && same < there.length - 1 && here[same] === there[same]) same++;
+  return [...here.slice(same).map(() => ".."), ...there.slice(same).map(addressOf)].join("/");
+}
+
+export const isNote = (path: string) => /\.(md|markdown)$/i.test(path);
+/** A note's name, as `[[…]]` and people give it. */
+export const nameOfNote = (path: string) =>
+  path.slice(path.lastIndexOf("/") + 1).replace(/\.(md|markdown)$/i, "");

@@ -1,7 +1,7 @@
 // The editor's tools, given to its page (`context.tools`): buttons of the toolbox under the menu
 // bar and entries of its menus. The keys are handled here while the text is typed in, by the page
 // elsewhere in the view. Their titles are the workbench's texts.
-import { type Editor, useEditor, useEditorSelector } from "@portabletext/editor";
+import { useEditor, useEditorSelector } from "@portabletext/editor";
 import {
   getActiveAnnotations,
   getActiveListItem,
@@ -10,7 +10,6 @@ import {
 } from "@portabletext/editor/selectors";
 import type { EditorTool, InstanceContext } from "@statewalker/core.sdk/client";
 import { useEffect, useRef } from "react";
-import { t } from "./i18n.js";
 import { table } from "./table.js";
 
 const MARKS = [
@@ -27,7 +26,7 @@ const MARKS = [
   { name: "code", id: "code", title: "Code", icon: "code", key: "Ctrl+Shift+E" },
 ] as const;
 
-const STYLES = [
+export const STYLES = [
   { name: "normal", id: "paragraph", title: "Paragraph", key: "Ctrl+Alt+0" },
   { name: "h1", id: "heading-1", title: "Heading 1", key: "Ctrl+Alt+1" },
   { name: "h2", id: "heading-2", title: "Heading 2", key: "Ctrl+Alt+2" },
@@ -37,13 +36,13 @@ const STYLES = [
   { name: "h6", id: "heading-6", title: "Heading 6", key: "Ctrl+Alt+6" },
 ] as const;
 
-const LISTS = [
+export const LISTS = [
   { name: "bullet", id: "bulleted-list", title: "Bulleted List", icon: "list" },
   { name: "number", id: "numbered-list", title: "Numbered List", icon: "list-ordered" },
   { name: "task", id: "task-list", title: "Task List", icon: "list-checks" },
 ] as const;
 
-const BLOCKS = [
+export const BLOCKS = [
   {
     id: "table",
     title: "Table",
@@ -83,30 +82,6 @@ export function isKey(
   );
 }
 
-/** Asks for the address of the link at the cursor, or of the one to make of the selection. */
-function editLink(editor: Editor) {
-  const snapshot = editor.getSnapshot();
-  const at = snapshot.context.selection;
-  if (!at) return;
-  const link = getActiveAnnotations(snapshot).find((a) => a._type === "link");
-  // the browser's prompt: empty removes the link
-  const answer = prompt(
-    t("link.prompt", {}, "Link (empty removes it)"),
-    typeof link?.href === "string" ? link.href : "",
-  );
-  if (answer === null) return;
-  const href = answer.trim();
-  if (link && href)
-    editor.send({
-      type: "annotation.set",
-      at: [...at.focus.path.slice(0, -2), "markDefs", { _key: link._key }] as never,
-      props: { href },
-    });
-  else if (link) editor.send({ type: "annotation.remove", annotation: { name: "link" }, at });
-  else if (href)
-    editor.send({ type: "annotation.add", annotation: { name: "link", value: { href } }, at });
-}
-
 /** Runs the tool of a key pressed in the text, or in a field of the note, where only those of the
  * whole note act; false when there is none. */
 export interface Keys {
@@ -119,6 +94,7 @@ export function PageTools({
   reading,
   setReading,
   addProperty,
+  editLink,
   onSave,
   keys,
 }: {
@@ -126,6 +102,7 @@ export function PageTools({
   reading: boolean;
   setReading(on: boolean): void;
   addProperty(): void;
+  editLink(): void;
   onSave(): void;
   keys: Keys;
 }) {
@@ -140,8 +117,8 @@ export function PageTools({
       LISTS.find((l) => l.name === getActiveListItem(snapshot))?.id ?? "",
     ].join(" "),
   );
-  const now = useRef({ setReading, addProperty, onSave });
-  now.current = { setReading, addProperty, onSave };
+  const now = useRef({ setReading, addProperty, editLink, onSave });
+  now.current = { setReading, addProperty, editLink, onSave };
   useEffect(() => {
     const active = new Set(on.split(" "));
     const act = (run: () => void) => () => {
@@ -197,7 +174,7 @@ export function PageTools({
         menu: "format",
         key: "Ctrl+K",
         pressed: active.has("link"),
-        run: act(() => editLink(editor)),
+        run: () => now.current.editLink(),
       },
       ...STYLES.map(
         (style): EditorTool => ({

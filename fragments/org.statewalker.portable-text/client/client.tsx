@@ -8,13 +8,7 @@
 // (./document.ts), and another connection's text replaces the blocks. Mod-S runs the object's
 // `save`. The reading view (Ctrl+E) shows the same blocks, which nobody types in.
 
-import {
-  type Editor,
-  EditorProvider,
-  type PortableTextBlock,
-  PortableTextEditable,
-  useEditor,
-} from "@portabletext/editor";
+import { type Editor, EditorProvider, PortableTextEditable, useEditor } from "@portabletext/editor";
 import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/editor/plugins";
 import {
   type ClientRenderer,
@@ -22,35 +16,33 @@ import {
   headingEntries,
   type InstanceContext,
 } from "@statewalker/core.sdk/client";
-import { OpenResource } from "@statewalker/system.files/api";
-import { useEffect, useRef, useState } from "react";
+import { isNote } from "@statewalker/system.files/addresses";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
 import {
   frontMatter,
+  headingsOf,
   isProperties,
   type MarkdownDocument,
   propertiesBlock,
   readDocument,
   writeDocument,
 } from "./document.js";
+import { Links, partIn, slugsOf } from "./links.js";
 import { Content, DocumentUri, nodes, Page } from "./nodes.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
+import {
+  type Shown as Card,
+  type Edited,
+  editedLink,
+  LinkCard,
+  LinkField,
+  Suggestions,
+} from "./suggest.js";
 import { table } from "./table.js";
 import { type Keys, PageTools } from "./tools.js";
-
-/** The document's headings, in its order, each with its block's key. */
-export function headingsOf(blocks: readonly PortableTextBlock[]) {
-  return blocks.flatMap((b) => {
-    const level = /^h([1-6])$/.exec(String(b.style ?? ""))?.[1];
-    if (!level || !Array.isArray(b.children)) return [];
-    const words = (b.children as { text?: unknown }[]).map((c) =>
-      typeof c.text === "string" ? c.text : "",
-    );
-    return [{ key: b._key, level: Number(level), label: words.join("").trim() || "…" }];
-  });
-}
 
 /** Tells the page the outline of what `editor` holds: its headings, and the one the cursor is
  * under. */
@@ -70,40 +62,26 @@ export function publishOutline(
     entries,
     ...(at >= 0 ? { active: ids[at] } : {}),
     go(id) {
-      const heading = headings[ids.indexOf(id)];
-      const block = editor.getSnapshot().context.value.find((b) => b._key === heading?.key);
-      if (!block) return;
-      const child = (block.children as { _key: string }[])[0]?._key;
-      const point = {
-        path: [{ _key: block._key }, ...(child ? ["children", { _key: child }] : [])],
-        offset: 0,
-      };
-      editor.send({ type: "focus" });
-      editor.send({ type: "select", at: { anchor: point, focus: point } });
-      // once the selection is drawn
-      requestAnimationFrame(() =>
-        editor.dom.getStartBlockElement(editor.getSnapshot())?.scrollIntoView({ block: "start" }),
-      );
+      goTo(editor, headings[ids.indexOf(id)]?.key);
     },
   });
 }
 
-/** Opens what a link of the note at `uri` points to: the web in a new tab, a file in its editor. */
-function follow(context: InstanceContext, uri: string, href: string) {
-  if (/^(https?:|mailto:)/i.test(href)) {
-    window.open(href, "_blank", "noopener,noreferrer");
-    return;
-  }
-  if (!href || href.startsWith("#")) return;
-  let target: URL;
-  try {
-    target = new URL(href, uri);
-  } catch {
-    return;
-  }
-  if (target.protocol !== "resource:") return;
-  target.hash = "";
-  void context.run(OpenResource.id, { uri: target.href });
+/** Puts the cursor on the block `key`, and shows it. */
+function goTo(editor: Pick<Editor, "getSnapshot" | "send" | "dom">, key: string | undefined) {
+  const block = editor.getSnapshot().context.value.find((b) => b._key === key);
+  if (!block) return;
+  const child = (block.children as { _key: string }[])[0]?._key;
+  const point = {
+    path: [{ _key: block._key }, ...(child ? ["children", { _key: child }] : [])],
+    offset: 0,
+  };
+  editor.send({ type: "focus" });
+  editor.send({ type: "select", at: { anchor: point, focus: point } });
+  // once the selection is drawn
+  requestAnimationFrame(() =>
+    editor.dom.getStartBlockElement(editor.getSnapshot())?.scrollIntoView({ block: "start" }),
+  );
 }
 
 interface Shown {
@@ -112,6 +90,8 @@ interface Shown {
   revision: number;
   uri: string;
   placeholder: string;
+  /** Whether links are written from the top of the project. */
+  fromTop: boolean;
   /** Whether the note is only read. It outlives another writer's text. */
   reading: boolean;
 }
@@ -178,9 +158,13 @@ function RichText({
     write();
     onSave();
   };
-  const [page] = useState(() => ({
-    follow: (href: string) => follow(context, shown.uri, href),
-  }));
+  const { uri, fromTop } = shown;
+  const links = useMemo(
+    () => new Links(context, uri, fromTop, () => editor.current?.getSnapshot().context.value ?? []),
+    [context, uri, fromTop],
+  );
+  const [edited, setEdited] = useState<Edited>();
+  const card = useLinkCard(links, editor);
   return (
     <div
       className="sw-fill flex min-h-64 flex-col overflow-hidden bg-background"
@@ -196,7 +180,7 @@ function RichText({
     >
       <Content.Provider value={context.content}>
         <DocumentUri.Provider value={shown.uri}>
-          <Page.Provider value={{ ...page, reading }}>
+          <Page.Provider value={{ follow: card.follow, rest: card.rest, reading }}>
             <EditorProvider
               initialConfig={{
                 schemaDefinition,
@@ -217,11 +201,17 @@ function RichText({
               <NodePlugin nodes={nodes} />
               <table.Plugin />
               <Mode reading={reading} />
+              {reading ? null : <Suggestions links={links} />}
+              {edited ? (
+                <LinkField edited={edited} links={links} close={() => setEdited(undefined)} />
+              ) : null}
+              {card.element}
               <PageTools
                 context={context}
                 reading={reading}
                 setReading={setReading}
                 addProperty={() => setAdding(true)}
+                editLink={() => editor.current && setEdited(editedLink(editor.current))}
                 onSave={save}
                 keys={keys}
               />
@@ -258,6 +248,77 @@ function RichText({
   );
 }
 
+/** How long the pointer rests on a link before its card opens, and leaves before it closes. */
+const REST = 450;
+const LEAVE = 250;
+
+/** Follows the note's links, and shows where the one under the pointer leads. */
+function useLinkCard(links: Links, editor: RefObject<Editor | null>) {
+  const [shown, setShown] = useState<Card>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** The last link asked about: an answer for one left meanwhile is dropped. */
+  const asked = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const soon = (ms: number, run: () => void) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(run, ms);
+  };
+  const close = () => {
+    asked.current++;
+    setShown(undefined);
+  };
+  /** Where `href` leads, and whether a file is there; a member not allowed to know hears no. */
+  const look = async (href: string) => {
+    const place = await links.placeOf(href);
+    return place && { place, exists: await links.exists(place.uri).catch(() => false) };
+  };
+  const [on] = useState(() => ({
+    rest(href: string, link: HTMLElement | undefined) {
+      if (!link) return soon(LEAVE, close);
+      if (/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith("resource:")) return;
+      soon(REST, async () => {
+        const turn = ++asked.current;
+        const found = await look(href).catch(() => undefined);
+        if (!found || !isNote(found.place.path)) return;
+        const { uri, part } = found.place;
+        const blocks = found.exists ? await links.preview(uri, part) : undefined;
+        if (asked.current === turn && link.isConnected)
+          setShown({ rect: link.getBoundingClientRect(), place: found.place, blocks });
+      });
+    },
+    async follow(href: string, link: HTMLElement) {
+      if (/^(https?:|mailto:)/i.test(href)) {
+        window.open(href, "_blank", "noopener,noreferrer");
+        return;
+      }
+      if (href.startsWith("#")) {
+        const at = editor.current;
+        const headings = headingsOf(at?.getSnapshot().context.value ?? []);
+        const index = slugsOf(headings.map((h) => h.label)).indexOf(partIn(href));
+        if (at) goTo(at, headings[index]?.key);
+        return;
+      }
+      clearTimeout(timer.current);
+      const turn = ++asked.current;
+      const found = await look(href);
+      if (asked.current !== turn || !found) return;
+      if (found.exists || !isNote(found.place.path)) {
+        close();
+        await links.open(found.place.uri);
+      } else setShown({ rect: link.getBoundingClientRect(), place: found.place });
+    },
+  }));
+  const element = shown ? (
+    <LinkCard
+      shown={shown}
+      links={links}
+      stay={(over) => (over ? clearTimeout(timer.current) : soon(LEAVE, close))}
+      close={close}
+    />
+  ) : null;
+  return { ...on, element };
+}
+
 /** Whether a key goes to a field (a property, a code block) or to the note's text. */
 function typedIn(target: EventTarget): "field" | "text" | undefined {
   if (!(target instanceof HTMLElement)) return undefined;
@@ -285,6 +346,7 @@ export function activate(renderer: ClientRenderer): void {
         revision: 0,
         uri: props.uri,
         placeholder: props.placeholder,
+        fromTop: !!props.fromTop,
         reading: false,
       };
       // the Markdown these blocks save as
@@ -323,8 +385,8 @@ export function activate(renderer: ClientRenderer): void {
       return {
         element,
         update(next) {
-          if (next.placeholder !== shown.placeholder) {
-            shown = { ...shown, placeholder: next.placeholder ?? "" };
+          if (next.placeholder !== shown.placeholder || !!next.fromTop !== shown.fromTop) {
+            shown = { ...shown, placeholder: next.placeholder ?? "", fromTop: !!next.fromTop };
             render();
           }
           // what is typed is a local edit from now on, not after its pause: it is not replaced
@@ -340,6 +402,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "placeholder"],
+    ["text", "uri", "placeholder", "fromTop"],
   );
 }
