@@ -2,7 +2,7 @@
 // (./run.ts), of the same origin and beside this one in the page, puts the result here; this one
 // tells the page how high it is.
 
-import { addressed, type Running } from "./protocol.js";
+import { addressed, notePage, type Running } from "./protocol.js";
 import { styles } from "./styles.js";
 
 const { page, run, cell } = addressed(location.hash);
@@ -10,8 +10,9 @@ const { page, run, cell } = addressed(location.hash);
 /** The running frame's cells, once it has started. */
 function running(): Running | undefined {
   try {
-    const frames = window.parent.frames as unknown as Record<string, { cells?: Running }>;
-    return frames[run]?.cells;
+    // its wall stands beside this one's, by its name; it is the one frame in it
+    const walls = notePage().frames as unknown as Record<string, Window | undefined>;
+    return (walls[run]?.frames[0] as { cells?: Running } | undefined)?.cells;
   } catch {
     // still on its first, empty page, which is of another origin
     return undefined;
@@ -27,7 +28,7 @@ if (page && window.parent !== window) {
   };
   attach();
   new ResizeObserver(() =>
-    window.parent.postMessage(
+    notePage().postMessage(
       { type: "height", height: Math.ceil(document.body.getBoundingClientRect().height) },
       page,
     ),
