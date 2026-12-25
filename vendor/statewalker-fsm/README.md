@@ -25,7 +25,7 @@ To vendor another commit (it replaces the tarball, the override and the commit a
 `pnpm install`):
 
 ```sh
-node scripts/vendor-fsm-engine.mjs <full commit id of statewalker-fsm>
+node scripts/vendor.mjs @statewalker/fsm.process <full commit id of statewalker-fsm>
 ```
 
 It clones statewalker-fsm at the commit, installs what fsm.process needs, builds it (`tsdown`) and

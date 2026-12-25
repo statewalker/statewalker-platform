@@ -53,6 +53,8 @@ export interface TestApplicationOptions {
   messages?: Application["messages"];
   /** The host's bindings for the fragments that declare them (a Worker Loader); none by default. */
   bindings?: HostBindings;
+  /** The folder of its shipped files (core.sdk shipped.ts), each fragment's under its id. */
+  shipped?: string;
 }
 
 /** An app runtime of a minimal application of `fragments` (sidecars among them are loaded with
@@ -73,6 +75,7 @@ export async function testApplication(
   const host = localHost(newCatalog([application], [...fragments, ...(options.offered ?? [])]), {
     debug: true,
     ...(options.bindings ? { bindings: options.bindings } : {}),
+    ...(options.shipped ? { shipped: options.shipped } : {}),
   });
   const runtime = `${owner}/test`;
   /** A runtime method through the edge, as `user` (signed in by the development issuer). A

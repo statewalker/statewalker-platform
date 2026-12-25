@@ -14,7 +14,7 @@ import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import { expect, test } from "vitest";
-import { cloudflareConfig } from "../src/index.js";
+import { cloudflareConfig, workerdConfig } from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
@@ -161,4 +161,41 @@ test("the Cloudflare configuration binds each fragment Worker back to the runtim
     expect(worker.services).toEqual([
       { binding: "RUNTIME_SERVICE", service: "pm", entrypoint: "RuntimeEntrypoint" },
     ]);
+});
+
+test("a fragment's Worker binds the files shipped for it, where the application has some", () => {
+  const declares = (id: string) => ({ ...search, id, bindings: { shipped: true as const } });
+  const shipping = declares("org.example.model");
+  const config = cloudflareConfig(newCatalog([], [shipping, declares("org.example.none"), wiki]), {
+    prefix: "pm",
+    compatibilityDate: "2026-11-01",
+    ships: (id) => id === shipping.id || id === wiki.id,
+  });
+  const assets = Object.fromEntries(config.fragments.map((f) => [f.id, f.config.assets]));
+  // no request is ever answered with one: the Worker's code alone reads them
+  expect(assets).toEqual({
+    [shipping.id]: {
+      directory: "shipped",
+      binding: "SHIPPED",
+      html_handling: "none",
+      not_found_handling: "none",
+      run_worker_first: true,
+    },
+  });
+  expect(config.runtime.assets).toBeUndefined();
+});
+
+test("workerd gives the shipped files as a disk it can only read", () => {
+  const options = {
+    name: "app",
+    modules: [{ name: "worker.js", esModule: "worker.js" }],
+    compatibilityDate: "2026-11-01",
+    address: "127.0.0.1:8080",
+    data: "/data",
+  };
+  const { capnp, disks } = workerdConfig({ ...options, shipped: "/app/shipped" });
+  expect(capnp).toContain('(name = "shipped", disk = (path = "/app/shipped", writable = false))');
+  expect(capnp).toContain('(name = "SHIPPED", service = "shipped")');
+  expect(disks).not.toContain("/app/shipped");
+  expect(workerdConfig(options).capnp).not.toContain("SHIPPED");
 });
