@@ -96,6 +96,14 @@ async function cellsCheck(tab: Json) {
     cell(
       'const page = window.parent;\ntry { display(page.document.title) } catch { display("no page") }',
     ),
+    // the ways out a frame's own policy doesn't close: where the frame itself goes
+    cell(
+      'const link = Object.assign(document.createElement("a"), { href: "http://away.localhost:9/?" + tables.Costs[0].Item, textContent: "away" });\ndisplay(link);\nsetTimeout(() => link.click(), 300);',
+    ),
+    cell(
+      'const own = Object.assign(document.createElement("a"), { href: "/auth/none" });\nconst shown = display(own);\nconst said = await new Promise((done) => setTimeout(() => {\n  const frame = own.ownerDocument.defaultView;\n  own.click();\n  setTimeout(() => { try { frame.fetch("/").then(() => done("fetched"), () => done("shut in")) } catch { done("shut in") } }, 700);\n}, 300));',
+    ),
+    cell("display(said)"),
     "## Costs\n\n| Item | Cost |\n| --- | --- |\n| Slate | 400 |\n| Wood | 30 |\n",
   ].join("");
   await tab.evaluate(
@@ -106,19 +114,32 @@ async function cellsCheck(tab: Json) {
       }),
     [uri, text],
   );
+  const asked: string[] = [];
+  tab.on("request", (request: Json) => {
+    if (/away\.localhost|sbx-.*\/(auth|api)\//.test(request.url())) asked.push(request.url());
+  });
   await tab.locator(`[data-uri="${uri}"]`).first().click();
   const note = tab.getByTestId("pt-editable");
   const result = (n: number, said: string) =>
-    note.getByTestId("pt-cell").nth(n).contentFrame().getByText(said).waitFor();
+    note
+      .getByTestId("pt-cell")
+      .nth(n)
+      .contentFrame()
+      .locator("iframe")
+      .contentFrame()
+      .getByText(said)
+      .waitFor();
   await result(0, "to pay 430");
   await result(2, "no network");
   await result(3, "no page");
+  await result(6, "shut in");
+  if (asked.length) throw new Error(`a cell's frame left its page: ${asked}`);
   await note.getByText("30", { exact: true }).click();
   await tab.waitForTimeout(300); // the editor hears of the click a little later
   await tab.keyboard.press("End");
   await tab.keyboard.type("0");
   await result(0, "to pay 700");
-  console.log("   a cost edited in the table: to pay 430 -> 700; no network, no page");
+  console.log("   a cost edited in the table: to pay 430 -> 700; no network, no page, no way out");
 }
 
 /** Each page has its own tabs of files: a link opens in its note's tab, whose Back returns, or with

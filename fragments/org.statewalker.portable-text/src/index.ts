@@ -41,7 +41,7 @@ export default defineFragment({
       group: "files.editors",
       title: "Run the cells of a note",
       description:
-        "When a note opens; else each note asks first. Cells run apart from the page, with no network",
+        "When a note opens; else each note asks first. Cells run apart from the page, your files and your account",
       type: "boolean",
     }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => richTextHelp }) }),

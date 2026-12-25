@@ -1,7 +1,10 @@
 // The page's side of a note's live cells: one hidden frame where they all run (./run.ts), and under
 // each cell's code a frame that shows its result (./show.ts). Both are on an origin apart from the
 // page, new for each open note, so that a cell can't reach the page, its member's session or
-// another note. The page sends the note's cells, tables and properties, and hears heights.
+// another note. Each stands in a wall, a document of the page with nothing else in it, whose policy
+// lets it show that one page only: a frame's own policy doesn't limit where the frame goes, so
+// without the wall a cell could send what it reads away in an address.
+// The page sends the note's cells, tables and properties, and hears heights.
 
 import type { PortableTextBlock } from "@portabletext/editor";
 import { Button, Icon } from "@statewalker/core.ui.view-shadcn";
@@ -37,9 +40,11 @@ interface NoteCells {
   problem?: string;
   /** Whether the reader lets them run. */
   allowed: boolean;
+  /** The page's colour scheme. */
+  scheme: string;
   allow(): void;
 }
-const Live = createContext<NoteCells>({ allowed: false, allow() {} });
+const Live = createContext<NoteCells>({ allowed: false, scheme: "", allow() {} });
 
 /** A frame's page on the note's origin. */
 const address = ({ origin, run }: Place, page: string, cell = "") => {
@@ -47,7 +52,19 @@ const address = ({ origin, run }: Place, page: string, cell = "") => {
   return `${origin}${path}#${new URLSearchParams({ page: location.origin, run, cell })}`;
 };
 
-/** What the frame `frame` of the origin `origin` says, and nobody else. */
+const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+/** The document around a frame that shows `src`, and lets it show nothing else. */
+export const wall = (src: string) => {
+  const only = src.replace(/#.*/, "").replace(/[;,]/g, encodeURIComponent);
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${escaped(only)}"><style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe sandbox="${SANDBOX}" referrerpolicy="no-referrer" src="${escaped(src)}"></iframe>`;
+};
+
+/** The frame inside the wall `frame`. */
+const inside = (frame: HTMLIFrameElement | null): Window | undefined =>
+  frame?.contentWindow?.frames[0];
+
+/** What the frame in the wall `frame` says from the origin `origin`, and nobody else. */
 function useSaid(
   frame: RefObject<HTMLIFrameElement | null>,
   origin: string | undefined,
@@ -58,7 +75,7 @@ function useSaid(
   useEffect(() => {
     const listen = (event: MessageEvent) => {
       if (!origin || event.origin !== origin) return;
-      if (event.source !== frame.current?.contentWindow) return;
+      if (!event.source || event.source !== inside(frame.current)) return;
       if (event.data && typeof event.data === "object") latest.current(event.data as FrameMessage);
     };
     window.addEventListener("message", listen);
@@ -87,6 +104,7 @@ export function CellsOfNote({
 }) {
   const [allowed, setAllowed] = useState(!ask);
   const [some, setSome] = useState(false);
+  const [scheme, setScheme] = useState("");
   const where = useMemo((): { place?: Place; problem?: string } => {
     try {
       const { id, origin } = sandboxOrigin(new URL(location.href), pageTemplate());
@@ -117,7 +135,8 @@ export function CellsOfNote({
     const json = JSON.stringify(message);
     if (json === sent.current) return;
     sent.current = json;
-    to.contentWindow?.postMessage(message, place.origin);
+    setScheme(message.theme.scheme);
+    inside(to)?.postMessage(message, place.origin);
   };
   tell.current = (blocks, front) => {
     note.current = givenBy(blocks, front);
@@ -130,9 +149,17 @@ export function CellsOfNote({
     sent.current = "";
     send();
   });
+  // the page's theme is a class of its root
+  const latest = useRef(send);
+  latest.current = send;
+  useEffect(() => {
+    const themes = new MutationObserver(() => latest.current());
+    themes.observe(document.documentElement, { attributeFilter: ["class"] });
+    return () => themes.disconnect();
+  }, []);
   const value = useMemo(
-    () => ({ ...where, allowed, allow: () => setAllowed(true) }),
-    [where, allowed],
+    () => ({ ...where, allowed, scheme, allow: () => setAllowed(true) }),
+    [where, allowed, scheme],
   );
   return (
     <Live.Provider value={value}>
@@ -143,9 +170,7 @@ export function CellsOfNote({
           ref={frame}
           name={place.run}
           title={t("cells.running", {}, "The note's cells")}
-          src={address(place, "cells")}
-          sandbox={SANDBOX}
-          referrerPolicy="no-referrer"
+          srcDoc={wall(address(place, "cells"))}
           tabIndex={-1}
           aria-hidden
           className="pointer-events-none fixed start-0 bottom-0 size-px border-0 opacity-0"
@@ -205,6 +230,13 @@ export function CellBlock({
 function Result({ id, place }: { id: string; place: Place }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(24);
+  const { scheme } = useContext(Live);
+  // a frame of another colour scheme than what is around it is not transparent
+  const dress = () => {
+    const root = frame.current?.contentDocument?.documentElement;
+    if (root) root.style.colorScheme = scheme;
+  };
+  useEffect(dress);
   useSaid(frame, place.origin, (message) => {
     if (message.type !== "height" || !Number.isFinite(message.height)) return;
     setHeight(Math.min(HIGHEST, Math.max(8, message.height)));
@@ -214,9 +246,8 @@ function Result({ id, place }: { id: string; place: Place }) {
       ref={frame}
       title={t("cells.result", {}, "Result")}
       data-testid="pt-cell"
-      src={address(place, "cell", id)}
-      sandbox={SANDBOX}
-      referrerPolicy="no-referrer"
+      srcDoc={wall(address(place, "cell", id))}
+      onLoad={dress}
       style={{ height }}
       className="block w-full border-0"
     />

@@ -40,6 +40,10 @@ export interface MarkdownDocument {
 
 const FRONT_MATTER = /^---[ \t]*\n(?:[\s\S]*?\n)?---[ \t]*(?:\n+|$)/;
 
+/** A note's text without its properties, its lines ended by `\n`. */
+export const withoutProperties = (text: string) =>
+  text.replace(/\r\n/g, "\n").replace(FRONT_MATTER, "");
+
 const FOOTNOTE = /^ {0,3}\[\^[^\]]+\]:/m;
 
 let made = 0;

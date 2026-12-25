@@ -45,3 +45,6 @@ export const addressed = (hash: string) => {
     cell: said.get("cell") ?? "",
   };
 };
+
+/** The note's page, around the wall this frame stands in (./page.tsx). */
+export const notePage = (): Window => window.parent.parent;

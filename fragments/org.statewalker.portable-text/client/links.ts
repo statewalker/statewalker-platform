@@ -6,7 +6,7 @@ import type { InstanceContext } from "@statewalker/core.sdk/client";
 import { fileIconName } from "@statewalker/core.ui.view-shadcn";
 import { hrefTo, isNote, nameOfNote, pathOf, splitHref } from "@statewalker/system.files/addresses";
 import { FindFiles, OpenResource, StatFile, WriteFile } from "@statewalker/system.files/api";
-import { headingsOf, isProperties, readDocument } from "./document.js";
+import { headingsOf, readDocument, withoutProperties } from "./document.js";
 import { t } from "./i18n.js";
 
 /** Something to link to. */
@@ -22,8 +22,13 @@ export interface Target {
 
 const FRESH = 5000;
 const SHOWN = 8;
-/** The most letters of a note read for its headings and its preview. */
-const MAX_READ = 500_000;
+/** The largest note read for its headings and its preview, in bytes. */
+const MAX_READ = 2_000_000;
+/** The most letters of a note drawn in a preview: reading Markdown takes time, and the page waits. */
+const PREVIEWED = 10_000;
+/** The most headings of a note offered, and the longest line one is read from. */
+const HEADINGS = 500;
+const LINE = 500;
 
 /** The ids GitHub gives a note's headings, in their order. */
 export function slugsOf(labels: readonly string[]): string[] {
@@ -77,6 +82,40 @@ export function best<T extends { label: string; detail?: string; note?: boolean 
 const PICTURE = /\.(png|jpe?g|gif|svg|webp|avif|bmp)$/i;
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 
+interface Heading {
+  level: number;
+  label: string;
+  /** Where its line starts in the text. */
+  at: number;
+}
+
+/** The headings of a Markdown text, found by their lines: the rest of the text isn't read. */
+export function headingsIn(text: string): Heading[] {
+  const found: Heading[] = [];
+  let at = 0;
+  let fence = "";
+  let before = "";
+  for (const line of text.split("\n")) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? "";
+    let source = "";
+    if (fence) {
+      if (mark.startsWith(fence) && !line.trim().slice(mark.length)) fence = "";
+    } else if (mark) fence = mark;
+    else if (/^ {0,3}#{1,6}[ \t]+\S/.test(line)) source = line;
+    // a line underlined with = or -
+    else if (/^ {0,3}(=+|-{2,})[ \t]*\r?$/.test(line) && before) source = `${before}\n${line}`;
+    if (source && source.length <= LINE) {
+      const heading = headingsOf(readDocument(source).blocks)[0];
+      const from = source === line ? at : at - before.length - 1;
+      if (heading) found.push({ level: heading.level, label: heading.label, at: from });
+      if (found.length === HEADINGS) break;
+    }
+    before = !fence && !source && !mark && line.trim() ? line : "";
+    at += line.length + 1;
+  }
+  return found;
+}
+
 /** What a link's address leads to in the project. */
 export interface Place {
   uri: string;
@@ -93,6 +132,8 @@ export class Links {
   /** The note's own blocks, as they are now. */
   #own: () => readonly PortableTextBlock[];
   #asked = 0;
+  /** The note read last, for the next letters of a heading typed. */
+  #note: { uri: string; at: number; text: Promise<string> } | undefined;
   #project: Promise<{ root: string; paths: readonly string[] }> | undefined;
 
   constructor(
@@ -147,7 +188,7 @@ export class Links {
       const labels =
         path === from
           ? headingsOf(this.#own()).map((h) => h.label)
-          : headingsOf((await this.#blocks(uriOf(root, path))) ?? []).map((h) => h.label);
+          : headingsIn(await this.#text(uriOf(root, path))).map((h) => h.label);
       const slugs = slugsOf(labels);
       return best(
         query.slice(cut + 1),
@@ -197,23 +238,35 @@ export class Links {
     return ((await this.#context.run(StatFile.id, { uri })) as { exists: boolean }).exists;
   }
 
-  /** The blocks of the note at `uri`, or of its part under the heading `part`. */
+  /** The first blocks of the note at `uri`, or of its part under the heading `part`. */
   async preview(uri: string, part: string): Promise<PortableTextBlock[]> {
-    const blocks = (await this.#blocks(uri)) ?? [];
-    const headings = headingsOf(blocks);
-    const at = part ? slugsOf(headings.map((h) => h.label)).indexOf(part) : -1;
-    const heading = headings[at];
-    if (!heading) return blocks;
-    const next = headings.slice(at + 1).find((h) => h.level <= heading.level);
-    const index = (key: string | undefined) => blocks.findIndex((b) => b._key === key);
-    return blocks.slice(index(heading.key), next ? index(next.key) : undefined);
+    let text = await this.#text(uri);
+    if (part) {
+      const headings = headingsIn(text);
+      const index = slugsOf(headings.map((h) => h.label)).indexOf(part);
+      const heading = headings[index];
+      const next = headings.slice(index + 1).find((h) => h.level <= (heading?.level ?? 0));
+      if (heading) text = text.slice(heading.at, next?.at);
+    }
+    if (text.length > PREVIEWED) {
+      const line = text.lastIndexOf("\n", PREVIEWED);
+      text = text.slice(0, line > 0 ? line : PREVIEWED);
+    }
+    return readDocument(text).blocks;
   }
 
-  async #blocks(uri: string): Promise<PortableTextBlock[] | undefined> {
-    const bytes = await this.#context.content?.read(uri).catch(() => undefined);
-    if (!bytes) return undefined;
-    const text = new TextDecoder().decode(bytes.subarray(0, MAX_READ));
-    return readDocument(text).blocks.filter((b) => !isProperties(b));
+  /** The text of the note at `uri` without its properties; empty for one too large, or gone. */
+  #text(uri: string): Promise<string> {
+    if (this.#note?.uri !== uri || Date.now() - this.#note.at > FRESH)
+      this.#note = { uri, at: Date.now(), text: this.#read(uri).catch(() => "") };
+    return this.#note.text;
+  }
+
+  async #read(uri: string): Promise<string> {
+    const { size } = (await this.#context.run(StatFile.id, { uri })) as { size?: number };
+    if ((size ?? 0) > MAX_READ) return "";
+    const bytes = await this.#context.content?.read(uri);
+    return withoutProperties(new TextDecoder().decode(bytes?.subarray(0, MAX_READ)));
   }
 
   /** In the note's own tab, whose Back returns to it, or in a new one. */

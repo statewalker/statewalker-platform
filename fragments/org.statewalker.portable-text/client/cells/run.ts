@@ -9,7 +9,14 @@ import { library, NotebookRuntime } from "@observablehq/notebook-kit/runtime";
 import * as Plot from "@observablehq/plot";
 import * as d3 from "d3";
 import * as htl from "htl";
-import { addressed, type Cell, type NoteMessage, type Running, type Theme } from "./protocol.js";
+import {
+  addressed,
+  type Cell,
+  type NoteMessage,
+  notePage,
+  type Running,
+  type Theme,
+} from "./protocol.js";
 import { styles } from "./styles.js";
 
 /** A variable of the runtime, as far as it is used here. */
@@ -126,10 +133,10 @@ export function start(page: string) {
   const cells = new Cells();
   Object.assign(window, { cells });
   window.addEventListener("message", (event: MessageEvent<NoteMessage>) => {
-    if (event.source !== window.parent || event.origin !== page) return;
+    if (event.source !== notePage() || event.origin !== page) return;
     if (event.data?.type === "note") cells.note(event.data);
   });
-  window.parent.postMessage({ type: "ready" }, page);
+  notePage().postMessage({ type: "ready" }, page);
 }
 
 const { page } = addressed(location.hash);

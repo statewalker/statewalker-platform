@@ -54,7 +54,7 @@ test("the search view searches as its member and opens a result", async () => {
   expect(JSON.stringify(alice.model(dialogsView("alice")))).not.toMatch(/notes|Files read/);
   await alice.act(surfaceId, "open", { uri: "resource://notes/a/open.md" });
   await alice.until(
-    () => alice.model("workbench")?.focus?.id === "editor:resource://notes/a/open.md",
+    () => alice.model(dialogsView("alice"))?.focus?.id === "editor:resource://notes/a/open.md",
   );
   app.sleep();
 });
