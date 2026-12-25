@@ -52,6 +52,7 @@ import {
   MENU_BAR_SETTING,
   MoreSettings,
   type MoreSettingsApi,
+  OUTLINE_TYPE,
   SetSetting,
   STATUSBAR,
   THEME_SETTING,
@@ -64,7 +65,6 @@ import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
-export const OUTLINE_TYPE = declare(WORKBENCH).key("outline");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
  * elsewhere: the settings' pages, and what only the list of commands (Ctrl+P) has. */

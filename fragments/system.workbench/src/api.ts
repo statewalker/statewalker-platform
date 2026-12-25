@@ -34,6 +34,8 @@ export const SETTINGS_VIEW = "settings";
 export const BROWSER_DATA_VIEW = "browser-data";
 /** Who the page's browser signs in as: a group of the settings dialog, filled by the page. */
 export const YOU_VIEW = "you";
+/** The type of the Outline panel, for a view that opens as a tab beside it (`place: { beside }`). */
+export const OUTLINE_TYPE = key("outline");
 /** A member's Outline panel (`params.user`: served to that member alone), filled by the page: the
  * parts of the document they work in. */
 export const OUTLINE_VIEW_PREFIX = "outline-";

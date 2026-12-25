@@ -27,7 +27,7 @@ const AFTER = /\)|[ \t]+["'()]/y;
 const ESCAPE = /\\([!-/:-@[-`{-~])/g;
 
 /** Where the YAML properties at the top of `text` end; 0 without any. */
-function propertiesEnd(text: string): number {
+export function propertiesEnd(text: string): number {
   if (!/^---[ \t]*\r?\n/.test(text)) return 0;
   const close = /\n---[ \t]*(?:\r?\n|$)/g;
   close.lastIndex = 3;
@@ -42,10 +42,9 @@ const HEADING = /^ {0,3}#{1,6}[ \t]/;
 const OPENS = /^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*(`{3,}|~{3,})(.*)/;
 const CLOSES = /^[ \t>]*(`{3,}|~{3,})(.*)/;
 
-/** Every link of `text`, in order: `[words](address)`, `[name]: address` and `[[Name]]`; those in
- * code, and in the properties at the top, are text. */
-export function linksIn(text: string): WrittenLink[] {
-  const links: WrittenLink[] = [];
+/** The lines of `text` that are neither the properties at its top nor a block of code, each with
+ * where it starts. */
+export function* proseLines(text: string): Generator<{ line: string; at: number }> {
   let at = propertiesEnd(text);
   let fence: { sign: string; length: number } | undefined;
   // whether a paragraph may start here, and what an indented line would belong to
@@ -71,15 +70,22 @@ export function linksIn(text: string): WrittenLink[] {
       else if (free && !/^[ \t]/.test(line)) inList = false;
       inCode = false;
       free = HEADING.test(line);
-      lineLinks(line, at, links);
+      yield { line, at };
     }
     at = end + 1;
   }
+}
+
+/** Every link of `text`, in order: `[words](address)`, `[name]: address` and `[[Name]]`; those in
+ * code, and in the properties at the top, are text. */
+export function linksIn(text: string): WrittenLink[] {
+  const links: WrittenLink[] = [];
+  for (const { line, at } of proseLines(text)) lineLinks(line, at, links);
   return links;
 }
 
 /** Adds the links of one line, which starts at `offset` in its text. */
-function lineLinks(line: string, offset: number, links: WrittenLink[]) {
+export function lineLinks(line: string, offset: number, links: WrittenLink[]) {
   if (!line.includes("[")) return;
   // `[^1]: text` is a footnote, and `[Ada]: hello there` a sentence: a title alone may follow
   const definition = /^ {0,3}\[(?!\^)[^\]]{1,999}\]:[ \t]*(?=\S)/.exec(line);

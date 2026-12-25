@@ -1,6 +1,6 @@
 # @statewalker/fragment.notes
 
-Quick notes, and the links between Markdown notes: a Notes view where people write, list, copy and remove short notes; a Links panel that shows what links to the note worked in; links that follow a renamed or moved file; and commands that let agents and MCP do the same. The quick notes live in the fragment's own instance, and other fragments can add their own buttons to the view.
+Quick notes, and the links between Markdown notes: a Notes view where people write, list, copy and remove short notes; a Links panel that shows what links to the note worked in; links that follow a renamed or moved file; a Tags panel; a map of the notes around the one worked in; a note for each day; and commands that let agents and MCP do the same. The quick notes live in the fragment's own instance, and other fragments can add their own buttons to the view.
 
 ## Provides
 
@@ -18,16 +18,22 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 | `links` | Links of a Note | read | agent, mcp | `no-index` |
 | `mentions` | Mentions of a Note | read | agent, mcp | `no-index` |
 | `show-links` | Links | read |  |  |
+| `tags` | Tags of the Notes | read | agent, mcp | `no-index` |
+| `tagged` | Notes with a Tag | read | agent, mcp | `no-index` |
+| `show-tags` | Tags | read |  |  |
+| `map` | Map of a Note's Links | read | agent, mcp | `no-index` |
+| `show-map` | Map of Links | read |  |  |
+| `daily-note` | Today's Note | write | agent, mcp | `not-a-day`, `no-project`, `no-template` |
 
 **View types**
 
-`org.statewalker.notes/notes`, `org.statewalker.notes/links-panel`
+`org.statewalker.notes/notes`, `org.statewalker.notes/links-panel`, `org.statewalker.notes/tags-panel`, `org.statewalker.notes/map-panel`
 
 **Menu items and keys**
 
-- File: New Note… (`new-note`, key `Ctrl+Alt+N`)
+- File: New Note… (`new-note`, key `Ctrl+Alt+N`); Today's Note (`daily-note`)
 - `system.workbench/statusbar`: New Note (`new-note`); Notes view (`show`)
-- View: Notes (`show`); Links (`show-links`)
+- View: Notes (`show`); Links (`show-links`); Tags (`show-tags`); Map of Links (`show-map`)
 - `system.workbench/activitybar`: Notes (`show`)
 
 **Adapters and resource views**
@@ -38,6 +44,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 | `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.build/step` | workspace | any |  |
 | `system.files/moves` | workspace | any |  |
+| `org.statewalker.build/step` | workspace | any |  |
 
 **Settings**
 
@@ -46,11 +53,13 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 | `org.statewalker.notes/sort` | `"added"` | Sort (choice, group `notes`) |
 | `org.statewalker.notes/copy-buttons` | `true` | Copy buttons (boolean, group `notes`) |
 | `org.statewalker.notes/update-links` | `true` | Update links when files move (boolean, group `notes`) |
+| `org.statewalker.notes/daily-folder` | `"Daily"` | Folder of the daily notes (string, group `notes`) |
+| `org.statewalker.notes/daily-template` | `""` | Template of the daily notes (string, group `notes`) |
 
 **Halves**
 
 - Server part (its fragment instance): `list`, `add`, `remove`.
-- Client half (`../client/client.tsx`): the components `NoteEditor`, `NoteLinks`.
+- Client half (`../client/client.tsx`): the components `NoteEditor`, `NoteLinks`, `NoteTags`, `NoteMap`.
 
 **Requires**
 
@@ -85,7 +94,16 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { withServer } from "@statewalker/core.sdk";
 import runtimeHalf from "@statewalker/fragment.notes";
-import { AddNote, ListLinks, ListNotes, NewNote, RemoveNote } from "@statewalker/fragment.notes/api";
+import {
+  AddNote,
+  DailyNote,
+  ListLinks,
+  ListNotes,
+  ListTags,
+  MapLinks,
+  NewNote,
+  RemoveNote,
+} from "@statewalker/fragment.notes/api";
 import { server } from "@statewalker/fragment.notes/server";
 
 // its two halves are built and loaded apart: pair them (a host's loader does the same)
@@ -102,6 +120,12 @@ In an application that also has `system.files`, `org.statewalker.markdown` and `
 ```ts
 await app.run(ListLinks, { uri: "resource://notes/Lamp.md" });
 // { backlinks: [{ uri: "resource://notes/a/one.md", line: 3, text: "the [lamp](../Lamp.md)" }], links: [] }
+await app.run(ListTags, { uri: "resource://notes/Lamp.md" }); // its project's
+// { tags: [{ tag: "roof", notes: 2 }, { tag: "roof/slate", notes: 1 }], more: false }
+await app.run(MapLinks, { uri: "resource://notes/Lamp.md" });
+// { notes: [{ uri: "resource://notes/Lamp.md", steps: 0 }, …], links: [{ from: 0, to: 1 }], more: false }
+await app.run(DailyNote, { date: "2026-12-25" }); // a page's menu gives its own day
+// { uri: "resource://notes/Daily/2026-12-25.md", created: true }
 ```
 
 Its tests pair the halves by its package's entries and take its version from `package.json`: `await fragmentPackage(new URL("..", import.meta.url))` (`@statewalker/core.host.node/testing`); an application's catalog pairs them with `withServer(runtimeHalf, server, { version })` (`apps/notes/catalog.ts`). An application includes it by listing `org.statewalker.notes` in its `Application.fragments`, as the notes application (`apps/notes/application.ts`) does. Another fragment adds a button to the view with `provide(NoteActions, { … })`, as `@statewalker/fragment.notes-export` does.
@@ -112,7 +136,9 @@ Its tests pair the halves by its package's entries and take its version from `pa
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): notes added, listed, copied and removed, kept across a sleep, an empty one and a missing one refused with their codes; the Notes view follows the notes and adds one; agents and MCP reach `list`, `add` and `remove` but not `show`; a reader lists but adds nothing; a stranger is refused.
 - `tests/markdown-links.test.ts`: which links of a text are read and where they lead, what they become when files move, and that a text made to be slow is read at once.
 - `tests/links.test.ts`, with the build, files and Markdown fragments: the links to a note and those in it, its mentions, what a member may not read left out, and links that follow a renamed note, a moved note and a moved folder.
-- `tests/client.test.tsx` (jsdom): the client half is the one the fragment declares, registers `NoteEditor` (the view's tab is its view type's), and the editor adds what is written, then empties itself; the Links panel shows the links of the note worked in and opens one.
+- `tests/markdown-tags.test.ts`: which tags of a text and its properties are read, and that a text made to be slow is read at once.
+- `tests/tags-map-daily.test.ts`: the tags of a project and their notes, the notes on a map and its bound, what a member may not read left out of both, and the daily note made once, in its folder, from its template.
+- `tests/client.test.tsx` (jsdom): the client half is the one the fragment declares, registers `NoteEditor` (the view's tab is its view type's), and the editor adds what is written, then empties itself; the Links, Tags and Map panels show what the commands answer and open a note, by click or key; no two notes of a map are drawn on one another.
 - The notes also run in the notes application's tests (`apps/notes/tests`).
 
 ## Layer

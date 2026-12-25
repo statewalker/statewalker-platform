@@ -167,7 +167,113 @@ export const ShowLinks = command("show-links", {
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });
-/** The notes' links may have changed. */
+
+// ---- tags ----
+
+const Project = s.string({
+  description: "A file or folder of the project to look in: resource://<project>/<path>",
+});
+const NoteTagSchema = s.object({
+  tag: s.string({ description: 'The tag without its #; "roof/slate" is under "roof"' }),
+  notes: s.integer({ minimum: 1, description: "How many notes have it, or one under it" }),
+});
+export type NoteTag = Infer<typeof NoteTagSchema>;
+/** The tags of a project's notes: only of files the caller may read. */
+export const ListTags = command("tags", {
+  title: "Tags of the Notes",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { uri: Project },
+  output: s.object({
+    tags: s.array(NoteTagSchema),
+    more: s.boolean({ description: "Whether there may be others" }),
+  }),
+  errors: { "no-index": NoIndex },
+});
+/** The notes with a tag. */
+export const ListTagged = command("tagged", {
+  title: "Notes with a Tag",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    uri: Project,
+    tag: s.string({ description: 'The tag itself: those under it ("roof/slate") are others' }),
+  },
+  output: s.object({
+    places: s.array(LinkPlaceSchema, { description: "The lines that have it" }),
+    more: s.boolean({ description: "Whether there may be others" }),
+  }),
+  errors: { "no-index": NoIndex },
+});
+/** Opens the Tags panel, for the project of the file worked in. */
+export const ShowTags = command("show-tags", {
+  title: "Tags",
+  access: "read",
+  input: {},
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
+});
+export const TAGS_TYPE = viewObject("tags-panel").type;
+export const TAGS_PANEL = "NoteTags";
+
+// ---- the map of links ----
+
+const MapNoteSchema = s.object({
+  uri: s.string({ description: "The note's file" }),
+  steps: s.integer({ minimum: 0, description: "How many links away it is; 0 for the note itself" }),
+});
+export type MapNote = Infer<typeof MapNoteSchema>;
+const Place = s.integer({ minimum: 0, description: "A note's place in `notes`" });
+const NoteMapSchema = s.object({
+  notes: s.array(MapNoteSchema, { description: "The nearest first" }),
+  links: s.array(s.object({ from: Place, to: Place }), {
+    description: "Two notes, one of which links to the other",
+  }),
+  more: s.boolean({ description: "Whether others are left out" }),
+});
+export type NoteMap = Infer<typeof NoteMapSchema>;
+/** The notes linked with a note, and those linked with them. */
+export const MapLinks = command("map", {
+  title: "Map of a Note's Links",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { uri: NoteUri },
+  output: NoteMapSchema,
+  errors: { "no-index": NoIndex },
+});
+/** Opens the map of links, which follows the note worked in. */
+export const ShowMap = command("show-map", {
+  title: "Map of Links",
+  access: "read",
+  input: {},
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
+});
+export const MAP_TYPE = viewObject("map-panel").type;
+export const MAP_PANEL = "NoteMap";
+
+// ---- the daily note ----
+
+/** Opens the note of a day, made when it isn't there: the page gives its own day. */
+export const DailyNote = command("daily-note", {
+  title: "Today's Note",
+  expose: ["agent", "mcp"],
+  input: {
+    date: s.optional(s.string({ description: "The day, as 2026-12-25; today (UTC) when absent" })),
+  },
+  output: s.object({
+    uri: s.string({ description: "The note's file" }),
+    created: s.boolean({ description: "Whether it was made now" }),
+  }),
+  errors: {
+    "not-a-day": s.object({ date: s.string() }, { description: '"{date}" is not a day' }),
+    "no-project": s.object({}, { description: "There is no project to keep the note in" }),
+    "no-template": s.object(
+      { uri: s.string() },
+      { description: "The template {uri} is not there" },
+    ),
+  },
+});
+
+/** The notes' links or tags may have changed. */
 export const LinksChanged = change<{ version: number }>("links-changed");
 /** The Links view's type (one object per member) and the client half's component that draws it. */
 export const LINKS_TYPE = viewObject("links-panel").type;

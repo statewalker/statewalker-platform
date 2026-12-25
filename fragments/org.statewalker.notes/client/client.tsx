@@ -12,8 +12,11 @@ import {
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { LINKS_PANEL } from "../src/api.js";
-import { NoteLinks, usePage } from "./links.js";
+import { LINKS_PANEL, MAP_PANEL, TAGS_PANEL } from "../src/api.js";
+import { NoteLinks } from "./links.js";
+import { NoteMap } from "./map.js";
+import { usePage } from "./panel.js";
+import { NoteTags } from "./tags.js";
 
 /** A note being written, in Markdown: its button (or Mod-S) runs the view's `add` with the text,
  * then it empties. Its labels are the view's (`/labels`), in the interface language. */
@@ -62,6 +65,8 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("NoteEditor", NoteEditor);
   renderer.component?.(LINKS_PANEL, NoteLinks);
+  renderer.component?.(TAGS_PANEL, NoteTags);
+  renderer.component?.(MAP_PANEL, NoteMap);
 }
 
 export function start(context: ClientContext): void {

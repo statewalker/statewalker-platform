@@ -705,9 +705,9 @@ export interface MenuItem {
   /** What the page does around the command, which only a page can: "upload" picks files and
    * passes them (`files`), "download" saves the command's `{ name, base64 }`, "copy" writes the
    * command's `text` (else its `uri`) to the clipboard, "view" passes the id of the view in front
-   * (`view`), and its key works while typing too. A caller with no page runs the command
-   * itself. */
-  page?: "upload" | "download" | "copy" | "view";
+   * (`view`), and its key works while typing too, "today" passes the day it is for the person
+   * (`date`, as "2026-12-25"). A caller with no page runs the command itself. */
+  page?: "upload" | "download" | "copy" | "view" | "today";
   /** It destroys what it acts on (Delete): the page draws it as such. */
   destructive?: boolean;
 }

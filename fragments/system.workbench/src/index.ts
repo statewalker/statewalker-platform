@@ -20,6 +20,7 @@ import {
   BROWSER_DATA_VIEW,
   NOTICES_GROUP,
   Notify,
+  OUTLINE_TYPE,
   outlineView,
   PageTabs,
   SETTINGS_VIEW,
@@ -37,7 +38,7 @@ import {
 } from "./api.js";
 import { menuGroups } from "./menus.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { BROWSER_DATA_TYPE, OUTLINE_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
+import { BROWSER_DATA_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
 
 const defaults = { theme: "light", "menu-bar": true };
 
