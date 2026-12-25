@@ -2,7 +2,7 @@
 // RPC method each (`call(method, args)`), typed by the methods the kind answers (rpc.ts). The
 // Worker (core.host.workerd) and the in-process host (core.host.node) give the same shape.
 
-import type { WorkerLoader } from "@statewalker/core.sdk";
+import type { ShippedFetcher, WorkerLoader } from "@statewalker/core.sdk";
 import type { ArchiveStoreCell } from "./archive-store.js";
 import type { FragmentCell } from "./fragment-cell.js";
 import type { ProfileCell } from "./profile-cell.js";
@@ -32,6 +32,11 @@ export interface Env {
   /** The host's Worker Loader (`worker_loaders`, statewalker-platform#413), given to the
    * fragments that declare `bindings: { loader: true }`; absent where the host has none. */
   LOADER?: WorkerLoader;
+  /** The application's shipped files (core.sdk shipped.ts), for the fragments that declare
+   * `bindings: { shipped: true }`: a static assets binding, a disk of workerd's. */
+  SHIPPED?: ShippedFetcher;
+  /** Where they are served instead, in a tab: beside its page. */
+  SHIPPED_URL?: string;
   /** "1": the edge serves the debug routes (./edge). */
   DEBUG_API?: string;
   /** The gateway's root key pair (hex), which signs and checks tokens (@statewalker/core.sdk/access). */

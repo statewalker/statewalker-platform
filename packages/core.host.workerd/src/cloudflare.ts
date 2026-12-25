@@ -36,7 +36,12 @@ import {
   workflowClassOf,
   workflowNameOf,
 } from "@statewalker/core.sdk";
-import { checkWorkflows, type WorkflowDeclaration } from "./workerd-config.js";
+import {
+  checkWorkflows,
+  shippedAssets,
+  type WorkflowDeclaration,
+  type WranglerAssets,
+} from "./workerd-config.js";
 
 /** What a fragment Worker's entrypoint answers over its service binding (fragment-worker.ts). */
 export interface FragmentService {
@@ -57,6 +62,8 @@ export interface WranglerConfig {
   migrations: { tag: string; new_sqlite_classes: string[] }[];
   services?: { binding: string; service: string; entrypoint: string }[];
   worker_loaders?: { binding: string }[];
+  /** The Worker's shipped files (`shippedAssets`). */
+  assets?: WranglerAssets;
   /** The Workflows the Worker runs (statewalker/statewalker-root#877): Cloudflare's own engine. */
   workflows?: { binding: string; name: string; class_name: string }[];
 }
@@ -72,6 +79,9 @@ export interface CloudflareOptions {
   compatibilityDate: string;
   /** The module file each configuration's `main` names (default "index.js"). */
   main?: string;
+  /** Whether the application ships files for the fragment `id` (core.sdk shipped.ts): its Worker
+   * then binds the folder `shipped` beside its configuration. */
+  ships?(id: string): boolean;
 }
 
 /** The entrypoint class of a fragment Worker that the runtime's service bindings name. */
@@ -120,7 +130,7 @@ export const fragmentBinding = (id: string) =>
 
 /** The configurations of the app runtime's Worker and of each fragment Worker, from the catalog. */
 export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): CloudflareConfig {
-  const { prefix, compatibilityDate, main = "index.js" } = options;
+  const { prefix, compatibilityDate, main = "index.js", ships } = options;
   const named = (name: string) => {
     if (!WORKER_NAME.test(name))
       throw new Error(`"${name}" is not a Worker name (lowercase letters, digits, hyphens, ≤ 63)`);
@@ -151,6 +161,7 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
           { binding: "RUNTIME_SERVICE", service: named(prefix), entrypoint: RUNTIME_ENTRYPOINT },
         ],
         ...(f.bindings?.loader ? { worker_loaders: [{ binding: "LOADER" }] } : {}),
+        ...(f.bindings?.shipped && ships?.(f.id) ? { assets: shippedAssets("shipped") } : {}),
       };
       // its Workflows (statewalker/statewalker-root#879), each named after the deployment, as a
       // Workflow's name is the account's; its class of fragment-worker.ts `workflows` runs each
@@ -160,7 +171,11 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
         className: workflowClassOf(f.id, w.name),
       }));
       if (declared.length) {
-        checkWorkflows(declared, ["INSTANCE", ...(f.bindings?.loader ? ["LOADER"] : [])]);
+        checkWorkflows(declared, [
+          "INSTANCE",
+          "SHIPPED",
+          ...(f.bindings?.loader ? ["LOADER"] : []),
+        ]);
         config.workflows = declared.map((w) => ({
           binding: w.binding,
           name: w.name,

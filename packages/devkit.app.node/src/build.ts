@@ -57,6 +57,7 @@ import {
   type CloudflareConfig,
   catalogWorkflows,
   cloudflareConfig,
+  shippedAssets,
   withWranglerObjects,
   wranglerWorkflows,
 } from "@statewalker/core.host.workerd";
@@ -178,6 +179,18 @@ export function copyAssets(from: string, fragment: AnyFragment, to: string): voi
     mkdirSync(dirname(`${to}/${file}`), { recursive: true });
     copyFileSync(`${from}/${file}`, `${to}/${file}`);
   }
+}
+
+/** The fragments of `catalog` the application at `root` ships files for (core.sdk shipped.ts): those
+ * that declare them and have a folder in its `shipped/`. */
+export const shippedTo = (root: string, catalog: Catalog): string[] =>
+  [...catalog.fragments.values()]
+    .filter((f) => f.bindings?.shipped && existsSync(`${root}shipped/${f.id}`))
+    .map((f) => f.id);
+
+/** The shipped files of the fragments `ids`, copied to `to`, each fragment's under its id. */
+export function copyShipped(root: string, to: string, ids: readonly string[]): void {
+  for (const id of ids) cpSync(`${root}shipped/${id}`, `${to}/${id}`, { recursive: true });
 }
 
 /** The binary `name` of the packages installed for `root` (ends with "/"): its own
@@ -324,6 +337,11 @@ export { default } from "${entry}";
     } as CloudflareConfig["runtime"];
     const folder = `${out}/${prefix}`;
     mkdirSync(folder, { recursive: true });
+    const shipped = shippedTo(root, catalog);
+    if (shipped.length) {
+      runtime.assets = shippedAssets("shipped");
+      copyShipped(root, `${folder}/shipped`, shipped);
+    }
     writeFileSync(`${folder}/wrangler.json`, `${JSON.stringify(runtime, null, 2)}\n`);
     await writeRelease();
     await bundle(
@@ -366,7 +384,11 @@ export { default } from "${entry}";
     const out = `${root}cloudflare`;
     rmSync(out, { recursive: true, force: true });
     if (app.runtimeRelease) return buildOneWorker(prefix, out, options);
-    const config = cloudflareConfig(catalog, { prefix, compatibilityDate: "2026-11-01" });
+    const config = cloudflareConfig(catalog, {
+      prefix,
+      compatibilityDate: "2026-11-01",
+      ships: (id) => existsSync(`${root}shipped/${id}`),
+    });
     const write = (name: string, wrangler: object) => {
       mkdirSync(`${out}/${name}`, { recursive: true });
       writeFileSync(`${out}/${name}/wrangler.json`, `${JSON.stringify(wrangler, null, 2)}\n`);
@@ -384,6 +406,7 @@ export { default } from "${entry}";
     for (const { id, config: worker } of config.fragments) {
       const folder = write(worker.name, worker);
       folders.push(folder);
+      if (worker.assets) copyShipped(root, `${folder}/shipped`, [id]);
       const fragment = catalog.fragments.get(id);
       const objects = fragment ? objectsOf(newCatalog([], [fragment])) : [];
       const backends = existsSync(`${root}src/hosts/backends.ts`)
@@ -481,6 +504,10 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       await bundleWorkerForBrowser(workerModule(browserEntry(nodeCompat)), { nodeCompat }),
     );
     const wrangler = wranglerJson();
+    // the shipped files beside the page: the tab's Worker fetches them there
+    const shipped = shippedTo(root, catalog);
+    copyShipped(root, `${out}/shipped`, shipped);
+    if (shipped.length) wrangler.vars = { ...wrangler.vars, SHIPPED_URL: "./shipped/" };
     // the fragments' Workflows, on CellB's engine in the tab (statewalker/statewalker-root#879)
     const workflows = wranglerWorkflows(catalog);
     writeFileSync(

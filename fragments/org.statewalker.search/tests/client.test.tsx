@@ -46,6 +46,9 @@ const labels = {
   kind: "not a text file",
   size: "larger than 2 MB",
   again: "Read again",
+  meaning: "found by meaning: {count} of {total}",
+  byWords: "Words",
+  byMeaning: "Meaning",
 };
 const hit = {
   uri: "resource://notes/guide/setup.md",
@@ -95,11 +98,51 @@ it("draws the blocks found; one opens its document", () => {
   expect(within(item).getByText("Vector index")).toBeTruthy();
   expect(within(item).getByText("guide/setup.md · lines 4–6")).toBeTruthy();
   expect(within(item).getByText(/persists embeddings/)).toBeTruthy();
-  fireEvent.click(within(item).getByRole("button", { name: "Open guide/setup.md" }));
+  fireEvent.click(within(item).getByRole("button", { name: "Open guide/setup.md: Vector index" }));
   expect(run).toHaveBeenLastCalledWith(VIEW, {
     name: "open",
     context: { uri: "resource://notes/guide/setup.md" },
   });
+});
+
+it("says what found each block, where there are two ways to find", () => {
+  const { props } = clientWith({
+    labels,
+    query: "store",
+    results: [
+      { ...hit, by: ["words", "meaning"] },
+      { ...hit, key: "b", by: ["meaning"] },
+    ],
+  });
+  render(<SearchPanel {...props} />);
+  expect(screen.getByText("guide/setup.md · lines 4–6 · Words + Meaning")).toBeTruthy();
+  expect(screen.getByText("guide/setup.md · lines 4–6 · Meaning")).toBeTruthy();
+});
+
+it("shows how far search by meaning is prepared, until it is", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    let meaning = 1;
+    start({
+      run: async (id: string) =>
+        id === Status.id
+          ? {
+              indexes: [
+                { project: "resource://notes", documents: 3, blocks: 9, indexed: 1, meaning },
+              ],
+            }
+          : { indexes: [] },
+    } as never);
+    const { props } = clientWith({ labels, results: null });
+    render(<SearchPanel {...props} />);
+    expect(await screen.findByText(/found by meaning: 1 of 3/)).toBeTruthy();
+    meaning = 3;
+    await vi.advanceTimersByTimeAsync(2500);
+    await waitFor(() => expect(screen.queryByText(/found by meaning/)).toBeNull());
+    expect(screen.getByText(/Files read: 3/)).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("says when nothing matches, when it is searching, and why it failed", () => {

@@ -127,7 +127,11 @@ catalog:
   # the search fragment (statewalker-root#862): statewalker-search's indexer on SQLite (FTS5)
   "@statewalker/indexer-api": ^0.1.5
   "@statewalker/indexer-fulltext": ^0.1.6
+  # not on npm yet: the root package.json's `pnpm.overrides` takes it from vendor/statewalker-search/
+  # (its README). Once 0.1.0 is published this entry becomes ^0.1.0 and the override and the folder go.
+  "@statewalker/indexer-model2vec": 0.0.0
   "@statewalker/indexer-sqlite": ^0.4.0
+  "@statewalker/indexer-vector": ^0.1.6
   "@statewalker/httpeers-access": ^0.2.0
   "@statewalker/httpeers-bridge": ^0.5.0
   "@statewalker/httpeers-core": ^0.1.4
