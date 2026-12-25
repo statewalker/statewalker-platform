@@ -31,6 +31,7 @@ import type { ArchiveHalf, ArchiveManifest } from "@statewalker/core.host";
 import type { AnyFragment } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
+import { stylesLeftOut } from "./styles.js";
 
 // The archive's manifest is the store's (core.host archive-store.ts, statewalker-root#980)
 export type { ArchiveHalf, ArchiveManifest } from "@statewalker/core.host";
@@ -83,6 +84,7 @@ async function bundle(
     platform,
     external,
     logLevel: "silent",
+    plugins: [stylesLeftOut()],
     resolve: { conditionNames: CONDITIONS, mainFields: ["module", "main"] },
     transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
   });
