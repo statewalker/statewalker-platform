@@ -58,15 +58,19 @@ function sessionOf(name: string, site: Website, open: Opener): Open {
     read: (uri: string) => page?.content.read(uri) ?? Promise.resolve(undefined),
     open: (uri: string) => void page?.run(OpenResource.id, { uri }).catch(() => {}),
   };
+  const answer: Handler = async (request) => {
+    const response = await serveSite(made.site, reach, request);
+    if (response.ok && response.headers.get("content-type")?.startsWith("text/html"))
+      made.at = new URL(request.url).pathname;
+    return response;
+  };
   const made: Open = {
     site,
     at: "/",
-    session: open(name, async (request) => {
-      const response = await serveSite(made.site, reach, request);
-      if (response.ok && response.headers.get("content-type")?.startsWith("text/html"))
-        made.at = new URL(request.url).pathname;
-      return response;
-    }),
+    // an address is served by one page at a time: a second tab of the application takes another
+    session: open(name, answer).catch(() =>
+      open(`${name}-${crypto.randomUUID().slice(0, 8)}`, answer),
+    ),
   };
   opened.set(name, made);
   // one that failed is tried again

@@ -4,7 +4,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
-import { EditContents, ReadSite, ShowContents, SiteStatus } from "../src/api.js";
+import { EditContents, ReadSite, ShowContents, SiteStatus, websiteView } from "../src/api.js";
 import { type Json, ROOT, SITE, setup } from "./app.js";
 import { reset } from "./model.js";
 
@@ -147,6 +147,19 @@ test("changes made at once all stay; one on a topic that changed is refused", as
   await a.write("about/notes.md", "mine");
   await add("Notes");
   expect(await a.read("about/contents.md")).toContain("[Notes](notes-2.md)");
+}, 60_000);
+
+test("the contents view opens the website, once a page is written", async () => {
+  const a = await setup();
+  const p = await page(a);
+  expect(p.now().read).toEqual([]);
+  await a.site();
+  await p.tab.until(() => p.now().read?.length);
+  expect(p.now().read).toEqual([{ label: "Read as a Website" }]);
+  await p.act("read", {});
+  const id = websiteView("alice", SITE);
+  await p.tab.until(() => (p.tab.model(id) as Json)?.pages?.length === 2);
+  expect(p.now().status).toBe("");
 }, 60_000);
 
 test("who may only read sees the tree and changes nothing; who may not see it gets nothing", async () => {

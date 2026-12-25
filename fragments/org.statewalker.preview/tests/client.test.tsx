@@ -89,6 +89,10 @@ test("the panel frames the session origin, whose handler serves the output as th
   // Reload draws a new frame
   await act(async () => fireEvent.click(screen.getByText("Reload")));
   expect(screen.getByTitle("web")).not.toBe(frame);
+  // the session's shell refuses a page that comes without a referrer
+  const open = screen.getByRole("link");
+  expect(open.getAttribute("rel")).toBe("noopener");
+  expect(open.getAttribute("referrerpolicy")).toBe("origin");
 });
 
 test("a page with no session origins says nothing can be previewed", async () => {

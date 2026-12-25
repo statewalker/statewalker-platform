@@ -150,6 +150,23 @@ test("the frame shows the site, and stays on its page when the site is written a
   expect(screen.getByRole("link").getAttribute("referrerpolicy")).toBe("origin");
 });
 
+test("another tab serves the site already: this one takes an address of its own", async () => {
+  const names: string[] = [];
+  setOpener(() => async (name) => {
+    names.push(name);
+    if (names.length === 1) throw new Error("served by another client");
+    return { url: (path: string) => `http://ps-${name}.localhost${path}` } as Session;
+  });
+  draw({ name: "Works", session: "z", version: "1", pages: site.pages });
+  await waitFor(() =>
+    expect(document.querySelector("iframe")?.getAttribute("src")).toMatch(
+      /^http:\/\/ps-z-[0-9a-f]{8}\.localhost\/$/,
+    ),
+  );
+  expect(names[0]).toBe("z");
+  expect(document.body.textContent).not.toContain("another client");
+});
+
 test("no page yet, or no address of its own: it says so", async () => {
   const again = draw({ name: "Works", session: "y", version: "", pages: [] });
   expect(screen.getByText("No page is written yet.")).toBeTruthy();

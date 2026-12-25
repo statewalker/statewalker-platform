@@ -343,7 +343,7 @@ export const websiteType = viewType({
     const place = await siteAt(workspace, addressOf(uri)).catch(() => undefined);
     data.status ??= "";
     data.labels = Object.fromEntries(READER_TEXTS.map((k) => [k, say(k)]));
-    data.session = `site-${hashOf(`${user}\n${uri}`)}`;
+    data.session = `site-${hashOf(`${workspace.id}\n${user}\n${uri}`)}`;
     if (!place || !member || member.may(addressOf(`${place.uri}/${CONTENTS}`)) === "hidden") {
       Object.assign(data, { name: "", next: [], pages: [], version: "" });
       data.detail = say("view.none.read");
