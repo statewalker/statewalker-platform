@@ -90,6 +90,7 @@ Rules worth knowing:
 | `key`, `instances` | See [Keyed instances](#keyed-instances) |
 | `jobs`, `workflows` | See [Long work](#long-work) |
 | `objects` | The namespaces of the Durable Object classes the fragment declares |
+| `shipped` | The files the application ships for the fragment ([below](#shipped-files)) |
 | `loader` | The host's Worker Loader, for a fragment that declares `bindings: { loader: true }`; `undefined` where the host has none |
 
 `failed(code, data)` returns a declared error from a server method. The storage survives sleep and restarts; removing the fragment from a runtime, or the runtime itself, erases it.
@@ -112,6 +113,22 @@ Besides its main instance, a fragment can have one instance per key it chooses: 
 ### Durable Object classes
 
 `bindings: { objects: [{ name, module, export }] }` declares a Durable Object class of the fragment, by the module that exports it. On a host that runs the application's Worker, server methods reach it as `ctx.objects.<name>`. On plain Node `ctx.objects` is `undefined`, and the fragment should say what it cannot do there.
+
+### Shipped files
+
+An application can ship files for a fragment's server part, such as the tables of a model: data too large for its code. They are in the application's folder `shipped/<fragment id>/`, and the builds take them to every host.
+
+A fragment that declares `bindings: { shipped: true }` reads its own files, and no other fragment's:
+
+```ts
+const manifest = await ctx.shipped?.read("model/manifest.json");
+const part = await ctx.shipped?.read("model/table-0.bin", { offset: 4096, length: 1024 });
+```
+
+- `read` answers the bytes, or `undefined` when the application ships no such file. `ctx.shipped` itself is `undefined` on a host with no shipped files.
+- `ctx.shipped` is the same object on every call of every instance in an isolate, so a `WeakMap` keyed by it can keep what was made of the files.
+- A file has at most 25 MB, Cloudflare's limit. A host may read a whole file to answer a part of it, so cut files that are read in parts into small ones.
+- For a page that runs in the tab, they are served beside the page, to anyone who can open it. They must hold no secret.
 
 ## Long work
 

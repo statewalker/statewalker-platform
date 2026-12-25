@@ -28,6 +28,7 @@ It returns `run(Command, args)` as the owner and `runAs(user, Command, args)` as
 | `data` | A directory to keep everything in. Without it, memory |
 | `debug` | Turns on the debug routes |
 | `env` | More variables for the Worker |
+| `shipped` | The folder of the application's [shipped files](../../docs/reference/core.sdk.md#shipped-files). Without it, or where it does not exist, there are none |
 | `bindings` | What the host gives to fragments that ask for it, such as a Worker Loader. None by default |
 
 | Result | Does |

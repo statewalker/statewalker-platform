@@ -56,6 +56,9 @@ export interface WorkerdConfigOptions {
   /** Whether the Worker has a Worker Loader, bound as `LOADER` (workerd's `workerLoader`): what
    * the fragments that declare `bindings: { loader: true }` get as `ctx.loader`. */
   loader?: boolean;
+  /** The directory of the application's shipped files (core.sdk shipped.ts), read-only, bound as
+   * `SHIPPED`. */
+  shipped?: string;
 }
 
 /** The catalog's Workflows as the app runtime's Worker runs them on workerd and CellB
@@ -113,6 +116,25 @@ export function withWranglerObjects<
         .map((o) => ({ tag: `object:${o.className}`, new_sqlite_classes: [o.className] })),
     ],
   };
+}
+
+/** A wrangler configuration's `assets` for the application's shipped files (core.sdk shipped.ts) in
+ * `directory`: only the Worker's own binding reads them, no request is answered with one. */
+export const shippedAssets = (directory: string): WranglerAssets => ({
+  directory,
+  binding: "SHIPPED",
+  html_handling: "none",
+  not_found_handling: "none",
+  run_worker_first: true,
+});
+
+/** Static assets, as much of a wrangler configuration's `assets` as the platform writes. */
+export interface WranglerAssets {
+  directory: string;
+  binding: string;
+  html_handling: "none";
+  not_found_handling: "none";
+  run_worker_first: true;
 }
 
 /** The catalog's fragments' Durable Object classes (statewalker/statewalker-root#940, #942; core.sdk
@@ -197,11 +219,13 @@ export function workerdConfig(options: WorkerdConfigOptions): {
     workflows = [],
     network,
     loader = false,
+    shipped,
   } = options;
   checkWorkflows(workflows, [
     ...durableObjects.map((d) => d.binding),
     ...Object.keys(vars),
     ...(loader ? ["LOADER"] : []),
+    ...(shipped ? ["SHIPPED"] : []),
   ]);
   const engine = `${name}-workflows`;
   const engineDisk = `${data}/workflows`;
@@ -211,6 +235,7 @@ export function workerdConfig(options: WorkerdConfigOptions): {
   const services = [
     `(name = "app", worker = .app)`,
     `(name = "disk", disk = (path = ${text(data)}, writable = true))`,
+    ...(shipped ? [`(name = "shipped", disk = (path = ${text(shipped)}, writable = false))`] : []),
     ...(network
       ? [`(name = "internet", network = (allow = [${network.map(text).join(", ")}]))`]
       : []),
@@ -235,6 +260,7 @@ export function workerdConfig(options: WorkerdConfigOptions): {
     ),
     ...Object.entries(vars).map(([k, v]) => `(name = ${text(k)}, text = ${text(v)})`),
     ...(loader ? [`(name = "LOADER", workerLoader = ())`] : []),
+    ...(shipped ? [`(name = "SHIPPED", service = "shipped")`] : []),
   ];
   const app = [
     `modules = [ ${modules.map(module).join(", ")} ]`,
