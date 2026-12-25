@@ -1,6 +1,5 @@
-// The wiki's adapter (ADR fragment-declaration-api, point 2): the only gateway of its commands,
-// views and background re-index to its server part. It acts as the caller it was made for; the
-// re-index jobs are the runtime's own work, so they act as the runtime, explicitly.
+// The wiki's adapter (ADR fragment-declaration-api, point 2): the only gateway of its commands
+// and views to its server part. It acts as the caller it was made for.
 
 import { adapter } from "@statewalker/core.sdk";
 import { SnapshotsChanged, WikiStore, type WikiStoreApi } from "./api.js";
@@ -21,7 +20,5 @@ export const adapters = () => [
       if (deleted) await f.publish(SnapshotsChanged, { user });
       return deleted;
     },
-    startReindex: (title, params) => f.asRuntime().server.startReindex(title, params),
-    indexed: (job, step, report) => f.asRuntime().server.indexed(job, step, report),
   })),
 ];

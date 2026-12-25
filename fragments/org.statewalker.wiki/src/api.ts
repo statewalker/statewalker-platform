@@ -13,17 +13,6 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 export const ID = "org.statewalker.wiki";
 const { command, adapter, change, key } = declare(ID);
 
-/** The name of the Workflow that re-indexes wikis in the background, as a job of the runtime's
- * own: started by a change to their pages, one step per wiki (statewalker-platform#323). Its
- * identity on the hosts and in the jobs that run it (`JobInfo.workflow`): the server part
- * declares it under this name and starts it by value (`ReindexFlow`). */
-export const REINDEX_FLOW = "reindex";
-
-/** What a re-index job is given: the wikis' folders (`resource://<project>/<folder>`). */
-export interface ReindexParams {
-  wikis: string[];
-}
-
 /** A wiki, as listed. */
 export interface Wiki {
   /** `<project>/<folder>`. */
@@ -267,9 +256,8 @@ export const ShowWiki = command("show", {
 
 // ---- the adapter, the change and the viewer
 
-/** The wiki's server part as its commands, views and background reach it: the only part of the
- * runtime half that knows it. It acts as its caller; the background re-index acts as the
- * runtime, explicitly. Each member's snapshots are named by `user` (`""`: the runtime's). */
+/** The wiki's server part as its commands and views reach it: the only part of the
+ * runtime half that knows it. It acts as its caller. Each member's snapshots are named by `user` (`""`: the runtime's). */
 export interface WikiStoreApi {
   /** Which of `uris` the caller may read. */
   visible(uris: string[]): Promise<string[]>;
@@ -285,14 +273,6 @@ export interface WikiStoreApi {
   snapshot(user: string, id: string): Promise<Snapshot | Failed<"no-snapshot", { id: string }>>;
   /** Whether there was one to delete. */
   deleteSnapshot(user: string, id: string): Promise<boolean>;
-  /** Starts a re-index job of `params.wikis`, the runtime's own: its id. */
-  startReindex(title: string, params: ReindexParams): Promise<string>;
-  /** The runtime half's answer to step `step` of job `job`. */
-  indexed(
-    job: string,
-    step: number,
-    report: IndexReport | { id: string; error: string },
-  ): Promise<void>;
 }
 export const WikiStore = adapter<WikiStoreApi>("store");
 

@@ -301,7 +301,6 @@
       "required": ["wikis"]
     }
   },
-  "REINDEX_FLOW": "reindex",
   "Reindex": {
     "kind": "command",
     "id": "org.statewalker.wiki/reindex",
