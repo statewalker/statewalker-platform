@@ -651,11 +651,18 @@ export class Chain {
       await writeBytes(folder, VERSIONS, JSON.stringify(versions));
     // A task may have written its products and not its row (the host stopped, the disk was full).
     // Its input back as it was, the engine would skip it: it runs again whatever it reads.
-    for (const [builder, task] of await queuedIn(kv))
-      if (entry.stepOf.has(builder)) await engine.requeue(builder, task);
-    // what failed is tried once more in each wake
-    for (const { builder, key } of await engine.deadLetters())
-      if (entry.stepOf.has(builder)) await engine.requeue(builder, key);
+    // Written together: a large project has thousands.
+    kv.held = true;
+    try {
+      for (const [builder, task] of await queuedIn(kv))
+        if (entry.stepOf.has(builder)) await engine.requeue(builder, task);
+      // what failed is tried once more in each wake
+      for (const { builder, key } of await engine.deadLetters())
+        if (entry.stepOf.has(builder)) await engine.requeue(builder, key);
+    } finally {
+      kv.held = false;
+      await kv.flush();
+    }
     entry.defs = defs;
     entry.kv = kv;
     entry.engine = engine;

@@ -33,7 +33,7 @@ import {
   workflowBindings,
 } from "@statewalker/core.host";
 import { edge } from "@statewalker/core.host/edge";
-import { type Catalog, objectBindings } from "@statewalker/core.sdk";
+import { type Catalog, type HostBindings, objectBindings, shippedAt } from "@statewalker/core.sdk";
 import { bearer } from "@statewalker/core.sdk/access/tokens";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 import {
@@ -122,6 +122,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
       // declare them (statewalker-platform#413, statewalker/statewalker-root#879, #940)
       {
         loader: this.env.LOADER,
+        shipped: shippedOf(this.env),
         workflows: workflowBindings(catalog, this.env),
         objects: objectBindings(catalog, this.env),
       },
@@ -195,6 +196,11 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     default: handler,
   };
 }
+
+/** The shipped files a Worker reaches (core.sdk shipped.ts): its binding's, or those served at
+ * `SHIPPED_URL` (a tab's). */
+export const shippedOf = (env: Pick<Env, "SHIPPED" | "SHIPPED_URL">): HostBindings["shipped"] =>
+  env.SHIPPED ?? (env.SHIPPED_URL ? shippedAt(env.SHIPPED_URL) : undefined);
 
 /** What a Durable Object's alarm port is made from: its state, its env and its kind. */
 export interface AlarmContext {

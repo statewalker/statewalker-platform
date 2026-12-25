@@ -57,9 +57,24 @@ export async function scopesFor(
 const plain = (found: { scope: ProjectScope; prefix: string }[]): Scope[] =>
   found.map(({ scope, prefix }) => ({ project: scope.project, prefix }));
 
+/** `found` without what another of them holds: a block is searched, and ranked, once. */
+function apart(found: Awaited<ReturnType<typeof scopesFor>>): typeof found {
+  const holds = (a: string, b: string) => !a || a === b || b.startsWith(`${a}/`);
+  return found.filter(
+    (s, i) =>
+      !found.some(
+        (o, j) =>
+          o.scope.project === s.scope.project &&
+          (o.prefix === s.prefix ? j < i : holds(o.prefix, s.prefix)),
+      ),
+  );
+}
+
 export const commands = () => [
-  command(Search, async (ctx, { query, under, limit, extensions, text }) => {
-    const found = await scopesFor(ctx, Search, under);
+  command(Search, async (ctx, { query, under, folders, limit, extensions, text }) => {
+    const found = folders
+      ? apart((await Promise.all(folders.map((f) => scopesFor(ctx, Search, f)))).flat())
+      : await scopesFor(ctx, Search, under);
     const index = ctx.get(SearchIndex);
     await index.indexes.ready(found.map((s) => s.scope));
     const results = await index.search(plain(found), query.trim(), {
