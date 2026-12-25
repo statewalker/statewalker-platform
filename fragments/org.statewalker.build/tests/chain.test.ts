@@ -335,6 +335,24 @@ test("a fragment installed meanwhile: the next workspace goes on with the same p
   expect(ran).toEqual(["words b.md", "letters b.md"]);
 });
 
+test("work left by a replaced workspace is taken up in a few writes, however much it is", async () => {
+  const files = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`f${i}.md`, `# F${i}\n`]));
+  const a = await site(files, mkdtempSync(join(tmpdir(), "chain-")));
+  gate.delay = 20;
+  void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
+  await until(async () => ran.some((r) => r.startsWith("words")));
+  await a.h.api("runtime", "alice/build", "install", extra.id);
+  gate.delay = 0;
+  const left = 200 - ran.filter((r) => r.startsWith("letters")).length;
+  expect(left).toBeGreaterThan(100);
+  const commits = vi.spyOn(FilesKV.prototype, "commit");
+  await ready(a);
+  const count = commits.mock.calls.length;
+  commits.mockRestore();
+  expect(count).toBeLessThan(left);
+  expect(Object.keys(await rows(a, "letters"))).toHaveLength(200);
+}, 60_000);
+
 test("long work goes on as the runtime's job, and ends after a restart of the host", async () => {
   Object.assign(LIMITS, { budgetMs: 0, stepMs: 0 });
   const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}.md`, `# F${i}\n`]));
