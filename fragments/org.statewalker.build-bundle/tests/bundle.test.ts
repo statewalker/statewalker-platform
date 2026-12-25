@@ -14,6 +14,7 @@ import {
 import { ReadFile, StatFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
+import { esbuild } from "../src/esbuild.js";
 import { RT, start, until } from "./app.js";
 
 const SITE = "resource://w/api";
@@ -199,4 +200,8 @@ test("a source made narrower than the output folder takes every output away: no 
     const { exists } = await app.ok<{ exists: boolean }>(app.alice, StatFile, { uri });
     expect(exists, uri).toBe(false);
   }
+});
+
+test("esbuild on Node says its version: the Astro builder fetches the WASM of the same", async () => {
+  expect((await esbuild()).version).toMatch(/^\d+\.\d+\.\d+$/);
 });

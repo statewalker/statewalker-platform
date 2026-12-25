@@ -5,7 +5,7 @@
 
 import type * as Esbuild from "esbuild-wasm";
 
-export type EsbuildApi = Pick<typeof Esbuild, "build" | "transform">;
+export type EsbuildApi = Pick<typeof Esbuild, "build" | "transform" | "version">;
 
 let loader: (() => Promise<EsbuildApi>) | undefined;
 let loaded: Promise<EsbuildApi> | undefined;
@@ -37,7 +37,7 @@ const onNode = () =>
  * Durable Object perhaps, whose storage it may not read. Each build's callbacks get the context
  * the build was asked in.
  */
-function inCallersContext({ build, transform }: EsbuildApi): EsbuildApi {
+function inCallersContext(api: EsbuildApi): EsbuildApi {
   const { AsyncResource } = process.getBuiltinModule("node:async_hooks");
   const bound = (plugin: Esbuild.Plugin): Esbuild.Plugin => ({
     ...plugin,
@@ -52,9 +52,10 @@ function inCallersContext({ build, transform }: EsbuildApi): EsbuildApi {
       }),
   });
   return {
-    transform,
+    // the rest as it is: the Astro builder reads its version, to fetch the WASM of the same
+    ...api,
     build: ((options: Esbuild.BuildOptions) =>
-      build(
+      api.build(
         options.plugins ? { ...options, plugins: options.plugins.map(bound) } : options,
       )) as EsbuildApi["build"],
   };
