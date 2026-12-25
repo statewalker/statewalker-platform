@@ -30,6 +30,7 @@ function corpusOf(text: string): Corpus {
     key: text,
     files: ["a.md"],
     unread: [],
+    passages,
     has: (hash) => hash === text,
     finder: new Finder(passages, (p) => p.piece.text),
     stands: ({ quote }) => plain(text).includes(plain(quote)),
