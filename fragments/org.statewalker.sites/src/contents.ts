@@ -99,7 +99,7 @@ export function pageFile(href: string): string | undefined {
 }
 
 /** An item's title, its page's address if it links one, and what follows. */
-function itemOf(text: string): { title: string; href?: string; description?: string } {
+export function itemOf(text: string): { title: string; href?: string; description?: string } {
   if (text.startsWith("[")) {
     const close = text.indexOf("](");
     const end = close < 0 ? -1 : text.indexOf(")", close);
@@ -218,9 +218,10 @@ export function fileFor(title: string, taken: Set<string>): string {
   }
 }
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 /** A title in a link, or before a colon. */
-const titleOf = (text: string) => oneLine(text).replace(/[[\]]/g, "").replaceAll(": ", " – ");
+export const titleOf = (text: string) =>
+  oneLine(text).replace(/[[\]]/g, "").replaceAll(": ", " – ");
 
 /** The contents page of a new site. */
 export function writeContents(

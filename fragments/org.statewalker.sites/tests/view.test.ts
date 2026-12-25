@@ -31,7 +31,7 @@ test("a site is listed with its state and its one button, through its writing", 
   const { tab, id, now, row, go } = await page(a);
   await tab.until(() => row()?.detail);
   expect(row()).toMatchObject({
-    open: [{ title: "About the works", uri: `${SITE}/contents.md` }],
+    open: [{ title: "About the works", uri: SITE }],
     name: [],
     detail: "Pages to write: 2 of 2",
     next: [{ label: "Write", go: "write", at: SITE }],

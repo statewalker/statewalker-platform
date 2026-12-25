@@ -8,12 +8,27 @@ import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { OpenResource } from "@statewalker/system.files/api";
 import { CancelJob } from "@statewalker/system.jobs/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { NewSite, SITES_TYPE, SitesChanged, WriteSite } from "./api.js";
-import { whose } from "./commands.js";
+import {
+  CONTENTS_TYPE,
+  EditContents,
+  type EditInput,
+  NewSite,
+  ShowContents,
+  SITES_TYPE,
+  SitesChanged,
+  SOURCES,
+  type SourceRow,
+  TOPICS,
+  type TopicRow,
+  WriteSite,
+} from "./api.js";
+import { problemsOf, whose } from "./commands.js";
 import { CONTENTS } from "./contents.js";
-import { overview, type SiteLine } from "./overview.js";
-import { sayIn } from "./sites.js";
-import type { Say } from "./texts.js";
+import { addressOf, countOf, siteAt, textAt } from "./corpus.js";
+import { rowsOf } from "./edit.js";
+import { type Asker, lineOf, overview, type SiteLine } from "./overview.js";
+import { sayIn, sitesOf } from "./sites.js";
+import { type Say, TEXTS, type TextKey } from "./texts.js";
 
 /** What a member may do here now; undefined once they are no longer one. */
 function memberOf(ctx: Ctx, user: string) {
@@ -25,6 +40,11 @@ function memberOf(ctx: Ctx, user: string) {
     return undefined;
   }
 }
+
+const askerOf = (member: NonNullable<ReturnType<typeof memberOf>>, user: string): Asker => ({
+  may: member.may,
+  stops: (starter) => member.level === "admin" || starter === user,
+});
 
 const detailOf = (say: Say, site: SiteLine) =>
   say(site.state === "writing" && !site.page ? "view.starting" : `view.${site.state}`, {
@@ -55,16 +75,11 @@ export const sitesType = viewType({
     const say = await sayIn(ctx.workspace);
     const member = memberOf(ctx, user);
     const acts = !!member && member.level !== "read";
-    const sites = member
-      ? await overview(ctx.workspace, {
-          may: member.may,
-          stops: (starter) => member.level === "admin" || starter === user,
-        })
-      : [];
+    const sites = member ? await overview(ctx.workspace, askerOf(member, user)) : [];
     data.labels = { new: say("view.new") };
     data.make = acts ? [{}] : [];
     data.sites = sites.map((site) => ({
-      open: acts ? [{ title: site.title, uri: `${site.uri}/${CONTENTS}` }] : [],
+      open: acts ? [{ title: site.title, uri: site.uri }] : [],
       name: acts ? [] : [{ title: site.title }],
       detail: detailOf(say, site),
       next: acts ? buttonOf(say, site) : [],
@@ -102,19 +117,164 @@ export const sitesType = viewType({
             ctx.get(Workbench).notify("error", r.error.message, user ? { user } : {});
         });
     },
+    /** The site's contents, to edit. */
+    async open({ object, input, ctx }) {
+      const r = await ctx.command(ShowContents).settle({ uri: String(input.at) });
+      object.data.status = "value" in r ? "" : r.error.message;
+    },
+    go,
+  },
+});
+
+/** A site's one button: stops its job, writes it, or opens its report. */
+async function go({
+  object,
+  input,
+  ctx,
+}: {
+  object: { data: Record<string, unknown> };
+  input: Record<string, unknown>;
+  ctx: Ctx;
+}) {
+  const at = String(input.at);
+  const r =
+    input.go === "stop"
+      ? await ctx.command(CancelJob).settle({ job: at })
+      : input.go === "write"
+        ? await ctx.command(WriteSite).settle({ uri: at })
+        : await ctx.command(OpenResource).settle({ uri: at });
+  object.data.status = "value" in r ? "" : r.error.message;
+}
+
+/** The texts of the tree, which draws them itself. */
+const TREE_TEXTS = (Object.keys(TEXTS) as TextKey[]).filter((k) => k.startsWith("contents."));
+
+/** A site's contents, one view per member and site (`params`): the tree of its topics, drawn by
+ * the client half, the files it is written from, and the site's one button. Every change is a
+ * call of `edit`, which asks for what it needs in the workbench's dialog. */
+export const contentsType = viewType({
+  type: CONTENTS_TYPE,
+  title: "Contents",
+  icon: "list",
+  place: { zone: "main" },
+  on: [SitesChanged],
+  data: ["labels", "heading", "detail", "next", "acts", "topics", "sources", "when", "status"],
+  async load({ data, params }, ctx) {
+    const { workspace } = ctx;
+    const user = String(params?.user ?? "");
+    const say = await sayIn(workspace);
+    const member = memberOf(ctx, user);
+    const place = await siteAt(workspace, addressOf(String(params?.site))).catch(() => undefined);
+    const page = place && addressOf(`${place.uri}/${CONTENTS}`);
+    const seen = !!page && !!member && member.may(page) !== "hidden";
+    data.status ??= "";
+    data.labels = {
+      ...Object.fromEntries(TREE_TEXTS.map((k) => [k, say(k)])),
+      page: say("contents.add.page"),
+      text: say("contents.text"),
+      sources: say("contents.sources"),
+      change: say("contents.sources.change"),
+    };
+    if (!seen) {
+      Object.assign(data, { heading: "", acts: [], next: [], topics: [], sources: [], when: [] });
+      data.detail = say("view.none.read");
+      return;
+    }
+    const [text = "", line, { contents, pages }] = await Promise.all([
+      textAt(workspace, `${place.uri}/${CONTENTS}`),
+      lineOf(workspace, place, askerOf(member, user)),
+      sitesOf(workspace).status(place),
+    ]);
+    const acts = member.level !== "read" && line.writable;
+    data.heading = say("contents.heading", { site: line.title });
+    data.detail = detailOf(say, line);
+    data.next = member.level === "read" ? [] : buttonOf(say, line);
+    data.acts = acts ? [{ uri: page }] : [];
+    data.topics = rowsOf(text).map((x): TopicRow => {
+      const state = pages.find((p) => p.page.file === x.file)?.state;
+      return {
+        at: x.id,
+        depth: x.depth,
+        title: x.title,
+        description: x.description,
+        ...(x.file && { uri: addressOf(`${place.uri}/${x.file}`) }),
+        ...(state && state !== "current" && { state: say(`state.${state}`) }),
+        ...(x.problem && {
+          problem: problemsOf(say, [{ line: x.line + 1, problem: x.problem, text: x.title }])[0],
+        }),
+      };
+    });
+    const counts = await countOf(workspace, place, contents.sources, () =>
+      workspace.publish(SitesChanged, {}),
+    );
+    data.sources = contents.sources.map(
+      (source, i): SourceRow => ({
+        source,
+        files: counts
+          ? say(source.startsWith("!") ? "contents.source.leaves" : "contents.source.takes", {
+              count: counts[i],
+            })
+          : "",
+      }),
+    );
+    const other = contents.onChange === "mark" ? "rewrite" : "mark";
+    data.when = [
+      { text: say(`contents.when.${contents.onChange}`), to: say(`contents.when.to.${other}`) },
+    ];
+  },
+  components: () => [
+    column("root", ["head", "detail", "status", "tree", "acts", "files", "sources", "when"]),
+    row("head", ["heading", "next"], { justify: "spaceBetween" }),
+    text("heading", bind("/heading"), "h4"),
+    list("next", "go", "/next"),
+    ...act("go", bind("label"), "go", { go: bind("go"), at: bind("at") }),
+    text("detail", bind("/detail"), "caption"),
+    text("status", bind("/status"), "caption"),
+    { id: "tree", component: TOPICS },
+    list("acts", "act", "/acts"),
+    row("act", ["add", "change", "text"]),
+    ...act("add", bind("/labels/page"), "edit", { do: "add" }),
+    ...act("change", bind("/labels/change"), "edit", { do: "sources" }),
+    ...act("text", bind("/labels/text"), "open", { at: bind("uri") }),
+    text("files", bind("/labels/sources"), "h5"),
+    { id: "sources", component: SOURCES },
+    list("when", "rule", "/when"),
+    column("rule", ["rule.text", "rule.acts"]),
+    text("rule.text", bind("text"), "caption"),
+    list("rule.acts", "rule.act", "/acts"),
+    ...act("rule.act", bind("/when/0/to"), "edit", { do: "when" }),
+  ],
+  actions: {
+    /** A change: it may ask first, so the view does not wait for it (it does nothing else while
+     * an action of it runs). */
+    async edit({ object, input, ctx }) {
+      const user = whose(ctx);
+      const {
+        do: what,
+        at,
+        to,
+        under,
+        page,
+      } = input as Record<string, string | undefined> & Pick<EditInput, "do" | "to">;
+      void ctx
+        .command(EditContents)
+        .settle({
+          uri: addressOf(String(object.params?.site)),
+          do: what,
+          ...(at !== undefined && { at }),
+          ...(to !== undefined && { to }),
+          ...(under !== undefined && { under: under === "yes" }),
+          ...(page !== undefined && { page: page === "yes" }),
+        })
+        .then((r) => {
+          if (!("value" in r))
+            ctx.get(Workbench).notify("error", r.error.message, user ? { user } : {});
+        });
+    },
     async open({ object, input, ctx }) {
       const r = await ctx.command(OpenResource).settle({ uri: String(input.at) });
       object.data.status = "value" in r ? "" : r.error.message;
     },
-    async go({ object, input, ctx }) {
-      const at = String(input.at);
-      const r =
-        input.go === "stop"
-          ? await ctx.command(CancelJob).settle({ job: at })
-          : input.go === "write"
-            ? await ctx.command(WriteSite).settle({ uri: at })
-            : await ctx.command(OpenResource).settle({ uri: at });
-      object.data.status = "value" in r ? "" : r.error.message;
-    },
+    go,
   },
 });

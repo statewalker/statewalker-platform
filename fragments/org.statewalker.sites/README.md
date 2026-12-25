@@ -17,10 +17,12 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 | `list` | List Sites | read | agent, mcp |  |
 | `show` | Sites | read |  |  |
 | `status` | Site Status | read | agent, mcp | `no-site` |
+| `edit` | Edit the Contents of a Site | write | agent, mcp | `no-site`, `read-only`, `changed`, `title`, `edge`, `section`, `many`, `sources` |
+| `contents` | Contents of a Site | read |  | `no-site` |
 
 **View types**
 
-`org.statewalker.sites/sites`
+`org.statewalker.sites/sites`, `org.statewalker.sites/contents-editor`
 
 **Menu items and keys**
 
@@ -45,6 +47,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 **Halves**
 
 - Server part (its fragment instance): `start`, `active`, `ended`, `known`, `forget`.
+- Client half (`../client/client.tsx`): the components `SiteTopics`.
 - Host bindings (its server part's context): `ctx.workflows`.
 
 **Requires**
@@ -78,8 +81,10 @@ Sites the assistant writes from your files: you choose the files and a tree of t
   - **F1**: their harmonic mean.
 
   Each fact left out is listed with its file and exact words. One ticked there is not needed, and no longer counted. `add-facts` writes the pages of the others again with them, 100 for a topic at once and 240 in all; a page a person wrote is left as it is. What changed after a measurement is told as not measured until the next one, which reads only what changed. At most 2 million characters are read; the files after them are listed as unread.
-- **The Sites view** (View > Sites, `show`) lists the sites the member may read, each with its most urgent state (being written or measured, pages that failed, lines of its contents to check, pages to write, up to date) and one button for it: Stop, Try Again, Write or Report. A click on a title opens its contents. New Site… asks as `new` does, first for the project when there are several (by its name when there are more than eight). A viewer's rows have no buttons. `list` answers the same to an agent. A site is found at the top of a project, where it was written, or anywhere the chain has read.
-- **In the explorer**: where each page stands (planned, writing, out of date, nothing found, failed) and, in the context menus, Write a Site from This Folder…, Write the Site, Write This Page Again, Rewrite with a Remark…, Measure What It Uses of Its Files…, Add the Facts Left Out (on the report) and Stop Writing.
+- **The Sites view** (View > Sites, `show`) lists the sites the member may read, each with its most urgent state (being written or measured, pages that failed, lines of its contents to check, pages to write, up to date) and one button for it: Stop, Try Again, Write or Report. A click on a title opens its contents view. New Site… asks as `new` does, first for the project when there are several (by its name when there are more than eight). A viewer's rows have no buttons. `list` answers the same to an agent. A site is found at the top of a project, where it was written, or anywhere the chain has read.
+- **The contents view** (`contents`) edits `contents.md` without its text: the topics as a tree with where each page stands, the masks with how many files each takes or leaves out, and what happens when those files change. The menu of a topic renames and describes it, adds a page or a section, moves it up, down, under the one above or out, and removes it once the person agrees; its keys are Alt and the arrows, F2 and Delete. Removing a topic leaves its written page in the folder. Open as Text shows the file itself, and both follow each other. A change never starts writing. A viewer sees the tree without menus.
+- `edit` makes one such change (`do`: `title`, `describe`, `add`, `remove`, `move`, `sources` or `when`) and leaves every other line of the file as it is; an agent names the topic by the `at` that `status` gives it. A topic whose line changed since is refused rather than guessed.
+- **In the explorer**: where each page stands (planned, writing, out of date, nothing found, failed) and, in the context menus, Write a Site from This Folder…, Write the Site, Edit the Contents, Write This Page Again, Rewrite with a Remark…, Measure What It Uses of Its Files…, Add the Facts Left Out (on the report) and Stop Writing.
 - **When a source changes**, the pages of the sites written here are brought up to date by a job of the runtime's own once the files rest (setting `quiet`), at most `limit` pages at a time. A page a person edited is then only marked. With no model answering (its key is held by a page of the owner's), nothing starts until the next change or Write.
 
 ## Requires
@@ -114,6 +119,7 @@ The model does part of the verification, and can be wrong: the report says so. S
 - `tests/sites.test.ts`, with a model that follows rules: planted statements without support, with a wrong number, a wrong total or a wrong reference are removed; a change rewrites its pages only; a person's text stays; two sites that do not start each other; pages that only get marked; failures; a new site.
 - `tests/access.test.ts`: a file hidden from some of the site's readers is never used; states and actions per member; the report after a file was hidden; a run that goes on after the runtime slept, or whose steps are taken twice at once; the dialogs.
 - `tests/view.test.ts`: the Sites view through a site's writing, a failure, its removal; what each member sees; a new site asked for from it.
+- `tests/edit.test.ts`: each change of a contents page's text, and what is refused. `tests/contents.test.ts`: the contents view, its dialogs, two changes at once, a viewer. `tests/client.test.tsx`: the tree, its keys and its focus (jsdom).
 - `tests/coverage.test.ts`: the figures against a count by hand; nothing asked twice; facts ticked and added; a person's text; a file hidden since; a model that goes away; who is offered what.
 - `tests/run.test.ts`: a run stopped around a page's writing, with the page or its files changed meanwhile; a page that cannot be written; one that stood there before.
 - `tests/core.test.ts`: contents, masks, words, pages and the checks of code. `tests/contract.test.ts`: the contract and the texts in every language (de, fr, ru).
@@ -125,6 +131,6 @@ They run in the Node host. `pnpm test`.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/chat`](../../apps/chat).
 <!-- layer:end -->

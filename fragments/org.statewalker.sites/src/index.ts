@@ -10,12 +10,12 @@ import { Model } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { NOTICE_CHOICES, NOTICES_GROUP, Workbench } from "@statewalker/system.workbench/api";
-import { ID, SiteJobs, type SiteJobsApi, type WriteParams } from "./api.js";
+import { ID, SiteJobs, type SiteJobsApi, TOPICS, type WriteParams } from "./api.js";
 import { commands } from "./commands.js";
 import { fileActions, fileStatus } from "./info.js";
 import type { server } from "./server.js";
 import { LIMIT, NOTIFY, QUIET, sitesOf } from "./sites.js";
-import { sitesType } from "./views.js";
+import { contentsType, sitesType } from "./views.js";
 
 export default defineFragment({
   id: ID,
@@ -28,6 +28,7 @@ export default defineFragment({
     finish: ({ workspace, job }, params: WriteParams & { error?: string }) =>
       sitesOf(workspace).finish(job.id, params),
   },
+  client: { source: "../client/client.tsx", components: [TOPICS] },
   settings: { [NOTIFY]: "toast", [QUIET.key]: QUIET.default, [LIMIT.key]: LIMIT.default },
   contributes: [
     // a site is written as its caller's job; which job writes it, and the sites followed, are the
@@ -43,6 +44,7 @@ export default defineFragment({
     fileStatus(),
     fileActions(),
     sitesType,
+    contentsType,
     setting({
       key: NOTIFY,
       group: NOTICES_GROUP,

@@ -71,7 +71,7 @@ export async function overview(ws: Workspace, asker: Asker): Promise<SiteLine[]>
   return lines.sort((a, b) => a.title.localeCompare(b.title) || a.uri.localeCompare(b.uri));
 }
 
-async function lineOf(ws: Workspace, site: SitePlace, asker: Asker): Promise<SiteLine> {
+export async function lineOf(ws: Workspace, site: SitePlace, asker: Asker): Promise<SiteLine> {
   const sites = sitesOf(ws);
   const [{ contents, pages }, job, { run }, report] = await Promise.all([
     sites.status(site),
