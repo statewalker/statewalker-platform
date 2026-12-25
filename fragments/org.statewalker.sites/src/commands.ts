@@ -22,6 +22,7 @@ import {
   ListSites,
   MeasureSite,
   NewSite,
+  ReadSite,
   RewritePage,
   ShowContents,
   ShowSites,
@@ -29,7 +30,9 @@ import {
   SiteJobs,
   SiteStatus,
   sitesView,
+  WEBSITE_TYPE,
   WriteSite,
+  websiteView,
 } from "./api.js";
 import { CONTENTS, parseContents, writeContents } from "./contents.js";
 import {
@@ -402,20 +405,35 @@ export const commands = () => [
   command(EditContents, editContents),
   command(ShowContents, async (ctx, { uri }) => {
     const site = await siteFor(ctx, uri);
-    if (!site) return fail(ShowContents, "no-site", { uri });
-    const user = whose(ctx);
-    const surfaceId = await ctx.get(Views).open({
-      id: contentsView(user, site.uri),
-      type: CONTENTS_TYPE,
-      params: { site: site.uri, ...(user && { user }) },
-    });
-    // open already, behind another tab or a phone's drawer: it comes to the front
-    ctx
-      .get(Workbench)
-      .focus(surfaceId, user ? { user, ...(ctx.page ? { page: ctx.page } : {}) } : undefined);
-    return { surfaceId };
+    return site
+      ? shown(ctx, site, CONTENTS_TYPE, contentsView)
+      : fail(ShowContents, "no-site", { uri });
+  }),
+  command(ReadSite, async (ctx, { uri }) => {
+    const site = await siteFor(ctx, uri);
+    return site ? shown(ctx, site, WEBSITE_TYPE, websiteView) : fail(ReadSite, "no-site", { uri });
   }),
 ];
+
+/** Opens a view of a site for the caller, in front on their page: also when it is open already,
+ * behind another tab or a phone's drawer. */
+async function shown(
+  ctx: Ctx,
+  site: SitePlace,
+  type: string,
+  idOf: (user: string, site: string) => string,
+) {
+  const user = whose(ctx);
+  const surfaceId = await ctx.get(Views).open({
+    id: idOf(user, site.uri),
+    type,
+    params: { site: site.uri, ...(user && { user }) },
+  });
+  ctx
+    .get(Workbench)
+    .focus(surfaceId, user ? { user, ...(ctx.page ? { page: ctx.page } : {}) } : undefined);
+  return { surfaceId };
+}
 
 // ---- the contents ----------------------------------------------------------------------------
 

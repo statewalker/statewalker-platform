@@ -231,7 +231,6 @@ export const CONTENTS_TYPE = key("contents-editor");
 export const TOPICS = "SiteTopics";
 export const contentsView = (user: string, site: string) =>
   `site-contents:${encodeURIComponent(user)}:${encodeURIComponent(site)}`;
-/** A topic as the tree draws it. */
 /** The component of the masks a site is written from, drawn as they are written: the text component
  * would take their stars for bold. */
 export const SOURCES = "SiteSources";
@@ -241,6 +240,7 @@ export interface SourceRow {
   files: string;
 }
 
+/** A topic as the tree draws it. */
 export interface TopicRow {
   at: string;
   depth: number;
@@ -250,6 +250,27 @@ export interface TopicRow {
   uri?: string;
   state?: string;
   problem?: string;
+}
+
+/** Opens a site to read as a website: its pages with a menu, on an address of their own. */
+export const ReadSite = command("read", {
+  title: "Read as a Website",
+  access: "read",
+  input: s.strict({ uri: Site }),
+  output: s.object({ surfaceId: s.string() }),
+  errors: { "no-site": NoSite },
+});
+export const WEBSITE_TYPE = key("website");
+export const WEBSITE_PREFIX = "site-web:";
+export const websiteView = (user: string, site: string) =>
+  `${WEBSITE_PREFIX}${encodeURIComponent(user)}:${encodeURIComponent(site)}`;
+/** The component that frames the website. */
+export const WEBSITE = "SiteReader";
+/** A written page of the website, in the order of the contents. */
+export interface WebPage {
+  title: string;
+  file: string;
+  uri: string;
 }
 
 /** Where a whole site stands: the most urgent of what can be said of it. */

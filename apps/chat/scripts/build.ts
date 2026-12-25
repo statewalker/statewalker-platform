@@ -42,6 +42,17 @@ export const app: HostApp = {
   buildWorkerd,
   buildWeb,
   buildCloudflare,
+  // the address of a site read as a website, `ps-<name>.localhost` on the loopback: PeerShare's
+  // session shell, as its package builds it
+  hosts: [
+    {
+      match: /^ps-[a-z0-9-]+\.localhost$/,
+      root: new URL(
+        "../../../fragments/org.statewalker.peershare/src/assets/shell",
+        import.meta.url,
+      ).pathname,
+    },
+  ],
 };
 
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === "cloudflare") {

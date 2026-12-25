@@ -4,6 +4,7 @@
   "action.measure": "Mesurer ce qu’il utilise de ses fichiers…",
   "action.new": "Écrire un site à partir de ce dossier…",
   "action.page": "Réécrire cette page",
+  "action.read": "Lire comme un site web",
   "action.rewrite": "Réécrire avec une remarque…",
   "action.stop": "Arrêter l’écriture",
   "action.stop.measure": "Arrêter la mesure",
@@ -98,6 +99,12 @@
   "problem.bad-file": "Ligne {line} : « {text} » ne mène pas à un fichier Markdown du dossier du site",
   "problem.no-page": "Ligne {line} : « {text} » n’est sous aucune page ; une page est un sujet avec un lien",
   "problem.same-file": "Ligne {line} : « {text} » mène au même fichier qu’un autre sujet",
+  "reader.address": "Cette application n'a pas d'adresse à part pour montrer un site web.",
+  "reader.missing": "Cette page n'est pas écrite, ou vous ne pouvez pas la lire.",
+  "reader.none": "Aucune page n'est encore écrite.",
+  "reader.open": "S'ouvre dans l'application",
+  "reader.pages": "Pages",
+  "reader.window": "Ouvrir dans sa propre fenêtre",
   "ready.edit": "Modifier d’abord le sommaire",
   "ready.message": "Pages : {pages}. Fichiers à lire : {files}. Vous pouvez d’abord modifier la page du sommaire : ses sujets, ce que chacun doit contenir et les fichiers à lire.",
   "ready.title": "Écrire ses pages maintenant ?",
@@ -167,5 +174,6 @@
   "view.write": "Écrire",
   "view.writing": "Écriture de « {page} », page {at} sur {pages}",
   "views.contents-editor": "Sommaire",
-  "views.sites": "Sites"
+  "views.sites": "Sites",
+  "views.website": "Site web"
 }

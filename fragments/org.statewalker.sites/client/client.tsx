@@ -2,7 +2,7 @@
 // Tree. It changes nothing itself: a menu on each topic, and its keys, run the view's `edit`,
 // which asks in the workbench's dialog for what it needs. A viewer's tree has no menus.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Button,
@@ -19,7 +19,15 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { SOURCES, type SourceRow, TOPICS, type TopicRow } from "../src/api.js";
+import {
+  SOURCES,
+  type SourceRow,
+  TOPICS,
+  type TopicRow,
+  WEBSITE,
+  WEBSITE_PREFIX,
+} from "../src/api.js";
+import { SiteReader, setPage } from "./reader.js";
 
 interface Branch extends TopicRow {
   under: Branch[];
@@ -219,4 +227,8 @@ export function SiteSources({ client, surfaceId }: ComponentProps) {
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SOURCES, SiteSources);
   renderer.component?.(TOPICS, SiteTopics);
+  renderer.component?.(WEBSITE, SiteReader);
+  renderer.surface?.({ match: (id) => id.startsWith(WEBSITE_PREFIX), embeds: true });
 }
+
+export const start = (context: ClientContext): void => setPage(context);

@@ -13,6 +13,7 @@ import {
   EditContents,
   type EditInput,
   NewSite,
+  ReadSite,
   ShowContents,
   SITES_TYPE,
   SitesChanged,
@@ -20,6 +21,9 @@ import {
   type SourceRow,
   TOPICS,
   type TopicRow,
+  WEBSITE,
+  WEBSITE_TYPE,
+  type WebPage,
   WriteSite,
 } from "./api.js";
 import { problemsOf, whose } from "./commands.js";
@@ -29,6 +33,7 @@ import { rowsOf } from "./edit.js";
 import { type Asker, lineOf, overview, type SiteLine } from "./overview.js";
 import { sayIn, sitesOf } from "./sites.js";
 import { type Say, TEXTS, type TextKey } from "./texts.js";
+import { hashOf } from "./words.js";
 
 /** What a member may do here now; undefined once they are no longer one. */
 function memberOf(ctx: Ctx, user: string) {
@@ -158,7 +163,18 @@ export const contentsType = viewType({
   icon: "list",
   place: { zone: "main" },
   on: [SitesChanged],
-  data: ["labels", "heading", "detail", "next", "acts", "topics", "sources", "when", "status"],
+  data: [
+    "labels",
+    "heading",
+    "detail",
+    "next",
+    "read",
+    "acts",
+    "topics",
+    "sources",
+    "when",
+    "status",
+  ],
   async load({ data, params }, ctx) {
     const { workspace } = ctx;
     const user = String(params?.user ?? "");
@@ -176,7 +192,15 @@ export const contentsType = viewType({
       change: say("contents.sources.change"),
     };
     if (!seen) {
-      Object.assign(data, { heading: "", acts: [], next: [], topics: [], sources: [], when: [] });
+      Object.assign(data, {
+        heading: "",
+        acts: [],
+        next: [],
+        read: [],
+        topics: [],
+        sources: [],
+        when: [],
+      });
       data.detail = say("view.none.read");
       return;
     }
@@ -190,6 +214,8 @@ export const contentsType = viewType({
     data.detail = detailOf(say, line);
     data.next = member.level === "read" ? [] : buttonOf(say, line);
     data.acts = acts ? [{ uri: page }] : [];
+    const written = pages.some((p) => !["planned", "left"].includes(p.state));
+    data.read = written && member.level !== "read" ? [{ label: say("action.read") }] : [];
     data.topics = rowsOf(text).map((x): TopicRow => {
       const state = pages.find((p) => p.page.file === x.file)?.state;
       return {
@@ -223,7 +249,17 @@ export const contentsType = viewType({
     ];
   },
   components: () => [
-    column("root", ["head", "detail", "status", "tree", "acts", "files", "sources", "when"]),
+    column("root", [
+      "head",
+      "detail",
+      "status",
+      "tree",
+      "acts",
+      "read",
+      "files",
+      "sources",
+      "when",
+    ]),
     row("head", ["heading", "next"], { justify: "spaceBetween" }),
     text("heading", bind("/heading"), "h4"),
     list("next", "go", "/next"),
@@ -236,6 +272,8 @@ export const contentsType = viewType({
     ...act("add", bind("/labels/page"), "edit", { do: "add" }),
     ...act("change", bind("/labels/change"), "edit", { do: "sources" }),
     ...act("text", bind("/labels/text"), "open", { at: bind("uri") }),
+    list("read", "website", "/read"),
+    ...act("website", bind("label"), "read"),
     text("files", bind("/labels/sources"), "h5"),
     { id: "sources", component: SOURCES },
     list("when", "rule", "/when"),
@@ -271,10 +309,73 @@ export const contentsType = viewType({
             ctx.get(Workbench).notify("error", r.error.message, user ? { user } : {});
         });
     },
+    async read({ object, ctx }) {
+      const uri = addressOf(String(object.params?.site));
+      const r = await ctx.command(ReadSite).settle({ uri });
+      object.data.status = "value" in r ? "" : r.error.message;
+    },
     async open({ object, input, ctx }) {
       const r = await ctx.command(OpenResource).settle({ uri: String(input.at) });
       object.data.status = "value" in r ? "" : r.error.message;
     },
     go,
   },
+});
+
+const READER_TEXTS = (Object.keys(TEXTS) as TextKey[]).filter((k) => k.startsWith("reader."));
+
+/** A site read as a website, one view per member and site: its state, and the frame of its own
+ * address (the client half's `SiteReader`). The page serves the frame itself, reading the pages as
+ * its member; from here come only which pages there are, and when to draw them again (`version`). */
+export const websiteType = viewType({
+  type: WEBSITE_TYPE,
+  title: "Website",
+  icon: "globe",
+  place: { zone: "main" },
+  on: [SitesChanged],
+  data: ["title", "labels", "name", "detail", "next", "pages", "session", "version", "status"],
+  async load({ data, params }, ctx) {
+    const { workspace } = ctx;
+    const user = String(params?.user ?? "");
+    const uri = String(params?.site);
+    const say = await sayIn(workspace);
+    const member = memberOf(ctx, user);
+    const place = await siteAt(workspace, addressOf(uri)).catch(() => undefined);
+    data.status ??= "";
+    data.labels = Object.fromEntries(READER_TEXTS.map((k) => [k, say(k)]));
+    data.session = `site-${hashOf(`${user}\n${uri}`)}`;
+    if (!place || !member || member.may(addressOf(`${place.uri}/${CONTENTS}`)) === "hidden") {
+      Object.assign(data, { name: "", next: [], pages: [], version: "" });
+      data.detail = say("view.none.read");
+      return;
+    }
+    const line = await lineOf(workspace, place, askerOf(member, user));
+    const { pages } = await sitesOf(workspace).status(place);
+    const listed: WebPage[] = [];
+    const texts: string[] = [];
+    for (const { page, state } of pages) {
+      const at = addressOf(`${place.uri}/${page.file}`);
+      if (state === "left" || member.may(at) === "hidden") continue;
+      const text = await textAt(workspace, `${place.uri}/${page.file}`);
+      if (text === undefined) continue;
+      listed.push({ title: page.title, file: page.file, uri: at });
+      texts.push(page.title, text);
+    }
+    data.name = line.title;
+    data.title = `${data.title}: ${line.title}`;
+    data.detail = detailOf(say, line);
+    data.next = member.level === "read" ? [] : buttonOf(say, line);
+    data.pages = listed;
+    data.version = hashOf(texts.join("\n"));
+  },
+  components: () => [
+    column("root", ["head", "status", "site"]),
+    row("head", ["detail", "next"], { justify: "spaceBetween" }),
+    text("detail", bind("/detail"), "caption"),
+    list("next", "go", "/next"),
+    ...act("go", bind("label"), "go", { go: bind("go"), at: bind("at") }),
+    text("status", bind("/status"), "caption"),
+    { id: "site", component: WEBSITE },
+  ],
+  actions: { go },
 });

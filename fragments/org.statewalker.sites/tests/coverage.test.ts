@@ -162,9 +162,14 @@ test("it is offered once a page is written, to those who may write; one job at a
     ((await a.app.runAs(user, FileActionsFor, { uris: [uri] })) as Json).actions.map(
       (x: Json) => x.title,
     );
-  expect(await offered("alice", SITE)).toEqual(["Write the Site", "Edit the Contents"]);
+  expect(await offered("alice", SITE)).toEqual([
+    "Read as a Website",
+    "Write the Site",
+    "Edit the Contents",
+  ]);
   await a.site();
   expect(await offered("alice", SITE)).toEqual([
+    "Read as a Website",
     "Write the Site",
     "Edit the Contents",
     "Measure What It Uses of Its Files…",
@@ -175,7 +180,7 @@ test("it is offered once a page is written, to those who may write; one job at a
     open = resolve;
   });
   const measuring = measure(a);
-  await expect.poll(() => offered("alice", SITE)).toEqual(["Stop Measuring"]);
+  await expect.poll(() => offered("alice", SITE)).toEqual(["Read as a Website", "Stop Measuring"]);
   await expect(a.run(WriteSite, { uri: SITE })).rejects.toThrow("written already");
   open();
   await measuring;

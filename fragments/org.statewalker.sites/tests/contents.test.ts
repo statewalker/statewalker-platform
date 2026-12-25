@@ -4,7 +4,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
-import { EditContents, ShowContents, SiteStatus } from "../src/api.js";
+import { EditContents, ReadSite, ShowContents, SiteStatus } from "../src/api.js";
 import { type Json, ROOT, SITE, setup } from "./app.js";
 import { reset } from "./model.js";
 
@@ -170,4 +170,35 @@ test("who may only read sees the tree and changes nothing; who may not see it ge
   await tab.until(() => (tab.model(id) as Json)?.topics?.length === 0);
   expect(JSON.stringify(tab.model(id))).not.toContain("Budget");
   await expect(a.app.runAs("bob", ShowContents, { uri: SITE })).rejects.toThrow(`No ${SITE}`);
+}, 60_000);
+
+test("the website: its written pages as each member may read them, drawn again when they change", async () => {
+  const a = await setup();
+  await a.site();
+  await a.app.call("share", "carol", "viewer");
+  const open = async (user: string) => {
+    const tab = new Subscriber(user, await a.app.connect(user));
+    const { surfaceId } = (await a.app.runAs(user, ReadSite, { uri: SITE })) as Json;
+    const now = () => tab.model(surfaceId) as Json;
+    await tab.until(() => now()?.pages?.length);
+    return { tab, now };
+  };
+  const alice = await open("alice");
+  const carol = await open("carol");
+  expect(alice.now()).toMatchObject({
+    name: "About the works",
+    pages: [
+      { title: "Budget", file: "budget.md", uri: `${SITE}/budget.md` },
+      { title: "Planning", file: "planning.md" },
+    ],
+  });
+  expect(carol.now().next).toEqual([]);
+  expect(carol.now().session).not.toBe(alice.now().session);
+  expect(alice.now().session).toMatch(/^[a-z0-9-]{6,60}$/);
+  const { version } = alice.now();
+  await a.app.run(EditContents, { uri: SITE, do: "add", title: "Permits", page: true });
+  await a.write("about/permits.md", "# Permits\n\nBy hand.\n");
+  await a.write("about/contents.md", `${await a.read("about/contents.md")}\n`);
+  await alice.tab.until(() => alice.now().version !== version && alice.now().pages.length === 3);
+  await expect(a.app.run(ReadSite, { uri: "resource://notes/src" })).rejects.toThrow();
 }, 60_000);
