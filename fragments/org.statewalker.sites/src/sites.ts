@@ -9,7 +9,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID, type PageState, SiteJobs, type SiteJobsApi, type WriteParams } from "./api.js";
 import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from "./contents.js";
-import { addressOf, corpusOf, type SitePlace, siteAt, textAt } from "./corpus.js";
+import { addressOf, type Corpus, corpusOf, type SitePlace, siteAt, textAt } from "./corpus.js";
 import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
 import type { PageTexts } from "./page.js";
@@ -398,6 +398,7 @@ export class Sites {
       const said = (record.saved?.written ?? []).flatMap(([, w]) => statementsOf(w));
       const facts = said.flatMap((s) => s.facts.map((id) => record.facts[id]));
       if (facts.some((f) => !f || !corpus.stands(f))) record.mark ??= "outdated";
+      forget(record, corpus);
     }
     await this.#keep(site.uri, state);
     await this.#jobs().ended(site.uri, job);
@@ -542,6 +543,17 @@ export class Sites {
       auto: true,
     });
     if ("busy" in started) this.#pending.add(site.uri);
+  }
+}
+
+/** Evidence that went is not kept: a reader of the site may not open its file any more. What it was
+ * found in is judged anew, should it come back. */
+function forget(record: PageRecord, corpus: Corpus): void {
+  for (const [id, fact] of Object.entries(record.facts))
+    if (!corpus.stands(fact)) delete record.facts[id];
+  for (const topic of Object.values(record.topics)) {
+    topic.seen = topic.seen.filter(corpus.has);
+    topic.facts = topic.facts.filter((id) => record.facts[id]);
   }
 }
 

@@ -34,7 +34,7 @@
   "error.no-model": "Aucun modèle ne répond : son propriétaire en choisit un, et sa clé, dans les Paramètres",
   "error.no-site": "{uri} n’est pas un site",
   "error.not-a-name": "« {name} » ne peut pas nommer un dossier",
-  "error.nothing-left": "Aucun fait ne manque, ou tous sont cochés",
+  "error.nothing-left": "Aucun fait à ajouter : aucun ne manque, tous sont cochés, ou leurs sujets sont pleins",
   "error.read-only": "Vous ne pouvez pas modifier {uri}",
   "job.auto": "Mettre à jour {site}",
   "job.measure": "Mesurer {site}",

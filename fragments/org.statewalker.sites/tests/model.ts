@@ -22,6 +22,8 @@ export const model = {
   again: {} as Record<string, Planted>,
   /** Facts with one of these words are left out of a section, unless a person asked for them. */
   omit: [] as string[],
+  /** Leaves them out even then. */
+  deaf: false,
   /** Pairs of sentences that disagree. */
   disagree: [] as [string, string][],
   /** Throws for the requests it returns true for. */
@@ -37,6 +39,7 @@ export function reset(): void {
     again: {},
     disagree: [],
     omit: [],
+    deaf: false,
     fails: () => false,
     gate: Promise.resolve(),
   });
@@ -62,7 +65,8 @@ export function answer(tool: string, user: string): object {
   if (tool === "section") {
     const wanted = /^A person asked for these.*$/m.exec(user)?.[0] ?? "";
     const omitted = (m: RegExpMatchArray) =>
-      model.omit.some((w) => m[2]?.includes(w)) && !new RegExp(`Fact ${m[1]}\\b`).test(wanted);
+      model.omit.some((w) => m[2]?.includes(w)) &&
+      (model.deaf || !new RegExp(`Fact ${m[1]}\\b`).test(wanted));
     const found = [...user.matchAll(/^Fact (\d+): (.*)$/gm)].filter((m) => !omitted(m));
     const facts = found.map((m) => ({
       text: m[2],

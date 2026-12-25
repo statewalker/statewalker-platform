@@ -9,7 +9,6 @@ import {
   type Coverage,
   claimsOf,
   emptyCoverage,
-  type Figures,
   factsIn,
   figuresOf,
   passagesOf,
@@ -20,11 +19,21 @@ import {
   topicsKey,
 } from "./coverage.js";
 import { Measurer, requestsFor } from "./measure.js";
-import { emptyPage, type SiteState } from "./state.js";
+import type { Fact } from "./page.js";
+import {
+  emptyPage,
+  type PageRecord,
+  type SiteState,
+  statementsOf,
+  type TopicEvidence,
+} from "./state.js";
 import type { Say } from "./texts.js";
 import type { Worked } from "./workflow.js";
 
 const FILE = ".site/coverage.json";
+/** Facts given to a topic at once, and the most one is written from so. */
+const AT_ONCE = 100;
+const MOST = 240;
 
 /** A site as it is when one step of its job looks at it. */
 export interface SiteNow {
@@ -189,29 +198,56 @@ export class Measuring {
     );
   }
 
-  /** The facts about its topics the site leaves out and nobody ticked. */
-  async left(now: SiteNow): Promise<Figures["left"]> {
+  /** The facts left out, not ticked, that can be given to their topics, by page and topic: not on a
+   * page a person wrote, which is never written by itself, nor more than a topic can hold. */
+  async addable(now: SiteNow): Promise<Map<string, Map<string, { said: string[]; add: Fact[] }>>> {
+    const pages = new Map<string, Map<string, { said: string[]; add: Fact[] }>>();
     const coverage = await this.#coverage(now.site.uri);
-    if (!coverage) return [];
+    if (!coverage) return pages;
     await this.#ticks(now, coverage);
-    const said = await this.#claims(now);
-    return figuresOf(coverage, { contents: now.contents, corpus: now.corpus, ...said }).left;
+    const claims = await this.#claims(now);
+    const { left } = figuresOf(coverage, {
+      contents: now.contents,
+      corpus: now.corpus,
+      ...claims,
+    });
+    for (const { file } of now.contents.pages) {
+      const own = left.filter((l) => l.page === file);
+      const saved = now.state.pages[file]?.saved;
+      if (!own.length) continue;
+      if (!saved && (await this.#files(now.site.uri).read(file)) !== undefined) continue;
+      const topics = new Map<string, { said: string[]; add: Fact[] }>();
+      for (const { fact, topic } of own) {
+        const said = new Set(
+          (saved?.written ?? [])
+            .filter(([key]) => key === topic.key)
+            .flatMap(([, w]) => statementsOf(w).flatMap((s) => s.facts)),
+        );
+        const to = topics.get(topic.key) ?? { said: [...said], add: [] };
+        if (to.add.length >= AT_ONCE || to.said.length + to.add.length >= MOST) continue;
+        to.add.push(fact);
+        topics.set(topic.key, to);
+      }
+      if (topics.size) pages.set(file, topics);
+    }
+    return pages;
   }
 
-  /** Gives each fact left out to its topic, which must then have it: the pages to write. */
+  /** Gives each of them to its topic, which must then have it beside what it says already: the
+   * pages to write. */
   async give(now: SiteNow): Promise<string[]> {
-    const files = new Set<string>();
-    for (const { fact, page, topic } of await this.left(now)) {
-      now.state.pages[page] ??= emptyPage();
-      const record = now.state.pages[page];
-      if (!record) continue;
-      record.topics[topic.key] ??= { searches: [], seen: [], facts: [] };
-      const own = record.topics[topic.key] as (typeof record.topics)[string];
-      record.facts[fact.id] = fact;
-      if (!own.facts.includes(fact.id)) own.facts.push(fact.id);
-      own.wanted = [...new Set([...(own.wanted ?? []), fact.id])];
-      files.add(page);
+    const pages = await this.addable(now);
+    for (const [file, topics] of pages) {
+      now.state.pages[file] ??= emptyPage();
+      const record = now.state.pages[file] as PageRecord;
+      for (const [key, { said, add }] of topics) {
+        record.topics[key] ??= { searches: [], seen: [], facts: [] };
+        const own = record.topics[key] as TopicEvidence;
+        for (const fact of add) record.facts[fact.id] = fact;
+        own.wanted = [...new Set([...said, ...add.map((f) => f.id)])];
+        own.facts = [...new Set([...own.facts, ...own.wanted])];
+      }
     }
-    return now.contents.pages.map((p) => p.file).filter((file) => files.has(file));
+    return [...pages.keys()];
   }
 }

@@ -265,6 +265,14 @@ export function prune(coverage: Coverage, corpus: Corpus, claims: readonly Claim
     if (!passage) delete coverage.read[hash];
     else for (const fact of factsIn(passage, coverage)) facts.add(fact.id);
   }
+  // a subject named after what is gone may tell of it: the others that have it are sorted anew
+  const named = new Set(
+    Object.entries(coverage.sorted).flatMap(([id, s]) =>
+      !facts.has(id) && s.subject ? [plain(s.subject)] : [],
+    ),
+  );
+  for (const [id, s] of Object.entries(coverage.sorted))
+    if (s.subject && named.has(plain(s.subject))) delete coverage.sorted[id];
   for (const kept of [coverage.sorted, coverage.used] as Record<string, unknown>[])
     for (const id of Object.keys(kept)) if (!facts.has(id)) delete kept[id];
   const said = new Set(claims.map((c) => c.id));

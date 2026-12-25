@@ -34,7 +34,7 @@
   "error.no-model": "Kein Modell antwortet: Der Eigentümer wählt es und seinen Schlüssel in den Einstellungen",
   "error.no-site": "{uri} ist keine Website",
   "error.not-a-name": "„{name}“ kann kein Ordnername sein",
-  "error.nothing-left": "Kein Fakt fehlt, oder alle sind abgehakt",
+  "error.nothing-left": "Kein Fakt kann hinzugefügt werden: Keiner fehlt, alle sind abgehakt, oder ihre Themen sind voll",
   "error.read-only": "Sie dürfen {uri} nicht ändern",
   "job.auto": "{site} aktualisieren",
   "job.measure": "{site} messen",

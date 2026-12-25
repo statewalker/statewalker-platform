@@ -10,7 +10,7 @@ import { beforeEach, expect, test } from "vitest";
 import { AddFacts, MeasureSite, WriteSite } from "../src/api.js";
 import { percent, sharesOf } from "../src/coverage.js";
 import { TIMES } from "../src/sites.js";
-import { type Json, ROOT, SITE, setup, until } from "./app.js";
+import { type Json, ROOT, SITE, SOURCES, setup, until } from "./app.js";
 import { model, reset } from "./model.js";
 
 beforeEach(reset);
@@ -98,7 +98,7 @@ test("a fact ticked is not needed; the others are added to their pages when aske
   const after = await a.read(REPORT);
   expect(row(after, "Recall")).toContain("| 100% | 3 of the files' 3 facts");
   expect(after).toMatch(/## Ticked as not needed\n\n- \[x\] Planning starts in March\./);
-  await expect(a.run(AddFacts, { uri: SITE })).rejects.toThrow("No fact is left out");
+  await expect(a.run(AddFacts, { uri: SITE })).rejects.toThrow("No fact can be added");
   // no longer ticked: counted again
   await a.write(REPORT, (after ?? "").replace("- [x] Planning", "- [ ] Planning"));
   await measure(a);
@@ -201,6 +201,75 @@ test("measuring takes the place of an update that waits, which still comes after
   } finally {
     Object.assign(TIMES, times);
   }
+}, 60_000);
+
+test("facts are not given to a page a person wrote, nor kept once hidden", async () => {
+  const a = await setup();
+  await a.app.call("share", "carol", "viewer");
+  await a.write("about/budget.md", "# Budget\n\nMy own page.\n");
+  await a.site();
+  await measure(a);
+  const report = (await a.read(REPORT)) ?? "";
+  expect(report).toContain("- [ ] Payments of 500 euros in June.");
+  await expect(a.run(AddFacts, { uri: SITE })).rejects.toThrow("No fact can be added");
+  expect(await a.read("about/budget.md")).toBe("# Budget\n\nMy own page.\n");
+  expect(await a.read("about/.site/state.json")).not.toContain("Payments");
+}, 60_000);
+
+test("evidence of a file hidden since is forgotten, also of a page the run did not write", async () => {
+  const a = await setup();
+  await a.app.call("share", "carol", "viewer");
+  await a.site();
+  await a.app.call("setRules", [{ path: `${ROOT}/src/notes`, mode: "hidden", user: "carol" }]);
+  // only another page is written
+  await a.site({ uri: `${SITE}/planning.md`, page: true });
+  const state = JSON.parse((await a.read("about/.site/state.json")) ?? "");
+  expect(JSON.stringify(state.pages["budget.md"].facts)).not.toMatch(/bank|June/);
+  expect((await a.states())["budget.md"]).toBe("outdated");
+  await a.app.call("setRules", []);
+  await a.site();
+  expect(await a.read("about/budget.md")).toContain("500 euros in June");
+}, 60_000);
+
+test("a fact the writer left out again can be asked for again", async () => {
+  const a = await setup();
+  Object.assign(model, { omit: ["June"], deaf: true });
+  await a.site();
+  await measure(a);
+  const add = async () => a.ended((await a.run(AddFacts, { uri: SITE })).job);
+  await add();
+  await measure(a);
+  expect(row(await a.read(REPORT), "Recall")).toContain("| 75% |");
+  model.deaf = false;
+  await add();
+  expect(await a.read("about/budget.md")).toContain("500 euros in June");
+}, 60_000);
+
+test("a topic with many facts keeps those it says, and gets the others", async () => {
+  const payments = Array.from({ length: 130 }, (_, i) => `Payments of ${i + 1000} euros came.`);
+  const a = await setup(undefined, { "src/bank.txt": `${payments.join("\n")}\n` });
+  await a.site();
+  await measure(a);
+  const said = ((await a.read("about/budget.md")) ?? "").match(/Payments of \d+ euros came\. \[/g);
+  expect(said?.length).toBeLessThan(130);
+  await a.ended((await a.run(AddFacts, { uri: SITE })).job);
+  const page = await a.read("about/budget.md");
+  for (const s of said ?? []) expect(page).toContain(s);
+  await measure(a);
+  expect(row(await a.read(REPORT), "Recall")).toContain("| 100% | 130 of");
+}, 60_000);
+
+test("a subject named after a hidden file's fact goes with it", async () => {
+  const a = await setup(undefined, { ...SOURCES, "src/tiles.md": "One roof leaks.\n" });
+  await a.app.call("share", "carol", "viewer");
+  await a.site();
+  await measure(a);
+  expect(await a.read(REPORT)).toContain("**roof** (2)");
+  await a.app.call("setRules", [{ path: `${ROOT}/src/tiles.md`, mode: "hidden", user: "carol" }]);
+  await a.site();
+  expect(await a.read(REPORT)).not.toContain("**roof**");
+  await measure(a);
+  expect(await a.read(REPORT)).toContain("**roof** (1)");
 }, 60_000);
 
 test("the shares: a harmonic mean, and all is said only of all", () => {

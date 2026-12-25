@@ -132,7 +132,13 @@ export const AddFacts = command("add-facts", {
     "read-only": ReadOnly,
     "no-model": NoModel,
     busy: Busy,
-    "nothing-left": s.object({}, { description: "No fact is left out, or all are ticked" }),
+    "nothing-left": s.object(
+      {},
+      {
+        description:
+          "No fact can be added: none is left out, all are ticked, or their topics are full",
+      },
+    ),
   },
 });
 

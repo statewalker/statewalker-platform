@@ -270,7 +270,7 @@ export const commands = () => [
   command(AddFacts, async (ctx, { uri }) => {
     const { site, sites, say } = await ready(ctx, AddFacts, uri);
     const now = await sites.now(site);
-    if (!(await sites.measuring.left(now)).length) return fail(AddFacts, "nothing-left", {});
+    if (!(await sites.measuring.addable(now)).size) return fail(AddFacts, "nothing-left", {});
     const started = await sites.start(
       say("job.write", { site: now.contents.title || site.name }),
       { site: site.uri, mode: "write", facts: true },
