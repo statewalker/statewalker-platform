@@ -21,15 +21,18 @@ import {
   type FileStatusEntry,
   FilesInfo,
   MAX_INFO,
+  type Preview,
   type Progress,
   type Severity,
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
+import { readContent } from "./content.js";
+import { draw } from "./thumbnails.js";
 
-/** The least time between two questions, and how long a first one waits for the rest of the rows
- * (ms). */
-const PACE = { between: 250, first: 40 };
+/** The least time between two questions, longer for many files in detail (their previews), and how
+ * long a first one waits for the rest of the rows (ms). */
+const PACE = { between: 250, detailed: 1000, first: 40 };
 /** How long work goes on before its bar shows: a short one never flashes (ms). */
 const SHOWN_AFTER = 500;
 /** The least time between two reads of a preview's bytes (ms). */
@@ -88,7 +91,8 @@ export function useFileInfo(uris: string[], stamp: unknown, detailed = false): K
     const schedule = () => {
       if (!live) return;
       clearTimeout(timer);
-      const wait = Math.max(PACE.first, pace.current.last + PACE.between - Date.now());
+      const between = detailed && wanted.current.length > 1 ? PACE.detailed : PACE.between;
+      const wait = Math.max(PACE.first, pace.current.last + between - Date.now());
       timer = setTimeout(() => void ask(), wait);
     };
     plan.current = schedule;
@@ -276,11 +280,12 @@ function RunButton({ p, run }: { p: ComponentProps; run: Run }) {
   );
 }
 
-/** Reads a resource's bytes as the page's member, once the page shows its runtime. */
-let read: ((uri: string) => Promise<Uint8Array | undefined>) | undefined;
-export const readsContent = (reader: NonNullable<typeof read>) => {
-  read = reader;
-};
+/** An image is shown as it is, any other file by the picture a client half draws of it. */
+async function pictureOf({ uri, mime }: Preview): Promise<Blob | undefined> {
+  if (!mime.startsWith("image/")) return draw({ uri, mime });
+  const bytes = await readContent(uri).catch(() => undefined);
+  return bytes?.length ? new Blob([bytes.slice()], { type: mime }) : undefined;
+}
 
 /** The preview's image, from a blob URL; nothing until it is read, or if it cannot be. The image
  * stays while its next version is read. */
@@ -315,11 +320,11 @@ function PreviewImage({
       }
       busy = true;
       stale = false;
-      const bytes = await read?.(uri).catch(() => undefined);
+      const picture = await pictureOf({ uri, mime });
       if (!live) return;
-      if (bytes?.length) {
+      if (picture) {
         const before = made;
-        made = URL.createObjectURL(new Blob([bytes.slice()], { type: mime }));
+        made = URL.createObjectURL(picture);
         setUrl(made);
         if (before) URL.revokeObjectURL(before);
       }

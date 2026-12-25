@@ -5,15 +5,16 @@ import { THUMBNAIL } from "@statewalker/fragment.office/frame";
 import { useEffect, useState } from "react";
 import type { Engine } from "./engine.js";
 
-/** The size of a page's thumbnail, turned as the page is, within the strip's. */
+/** The size of a page's thumbnail, turned as the page is, within the strip's or another's. */
 export function thumbnailSize(
   { size, rotation: own }: Pick<PdfPageObject, "size" | "rotation">,
   rotation: Rotation,
+  within: { width: number; height: number } = THUMBNAIL,
 ): { width: number; height: number; scale: number } {
   const turned = (own + rotation) % 2 === 1;
   const width = Math.max(1, turned ? size.height : size.width);
   const height = Math.max(1, turned ? size.width : size.height);
-  const scale = Math.min(THUMBNAIL.width / width, THUMBNAIL.height / height);
+  const scale = Math.min(within.width / width, within.height / height);
   return {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale)),

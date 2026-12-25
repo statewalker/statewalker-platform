@@ -30,7 +30,7 @@ import { CopyValue } from "./copy-value.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
 import { SettingsDialog } from "./settings-dialog.js";
-import { pageItems, pageSurfaces } from "./surfaces.js";
+import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
@@ -222,5 +222,6 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     },
     surface: (info) => pageSurfaces.add(info),
     pageItems: (menu, items) => pageItems.add(menu, items),
+    thumbnail: (mime, draw) => pageThumbnails.add(mime, draw),
   };
 }

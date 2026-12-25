@@ -966,6 +966,7 @@ export type Field = Infer<typeof FieldSchema>;
 const PreviewSchema = s.object({
   /** The image to show: a resource the page reads through the content route. */
   uri: s.string(),
+  /** An image's, or one a client half draws thumbnails of (`ClientRenderer.thumbnail`). */
   mime: s.string(),
 });
 /** A picture of a file. */
