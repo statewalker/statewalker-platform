@@ -281,7 +281,14 @@ export function editedLink(editor: Editor): Edited | undefined {
 
 /** Whether a text is an address as it stands, not words to look for. */
 const isAddress = (text: string) =>
-  /^(?:[a-z][a-z0-9+.-]*:|\/|\.{1,2}\/|www\.)/i.test(text) || /\/|%\d/.test(text);
+  /^(?:[a-z][a-z0-9+.-]*:|\/|\.{1,2}\/|www\.|#)/i.test(text) || /%[\da-f]{2}/i.test(text);
+
+/** An address as typed, without what would end it in Markdown. */
+const typedAddress = (text: string) =>
+  (/^www\./i.test(text) ? `https://${text}` : text).replace(
+    /[\s<>()\\]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
+  );
 
 export function LinkField({
   edited,
@@ -297,17 +304,19 @@ export function LinkField({
   const [text, setText] = useState(was);
   const [items, setItems] = useState<readonly Target[]>([]);
   const [selected, setSelected] = useState(0);
+  /** What is looked up for the text in the field, until another is typed or the field closes. */
+  const lookup = useRef<Promise<readonly Target[]> | undefined>(undefined);
   useEffect(() => {
-    let live = true;
     setItems([]);
     setSelected(0);
-    if (text === was || !text.trim() || isAddress(text)) return;
-    void links
-      .targets(text)
-      .catch(() => [])
-      .then((found) => live && setItems(found));
+    const asked: Promise<readonly Target[]> =
+      text === was || !text.trim() || isAddress(text.trim())
+        ? Promise.resolve([])
+        : links.targets(text).catch(() => []);
+    lookup.current = asked;
+    void asked.then((found) => lookup.current === asked && setItems(found));
     return () => {
-      live = false;
+      lookup.current = undefined;
     };
   }, [text, was, links]);
   const { at, link } = edited;
@@ -335,11 +344,14 @@ export function LinkField({
       editor.send({ type: "annotation.add", annotation: { name: "link", value: { href } }, at });
     done();
   };
-  const pick = (index: number) => {
-    const item = items[index];
+  const pick = async (index: number) => {
+    // Enter may come before the answer: the name typed is still what is meant
+    const asked = lookup.current;
+    const item = items[index] ?? (await asked)?.[index];
+    if (lookup.current !== asked) return;
     if (item) return put(item.href, item.label);
-    const href = text.trim();
-    put(/^www\./i.test(href) ? `https://${href}` : href, href);
+    if (text === was) return done();
+    put(typedAddress(text.trim()), text.trim());
   };
   return (
     <Beside at={edited.rect} width={380}>
@@ -357,7 +369,7 @@ export function LinkField({
           onKeyDown={(e) => {
             const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
             if (step && items.length) setSelected((selected + step + items.length) % items.length);
-            else if (e.key === "Enter" && !e.nativeEvent.isComposing) pick(selected);
+            else if (e.key === "Enter" && !e.nativeEvent.isComposing) void pick(selected);
             else if (e.key === "Escape") done();
             else return;
             e.preventDefault();
@@ -385,7 +397,7 @@ export function LinkField({
           selected={selected}
           label={t("suggest.links", {}, "Notes and files")}
           onSelect={setSelected}
-          onPick={pick}
+          onPick={(index) => void pick(index)}
         />
       ) : null}
     </Beside>
