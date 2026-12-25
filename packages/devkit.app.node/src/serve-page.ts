@@ -33,7 +33,7 @@ const APART = /^sbx-[^.]*\.localhost$/;
 const APART_POLICY =
   "connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
 
-const hostnameOf = (host: string | undefined) => (host ?? "").replace(/:\d+$/, "").toLowerCase();
+const hostnameOf = (host: string | undefined) => (host ?? "").replace(/\.?(:\d+)?$/, "").toLowerCase();
 
 /** A connection's kind: the page's views, the runtime's events, or the page's storages. */
 export type ConnectionKind = "runtime" | "events" | "storage";
