@@ -53,11 +53,13 @@ import {
   ToolbarButton,
   Tree,
 } from "@statewalker/core.ui.view-shadcn";
+import type { Preview } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Refresh } from "../src/api.js";
 import { columnsOf, offeredFor, RowInfo, useFileInfo, useStatusMenu } from "./file-info.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
+import { Thumbnail } from "./thumbnails.js";
 import { type LongPress, longPress } from "./touch.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -699,12 +701,14 @@ export function FilePanel(p: ComponentProps) {
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
   const select = (uris: string[]) => act("select", { uris });
   const entries = rows.filter((r) => r.kind !== "up");
-  const visible = useVisibleRows(list);
+  const tiles = model.look === "thumbnails";
+  const visible = useVisibleRows(list, tiles);
   const info = useFileInfo(
     entries.slice(visible.first, visible.last).map((r) => str(r.uri)),
     model.info,
+    tiles,
   );
-  const columns = columnsOf(info);
+  const columns = tiles ? [] : columnsOf(info);
   // the keyboard cursor follows the selection that arrives from elsewhere
   useEffect(() => {
     if (selection.length && !selection.includes(cursor ?? ""))
@@ -738,17 +742,22 @@ export function FilePanel(p: ComponentProps) {
 
   return (
     <div className="flex flex-col gap-2" data-folder={model.folder}>
-      <nav
-        className="flex flex-wrap items-center gap-0.5 text-sm"
-        aria-label={t("panel.breadcrumb", "Breadcrumb")}
-      >
-        {(model.crumbs ?? []).map((c: Json, i: number) => (
-          <span key={c.uri} className="flex items-center gap-0.5">
-            {i > 0 ? <Icon name="chevron-right" className="size-3 text-muted-foreground" /> : null}
-            <Crumb p={p} uri={c.uri} label={c.label} last={i === model.crumbs.length - 1} />
-          </span>
-        ))}
-      </nav>
+      <div className="flex items-start gap-1">
+        <nav
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 text-sm"
+          aria-label={t("panel.breadcrumb", "Breadcrumb")}
+        >
+          {(model.crumbs ?? []).map((c: Json, i: number) => (
+            <span key={c.uri} className="flex items-center gap-0.5">
+              {i > 0 ? (
+                <Icon name="chevron-right" className="size-3 text-muted-foreground" />
+              ) : null}
+              <Crumb p={p} uri={c.uri} label={c.label} last={i === model.crumbs.length - 1} />
+            </span>
+          ))}
+        </nav>
+        <PanelOptions model={model} tiles={tiles} act={act} />
+      </div>
       {/* biome-ignore lint/a11y/useSemanticElements: a file list with keys, as apps/files' panel */}
       <div
         ref={list}
@@ -758,7 +767,10 @@ export function FilePanel(p: ComponentProps) {
         tabIndex={0}
         className={cn(
           // the rest of the panel's height (`sw-fill`, the shell's styles)
-          "group/list sw-fill flex flex-col overflow-auto rounded-md text-sm outline-none",
+          "group/list sw-fill overflow-auto rounded-md text-sm outline-none",
+          tiles
+            ? "grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] content-start gap-1"
+            : "flex flex-col",
           !rows.some((r) => r.uri === cursor) && "focus-visible:ring-2 focus-visible:ring-ring/50",
           panelDrop.over && "ring-1 ring-primary",
         )}
@@ -774,13 +786,17 @@ export function FilePanel(p: ComponentProps) {
             setCursor(row.uri);
             if (row.kind !== "up") select([row.uri]);
           };
-          if (e.key === "ArrowDown") move(at + 1);
-          else if (e.key === "ArrowUp") move(at - 1);
+          const line = tiles && list.current ? tilesPerLine(list.current) : 1;
+          const back = getComputedStyle(e.currentTarget).direction === "rtl" ? 1 : -1;
+          if (e.key === "ArrowDown") move(at + line);
+          else if (e.key === "ArrowUp") move(at - line);
+          else if (tiles && e.key === "ArrowLeft") move(at + back);
+          else if (tiles && e.key === "ArrowRight") move(at - back);
           else if (e.key === "Home") move(0);
           else if (e.key === "End") move(rows.length - 1);
           else if (e.key === "PageDown") move(at + 10);
           else if (e.key === "PageUp") move(at - 10);
-          else if (e.key === "Enter" && rows[at]) open(rows[at]);
+          else if (e.key === "Enter" && !e.altKey && rows[at]) open(rows[at]);
           else if (e.key === "Backspace" && rows[0]?.kind === "up") open(rows[0]);
           else if (e.key.toLowerCase() === "a" && (e.ctrlKey || e.metaKey))
             select(entries.map((r) => r.uri));
@@ -789,44 +805,47 @@ export function FilePanel(p: ComponentProps) {
           e.stopPropagation();
         }}
       >
-        {/* biome-ignore lint/a11y/useSemanticElements: the grid's header row */}
-        {/* biome-ignore lint/a11y/useFocusableInteractive: its buttons take the focus */}
-        <div
-          role="row"
-          className="sticky top-0 z-10 flex items-center gap-2 bg-background px-2 py-1.5 text-xs font-medium text-muted-foreground"
-        >
-          {COLUMNS.map((c) => (
-            // biome-ignore lint/a11y/useSemanticElements: a sortable column header of the grid
-            <button
-              key={c.by}
-              type="button"
-              role="columnheader"
-              className={cn(
-                "flex items-center gap-1 text-start hover:text-foreground",
-                c.className,
-                c.by === "size" && "justify-end",
-              )}
-              onClick={() => act("sort", { by: c.by })}
-            >
-              {t(`panel.column.${c.by}`, c.label)}
-              {model.sort?.by === c.by ? (
-                <Icon name={model.sort.desc ? "chevron-down" : "arrow-up"} className="size-3" />
-              ) : null}
-            </button>
-          ))}
-          {columns.map((c) => (
-            // biome-ignore lint/a11y/useSemanticElements: a column header of the grid
-            // biome-ignore lint/a11y/useFocusableInteractive: it does not sort, so it takes no focus
-            <span key={c.id} role="columnheader" className="w-32 truncate max-lg:hidden">
-              {c.title}
-            </span>
-          ))}
-        </div>
+        {tiles ? null : (
+          // biome-ignore lint/a11y/useSemanticElements: the grid's header row
+          // biome-ignore lint/a11y/useFocusableInteractive: its buttons take the focus
+          <div
+            role="row"
+            className="sticky top-0 z-10 flex items-center gap-2 bg-background px-2 py-1.5 text-xs font-medium text-muted-foreground"
+          >
+            {COLUMNS.map((c) => (
+              // biome-ignore lint/a11y/useSemanticElements: a sortable column header of the grid
+              <button
+                key={c.by}
+                type="button"
+                role="columnheader"
+                className={cn(
+                  "flex items-center gap-1 text-start hover:text-foreground",
+                  c.className,
+                  c.by === "size" && "justify-end",
+                )}
+                onClick={() => act("sort", { by: c.by })}
+              >
+                {t(`panel.column.${c.by}`, c.label)}
+                {model.sort?.by === c.by ? (
+                  <Icon name={model.sort.desc ? "chevron-down" : "arrow-up"} className="size-3" />
+                ) : null}
+              </button>
+            ))}
+            {columns.map((c) => (
+              // biome-ignore lint/a11y/useSemanticElements: a column header of the grid
+              // biome-ignore lint/a11y/useFocusableInteractive: it does not sort, so it takes no focus
+              <span key={c.id} role="columnheader" className="w-32 truncate max-lg:hidden">
+                {c.title}
+              </span>
+            ))}
+          </div>
+        )}
         {rows.map((row) => (
           <PanelRow
             key={row.uri + row.name}
             p={p}
             row={row}
+            preview={tiles ? { of: info.get(str(row.uri))?.preview } : undefined}
             info={
               row.kind === "up" ? null : (
                 <RowInfo info={info.get(str(row.uri))} name={str(row.name)} show={statuses.show} />
@@ -870,15 +889,17 @@ export function FilePanel(p: ComponentProps) {
 }
 
 /** The entries of a panel in view (and some around them), by the height of its rows. */
-function useVisibleRows(list: React.RefObject<HTMLDivElement | null>) {
+function useVisibleRows(list: React.RefObject<HTMLDivElement | null>, tiles: boolean) {
   const [shown, setShown] = useState({ first: 0, last: 60 });
   useEffect(() => {
     const el = list.current;
     if (!el) return;
     const update = () => {
       const height = el.querySelector("[data-uri]")?.getBoundingClientRect().height || 28;
-      const first = Math.max(0, Math.floor(el.scrollTop / height) - OVERSCAN.draw);
-      const last = Math.ceil((el.scrollTop + el.clientHeight) / height) + OVERSCAN.draw;
+      const line = tiles ? tilesPerLine(el) : 1;
+      const more = tiles ? 1 : OVERSCAN.draw;
+      const first = Math.max(0, Math.floor(el.scrollTop / height) - more) * line;
+      const last = (Math.ceil((el.scrollTop + el.clientHeight) / height) + more) * line;
       setShown((s) => (s.first === first && s.last === last ? s : { first, last }));
     };
     update();
@@ -889,8 +910,66 @@ function useVisibleRows(list: React.RefObject<HTMLDivElement | null>) {
       el.removeEventListener("scroll", update);
       resize.disconnect();
     };
-  }, [list]);
+  }, [list, tiles]);
   return shown;
+}
+
+/** How many tiles a line of thumbnails holds. */
+function tilesPerLine(list: HTMLElement): number {
+  return getComputedStyle(list).gridTemplateColumns.split(" ").length;
+}
+
+/** A panel's "…" menu: rows with their details or thumbnails, and what they are sorted by (the
+ * columns' headers do it too, where there are columns). */
+function PanelOptions(p: { model: Json; tiles: boolean; act(name: string, context?: Json): void }) {
+  const t = useT();
+  const [at, setAt] = useState<{ x: number; y: number }>();
+  const labels: Json = p.model.labels ?? {};
+  const label = str(labels.options);
+  const looks = [
+    { look: "details", label: str(labels.details), icon: "list", on: !p.tiles },
+    { look: "thumbnails", label: str(labels.thumbnails), icon: "image", on: p.tiles },
+  ];
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground"
+        title={label}
+        aria-label={label}
+        aria-haspopup="menu"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt({ x: r.left, y: r.bottom + 4 });
+        }}
+      >
+        <Icon name="ellipsis" plain />
+      </Button>
+      {at ? (
+        <PointMenu
+          label={label}
+          at={at}
+          items={[
+            ...looks.map(({ look, label, icon, on }) => ({
+              label,
+              icon,
+              ...(on ? { hint: "✓" } : {}),
+              onSelect: () => p.act("look", { look }),
+            })),
+            ...COLUMNS.map(({ by, label }, i) => ({
+              label: t(`panel.column.${by}`, label),
+              separator: i === 0,
+              ...(p.model.sort?.by === by ? { hint: p.model.sort.desc ? "↓" : "↑" } : {}),
+              onSelect: () => p.act("sort", { by }),
+            })),
+          ]}
+          onClose={() => setAt(undefined)}
+        />
+      ) : null}
+    </>
+  );
 }
 
 function Crumb({
@@ -924,6 +1003,7 @@ function Crumb({
 function PanelRow({
   p,
   row,
+  preview,
   info,
   extra,
   cursor,
@@ -936,6 +1016,8 @@ function PanelRow({
 }: {
   p: ComponentProps;
   row: Json;
+  /** Drawn as a tile, with its thumbnail. */
+  preview: { of: Preview | undefined } | undefined;
   /** What other fragments know about it, drawn. */
   info: React.ReactNode;
   /** The values of the columns they add. */
@@ -951,6 +1033,7 @@ function PanelRow({
 }) {
   const folder = row.kind === "directory" || row.kind === "up";
   const drop = useDrop(p, folder ? row.uri : undefined);
+  const icon = row.kind === "up" ? "arrow-up" : folder ? "folder" : fileIconName(row.name);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a grid row of a file list, as in apps/files
     <div
@@ -966,27 +1049,46 @@ function PanelRow({
       {...(row.kind === "up" ? {} : dragProps(drag))}
       {...drop.props}
       className={cn(
-        "relative flex cursor-default items-center gap-2 px-2 py-1 [--file-icon:0.5rem] select-none hover:bg-accent/60",
+        "relative flex cursor-default items-center px-2 [--file-icon:0.5rem] select-none hover:bg-accent/60",
+        preview ? "min-w-0 flex-col gap-1.5 rounded-md py-2" : "gap-2 py-1",
         selected && "bg-primary/10 font-medium hover:bg-primary/15",
         cursor && "group-focus-visible/list:outline-1 -outline-offset-1 outline-ring",
         drop.over && "bg-primary/10",
       )}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <Icon name={row.kind === "up" ? "arrow-up" : folder ? "folder" : fileIconName(row.name)} />
-        <span className="min-w-0 flex-auto truncate">{row.name}</span>
-        {info}
-      </span>
-      <span className="w-20 text-end text-xs text-muted-foreground tabular-nums">{row.size}</span>
-      <span className="w-36 text-xs text-muted-foreground tabular-nums max-md:hidden">
-        {row.modified}
-      </span>
-      <span className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">{row.type}</span>
-      {extra.map((value, i) => (
-        <span key={i} className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">
-          {value}
-        </span>
-      ))}
+      {preview ? (
+        <>
+          <Thumbnail preview={preview.of} version={str(row.rev)}>
+            <Icon name={icon} className="size-10" />
+          </Thumbnail>
+          <span className="flex max-w-full min-w-0 items-center gap-1 text-xs" title={row.name}>
+            <span className="min-w-0 truncate">{row.name}</span>
+            {info}
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <Icon name={icon} />
+            <span className="min-w-0 flex-auto truncate">{row.name}</span>
+            {info}
+          </span>
+          <span className="w-20 text-end text-xs text-muted-foreground tabular-nums">
+            {row.size}
+          </span>
+          <span className="w-36 text-xs text-muted-foreground tabular-nums max-md:hidden">
+            {row.modified}
+          </span>
+          <span className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">
+            {row.type}
+          </span>
+          {extra.map((value, i) => (
+            <span key={i} className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">
+              {value}
+            </span>
+          ))}
+        </>
+      )}
     </div>
   );
 }

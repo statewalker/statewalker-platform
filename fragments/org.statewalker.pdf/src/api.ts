@@ -10,6 +10,8 @@ const { adapter } = declare(ID);
 /** The viewer's component, drawn by the client half (client/client.tsx). It shows the file named by
  * the view's `uri`, its bytes read through the runtime's content route. */
 export const PDF_VIEWER = "PdfViewer";
+/** The files it shows. */
+export const PDF = "application/pdf";
 
 /** A PDF's text, or why there is none. */
 export type PdfText = PdfPages | { reason: UnreadableReason };

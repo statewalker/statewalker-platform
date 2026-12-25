@@ -70,10 +70,10 @@ Files whose name starts with a dot are hidden. Settings › Files › Explorer s
       id: "panels",
       group: "files",
       title: "File panels and properties",
-      text: `A file panel shows one folder as a list, with sizes and dates. Open two side by side and drag files from one to the other.
+      text: `A file panel shows one folder as a list, with sizes and dates. Open two side by side and drag files from one to the other. **Thumbnails**, in its **"…"** menu, shows pictures and first pages instead.
 
 **Properties** follows the file you choose: its size and dates, a preview, and what other parts of the application know about it, such as its versions.`,
-      keywords: ["details", "size", "date", "preview", "two panels", "commander"],
+      keywords: ["details", "size", "date", "preview", "thumbnails", "two panels", "commander"],
       views: [PANEL_TYPE, PROPERTIES_TYPE],
       commands: [NewPanel.id, Properties.id],
       related: ["explorer"],
