@@ -82,6 +82,7 @@ What a method gets, `ServerContext` (`packages/core.sdk/src/fragment.ts`):
 | `files(spec)` · `watch(spec, onChange)` | a storage the host opened, and its outside changes |
 | `appRuntime` | the app runtime that called |
 | `loader` · `objects` | host bindings, only when the fragment declares them (`bindings`) |
+| `shipped.read(file, range?)` | a file the application ships for the fragment, when it declares `bindings: { shipped: true }` ([shipped files](../reference/core.sdk.md#shipped-files)) |
 
 `jobs` and `workflows` are undefined on a host that runs no Workflows, so a method says what it
 cannot do there (`if (!jobs) throw new Error("This host runs no Workflows")`).
@@ -159,7 +160,7 @@ function indexerOf(ctx: Ctx): Promise<Indexer> {
   if (!indexer) {
     indexer = createSqliteIndexer({
       db: newDoSqliteDb(ctx.storage),
-      providers: [newSqliteFullTextProvider()],
+      providers: [newSqliteFullTextProvider(), newSqliteVectorProvider()],
     });
 ```
 

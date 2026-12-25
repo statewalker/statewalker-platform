@@ -36,6 +36,7 @@ import {
   catalogObjects,
   catalogWorkflows,
   RUNTIME_DURABLE_OBJECTS,
+  shippedAssets,
   withWranglerObjects,
   workerdConfig,
   wranglerWorkflows,
@@ -45,7 +46,7 @@ import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueInvite } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
-import type { BuildOptions } from "../build.js";
+import { type BuildOptions, shippedTo } from "../build.js";
 import { type ServePageOptions, servePage as serveAppPage } from "../serve-page.js";
 import {
   type Api,
@@ -150,6 +151,9 @@ export function cellbProject(
       ...config,
       main: `${root}workerd/worker-node.js`,
       vars: { ...config.vars, ...authVars(), ...vars },
+      ...(catalog && shippedTo(root, catalog).length
+        ? { assets: shippedAssets(`${root}shipped`) }
+        : {}),
       ...(catalog && wranglerWorkflows(catalog).length
         ? { workflows: [...(config.workflows ?? []), ...wranglerWorkflows(catalog)] }
         : {}),
@@ -221,7 +225,7 @@ async function inProcessBackends(app: HostApp) {
 async function runNode(app: HostApp, scenario: Scenario) {
   await inProcessBackends(app);
   const { localHost } = await import("@statewalker/core.host.node");
-  const h = localHost(app.catalog, { debug: true });
+  const h = localHost(app.catalog, { debug: true, shipped: `${app.root}shipped` });
   const login = devLogin(h.fetch);
   try {
     await scenario({
@@ -279,6 +283,7 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
       ...catalogObjects(app.catalog),
     ]),
     // the Worker Loader its wrangler.jsonc binds, as CellB and Cloudflare give it
+    ...(shippedTo(app.root, app.catalog).length ? { shipped: `${app.root}shipped` } : {}),
     loader: wranglerConfig(app.root).worker_loaders?.some((l) => l.binding === "LOADER") ?? false,
   });
   for (const disk of disks) mkdirSync(disk, { recursive: true });
@@ -578,7 +583,7 @@ export const servePage = (
  * (core.host.node, in memory): `api` calls a runtime's JSON API as its user. */
 export async function serveLocalPage(app: HostApp, port: number) {
   const { localHost } = await import("@statewalker/core.host.node");
-  const h = localHost(app.catalog);
+  const h = localHost(app.catalog, { shipped: `${app.root}shipped` });
   const server = await servePage(app, port, h.fetch, async (name, kind, token) => {
     const p = (await h.connectWith(token, name, kind)) as MessagePort;
     return { port: p, close: () => p.close() };
@@ -715,6 +720,7 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     // back, and the alarms)
     const h = localHost(app.catalog, {
       data: `${app.root}data/serve-node`,
+      shipped: `${app.root}shipped`,
       ...(auth ? { env: auth } : {}),
     });
     handler = h.fetch;

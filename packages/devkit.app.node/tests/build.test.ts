@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
-import { binOf, copyAssets, webInputs } from "../src/index.js";
+import { binOf, copyAssets, copyShipped, shippedTo, webInputs } from "../src/index.js";
 
 const fragment = (assets?: string[]) => ({ id: "org.example.f", assets }) as never;
 
@@ -72,4 +72,26 @@ test("a binary is the application's own, else the nearest folder's above it", ()
   expect(binOf(app, "tool")).toBe(`${app}node_modules/.bin/tool`);
   // nowhere: where the application's own would be, for the error to name
   expect(binOf(app, "missing-tool")).toBe(`${app}node_modules/.bin/missing-tool`);
+});
+
+test("the files shipped for a fragment: only for one that declares them, each under its id", () => {
+  const root = `${mkdtempSync(`${tmpdir()}/app-`)}/`;
+  for (const id of ["org.example.model", "org.example.plain"]) {
+    mkdirSync(`${root}shipped/${id}/model`, { recursive: true });
+    writeFileSync(`${root}shipped/${id}/model/a.bin`, id);
+  }
+  const declares = (id: string, shipped?: true) => [id, { id, bindings: { shipped } }] as const;
+  const catalog = {
+    fragments: new Map([
+      declares("org.example.model", true),
+      declares("org.example.none", true),
+      declares("org.example.plain"),
+    ]),
+  } as never;
+  const ids = shippedTo(root, catalog);
+  expect(ids).toEqual(["org.example.model"]);
+  const to = `${root}web/build/shipped`;
+  copyShipped(root, to, ids);
+  expect(readFileSync(`${to}/org.example.model/model/a.bin`, "utf8")).toBe("org.example.model");
+  expect(existsSync(`${to}/org.example.plain`)).toBe(false);
 });
