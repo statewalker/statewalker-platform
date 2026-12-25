@@ -4,7 +4,7 @@
 import type { InstanceContext } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
 import { readDocument } from "../client/document.js";
-import { best, Links, slugsOf } from "../client/links.js";
+import { best, headingsIn, Links, slugsOf } from "../client/links.js";
 
 const FILES: Record<string, string> = {
   "Home.md": "# Home\n",
@@ -127,4 +127,47 @@ test("the start of a name is worth more than its middle, all words must be there
     "Clamp",
   ]);
   expect(best("lamp old", items).map((x) => x.label)).toEqual(["Old lamp"]);
+});
+
+test("headings are found by their lines, none in code, one underlined too", () => {
+  const text =
+    "# One *two*\n\ntext\n\n```md\n# not one\n```\n\nThree\n=====\n\n- a\n\n---\n\n    # code\n\n### Four\n";
+  const found = headingsIn(text);
+  expect(found.map((h) => [h.level, h.label])).toEqual([
+    [1, "One two"],
+    [1, "Three"],
+    [3, "Four"],
+  ]);
+  expect(found.map((h) => text.slice(h.at).split("\n")[0])).toEqual([
+    "# One *two*",
+    "Three",
+    "### Four",
+  ]);
+});
+
+test("a preview of a huge note reads a little of it, and one too large not at all", async () => {
+  const paragraph = "word [a](b) *c* ".repeat(30_000);
+  const context = (size: number, read = vi.fn()) => ({
+    read,
+    links: new Links(
+      {
+        run: async () => ({ exists: true, size, projects: [] }),
+        content: { read },
+      } as unknown as InstanceContext,
+      "resource://home/a.md",
+      false,
+      () => [],
+    ),
+  });
+  const big = context(
+    paragraph.length,
+    vi.fn(async () => new TextEncoder().encode(`${paragraph}\n\n# End\n\nLast.\n`)),
+  );
+  const said = JSON.stringify(await big.links.preview("resource://home/b.md", ""));
+  expect(said.length).toBeLessThan(400_000);
+  expect(JSON.stringify(await big.links.preview("resource://home/b.md", "end"))).toContain("Last.");
+  expect(big.read).toHaveBeenCalledTimes(1); // kept for the next letters
+  const huge = context(50_000_000);
+  expect(await huge.links.preview("resource://home/b.md", "")).toEqual([]);
+  expect(huge.read).not.toHaveBeenCalled();
 });
