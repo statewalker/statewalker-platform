@@ -4,7 +4,7 @@
 "@statewalker/devkit.app.node": minor
 ---
 
-They run on CellB 0.31.1, which closes a host while its objects write with no error, so the platform's patch of CellB 0.30 is gone.
+They run on CellB 0.31.2, which closes a host while its objects write with no error, so the platform's patch of CellB 0.30 is gone.
 
 - Data a host kept with CellB 0.30 opens as before and stays in its storage format; CellB logs one warning that this format is deprecated. New data is kept in workerd's format.
 - There is no way back in place: CellB 0.30 fails on data that 0.31 opened once. Keep a copy of a server's data before updating it.

@@ -485,8 +485,8 @@ catalogs:
       version: 4.6.6
   platform:
     '@statewalker/cellb':
-      specifier: ^0.31.1
-      version: 0.31.1
+      specifier: ^0.31.2
+      version: 0.31.2
     '@statewalker/webrun-biscuit':
       specifier: ^0.3.1
       version: 0.3.1
@@ -3613,7 +3613,7 @@ importers:
     dependencies:
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.31.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -4738,7 +4738,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.31.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -4772,7 +4772,7 @@ importers:
     dependencies:
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.31.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -5077,7 +5077,7 @@ importers:
         version: 3.1186.0
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.31.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
+        version: 0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -8449,8 +8449,8 @@ packages:
     resolution: {integrity: sha512-HvS41TeaOeeiwzun+LLRcoqa2RzgtQrm38TT6iqJGQ6Y71W9Y+/U7KuGMbZMUAnLTrKZDVUPQeb3UZEw4TGB4Q==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/cellb@0.31.1':
-    resolution: {integrity: sha512-0VouAXLGsKttd6f6MCOwNm/FX61vO75SbqS/52MYgJJr8+wFDzMDzTXl30G/ki99VY2injbR4MFBzRaL3npmfQ==}
+  '@statewalker/cellb@0.31.2':
+    resolution: {integrity: sha512-oQsIJ+c6SVesDIo+84PALUHKTLRkfByJd6S3r6ouuRCmdt+f6ivscpEhbO6/cUG1wjrEjT5XQ36C+jraYLhO8A==}
     engines: {node: '>=22.13'}
     hasBin: true
     peerDependencies:
@@ -15871,7 +15871,7 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/cellb@0.31.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)':
+  '@statewalker/cellb@0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@rivet-dev/durable-object-migrator': 1.0.3
@@ -15915,7 +15915,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@statewalker/cellb@0.31.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
+  '@statewalker/cellb@0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@rivet-dev/durable-object-migrator': 1.0.3
