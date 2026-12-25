@@ -57,7 +57,7 @@ import {
   parseAssociations,
 } from "./editors.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
-import { tellMoved } from "./moves.js";
+import { movesOf } from "./moves.js";
 import {
   ask,
   childUri,
@@ -357,12 +357,14 @@ export const operations = () => [
       if (await to.files.exists(to.path)) return fail(Rename, "exists", { uri: to.uri });
       if (!(await from.files.move(from.path, to.path)))
         return fail(Rename, "cannot-move", { from: from.uri, to: to.uri });
+      const moves = movesOf(ctx);
+      moves.moved({ from: from.uri, to: to.uri });
       await followEditors(workspace, from.uri, to.uri);
       from.resource.changed();
       to.resource.changed();
       await selectionOf(ctx)?.moved(from.uri, to.uri);
       await reveal(ctx, to.uri);
-      await tellMoved(ctx, [{ from: from.uri, to: to.uri }]);
+      await moves.settled();
       return { uri: to.uri };
     }),
   ),
@@ -383,10 +385,12 @@ export const operations = () => [
       if (await target.files.exists(target.path)) return fail(Move, "exists", { uri: target.uri });
       if (!(await source.files.move(source.path, target.path)))
         return fail(Move, "cannot-move", { from: source.uri, to: target.uri });
+      const moves = movesOf(ctx);
+      moves.moved({ from: source.uri, to: target.uri });
       await followEditors(ctx.workspace, source.uri, target.uri);
       source.resource.changed();
       target.resource.changed();
-      await tellMoved(ctx, [{ from: source.uri, to: target.uri }]);
+      await moves.settled();
       return { uri: target.uri };
     }),
   ),

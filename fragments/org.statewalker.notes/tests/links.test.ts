@@ -221,7 +221,12 @@ test("a rename writes nothing of the files its mover may not see", async () => {
   const his = app.runAs.bind(app, "bob") as unknown as typeof run;
   await his(Rename, { uri: at("tmp.md"), name: "salary.md" });
   expect(await text("probe.md")).toBe("[[salary]] [[b]]\n");
+  // a file moved deep down: its bare name would tell whether another has that name nearer the top
   await his(Rename, { uri: at("x/b.md"), name: "c.md" });
+  await run(WriteFile, { uri: at("y.md"), text: "[[c]]\n" });
+  await his(MoveTo, { from: [at("x/c.md")], to: at("d") });
+  expect(await text("y.md")).toBe("[[d/c]]\n");
+  await his(MoveTo, { from: [at("d/c.md")], to: at("x") });
   expect(await text("probe.md")).toBe("[[salary]] [[x/c]]\n");
   // a link to one of them, or to nothing there, is not listed; from a moved note it still leads there
   expect(await his(ListLinks, { uri: at("d/a.md") })).toMatchObject({ links: [], more: false });
@@ -266,6 +271,36 @@ test("renames made while the links of others are followed", async () => {
     soon(Rename, { uri: at("T.md"), name: "B.md" }),
   ]);
   expect(await text("w.md")).toContain("[[B]] [[A]] [a](B.md) [b](A.md)");
+}, 60_000);
+
+test("a file renamed while the move that took it there still asks about another", async () => {
+  const { app, run, text } = await vault({
+    "Lamp.md": "x\n",
+    "f.md": "x\n",
+    "d/f.md": "y\n",
+    "w.md": "[l](Lamp.md) [[Lamp]]\n",
+  });
+  const page = new Subscriber("a", await app.connect("alice"));
+  const moving = run(MoveTo, { from: [at("Lamp.md"), at("f.md")], to: at("d") });
+  await page.until(() => (page.model("workbench") as Json)?.dialog);
+  await run(Rename, { uri: at("d/Lamp.md"), name: "L2.md" });
+  expect(await text("w.md")).toBe("[l](d/L2.md) [[L2]]\n");
+  const { id } = (page.model("workbench") as Json).dialog;
+  await page.act("workbench", "answer", { id, choice: "skip" });
+  await moving;
+  expect(await text("w.md")).toBe("[l](d/L2.md) [[L2]]\n");
+}, 60_000);
+
+test("two applications with a runtime of the same name follow their own files", async () => {
+  const [one, two] = [
+    await vault({ "Lamp.md": "x\n", "w.md": "[l](Lamp.md)\n" }),
+    await vault({ "Lamp.md": "x\n", "w.md": "[l](Lamp.md)\n" }),
+  ];
+  await one.run(Rename, { uri: at("Lamp.md"), name: "L.md" });
+  expect([await one.text("w.md"), await two.text("w.md")]).toEqual([
+    "[l](L.md)\n",
+    "[l](Lamp.md)\n",
+  ]);
 }, 60_000);
 
 test("links are followed on when a fragment is installed meanwhile", async () => {

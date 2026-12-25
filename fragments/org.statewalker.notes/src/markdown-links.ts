@@ -336,7 +336,8 @@ function renamed(name: string, move: Relink): string | null | undefined {
   const led = before.find(name);
   if (!led || !sees(led)) return;
   const target = moved(led);
-  if (after.find(name) === target) return;
+  // whether it still leads there may tell of a file the mover doesn't see: then it is not asked
+  if (after.find(name) === target && !(inFull && target !== led)) return;
   const [address = ""] = name.split("#", 1);
   const part = name.slice(address.length);
   const whole = /\.(md|markdown)$/i.test(address.trim());
@@ -346,5 +347,6 @@ function renamed(name: string, move: Relink): string | null | undefined {
   const held = (inFull ? [] : [own])
     .concat(short(target))
     .find((as) => !/[[\]|#\r\n]/.test(as) && after.find(as) === target);
-  return held === undefined ? null : held + part;
+  if (held === undefined) return null;
+  return held === address.trim() ? undefined : held + part;
 }
