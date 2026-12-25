@@ -514,7 +514,7 @@ export async function cellbSocket(fetcher: Fetcher, name: string, kind: string, 
 }
 
 async function runCellb(app: HostApp, scenario: Scenario) {
-  const { loadProject } = await import("@statewalker/cellb/node");
+  const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
   await app.buildWorkerd({ devLogin: true }); // wrangler.jsonc's main: workerd/worker-node.js
   const data = freshData(app.root, "cellb");
   const mounts = [nodeMount(`${app.root}data/cellb-folder`)];
@@ -526,7 +526,8 @@ async function runCellb(app: HostApp, scenario: Scenario) {
     { DEBUG_API: "1" },
     app.catalog,
   );
-  let project = await loadProject(folder, { data });
+  // the tests' models and services are on this machine: the default allows public addresses only
+  let project = await loadProject(folder, { data, network: PRIVATE_NETWORK });
   const sockets: { close(): void }[] = []; // open sockets keep the process alive
   if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
   try {
@@ -545,7 +546,7 @@ async function runCellb(app: HostApp, scenario: Scenario) {
       restart: async () => {
         for (const ws of sockets.splice(0)) ws.close();
         await project.close();
-        project = await loadProject(folder, { data });
+        project = await loadProject(folder, { data, network: PRIVATE_NETWORK });
       },
       s3: await s3Target("cellb"),
       edge: { fetch: fetcher, login },
@@ -729,12 +730,12 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
       return { port, close: () => port.close() };
     };
   } else if (kind === "cellb") {
-    const { loadProject } = await import("@statewalker/cellb/node");
+    const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
     await app.buildWorkerd({ devLogin: !invited });
     mkdirSync(`${app.root}data/serve-cellb`, { recursive: true });
     const project = await loadProject(
       cellbProject(app.root, `${app.root}data/serve-cellb-project`, auth, app.catalog),
-      { data: `${app.root}data/serve-cellb` },
+      { data: `${app.root}data/serve-cellb`, network: PRIVATE_NETWORK },
     );
     const fetcher: Fetcher = (req) => project.fetch(req);
     handler = fetcher;

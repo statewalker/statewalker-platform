@@ -10,14 +10,15 @@
 // checks it. Moved from apps/platform-model's scripts/ (statewalker-platform#338).
 
 import { createServer } from "node:http";
-import { loadProject } from "@statewalker/cellb/node";
+import { loadProject, PRIVATE_NETWORK } from "@statewalker/cellb/node";
 import { socketPort } from "@statewalker/core.host";
 import { acceptWebSocket, bridge } from "../ws-server.js";
 
 const [folder, data, port = "8797"] = process.argv.slice(2);
 if (!folder || !data) throw new Error("usage: cellb-server.ts <project folder> <data dir> [port]");
 
-const project = await loadProject(folder, { data });
+// a model or a service on this machine is reached too: the default allows public addresses only
+const project = await loadProject(folder, { data, network: PRIVATE_NETWORK });
 if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
 
 const sockets = new Set<{ close(): void }>();

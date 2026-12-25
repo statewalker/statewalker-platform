@@ -17,6 +17,7 @@ const runtime = {
 };
 vi.mock("@sqlite.org/sqlite-wasm", () => ({ default: async () => ({}) }));
 vi.mock("@statewalker/cellb/browser", () => ({
+  PRIVATE_NETWORK: { allow: ["public", "private"] },
   browserProjectRuntime: async (options: Record<string, unknown>) => {
     started.push(options);
     return { runtime };

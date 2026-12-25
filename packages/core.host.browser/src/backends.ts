@@ -17,6 +17,7 @@ import {
 } from "@statewalker/core.sdk/files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 import { folderHandles } from "./folder-handles.js";
+import { opfsRoot } from "./opfs.js";
 
 type Permissioned = FileSystemDirectoryHandle & {
   queryPermission?(o: { mode: string }): Promise<PermissionState>;
@@ -27,7 +28,7 @@ type FilesSpec = Parameters<FilesWatcher>[0];
 /** The directory a spec names: an OPFS one, or a picked folder (its permission granted). */
 async function rootOf(spec: FilesSpec): Promise<FileSystemDirectoryHandle> {
   if (spec.backend === "opfs") {
-    const opfs = await navigator.storage.getDirectory();
+    const opfs = await opfsRoot();
     return opfs.getDirectoryHandle(`pm-${spec.root}`, { create: true });
   }
   const { handle } = spec;

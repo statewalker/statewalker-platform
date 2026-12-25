@@ -31,13 +31,42 @@ const onNode = () =>
   !!(process as { versions?: { node?: string } }).versions?.node &&
   typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair === "undefined";
 
+/**
+ * esbuild on Node, one process for every project of the server: what it calls back (a plugin that
+ * reads the project's files) runs in the async context of whoever started that process, another
+ * Durable Object perhaps, whose storage it may not read. Each build's callbacks get the context
+ * the build was asked in.
+ */
+function inCallersContext({ build, transform }: EsbuildApi): EsbuildApi {
+  const { AsyncResource } = process.getBuiltinModule("node:async_hooks");
+  const bound = (plugin: Esbuild.Plugin): Esbuild.Plugin => ({
+    ...plugin,
+    setup: (b) =>
+      plugin.setup({
+        ...b,
+        onStart: (callback) => b.onStart(AsyncResource.bind(callback)),
+        onEnd: (callback) => b.onEnd(AsyncResource.bind(callback)),
+        onResolve: (options, callback) => b.onResolve(options, AsyncResource.bind(callback)),
+        onLoad: (options, callback) => b.onLoad(options, AsyncResource.bind(callback)),
+        onDispose: (callback) => b.onDispose(AsyncResource.bind(callback)),
+      }),
+  });
+  return {
+    transform,
+    build: ((options: Esbuild.BuildOptions) =>
+      build(
+        options.plugins ? { ...options, plugins: options.plugins.map(bound) } : options,
+      )) as EsbuildApi["build"],
+  };
+}
+
 /** This host's esbuild, loaded once; an Error when the host set none up and is not Node. */
 export function esbuild(): Promise<EsbuildApi> {
   loaded ??= (async () => {
     if (loader) return loader();
     if (!onNode())
       throw new Error("esbuild is not set up on this host: its entry calls useEsbuild()");
-    return (await import("esbuild-wasm")) as EsbuildApi;
+    return inCallersContext((await import("esbuild-wasm")) as EsbuildApi);
   })();
   const at = loaded;
   at.catch(() => {

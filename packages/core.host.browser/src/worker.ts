@@ -24,11 +24,12 @@
 // (an origin's tabs would share shards: cellb's joinProjectShards).
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
-import { browserProjectRuntime } from "@statewalker/cellb/browser";
+import { browserProjectRuntime, PRIVATE_NETWORK } from "@statewalker/cellb/browser";
 import { connectionPath } from "@statewalker/core.host/page";
 import { isUserName } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { shareOpfs } from "./opfs.js";
 
 /** What the host needs of the worker's global scope (a Dedicated Worker's `self`). */
 export interface WorkerScope {
@@ -92,6 +93,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
   const scope = options.scope ?? (self as unknown as WorkerScope);
   try {
     const { pool, filesDir } = storageOf(options.name);
+    shareOpfs();
     const base = new URL(options.base ?? (self as unknown as { location: URL }).location.href);
     const [config, bundle] = await Promise.all([
       fetch(new URL("./wrangler.json", base)).then((r) => r.json()),
@@ -130,6 +132,8 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
           sqlite3,
           pool,
           filesDir,
+          // as on the other hosts, a model or a service on this machine is reached too
+          network: PRIVATE_NETWORK,
         } as Parameters<typeof browserProjectRuntime>[0]);
       } catch (e) {
         if (attempt >= (options.attempts ?? 20)) throw e;
