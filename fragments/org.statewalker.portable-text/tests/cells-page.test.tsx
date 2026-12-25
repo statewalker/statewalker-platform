@@ -97,6 +97,22 @@ test("each frame's wall lets it show its own page and no other", async () => {
   }
 });
 
+test("the cells hear of the page's new theme", async () => {
+  await note().tell();
+  const frame = running() as HTMLIFrameElement;
+  const post = vi.spyOn(windowIn(frame), "postMessage").mockImplementation(() => {});
+  await say(frame, { type: "ready" });
+  document.head.append(
+    Object.assign(document.createElement("style"), { textContent: ".dark body { color: white }" }),
+  );
+  await act(async () => document.documentElement.classList.add("dark"));
+  expect(post).toHaveBeenLastCalledWith(
+    expect.objectContaining({ theme: expect.objectContaining({ color: "rgb(255, 255, 255)" }) }),
+    expect.anything(),
+  );
+  document.documentElement.classList.remove("dark");
+});
+
 test("a result is as high as its own frame says, within bounds; no other is believed", async () => {
   await note().tell();
   const height = () => result()?.style.height;

@@ -149,6 +149,14 @@ export function CellsOfNote({
     sent.current = "";
     send();
   });
+  // the page's theme is a class of its root
+  const latest = useRef(send);
+  latest.current = send;
+  useEffect(() => {
+    const themes = new MutationObserver(() => latest.current());
+    themes.observe(document.documentElement, { attributeFilter: ["class"] });
+    return () => themes.disconnect();
+  }, []);
   const value = useMemo(
     () => ({ ...where, allowed, scheme, allow: () => setAllowed(true) }),
     [where, allowed, scheme],
