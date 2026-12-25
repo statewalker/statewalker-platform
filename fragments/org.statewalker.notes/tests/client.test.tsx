@@ -9,8 +9,17 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { activate, NoteEditor, start } from "../client/client.js";
 import { LinksOf } from "../client/links.js";
-import { ListLinks, ListMentions, NOTES_TYPE } from "../src/api.js";
+import { layOut, MapOf } from "../client/map.js";
+import { TagsOf } from "../client/tags.js";
+import { ListLinks, ListMentions, ListTagged, ListTags, NOTES_TYPE } from "../src/api.js";
 import fragment from "../src/index.js";
+
+// jsdom has none
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 const opened = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@statewalker/core.shell.browser", async (real) => ({
@@ -87,4 +96,96 @@ it("the Links panel shows the links of the note worked in, and opens one", async
   expect(opened).toHaveBeenCalledWith("resource://w/b.md");
   rerender(panel("resource://w/pic.png"));
   screen.getByText("Open a Markdown note to see what links to it.");
+});
+
+it("the Tags panel shows a project's tags as a tree, and the notes of an open one", async () => {
+  const client = new ClientStub("test");
+  const answers: Record<string, unknown> = {
+    [ListTags.id]: {
+      tags: [
+        { tag: "Roof", notes: 3 },
+        { tag: "roof/slate", notes: 1 },
+      ],
+      more: false,
+    },
+    [ListTagged.id]: {
+      places: [{ uri: "resource://w/b.md", line: 1, text: "the #roof" }],
+      more: false,
+    },
+  };
+  const run = vi.fn(async (id: string) => answers[id]);
+  start({ run } as never);
+  const panel = (file?: string) => <TagsOf client={client} surfaceId="tags" file={file} />;
+  const { rerender } = render(panel());
+  screen.getByText("Open a file to see the tags of its project.");
+  rerender(panel("resource://w/a.txt"));
+  fireEvent.click(await screen.findByText("Roof"));
+  screen.getByText("slate");
+  fireEvent.click(await screen.findByText("the #roof"));
+  expect(opened).toHaveBeenLastCalledWith("resource://w/b.md");
+  expect(run.mock.calls).toEqual([
+    [ListTags.id, { uri: "resource://w/a.txt" }],
+    [ListTagged.id, { uri: "resource://w/a.txt", tag: "Roof" }],
+  ]);
+  // nothing worked in: the tags stay
+  rerender(panel());
+  screen.getByText("slate");
+});
+
+it("the map draws the notes around the one worked in, and opens one by click or key", async () => {
+  const client = new ClientStub("test");
+  const uri = (name: string) => `resource://w/${name}.md`;
+  const map = {
+    notes: [
+      { uri: uri("a"), steps: 0 },
+      { uri: uri("b"), steps: 1 },
+      { uri: uri("c"), steps: 2 },
+    ],
+    links: [
+      { from: 0, to: 1 },
+      { from: 1, to: 2 },
+    ],
+    more: false,
+  };
+  start({ run: async () => map } as never);
+  render(<MapOf client={client} surfaceId="map" file={uri("a")} />);
+  const b = await screen.findByRole("link", { name: "b" });
+  const c = screen.getByRole("link", { name: "c" });
+  expect(screen.queryByRole("link", { name: "a" })).toBeNull();
+  expect([b, c].map((n) => n.getAttribute("tabindex"))).toEqual(["0", "-1"]);
+  fireEvent.click(c);
+  expect(opened).toHaveBeenLastCalledWith(uri("c"));
+  b.focus();
+  fireEvent.keyDown(b, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(c);
+  fireEvent.keyDown(c, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(b);
+  fireEvent.keyDown(b, { key: "Enter" });
+  expect(opened).toHaveBeenLastCalledWith(uri("b"));
+});
+
+it("no two notes of a map are drawn on one another, however many there are", () => {
+  for (const [near, far] of [
+    [1, 0],
+    [5, 5],
+    [59, 0],
+    [1, 58],
+    [20, 39],
+  ] as const) {
+    const notes = [
+      { uri: "a", steps: 0 },
+      ...Array.from({ length: near }, () => ({ uri: "b", steps: 1 })),
+      ...Array.from({ length: far }, () => ({ uri: "c", steps: 2 })),
+    ];
+    const links = [
+      ...Array.from({ length: near }, (_, i) => ({ from: 0, to: i + 1 })),
+      ...Array.from({ length: far }, (_, i) => ({ from: (i % near) + 1, to: near + i + 1 })),
+    ];
+    const { spots, size } = layOut({ notes, links });
+    for (const [i, a] of spots.entries()) {
+      expect(Math.max(Math.abs(a.x), Math.abs(a.y))).toBeLessThan(size / 2);
+      for (const b of spots.slice(0, i))
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(20);
+    }
+  }
 });

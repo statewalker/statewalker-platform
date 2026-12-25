@@ -25,19 +25,28 @@ import { ACTIVITYBAR, HelpSource, STATUSBAR, Workbench } from "@statewalker/syst
 import {
   AddNote,
   CopyNote,
+  DailyNote,
   ID,
   LINKS_PANEL,
   ListLinks,
   ListMentions,
   ListNotes,
+  ListTagged,
+  ListTags,
+  MAP_PANEL,
+  MapLinks,
   NewNote,
   NOTES_VIEW,
   Notes,
   NotesView,
   RemoveNote,
   ShowLinks,
+  ShowMap,
   ShowNotes,
+  ShowTags,
+  TAGS_PANEL,
 } from "./api.js";
+import { DAILY_FOLDER, DAILY_TEMPLATE, openDaily } from "./daily.js";
 import { notesHelp } from "./help.js";
 import {
   followFrom,
@@ -48,17 +57,28 @@ import {
   noteMoves,
   UPDATE_LINKS,
 } from "./links.js";
-import { linksView, notesView, showLinks } from "./views.js";
+import { mapOf } from "./map.js";
+import { taggedWith, tagsOf, tagsStep } from "./tags.js";
+import { linksView, mapView, notesView, showLinks, showMap, showTags, tagsView } from "./views.js";
 
 export default defineFragment({
   id: ID,
   title: "Notes",
-  settings: { sort: "added", "copy-buttons": true, [UPDATE_LINKS]: true },
+  settings: {
+    sort: "added",
+    "copy-buttons": true,
+    [UPDATE_LINKS]: true,
+    [DAILY_FOLDER]: "Daily",
+    [DAILY_TEMPLATE]: "",
+  },
   requires: [L10n, Views, Workbench],
   // the links of files that move are followed on, whichever workspace the runtime has by then
   start: (scope) => followFrom(scope),
-  // its client half: NoteEditor (client/client.tsx) and the Links panel (client/links.tsx)
-  client: { source: "../client/client.tsx", components: ["NoteEditor", LINKS_PANEL] },
+  // its client half: NoteEditor (client/client.tsx) and the panels that follow the note worked in
+  client: {
+    source: "../client/client.tsx",
+    components: ["NoteEditor", LINKS_PANEL, TAGS_PANEL, MAP_PANEL],
+  },
   contributes: [
     // the notes, as the caller: forwards these methods to the server part
     adapter(Notes, forward("list", "add", "remove")),
@@ -153,6 +173,30 @@ export default defineFragment({
     }),
     linksView,
 
+    tagsStep,
+    command(ListTags, (ctx, { uri }) =>
+      indexed(ctx.workspace) ? tagsOf(ctx, uri) : fail(ListTags, "no-index", {}),
+    ),
+    command(ListTagged, (ctx, { uri, tag }) =>
+      indexed(ctx.workspace) ? taggedWith(ctx, uri, tag) : fail(ListTagged, "no-index", {}),
+    ),
+    command(ShowTags, showTags, {
+      menu: { menu: "view", group: "files", order: 4, icon: "tag" },
+    }),
+    tagsView,
+
+    command(MapLinks, (ctx, { uri }) =>
+      indexed(ctx.workspace) ? mapOf(ctx, uri) : fail(MapLinks, "no-index", {}),
+    ),
+    command(ShowMap, showMap, {
+      menu: { menu: "view", group: "files", order: 5, icon: "waypoints" },
+    }),
+    mapView,
+
+    command(DailyNote, (ctx, { date }) => openDaily(ctx, date), {
+      menu: { menu: "file", group: "new", order: 3, icon: "calendar-days", page: "today" },
+    }),
+
     settingsGroup({ id: "notes", title: "Notes", icon: "notebook-pen", order: 20 }),
     setting({
       key: "sort",
@@ -180,6 +224,20 @@ export default defineFragment({
       description:
         "Changes the links to a file, in the notes you may write, when you rename or move it",
       type: "boolean",
+    }),
+    setting({
+      key: DAILY_FOLDER,
+      group: "notes",
+      title: "Folder of the daily notes",
+      description: "Where Today's Note keeps a file for each day, in the first project",
+      type: "string",
+    }),
+    setting({
+      key: DAILY_TEMPLATE,
+      group: "notes",
+      title: "Template of the daily notes",
+      description: "A Markdown file a new daily note starts as; {{date}} in it becomes the day",
+      type: "string",
     }),
   ],
 });

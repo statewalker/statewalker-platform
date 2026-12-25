@@ -29,7 +29,7 @@ import {
   OutlineOf,
   RecentNotes,
 } from "@statewalker/fragment.markdown/api";
-import { ListLinks } from "@statewalker/fragment.notes/api";
+import { DailyNote, ListLinks, ListTags, MapLinks } from "@statewalker/fragment.notes/api";
 import {
   Drop,
   ID as EXPLORER,
@@ -345,6 +345,25 @@ export async function scenario({
   const moved = (await rt(A, "run", ReadFile.id, { uri: HOUSE })).text;
   show("house.md once the note is renamed", moved);
   assert.equal(moved, "The [lamp](Attic.md#top).\n");
+  // the notes around it, the tags of the project, and the note of a day
+  const map = await rt(A, "run", MapLinks.id, { uri: HOUSE });
+  show("the map around house.md", map);
+  assert.deepEqual(map.notes, [
+    { uri: HOUSE, steps: 0 },
+    { uri: "resource://notes/Attic.md", steps: 1 },
+  ]);
+  await rt(A, "run", WriteFile.id, { uri: HOUSE, text: `${moved}\n#roof/slate\n` });
+  const { tags } = await rt(A, "run", ListTags.id, { uri: HOUSE });
+  show("the tags", tags);
+  assert.deepEqual(
+    tags.filter((t: Json) => t.tag.startsWith("roof")),
+    [
+      { tag: "roof", notes: 1 },
+      { tag: "roof/slate", notes: 1 },
+    ],
+  );
+  const day = await rt(A, "run", DailyNote.id, { date: "2026-12-25" });
+  assert.deepEqual(day, { uri: "resource://notes/Daily/2026-12-25.md", created: true });
 
   step("10b. Attach: a client's snapshot, and the runtime's events on its own connection (#739)");
   const snapshot = await rt(A, "attach");

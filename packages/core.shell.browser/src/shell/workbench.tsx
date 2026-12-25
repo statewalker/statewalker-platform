@@ -66,7 +66,7 @@ export interface MenuItem {
   /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
   icon?: string;
   /** What the page does around the command (page-actions.ts). */
-  page?: "upload" | "download" | "copy" | "view";
+  page?: "upload" | "download" | "copy" | "view" | "today";
   /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
   align?: "start" | "end";
 }
@@ -112,10 +112,18 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
  * modal) leaves them. */
 const ASKING = '[role=menu], [role=dialog]:not([aria-modal="false"])';
 
-/** An item's arguments; with the view in front, for an item about it (`page: "view"`). */
+/** The day it is here, as "2026-12-25". */
+const today = (now = new Date()) =>
+  [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((n, i) => String(n).padStart(i ? 2 : 4, "0"))
+    .join("-");
+
+/** An item's arguments; with the view in front, for an item about it (`page: "view"`), or the day
+ * (`page: "today"`). */
 export const argsOf = (item: MenuItem): Json => ({
   ...(item.args ?? {}),
   ...(item.page === "view" && frontView() ? { view: frontView() } : {}),
+  ...(item.page === "today" ? { date: today() } : {}),
 });
 
 /** This page, among its member's: the id its connection claims, sent with each command it runs

@@ -45,7 +45,7 @@ const MAX_PLACES = 200;
 const MAX_READ = 1000;
 const MAX_MENTIONS = 100;
 
-type LinksRow = {
+export type LinksRow = {
   /** One for each address on a line. */
   links: { href: string; wiki?: true; line: number; text: string }[];
   /** It has others, which are not kept. */
@@ -53,7 +53,7 @@ type LinksRow = {
 };
 
 /** The part of a line around `at`, short enough to list. */
-function excerpt(line: string, at: number): string {
+export function excerpt(line: string, at: number): string {
   const from = line.length <= MAX_TEXT ? 0 : Math.max(0, at - MAX_TEXT / 2);
   const cut = line.slice(from, from + MAX_TEXT).trim();
   return `${from ? "…" : ""}${cut}${from + MAX_TEXT < line.length ? "…" : ""}`;
@@ -125,7 +125,7 @@ const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/
 const under = (path: string, folder: string) =>
   !folder || path === folder || path.startsWith(`${folder}/`);
 /** The address of a file of the mount at `root`, named as it is: what an address reads otherwise is escaped. */
-const uriOf = (root: string, path: string) =>
+export const uriOf = (root: string, path: string) =>
   `${root}/${path.replace(/[%#?]/g, encodeURIComponent)}`;
 
 /** Whether the application keeps an index of links: it has the build fragment. */
@@ -140,7 +140,7 @@ interface Place {
   folder: string;
 }
 
-async function placeOf(ws: Workspace, uri: string): Promise<Place & { path: string }> {
+export async function placeOf(ws: Workspace, uri: string): Promise<Place & { path: string }> {
   const { mount, path } = ws.resource(uri);
   const root = trim(mount.root);
   const projects = ws.registry.has(Projects.id) ? await ws.require(Projects).list({}) : [];
@@ -166,20 +166,29 @@ function accessOf(ctx: CommandScope): (uri: string) => string {
 
 /** The files of `places` (of one mount) the caller sees, and their links; paths are the mount's.
  * `all` is every file, for what is written for everyone and never answered. */
-async function read(ctx: CommandScope, places: readonly Place[]) {
+export const read = (ctx: CommandScope, places: readonly Place[]) =>
+  readRows<LinksRow>(ctx, places, LINKS_STEP, LINKS);
+
+/** As `read`, with what `step` keeps in its `collection`. */
+export async function readRows<T>(
+  ctx: CommandScope,
+  places: readonly Place[],
+  step: string,
+  collection: string,
+) {
   const products = productsOf(ctx.workspace);
   const access = accessOf(ctx);
   const all: string[] = [];
-  const rows = new Map<string, LinksRow>();
+  const rows = new Map<string, T>();
   for (const { uri, folder } of places) {
-    await products.ready(uri, [LINKS_STEP]);
+    await products.ready(uri, [step]);
     const at = (path: string) => (folder ? `${folder}/${path}` : path);
-    const [content, links] = await Promise.all([
+    const [content, kept] = await Promise.all([
       products.rows(uri, CONTENT),
-      products.rows<LinksRow>(uri, LINKS),
+      products.rows<T>(uri, collection),
     ]);
     for (const { path } of content) all.push(at(path));
-    for (const { path, value } of links) rows.set(at(path), value);
+    for (const { path, value } of kept) rows.set(at(path), value);
   }
   const root = places[0]?.root ?? "";
   const files = all.filter((path) => access(uriOf(root, path)) !== "hidden");
@@ -189,7 +198,7 @@ async function read(ctx: CommandScope, places: readonly Place[]) {
 }
 
 const watched = new WeakSet<Workspace>();
-/** Announces from now on that the links moved on: the open Links views ask again. */
+/** Announces from now on that the links and tags moved on: the open panels ask again. */
 export function watchLinks(ctx: Pick<CommandScope, "workspace">) {
   const { workspace } = ctx;
   if (watched.has(workspace) || !indexed(workspace)) return;
@@ -200,15 +209,20 @@ export function watchLinks(ctx: Pick<CommandScope, "workspace">) {
   );
 }
 
+/** Where a link of the note at `from` leads, among `files`. */
+export function leads(files: readonly string[], root: string) {
+  const names = new Names(files);
+  return (link: LinksRow["links"][number], from: string) =>
+    link.wiki ? names.find(link.href) : pathOf(link.href, from, root);
+}
+
 /** The links to the note at `uri`, and those in it. */
 export async function linksOf(ctx: Ctx, uri: string) {
   const place = await placeOf(ctx.workspace, uri);
   const { root, path: note } = place;
   const { files, rows } = await read(ctx, [place]);
-  const names = new Names(files);
   const known = new Set(files);
-  const led = (link: LinksRow["links"][number], from: string) =>
-    link.wiki ? names.find(link.href) : pathOf(link.href, from, root);
+  const led = leads(files, root);
   let more = false;
   const backlinks: LinkPlace[] = [];
   search: for (const [from, { links }] of rows)

@@ -228,6 +228,18 @@ it("the key of an item about the view in front works while typing, and passes th
   });
 });
 
+it("an item for the day passes the one it is here", () => {
+  vi.useFakeTimers({ now: new Date(2026, 0, 5, 23, 59), toFake: ["Date"] });
+  const items = [{ command: "n/day", title: "Today", key: "F4", page: "today" }];
+  workbench({ menus: { bar: [{ id: "file", title: "File", items }] } });
+  fireEvent.keyDown(document.body, { key: "F4" });
+  vi.useRealTimers();
+  expect(run).toHaveBeenLastCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining({ command: "n/day", args: { date: "2026-01-05" } }),
+  });
+});
+
 it("a floating window leaves the page its keys, a dialog does not", () => {
   const items = [{ command: "h/view", title: "Help", key: "F1", page: "view" }];
   workbench({ menus: { bar: [{ id: "help", title: "Help", items }] } });
