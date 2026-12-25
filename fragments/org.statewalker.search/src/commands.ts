@@ -23,6 +23,7 @@ import {
 } from "./api.js";
 import { at } from "./blocks.js";
 import { type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
+import { addressOf, nameOf } from "./names.js";
 import type { Scope } from "./server.js";
 
 /** Whose view a command opens: its caller's; the runtime's own work has its own, "". */
@@ -38,17 +39,18 @@ export async function scopesFor(
   under?: string,
 ): Promise<{ scope: ProjectScope; prefix: string }[]> {
   const all = await scopesOf(ctx.workspace);
-  const visible = new Set(
-    await ctx
-      .get(SearchIndex)
-      .visible([...all.map((s) => s.project), ...(under ? [under.replace(/\/+$/, "")] : [])]),
-  );
+  const folder =
+    under && /^resource:\/\//.test(under)
+      ? nameOf(ctx.workspace, under.replace(/\/+$/, ""))
+      : undefined;
+  const asked = [...all.map((s) => s.project), ...(folder ? [folder] : [])];
+  const seen = new Set(await ctx.get(SearchIndex).visible(asked.map(addressOf)));
+  const visible = { has: (name: string) => seen.has(addressOf(name)) };
   if (!under)
     return all.filter((s) => visible.has(s.project)).map((s) => ({ scope: s, prefix: "" }));
-  const folder = under.replace(/\/+$/, "");
-  const holder = /^resource:\/\//.test(folder) ? scopeOf(all, folder) : undefined;
+  const holder = folder ? scopeOf(all, folder) : undefined;
   // without the URI: a message naming a resource hidden from the caller is dropped on its way
-  if (!holder || !visible.has(folder)) fail(token, "nothing-there", {});
+  if (!folder || !holder || !visible.has(folder)) fail(token, "nothing-there", {});
   return [
     { scope: holder.scope, prefix: holder.path },
     ...all
@@ -100,17 +102,20 @@ export const commands = () => [
     return { indexes: await ctx.get(SearchIndex).status(plain(found)) };
   }),
   command(Unread, async (ctx, { under }) => {
-    // as the caller: the files they may not see are no rows to them
-    const products = ctx.get(Products);
+    // as the runtime: they may see a folder and not the project around it
+    const products = ctx.workspace.requireFor(Products, undefined);
+    const index = ctx.get(SearchIndex);
     const indexes = [];
     for (const { scope, prefix } of await scopesFor(ctx, Unread, under)) {
       const { project } = scope;
-      const files = (await products.rows<ContentRow>(project, CONTENT)).flatMap(
-        ({ path, value }) =>
-          "unread" in value && at(prefix)(path)
-            ? [{ path, reason: REASONS[value.unread] ?? ("unreadable" as const) }]
-            : [],
+      const left = (await products.rows<ContentRow>(project, CONTENT)).flatMap(({ path, value }) =>
+        "unread" in value && at(prefix)(path)
+          ? [{ path, reason: REASONS[value.unread] ?? ("unreadable" as const) }]
+          : [],
       );
+      const address = (path: string) => addressOf(`${project}/${path}`);
+      const seen = new Set(await index.visible(left.map((l) => address(l.path))));
+      const files = left.filter((l) => seen.has(address(l.path)));
       indexes.push({
         project,
         files: files.sort((a, b) => a.path.localeCompare(b.path)).slice(0, MAX_UNREAD),
@@ -129,10 +134,10 @@ export const commands = () => [
     for (const s of await scopesFor(ctx, Reindex, under)) {
       const { paths, ...synced } = await index.reindex(s.scope, s.prefix, !!force);
       // counted as the caller sees them: a reindex reads nothing they may not
-      const all = [...paths.documents, ...paths.removed].map((p) => `${synced.project}/${p}`);
+      const address = (path: string) => addressOf(`${synced.project}/${path}`);
+      const all = [...paths.documents, ...paths.removed].map(address);
       const seen = new Set(await index.visible(all));
-      const count = (list: string[]) =>
-        list.filter((p) => seen.has(`${synced.project}/${p}`)).length;
+      const count = (list: string[]) => list.filter((p) => seen.has(address(p))).length;
       reports.push({
         project: synced.project,
         documents: count(paths.documents),
@@ -144,7 +149,7 @@ export const commands = () => [
     return { indexes: reports };
   }),
   command(GetBlock, async (ctx, { uri, key }) => {
-    const found = scopeOf(await scopesOf(ctx.workspace), uri);
+    const found = scopeOf(await scopesOf(ctx.workspace), nameOf(ctx.workspace, uri) ?? "");
     if (!found?.path) return {};
     const block = await ctx.get(SearchIndex).block(found.scope.project, found.path, key);
     return block ? { block } : {};

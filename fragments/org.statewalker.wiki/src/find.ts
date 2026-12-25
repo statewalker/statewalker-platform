@@ -39,7 +39,7 @@ export async function find(
       .filter((w) => h.uri.startsWith(`${w.uri}/`))
       .sort((a, b) => b.uri.length - a.uri.length)[0];
     if (!w) continue;
-    const path = h.uri.slice(w.uri.length + 1);
+    const path = decodeURIComponent(h.uri.slice(w.uri.length + 1));
     // never a document under a dot folder of the wiki (the search skips them too)
     if (path.split("/").some((p) => p.startsWith("."))) continue;
     found.push({

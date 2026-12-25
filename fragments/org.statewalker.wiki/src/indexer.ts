@@ -11,7 +11,7 @@ import { type IndexReport, SearchWiki } from "./api.js";
 export interface WikiRef {
   /** `<project>/<folder>`. */
   id: string;
-  /** Its folder: `resource://<project>/<folder>`. */
+  /** Its folder's address: `resource://<project>/<folder>`. */
   uri: string;
   title: string;
 }
@@ -29,7 +29,8 @@ export async function wikisOf(workspace: Workspace): Promise<WikiRef[]> {
       if (e.kind === "directory" && !isDot(e.name))
         found.push({
           id: `${root.replace(/^resource:\/\//, "")}/${e.name}`,
-          uri: `${root}/${e.name}`,
+          // an address reads these otherwise
+          uri: `${root}/${e.name.replace(/[%#?]/g, encodeURIComponent)}`,
           title: e.name,
         });
   }

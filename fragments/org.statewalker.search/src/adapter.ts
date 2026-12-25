@@ -18,6 +18,7 @@ import {
 } from "./api.js";
 import { sectionText, textsOf, untabled } from "./blocks.js";
 import { type Indexes, indexesOf, type ProjectScope } from "./indexing.js";
+import { addressOf } from "./names.js";
 import { around } from "./parts.js";
 import type { FoundSection, Scope, SearchOptions, server, Ways } from "./server.js";
 import { IndexStore, type IndexStoreApi } from "./steps.js";
@@ -75,7 +76,9 @@ export const indexStore = () =>
 
 export const searchIndex = () =>
   adapter<SearchIndexApi, typeof server, Record<Way, boolean>>(SearchIndex, (f) => {
-    const products = () => f.workspace.requireFor(Products, f.caller);
+    /** As the runtime, for the files the server part has just found the caller may read: they may see
+     * a folder and not the project around it, which the chain answers nothing of. */
+    const products = () => f.workspace.requireFor(Products, undefined);
     const indexes = (): Indexes => indexesOf(f.workspace, f.asRuntime().server);
     /** What the chain has of the sections found: their snippets and texts. */
     const filled = async (found: FoundSection[], withText: boolean): Promise<Hit[]> => {
@@ -114,8 +117,8 @@ export const searchIndex = () =>
         return f.server.status(scopes, ways);
       },
       block: async (project, path, key) => {
-        const uri = `${project}/${path}`;
-        if ((await f.server.visible([project, uri])).length < 2) return undefined;
+        const uri = addressOf(`${project}/${path}`);
+        if (!(await f.server.visible([uri])).length) return undefined;
         const sections = (await products().sections(project, path)) ?? [];
         const found =
           (key === undefined ? undefined : sections.find((s) => s.key === key)) ?? sections[0];

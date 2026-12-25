@@ -87,7 +87,8 @@ export function searchSteps(ws: Workspace): StepSpec[] {
     },
     {
       id: PARTS_STEP,
-      version: VERSION,
+      // turned off and on again while a project's chain was not open, the step looks unchanged there
+      version: async () => `${VERSION}:${await store().server.drops()}`,
       builders: async (target) =>
         (await taken()).parts
           ? after(target, PARTS_STEP, (path, rev, blocks) =>

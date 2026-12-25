@@ -170,6 +170,58 @@ test("a search never answers what the caller may not see: viewers, hidden folder
   expect(block.block.text).toContain("persists embeddings");
 });
 
+test("a caller who sees a folder and not the project around it searches that folder", async () => {
+  const { ok, run, owner, alice, bob, write } = await seeded();
+  await write("resource://notes/public/plan.md", "# Plan\nThe open plan.");
+  await write("resource://notes/public/blob.txt", "a\0b");
+  await write("resource://notes/closed.txt", "a\0b");
+  await ok(alice, Reindex, {});
+  await owner("setRules", [
+    { path: "resource://notes", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/public", mode: "read", role: "viewer" },
+  ]);
+  const under = "resource://notes/public";
+  expect((await ok(bob, Search, { query: "plan", under, text: true })).results).toMatchObject([
+    { uri: `${under}/plan.md`, text: expect.stringContaining("The open plan.") },
+  ]);
+  expect((await ok(bob, GetBlock, { uri: `${under}/plan.md` })).block).toMatchObject({
+    title: "Plan",
+  });
+  expect((await ok(bob, Unread, { under })).indexes).toMatchObject([
+    { files: [{ path: "public/blob.txt", reason: "kind" }], total: 1 },
+  ]);
+  // everything around it stays closed
+  expect((await run(bob, Search, { query: "plan", under: "resource://notes" })).status).not.toBe(
+    200,
+  );
+  expect((await run(bob, GetBlock, { uri: "resource://notes/guide/setup.md" })).value?.block).toBe(
+    undefined,
+  );
+});
+
+test("names an address reads otherwise: found and opened by their address, hidden by their rule", async () => {
+  const { ok, run, owner, alice, bob, write } = await seeded();
+  const uri = "resource://notes/plan%231/50%25%3F.md";
+  await write(uri, "# Plan\nThe plan of number one.");
+  await write("resource://notes/plan%232/x.md", "# Plan\nThe plan of number two.");
+  await owner("setRules", [{ path: "resource://notes/plan%232", mode: "hidden", role: "viewer" }]);
+  const of = (r: Json) => uris(r.results);
+  expect(of(await ok(alice, Search, { query: "number" }))).toEqual([
+    uri,
+    "resource://notes/plan%232/x.md",
+  ]);
+  expect(of(await ok(bob, Search, { query: "number" }))).toEqual([uri]);
+  expect(
+    of(await ok(bob, Search, { query: "number", under: "resource://notes/plan%231" })),
+  ).toEqual([uri]);
+  expect((await ok(bob, GetBlock, { uri })).block).toMatchObject({ uri, title: "Plan" });
+  const closed = await run(bob, GetBlock, { uri: "resource://notes/plan%232/x.md" });
+  expect(closed.value?.block).toBeUndefined();
+  expect((await ok(bob, Status)).indexes[0].documents).toBe(
+    (await ok(alice, Status)).indexes[0].documents - 1,
+  );
+});
+
 test("search and status are agents' and MCP's reads; reindex is not exposed", async () => {
   const { owner } = await seeded();
   const tools = ((await owner("tools")) as { name: string }[]).map((t) => t.name);

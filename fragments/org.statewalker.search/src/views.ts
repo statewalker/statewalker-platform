@@ -10,6 +10,7 @@ import { viewType } from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { Reindex, SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
+import { addressOf } from "./names.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -92,7 +93,7 @@ export const views = () => [
       },
       /** Reads every file of a project again, and says so to who asked. */
       async read({ object, input, ctx, flush }) {
-        const under = String(input.project ?? "");
+        const under = addressOf(String(input.project ?? ""));
         object.data.rereading = under;
         await flush();
         try {

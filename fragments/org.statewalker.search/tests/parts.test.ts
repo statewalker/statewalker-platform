@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test, vi } from "vitest";
-import { ID, PARTS, Reindex, Search } from "../src/api.js";
+import { ID, PARTS, Reindex, Search, Status } from "../src/api.js";
 import { around, partsOf, patternOf } from "../src/parts.js";
 import { type Json, RT, start } from "./app.js";
 
@@ -160,3 +160,15 @@ test("the parts a query looks for, and the words around one", () => {
   expect(around("Smartphones", "martph")).toBe("Smartphones");
   expect(around(text, "lamp")).toBeUndefined();
 });
+
+test("turned off and on again with a sleep between and no search, it takes the files again", async () => {
+  const a = await seeded(DOCS);
+  expect(await find(a, "martph")).toHaveLength(1);
+  await a.h.sleep();
+  await turn(a, false);
+  // the runtime wakes and drops the index, and nobody opens the project
+  await a.ok(a.alice, Status, { under: "resource://notes/shop.md" });
+  await a.h.sleep();
+  await turn(a, true);
+  await vi.waitFor(async () => expect(await find(a, "martph")).toHaveLength(1), 10_000);
+}, 30_000);

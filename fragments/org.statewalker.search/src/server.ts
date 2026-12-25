@@ -30,6 +30,7 @@ import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker
 import type { Hit, IndexStatus } from "./api.js";
 import { at, extensionOf, type IndexedBlock, type IndexedSection } from "./blocks.js";
 import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
+import { addressOf } from "./names.js";
 import { partsOf, patternOf } from "./parts.js";
 
 /** What the stored state keeps of a file. */
@@ -88,7 +89,8 @@ const FORMAT = 2;
  * (`index/<project>`) beside the sequence the names come from (`index/next`), and when its files
  * were last looked at (`scanned/<project>`). Its index of vectors with its model
  * (`vectors/<project>`), its index of parts of words (`grams/<project>`), and the number of each
- * file in them (`embedded/…`, `cut/…`, by `file`'s keys). The maps `doc`, `pending` and `behind`
+ * file in them (`embedded/…`, `cut/…`, by `file`'s keys). How often the indexes of parts of words
+ * were dropped (`drops`). The maps `doc`, `pending` and `behind`
  * are those of the form before `FORMAT` 2. */
 const state = {
   file: s.map(
@@ -110,6 +112,7 @@ const state = {
   grams: s.map(s.string()),
   cut: s.map(s.integer()),
   rev: s.integer({ default: 0 }),
+  drops: s.integer({ default: 0 }),
   format: s.integer({ default: 0 }),
   doc: s.map(s.unknown()),
   pending: s.map(s.unknown()),
@@ -119,7 +122,7 @@ type Ctx = ServerContext<typeof state>;
 
 const filePrefix = (project: string) => `${encodeURIComponent(project)}/`;
 const fileKey = (project: string, path: string) => `${filePrefix(project)}${path}`;
-const uriOf = (project: string, path: string) => `${project}/${path}`;
+const uriOf = (project: string, path: string) => addressOf(`${project}/${path}`);
 /** A project's files, all or those at or under `scope.prefix` (a file's path or a folder's). */
 function filesOf({ state }: Ctx, scope: Scope): StoredFile[] {
   const inScope = at(scope.prefix);
@@ -321,7 +324,7 @@ async function bestOf(
       (r) => inScope(r.path) && (!extensions || extensions.has(extensionOf(r.path))),
     );
     const uris = candidates.map((r) => uriOf(scope.project, r.path));
-    const sees = await may([scope.project, ...uris]);
+    const sees = await may([addressOf(scope.project), ...uris]);
     const seen = candidates.filter((r) => sees(uriOf(scope.project, r.path)));
     if (seen.length >= enough || found.length < depth || depth >= MAX_DEPTH)
       return seen.map((r) => ({ ...r, scope }));
@@ -548,10 +551,15 @@ export const server = defineServer(
     follow: async (ctx: Ctx, { parts }: Ways): Promise<void> => {
       if (parts || !ctx.state.map("grams").list().length) return;
       await serial(ctx, async () => {
+        // first: a stop on the way leaves them to be made again all the same
+        ctx.state.put("drops", ctx.state.get("drops") + 1);
         for (const [project] of ctx.state.map("grams").list())
           await dropOther(ctx, project, "grams");
       });
     },
+    /** How often the indexes of parts of words were dropped: each time, all files are to be put in
+     * them again. */
+    drops: (ctx: Ctx): number => ctx.state.get("drops"),
     /** Notes when a project's files were last looked at. */
     scanned: (ctx: Ctx, project: string, at: number): Promise<void> =>
       serial(ctx, async () => ctx.state.map("scanned").put(project, at)),

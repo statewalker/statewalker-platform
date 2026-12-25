@@ -222,6 +222,15 @@ test("a search answers only what the caller may read: hidden documents and wikis
     questions: ["What is guide about?", "What is secret about?"],
   });
   expect(await run(bob, FirstQuestions)).toEqual({ questions: ["What is guide about?"] });
+  // the project around a wiki hidden from him: that wiki is searched all the same
+  await call(alice, "setRules", [
+    { path: "resource://notes", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/guide", mode: "read", role: "viewer" },
+    { path: "resource://notes/guide/private", mode: "hidden", role: "viewer" },
+  ]);
+  expect((await run(bob, SearchWiki, { query: "plan" })).results.map((r: Json) => r.uri)).toEqual([
+    "resource://notes/guide/open.md",
+  ]);
   // his search did not shrink the index: alice still finds all three
   expect((await run(alice, SearchWiki, { query: "plan" })).results).toHaveLength(3);
   // what alice saved is hers: bob neither lists it nor reads it
