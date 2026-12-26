@@ -179,15 +179,19 @@ function AnswerCard({
 
 /** The documents a search leaves out in these wikis, and why. The page asks for them itself, as its
  * member: their names are never in the view's data, which an agent of the member may receive. */
-function NotRead({ wikis, labels, stale }: { wikis: Wiki[]; labels: Labels; stale?: number }) {
+function NotRead({ wikis, labels }: { wikis: Wiki[]; labels: Labels }) {
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState<UnreadFiles[]>([]);
   const [failed, setFailed] = useState("");
-  const folders = JSON.stringify(wikis.map((w) => w.uri));
+  // asked again whenever the wikis were read again, as their counts are
+  const read = JSON.stringify(wikis.map((w) => [w.uri, w.unread, w.indexed]));
   useEffect(() => {
     if (!open || !runCommand) return;
     let current = true;
-    runCommand(Unread.id, { folders: JSON.parse(folders), extensions: WIKI_EXTENSIONS }).then(
+    runCommand(Unread.id, {
+      folders: JSON.parse(read).map(([uri]: [string]) => uri),
+      extensions: WIKI_EXTENSIONS,
+    }).then(
       (found) => {
         if (!current) return;
         setLeft((found as { indexes: UnreadFiles[] }).indexes);
@@ -198,7 +202,7 @@ function NotRead({ wikis, labels, stale }: { wikis: Wiki[]; labels: Labels; stal
     return () => {
       current = false;
     };
-  }, [open, folders, stale]);
+  }, [open, read]);
   const files = left.flatMap((l) =>
     l.files.map((f) => ({ ...f, path: `${l.project.replace(/^resource:\/\//, "")}/${f.path}` })),
   );
@@ -354,7 +358,6 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
         <NotRead
           wikis={wiki === ALL ? wikis : wikis.filter((w) => w.id === wiki)}
           labels={labels}
-          stale={stale}
         />
         {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
         {busy && <p className="animate-pulse text-sm text-muted-foreground">{labels.asking}</p>}

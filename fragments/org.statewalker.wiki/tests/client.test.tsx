@@ -239,13 +239,8 @@ it("counts the documents not read, and lists them with why when asked, as the me
     ],
   }));
   start({ run: command } as never);
-  const { props } = clientWith({
-    labels,
-    wikis: [guide, other],
-    snapshots: [],
-    answer: { ...answer, unread: 3 },
-  });
-  render(<WikiViewer {...props} />);
+  const model = { labels, wikis: [guide, other], snapshots: [], answer: { ...answer, unread: 3 } };
+  const { rerender } = render(<WikiViewer {...clientWith(model).props} />);
   expect(screen.getByText(/^Documents not read: 3\./)).toBeTruthy();
   // no name is asked for before the list is opened
   expect(command).not.toHaveBeenCalled();
@@ -256,6 +251,21 @@ it("counts the documents not read, and lists them with why when asked, as the me
   expect(screen.getByText("protected by a password")).toBeTruthy();
   expect(screen.getByText("and 1 more")).toBeTruthy();
   expect(command.mock.calls[0]?.[1]).toMatchObject({ folders: [guide.uri, other.uri] });
+  // the wikis read again while it is open, the count the same: the list is asked for again
+  command.mockResolvedValueOnce({
+    indexes: [
+      {
+        project: "resource://notes",
+        files: [{ path: "guide/new.pdf", reason: "scanned" }],
+        total: 3,
+        partial: false,
+      },
+    ],
+  });
+  const again = { ...model, wikis: [{ ...guide, indexed: 2 }, other] };
+  rerender(<WikiViewer {...clientWith(again).props} />);
+  expect(await screen.findByText("notes/guide/new.pdf")).toBeTruthy();
+  expect(screen.queryByText("notes/guide/scan.pdf")).toBeNull();
 });
 
 it("says nothing of unread documents when all were read", () => {
