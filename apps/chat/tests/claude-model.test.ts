@@ -2,6 +2,7 @@
 // with a stand-in for the CLI; and, only when asked for with CLAUDE_CLI=1 (a CLI that is signed
 // in; it spends the usage of whoever runs it), a site written from files by the real one.
 
+import { request } from "node:http";
 import { fileURLToPath } from "node:url";
 import { servePageFiles } from "@statewalker/core.host/page";
 import { localHost } from "@statewalker/core.host.node";
@@ -74,6 +75,23 @@ test("the budget stops it, and a program that is not there says so", async () =>
   expect((await complete(none.base, [user("Hello")])).body.error.message).toContain(
     "did not start",
   );
+});
+
+test("a web page cannot spend with it", async () => {
+  const { base, spent } = await serve({ command: STAND_IN });
+  const { port } = new URL(base);
+  const status = (headers: Record<string, string>) =>
+    new Promise((done, failed) =>
+      request({ host: "127.0.0.1", port, path: "/v1/chat/completions", method: "POST", headers })
+        .on("response", (res) => done(res.resume().statusCode))
+        .on("error", failed)
+        .end(JSON.stringify({ messages: [user("Hello")] })),
+    );
+  expect(await status({ origin: "https://a.example", "content-type": "text/plain" })).toBe(403);
+  // a name of the page's own that leads to this machine
+  expect(await status({ host: `a.example:${port}` })).toBe(403);
+  expect(spent.requests).toBe(0);
+  expect(await status({})).toBe(200);
 });
 
 /** The chat application, its owner's model at `base`. */

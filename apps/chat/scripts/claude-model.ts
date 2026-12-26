@@ -2,7 +2,7 @@
 // to `claude -p`, so that the application's own code asks a real model without a provider's key.
 // For tests and trials only: it runs under the sign-in of whoever starts it, and is theirs alone.
 //
-//   node scripts/claude-model.ts [port] [model]     then, in the application's settings:
+//   node scripts/claude-model.ts [port] [model] [dollars]     then, in the application's settings:
 //   provider "openai", endpoint "http://127.0.0.1:<port>/v1", any key, any model name
 
 import { spawn } from "node:child_process";
@@ -180,6 +180,9 @@ export async function serveClaude(options: ClaudeOptions = {}): Promise<ClaudeMo
       res.end(JSON.stringify(body));
     };
     try {
+      // a web page open in this machine's browser reaches this port too: it is not to spend here
+      if (req.headers.origin || !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? ""))
+        throw new Refused("Not for web pages", 403);
       if (req.method === "GET" && req.url?.endsWith("/models"))
         return json(200, { object: "list", data: [{ id: model, object: "model" }] });
       if (req.method !== "POST" || !req.url?.endsWith("/chat/completions"))
@@ -240,11 +243,9 @@ export async function serveClaude(options: ClaudeOptions = {}): Promise<ClaudeMo
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [port = "8790", model = "sonnet"] = process.argv.slice(2);
-  const { base } = await serveClaude({
-    port: Number(port),
-    model,
-    budget: Number.POSITIVE_INFINITY,
-  });
-  console.log(`The Claude CLI (${model}) answers at ${base}`);
+  const [port = "8790", model = "sonnet", dollars = "5"] = process.argv.slice(2);
+  const budget = Number(dollars);
+  if (!(budget > 0)) throw new Error(`Not an amount of dollars: ${dollars}`);
+  const { base } = await serveClaude({ port: Number(port), model, budget });
+  console.log(`The Claude CLI (${model}) answers at ${base}, until it has spent about $${budget}`);
 }

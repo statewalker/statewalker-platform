@@ -119,10 +119,11 @@ people through it.
 
 ```sh
 CLAUDE_CLI=1 npx vitest run tests/claude-model.test.ts   # a small site, at most $2 by the CLI's estimate
-node scripts/claude-model.ts 8790 sonnet                 # or: a model for the application itself
+node scripts/claude-model.ts 8790 sonnet 5               # or: a model for the application, at most $5
 ```
 
-For the second, serve the application on the same machine, and set the assistant's provider to
+For the second, run `pnpm serve cellb` on the same machine (on plain Node the chats have no agent, and
+a page with the runtime in its tab cannot use the endpoint, which refuses web pages). Set the provider to
 `openai`, its endpoint to `http://127.0.0.1:8790/v1`, and any key and model name. An answer arrives in
 one piece, not word by word, and each request starts a new CLI.
 
