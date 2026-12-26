@@ -425,13 +425,26 @@ export class Writer {
         if (problem !== "contradicts" || other === undefined) continue;
         disagree.add(sentence).add(other);
       }
+      /** Which sentence each one left out repeats. */
+      const first = new Map<number, number>();
       for (const { sentence, problem, other, reason } of problems) {
-        const [a, b] = [said[sentence], other === undefined ? undefined : said[other]];
-        if (!a || !b || other === undefined || failed.has(sentence) || failed.has(other)) continue;
-        // both are what their files say: the files disagree, and the report says so
-        if (problem === "contradicts") this.#conflict(page, a.text, b.text, reason);
-        // one of them stays
-        else if (problem === "repeats" && !disagree.has(sentence)) fail(sentence, repeats(b.text));
+        if (failed.has(sentence)) continue;
+        if (problem === "contradicts") {
+          const [a, b] = [said[sentence], other === undefined ? undefined : said[other]];
+          // both are what their files say: the files disagree, and the report says so
+          if (a && b && other !== undefined && !failed.has(other))
+            this.#conflict(page, a.text, b.text, reason);
+        } else if (problem === "repeats" && !disagree.has(sentence)) {
+          // one of those that say the same stays: the first that repeats no other
+          let stays = other;
+          while (stays !== undefined && first.has(stays)) stays = first.get(stays);
+          if (stays === sentence || (stays !== undefined && failed.has(stays))) continue;
+          if (stays !== undefined) first.set(sentence, stays);
+          fail(
+            sentence,
+            stays === undefined ? reason || problem : repeats(said[stays]?.text ?? ""),
+          );
+        }
       }
       return "more";
     }

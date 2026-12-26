@@ -26,6 +26,8 @@ export const model = {
   told: {} as Record<string, string>,
   /** Leaves them out even then. */
   deaf: false,
+  /** Sentences that repeat another, or none that is named. */
+  repeat: [] as [string, string?][],
   /** Pairs of sentences that disagree. */
   disagree: [] as [string, string][],
   /** Answers without what was asked for, as an answer cut off does. */
@@ -41,6 +43,7 @@ export function reset(): void {
     asked: [],
     plant: {},
     again: {},
+    repeat: [],
     disagree: [],
     omit: [],
     deaf: false,
@@ -157,6 +160,16 @@ export function answer(tool: string, user: string): object {
     words(said.get(n) ?? "")
       .sort()
       .join(" ");
+  const numberOf = (text?: string) => Number([...said].find(([, t]) => t === text)?.[0]);
+  const planted = model.repeat
+    .filter(([a]) => numberOf(a))
+    .map(([a, b]) => ({
+      sentence: numberOf(a),
+      problem: "repeats",
+      reason: "Said before",
+      ...(b && { other: numberOf(b) }),
+    }));
+  if (planted.length) return { problems: planted };
   return {
     problems: [...user.matchAll(/^Sentences (\d+) and (\d+)$/gm)].flatMap((m) =>
       same(m[1]) === same(m[2])

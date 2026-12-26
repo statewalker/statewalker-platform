@@ -111,6 +111,23 @@ test("two sentences written again as the same one: one of them stays", async () 
   expect(budget.match(/The budget is agreed\./g)).toHaveLength(1);
 }, 60_000);
 
+test("of sentences that repeat each other in a row, or no one named, the first stays", async () => {
+  const a = await start();
+  const [one, two, three, four] = ["The budget.", "Budget agreed.", "The agreed.", "Budget is."];
+  model.plant.Budget = [one, two, three, four].map((text) => ({ text: text as string }));
+  model.repeat = [
+    [two as string, one],
+    [three as string, two],
+    [one as string, three],
+    [four as string],
+  ];
+  await a.site();
+  const budget = (await a.read("about/budget.md")) ?? "";
+  expect(budget).toContain("The budget. [");
+  for (const gone of [two, three, four]) expect(budget).not.toContain(`${gone} [`);
+  expect(await a.read("about/verification.md")).toContain("Said before");
+}, 60_000);
+
 test("nothing changed: nothing is asked twice; one file changed: only its pages", async () => {
   const a = await start();
   await a.site();

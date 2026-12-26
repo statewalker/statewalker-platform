@@ -270,6 +270,10 @@ test("a page links each statement to the exact words, and reads as text whatever
   // a bare address may take in the backquote after it: no image after one is live
   const image = "See https://e.x` ![a](https://evil.example/p.png)`.";
   expect(escaped(image)).toBe("See https://e.x\\` !\\[a\\](https://evil.example/p.png)\\`.");
+  expect(escaped("See www.e.x` now`.")).toBe("See www.e.x\\` now\\`.");
+  // nor does a backquote in a source's words reach out of the title it stands in
+  facts.set("a", fact("a", "foo ` ![a](https://evil.example/p.png) bar", "a.txt"));
+  expect(render("Text")).toContain('"foo !\\[a\\](https://evil.example/p.png) bar")');
   const quote = "## The **`a_b`** [guide](g.md) *starts* at 2 * 3 * 4, my_own_name";
   expect(quoteOf({ path: "a.md", quote })).toBe("The `a_b` guide starts at 2 * 3 * 4, my_own_name");
   expect(quoteOf({ path: "a.txt", quote })).toBe(quote);

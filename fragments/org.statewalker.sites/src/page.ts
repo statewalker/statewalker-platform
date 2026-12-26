@@ -56,12 +56,16 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
  * of Markdown may take a backquote for part of an address before it, and read on. */
 const CODE = /(?<!`)(`[^`[\]<>!\\]+`)(?!`)/;
 
+const ADDRESS = /(?:https?:|www\.)\S*$/i;
+
 /** Text the model wrote, as text: it may repeat what a file says, an image's address say. Only
  * the names of code between backquotes are shown as code. */
 export const escaped = (text: string) =>
   oneLine(text)
     .split(CODE)
-    .map((part, i) => (i % 2 ? part : escapedPart(part, i === 0)))
+    .map((part, i, parts) =>
+      i % 2 && !ADDRESS.test(parts[i - 1] ?? "") ? part : escapedPart(part, i === 0),
+    )
     .join("");
 
 const escapedPart = (text: string, first: boolean) => {
@@ -104,9 +108,10 @@ export function linkTo(folder: string, path: string): string {
   ].join("/");
 }
 
-/** A link's title: the words a number shows, where nothing is drawn as code. */
+/** A link's title: the words a number shows, where nothing is drawn as code. A reader of Markdown
+ * may end it too early (after a backslash, say): what follows is then text, no image. */
 const titleText = (fact: Fact) =>
-  oneLine(short(quoteOf(fact)).replace(/`([^`]+)`/g, "$1")).replace(/[\\"]/g, "\\$&");
+  oneLine(short(quoteOf(fact)).replace(/`/g, "")).replace(/[\\"[\]<>]/g, "\\$&");
 const QUOTE_SHOWN = 300;
 const short = (text: string) =>
   text.length > QUOTE_SHOWN ? `${text.slice(0, QUOTE_SHOWN).trimEnd()}…` : text;
