@@ -9,6 +9,7 @@
 
 import type { Failed } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
+import type { SectionPlace } from "@statewalker/system.files/api";
 
 export const ID = "org.statewalker.wiki";
 const { command, adapter, change, key } = declare(ID);
@@ -27,8 +28,9 @@ export interface Wiki {
   indexed?: number;
 }
 
-/** A section a search found. */
-export interface SearchResult {
+/** A section a search found, with its place: its lines in a text, else its page, its slide, or its
+ * sheet and rows (none in a Word file). */
+export interface SearchResult extends SectionPlace {
   wiki: string;
   /** The document: `resource://<project>/<folder>/<path>`. */
   uri: string;
@@ -36,9 +38,6 @@ export interface SearchResult {
   path: string;
   section: string;
   title: string;
-  /** Its lines in the document, 1-based. */
-  startLine: number;
-  endLine: number;
   score: number;
   snippet: string;
   /** How an answer cites it: `[[/<path>#<section>]]`. */
@@ -101,8 +100,13 @@ const CitationShape = {
   path: s.string(),
   section: s.string(),
   title: s.string(),
-  startLine: s.number(),
-  endLine: s.number(),
+  startLine: s.optional(s.number()),
+  endLine: s.optional(s.number()),
+  page: s.optional(s.number()),
+  sheet: s.optional(s.string()),
+  startRow: s.optional(s.number()),
+  endRow: s.optional(s.number()),
+  slide: s.optional(s.number()),
   snippet: s.string(),
   cite: s.string(),
 };

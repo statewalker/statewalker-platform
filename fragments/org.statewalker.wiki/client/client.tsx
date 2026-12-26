@@ -5,7 +5,7 @@
 // saved answers and reports.
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Badge,
   Button,
@@ -28,7 +28,7 @@ import {
   TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type FormEvent, Fragment, useEffect, useState } from "react";
+import { type FormEvent, Fragment, type MouseEvent, useEffect, useState } from "react";
 import {
   type Answer,
   type Citation,
@@ -47,6 +47,29 @@ const fill = (label: string | undefined, params: Record<string, unknown>) =>
   String(label ?? "").replace(/\{(\w+)\}/g, (whole, name: string) =>
     name in params ? String(params[name]) : whole,
   );
+
+/** A document and the section's place in it: its lines, its page, its slide, or its sheet and rows. */
+function whereOf(c: Citation, labels: Labels): string {
+  const place = c.page
+    ? fill(labels.page, { page: c.page })
+    : c.slide
+      ? fill(labels.slide, { slide: c.slide })
+      : c.sheet !== undefined
+        ? c.startRow
+          ? fill(labels.rows, { sheet: c.sheet, start: c.startRow, end: c.endRow })
+          : c.sheet
+        : c.startLine
+          ? fill(labels.lines, { start: c.startLine, end: c.endLine })
+          : "";
+  return place ? `${c.path} · ${place}` : c.path;
+}
+
+/** Opens a cited document at the section, in a new tab with Ctrl or Command. */
+const openAt = (c: Citation) => (e: MouseEvent) =>
+  void openFile(c.uri, {
+    place: { ...c, section: c.section },
+    newTab: e.ctrlKey || e.metaKey,
+  });
 
 const ALL = "*";
 const CITE = /(\[\[\/[^\]]+\]\])/g;
@@ -91,15 +114,13 @@ function Sources({ citations, labels, run }: { citations: Citation[]; labels: La
               <Badge variant="outline">{i + 1}</Badge>
               <span className="font-medium">{c.title}</span>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {`${c.path} · ${fill(labels.lines, { start: c.startLine, end: c.endLine })}`}
-            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{whereOf(c, labels)}</p>
             <p className="mt-1 line-clamp-3 text-xs">{c.snippet}</p>
             <div className="mt-1 flex gap-1">
               <Button size="sm" variant="ghost" onClick={() => run("cite", { cite: c.cite })}>
                 {labels.show}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => run("open-source", { uri: c.uri })}>
+              <Button size="sm" variant="ghost" onClick={openAt(c)}>
                 {labels.open}
               </Button>
             </div>
@@ -144,15 +165,7 @@ function AnswerCard({
 }
 
 /** A cited section, as the index holds it. */
-function SourceCard({
-  source,
-  labels,
-  run,
-}: {
-  source: Citation & { text: string };
-  labels: Labels;
-  run: Run;
-}) {
+function SourceCard({ source, labels }: { source: Citation & { text: string }; labels: Labels }) {
   return (
     <Card>
       <CardHeader>
@@ -160,18 +173,11 @@ function SourceCard({
           <Icon name="quote" plain />
           {source.title}
         </CardTitle>
-        <CardDescription>
-          {`${source.path} · ${fill(labels.lines, { start: source.startLine, end: source.endLine })}`}
-        </CardDescription>
+        <CardDescription>{whereOf(source, labels)}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         <p className="max-h-80 overflow-auto whitespace-pre-wrap text-sm">{source.text}</p>
-        <Button
-          size="sm"
-          variant="outline"
-          className="self-start"
-          onClick={() => run("open-source", { uri: source.uri })}
-        >
+        <Button size="sm" variant="outline" className="self-start" onClick={openAt(source)}>
           {labels.open}
         </Button>
       </CardContent>
@@ -308,7 +314,7 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
             />
           </TabsContent>
         </Tabs>
-        {source && <SourceCard source={source} labels={labels} run={run} />}
+        {source && <SourceCard source={source} labels={labels} />}
       </div>
     </ScrollArea>
   );

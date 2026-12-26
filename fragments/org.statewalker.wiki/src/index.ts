@@ -1,6 +1,6 @@
 // The wiki fragment (statewalker/statewalker-platform#313; sandclaw's wiki.core and wiki-viewer):
-// every top-level folder of a project is a wiki, its sections the blocks of its Markdown and text
-// files in the search fragment's index (statewalker/statewalker-root#862). Its search is a read for
+// every top-level folder of a project is a wiki, its sections the blocks of its documents (Markdown,
+// text, PDF and Office files) in the search fragment's index (statewalker/statewalker-root#862). Its search is a read for
 // agents and MCP, and an agent plugin tells every assistant session to search before it reads.
 // A change to a wiki's pages has the search's index follow it in the background (background.ts).
 

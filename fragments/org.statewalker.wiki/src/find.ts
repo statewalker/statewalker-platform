@@ -5,7 +5,7 @@
 import { type CommandScope, type Ctx, fail } from "@statewalker/core.sdk";
 import { Search } from "@statewalker/fragment.search/api";
 import { type SearchResult, SearchWiki, WikiStore } from "./api.js";
-import { citation, WIKI_EXTENSIONS } from "./index-core.js";
+import { citation, placeOf, WIKI_EXTENSIONS } from "./index-core.js";
 import { pick, type WikiRef } from "./indexer.js";
 
 /** Whose saved answers and viewer a command works on: its caller's. The runtime's own work (no
@@ -48,9 +48,7 @@ export async function find(
       path,
       section: h.key,
       title: h.title,
-      // a wiki's documents are texts: their places are lines
-      startLine: h.startLine ?? 1,
-      endLine: h.endLine ?? 1,
+      ...placeOf(h),
       score: h.score,
       snippet: h.snippet,
       cite: citation(path, h.key),

@@ -15,6 +15,12 @@ import fragment from "../src/index.js";
 
 const WIKI_VIEW = wikiView("alice");
 
+const opened = vi.hoisted(() => vi.fn());
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<typeof import("@statewalker/core.shell.browser")>()),
+  openFile: opened,
+}));
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -47,6 +53,9 @@ const labels = {
   report: "Report",
   answerKind: "Answer",
   lines: "lines {start}–{end}",
+  page: "page {page}",
+  slide: "slide {slide}",
+  rows: "{sheet}, rows {start}–{end}",
   documents: "{count} documents",
   quoted: "Quoted",
 };
@@ -117,12 +126,44 @@ it("draws the answer with its citations as chips: a chip shows the section, a so
   const source = screen.getByRole("listitem");
   expect(within(source).getByText("setup.md · lines 4–5")).toBeTruthy();
   fireEvent.click(within(source).getByRole("button", { name: "Open" }));
-  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, {
-    name: "open-source",
-    context: { uri: "resource://notes/guide/setup.md" },
+  expect(opened).toHaveBeenLastCalledWith("resource://notes/guide/setup.md", {
+    place: expect.objectContaining({ section: "vector-index", startLine: 4 }),
+    newTab: false,
   });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "save", context: {} });
+});
+
+it("names the page, the slide, or the sheet and rows of a document's source", () => {
+  const { startLine: _start, endLine: _end, ...cited } = citation;
+  const at = (path: string, place: object) => ({
+    ...cited,
+    path,
+    cite: `[[/${path}#x]]`,
+    ...place,
+  });
+  const { props } = clientWith({
+    labels,
+    wikis,
+    snapshots: [],
+    answer: {
+      ...answer,
+      citations: [
+        at("a.pdf", { page: 3 }),
+        at("b.pptx", { slide: 2 }),
+        at("c.xlsx", { sheet: "Costs", startRow: 1, endRow: 100 }),
+        at("d.docx", {}),
+      ],
+    },
+  });
+  render(<WikiViewer {...props} />);
+  for (const place of [
+    "a.pdf · page 3",
+    "b.pptx · slide 2",
+    "c.xlsx · Costs, rows 1–100",
+    "d.docx",
+  ])
+    expect(screen.getByText(place)).toBeTruthy();
 });
 
 it("offers no Save for an answer that found nothing", () => {
