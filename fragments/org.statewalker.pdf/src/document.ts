@@ -13,12 +13,13 @@ import { type PdfPages, type PdfParagraph, TITLE } from "./pages.js";
 function headingLevels(pages: readonly PdfParagraph[][]): (p: PdfParagraph) => number | undefined {
   const sizes = new Map<number, number>();
   const half = (size: number) => Math.round(size * 2) / 2;
-  for (const { text, size } of pages.flat())
-    sizes.set(half(size), (sizes.get(half(size)) ?? 0) + text.length);
+  for (const { text, size, recognized } of pages.flat())
+    if (!recognized) sizes.set(half(size), (sizes.get(half(size)) ?? 0) + text.length);
   const body = [...sizes].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0])[0];
   const large = [...sizes.keys()].filter((size) => size >= body * 1.15).sort((a, b) => b - a);
   const levels = new Map(large.map((size, i) => [size, Math.min(i + 1, 6)]));
-  return ({ text, size }) => (text.length > TITLE ? undefined : levels.get(half(size)));
+  return ({ text, size, recognized }) =>
+    recognized || text.length > TITLE ? undefined : levels.get(half(size));
 }
 
 const blockOf = (

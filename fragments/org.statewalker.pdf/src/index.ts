@@ -14,6 +14,7 @@ import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { readBytes, Unreadable } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
+import { TextRecognition } from "@statewalker/fragment.ocr/api";
 import { ID, PDF_VIEWER, PdfReader, type PdfReaderApi } from "./api.js";
 import { pdfDocument } from "./document.js";
 import { fileInfo } from "./file-info.js";
@@ -42,15 +43,25 @@ export default defineFragment({
       mime: ["application/pdf"],
       extensions: [".pdf"],
       // raised when a PDF is read otherwise: what was kept of each is then read again
-      facts: { version: 2 },
+      facts: { version: 3 },
       create: (resource) => ({
         async document() {
           const bytes = await readBytes(resource.require(FileContent), LIMITS.size);
           if (!bytes) return undefined;
           const text = await resource.mount.workspace.requireFor(PdfReader, undefined).read(bytes);
           if ("reason" in text) throw new Unreadable(text.reason);
-          // scanned pages are pictures: said, or the PDF would pass for one that was read
-          if (!text.pages.some((page) => page.length)) throw new Unreadable("no-text");
+          // scanned pages are pictures: their text is recognized where the application can
+          const pages = text.pages.flatMap((page, i) => (page.length ? [] : [i + 1]));
+          const found = pages.length
+            ? await resource.mount.workspace
+                .getFor(TextRecognition, undefined)
+                ?.read({ uri: resource.uri, bytes, kind: "pdf", pages })
+            : undefined;
+          for (const [page, paragraphs] of found?.pages ?? [])
+            text.pages[page - 1] = paragraphs.map((text) => ({ text, size: 0, recognized: true }));
+          // none yet, or none at all: said, or the PDF would pass for one that was read
+          if (!text.pages.some((page) => page.length))
+            throw new Unreadable(found?.pending ? "recognizing" : "no-text");
           return pdfDocument(text);
         },
       }),

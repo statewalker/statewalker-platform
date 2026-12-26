@@ -122,6 +122,7 @@ export const views = () => [
         more: await ctx.t("viewer.more", "and {count} more"),
         kind: await ctx.t("viewer.kind", "holds no text"),
         scanned: await ctx.t("viewer.scanned", "its pages hold no text: scanned?"),
+        recognizing: await ctx.t("viewer.recognizing", "its text is being recognized"),
         size: await ctx.t("viewer.size", "too large"),
         protected: await ctx.t("viewer.protected", "protected by a password"),
         unreadable: await ctx.t("viewer.unreadable", "its text can't be read here"),

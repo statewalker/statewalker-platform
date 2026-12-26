@@ -41,6 +41,7 @@
   "viewer.more": "und {count} weitere",
   "viewer.protected": "durch ein Passwort geschützt",
   "viewer.scanned": "ihre Seiten enthalten keinen Text: gescannt?",
+  "viewer.recognizing": "ihr Text wird gerade erkannt",
   "viewer.size": "zu groß",
   "viewer.unread": "Nicht gelesene Dateien: {count}",
   "viewer.unreadable": "ihr Text kann hier nicht gelesen werden",

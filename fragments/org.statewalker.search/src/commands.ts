@@ -65,6 +65,7 @@ const REASONS: Partial<Record<Extract<ContentRow, { unread: unknown }>["unread"]
   kind: "kind",
   "not-text": "kind",
   "no-text": "scanned",
+  recognizing: "recognizing",
   "too-large": "size",
   protected: "protected",
 };

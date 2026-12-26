@@ -1,0 +1,220 @@
+// Pictures and a PDF's scanned pages read as documents: Tesseract runs on them in a Worker (a thread
+// here, tests/loader.ts), with the languages an application ships; the text is kept, and what gives
+// none is not tried again and again. org.statewalker.pdf's tests/hosts/ run it on the hosts.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import "@statewalker/core.host.node/backends";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import filesRuntime from "@statewalker/system.files";
+import {
+  FileContent,
+  MarkdownAdapter,
+  ReadDocument,
+  WriteFile,
+} from "@statewalker/system.files/api";
+import { documentOf, readBytes, Unreadable } from "@statewalker/system.files/content";
+import { server as filesServer } from "@statewalker/system.files/server";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { ID, RECOGNIZE, TextRecognition } from "../src/api.js";
+import runtimeHalf from "../src/index.js";
+import { LIMITS } from "../src/limits.js";
+import { server } from "../src/server.js";
+import { threads } from "./loader.js";
+import { APPLICATION } from "./setup.js";
+
+const fixture = (name: string) => readFileSync(join(import.meta.dirname, "fixtures", name));
+
+/** A PDF whose every page is one JPEG picture, as a scanner makes. */
+function scanned(pictures: Buffer[], [width, height] = [1240, 700]): Buffer {
+  const objects: Buffer[] = [
+    Buffer.from("<</Type/Catalog/Pages 2 0 R>>"),
+    Buffer.from(
+      `<</Type/Pages/Kids[${pictures.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}]/Count ${pictures.length}>>`,
+    ),
+  ];
+  const stream = (dict: string, data: Buffer) =>
+    Buffer.concat([
+      Buffer.from(`<<${dict}/Length ${data.length}>>\nstream\n`),
+      data,
+      Buffer.from("\nendstream"),
+    ]);
+  pictures.forEach((picture, i) => {
+    objects.push(
+      Buffer.from(
+        `<</Type/Page/Parent 2 0 R/MediaBox[0 0 620 350]/Contents ${4 + i * 3} 0 R/Resources<</XObject<</I ${5 + i * 3} 0 R>>>>>>`,
+      ),
+      stream("", Buffer.from("q 620 0 0 350 0 0 cm /I Do Q")),
+      stream(
+        `/Type/XObject/Subtype/Image/Width ${width}/Height ${height}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/DCTDecode`,
+        picture,
+      ),
+    );
+  });
+  const parts = [Buffer.from("%PDF-1.7\n")];
+  let at = 9;
+  const table = objects.map((object, i) => {
+    const part = Buffer.concat([
+      Buffer.from(`${i + 1} 0 obj\n`),
+      object,
+      Buffer.from("\nendobj\n"),
+    ]);
+    parts.push(part);
+    at += part.length;
+    return `${String(at - part.length).padStart(10, "0")} 00000 n \n`;
+  });
+  parts.push(
+    Buffer.from(
+      `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${table.join("")}trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${at}\n%%EOF`,
+    ),
+  );
+  return Buffer.concat(parts);
+}
+
+/** Reads `.scans`, PDFs of pictures only, as org.statewalker.pdf does. */
+const scans = defineFragment({
+  id: "org.statewalker.ocr.tests-scans",
+  contributes: [
+    provide(MarkdownAdapter, {
+      level: "resource",
+      extensions: [".scans"],
+      create: (resource) => ({
+        async document() {
+          const bytes = await readBytes(resource.require(FileContent), 1e8);
+          if (!bytes) return undefined;
+          const found = await resource.mount.workspace
+            .requireFor(TextRecognition, undefined)
+            .read({ uri: resource.uri, bytes, kind: "pdf", pages: [1, 2, 3] });
+          if (!found) throw new Unreadable("no-text");
+          if (found.pending) throw new Unreadable("recognizing");
+          return documentOf(
+            found.pages.map(([page, paragraphs]) => ({
+              key: `page-${page}`,
+              title: `Page ${page}`,
+              level: 1,
+              place: { page },
+              blocks: () => [],
+              markdown: () => paragraphs.join("\n\n"),
+            })),
+          );
+        },
+      }),
+    }),
+  ],
+});
+
+async function app(
+  { shipped = join(APPLICATION, "shipped"), ...how } = {} as {
+    /** Its shipped files; "" for none. */
+    shipped?: string;
+    never?: (ask: string) => boolean;
+    ends?: (ask: string) => boolean;
+    settings?: Record<string, unknown>;
+  },
+) {
+  const { loader, running, asked } = threads(how);
+  const its = await testApplication(
+    [l10n, workbench, withServer(filesRuntime, filesServer), withServer(runtimeHalf, server), scans],
+    {
+      owner: "alice",
+      bindings: { loader },
+      ...(shipped ? { shipped } : {}),
+      ...(how.settings ? { settings: how.settings } : {}),
+    },
+  );
+  const write = (uri: string, bytes: Buffer) =>
+    its.run(WriteFile, { uri, base64: bytes.toString("base64") });
+  const read = async (uri: string): Promise<string> =>
+    JSON.stringify(await its.run(ReadDocument, { uri }).catch((e) => ({ failed: e.data ?? String(e) })));
+  /** What is read once the recognition is done. */
+  const done = (uri: string) =>
+    vi.waitFor(
+      async () => {
+        const text = await read(uri);
+        expect(text).not.toContain("recognizing");
+        return text;
+      },
+      { timeout: 60_000, interval: 200 },
+    );
+  return { ...its, write, read, done, running, asked };
+}
+
+test("a picture is read in the background, then a document like any other", async () => {
+  const { write, read, done, running, asked } = await app();
+  for (const name of ["scan.png", "scan.jpg"]) {
+    const uri = `resource://notes/${name}`;
+    await write(uri, fixture(name));
+    expect(await read(uri)).toContain("recognizing");
+    const text = await done(uri);
+    expect(text).toContain("The keeper reported that the lamp");
+    expect(text).toContain("Visitors may climb the tower on Sundays");
+  }
+  expect(running.size).toBe(0);
+  // the same content elsewhere is known at once
+  const count = asked.length;
+  await write("resource://notes/copy.png", fixture("scan.png"));
+  expect(await read("resource://notes/copy.png")).toContain("lighthouse");
+  expect(asked).toHaveLength(count);
+}, 90_000);
+
+test("the pages of a PDF are read, in the language that fits", async () => {
+  const { write, done, asked } = await app();
+  const uri = "resource://notes/letters.scans";
+  const page = fixture("scan-de.jpg");
+  await write(uri, scanned([page, page, page]));
+  const text = await done(uri);
+  expect(text).toContain("für den Hafen");
+  expect(text).toContain("Gäste müssen");
+  expect(asked[0]?.languages.map(([name]) => name)).toEqual(["eng", "deu"]);
+}, 90_000);
+
+test("a page that never gives an answer is left without text, and the others are read", async () => {
+  // the Worker hangs on page 2, alone or with others, and is ended after its time
+  const { time } = LIMITS;
+  LIMITS.time = 8_000;
+  onTestFinished(() => {
+    LIMITS.time = time;
+  });
+  const { write, done, running } = await app({
+    never: (ask) => JSON.parse(ask).pages.includes(2),
+  });
+  const page = fixture("scan.jpg");
+  await write("resource://notes/bad.scans", scanned([page, page, page]));
+  const text = await done("resource://notes/bad.scans");
+  expect(text.match(/The harbour committee/g)).toHaveLength(2);
+  expect(running.size).toBe(0);
+}, 90_000);
+
+test("a picture whose Worker ended, as with a host that stops, is tried again, a few times", async () => {
+  let ended = 0;
+  const { write, done } = await app({ ends: () => ended++ < 1 });
+  await write("resource://notes/scan.png", fixture("scan.png"));
+  expect(await done("resource://notes/scan.png")).toContain("lighthouse");
+
+  const never = await app({ ends: () => true });
+  await never.write("resource://notes/scan.png", fixture("scan.png"));
+  expect(await never.done("resource://notes/scan.png")).toContain("not-text");
+  expect(never.asked).toHaveLength(3);
+}, 60_000);
+
+test("a damaged picture has no text, and is not tried again", async () => {
+  const { write, read, done, asked } = await app();
+  const uri = "resource://notes/broken.png";
+  await write(uri, fixture("scan.png").subarray(0, 500));
+  expect(await done(uri)).toContain("not-text");
+  const count = asked.length;
+  expect(await read(uri)).toContain("not-text");
+  expect(asked).toHaveLength(count);
+}, 60_000);
+
+test("nothing is recognized where it is turned off, or no language is shipped", async () => {
+  for (const how of [{ settings: { [`${ID}/${RECOGNIZE}`]: false } }, { shipped: "" }]) {
+    const { write, read, asked } = await app(how);
+    await write("resource://notes/scan.png", fixture("scan.png"));
+    expect(await read("resource://notes/scan.png")).toContain("not-text");
+    expect(asked).toEqual([]);
+  }
+}, 60_000);
