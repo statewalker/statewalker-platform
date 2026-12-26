@@ -32,7 +32,15 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import { Unread, type UnreadFiles } from "@statewalker/fragment.search/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type FormEvent, Fragment, type MouseEvent, useEffect, useState } from "react";
+import {
+  createContext,
+  type FormEvent,
+  Fragment,
+  type MouseEvent,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import {
   type Answer,
   type Citation,
@@ -110,7 +118,11 @@ function AnswerText({ answer, run }: { answer: Answer; run: Run }) {
   );
 }
 
+/** Whether the member only reads here: nothing is saved, and no editor opens for them. */
+const Reader = createContext(false);
+
 function Sources({ citations, labels, run }: { citations: Citation[]; labels: Labels; run: Run }) {
+  const reader = useContext(Reader);
   if (!citations.length) return null;
   return (
     <div className="flex flex-col gap-2">
@@ -128,9 +140,11 @@ function Sources({ citations, labels, run }: { citations: Citation[]; labels: La
               <Button size="sm" variant="ghost" onClick={() => run("cite", { cite: c.cite })}>
                 {labels.show}
               </Button>
-              <Button size="sm" variant="ghost" onClick={openAt(c)}>
-                {labels.open}
-              </Button>
+              {!reader && (
+                <Button size="sm" variant="ghost" onClick={openAt(c)}>
+                  {labels.open}
+                </Button>
+              )}
             </div>
           </li>
         ))}
@@ -150,6 +164,7 @@ function AnswerCard({
   run: Run;
   onSave?: () => void;
 }) {
+  const reader = useContext(Reader);
   return (
     <Card>
       <CardHeader>
@@ -166,7 +181,7 @@ function AnswerCard({
             {fill(labels.notCovered, { count: answer.unread })}
           </p>
         ) : null}
-        {onSave && answer.citations.length > 0 && (
+        {onSave && !reader && answer.citations.length > 0 && (
           <Button size="sm" variant="outline" className="self-start" onClick={onSave}>
             <Icon name="save" plain />
             {labels.save}
@@ -235,6 +250,7 @@ function NotRead({ wikis, labels }: { wikis: Wiki[]; labels: Labels }) {
 
 /** A cited section, as the index holds it. */
 function SourceCard({ source, labels }: { source: Citation & { text: string }; labels: Labels }) {
+  const reader = useContext(Reader);
   return (
     <Card>
       <CardHeader>
@@ -246,9 +262,11 @@ function SourceCard({ source, labels }: { source: Citation & { text: string }; l
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         <p className="max-h-80 overflow-auto whitespace-pre-wrap text-sm">{source.text}</p>
-        <Button size="sm" variant="outline" className="self-start" onClick={openAt(source)}>
-          {labels.open}
-        </Button>
+        {!reader && (
+          <Button size="sm" variant="outline" className="self-start" onClick={openAt(source)}>
+            {labels.open}
+          </Button>
+        )}
       </CardContent>
     </Card>
   );
@@ -265,6 +283,7 @@ function Saved({
   labels: Labels;
   run: Run;
 }) {
+  const reader = useContext(Reader);
   return (
     <div className="flex flex-col gap-3">
       {snapshots.length === 0 ? (
@@ -283,14 +302,16 @@ function Saved({
               >
                 {s.title}
               </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={`${labels.delete} ${s.title}`}
-                onClick={() => run("delete-snapshot", { id: s.id })}
-              >
-                <Icon name="trash-2" plain />
-              </Button>
+              {!reader && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`${labels.delete} ${s.title}`}
+                  onClick={() => run("delete-snapshot", { id: s.id })}
+                >
+                  <Icon name="trash-2" plain />
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -309,6 +330,7 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
   const answer = (model.answer ?? null) as Answer | null;
   const source = (model.source ?? null) as (Citation & { text: string }) | null;
   const busy = model.busy === true;
+  const reader = model.reader === true;
   const [question, setQuestion] = useState("");
   const [wiki, setWiki] = useState(ALL);
   const run: Run = (name, context = {}) => runOn(client, surfaceId, name, context);
@@ -323,73 +345,77 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
     run("ask", { question, wiki: wiki === ALL ? "" : wiki });
   };
   return (
-    <ScrollArea className="h-full">
-      <div className="flex flex-col gap-3 p-1">
-        <form className="flex flex-wrap items-center gap-2" onSubmit={ask}>
-          <Select value={wiki} onValueChange={setWiki}>
-            <SelectTrigger className="w-44" aria-label={labels.all}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>{labels.all}</SelectItem>
-              {wikis.map((w) => (
-                <SelectItem key={w.id} value={w.id}>
-                  {`${w.id} (${fill(labels.documents, { count: w.documents })})`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Input
-            className="min-w-48 flex-1"
-            value={question}
-            placeholder={labels.question}
-            aria-label={labels.question}
-            onChange={(e) => setQuestion(e.target.value)}
-          />
-          <Button type="submit" disabled={busy || !question.trim()}>
-            <Icon name="search" plain />
-            {labels.ask}
-          </Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => run("reindex")}>
-            <Icon name="refresh-cw" plain />
-            {labels.reindex}
-          </Button>
-        </form>
-        <NotRead
-          wikis={wiki === ALL ? wikis : wikis.filter((w) => w.id === wiki)}
-          labels={labels}
-        />
-        {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
-        {busy && <p className="animate-pulse text-sm text-muted-foreground">{labels.asking}</p>}
-        {model.status ? (
-          <p role="alert" className="text-sm text-destructive">
-            {String(model.status)}
-          </p>
-        ) : null}
-        <Tabs defaultValue="answer">
-          <TabsList>
-            <TabsTrigger value="answer">{labels.answer}</TabsTrigger>
-            <TabsTrigger value="saved">{labels.saved}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="answer" className="flex flex-col gap-3">
-            {answer ? (
-              <AnswerCard answer={answer} labels={labels} run={run} onSave={() => run("save")} />
-            ) : (
-              <p className="text-sm text-muted-foreground">{labels.empty}</p>
-            )}
-          </TabsContent>
-          <TabsContent value="saved">
-            <Saved
-              snapshots={(model.snapshots ?? []) as SnapshotInfo[]}
-              open={(model.snapshot ?? null) as Snapshot | null}
-              labels={labels}
-              run={run}
+    <Reader.Provider value={reader}>
+      <ScrollArea className="h-full">
+        <div className="flex flex-col gap-3 p-1">
+          <form className="flex flex-wrap items-center gap-2" onSubmit={ask}>
+            <Select value={wiki} onValueChange={setWiki}>
+              <SelectTrigger className="w-44" aria-label={labels.all}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>{labels.all}</SelectItem>
+                {wikis.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>
+                    {`${w.id} (${fill(labels.documents, { count: w.documents })})`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              className="min-w-48 flex-1"
+              value={question}
+              placeholder={labels.question}
+              aria-label={labels.question}
+              onChange={(e) => setQuestion(e.target.value)}
             />
-          </TabsContent>
-        </Tabs>
-        {source && <SourceCard source={source} labels={labels} />}
-      </div>
-    </ScrollArea>
+            <Button type="submit" disabled={busy || !question.trim()}>
+              <Icon name="search" plain />
+              {labels.ask}
+            </Button>
+            {!reader && (
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => run("reindex")}>
+                <Icon name="refresh-cw" plain />
+                {labels.reindex}
+              </Button>
+            )}
+          </form>
+          <NotRead
+            wikis={wiki === ALL ? wikis : wikis.filter((w) => w.id === wiki)}
+            labels={labels}
+          />
+          {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
+          {busy && <p className="animate-pulse text-sm text-muted-foreground">{labels.asking}</p>}
+          {model.status ? (
+            <p role="alert" className="text-sm text-destructive">
+              {String(model.status)}
+            </p>
+          ) : null}
+          <Tabs defaultValue="answer">
+            <TabsList>
+              <TabsTrigger value="answer">{labels.answer}</TabsTrigger>
+              <TabsTrigger value="saved">{labels.saved}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="answer" className="flex flex-col gap-3">
+              {answer ? (
+                <AnswerCard answer={answer} labels={labels} run={run} onSave={() => run("save")} />
+              ) : (
+                <p className="text-sm text-muted-foreground">{labels.empty}</p>
+              )}
+            </TabsContent>
+            <TabsContent value="saved">
+              <Saved
+                snapshots={(model.snapshots ?? []) as SnapshotInfo[]}
+                open={(model.snapshot ?? null) as Snapshot | null}
+                labels={labels}
+                run={run}
+              />
+            </TabsContent>
+          </Tabs>
+          {source && <SourceCard source={source} labels={labels} />}
+        </div>
+      </ScrollArea>
+    </Reader.Provider>
   );
 }
 

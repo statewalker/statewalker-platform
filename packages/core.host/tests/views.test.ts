@@ -166,7 +166,11 @@ function members() {
   const Who: ViewType = {
     ...Note,
     type: "who",
+    readerActions: ["look"],
     actions: {
+      look: async ({ scope }) => {
+        callers.push(scope.caller);
+      },
       who: async ({ scope }) => {
         callers.push(scope.caller);
         pages.push(scope.page);
@@ -188,6 +192,29 @@ function members() {
   };
   return { views, connect, close, callers, pages };
 }
+
+test("a member who only reads runs what their own view lets readers run, and nothing else", async () => {
+  const { views, connect, close, callers } = members();
+  const alice = connect("tab", { user: "alice", readOnly: false, token: "t-alice" });
+  const bob = connect("tab", { user: "bob", readOnly: true, token: "t-bob" });
+  await views.open({ id: "his", type: "who", params: { user: "bob" } });
+  await views.open({ id: "hers", type: "who", params: { user: "alice" } });
+  await views.open({ id: "shared", type: "who" });
+  await bob.client.until(() => bob.client.surfaces().length === 2);
+  await alice.client.until(() => alice.client.surfaces().length === 2);
+  expect(await bob.client.act("his", "look")).toMatchObject({ ok: true });
+  expect(callers).toEqual(["t-bob"]); // as himself: a command he runs checks his access
+  for (const [id, action] of [
+    ["his", "who"], // not named
+    ["shared", "look"], // a view others see too
+    ["hers", "look"],
+  ] as const)
+    expect(await bob.client.act(id, action)).toMatchObject({ ok: false });
+  expect(await bob.client.write("his", "/name", "x")).toMatchObject({ ok: false });
+  expect(callers).toEqual(["t-bob"]);
+  expect(await alice.client.act("shared", "look")).toMatchObject({ ok: true });
+  close();
+});
 
 test("a member's view reaches only that member's connections (#324)", async () => {
   const { views, connect, close } = members();

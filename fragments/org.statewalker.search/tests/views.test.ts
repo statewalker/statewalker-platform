@@ -14,7 +14,7 @@ test("the search view searches as its member and opens a result", async () => {
   const app = await testApplication(fragments, { owner: "alice" });
   await app.run(WriteFile, { uri: "resource://notes/a/open.md", text: "# Plan\nOpen plan." });
   await app.run(WriteFile, { uri: "resource://notes/b/plan.md", text: "# Plan\nHidden plan." });
-  // a viewer's connection only reads (it runs no action): bob is an editor kept out of b/
+  // bob is an editor kept out of b/
   await app.call("share", "bob", "editor");
   await app.call("setRules", [{ path: "resource://notes/b", mode: "hidden", role: "editor" }]);
 
@@ -56,5 +56,36 @@ test("the search view searches as its member and opens a result", async () => {
   await alice.until(
     () => alice.model(dialogsView("alice"))?.focus?.id === "editor:resource://notes/a/open.md",
   );
+  app.sleep();
+});
+
+test("a viewer searches in their own view, and does nothing else there", async () => {
+  const app = await testApplication(fragments, { owner: "alice" });
+  await app.run(WriteFile, { uri: "resource://notes/a/open.md", text: "# Plan\nOpen plan." });
+  await app.run(WriteFile, { uri: "resource://notes/b/plan.md", text: "# Plan\nHidden plan." });
+  await app.call("share", "bob", "viewer");
+  await app.call("setRules", [{ path: "resource://notes/b", mode: "hidden", role: "viewer" }]);
+
+  const bob = new Subscriber("bob", await app.connect("bob"));
+  const { surfaceId } = await app.runAs("bob", ShowSearch);
+  await bob.until(() => bob.model(surfaceId)?.labels);
+  expect(bob.model(surfaceId).reader).toBe(true);
+  await bob.act(surfaceId, "search", { query: "plan" });
+  await bob.until(() => bob.model(surfaceId).results !== null);
+  expect(bob.model(surfaceId).results.map((r: Json) => r.uri)).toEqual([
+    "resource://notes/a/open.md",
+  ]);
+  for (const [action, input] of [
+    ["read", { project: "resource://notes" }],
+    ["open", { uri: "resource://notes/a/open.md" }],
+  ] as const)
+    expect(await bob.act(surfaceId, action, input), action).toMatchObject({ ok: false });
+
+  // an editor now: the next search says so
+  await app.call("share", "bob", "editor");
+  const again = new Subscriber("bob", await app.connect("bob"));
+  await again.until(() => again.model(surfaceId)?.labels);
+  await again.act(surfaceId, "search", { query: "plan" });
+  await again.until(() => again.model(surfaceId).reader === false);
   app.sleep();
 });

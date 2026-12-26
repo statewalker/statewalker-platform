@@ -27,6 +27,15 @@ import { placeOf } from "./index-core.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
+/** Whether `user` only reads here (a viewer): their view leaves out what they may not do. */
+const readsOnly = (ctx: Ctx, user: string) => {
+  try {
+    return !!user && ctx.runtime.member(user).level === "read";
+  } catch {
+    return false; // nobody's: the runtime's own view
+  }
+};
+
 /** The citations the view shows now: the answer's and the open snapshot's. */
 const citationsOf = (data: Record<string, unknown>): Citation[] => [
   ...((data.answer as Answer | null)?.citations ?? []),
@@ -76,11 +85,13 @@ export const views = () => [
       "status",
       "labels",
       "stale",
+      "reader",
     ],
     async load(object, ctx) {
       const params = object.params as { user?: string; wikis?: unknown[] };
       object.data.wikis ??= params?.wikis ?? [];
       object.data.stale ??= 0;
+      object.data.reader = readsOnly(ctx, String(params?.user ?? ""));
       watch(ctx, object.id);
       object.data.snapshots = await ctx.get(WikiStore).snapshots(String(params?.user ?? ""));
       object.data.answer ??= null;
@@ -129,6 +140,7 @@ export const views = () => [
       };
     },
     components: () => [{ id: "root", component: WIKI_VIEWER }],
+    readerActions: ["wikis", "ask", "cite", "open-snapshot"],
     actions: {
       /** The wikis again, as the caller sees them. */
       async wikis({ object, ctx }) {
@@ -140,6 +152,8 @@ export const views = () => [
       },
       async ask({ object, input, ctx }) {
         object.data.busy = true;
+        // their role may have changed since the view was loaded
+        object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
         object.data.snapshot = null;
         object.data.source = null;
         try {
