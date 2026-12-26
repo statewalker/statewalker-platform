@@ -975,7 +975,7 @@ theirs, and a runtime's own database storage stays the runtime's.
   - The page asks for the password in its own dialog (`web/vault.tsx`: "Create Your Vault" or
     "Unlock Your Vault"), so the password never reaches the runtime. File > Lock Vault forgets the
     key.
-  - With no page holding the vault, a call that needs a key fails with "The vault is locked: open
+  - With no page holding the vault, a call that needs a key fails with "The vault is locked: its owner has to open
     the app in a browser and unlock it", and the explorer shows it under the storage.
   - Removing an S3 storage deletes its key from the vault (`vaultDelete` on the profile).
 - Scenario step 15 connects a vault agent as a page would (`connect(runtime, "storage")` on every

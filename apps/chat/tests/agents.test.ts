@@ -4,9 +4,6 @@
 // model, served by this test as an OpenAI-compatible endpoint (it answers "OK"); a session grown past
 // the harness's budget is compacted. Run as it is on CellB on Node and workerd; `AGENTS_HOSTS` names other hosts.
 
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { apiPath } from "@statewalker/core.host";
 import { servePageFiles } from "@statewalker/core.host/page";
 import { Subscriber } from "@statewalker/core.host/testing";
@@ -27,6 +24,7 @@ import { SetSetting } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { chatApp } from "../application.ts";
 import { app } from "../scripts/build.ts";
+import { type ServedModel, serveModel } from "./served-model.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the runtime's answers, as JSON
 type Json = any;
@@ -36,45 +34,14 @@ const KEY = "owner-model-key-4e8f";
 const PASSWORD = "correct horse";
 const HOSTS = (process.env.AGENTS_HOSTS ?? "cellb,workerd").split(",") as Host[];
 
-let model: ScriptedModel;
-let endpoint: { server: Server; base: string };
+let served: ServedModel;
+let model: ServedModel["model"];
 
 beforeAll(async () => {
-  model = scriptedModel();
-  const server = createServer(async (req, res) => {
-    // CellB in a page reaches the model from the page's origin
-    const cors = {
-      "access-control-allow-origin": "*",
-      "access-control-allow-headers": "*",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-    };
-    if (req.method === "OPTIONS") {
-      res.writeHead(204, cors);
-      res.end();
-      return;
-    }
-    const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c as Buffer);
-    const response = await model.fetch(
-      new Request(`http://127.0.0.1${req.url ?? "/"}`, {
-        method: req.method,
-        headers: Object.entries(req.headers).flatMap(([k, v]) =>
-          typeof v === "string" ? [[k, v] as [string, string]] : [],
-        ),
-        body: chunks.length ? Buffer.concat(chunks) : undefined,
-      }),
-    );
-    res.writeHead(response.status, { ...Object.fromEntries(response.headers), ...cors });
-    if (response.body) for await (const c of response.body) res.write(c);
-    res.end();
-  });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  endpoint = { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  served = await serveModel();
+  model = served.model;
 });
-
-afterAll(() => {
-  endpoint?.server.close();
-});
+afterAll(() => served?.close());
 
 /** A runtime method run as `user`, through the host's edge. */
 const as =
@@ -137,7 +104,7 @@ test.each(HOSTS)(
       await run(SetProviderKey, { key: KEY });
       for (const [key, value] of Object.entries({
         provider: "openai",
-        endpoint: `${endpoint.base}/v1`,
+        endpoint: `${served.base}/v1`,
         model: "scripted-model",
       }))
         await run(SetSetting, { key: `${AGENTS}/${key}`, value, scope: "user" });

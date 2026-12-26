@@ -87,10 +87,16 @@ export async function hasOwnerKey(workspace: Workspace): Promise<boolean> {
   return (await workspace.require(Vault).keys()).includes(VAULT_KEY);
 }
 
-/** The provider's key from the owner's vault, when it is there and a page can open it. */
+/** The provider's key from the owner's vault, when it is there. Fails `unavailable`, with why, when
+ * no page of the owner's opens the vault: a member who sends is told. */
 export async function ownerKey(workspace: Workspace): Promise<string | undefined> {
   if (!(await hasOwnerKey(workspace))) return undefined;
-  const filled = await workspace.require(Vault).fill(vaultRef(VAULT_KEY));
+  const filled = await workspace
+    .require(Vault)
+    .fill(vaultRef(VAULT_KEY))
+    .catch((e: unknown) => {
+      throw Object.assign(new Error(String((e as Error)?.message ?? e)), { code: "unavailable" });
+    });
   return typeof filled === "string" && filled && !isVaultRef(filled) ? filled : undefined;
 }
 
