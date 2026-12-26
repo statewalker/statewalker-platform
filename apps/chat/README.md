@@ -125,7 +125,9 @@ MODEL_ENDPOINT=http://127.0.0.1:8790/v1 npx vitest run tests/real-model.test.ts 
 `MODEL` names another model than `sonnet`, and `MODEL_KEY` a key for an endpoint that wants one. For the
 application itself, run `pnpm serve cellb` on the same machine (on plain Node the chats have no agent,
 and a page with the runtime in its tab cannot use the endpoint, which refuses web pages). Set the
-provider to `openai`, its endpoint to that address, the model to `sonnet`, and any key.
+provider to `openai`, its endpoint to that address, the model to `sonnet`, and the key to
+`local-claude-cli-key`. Another key will do, but no common word or letter: the key is cut out of
+whatever the model answers.
 
 ## Layer
 

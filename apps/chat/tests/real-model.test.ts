@@ -41,7 +41,7 @@ async function application(endpoint: string) {
   );
   const run = async (command: { id: string }, args: object = {}): Promise<Json> =>
     (await call("run", command.id, args)).value;
-  await run(SetProviderKey, { key: process.env.MODEL_KEY ?? "none" });
+  await run(SetProviderKey, { key: process.env.MODEL_KEY ?? "local-claude-cli-key" });
   for (const [key, value] of Object.entries({
     provider: "openai",
     endpoint,
