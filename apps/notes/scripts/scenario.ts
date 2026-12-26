@@ -237,9 +237,11 @@ export async function scenario({
   const after = await rt(A, "describe");
   show(`${A} after wake`, { wakes: after.wakes, fragments: after.fragments, links: after.links });
   assert.ok(after.wakes >= 2);
-  // the search goes on with its indexes whenever the runtime wakes
+  // the search goes on with its indexes whenever the runtime wakes, and the recognition with its files
   assert.deepEqual(
-    Object.keys(after.links).filter((id) => id !== "org.statewalker.search"),
+    Object.keys(after.links).filter(
+      (id) => id !== "org.statewalker.search" && id !== "org.statewalker.ocr",
+    ),
     ["system.files"],
     "only the files instance woke for an html view",
   );
