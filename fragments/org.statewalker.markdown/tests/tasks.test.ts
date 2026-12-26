@@ -136,3 +136,14 @@ test("a note changed elsewhere, whatever ends its lines: a box still ticks its o
     document.body.innerHTML = "";
   }
 });
+
+test("a document's properties are shown as they are, not as a heading", () => {
+  const render = createRenderer("resource://notes/a.md");
+  const html = render("---\nsources: [<b>, src/**]\n---\n# Works\n");
+  expect(html).toContain("<pre data-front-matter><code>sources: [&lt;b&gt;, src/**]</code></pre>");
+  expect(html).toContain("<h1>Works</h1>");
+  expect(html).not.toContain("<h2>");
+  // a text between two lines is no list of keys
+  expect(render("---\nPlain words.\n\n---\n")).toContain("Plain words.");
+  expect(render("---\nPlain words.\n\n---\n")).not.toContain("<pre");
+});

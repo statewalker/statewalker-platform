@@ -6,7 +6,7 @@
 
 import { CONTENTS, type Contents, type Topic } from "./contents.js";
 import type { Corpus, PassageOf } from "./corpus.js";
-import { escaped, type Fact, keptBlocks, linkTo, says } from "./page.js";
+import { escaped, type Fact, keptBlocks, linkTo, quoteOf, says, unescaped } from "./page.js";
 import { each, has, maybe, num, record, type SiteState, statementsOf, str } from "./state.js";
 import type { Say } from "./texts.js";
 import { claimOf, codeCheck } from "./verify.js";
@@ -138,10 +138,11 @@ export async function claimsOf(o: {
     const saved = page?.saved;
     const own = keptBlocks(text, saved?.blocks ?? [], saved?.sources ?? o.sources).filter(says);
     const facts = new Map(Object.entries(page?.facts ?? {}));
+    const shown = unescaped(text);
     for (const statement of (saved?.written ?? []).flatMap(([, w]) => statementsOf(w))) {
       // one a person took out, or changed the paragraph of, is no longer the site's
-      const words = escaped(statement.text);
-      if (!text.includes(words) || own.some((k) => k.text.includes(words))) continue;
+      const words = unescaped(escaped(statement.text));
+      if (!shown.includes(words) || own.some((k) => unescaped(k.text).includes(words))) continue;
       if (statement.facts.some((id) => !facts.get(id) || !o.corpus.stands(facts.get(id) as Fact))) {
         gone++;
         continue;
@@ -323,7 +324,7 @@ export function renderCoverage(o: {
   const pageLink = (file: string) =>
     `[${escaped(titles.get(file) ?? file)}](${encodeURIComponent(file)})`;
   const item = (tick: string) => (fact: Fact) =>
-    `- [${tick}] ${lineOf(fact, folder)}  \n  “${escaped(fact.quote)}”`;
+    `- [${tick}] ${lineOf(fact, folder)}  \n  “${escaped(quoteOf(fact))}”`;
   const row = (name: string, share: number | undefined, text: string) =>
     `| ${name} | ${shown(share)} | ${text} |`;
   const blocks = [

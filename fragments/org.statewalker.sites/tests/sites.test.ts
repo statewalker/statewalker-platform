@@ -82,6 +82,25 @@ test("what no source supports is written again once, then removed", async () => 
   expect(report).toContain("900 is not what its numbers make (800).");
 }, 60_000);
 
+test("a sentence that repeats another is written again or left out, and a topic is told what stands before it", async () => {
+  const a = await start();
+  model.plant.Budget = [
+    { text: "The budget is agreed." },
+    { text: "The budget, agreed, is." },
+    { text: "The agreed budget is." },
+  ];
+  // one of the two comes back the same
+  model.again["The agreed budget is."] = { text: "The budget is agreed." };
+  await a.site();
+  const budget = (await a.read("about/budget.md")) ?? "";
+  expect(budget.match(/The budget is agreed\./g)).toHaveLength(1);
+  expect(budget).not.toMatch(/The budget, agreed|The agreed budget/);
+  expect(await a.read("about/verification.md")).toContain("It says again what another sentence");
+  expect(model.told["section Payments"]).toMatch(
+    /just read these[^\n]*\n<file>\n[^<]*The budget is agreed\./,
+  );
+}, 60_000);
+
 test("nothing changed: nothing is asked twice; one file changed: only its pages", async () => {
   const a = await start();
   await a.site();

@@ -22,6 +22,8 @@ export const model = {
   again: {} as Record<string, Planted>,
   /** Facts with one of these words are left out of a section, unless a person asked for them. */
   omit: [] as string[],
+  /** What each tool was asked of a topic, the last time. */
+  told: {} as Record<string, string>,
   /** Leaves them out even then. */
   deaf: false,
   /** Pairs of sentences that disagree. */
@@ -42,6 +44,7 @@ export function reset(): void {
     disagree: [],
     omit: [],
     deaf: false,
+    told: {},
     fails: () => false,
     cut: () => false,
     gate: Promise.resolve(),
@@ -56,6 +59,7 @@ const topicOf = (user: string) => /^Topic: (.*)$/m.exec(user)?.[1] ?? "";
 export function answer(tool: string, user: string): object {
   if (model.cut(tool, user)) return {};
   const topic = topicOf(user);
+  model.told[`${tool} ${topic}`] = user;
   if (tool === "facts") {
     const wanted = new Set(words(topic).filter((w) => w.length > 3));
     const facts = files(user).flatMap((passage, i) =>

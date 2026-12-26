@@ -32,7 +32,7 @@ import {
   takeBack,
 } from "./state.js";
 import { claimOf, codeCheck } from "./verify.js";
-import { Finder, hashOf, plain, termsOf } from "./words.js";
+import { alike, Finder, hashOf, plain, termsOf } from "./words.js";
 
 /** Passages judged in one request, and how many times more is searched for a topic. */
 const PASSAGES = 8;
@@ -40,6 +40,8 @@ const ROUNDS = 3;
 /** The most facts one topic is written from, unless a person asked for more, and those of one
  * request: what is written of more does not fit in an answer. */
 const FACTS = 60;
+/** The sentences before it on its page that a topic is written after. */
+const BEFORE = 60;
 /** Statements judged in one request. */
 const CLAIMS = 12;
 /** A request is tried this often, and a run goes on over this many failed pages in a row. */
@@ -51,6 +53,8 @@ const MAX_PAIRS = 200;
 const SHARED = 3;
 /** A person's paragraphs judged in one request. */
 const OWN = 4;
+
+const repeats = (first: string) => `It says again what another sentence says: “${first}”`;
 
 export interface RunOptions {
   site: SitePlace;
@@ -329,10 +333,14 @@ export class Writer {
         (k) => says(k) && !k.at && k.heading === (topic.depth ? topic.title : ""),
       );
       const written: Written = [];
+      const before = page.topics
+        .slice(0, page.topics.indexOf(topic))
+        .flatMap((t) => statementsOf(run.drafts[t.key]?.written ?? []));
       for (let i = 0; i < facts.length; i += FACTS)
         written.push(
           ...(await prompts.write(model, caller, about, facts.slice(i, i + FACTS), {
             kept: kept.map((k) => k.text),
+            before: [...before, ...statementsOf(written)].slice(-BEFORE).map((s) => s.text),
             wanted: Math.min(FACTS, Math.max(0, must.length - i)),
             ...(params.remark ? { remark: params.remark } : {}),
           })),
@@ -354,7 +362,11 @@ export class Writer {
       for (const at of asked) {
         const statement = said[at];
         if (!statement) continue;
-        const reason = codeCheck(statement, new Map(facts.map((f) => [f.id, f])), corpus.stands);
+        const twin =
+          again.length && said.find((s, i) => i !== at && plain(s.text) === plain(statement.text));
+        const reason =
+          codeCheck(statement, new Map(facts.map((f) => [f.id, f])), corpus.stands) ??
+          (twin ? repeats(twin.text) : undefined);
         if (reason) failed.push({ at, reason });
         else judged.push(at);
       }
@@ -399,9 +411,20 @@ export class Writer {
             this.#conflict(page, a.text, b.text, reason);
         } else if (!failed.has(sentence)) {
           failed.add(sentence);
-          draft.failed.push({ at: sentence, reason: reason || problem });
+          const first = problem === "repeats" && other !== undefined && said[other]?.text;
+          draft.failed.push({
+            at: sentence,
+            reason: first ? repeats(first) : reason || problem,
+          });
         }
       }
+      // two of nearly the same words, whoever judged them
+      said.forEach(({ text }, at) => {
+        const first = said.slice(0, at).find((s, i) => !failed.has(i) && alike(s.text, text));
+        if (!first || failed.has(at)) return;
+        failed.add(at);
+        draft.failed.push({ at, reason: repeats(first.text) });
+      });
       return "more";
     }
 
