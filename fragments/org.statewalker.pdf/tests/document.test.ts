@@ -1,6 +1,7 @@
 // A PDF read as a document: a section for each page, its lines put back into paragraphs, headings
 // and lists; files that are none, are locked, or are made to harm their reader.
 
+import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
@@ -384,3 +385,13 @@ test("a PDF of many pages is not asked for all at once: a storage has so many st
   expect(most).toBeGreaterThan(1);
   expect(most).toBeLessThanOrEqual(8);
 }, 30_000);
+
+test("a PDF that a browser printed, with its fonts packed in it, is read", async () => {
+  const printed = readFileSync(new URL("./fixtures/printed.pdf", import.meta.url));
+  const { pages } = await pagesOf(inMemory(printed), LIMITS);
+  expect(pages.map(([first]) => first?.text)).toEqual([
+    "Plan",
+    "Rooms",
+    "The kitchen deposit is paid.",
+  ]);
+});

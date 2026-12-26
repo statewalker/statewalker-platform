@@ -508,7 +508,7 @@ overrides:
 
 patchedDependencies:
   unpdf:
-    hash: aea5a3d1c929a1909d50664aaf766f23913f935dcd85f53deb67376f565e6b3e
+    hash: fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630
     path: patches/unpdf.patch
 
 importers:
@@ -3082,7 +3082,7 @@ importers:
         version: 0.11.0
       unpdf:
         specifier: 'catalog:'
-        version: 3.1.0(patch_hash=aea5a3d1c929a1909d50664aaf766f23913f935dcd85f53deb67376f565e6b3e)
+        version: 3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3276,7 +3276,7 @@ importers:
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
       unpdf:
         specifier: 'catalog:'
-        version: 3.1.0(patch_hash=aea5a3d1c929a1909d50664aaf766f23913f935dcd85f53deb67376f565e6b3e)
+        version: 3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -19601,7 +19601,7 @@ snapshots:
 
   unlimited-timeout@0.1.0: {}
 
-  unpdf@3.1.0(patch_hash=aea5a3d1c929a1909d50664aaf766f23913f935dcd85f53deb67376f565e6b3e): {}
+  unpdf@3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630): {}
 
   urlpattern-polyfill@10.1.0: {}
 
