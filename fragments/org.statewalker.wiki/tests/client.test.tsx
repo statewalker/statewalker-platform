@@ -278,3 +278,17 @@ it("says nothing of unread documents when all were read", () => {
   render(<WikiViewer {...props} />);
   expect(screen.queryByText(/not read/)).toBeNull();
 });
+
+it("shows a member who only reads the answer and its sections, and no button that is not for them", () => {
+  const { props, run } = clientWith({ labels, wikis, snapshots: [], answer, reader: true });
+  render(<WikiViewer {...props} />);
+  fireEvent.change(screen.getByPlaceholderText("Ask the wikis"), { target: { value: "Why?" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, {
+    name: "ask",
+    context: { question: "Why?", wiki: "" },
+  });
+  expect(screen.getAllByRole("button", { name: labels.show }).length).toBeGreaterThan(0);
+  for (const name of [labels.open, labels.save, labels.reindex])
+    expect(screen.queryByRole("button", { name })).toBeNull();
+});

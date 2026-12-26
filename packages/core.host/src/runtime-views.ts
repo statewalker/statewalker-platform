@@ -223,6 +223,18 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       const user = this.#users.get(clientId);
       return user === undefined || user === audience;
     };
+    // A member who only reads runs no action but those its type lets readers run, on a view of
+    // their own; never on a view others share.
+    const runs = this.hub.access.canRun;
+    this.hub.access.canRun = (clientId, object, action) => {
+      if (!runs || runs(clientId, object, action)) return true;
+      const user = this.#users.get(clientId);
+      return (
+        user !== undefined &&
+        user === audienceOf(object as { params?: unknown }) &&
+        !!types(object.type)?.readerActions?.includes(action)
+      );
+    };
   }
 
   /** Writes fields as the app; the reload that follows is not awaited (see ViewsApi.update). */
