@@ -89,6 +89,14 @@ test("what a hidden file's view holds is sent to nobody it is hidden from", asyn
     expect(await run(bob, ShowIn.id, { id: "bobs", host })).toBe("bobs");
   // the views in it take nothing from him either
   expect(await his.act(deeper, "close")).toMatchObject({ ok: false });
+  expect((await his.act(deeper, "close")) as object).toEqual(await his.act("slot:0:gone", "close"));
   await hers.until(() => hers.model(deeper));
+  // nor is he told when they close
+  const told: unknown[] = [];
+  his.stub.onFrame((_, frame) => void told.push(frame));
+  expect(await hers.act(deeper, "close")).toEqual({ ok: true });
+  await hers.until(() => !hers.model(deeper));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(JSON.stringify(told)).not.toContain("slot:");
   await h.close();
 }, 30_000);

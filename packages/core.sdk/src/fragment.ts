@@ -631,10 +631,11 @@ export function withCaller(
     if (at.target === undefined && at.within === undefined) return { ...scope, ...given };
     // the runtime's own work: its commands keep the place too
     const run = async (command: { id: string }, args: unknown, options?: RunOptions) => {
-      const place = await placeOf(scope.workspace, command.id, args, options, at);
       const c = scope.workspace.registry.command(command.id);
       if (!c) throw new Error(`No command "${command.id}"`);
-      return place && (await c.run(args, undefined, ask, page, place));
+      return runAt(scope.workspace, { command: c.id, args }, options, at, (place) =>
+        c.run(args, undefined, ask, page, place),
+      );
     };
     return { ...scope, ...given, runtime: { ...scope.runtime, run: run as RuntimeApi["run"] } };
   }
@@ -649,10 +650,10 @@ export function withCaller(
     const ws = scope.workspace;
     const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
     // its place is checked once the call is allowed
-    const go = async () => {
-      const place = await placeOf(ws, c.id, args, options, at, caller);
-      return place && (await c.run(args, caller, ask, page, place));
-    };
+    const go = () =>
+      runAt(ws, { command: c.id, args, caller }, options, at, (place) =>
+        c.run(args, caller, ask, page, place),
+      );
     return access?.run ? access.run(c, args, { caller }, go) : go();
   };
   const { runtime } = scope;
@@ -678,20 +679,26 @@ export function withCaller(
 
 type RunOptions = { target?: ViewTarget };
 
-/** The place of a call run with `options` by a call at `at`: the target asked for once the hub
- * admits it, else the running call's own. Undefined when the call is not to run. */
-export async function placeOf(
+/** Runs `call`, asked for with `options` by a call at `at`, with `go`: at the target asked for once
+ * the hub admits it, else at the running call's own. Undefined when it is not to run. */
+export async function runAt<R>(
   workspace: Workspace,
-  command: string,
-  args: unknown,
+  call: { command: string; args: unknown; caller?: string },
   options: RunOptions | undefined,
   at: CallPlace,
-  caller?: string,
-): Promise<CallPlace | undefined> {
-  if (!options?.target) return at;
-  const views = workspace.registry.has(Views.id) ? workspace.require(Views) : undefined;
-  if (!views?.admit) return at;
-  return views.admit(options.target, { command, args, ...(caller ? { caller } : {}) }, at);
+  go: (place: CallPlace) => Promise<R>,
+): Promise<R | undefined> {
+  const views =
+    options?.target && workspace.registry.has(Views.id) ? workspace.require(Views) : undefined;
+  if (!options?.target || !views?.admit) return go(at);
+  const admitted = await views.admit(options.target, call, at);
+  if (!admitted) return undefined;
+  const { end, ...place } = admitted;
+  try {
+    return await go(place);
+  } finally {
+    end?.();
+  }
 }
 
 export type HandleOf<L extends Level> = L extends "workspace"
@@ -1615,7 +1622,7 @@ function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
           reload: (id) => views.reload(its(id)),
           close: (id) => views.close(its(id)),
           get: (id) => views.get(its(id)),
-          update: (id, fields) => views.update(its(id), fields),
+          update: (id, fields, options) => views.update(its(id), fields, options),
         };
         bound.set(token.id, placed);
         return placed as unknown as T;

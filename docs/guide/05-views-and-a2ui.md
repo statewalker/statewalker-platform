@@ -445,8 +445,8 @@ that shows less in a slot reads `ctx.target`.
 - **Who sees it**: a view in a slot runs as the caller of its command and is seen by whoever sees both
   it and the view it is in. It goes when that view closes.
 - **Open through `ctx.get(Views)`.** `workspace.require(Views)` knows no call, so no target. It is what
-  a subscription that outlives the call uses: its `update` and `reload` reach the view and its
-  copies in slots.
+  a subscription that outlives the call uses, with the id `open` returned. A view's `update` reaches
+  its copies in slots too with `{ copies: true }`.
 
 A view never ends up inside itself. The hub records what is in what, and these stop a chain of
 views; `run` then answers `undefined`, and a line with an *Open* button stands in the slot:

@@ -109,6 +109,12 @@ export interface CallPlace {
   within?: unknown;
 }
 
+/** The place of a call the hub admitted (`ViewsApi.admit`). */
+export interface AdmittedPlace extends CallPlace {
+  /** Told once the call ended, done or failed: what its views take the place of goes now. */
+  end?(): void;
+}
+
 /** The runtime's view hub, as fragments reach it: publish a view object (every subscriber
  * connection gets its surface), reload or close one. */
 export interface ViewsApi {
@@ -125,7 +131,7 @@ export interface ViewsApi {
     target: ViewTarget,
     call: { command: string; args: unknown; caller?: string },
     at?: CallPlace,
-  ): Promise<CallPlace | undefined>;
+  ): Promise<AdmittedPlace | undefined>;
   /** Reloads it, and its copies in slots. */
   reload(id: string): Promise<void>;
   close(id: string): void;
@@ -133,9 +139,14 @@ export interface ViewsApi {
   list(): Promise<string[]>;
   /** An open object's current values, or undefined. */
   get(id: string): Promise<View | undefined>;
-  /** Writes fields of an open object (as the app), and of its copies in slots, then reloads it. Does not wait for the
+  /** Writes fields of an open object (as the app; with `copies`, of its copies in slots too, those
+   * with its params, or all while it is not open itself), then reloads it. Does not wait for the
    * reload: an action of that object may be running (and waiting on this). */
-  update(id: string, fields: Record<string, unknown>): Promise<void>;
+  update(
+    id: string,
+    fields: Record<string, unknown>,
+    options?: { copies?: boolean },
+  ): Promise<void>;
   /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
    * answer a dialog. With `user`: those that see a view of that member's (`params.user`) and
    * may act on it, their own that do not only read and the runtime's in-process ones

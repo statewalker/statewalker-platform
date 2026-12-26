@@ -115,7 +115,7 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
   const surfaceId = await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
   const data = await dataOf(ctx, user, project);
   await views.update(id, data);
-  watch(ctx.workspace, id, String(data.output));
+  watch(ctx.workspace, surfaceId, String(data.output));
   return surfaceId;
 }
 

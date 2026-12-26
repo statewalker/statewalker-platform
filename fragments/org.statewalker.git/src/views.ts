@@ -161,7 +161,7 @@ export async function showHistory(ctx: Ctx, user: string, project: string) {
     params: { ...(user ? { user } : {}), project },
   });
   await views.update(id, await dataOf(ctx, project));
-  watch(ctx, id, projectOf(ctx, project).root);
+  watch(ctx, surfaceId, projectOf(ctx, project).root);
   return surfaceId;
 }
 

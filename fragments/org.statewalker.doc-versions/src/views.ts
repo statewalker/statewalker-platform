@@ -232,7 +232,8 @@ export const views = () => {
       return { surfaceId: await showVersions(ctx, target) };
     }),
     command(RefreshVersions, async (ctx, { uri }) => {
-      await ctx.get(Views).update(versionsView(whose(ctx), uri), await dataOf(ctx, uri));
+      const id = versionsView(whose(ctx), uri);
+      await ctx.get(Views).update(id, await dataOf(ctx, uri), { copies: true });
       return {};
     }),
     command(ShowBeside, async (ctx, { uri, from, to, page }) => {

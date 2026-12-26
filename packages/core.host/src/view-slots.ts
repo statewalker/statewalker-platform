@@ -71,12 +71,16 @@ export function fillingId(target: SlotTarget, view: string, id: string): string 
   return `slot:${h.toString(36)}:${id}`;
 }
 
+/** Whether `id` is one `fillingId` made. */
+export const isFillingId = (id: string): boolean => /^slot:[0-9a-z]+:/.test(id);
+
 /** The key of the link that says a view is full: one for all the calls it did not run. */
 export const FULL = "full";
 
 /** The fillings, by the ids of the views in the slots. */
 export class Slots {
   readonly #all = new Map<string, Filling>();
+  readonly #leaving = new Map<string, Filling>();
   #last = 0;
 
   get(id: string): Filling | undefined {
@@ -91,7 +95,12 @@ export class Slots {
   }
 
   delete(id: string): void {
+    const filling = this.#all.get(id);
+    if (!filling) return;
     this.#all.delete(id);
+    // its removal is told to the connections in this turn: whether they had it hangs on its hosts
+    this.#leaving.set(id, filling);
+    queueMicrotask(() => this.#leaving.delete(id));
   }
 
   /** The number of the next run. */
@@ -108,7 +117,7 @@ export class Slots {
 
   /** The views `id` is in, from the nearest out. */
   hosts(id: string): string[] {
-    const at = this.#all.get(id);
+    const at = this.#all.get(id) ?? this.#leaving.get(id);
     return at ? [at.in, ...this.hosts(at.in)] : [];
   }
 

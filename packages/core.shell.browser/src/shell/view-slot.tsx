@@ -5,7 +5,7 @@
 import { Button } from "@statewalker/core.ui.view-shadcn";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useCallback, useContext, useSyncExternalStore } from "react";
-import { PanelId } from "./panel.js";
+import { PanelId, TabId, useTabId } from "./panel.js";
 import { pageSurfaces } from "./surfaces.js";
 import { runOn, useModel } from "./workbench.js";
 
@@ -30,6 +30,7 @@ function useInSlot({ client, surfaceId }: ComponentProps, name: string): string[
 export function Slot(p: ComponentProps) {
   const name = String(p.props.name ?? "");
   const mirror = useContext(SurfaceCtx)?.mirror;
+  const tab = useTabId(p.surfaceId);
   const ids = useInSlot(p, name);
   if (!mirror || !ids.length) return null;
   return (
@@ -37,9 +38,11 @@ export function Slot(p: ComponentProps) {
       {ids.map((id) => (
         <section key={id} className="min-w-0" data-in-slot={id}>
           {/* its outline and tools are its own, not the document's it is in */}
-          <PanelId.Provider value={id}>
-            <ViewsSurface mirror={mirror} surfaceId={id} />
-          </PanelId.Provider>
+          <TabId.Provider value={tab}>
+            <PanelId.Provider value={id}>
+              <ViewsSurface mirror={mirror} surfaceId={id} />
+            </PanelId.Provider>
+          </TabId.Provider>
         </section>
       ))}
     </div>

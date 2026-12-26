@@ -458,9 +458,124 @@ test("an update from outside a call reaches a view's copies, those with other pa
     await reload(id);
   };
   hub.update("results", {});
+  expect(reloaded).toEqual([]);
+  hub.update("results", {}, { copies: true });
   expect(reloaded).toEqual(expect.arrayContaining(inside("page:a")));
   await run(ShowResults, { q: "two" });
   reloaded.length = 0;
   await hub.reloadAll("results");
   expect(reloaded).toEqual(["results", inside("page:a")[1]]);
+});
+
+test("a call run again keeps the views it shows again, all of them, and what is in them", async () => {
+  const { run, inside } = await setup();
+  await run(ShowPage, { page: "a" });
+  latest.x = ["one", "two"];
+  await run(Several, { ids: "x" }, body("page:a"));
+  const before = inside("page:a");
+  await run(ShowPage, { page: "in-two" }, body(before[1] as string));
+  await run(Several, { ids: "x" }, body("page:a"));
+  expect(inside("page:a")).toEqual(before);
+  expect(inside(before[1] as string)).toHaveLength(1);
+  latest.x = ["two"];
+  await run(Several, { ids: "x" }, body("page:a"));
+  expect(inside("page:a")).toEqual([before[1]]);
+});
+
+test("an earlier, slower call that shows the last one's view leaves it the last", async () => {
+  const { run, shown } = await setup();
+  await run(ShowPage, { page: "a" });
+  const one = { slot: "one", in: "page:a" };
+  latest.a1 = ["A"];
+  latest.a3 = ["A"];
+  await Promise.all([
+    run(Several, { ids: "a1", ms: 20 }, one),
+    run(Several, { ids: ["B"], ms: 40 }, one),
+    run(Several, { ids: "a3" }, one),
+  ]);
+  expect(shown("page:a")).toEqual([{ A: [] }]);
+});
+
+test("a call whose view another took the place of shows nothing more, anywhere", async () => {
+  const { run, runs, hub } = await setup();
+  await run(ShowPage, { page: "a" });
+  const { surfaceId } = await run(ShowPage, { page: "b" }, { slot: "one", in: "page:a" });
+  await run(ShowPage, { page: "c" }, { slot: "one", in: "page:a" });
+  runs.length = 0;
+  expect(await run(ShowPage, { page: "d" }, body(surfaceId))).toBeUndefined();
+  expect(runs).toEqual([]);
+  expect(hub.get("page:d")).toBeUndefined();
+});
+
+test("a view shows itself again from its own action", async () => {
+  const { registry, scope, run, hub } = await setup();
+  const Self = token("self");
+  contribute(
+    registry,
+    defineFragment({
+      id: "test",
+      title: "Self",
+      contributes: [
+        viewType({
+          type: "test/self",
+          data: [],
+          async load() {},
+          components: () => [text("root", "")],
+          actions: {
+            again: async ({ ctx }) => {
+              await ctx.runtime.run(Self, {}, { target: { slot: "one", in: "page:a" } });
+            },
+          },
+        }),
+        command(Self, async (ctx) => ({
+          surfaceId: await ctx.get(Views).open({ id: "self", type: "test/self" }),
+        })),
+      ],
+    }) as AnyFragment,
+    async () => undefined,
+    scope,
+  );
+  await run(ShowPage, { page: "a" });
+  const { surfaceId } = await run(Self, {}, { slot: "one", in: "page:a" });
+  const { port1, port2 } = new MessageChannel();
+  hub.serve(port1 as never, { user: "ann", readOnly: false, token: "token-ann" });
+  const tab = new Subscriber("tab", port2 as never);
+  await tab.until(() => tab.model(surfaceId));
+  expect(await tab.act(surfaceId, "again")).toEqual({ ok: true });
+  port1.close();
+  port2.close();
+}, 2_000);
+
+test("two calls open one view at once and one fails: it is still known to be in the slot", async () => {
+  const { registry, scope, run, hub, inside } = await setup();
+  const Flaky = token("flaky");
+  let loads = 0;
+  contribute(
+    registry,
+    defineFragment({
+      id: "test",
+      title: "Flaky",
+      contributes: [
+        viewType({
+          type: "test/flaky",
+          data: [],
+          async load() {
+            if (loads++ === 0) throw new Error("the first time");
+            await new Promise((r) => setTimeout(r, 20));
+          },
+          components: () => [text("root", "")],
+        }),
+        command(Flaky, async (ctx) => ({
+          surfaceId: await ctx.get(Views).open({ id: "flaky", type: "test/flaky" }),
+        })),
+      ],
+    }) as AnyFragment,
+    async () => undefined,
+    scope,
+  );
+  await run(ShowPage, { page: "a" });
+  await Promise.allSettled([run(Flaky, {}, body("page:a")), run(Flaky, {}, body("page:a"))]);
+  expect(inside("page:a")).toHaveLength(1);
+  hub.remove("page:a");
+  expect(hub.list()).toEqual([]);
 });
