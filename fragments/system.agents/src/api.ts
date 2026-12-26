@@ -37,13 +37,14 @@ export interface AgentEvent {
   tool?: AgentToolEvent;
 }
 
-/** A tool's call (its `name` and `args`), or its answer (`ok`: whether it did not fail). */
+/** A tool's call (its `name`; its arguments are in the event's text, as JSON after the name), or its
+ * answer (`ok`: whether it did not fail). */
 export interface AgentToolEvent {
-  /** The call's id, the same on its answer; none on the answer of a call that waited on an
-   * approval. */
+  /** The call's id, the same on its answer. */
   id?: string;
+  /** The approval the call waited on: its answer then names this, not the call's id. */
+  approval?: string;
   name?: string;
-  args?: unknown;
   ok?: boolean;
 }
 

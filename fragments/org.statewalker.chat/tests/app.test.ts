@@ -221,7 +221,7 @@ test("a session opened while its first turn runs comes to the front; with messag
 test("what a tool answered is shown in the session's view, by its command's drawing or as a table", async () => {
   const at = 1;
   const tool = (id: string, command: string, args: object, result: unknown, ok = true) => [
-    { role: "tool", text: `${command} {}`, at, tool: { id, name: command, args } },
+    { role: "tool", text: `${command} ${JSON.stringify(args)}`, at, tool: { id, name: command } },
     {
       role: "tool",
       text: `${ok ? "answered" : "failed"}: ${JSON.stringify(result)}`,
@@ -276,7 +276,6 @@ test("what a tool answered is shown in the session's view, by its command's draw
   expect(events[1].tool).toEqual({
     id: "a",
     name: "org_example_finds_find",
-    args: { q: "roof" },
     command: Find.id,
     title: "Find",
   });

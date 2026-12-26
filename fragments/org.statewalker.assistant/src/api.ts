@@ -17,10 +17,12 @@ const { command, adapter, change, key } = declare(ID);
 const ToolSchema = s.object(
   {
     id: s.optional(s.string({ description: "The call's id, the same on its answer" })),
+    approval: s.optional(
+      s.string({ description: "The approval it waited on: its answer names it, not the id" }),
+    ),
     name: s.optional(s.string({ description: "The tool's name" })),
     command: s.optional(s.string({ description: "The command it runs, when it is one" })),
     title: s.optional(s.string({ description: "The command's title" })),
-    args: s.optional(s.unknown()),
     ok: s.optional(s.boolean({ description: "On the answer: whether the call did not fail" })),
   },
   { description: "The tool's call it is, or whose answer it is" },
@@ -43,8 +45,8 @@ export interface SessionStep {
   answer?: SessionEvent;
 }
 
-/** A session's events with each tool's answer put with its call. The answer of a call that waited on
- * an approval names no call: it is the last one's without an answer. */
+/** A session's events with each tool's answer put with its call: by the call's id, or by the approval
+ * it waited on. An answer whose call is not there stands by itself. */
 export function stepsOf(events: readonly SessionEvent[]): SessionStep[] {
   const steps: SessionStep[] = [];
   for (const event of events) {
@@ -54,14 +56,24 @@ export function stepsOf(events: readonly SessionEvent[]): SessionStep[] {
       steps.push({ event, ...(call ? { call } : {}) });
       continue;
     }
-    const asked = steps.findLast(
-      (step) =>
-        step.call && !step.answer && (tool.id === undefined || step.event.tool?.id === tool.id),
-    );
+    const isIts = (its: SessionEvent["tool"]) =>
+      tool.id !== undefined
+        ? its?.id === tool.id
+        : tool.approval !== undefined && its?.approval === tool.approval;
+    const asked = steps.findLast((step) => step.call && !step.answer && isIts(step.event.tool));
     if (asked) asked.answer = event;
     else steps.push({ event });
   }
   return steps;
+}
+
+/** The arguments of a tool's call: the JSON after its name. */
+export function argsOf({ text }: SessionEvent): unknown {
+  try {
+    return JSON.parse(text.slice(text.indexOf(" ") + 1));
+  } catch {
+    return undefined;
+  }
 }
 
 const ANSWERED = "answered: ";

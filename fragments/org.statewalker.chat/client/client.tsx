@@ -29,7 +29,7 @@ import {
   ScrollArea,
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
-import { answerOf, type SessionStep, stepsOf } from "@statewalker/fragment.assistant/api";
+import { answerOf, argsOf, type SessionStep, stepsOf } from "@statewalker/fragment.assistant/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {
@@ -63,6 +63,18 @@ const toolCall = (text: string) => {
 const about = (args: unknown): string =>
   String(Object.values((args ?? {}) as object).find((v) => typeof v === "string" && v) ?? "");
 
+/** The arguments the folded line does not say, or not whole: one line each. */
+const others = (args: unknown): string => {
+  const said = about(args);
+  return Object.entries((args ?? {}) as object)
+    .filter(([, v]) => v !== said || said.length > 60 || said.includes("\n"))
+    .map(([name, v]) => `${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+    .join("\n");
+};
+
+const PLAIN =
+  "overflow-auto whitespace-pre-wrap break-words font-mono text-muted-foreground text-xs";
+
 /** A tool's call, folded: unfolded, what it answered, drawn as its command's results are (in the
  * call's slot), or as text where the runtime can't draw it. */
 function ToolCall({
@@ -81,7 +93,9 @@ function ToolCall({
 }) {
   const { event, answer, call = "" } = step;
   const { name, args } = toolCall(event.text);
-  const { title, args: given } = event.tool ?? {};
+  const title = event.tool?.title;
+  const given = event.tool ? argsOf(event) : undefined;
+  const more = others(given);
   const { client, surfaceId } = view;
   const drawable = answerOf(step) !== undefined;
   const filled = useInSlot(view, call);
@@ -121,9 +135,12 @@ function ToolCall({
       </CollapsibleTrigger>
       <CollapsibleContent className="ps-7 pt-1">
         {drawable && !plain ? (
-          <Slot {...view} props={{ name: call }} />
+          <div className="flex min-w-0 flex-col gap-2">
+            {more && <pre className={cn(PLAIN, "max-h-40")}>{more}</pre>}
+            <Slot {...view} props={{ name: call }} />
+          </div>
         ) : (
-          <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">
+          <pre className={cn(PLAIN, "max-h-80")}>
             {[args, answer?.text].filter(Boolean).join("\n")}
           </pre>
         )}

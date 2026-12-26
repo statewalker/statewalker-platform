@@ -110,9 +110,9 @@ it("folds each tool's call; unfolded, the runtime shows what it answered, or its
   const use = (id: string, answer: string, ok = true) => [
     {
       role: "tool",
-      text: `x_find {"q":"roof ${id}"}`,
+      text: `x_find {"q":"roof ${id}","under":"/plans"}`,
       at,
-      tool: { id, name: "x_find", command: "x/find", title: "Find", args: { q: `roof ${id}` } },
+      tool: { id, name: "x_find", command: "x/find", title: "Find" },
     },
     { role: "tool", text: `${ok ? "answered" : "failed"}: ${answer}`, at, tool: { id, ok } },
   ];
@@ -137,6 +137,8 @@ it("folds each tool's call; unfolded, the runtime shows what it answered, or its
   expect(row("roof a").getAttribute("aria-expanded")).toBe("true");
   expect(row("roof b").getAttribute("aria-expanded")).toBe("false");
   expect(command).not.toHaveBeenCalled();
+  // what else it was asked, which the line does not say
+  expect(screen.getByText("under: /plans")).toBeTruthy();
   fireEvent.click(row("roof a"));
   expect(run).toHaveBeenLastCalledWith("filled", { name: "close", context: {} });
   expect(row("roof a").getAttribute("aria-expanded")).toBe("false");

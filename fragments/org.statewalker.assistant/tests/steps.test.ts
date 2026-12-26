@@ -2,13 +2,13 @@
 // answered.
 
 import { expect, test } from "vitest";
-import { answerOf, type SessionEvent, stepsOf } from "../src/api.js";
+import { answerOf, argsOf, type SessionEvent, stepsOf } from "../src/api.js";
 
 const call = (id: string, at = 1): SessionEvent => ({
   role: "tool",
   text: "find {}",
   at,
-  tool: { id, name: "find", command: "x/find", args: {} },
+  tool: { id, name: "find", command: "x/find" },
 });
 const answer = (id: string | undefined, text: string, ok = true): SessionEvent => ({
   role: "tool",
@@ -32,9 +32,36 @@ test("puts each answer with its call, whatever their order", () => {
   ]);
 });
 
-test("the answer of a call that waited on an approval is the last one's without an answer", () => {
-  const steps = stepsOf([call("a"), answer("a", "1"), call("b"), said, answer(undefined, "2")]);
-  expect(steps.map(answerOf)).toEqual([1, 2, undefined]);
+test("the answer of a call that waited on an approval goes to that call", () => {
+  const waiting = (id: string, approval: string): SessionEvent => {
+    const event = call(id);
+    return { ...event, tool: { ...event.tool, approval } };
+  };
+  const answered = (approval: string, text: string, ok = true): SessionEvent => {
+    const event = answer(undefined, text, ok);
+    return { ...event, tool: { ...event.tool, approval } };
+  };
+  // allowed, then denied, in the order they were asked
+  const steps = stepsOf([
+    waiting("a", "p1"),
+    waiting("b", "p2"),
+    answered("p1", "1"),
+    answered("p2", "denied", false),
+  ]);
+  expect(steps.map((s) => [s.call, answerOf(s), s.answer?.tool?.ok])).toEqual([
+    ["call:1:a", 1, true],
+    ["call:1:b", undefined, false],
+  ]);
+  // one that names nothing known is no call's
+  expect(stepsOf([call("a"), answer(undefined, "2")]).map((s) => s.answer)).toEqual([
+    undefined,
+    undefined,
+  ]);
+});
+
+test("a call's arguments are the JSON after its name", () => {
+  expect(argsOf({ ...said, text: 'find {"q":"a b"}' })).toEqual({ q: "a b" });
+  expect(argsOf({ ...said, text: "find" })).toBeUndefined();
 });
 
 test("a failed call, an unfinished one, a cut answer and a tool that is no command answer nothing", () => {

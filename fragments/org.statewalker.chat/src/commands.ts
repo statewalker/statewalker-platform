@@ -14,6 +14,7 @@ import {
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import {
   answerOf,
+  argsOf,
   FirstQuestions,
   RunTurn,
   type SessionEvent,
@@ -193,11 +194,11 @@ export const commands = () => [
     if (open?.type !== SESSION_TYPE || open.params.user !== whose(ctx)) return { shown: false };
     const step = shownSteps(open.data).find((s) => s.call === call);
     const result = step && answerOf(step);
-    const { command: id, args } = step?.event.tool ?? {};
+    const id = step?.event.tool?.command;
     if (!id || result === undefined) return { shown: false };
     const { caller } = ctx;
     const shown = await views.show?.(
-      { command: id, args, result, ...(caller ? { caller } : {}) },
+      { command: id, args: argsOf(step.event), result, ...(caller ? { caller } : {}) },
       { slot: call, in: view },
     );
     return { shown: !!shown };

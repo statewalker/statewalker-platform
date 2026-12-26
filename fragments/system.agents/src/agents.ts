@@ -106,7 +106,16 @@ const RUNNING = new Set(["queued", "running"]);
 // biome-ignore lint/suspicious/noExplicitAny: the harness's items, as JSON
 type Item = any;
 
-const idOf = (item: Item) => (item.callId ? { id: String(item.callId) } : {});
+const idOf = (item: Item) => ({
+  ...(item.callId ? { id: String(item.callId) } : {}),
+  ...(item.approval ? { approval: String(item.approval) } : {}),
+});
+
+/** The approval a call's result says it waits on. */
+const waitsOn = (item: Item): string | undefined =>
+  item.kind === "tool_result" && item.isError
+    ? /^waiting on the user's approval (\S+):/.exec(String(item.output ?? ""))?.[1]
+    : undefined;
 
 /** A harness item as the assistant shows it, if it shows it. */
 function eventOf(item: Item, at: number): AgentEvent | undefined {
@@ -117,7 +126,7 @@ function eventOf(item: Item, at: number): AgentEvent | undefined {
       role: "tool",
       text: `${item.name} ${JSON.stringify(item.args ?? {})}`,
       at,
-      tool: { ...idOf(item), name: String(item.name), args: item.args ?? {} },
+      tool: { ...idOf(item), name: String(item.name) },
     };
   // a call left waiting on an approval: the approval's own item says so
   if (item.kind === "tool_result" && item.isError && /^waiting on /.test(String(item.output ?? "")))
@@ -134,8 +143,22 @@ function eventOf(item: Item, at: number): AgentEvent | undefined {
   return undefined;
 }
 
-const eventsOf = (items: Item[], at: number) =>
-  items.map((i) => eventOf(i, at)).filter((e): e is AgentEvent => !!e);
+/** The items' events, each call that waits on an approval with it: the answer it gets once the user
+ * allows it names the approval alone. */
+function eventsOf(items: Item[], at: number): AgentEvent[] {
+  const waiting = new Map(
+    items.flatMap((i) => {
+      const approval = waitsOn(i);
+      return approval && i.callId ? [[i.callId, approval] as const] : [];
+    }),
+  );
+  return items
+    .map((i) => {
+      const approval = i.kind === "tool_call" && waiting.get(i.callId);
+      return eventOf(approval ? { ...i, approval } : i, at);
+    })
+    .filter((e): e is AgentEvent => !!e);
+}
 
 /** What a runtime's agents keep while it is awake, whichever caller its adapter is made for. */
 interface AgentsState {

@@ -19,6 +19,9 @@ export const MAX_FILLINGS = 20;
 
 /** The longest answer drawn, as JSON. */
 export const MAX_RESULT = 256 * 1024;
+/** How much of the answers drawn the hub's snapshot keeps, as JSON: it is one row of storage, which
+ * holds 2 MB. Those over it are gone after the runtime slept. */
+export const MAX_RESULTS_KEPT = 2 * MAX_RESULT;
 
 /** Why a call is not shown in a slot. */
 export type Closed = "repeated" | "deep" | "full" | "large";
@@ -55,17 +58,21 @@ export class Within {
   ) {}
 }
 
+/** A call's own key. Its arguments can be long (a file's text), and each view keeps its call's. */
 export const callKey = (command: string, args: unknown): string =>
-  `run ${command} ${stableJson(args ?? {})}`;
+  `run ${command} ${hashOf(args ?? {})}`;
 
 /** A view's own key: a file's address is in its id or its params. */
 export const viewKey = (ref: Pick<ViewRef, "id" | "params">): string =>
   isResultId(ref.id) ? `view ${ref.id}` : `view ${ref.id} ${stableJson(ref.params ?? {})}`;
 
-/** The id of the view of what a call answered: it stands for all of its params. */
-export const resultId = (call: { command: string; args: unknown }, result: unknown): string =>
-  `result:${hashOf([call.command, call.args ?? {}, result])}`;
-const isResultId = (id: string): boolean => /^(slot:[0-9a-z]+:)?result:/.test(id);
+/** The id of the view of what a call of `user` answered: it stands for all of its params. */
+export const resultId = (
+  call: { command: string; args: unknown },
+  result: unknown,
+  user = "",
+): string => `result:${hashOf([call.command, call.args ?? {}, result, user])}`;
+export const isResultId = (id: string): boolean => /^(slot:[0-9a-z]+:)?result:/.test(id);
 
 /** FNV-1a over 64 bits: enough to tell the views and slots of a workspace apart. */
 function hashOf(value: unknown): string {

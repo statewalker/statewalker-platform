@@ -12,4 +12,4 @@ What a command answers can be shown in a view, not only the views commands open.
 - `ViewsApi.show({ command, args, result, caller }, target)` shows an answer kept from before without running the command again. It is new and optional.
 - An answer over 256 KiB is not drawn: a line says so.
 - The shell exports `Slot` and `useInSlot`, for a client component that places a view's slots itself.
-- `AgentEvent.tool` holds a tool's call (its id, name and arguments) or its answer as data, beside the text.
+- `AgentEvent.tool` says which tool's call or answer an event is (its id, or the approval it waited on, and its name), beside the text.

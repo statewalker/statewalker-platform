@@ -24,7 +24,7 @@ import type { ViewTarget } from "@statewalker/core.sdk/views";
 import { expect, test } from "vitest";
 import { RuntimeViews } from "../src/index.js";
 import { Subscriber } from "../src/testing.js";
-import { MAX_DEPTH, MAX_FILLINGS, MAX_RESULT } from "../src/view-slots.js";
+import { MAX_DEPTH, MAX_FILLINGS, MAX_RESULT, MAX_RESULTS_KEPT } from "../src/view-slots.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: view models are any JSON
 type Json = any;
@@ -106,7 +106,10 @@ async function setup(pages: Pages = {}) {
         runs.push("find");
         return of;
       }),
-      command(Count, async (_, { of }) => of),
+      command(Count, async (_, { of, ms }) => {
+        if (ms) await new Promise((r) => setTimeout(r, ms));
+        return of;
+      }),
       resultView(Find, {
         data: ["words"],
         load: (view, _, { args, result }) => {
@@ -667,4 +670,55 @@ test("an answer too large to draw is said to be", async () => {
   const { surfaceId } = await run(ShowPage, { page: "a" });
   await run(Count, { of: { text: "x".repeat(MAX_RESULT) } }, body(surfaceId));
   expect(inside(surfaceId)).toEqual(["(large)"]);
+});
+
+test("a run that answers nothing takes away what the same call showed before", async () => {
+  const { run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  latest.jobs = ["x", "y"];
+  await run(Several, { ids: "jobs" }, body(surfaceId));
+  await run(ShowPage, { page: "b" }, body(surfaceId));
+  expect(inside(surfaceId)).toHaveLength(3);
+  latest.jobs = [];
+  await run(Several, { ids: "jobs" }, body(surfaceId));
+  expect(inside(surfaceId)).toHaveLength(1);
+  // in a slot for one, whatever call was there
+  const one = { slot: "one", in: surfaceId };
+  await run(Count, { of: { n: 1 } }, one);
+  await run(Find, { q: "roof", of: [] }, one);
+  expect(inside(surfaceId, "one")).toEqual([]);
+});
+
+test("an answer that comes once the view it was for has closed is not shown", async () => {
+  const { hub, run } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  const slow = run(Count, { of: { n: 1 }, ms: 20 }, body(surfaceId));
+  await new Promise((r) => setTimeout(r, 5));
+  hub.remove(surfaceId);
+  expect(await slow).toEqual({ n: 1 });
+  expect(hub.list()).toEqual([]);
+});
+
+test("two members who get the same answer each see their own", async () => {
+  const { hub, run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  for (const caller of ["token-ann", "token-bob"]) {
+    await run(Count, { of: { n: 1 } }, body(surfaceId), caller);
+    await run(Count, { of: { n: 1 } }, { zone: "aside" }, caller);
+  }
+  const of = (ids: string[]) => ids.map((id) => hub.get(id)?.params.user).sort();
+  expect(of(inside(surfaceId))).toEqual(["ann", "bob"]);
+  expect(of(hub.list().filter((id) => id.startsWith("result:")))).toEqual(["ann", "bob"]);
+});
+
+test("the snapshot keeps the answers shown last, up to a size", async () => {
+  const { hub, run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  const text = "x".repeat(MAX_RESULT - 100);
+  for (let n = 1; n <= 4; n++) await run(Count, { of: { n, text } }, body(surfaceId));
+  const kept = hub.snapshot();
+  expect(JSON.stringify(kept).length).toBeLessThan(MAX_RESULTS_KEPT + 10_000);
+  const shown = inside(surfaceId);
+  expect(shown).toHaveLength(4);
+  expect(kept.map(({ id }) => id)).toEqual([surfaceId, ...shown.slice(-2)]);
 });

@@ -163,9 +163,8 @@ test.each(HOSTS)(
       // with no page to ask, the write waits on alice's approval, kept while the runtime sleeps
       await h.restart(); // the pages' connections close
       await aliceVault(h, RT); // her vault's page again (the key is filled through it)
-      const waiting = texts(
-        (await run(alice, Send, { text: call(Charge.id, { amount: 7 }) })).events,
-      );
+      const unanswered = (await run(alice, Send, { text: call(Charge.id, { amount: 7 }) })).events;
+      const waiting = texts(unanswered);
       expect(waiting.at(-1)).toMatch(/agent: .*org\.example\.probe\/charge/);
       const count = (await run(alice, ProbeLog)).charges;
       await h.restart();
@@ -176,9 +175,17 @@ test.each(HOSTS)(
       await expect(
         run(bob, AnswerApproval, { id: approvals[0].id, allow: true }),
       ).rejects.toThrow();
-      const answered = texts(
-        (await run(alice, AnswerApproval, { id: approvals[0].id, allow: true })).events,
-      );
+      const { events } = await run(alice, AnswerApproval, { id: approvals[0].id, allow: true });
+      const answered = texts(events);
+      // the call and its answer, turns apart, name the approval
+      for (const [its, ok] of [
+        [unanswered, undefined],
+        [events, true],
+      ] as const)
+        expect(its.find((e: Json) => e.tool?.approval)?.tool).toMatchObject({
+          approval: approvals[0].id,
+          ...(ok ? { ok } : { command: Charge.id }),
+        });
       expect(answered.join("\n")).toMatch(/answered: \{"charges":\d+\}/);
       expect((await run(alice, ProbeLog)).charges).toBe(count + 1);
       expect((await run(alice, Approvals)).approvals).toEqual([]);

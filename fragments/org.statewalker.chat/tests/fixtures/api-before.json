@@ -276,6 +276,10 @@
                     "type": "string",
                     "description": "The call's id, the same on its answer"
                   },
+                  "approval": {
+                    "type": "string",
+                    "description": "The approval it waited on: its answer names it, not the id"
+                  },
                   "name": {
                     "type": "string",
                     "description": "The tool's name"
@@ -288,7 +292,6 @@
                     "type": "string",
                     "description": "The command's title"
                   },
-                  "args": {},
                   "ok": {
                     "type": "boolean",
                     "description": "On the answer: whether the call did not fail"
@@ -378,6 +381,10 @@
                     "type": "string",
                     "description": "The call's id, the same on its answer"
                   },
+                  "approval": {
+                    "type": "string",
+                    "description": "The approval it waited on: its answer names it, not the id"
+                  },
                   "name": {
                     "type": "string",
                     "description": "The tool's name"
@@ -390,7 +397,6 @@
                     "type": "string",
                     "description": "The command's title"
                   },
-                  "args": {},
                   "ok": {
                     "type": "boolean",
                     "description": "On the answer: whether the call did not fail"

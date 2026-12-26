@@ -62,9 +62,11 @@ import {
   FULL,
   fillingId,
   isFillingId,
+  isResultId,
   MAX_DEPTH,
   MAX_FILLINGS,
   MAX_RESULT,
+  MAX_RESULTS_KEPT,
   resultId,
   Slots,
   viewKey,
@@ -165,11 +167,14 @@ const OWN_TYPES: Record<string, ViewType> = {
   [RESULT_TYPE]: plainResult,
 };
 
-/** Whether an answer says something a table can show: not nothing, nor only the view it opened. */
-const saysSomething = (result: unknown): boolean =>
-  result !== undefined &&
-  result !== null &&
-  !(typeof result === "object" && (!Object.keys(result).length || "surfaceId" in result));
+/** Whether an answer is nothing to show. */
+const isEmpty = (result: unknown): boolean =>
+  result === undefined ||
+  result === null ||
+  (typeof result === "object" && !Object.keys(result).length);
+/** Whether an answer only names the view its command opened. */
+const isSurface = (result: unknown): boolean =>
+  typeof result === "object" && "surfaceId" in (result as object);
 
 const slotOf = ({ in: view, slot, order, one }: Filling): SurfaceTab["in"] => ({
   view,
@@ -472,20 +477,24 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     user: string | undefined,
   ): Promise<string | undefined> {
     const { target, within } = place;
-    if (!target || this.#openedAt.has(target) || !saysSomething(result)) return undefined;
-    if (JSON.stringify(result).length > MAX_RESULT) {
-      const slot = isSlotTarget(target) ? this.#slot(target, user) : undefined;
-      if (!slot || !isSlotTarget(target) || !(within instanceof Within)) return undefined;
-      return this.#close(target, slot, within, "large", true);
+    if (!target || this.#openedAt.has(target)) return undefined;
+    const large = !isEmpty(result) && JSON.stringify(result).length > MAX_RESULT;
+    if (isSlotTarget(target)) {
+      const slot = this.#slot(target, user);
+      // the view it is in closed while it ran
+      if (!slot || !(within instanceof Within)) return undefined;
+      if (isEmpty(result)) this.#empty(target, slot, within);
+      if (large) return this.#close(target, slot, within, "large", true);
     }
+    if (large || isEmpty(result) || isSurface(result)) return undefined;
     const { command, args } = call;
     const own = resultType(command);
     const theirs = user === undefined ? {} : { user };
     return this.openAt(
       this.#types(own)
-        ? { id: resultId(call, result), type: own, params: { args, result, ...theirs } }
+        ? { id: resultId(call, result, user), type: own, params: { args, result, ...theirs } }
         : {
-            id: resultId(call, result),
+            id: resultId(call, result, user),
             type: RESULT_TYPE,
             params: { title: call.title ?? command, result, ...theirs },
           },
@@ -495,16 +504,26 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
 
   /** Whether a call can show nothing more in `target`: not where it shows something already. */
   #noRoom(target: SlotTarget, slot: ViewSlot, within: Within): boolean {
-    const { call, user } = within;
-    const { key } = call;
+    const { user } = within;
+    const { key } = within.call;
     const here = this.#slots.in(target.in, target.slot);
     if (here.some((id) => this.#slots.get(id)?.call === key)) return false;
-    // whom its view is for is known once it opens: here, for the caller or for all
-    const given = this.#filling(target, slot, within, { call: key, view: "", of: "" });
-    const except = [given, { ...given, ...(user === undefined ? {} : { user }) }].flatMap((f) =>
+    return this.#full(target, user, this.#before(target, slot, within));
+  }
+
+  /** What earlier runs showed in `target` that this one's view takes the place of. Whom that is for
+   * is known once it opens: here, for the caller or for all. */
+  #before(target: SlotTarget, slot: ViewSlot, within: Within): string[] {
+    const { call, user } = within;
+    const given = this.#filling(target, slot, within, { call: call.key, view: "", of: "" });
+    return [given, { ...given, ...(user === undefined ? {} : { user }) }].flatMap((f) =>
       this.#slots.replaced("", f, user),
     );
-    return this.#full(target, user, except);
+  }
+
+  /** The run at `within` has nothing to show: what stood in its place goes. */
+  #empty(target: SlotTarget, slot: ViewSlot, within: Within): void {
+    for (const id of this.#before(target, slot, within)) this.hub.remove(id);
   }
 
   /** Whether `id` was a view in a slot, and went (another took its place). */
@@ -552,8 +571,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         params: {
           reason,
           command,
-          args,
-          ...(kept ? { kept } : {}),
+          ...(kept ? { kept } : { args }),
           ...(user === undefined ? {} : { user }),
         },
       },
@@ -658,7 +676,32 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   }
 
   override snapshot(): RuntimeSnapshot {
-    return super.snapshot().map((entry) => ({ ...entry, ...this.#placed.get(entry.id) }));
+    let left = MAX_RESULTS_KEPT;
+    // the last shown first
+    const kept = super
+      .snapshot()
+      .reverse()
+      .filter(({ id, params }) => {
+        if (!isResultId(id)) return true;
+        const size = this.#sizeOf(id, params);
+        if (size > left) return false;
+        left -= size;
+        return true;
+      });
+    return kept.reverse().map((entry) => ({ ...entry, ...this.#placed.get(entry.id) }));
+  }
+
+  /** How long the params of the views of answers are, as JSON, by their ids, which stand for them:
+   * the snapshot is taken on every write. */
+  readonly #sizes = new Map<string, number>();
+  #sizeOf(id: string, params: unknown): number {
+    let size = this.#sizes.get(id);
+    if (size === undefined) {
+      if (this.#sizes.size > 1000) this.#sizes.clear();
+      size = JSON.stringify(params ?? {}).length;
+      this.#sizes.set(id, size);
+    }
+    return size;
   }
 
   override async restore(snapshot: RuntimeSnapshot): Promise<void> {
