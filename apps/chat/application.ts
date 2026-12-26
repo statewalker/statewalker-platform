@@ -21,6 +21,7 @@ import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as JOBS } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
+import { ID as MEMBERS } from "@statewalker/system.members/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
 export const chatApp: Application = {
@@ -32,6 +33,8 @@ export const chatApp: Application = {
     L10N,
     WORKBENCH,
     HELP,
+    // who may use the workspace: View > Team, and invitations (statewalker-platform#695)
+    MEMBERS,
     EXPLORER,
     MARKDOWN,
     IMAGE,
