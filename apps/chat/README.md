@@ -93,6 +93,8 @@ The page's runtime is `alice/chat`.
 - `tests/team.test.ts`, on CellB on Node: an owner, an editor and a viewer; each searches and asks on
   the owner's model with nothing of a hidden folder in the answer or in what the model gets; chats
   apart; the host started again with the owner away; access taken back.
+- `tests/real-model.test.ts`: a real model writes a site from two files; skipped unless
+  `MODEL_ENDPOINT` names its endpoint (below).
 - `tests/server.test.ts`: installed on a server by its own commands, copied while stopped and restored
   elsewhere: the same person signs in and gets the same citations.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
@@ -107,6 +109,25 @@ These run on Node (the in-process host) in the `ci` job. `node scripts/run.ts br
 `chat (browser)`) opens its page on the browser host and checks its layout: the explorer, the wiki
 and the chats. Its own fragments are also tested through their commands on test applications of
 their own: `fragments/org.statewalker.chat` and `fragments/org.statewalker.wiki`, `tests/`.
+
+### With the Claude CLI as the model
+
+`ai-claude-cli`, a package of [statewalker-ai](https://github.com/statewalker/statewalker-ai/tree/main/packages/ai-claude-cli),
+is an OpenAI-compatible endpoint on your machine that hands each request to `claude -p`. It needs a
+CLI that is signed in, uses the plan or key of whoever starts it, and is for your own tests and trials:
+never serve other people through it.
+
+```sh
+pnpm --filter @statewalker/ai-claude-cli start --budget 2   # in statewalker-ai: at most about $2
+MODEL_ENDPOINT=http://127.0.0.1:8790/v1 npx vitest run tests/real-model.test.ts   # here: a small site
+```
+
+`MODEL` names another model than `sonnet`, and `MODEL_KEY` a key for an endpoint that wants one. For the
+application itself, run `pnpm serve cellb` on the same machine (on plain Node the chats have no agent,
+and a page with the runtime in its tab cannot use the endpoint, which refuses web pages). Set the
+provider to `openai`, its endpoint to that address, the model to `sonnet`, and the key to
+`local-claude-cli-key`. Another key will do, but no common word or letter: the key is cut out of
+whatever the model answers.
 
 ## Layer
 
