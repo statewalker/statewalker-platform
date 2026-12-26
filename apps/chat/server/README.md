@@ -112,13 +112,13 @@ On the same server, or on a new one after steps 1, 2 and 4 of the installation:
 
 ```sh
 systemctl stop statewalker-chat
-mv /var/lib/statewalker/chat /var/lib/statewalker/chat-before      # if there is one
+mv /var/lib/statewalker/chat "/var/lib/statewalker/chat-before-$(date +%Y%m%d-%H%M)"   # if there is one
 server restore /var/backups/statewalker/<copy>.tar.gz /var/lib/statewalker/chat
 systemctl start statewalker-chat
 ```
 
 People sign in as before. Owners open their vault again before their team can use the model, as after
-every start of the server. Remove `chat-before` once you are satisfied.
+every start of the server. Remove the `chat-before-…` folder once you are satisfied.
 
 ## Upgrade
 
@@ -134,9 +134,9 @@ every start of the server. Remove `chat-before` once you are satisfied.
 
 **Going back**, when the new release fails: stop the server, point `current` at the previous release, and
 [restore](#restore) the copy made in step 2, because an older release may not read what a newer one has
-written. What people did in between is only in `chat-before`.
+written. What people did in between is only in the `chat-before-…` folder.
 
 ## Limits
 
-- One process on one machine: while it restarts, nobody can work.
+- One process on one machine: while it restarts, for about 15 seconds, nobody can work.
 - "Read as a website" of a site needs an address of its own for each site, which this guide does not set up.
