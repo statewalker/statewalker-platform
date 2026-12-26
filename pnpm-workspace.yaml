@@ -15,6 +15,10 @@ catalog:
   # PDF.js for every host. patches/unpdf.patch limits what one stream of a PDF unpacks to
   # (32 MB), which PDF.js does not: a new version needs the patch again.
   unpdf: 3.1.0
+  # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.
+  # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
+  tesseract-wasm: 0.11.0
+  fast-png: ^8.0.0
   # the parser of @portabletext/markdown, at its version
   markdown-it: ^15.0.3
   valibot: ^1.6.0

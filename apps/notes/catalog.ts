@@ -24,6 +24,10 @@ import notesExportPackage from "@statewalker/fragment.notes-export/package.json"
   type: "json",
 };
 import { server as notesExportServer } from "@statewalker/fragment.notes-export/server";
+import ocrRuntime from "@statewalker/fragment.ocr";
+import ocrTexts from "@statewalker/fragment.ocr/l10n";
+import ocrPackage from "@statewalker/fragment.ocr/package.json" with { type: "json" };
+import { server as ocrServer } from "@statewalker/fragment.ocr/server";
 import pdfRuntime from "@statewalker/fragment.pdf";
 import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
@@ -57,6 +61,7 @@ const build = withServer(buildRuntime, buildServer, { version: buildPackage.vers
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 // the PDF fragment's server part reads a PDF in a Worker of its own
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
 // the notes fragments' halves are built apart: each runtime half, its server part, its version
 const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
 const notesExport = withServer(notesExportRuntime, notesExportServer, {
@@ -69,6 +74,7 @@ const markdown = withServer(markdownRuntime, markdownServer, { version: markdown
 const sidecars = [
   buildTexts,
   imageTexts,
+  ocrTexts,
   pdfTexts,
   searchTexts,
   markdownTexts,
@@ -99,6 +105,7 @@ export const catalog = newCatalog(
     image,
     explorer,
     pdf,
+    ocr,
     notes,
     notesExport,
     ...sidecars,

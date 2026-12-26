@@ -3554,6 +3554,7 @@
             "enum": [
               "not-text",
               "no-text",
+              "recognizing",
               "too-large",
               "damaged",
               "protected",

@@ -20,6 +20,7 @@ test("the chat application is the files app's fragments but the editors, plus th
     "org.statewalker.image",
     "org.statewalker.office",
     "org.statewalker.pdf",
+    "org.statewalker.ocr",
     "system.agents",
     "org.statewalker.assistant",
     "org.statewalker.chat",

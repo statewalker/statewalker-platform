@@ -1,0 +1,8 @@
+{
+  "job.title": "Text in Scans und Bildern erkennen",
+  "settings.recognize.title": "Text in Bildern und Scans erkennen",
+  "settings.recognize.description": "Liest den Text von Bildern und gescannten PDF-Seiten, damit sie gefunden werden. Das geschieht im Hintergrund, auf dem Host dieser Anwendung. Es gilt für Dateien, die ab jetzt gelesen werden.",
+  "help.recognition.title": "Text in Bildern und Scans",
+  "help.recognition.text": "Der Text gescannter PDF-Seiten und von Bildern (PNG und JPEG) wird erkannt, damit die Suche, das Wiki und der Assistent ihn finden. Wenn nichts zu geschehen scheint, hat diese Anwendung vielleicht keine Sprachen dafür.\n\n- Das geschieht im Hintergrund und dauert einige Sekunden pro Seite. Bis dahin wird eine Datei als noch nicht gelesen aufgeführt.\n- Die Dateien bleiben unverändert und bleiben hier: Kein fremder Dienst liest sie.\n- Erkannter Text enthält Fehler: Prüfen Sie Namen und Zahlen auf der Seite selbst. Handschrift wird nicht gelesen.\n\nAusschalten lässt es sich unter Datei › Einstellungen… › Suche.",
+  "help.recognition.keywords": "ocr, scan, gescannt, bild, foto, texterkennung, text"
+}
