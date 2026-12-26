@@ -126,6 +126,13 @@ export const TEXTS = {
   "view.again": "Try Again",
   // a site's contents
   "action.contents": "Edit the Contents",
+  "action.read": "Read as a Website",
+  "reader.none": "No page is written yet.",
+  "reader.window": "Open in Its Own Window",
+  "reader.address": "This application has no separate address to show a website at.",
+  "reader.pages": "Pages",
+  "reader.open": "Opens in the application",
+  "reader.missing": "This page is not written, or you may not read it.",
   "contents.heading": "Contents of {site}",
   "contents.topics": "Topics",
   "contents.none": "No topic yet. Add a page, and say what should go in it.",

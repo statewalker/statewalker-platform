@@ -43,6 +43,12 @@
       "import": "./dist/client.js",
       "default": "./dist/client.js"
     },
+    "./render": {
+      "source": "./src/render.ts",
+      "types": "./dist/render.d.ts",
+      "import": "./dist/render.js",
+      "default": "./dist/render.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",

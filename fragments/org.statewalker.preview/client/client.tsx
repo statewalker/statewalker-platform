@@ -148,7 +148,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         </Button>
         {url ? (
           <Button size="sm" variant="ghost" asChild>
-            <a href={url} target="_blank" rel="noreferrer">
+            <a href={url} target="_blank" rel="noopener" referrerPolicy="origin">
               {t("view.open", "Open in a new tab")}
             </a>
           </Button>

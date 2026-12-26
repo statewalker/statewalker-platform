@@ -17,6 +17,7 @@ import {
   MeasureSite,
   NewSite,
   type PageState,
+  ReadSite,
   RewritePage,
   ShowContents,
   WriteSite,
@@ -129,8 +130,12 @@ export const fileActions = () =>
               ]
             : [];
         }
-        if (!mayWrite(scope, site.uri)) return [];
-        return offered(site);
+        // whoever may read it is offered the website, on its contents page and its folder
+        const read = pageOf(scope, site, uri)
+          ? []
+          : [{ title: say("action.read"), icon: "globe", command: ReadSite.id, args: { uri } }];
+        if (!mayWrite(scope, site.uri)) return read;
+        return [...read, ...(await offered(site))];
 
         async function offered(site: SitePlace): Promise<FileAction[]> {
           const sites = sitesOf(workspace);

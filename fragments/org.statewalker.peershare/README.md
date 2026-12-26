@@ -135,5 +135,5 @@ A target its kind cannot share fails `refused`, with its reason and why in the i
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.preview`](../org.statewalker.preview), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/peershare`](../../apps/peershare).
+- Used by: [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.sites`](../org.statewalker.sites), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/peershare`](../../apps/peershare).
 <!-- layer:end -->

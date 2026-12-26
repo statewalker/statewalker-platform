@@ -4,6 +4,7 @@
   "action.measure": "Messen, was sie aus ihren Dateien nutzt…",
   "action.new": "Website aus diesem Ordner schreiben…",
   "action.page": "Diese Seite neu schreiben",
+  "action.read": "Als Website lesen",
   "action.rewrite": "Mit einer Anmerkung neu schreiben…",
   "action.stop": "Schreiben anhalten",
   "action.stop.measure": "Messen anhalten",
@@ -98,6 +99,12 @@
   "problem.bad-file": "Zeile {line}: „{text}“ führt zu keiner Markdown-Datei im Ordner der Website",
   "problem.no-page": "Zeile {line}: „{text}“ steht unter keiner Seite; eine Seite ist ein Thema mit einem Link",
   "problem.same-file": "Zeile {line}: „{text}“ führt zur selben Datei wie ein anderes Thema",
+  "reader.address": "Diese Anwendung hat keine eigene Adresse, um eine Website zu zeigen.",
+  "reader.missing": "Diese Seite ist nicht geschrieben, oder Sie dürfen sie nicht lesen.",
+  "reader.none": "Noch keine Seite geschrieben.",
+  "reader.open": "Öffnet sich in der Anwendung",
+  "reader.pages": "Seiten",
+  "reader.window": "In eigenem Fenster öffnen",
   "ready.edit": "Zuerst den Inhalt ändern",
   "ready.message": "Seiten: {pages}. Zu lesende Dateien: {files}. Sie können zuerst die Inhaltsseite ändern: ihre Themen, was in jedes gehört, und die zu lesenden Dateien.",
   "ready.title": "Die Seiten jetzt schreiben?",
@@ -167,5 +174,6 @@
   "view.write": "Schreiben",
   "view.writing": "„{page}“ wird geschrieben, Seite {at} von {pages}",
   "views.contents-editor": "Inhalt",
-  "views.sites": "Websites"
+  "views.sites": "Websites",
+  "views.website": "Website"
 }
