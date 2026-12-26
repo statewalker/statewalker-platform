@@ -325,6 +325,42 @@ test("the wiki viewer asks, shows the answer's citations and their sections, sav
   app.sleep();
 });
 
+test("a viewer asks and reads sections in their own view, and does nothing else there", async () => {
+  const app = await testApplication(fragments(), { owner: "alice" });
+  const guide = "resource://notes/guide";
+  await app.run(WriteFile, { uri: `${guide}/open.md`, text: "# Plan\nOpen zephyr." });
+  await app.run(WriteFile, { uri: `${guide}/private/plan.md`, text: "# Plan\nSecret zephyr." });
+  await app.call("share", "bob", "viewer");
+  await app.call("setRules", [{ path: `${guide}/private`, mode: "hidden", role: "viewer" }]);
+
+  const bob = new Subscriber("bob", await app.connect("bob"));
+  const { surfaceId } = await app.runAs("bob", ShowWiki);
+  await bob.until(() => bob.model(surfaceId)?.labels);
+  expect(bob.model(surfaceId).reader).toBe(true);
+  await bob.act(surfaceId, "ask", { question: "zephyr" });
+  await bob.until(() => bob.model(surfaceId).answer?.citations?.length > 0);
+  const { citations } = bob.model(surfaceId).answer;
+  expect(citations.map((c: Json) => c.uri)).toEqual([`${guide}/open.md`]);
+  await bob.act(surfaceId, "cite", { cite: citations[0].cite });
+  await bob.until(() => bob.model(surfaceId).source?.text?.includes("Open zephyr"));
+  expect(JSON.stringify(bob.model(surfaceId))).not.toMatch(/Secret|private/);
+  for (const [action, input] of [
+    ["save", {}],
+    ["delete-snapshot", { id: "x" }],
+    ["open-source", { uri: `${guide}/open.md` }],
+    ["reindex", {}],
+  ] as const)
+    expect(await bob.act(surfaceId, action, input), action).toMatchObject({ ok: false });
+
+  // an editor now: the next question says so
+  await app.call("share", "bob", "editor");
+  const again = new Subscriber("bob", await app.connect("bob"));
+  await again.until(() => again.model(surfaceId)?.labels);
+  await again.act(surfaceId, "ask", { question: "zephyr" });
+  await again.until(() => again.model(surfaceId).reader === false);
+  app.sleep();
+});
+
 test("the documents that could not be read are counted, listed with why, and said in an answer", async () => {
   // a reader of PDF whose files say what is wrong with them
   const pdf = defineFragment({

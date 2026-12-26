@@ -87,7 +87,8 @@ function ReadingItem({
   labels: Labels;
   /** It is being read again. */
   busy: boolean;
-  again: () => void;
+  /** None for a member who only reads. */
+  again?: () => void;
 }) {
   const name = item.project.replace(/^resource:\/\//, "");
   const read = item.indexed
@@ -106,17 +107,19 @@ function ReadingItem({
             {progress}
           </p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={busy}
-          aria-label={`${labels.again} ${name}`}
-          onClick={again}
-        >
-          <Icon name="refresh-cw" plain className={busy ? "animate-spin" : undefined} />
-          {labels.again}
-        </Button>
+        {again && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            aria-label={`${labels.again} ${name}`}
+            onClick={again}
+          >
+            <Icon name="refresh-cw" plain className={busy ? "animate-spin" : undefined} />
+            {labels.again}
+          </Button>
+        )}
       </div>
       {(item.total > 0 || item.partial) && (
         <div className="flex flex-col gap-2 text-sm text-muted-foreground">
@@ -157,6 +160,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const ways = results?.some((hit) => hit.by?.some((by) => by !== "words")) === true;
   const several = new Set(results?.map((hit) => hit.project)).size > 1;
   const busy = model.busy === true;
+  const reader = model.reader === true;
   const [query, setQuery] = useState(String(model.query ?? ""));
   const [under, setUnder] = useState(String(model.under ?? ""));
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
@@ -238,7 +242,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
                 item={item}
                 labels={labels}
                 busy={model.rereading === item.project}
-                again={() => run("read", { project: item.project })}
+                again={reader ? undefined : () => run("read", { project: item.project })}
               />
             ))}
           </section>
@@ -252,7 +256,9 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
               <li key={`${hit.uri}#${hit.key}`}>
                 <button
                   type="button"
-                  className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                  // no editor opens for a member who only reads: what was found is here
+                  disabled={reader}
+                  className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm enabled:hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                   aria-label={`${labels.open} ${hit.path}: ${hit.title}`}
                   onClick={(e) =>
                     void openFile(hit.uri, {

@@ -6,13 +6,22 @@
 // tells it to ask again. Its tab's title and icon come with the view type; one component of the client half
 // draws its data.
 
-import { viewType } from "@statewalker/core.sdk";
+import { type Ctx, viewType } from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { Reindex, SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
 import { addressOf } from "./names.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** Whether `user` only reads here (a viewer): their view leaves out what they may not do. */
+const readsOnly = (ctx: Ctx, user: string) => {
+  try {
+    return !!user && ctx.runtime.member(user).level === "read";
+  } catch {
+    return false; // nobody's: the runtime's own view
+  }
+};
 
 export const views = () => [
   viewType({
@@ -24,7 +33,17 @@ export const views = () => [
       { beside: "system.explorer/explorer", side: "tab" },
       { zone: "side", width: 340 },
     ],
-    data: ["query", "under", "results", "busy", "status", "reread", "rereading", "labels"],
+    data: [
+      "query",
+      "under",
+      "results",
+      "busy",
+      "status",
+      "reread",
+      "rereading",
+      "reader",
+      "labels",
+    ],
     async load(object, ctx) {
       object.data.query ??= "";
       object.data.under ??= "";
@@ -33,6 +52,7 @@ export const views = () => [
       object.data.status ??= "";
       object.data.reread ??= 0;
       object.data.rereading ??= "";
+      object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
       object.data.labels = {
         query: await ctx.t("view.query", "Search the projects"),
         under: await ctx.t("view.under", "Under a folder (resource://…), everywhere when empty"),
@@ -72,12 +92,15 @@ export const views = () => [
       };
     },
     components: () => [{ id: "root", component: SEARCH_PANEL }],
+    readerActions: ["search"],
     actions: {
       async search({ object, input, ctx }) {
         const query = String(input.query ?? "");
         const under = String(input.under ?? "").trim();
         object.data.query = query;
         object.data.busy = true;
+        // their role may have changed since the view was loaded
+        object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
         try {
           object.data.results = (
             await ctx.runtime.run(Search, { query, ...(under ? { under } : {}), limit: 50 })
