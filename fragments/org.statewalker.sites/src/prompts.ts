@@ -165,8 +165,11 @@ const GROUNDED =
   "name is written as the fact has it. A total or a difference that no fact states may be given " +
   'only with "computed": its operation, the numbers it is made of as the facts write them, and the ' +
   '"result" as the sentence writes it ("count": the number of facts named). Where facts disagree, ' +
-  "give both versions, each with its own fact, and choose none. Write plain sentences, with no " +
-  "Markdown, no links and no reference numbers in the text.";
+  "give both versions, each with its own fact, and choose none. Say each thing once. Write about " +
+  'the subject, never about the facts, files or sources themselves (not "one source says"), ' +
+  "unless they disagree. Write plain sentences, with no links and no reference numbers in the " +
+  "text, and no Markdown but one: a name of code (a file, a command, a function) stands between " +
+  "backquotes.";
 
 const factsText = (facts: readonly Fact[]) =>
   facts
@@ -198,7 +201,13 @@ export async function write(
   about: About,
   facts: readonly Fact[],
   /** `wanted`: so many of the first facts must be in it. */
-  o: { kept: readonly string[]; wanted?: number; remark?: string },
+  o: {
+    kept: readonly string[];
+    /** The sentences that stand before it on the page. */
+    before?: readonly string[];
+    wanted?: number;
+    remark?: string;
+  },
 ): Promise<Written> {
   const answer = await ask(model, caller, {
     tool: "section",
@@ -211,6 +220,11 @@ export async function write(
       ...(o.kept.length
         ? [
             `These paragraphs of a person stay in the section; do not repeat them:\n${o.kept.join("\n")}`,
+          ]
+        : []),
+      ...(o.before?.length
+        ? [
+            `The reader has just read these sentences of the page. Do not say them again, nor explain again what they explain:\n<file>\n${o.before.join("\n")}\n</file>`,
           ]
         : []),
       ...(o.wanted
@@ -239,7 +253,8 @@ export async function rewrite(
     tool: "statements",
     system:
       "Sentences of a document failed a check. Write each again so that it says only what the facts " +
-      `state, or leave it out when they do not support it. ${GROUNDED} ${MATERIAL}`,
+      "state, or leave it out when they do not support it. Leave out one that repeats another, " +
+      `unless the facts add something to it: then write only that. ${GROUNDED} ${MATERIAL}`,
     user: [
       topicText(about.site, about.page, about.topic),
       failed.map((f, i) => `Sentence ${i + 1}: ${f.text}\nWhy it failed: ${f.reason}`).join("\n"),
@@ -325,18 +340,26 @@ export async function coherence(
   caller: string,
   about: About,
   sentences: readonly string[],
+  /** Pairs of nearly the same words, by their numbers from 0. */
+  alike: readonly (readonly [number, number])[] = [],
 ): Promise<{ sentence: number; problem: Problem; other?: number; reason: string }[]> {
   const answer = await ask(model, caller, {
     tool: "problems",
     system:
       "You check one section of a document you did not write. Report only real problems: a sentence " +
-      'that is not about the topic ("off-topic"), one that says again what an earlier one says ' +
+      "that is not about the topic, or that speaks of its sources though they do not disagree " +
+      '("off-topic"), one that says again what an earlier one says, in the same or other words ' +
       '("repeats", "other" is the earlier one), and two that cannot both be true ("contradicts", ' +
       '"other" is the second one) unless the text itself says that its sources disagree. Give a ' +
       "short reason in the language of the section. An empty list is a good answer.",
     user: [
       topicText(about.site, about.page, about.topic),
       sentences.map((s, i) => `Sentence ${i + 1}: ${s}`).join("\n"),
+      ...(alike.length
+        ? [
+            `These have nearly the same words. Judge of each whether the second one repeats the first, or says something else:\n${alike.map(([a, b]) => `Sentences ${a + 1} and ${b + 1}`).join("\n")}`,
+          ]
+        : []),
     ].join("\n\n"),
     input: object({
       problems: list(
@@ -372,9 +395,10 @@ export async function conflicts(
     tool: "conflicts",
     system:
       "Each pair holds two sentences from different parts of one document. Report the pairs that " +
-      "speak of the same thing and cannot both be true, with a short reason in their language. Two " +
-      "sentences about different things, or that add to each other, are no conflict. An empty list " +
-      "is a good answer.",
+      "speak of the same thing and cannot both be true, with a short reason in their language that " +
+      "names the two claims. No conflict: two sentences about different things; one that adds to " +
+      "the other; a general rule beside its details, its exception or one of its cases; the same " +
+      "thing told more or less exactly. An empty list is a good answer.",
     user: pairs.map((p, i) => `Pair ${i + 1}\nA: ${p.a}\nB: ${p.b}`).join("\n\n"),
     input: object({ conflicts: list(object({ pair: int, reason: str })) }),
   });

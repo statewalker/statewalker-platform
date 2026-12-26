@@ -53,7 +53,18 @@ export function resolveTarget(href: string, baseUri: string | undefined): Target
 const attr = (name: string, value: string | null | undefined) =>
   value ? ` ${name}="${escapeHtml(value)}"` : "";
 
-/** A renderer of Markdown for a document at `baseUri`. */
+/** A document's properties (`---`, its keys, `---`), and the text after them. */
+export function frontMatterOf(text: string): { front: string; body: string } {
+  const [all = "", front = ""] =
+    /^---[ \t]*\r?\n((?:.*\r?\n)*?)---[ \t]*(?:\r?\n|$)/.exec(text) ?? [];
+  // a text between two lines is none: past the comments, properties begin with a key
+  const first = front.split("\n").find((line) => line.trim() && !line.startsWith("#")) ?? "";
+  return /^[^\s:#-][^:]*:(?:\s|$)/.test(first)
+    ? { front: front.trimEnd(), body: text.slice(all.length) }
+    : { front: "", body: text };
+}
+
+/** A renderer of Markdown for a document at `baseUri`; its properties are shown as they are. */
 export function createRenderer(baseUri: string | undefined): (text: string) => string {
   const marked = new Marked({
     gfm: true,
@@ -89,11 +100,15 @@ export function createRenderer(baseUri: string | undefined): (text: string) => s
       },
     },
   });
-  return (text) => marked.parse(text, { async: false });
+  return (text) => {
+    const { front, body } = frontMatterOf(text);
+    const shown = front && `<pre data-front-matter><code>${escapeHtml(front)}</code></pre>\n`;
+    return shown + marked.parse(body, { async: false });
+  };
 }
 
 /** The source of each heading of the document itself ("The [plan](plan.md)"), in its order. */
 export const headingSources = (text: string): string[] =>
   new Marked({ gfm: true })
-    .lexer(text)
+    .lexer(frontMatterOf(text).body)
     .flatMap((token) => (token.type === "heading" ? [(token as Tokens.Heading).text] : []));

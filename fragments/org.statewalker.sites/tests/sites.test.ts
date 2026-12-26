@@ -82,6 +82,52 @@ test("what no source supports is written again once, then removed", async () => 
   expect(report).toContain("900 is not what its numbers make (800).");
 }, 60_000);
 
+test("a sentence that repeats another is written again or left out, and a topic is told what stands before it", async () => {
+  const a = await start();
+  model.plant.Budget = [
+    { text: "The budget is agreed." },
+    { text: "The budget, agreed, is." },
+    { text: "The agreed budget is." },
+  ];
+  // one of the two comes back the same
+  model.again["The agreed budget is."] = { text: "The budget is agreed." };
+  await a.site();
+  const budget = (await a.read("about/budget.md")) ?? "";
+  expect(budget.match(/The budget is agreed\./g)).toHaveLength(1);
+  expect(budget).not.toMatch(/The budget, agreed|The agreed budget/);
+  expect(await a.read("about/verification.md")).toContain("It says again what another sentence");
+  expect(model.told["section Payments"]).toMatch(
+    /just read these[^\n]*\n<file>\n[^<]*The budget is agreed\./,
+  );
+}, 60_000);
+
+test("two sentences written again as the same one: one of them stays", async () => {
+  const a = await start();
+  model.plant.Budget = [{ text: "Budget pleased all." }, { text: "Budget pleased everyone." }];
+  model.again["Budget pleased all."] = { text: "The budget is agreed." };
+  model.again["Budget pleased everyone."] = { text: "The budget is agreed." };
+  await a.site();
+  const budget = (await a.read("about/budget.md")) ?? "";
+  expect(budget.match(/The budget is agreed\./g)).toHaveLength(1);
+}, 60_000);
+
+test("of sentences that repeat each other the first stays, whatever the check says of it", async () => {
+  const a = await start();
+  const [one, two, three] = ["The budget.", "Budget agreed.", "The agreed."];
+  model.plant.Budget = [one, two, three].map((text) => ({ text: text as string }));
+  // in a row, in a circle, and of one that is not named
+  model.repeat = [
+    [two as string, one],
+    [three as string, two],
+    [one as string, three],
+    [one as string],
+  ];
+  await a.site();
+  const budget = (await a.read("about/budget.md")) ?? "";
+  expect(budget).toContain("The budget. [");
+  for (const gone of [two, three]) expect(budget).not.toContain(`${gone} [`);
+}, 60_000);
+
 test("nothing changed: nothing is asked twice; one file changed: only its pages", async () => {
   const a = await start();
   await a.site();

@@ -32,7 +32,7 @@ import {
   takeBack,
 } from "./state.js";
 import { claimOf, codeCheck } from "./verify.js";
-import { Finder, hashOf, plain, termsOf } from "./words.js";
+import { alike, Finder, hashOf, plain, termsOf } from "./words.js";
 
 /** Passages judged in one request, and how many times more is searched for a topic. */
 const PASSAGES = 8;
@@ -40,6 +40,8 @@ const ROUNDS = 3;
 /** The most facts one topic is written from, unless a person asked for more, and those of one
  * request: what is written of more does not fit in an answer. */
 const FACTS = 60;
+/** The sentences before it on its page that a topic is written after. */
+const BEFORE = 60;
 /** Statements judged in one request. */
 const CLAIMS = 12;
 /** A request is tried this often, and a run goes on over this many failed pages in a row. */
@@ -51,6 +53,8 @@ const MAX_PAIRS = 200;
 const SHARED = 3;
 /** A person's paragraphs judged in one request. */
 const OWN = 4;
+
+const repeats = (first: string) => `It says again what another sentence says: “${first}”`;
 
 export interface RunOptions {
   site: SitePlace;
@@ -329,10 +333,14 @@ export class Writer {
         (k) => says(k) && !k.at && k.heading === (topic.depth ? topic.title : ""),
       );
       const written: Written = [];
+      const before = page.topics
+        .slice(0, page.topics.indexOf(topic))
+        .flatMap((t) => statementsOf(run.drafts[t.key]?.written ?? []));
       for (let i = 0; i < facts.length; i += FACTS)
         written.push(
           ...(await prompts.write(model, caller, about, facts.slice(i, i + FACTS), {
             kept: kept.map((k) => k.text),
+            before: [...before, ...statementsOf(written)].slice(-BEFORE).map((s) => s.text),
             wanted: Math.min(FACTS, Math.max(0, must.length - i)),
             ...(params.remark ? { remark: params.remark } : {}),
           })),
@@ -372,6 +380,18 @@ export class Writer {
       }
       draft.failed = failed;
       if (again.length) {
+        // written again as what already stands there: one of them stays
+        const out = new Set(failed.map((f) => f.at));
+        for (const at of again) {
+          const words = plain(said[at]?.text ?? "");
+          const twin = said.find(
+            (s, i) =>
+              i !== at && !out.has(i) && (i < at || !(i in draft.was)) && plain(s.text) === words,
+          );
+          if (!twin || out.has(at)) continue;
+          out.add(at);
+          failed.push({ at, reason: repeats(twin.text) });
+        }
         this.#drop(draft, topic);
         finish();
       } else {
@@ -389,17 +409,39 @@ export class Writer {
         caller,
         about,
         said.map((s) => s.text),
+        said.flatMap((b, at) =>
+          said.slice(0, at).flatMap((a, i) => (alike(a.text, b.text) ? [[i, at] as const] : [])),
+        ),
       );
       const failed = new Set(draft.failed.map((f) => f.at));
+      const disagree = new Set<number>();
+      const fail = (at: number, reason: string) => {
+        if (failed.has(at)) return;
+        failed.add(at);
+        draft.failed.push({ at, reason });
+      };
       for (const { sentence, problem, other, reason } of problems) {
+        if (problem === "off-topic") fail(sentence, reason || problem);
+        if (problem !== "contradicts" || other === undefined) continue;
+        disagree.add(sentence).add(other);
+      }
+      /** Which sentence each one left out repeats. */
+      const first = new Map<number, number>();
+      for (const { sentence, problem, other, reason } of problems) {
+        if (failed.has(sentence)) continue;
         if (problem === "contradicts") {
-          // both are what their files say: the files disagree, and the report says so
           const [a, b] = [said[sentence], other === undefined ? undefined : said[other]];
-          if (a && b && other !== undefined && !failed.has(sentence) && !failed.has(other))
+          // both are what their files say: the files disagree, and the report says so
+          if (a && b && other !== undefined && !failed.has(other))
             this.#conflict(page, a.text, b.text, reason);
-        } else if (!failed.has(sentence)) {
-          failed.add(sentence);
-          draft.failed.push({ at: sentence, reason: reason || problem });
+        } else if (problem === "repeats" && !disagree.has(sentence)) {
+          // one of those that say the same stays: the first that repeats no other
+          let stays = other;
+          while (stays !== undefined && first.has(stays)) stays = first.get(stays);
+          // without a name, nothing says that another one stays
+          if (stays === undefined || stays === sentence || failed.has(stays)) continue;
+          first.set(sentence, stays);
+          fail(sentence, repeats(said[stays]?.text ?? ""));
         }
       }
       return "more";

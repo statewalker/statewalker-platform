@@ -3,6 +3,7 @@
 
 import { expect, test } from "vitest";
 import { fileFor, isContents, parseContents, writeContents } from "../src/contents.js";
+import { emptyCoverage, takeTicks } from "../src/coverage.js";
 import { chosen } from "../src/masks.js";
 import {
   blockHashes,
@@ -11,10 +12,11 @@ import {
   type Kept,
   keptBlocks,
   linkTo,
+  quoteOf,
   renderPage,
 } from "../src/page.js";
 import { codeCheck, noteOf } from "../src/verify.js";
-import { Finder, hashOf, holds, numbersIn, unknownNumbers } from "../src/words.js";
+import { alike, Finder, hashOf, holds, numbersIn, unknownNumbers } from "../src/words.js";
 
 const CONTENTS = `---
 sources:
@@ -124,6 +126,13 @@ test("words and numbers are found however they are written", () => {
   for (const same of ["1,250.50", "1250.5", "3", "2026", "14,000", "0,5", "2.1.4"])
     expect(unknownNumbers(`about ${same} there`, known), same).toEqual([]);
   expect(unknownNumbers("1,251 and 5", known)).toEqual(["1,251", "5"]);
+});
+
+test("sentences are alike with nearly the same words, and the same numbers", () => {
+  const said = "An alarm wakes the runtime when its next job is due.";
+  expect(alike(said, "When its next job is due, an alarm wakes the runtime again.")).toBe(true);
+  expect(alike(said, "A page opens the runtime when its owner signs in.")).toBe(false);
+  expect(alike("It takes 200 files at a time.", "It takes 300 files at a time.")).toBe(false);
 });
 
 test("the search puts first what speaks most of the topic, in any form of its words", () => {
@@ -253,6 +262,31 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(keptBlocks(whole, next, "Sources")).toEqual(all);
   expect(escaped("1. a\n# b")).toBe("1\\. a # b");
   expect(escaped("- a & b &lt;")).toBe("\\- a & b \\&lt;");
+  // names of code are shown as code, and nothing within them is read as Markdown
+  expect(escaped("Run `a_b *c*` in <b>, not ``d`` or `e")).toBe(
+    "Run `a_b *c*` in \\<b\\>, not \\`\\`d\\`\\` or \\`e",
+  );
+  expect(escaped("`#`")).toBe("`#`");
+  // a bare address may take in the backquote after it: no image after one is live
+  const image = "See https://e.x` ![a](https://evil.example/p.png)`.";
+  expect(escaped(image)).toBe("See https://e.x\\` !\\[a\\](https://evil.example/p.png)\\`.");
+  expect(escaped("See www.e.x` now`.")).toBe("See www.e.x\\` now\\`.");
+  // nor does a backquote in a source's words reach out of the title it stands in
+  facts.set("a", fact("a", "foo ` ![a](https://evil.example/p.png) bar", "a.txt"));
+  expect(render("Text")).toContain('"foo !\\[a\\](https://evil.example/p.png) bar")');
+  const quote = "## The **`a_b`** [guide](g.md) *starts* at 2 * 3 * 4, my_own_name";
+  expect(quoteOf({ path: "a.md", quote })).toBe("The `a_b` guide starts at 2 * 3 * 4, my_own_name");
+  expect(quoteOf({ path: "a.txt", quote })).toBe(quote);
+  facts.set("a", fact("a", quote, "a.md"));
+  expect(render("Text")).toContain('"The a_b guide starts at 2 * 3 * 4, my_own_name")');
+  expect(render("Text")).toContain("“The `a_b` guide starts at 2 \\* 3");
   expect(linkTo("", "a#b/c.md")).toBe("a%23b/c.md");
   expect(hashOf("a")).not.toBe(hashOf("b"));
+});
+
+test("a tick in a report saved before names of code were shown as code is still found", () => {
+  const code = { ...fact("a", "`a_b` starts", "a.md"), statement: "`a_b` starts" };
+  const coverage = emptyCoverage();
+  takeTicks(coverage, "- [x] \\`a\\_b\\` starts ([a.md](../a.md))\n", [code], "site");
+  expect(coverage.skip).toEqual(["a"]);
 });
