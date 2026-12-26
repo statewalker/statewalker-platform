@@ -41,12 +41,16 @@ export default defineFragment({
       level: "resource",
       mime: ["application/pdf"],
       extensions: [".pdf"],
+      // raised when a PDF is read otherwise: what was kept of each is then read again
+      facts: { version: 2 },
       create: (resource) => ({
         async document() {
           const bytes = await readBytes(resource.require(FileContent), LIMITS.size);
           if (!bytes) return undefined;
           const text = await resource.mount.workspace.requireFor(PdfReader, undefined).read(bytes);
           if ("reason" in text) throw new Unreadable(text.reason);
+          // scanned pages are pictures: said, or the PDF would pass for one that was read
+          if (!text.pages.some((page) => page.length)) throw new Unreadable("no-text");
           return pdfDocument(text);
         },
       }),

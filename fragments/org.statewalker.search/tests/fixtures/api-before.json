@@ -301,6 +301,20 @@
         "under": {
           "type": "string",
           "description": "Only under this folder"
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Under each of these folders (instead of `under`)"
+        },
+        "unread": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Count the files left out with these extensions too (\"pdf\", \"docx\")"
         }
       },
       "required": [],
@@ -317,6 +331,9 @@
               "project": {
                 "type": "string"
               },
+              "folder": {
+                "type": "string"
+              },
               "documents": {
                 "type": "integer",
                 "minimum": 0
@@ -329,6 +346,10 @@
                 "type": "number"
               },
               "meaning": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unread": {
                 "type": "integer",
                 "minimum": 0
               }

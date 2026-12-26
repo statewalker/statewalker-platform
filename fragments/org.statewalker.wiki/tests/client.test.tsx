@@ -9,7 +9,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, WikiViewer } from "../client/client.js";
+import { activate, start, WikiViewer } from "../client/client.js";
 import { WIKI_VIEWER, wikiView } from "../src/api.js";
 import fragment from "../src/index.js";
 
@@ -58,6 +58,11 @@ const labels = {
   rows: "{sheet}, rows {start}–{end}",
   documents: "{count} documents",
   quoted: "Quoted",
+  notCovered: "Documents not read: {count}. The answer says nothing of them.",
+  unread: "Files not read: {count}",
+  more: "and {count} more",
+  scanned: "scanned?",
+  protected: "protected by a password",
 };
 const wikis = [{ id: "notes/guide", uri: "resource://notes/guide", title: "guide", documents: 2 }];
 const citation = {
@@ -215,4 +220,51 @@ it("lists the saved answers and reports; opens and deletes one; draws an open re
     context: { id: "a1" },
   });
   expect(screen.getAllByText("Where?")).toHaveLength(2);
+});
+
+it("counts the documents not read, and lists them with why when asked, as the member", async () => {
+  const guide = { ...wikis[0], unread: 3 };
+  const other = { ...wikis[0], id: "notes/other", uri: "resource://notes/other", unread: 0 };
+  const command = vi.fn(async (..._args: unknown[]) => ({
+    indexes: [
+      {
+        project: "resource://notes",
+        files: [
+          { path: "guide/locked.pdf", reason: "protected" },
+          { path: "guide/scan.pdf", reason: "scanned" },
+        ],
+        total: 3,
+        partial: false,
+      },
+    ],
+  }));
+  start({ run: command } as never);
+  const { props } = clientWith({
+    labels,
+    wikis: [guide, other],
+    snapshots: [],
+    answer: { ...answer, unread: 3 },
+  });
+  render(<WikiViewer {...props} />);
+  expect(screen.getByText(/^Documents not read: 3\./)).toBeTruthy();
+  // no name is asked for before the list is opened
+  expect(command).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Files not read: 3" }));
+  expect((await screen.findByText("notes/guide/scan.pdf")).parentElement?.textContent).toContain(
+    "scanned?",
+  );
+  expect(screen.getByText("protected by a password")).toBeTruthy();
+  expect(screen.getByText("and 1 more")).toBeTruthy();
+  expect(command.mock.calls[0]?.[1]).toMatchObject({ folders: [guide.uri, other.uri] });
+});
+
+it("says nothing of unread documents when all were read", () => {
+  const { props } = clientWith({
+    labels,
+    wikis: [{ ...wikis[0], unread: 0 }],
+    snapshots: [],
+    answer,
+  });
+  render(<WikiViewer {...props} />);
+  expect(screen.queryByText(/not read/)).toBeNull();
 });

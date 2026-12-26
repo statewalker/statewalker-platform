@@ -87,6 +87,10 @@
         "wiki": {
           "type": "string"
         },
+        "unread": {
+          "type": "integer",
+          "minimum": 0
+        },
         "at": {
           "type": "number"
         }
@@ -295,11 +299,15 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "unread": {
+                "type": "integer",
+                "minimum": 0
+              },
               "indexed": {
                 "type": "number"
               }
             },
-            "required": ["id", "uri", "title", "documents", "sections"]
+            "required": ["id", "uri", "title", "documents", "sections", "unread"]
           }
         }
       },

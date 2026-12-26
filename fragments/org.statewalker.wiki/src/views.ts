@@ -114,6 +114,17 @@ export const views = () => [
         slide: await ctx.t("viewer.slide", "slide {slide}"),
         rows: await ctx.t("viewer.rows", "{sheet}, rows {start}–{end}"),
         documents: await ctx.t("viewer.documents", "{count} documents"),
+        notCovered: await ctx.t(
+          "viewer.notCovered",
+          "Documents not read: {count}. The answer says nothing of them.",
+        ),
+        unread: await ctx.t("viewer.unread", "Files not read: {count}"),
+        more: await ctx.t("viewer.more", "and {count} more"),
+        kind: await ctx.t("viewer.kind", "holds no text"),
+        scanned: await ctx.t("viewer.scanned", "its pages hold no text: scanned?"),
+        size: await ctx.t("viewer.size", "too large"),
+        protected: await ctx.t("viewer.protected", "protected by a password"),
+        unreadable: await ctx.t("viewer.unreadable", "its text can't be read here"),
         quoted: await ctx.t("viewer.quoted", "Quoted from the wikis: no model provider is set."),
       };
     },
@@ -137,6 +148,8 @@ export const views = () => [
             question: String(input.question ?? ""),
             ...(wiki ? { wiki } : {}),
           });
+          // the question brought their indexes up to date: their counts are new
+          object.data.wikis = (await ctx.runtime.run(ListWikis, {})).wikis;
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);

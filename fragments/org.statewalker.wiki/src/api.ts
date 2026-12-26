@@ -24,6 +24,9 @@ export interface Wiki {
   /** What its index holds now (0 before its first use). */
   documents: number;
   sections: number;
+  /** How many of its documents could not be read (scanned, protected, damaged…), as its caller sees
+   * them: a search finds nothing of theirs. */
+  unread: number;
   /** When it was last indexed (ms since the epoch), if ever. */
   indexed?: number;
 }
@@ -66,6 +69,9 @@ export interface Answer {
   mode: "model" | "extractive";
   /** The wiki asked, all when absent. */
   wiki?: string;
+  /** How many documents of the wikis asked could not be read, so that it says nothing of them;
+   * absent when there is none. */
+  unread?: number;
   at: number;
 }
 
@@ -92,6 +98,7 @@ const WikiSchema = s.object({
   title: s.string(),
   documents: Count,
   sections: Count,
+  unread: Count,
   indexed: s.optional(s.number()),
 });
 const CitationShape = {
@@ -125,6 +132,7 @@ const AnswerSchema = s.object({
   citations: s.array(CitationSchema),
   mode: s.enum(["model", "extractive"]),
   wiki: s.optional(s.string()),
+  unread: s.optional(Count),
   at: s.number(),
 });
 const SnapshotInfoSchema = s.object({

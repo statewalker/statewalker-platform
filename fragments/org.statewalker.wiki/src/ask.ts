@@ -8,8 +8,9 @@
 import { type Ctx, fail } from "@statewalker/core.sdk";
 import { Model } from "@statewalker/system.agents/api";
 import { type Answer, Ask, type Citation, type SearchResult } from "./api.js";
-import { find } from "./find.js";
+import { find, wikisFor } from "./find.js";
 import { parseCitations } from "./index-core.js";
+import { statsOf } from "./indexer.js";
 
 /** How many sections an answer draws on, and how much of each the model reads. */
 const SOURCES = 8;
@@ -57,7 +58,15 @@ export async function ask(ctx: Ctx, question: string, wiki?: string): Promise<An
   const asked = question.trim();
   if (!asked) fail(Ask, "no-question", {});
   const found = await find(ctx, asked, wiki, SOURCES);
-  const base = { question: asked, ...(wiki ? { wiki } : {}), at: Date.now() };
+  // after the search, which brings the index up to date
+  const stats = await statsOf(ctx, await wikisFor(ctx, wiki));
+  const unread = stats.reduce((n, w) => n + w.unread, 0);
+  const base = {
+    question: asked,
+    ...(wiki ? { wiki } : {}),
+    ...(unread ? { unread } : {}),
+    at: Date.now(),
+  };
   if (!found.length)
     return {
       ...base,

@@ -64,6 +64,7 @@ export const views = () => [
           "This project has too many files: some are not read and not listed here.",
         ),
         kind: await ctx.t("view.kind", "holds no text"),
+        scanned: await ctx.t("view.scanned", "its pages hold no text: scanned?"),
         size: await ctx.t("view.size", "too large"),
         protected: await ctx.t("view.protected", "protected by a password"),
         unreadable: await ctx.t("view.unreadable", "its text can't be read here"),

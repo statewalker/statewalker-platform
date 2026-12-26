@@ -52,6 +52,8 @@ export interface Hit extends Block {
 export interface IndexStatus {
   /** Its project's folder. */
   project: string;
+  /** The folder asked about, when `folders` names several. */
+  folder?: string;
   documents: number;
   blocks: number;
   /** When its files were last compared with it (ms since the epoch), if ever. */
@@ -59,16 +61,20 @@ export interface IndexStatus {
   /** How many of its documents are found by meaning too: all of them once the background work is
    * done. Absent when search by meaning is off, or the application ships no model. */
   meaning?: number;
+  /** How many files it left out, of the kinds that `unread` names. */
+  unread?: number;
 }
 
-/** Why a file is not in its index: it holds no text, it is too large, it is protected (by a
+/** Why a file is not in its index: it holds no text, its pages are scanned (or empty), it is too large, it is protected (by a
  * password), or its text can't be had (damaged, or the server lacks what reading it needs). */
-export type UnreadReason = "kind" | "size" | "protected" | "unreadable";
+export type UnreadReason = "kind" | "scanned" | "size" | "protected" | "unreadable";
 
 /** The files of an index's project it does not hold. */
 export interface UnreadFiles {
   /** Its project's folder. */
   project: string;
+  /** The folder asked about, when `folders` names several. */
+  folder?: string;
   /** The first of them (at most `MAX_UNREAD`), by path in the project. */
   files: { path: string; reason: UnreadReason }[];
   /** How many there are. */
@@ -116,15 +122,21 @@ const HitSchema = s.object({
 });
 const IndexStatusSchema = s.object({
   project: s.string(),
+  folder: s.optional(s.string()),
   documents: Count,
   blocks: Count,
   indexed: s.optional(s.number()),
   meaning: s.optional(Count),
+  unread: s.optional(Count),
 });
 const UnreadFilesSchema = s.object({
   project: s.string(),
+  folder: s.optional(s.string()),
   files: s.array(
-    s.object({ path: s.string(), reason: s.enum(["kind", "size", "protected", "unreadable"]) }),
+    s.object({
+      path: s.string(),
+      reason: s.enum(["kind", "scanned", "size", "protected", "unreadable"]),
+    }),
   ),
   total: Count,
   partial: s.boolean(),
@@ -145,6 +157,9 @@ const BlockTextSchema = s.object({
 });
 
 const Under = (description: string) => s.optional(s.string({ description }));
+const Folders = s.optional(
+  s.array(s.string(), { description: "Under each of these folders (instead of `under`)" }),
+);
 
 /** A folder the caller may not see, or that no index holds: nothing to them. Its data names no
  * URI: a message naming a resource hidden from the caller is dropped on its way. */
@@ -187,7 +202,15 @@ export const Status = command("status", {
   title: "Search Indexes",
   access: "read",
   expose: ["agent", "mcp"],
-  input: { under: Under("Only under this folder") },
+  input: {
+    under: Under("Only under this folder"),
+    folders: Folders,
+    unread: s.optional(
+      s.array(s.string(), {
+        description: 'Count the files left out with these extensions too ("pdf", "docx")',
+      }),
+    ),
+  },
   output: s.object({ indexes: s.array(IndexStatusSchema) }),
   errors: { "nothing-there": NothingThere },
 });
@@ -198,7 +221,13 @@ export const Status = command("status", {
 export const Unread = command("unread", {
   title: "Files Not Read",
   access: "read",
-  input: { under: Under("Only under this folder") },
+  input: {
+    under: Under("Only under this folder"),
+    folders: Folders,
+    extensions: s.optional(
+      s.array(s.string(), { description: 'Only files with these extensions ("pdf", "docx")' }),
+    ),
+  },
   output: s.object({ indexes: s.array(UnreadFilesSchema) }),
   errors: { "nothing-there": NothingThere },
 });

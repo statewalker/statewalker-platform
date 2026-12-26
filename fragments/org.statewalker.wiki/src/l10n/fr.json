@@ -36,5 +36,13 @@
   "question.meeting": "Qu'avons-nous décidé à la réunion du {date} ?",
   "question.about": "Qu'avons-nous sur {topic} ?",
   "question.todo": "Que reste-t-il à faire dans ma liste de tâches ?",
-  "question.folder": "De quoi parle {title} ?"
+  "question.folder": "De quoi parle {title} ?",
+  "viewer.kind": "ne contient pas de texte",
+  "viewer.more": "et {count} de plus",
+  "viewer.protected": "protégé par un mot de passe",
+  "viewer.scanned": "ses pages ne contiennent pas de texte : numérisées ?",
+  "viewer.size": "trop volumineux",
+  "viewer.unread": "Fichiers non lus : {count}",
+  "viewer.unreadable": "son texte ne peut pas être lu ici",
+  "viewer.notCovered": "Documents non lus : {count}. La réponse n’en tient pas compte."
 }
