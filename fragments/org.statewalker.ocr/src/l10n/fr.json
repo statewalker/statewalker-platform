@@ -1,0 +1,8 @@
+{
+  "job.title": "Reconnaître le texte des pages numérisées et des images",
+  "settings.recognize.title": "Reconnaître le texte des images et des numérisations",
+  "settings.recognize.description": "Lit le texte des images et des pages PDF numérisées, pour qu’on les trouve. Cela se fait en arrière-plan, sur l’hôte de cette application, et vaut pour les fichiers lus à partir de maintenant.",
+  "help.recognition.title": "Texte des images et des numérisations",
+  "help.recognition.text": "Le texte des pages PDF numérisées et des images (PNG et JPEG) est reconnu, pour que la recherche, le wiki et l’assistant le trouvent. Si rien ne semble se passer, cette application n’a peut-être pas de langue pour cela.\n\n- Cela se fait en arrière-plan, en quelques secondes par page. D’ici là, le fichier est indiqué comme pas encore lu.\n- Les fichiers restent tels quels, et restent ici : aucun service extérieur ne les lit.\n- Le texte reconnu contient des erreurs : vérifiez les noms et les nombres sur la page elle-même. L’écriture manuscrite n’est pas lue.\n\nPour désactiver : Fichier › Paramètres… › Recherche.",
+  "help.recognition.keywords": "ocr, scan, numérisé, image, photo, reconnaissance, texte"
+}

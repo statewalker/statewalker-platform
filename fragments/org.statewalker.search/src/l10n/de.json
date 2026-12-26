@@ -32,6 +32,7 @@
   "view.readingHint": "Alle Dateien, deren Text diese Anwendung lesen kann. Eine geänderte Datei wird automatisch neu gelesen.",
   "view.rows": "{sheet}, Zeilen {start}–{end}",
   "view.scanned": "ihre Seiten enthalten keinen Text: gescannt?",
+  "view.recognizing": "ihr Text wird gerade erkannt",
   "view.search": "Suchen",
   "view.searching": "Suche läuft…",
   "view.size": "zu groß",

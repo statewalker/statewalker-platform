@@ -1,0 +1,15 @@
+/* The test application's page styles: Tailwind v4, the platform's page styles and its fragments'
+   sources. */
+
+@import "tailwindcss";
+@import "@statewalker/core.shell.browser/styles.css";
+
+@source "../../../src";
+@source "../../../client";
+@source "../../../../org.statewalker.search/src";
+@source "../../../../org.statewalker.search/client";
+@source "../../../../system.files/src";
+@source "../../../../system.jobs/src";
+@source "../../../../system.jobs/client";
+@source "../../../../system.workbench/src";
+@source "../web";

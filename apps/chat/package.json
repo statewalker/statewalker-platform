@@ -13,6 +13,7 @@
     "lint:check": "biome check .",
     "build": "node scripts/build.ts",
     "model": "node ../../fragments/org.statewalker.search/scripts/ship-model.ts .",
+    "ocr": "node ../../fragments/org.statewalker.ocr/scripts/ship-ocr.ts .",
     "serve": "node scripts/run.ts serve",
     "browser": "node scripts/run.ts browser",
     "screenshots": "node scripts/run.ts screenshots"
@@ -30,6 +31,7 @@
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
+    "@statewalker/fragment.ocr": "workspace:^",
     "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",

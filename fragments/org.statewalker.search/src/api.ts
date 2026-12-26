@@ -67,7 +67,7 @@ export interface IndexStatus {
 
 /** Why a file is not in its index: it holds no text, its pages are scanned (or empty), it is too large, it is protected (by a
  * password), or its text can't be had (damaged, or the server lacks what reading it needs). */
-export type UnreadReason = "kind" | "scanned" | "size" | "protected" | "unreadable";
+export type UnreadReason = "kind" | "scanned" | "recognizing" | "size" | "protected" | "unreadable";
 
 /** The files of an index's project it does not hold. */
 export interface UnreadFiles {
@@ -135,7 +135,7 @@ const UnreadFilesSchema = s.object({
   files: s.array(
     s.object({
       path: s.string(),
-      reason: s.enum(["kind", "scanned", "size", "protected", "unreadable"]),
+      reason: s.enum(["kind", "scanned", "recognizing", "size", "protected", "unreadable"]),
     }),
   ),
   total: Count,

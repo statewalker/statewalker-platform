@@ -21,6 +21,8 @@ export interface PdfParagraph {
   list?: "bullet" | "number";
   /** A list item's text without its sign; a heading keeps the whole. */
   bare?: string;
+  /** Recognized in a picture of the page: its size says nothing. */
+  recognized?: true;
 }
 
 export interface PdfPages {

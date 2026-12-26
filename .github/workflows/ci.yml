@@ -121,6 +121,12 @@ jobs:
           - { app: build on hosts, host: cellb, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
           - { app: build on hosts, host: bun, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
           - { app: build on hosts, host: browser, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
+          # scanned PDF pages and pictures found by their text, on the hosts that load Workers
+          - { app: scans, host: workerd, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
+          - { app: scans, host: cellb, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
+          - { app: scans, host: bun, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
+          - { app: scans, host: browser, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
+          - { app: scans, host: cloudflare, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
           # agents on statewalker-ai's harness (statewalker/statewalker-root#942): the hosts the `ci`
           # job's vitest run does not cover (CellB on Node and workerd), by `vitest` and AGENTS_HOSTS
           - { app: assistant agents, host: bun, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }

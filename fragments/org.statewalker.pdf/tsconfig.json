@@ -23,6 +23,7 @@
     "declarationMap": true,
     "sourceMap": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "jsx": "react-jsx"
   },
   "include": ["./src", "./client", "./tests"],
