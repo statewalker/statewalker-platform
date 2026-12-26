@@ -93,8 +93,8 @@ The page's runtime is `alice/chat`.
 - `tests/team.test.ts`, on CellB on Node: an owner, an editor and a viewer; each searches and asks on
   the owner's model with nothing of a hidden folder in the answer or in what the model gets; chats
   apart; the host started again with the owner away; access taken back.
-- `tests/claude-model.test.ts`: the Claude CLI as the owner's model (`scripts/claude-model.ts`, below),
-  with a stand-in for the CLI; with `CLAUDE_CLI=1`, the real one writes a site from two files.
+- `tests/real-model.test.ts`: a real model writes a site from two files; skipped unless
+  `MODEL_ENDPOINT` names its endpoint (below).
 - `tests/server.test.ts`: installed on a server by its own commands, copied while stopped and restored
   elsewhere: the same person signs in and gets the same citations.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
@@ -112,20 +112,20 @@ their own: `fragments/org.statewalker.chat` and `fragments/org.statewalker.wiki`
 
 ### With the Claude CLI as the model
 
-`scripts/claude-model.ts` is an OpenAI-compatible endpoint on your machine that hands each request to
-`claude -p`, with none of the CLI's own tools, settings or files. It needs a CLI that is signed in,
-uses the plan or key of whoever starts it, and is for your own tests and trials: never serve other
-people through it.
+`ai-claude-cli`, a package of [statewalker-ai](https://github.com/statewalker/statewalker-ai/tree/main/packages/ai-claude-cli),
+is an OpenAI-compatible endpoint on your machine that hands each request to `claude -p`. It needs a
+CLI that is signed in, uses the plan or key of whoever starts it, and is for your own tests and trials:
+never serve other people through it.
 
 ```sh
-CLAUDE_CLI=1 npx vitest run tests/claude-model.test.ts   # a small site, at most $2 by the CLI's estimate
-node scripts/claude-model.ts 8790 sonnet 5               # or: a model for the application, at most $5
+pnpm --filter @statewalker/ai-claude-cli start --budget 2   # in statewalker-ai: at most about $2
+MODEL_ENDPOINT=http://127.0.0.1:8790/v1 npx vitest run tests/real-model.test.ts   # here: a small site
 ```
 
-For the second, run `pnpm serve cellb` on the same machine (on plain Node the chats have no agent, and
-a page with the runtime in its tab cannot use the endpoint, which refuses web pages). Set the provider to
-`openai`, its endpoint to `http://127.0.0.1:8790/v1`, and any key and model name. An answer arrives in
-one piece, not word by word, and each request starts a new CLI.
+`MODEL` names another model than `sonnet`, and `MODEL_KEY` a key for an endpoint that wants one. For the
+application itself, run `pnpm serve cellb` on the same machine (on plain Node the chats have no agent,
+and a page with the runtime in its tab cannot use the endpoint, which refuses web pages). Set the
+provider to `openai`, its endpoint to that address, the model to `sonnet`, and any key.
 
 ## Layer
 
