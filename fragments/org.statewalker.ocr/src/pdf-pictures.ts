@@ -3,6 +3,7 @@
 // each first).
 
 import { type getDocumentProxy, getResolvedPDFJS } from "unpdf";
+import type { Limits } from "./limits.js";
 import { type Gray, grayFrom, grayFromBits } from "./pixels.js";
 
 type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
@@ -39,8 +40,13 @@ function grayOf({ data, width, height, kind }: Decoded, mask: boolean): Gray | u
 }
 
 /** The pictures of page `n`, from its top down, those one below the other put together: a scanner
- * may store a page in strips. None has more than `pixels`. */
-export async function picturesOf(pdf: Pdf, n: number, pixels: number): Promise<Gray[]> {
+ * may store a page in strips. Together they have at most `pixels`; icons and lines, too small to
+ * hold text, are left out. */
+export async function picturesOf(
+  pdf: Pdf,
+  n: number,
+  { pixels, smallest }: Limits,
+): Promise<Gray[]> {
   const { OPS } = await getResolvedPDFJS();
   const page = await pdf.getPage(n);
   try {
@@ -51,6 +57,7 @@ export async function picturesOf(pdf: Pdf, n: number, pixels: number): Promise<G
       );
     const found: Placed[] = [];
     const seen = new Set<string>();
+    let room = pixels;
     const stack: Matrix[] = [];
     let at: Matrix = [1, 0, 0, 1, 0, 0];
     for (const [i, fn] of fnArray.entries()) {
@@ -70,9 +77,10 @@ export async function picturesOf(pdf: Pdf, n: number, pixels: number): Promise<G
       if (id && seen.has(id)) continue;
       seen.add(id);
       const image = id ? await objectOf(id) : (its as Decoded);
-      if (!image || image.width * image.height > pixels) continue;
+      if (!image || image.width * image.height > room) continue;
       const gray = grayOf(image, mask);
       if (!gray) continue;
+      room -= gray.data.length;
       const [a, b, c, d, e, f] = at;
       const xs = [e, e + a, e + c, e + a + c];
       const ys = [f, f + b, f + d, f + b + d];
@@ -88,7 +96,6 @@ export async function picturesOf(pdf: Pdf, n: number, pixels: number): Promise<G
         last &&
         before &&
         last.width === gray.width &&
-        last.data.length + gray.data.length <= pixels &&
         Math.abs(before.left - each.left) < 1 &&
         Math.abs(before.bottom - each.top) < 1;
       if (strip) {
@@ -99,7 +106,7 @@ export async function picturesOf(pdf: Pdf, n: number, pixels: number): Promise<G
       } else pictures.push(gray);
       before = each;
     }
-    return pictures;
+    return pictures.filter((p) => p.width >= smallest && p.height >= smallest);
   } finally {
     page.cleanup();
   }

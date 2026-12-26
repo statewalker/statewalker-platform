@@ -95,6 +95,8 @@ export function threads({
               running.delete(its);
               if (recognizes) now--;
             });
+            const ended = recognizes && ends(ask);
+            const hangs = recognizes && never(ask);
             type Said = { status: number; done?: true; value: Uint8Array; error?: string };
             const said = (message: unknown) =>
               new Promise<Said>((resolve, reject) => {
@@ -103,8 +105,8 @@ export function threads({
                 );
                 its.once("error", reject);
                 its.once("exit", () => reject(new Error("The Worker ended")));
-                if (recognizes && ends(ask)) void its.terminate();
-                else if (!(recognizes && never(ask))) its.postMessage(message);
+                if (ended) void its.terminate();
+                else if (!hangs) its.postMessage(message);
               });
             const { status } = await said({ url: String(input), ...init });
             const body = new ReadableStream<Uint8Array>(

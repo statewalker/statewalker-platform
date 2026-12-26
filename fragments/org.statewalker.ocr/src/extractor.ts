@@ -11,6 +11,7 @@ import { type Gray, NoPicture, pictureOf, smaller } from "./pixels.js";
 
 async function* framesIn(ask: Extract, file: Uint8Array): AsyncGenerator<Uint8Array> {
   let pages: (n: number) => Gray[] | Promise<Gray[]>;
+  let close: (() => Promise<void>) | undefined;
   if (ask.kind === "pdf") {
     registerImageDecoders();
     const pdf = await getDocumentProxy(file, {
@@ -19,15 +20,21 @@ async function* framesIn(ask: Extract, file: Uint8Array): AsyncGenerator<Uint8Ar
       isImageDecoderSupported: false,
       maxImageSize: LIMITS.pixels,
     });
-    pages = (n) => picturesOf(pdf, n, LIMITS.pixels);
+    // PDF.js keeps the file otherwise, and a host may use this Worker again
+    close = () => pdf.loadingTask.destroy();
+    pages = (n) => picturesOf(pdf, n, LIMITS);
   } else pages = () => [pictureOf(file, LIMITS.pixels)];
-  for (const page of ask.pages) {
-    const pictures = await pages(page);
-    for (let picture = pictures.shift(); picture; picture = pictures.shift()) {
-      const { width, height, data } = smaller(picture, LIMITS.recognized);
-      yield* frame({ page, width, height }, data);
+  try {
+    for (const page of ask.pages) {
+      const pictures = await pages(page);
+      for (let picture = pictures.shift(); picture; picture = pictures.shift()) {
+        const { width, height, data } = smaller(picture, LIMITS.recognized);
+        yield* frame({ page, width, height }, data);
+      }
+      yield* frame({ page, end: true });
     }
-    yield* frame({ page, end: true });
+  } finally {
+    await close?.();
   }
 }
 

@@ -2,14 +2,13 @@
 // a page takes seconds of a processor.
 
 import { createOCREngine, layoutFlags, type OCREngine } from "tesseract-wasm";
+import { LIMITS } from "./limits.js";
 import { sureness, type Word } from "./paragraphs.js";
 import { type Gray, rowsOf, turned } from "./pixels.js";
 
 /** A page is read in bands of about so many pixels, as the memory Tesseract takes for one is never
  * given back; the rows above and below a band read with it, so that a line at its edge is whole. */
 const BAND = { pixels: 3_000_000, overlap: 120 };
-/** Smaller than this (pixels, either way) is an icon or a rule, and holds no text to read. */
-const SMALLEST = 40;
 
 /** What `create` hands Tesseract's glue in place of the bytes of its WebAssembly. */
 const STAND_IN = new Uint8Array([0]);
@@ -77,7 +76,7 @@ function lies(engine: OCREngine, picture: Gray): number {
 
 /** The words of a picture, however it is turned. */
 export function read(engine: OCREngine, picture: Gray): Word[] {
-  if (picture.width < SMALLEST || picture.height < SMALLEST) return [];
+  if (picture.width < LIMITS.smallest || picture.height < LIMITS.smallest) return [];
   const rotation = lies(engine, picture);
   if (!rotation) return wordsIn(engine, picture);
   const upright = wordsIn(engine, turned(picture, 360 - rotation));

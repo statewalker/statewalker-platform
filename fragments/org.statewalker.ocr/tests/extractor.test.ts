@@ -3,11 +3,18 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { getDocumentProxy } from "unpdf";
+import { beforeEach, expect, test, vi } from "vitest";
 import extractor from "../src/extractor.js";
 import { type Frame, framesOf } from "../src/frames.js";
-import type { Extract } from "../src/limits.js";
+import { type Extract, LIMITS } from "../src/limits.js";
 import { grayFromBits, smaller } from "../src/pixels.js";
+
+// the pictures here are of a few pixels
+const { smallest } = LIMITS;
+beforeEach(() => {
+  LIMITS.smallest = 1;
+});
 
 const ask = (its: Extract, body: Uint8Array) =>
   extractor.fetch(
@@ -106,6 +113,41 @@ test("the strips of a page are one picture, whatever their order; a picture besi
     [10, 10, 20, 20],
     [30, 30],
   ]);
+});
+
+test("icons and lines are left out, once the strips are together", async () => {
+  LIMITS.smallest = smallest;
+  const wide = (h: number): [string, number[]] => [
+    `/Width 40/Height ${h}${GRAY}`,
+    Array(40 * h).fill(7),
+  ];
+  const all = await frames(
+    { kind: "pdf", pages: [1] },
+    pdf([
+      {
+        content: at(0, 80, "I0") + at(0, 70, "I1") + at(60, 10, "I2", 30),
+        pictures: [wide(20), wide(20), wide(39)],
+      },
+    ]),
+  );
+  expect(all.map((f) => f.head)).toEqual([
+    { page: 1, width: 40, height: 40 },
+    { page: 1, end: true },
+  ]);
+});
+
+test("PDF.js lets go of the file at its end, and when no more is wanted", async () => {
+  const file = () =>
+    pdf([{ content: at(0, 0, "I0"), pictures: [[`/Width 1/Height 1${GRAY}`, [1]]] }]);
+  const task = (await getDocumentProxy(file())).loadingTask;
+  const destroy = vi.spyOn(Object.getPrototypeOf(task), "destroy");
+  await frames({ kind: "pdf", pages: [1] }, file());
+  expect(destroy).toHaveBeenCalledTimes(1);
+  const { body } = await ask({ kind: "pdf", pages: [1] }, file());
+  const from = framesOf(body as ReadableStream<Uint8Array>);
+  await from.next();
+  await from.cancel();
+  await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(2));
 });
 
 test("the pages asked for, one by one; one without a picture ends at once", async () => {

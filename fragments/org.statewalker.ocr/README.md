@@ -59,13 +59,13 @@ file ─▶ extractor ─▶ picture ─▶ server part ─┬▶ lane-1 ─▶ 
 - **Memory doesn't grow with the pages.** The extractor gives a stream, and decodes a page only when the picture before it was taken. A black and white scan is a bit a pixel until its gray copy is made. At most three pictures are being read, whether the file has ten pages or a thousand.
 - **Pages are read in parallel by lanes**, keyed instances of the server part: each is a Durable Object that loads its own Tesseract and holds one picture. The text of a page is kept as soon as it is read.
 - **On a host that runs loaded Workers on the server's own thread, lanes gain nothing**: `workerd` run by yourself. The server part notices that its timers stand still while a picture is read, reads one page at a time there, and leaves the server half a second for others after each.
-- **A file is not trusted, and neither PDF.js nor Tesseract can be interrupted**, so each runs in a Worker of its own, which the host's Worker Loader loads with no binding and no network, and which ends with its answer or after a minute. When a Worker ends early, the pages are read one by one; one that gives none by itself is left without text after three tries.
+- **A file is not trusted, and neither PDF.js nor Tesseract can be interrupted**, so each runs in a Worker of its own, which the host's Worker Loader loads with no binding and no network, and which ends with its answer or after a minute. A page that gives no answer is read again by itself; one that gives none then is left without text, and one whose Worker ended is tried three times. After five such pages the rest of the file is given up.
 - Workers refuse to compile WebAssembly from bytes. Tesseract's core is given to the Worker as a compiled module.
 - A page is read in bands, as the memory that Tesseract takes is never given back. Pages that lie on their side are turned first.
 
 ### Limits
 
-- Files up to 30 MB, which are held whole; pictures up to 40 million pixels, and 1,000 pages of a PDF. A picture of more than 12 million pixels (a Letter or A4 page at 350 dpi) is halved first.
+- Files up to 30 MB, which are held whole; pictures up to 40 million pixels, and 1,000 pages of a PDF. Pictures under 40 pixels either way are icons and lines, and a page of so many pictures that they take over a minute is read as far as it got. A picture of more than 12 million pixels (a Letter or A4 page at 350 dpi) is halved first.
 - A page of 300 dpi takes about 4 seconds of a processor. With three lanes on four processors, CellB on Node reads about 30 such pages a minute; it takes some 200 MB for each lane.
 - `workerd` run by yourself answers nobody while a page is read: another request may wait those 4 or 5 seconds.
 - Handwriting is not read, and neither are TIFF, WebP and GIF pictures. Pictures inside a page that has text of its own are left out.

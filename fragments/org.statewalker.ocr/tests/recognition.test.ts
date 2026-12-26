@@ -181,23 +181,39 @@ test("the pages of a PDF are read, in the language that fits", async () => {
   expect(asked[0]?.languages.map(([name]) => name)).toEqual(["eng", "deu"]);
 }, 90_000);
 
-test("a page that never gives an answer is left without text, and the others are read", async () => {
+test("a page that gives no answer is read again by itself, then left without text; the others are read", async () => {
   // the Worker hangs on the second page, and is ended after its time
   const { time } = LIMITS;
   LIMITS.time = 8_000;
   onTestFinished(() => {
     LIMITS.time = time;
   });
-  let n = 0;
-  const { write, done, running } = await app({
-    never: () => ++n === 2,
-  });
+  const page = fixture("scan.jpg");
+  // the fourth is the second page again, by itself
+  for (const [hangs, read] of [
+    [[2], 3],
+    [[2, 4], 2],
+  ] as const) {
+    let n = 0;
+    const { write, done, running } = await app({ never: () => hangs.includes(++n as never) });
+    await write("resource://notes/bad.scans", scanned([page, page, page]));
+    const text = await done("resource://notes/bad.scans");
+    expect(text.match(/The harbour committee/g)).toHaveLength(read);
+    expect(running.size).toBe(0);
+  }
+}, 90_000);
+
+test("a file whose pages give no answer is given up after a few", async () => {
+  const { time, bad } = LIMITS;
+  Object.assign(LIMITS, { time: 1_500, bad: 1 });
+  onTestFinished(() => void Object.assign(LIMITS, { time, bad }));
+  const { write, done, asked } = await app({ never: () => true });
   const page = fixture("scan.jpg");
   await write("resource://notes/bad.scans", scanned([page, page, page]));
-  const text = await done("resource://notes/bad.scans");
-  expect(text.match(/The harbour committee/g)).toHaveLength(2);
-  expect(running.size).toBe(0);
-}, 90_000);
+  expect(await done("resource://notes/bad.scans")).not.toContain("harbour");
+  // the first with the file's language unknown, then the others until it fails, then by itself
+  expect(asked.length).toBeLessThan(6);
+}, 60_000);
 
 test("a picture whose Worker ended, as with a host that stops, is tried again, a few times", async () => {
   let ended = 0;

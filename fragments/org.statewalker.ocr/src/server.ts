@@ -70,7 +70,7 @@ function tables(storage: SqlStorage) {
   const sql = (query: string, ...values: unknown[]) => storage.sql.exec(query, ...values).toArray();
   if (!ready.has(storage)) {
     sql(`CREATE TABLE IF NOT EXISTS file (key TEXT PRIMARY KEY, kind TEXT NOT NULL,
-      language TEXT, alone INTEGER NOT NULL DEFAULT 0,
+      language TEXT, alone INTEGER, bad INTEGER NOT NULL DEFAULT 0,
       ended INTEGER NOT NULL DEFAULT 0, later INTEGER NOT NULL DEFAULT 0, told INTEGER NOT NULL DEFAULT 0)`);
     sql(`CREATE TABLE IF NOT EXISTS address (uri TEXT NOT NULL, key TEXT NOT NULL,
       PRIMARY KEY (uri, key))`);
@@ -118,7 +118,7 @@ function languagesOf(shipped: ShippedFiles): Promise<string[]> {
  * no timer fires meanwhile. Undefined until a picture took long enough to tell. */
 let beside: boolean | undefined;
 const TICK = 50;
-const TELLS = 500;
+const TELLS = 250;
 /** How long such a host is left to the others after each page. */
 const REST = 500;
 
@@ -222,9 +222,10 @@ const methods = {
     };
   },
 
-  /** Reads some of the pages of file `key` that wait, a few at once. When they give no answer, they
-   * are read one by one, and one that gives none by itself is left without text: at once when it
-   * can't be read, after a few tries when its Worker ended. Answers how many. */
+  /** Reads some of the pages of file `key` that wait, a few at once. One that gives no answer is read
+   * by itself next, and is left without text when it gives none then: at once when it can't be
+   * read, after a few tries when its Worker ended. After a few such pages the rest of the file is
+   * given up. Answers how many. */
   async read(
     ctx: Ctx,
     key: string,
@@ -235,13 +236,14 @@ const methods = {
     if (!loader || !shipped) throw new Error("This host recognizes no text");
     const sql = tables(ctx.storage);
     const its = { ...LIMITS, ...limits };
-    const file = sql("SELECT kind, language, alone, ended FROM file WHERE key = ?", key)[0];
+    const file = sql("SELECT kind, language, alone, bad, ended FROM file WHERE key = ?", key)[0];
     const pages = sql(
       "SELECT page FROM page WHERE key = ? AND paragraphs IS NULL ORDER BY page",
       key,
     ).map((r) => Number(r.page));
     if (!file || !pages.length) return 0;
-    const alone = Number(file.alone) > 0 || pages.length === 1;
+    /** The page read by itself. */
+    const alone = pages.length === 1 ? pages[0] : (file.alone as number | null);
     let languages = file.language ? [String(file.language)] : await languagesOf(shipped);
 
     let count = 0;
@@ -254,8 +256,11 @@ const methods = {
       );
       count++;
     };
-    /** Why some page was not read. */
-    let failure: Failure | undefined;
+    /** Why a page was not read, the first of them. */
+    let failure: { page: number; why: Failure } | undefined;
+    /** The pages the extractor is done with; and when it gave the first picture of the next one. */
+    let given = 0;
+    let since: number | undefined;
     /** The lanes at work, each until its picture is read. */
     const lanes = new Map<number, Promise<void>>();
     const free = async (at: number) => {
@@ -268,27 +273,31 @@ const methods = {
     const stopped = await extract(
       loader,
       bytes,
-      { kind: file.kind as Extract["kind"], pages: alone ? pages.slice(0, 1) : pages },
+      { kind: file.kind as Extract["kind"], pages: alone === null ? pages : [Number(alone)] },
       its,
       async ({ head, pixels }, ends) => {
         if ("end" in head) {
           const all = texts;
           texts = [];
+          given++;
+          since = undefined;
           ending.push(
             Promise.all(all).then((answers) => {
-              const bad = answers.find((a) => a === "ended" || a === "busy") as Failure | undefined;
-              if (bad) failure ??= bad;
-              else
-                keep(
-                  head.page,
-                  answers.flatMap((a) => (typeof a === "object" ? a.paragraphs : [])),
-                );
+              const texts = answers.flatMap((a) => (typeof a === "object" ? a.paragraphs : []));
+              const why = answers.find((a): a is Failure => typeof a !== "object");
+              // by itself, what one picture gave is kept though another gave nothing
+              if (why && !(why === "none" && alone !== null && texts.length))
+                failure ??= { page: head.page, why };
+              else keep(head.page, texts);
             }),
           );
           if (!ends && !beside) await free(1);
           // a page at a time where the server can't answer others meanwhile
           return !failure && (ends || beside === true) && Date.now() < until;
         }
+        // the rest of a page of very many pictures is left out
+        since ??= Date.now();
+        if (Date.now() - since > its.time) return true;
         // until the file's language is known, one picture at a time
         await free(languages.length > 1 || !(ends || beside) ? 1 : its.lanes);
         const lane = [...Array(its.lanes).keys()].find((n) => !lanes.has(n)) ?? 0;
@@ -319,22 +328,23 @@ const methods = {
     // a page cut off in the middle is read again
     await Promise.all(texts);
     await Promise.all(ending);
-    failure ??= stopped;
+    if (stopped) failure ??= { page: alone ?? pages[given] ?? (pages[0] as number), why: stopped };
     if (beside === false) await new Promise((next) => setTimeout(next, REST));
 
-    if (count) sql("UPDATE file SET ended = 0, later = 0 WHERE key = ?", key);
-    if (!failure || failure === "busy") return count;
-    if (!alone) {
-      sql("UPDATE file SET alone = 1 WHERE key = ?", key);
+    if (count) sql("UPDATE file SET ended = 0, later = 0, alone = NULL WHERE key = ?", key);
+    if (!failure || failure.why === "busy") return count;
+    if (alone === null) {
+      sql("UPDATE file SET alone = ? WHERE key = ?", failure.page, key);
       return count;
     }
-    if (failure === "ended" && Number(file.ended) < TRIES - 1) {
+    if (failure.why === "ended" && Number(file.ended) < TRIES - 1) {
       sql("UPDATE file SET ended = ended + 1 WHERE key = ?", key);
       // the job's step is tried again a little later, on the host as it is then
       throw new Error("The Worker that recognizes text ended");
     }
-    keep(pages[0] as number, []);
-    sql("UPDATE file SET ended = 0 WHERE key = ?", key);
+    const givenUp = Number(file.bad) + 1 >= its.bad;
+    for (const page of givenUp ? pages : [failure.page]) keep(page, []);
+    sql("UPDATE file SET ended = 0, alone = NULL, bad = bad + 1 WHERE key = ?", key);
     return count;
   },
 

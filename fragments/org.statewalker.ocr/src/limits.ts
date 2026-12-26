@@ -3,14 +3,17 @@
 
 /** Bytes of a file (a host's calls between its parts carry 32 MB); pixels of a picture as it is
  * decoded, and as it is recognized (a larger one is made smaller: 300 dpi are enough); pages of a
- * file; pictures recognized at once, each by a lane (no host says how many processors it has); then
- * milliseconds: after `share` a call starts no other page, and a Worker is ended when it gives
+ * file, and of those that gave no answer the most that are tried; the least width and height of a
+ * picture that may hold text; pictures recognized at once, each by a lane (no host says how many processors it has); then
+ * milliseconds: after `share` a call starts no other page, after `time` no other picture of a page, and a Worker is ended when it gives
  * nothing for `time`. */
 export const LIMITS = {
   size: 30 * 1024 * 1024,
   pixels: 40_000_000,
   recognized: 12_000_000,
   pages: 1000,
+  bad: 5,
+  smallest: 40,
   lanes: 3,
   share: 30_000,
   time: 60_000,

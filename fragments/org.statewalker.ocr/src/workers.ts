@@ -89,8 +89,8 @@ export async function extract(
   limits: Limits,
   take: (frame: Frame, ends: boolean) => Promise<boolean>,
 ): Promise<Failure | undefined> {
-  // while pictures are recognized too, with others in line before them
-  const longest = limits.share + WAIT;
+  // while pictures are recognized too, with others in line before them, and the last page's to its end
+  const longest = limits.share + 2 * limits.time + WAIT;
   const result = await extracting(
     EXTRACTORS,
     longest,
