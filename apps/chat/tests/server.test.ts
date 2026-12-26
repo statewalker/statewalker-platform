@@ -8,6 +8,7 @@ import {
   chmodSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -128,6 +129,28 @@ test("installed, copied and restored: the same person asks the same question", {
   const question = { question: "zephyr deposit" };
   const answer = await run(at, token, Ask, question);
   expect(answer.citations).toHaveLength(1);
+
+  // what anybody may send leaves nothing behind: a name that nobody took, an address that is none
+  const stored = () => readdirSync(join(home, "data"), { recursive: true }).length;
+  const before = stored();
+  for (const [path, subject] of [
+    ["sign-in", "nobody-0"],
+    ["devices", "nobody-0"],
+    ["link/open", "nobody-0"],
+  ] as const)
+    await expect(
+      at.post(`/auth/${path}`, { name: subject, ...(await proof(at, "sign-in", subject)) }),
+    ).rejects.toThrow(/401/);
+  for (let i = 1; i <= 20; i++)
+    for (const [path, more] of [
+      ["state", {}],
+      ["answer", { yes: false }],
+      ["answer", { yes: true }],
+    ] as const)
+      await expect(
+        at.post(`/auth/link/${path}`, { name: `nobody-${i}`, ticket: "x", ...more }),
+      ).rejects.toThrow(/410/);
+  expect(stored()).toBe(before);
 
   // a running server is neither copied nor started twice
   expect(() => server("backup", home, file)).toThrow(/in use/);

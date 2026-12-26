@@ -4,6 +4,7 @@
 //
 //   settings.env   its keys and its address (readable by its user only)
 //   data/          every object's storage: files, runtimes, chats, settings, vaults, people
+//   names.txt      the names people were let in by (./names.ts)
 //   project/       what CellB loads, written again at each start
 //   server.lock    held while a server, a backup or a restore uses the folder
 //
@@ -28,6 +29,7 @@ import { parseArgs, parseEnv } from "node:util";
 import { inviteLink, isUserName } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueInvite, verifyToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { forNames } from "./names.js";
 import { cellbHost, type HostApp, servePage } from "./run.js";
 
 const USAGE = `usage:
@@ -83,6 +85,7 @@ function init(app: HostApp, folder: string, address: string): void {
   if (existsSync(folder) && readdirSync(folder).length) throw new Error(`${folder} is not empty`);
   mkdirSync(join(folder, "data"), { recursive: true, mode: 0o700 });
   chmodSync(folder, 0o700);
+  writeFileSync(join(folder, "names.txt"), "", { mode: 0o600 });
   const keys = generateKeypair();
   writeFileSync(
     join(folder, "settings.env"),
@@ -132,7 +135,12 @@ export async function startServer(
       }
     };
     const port = Number(settings.PORT ?? 8080);
-    const server = await servePage(app, port, host.fetch, host.connect, known);
+    const fetch = forNames(
+      join(folder, "names.txt"),
+      settings.AUTH_PUBLIC_KEY as string,
+      host.fetch,
+    );
+    const server = await servePage(app, port, fetch, host.connect, known);
     return {
       port: (server.address() as AddressInfo).port,
       async close() {
@@ -171,7 +179,7 @@ function backup(app: HostApp, folder: string, file: string): void {
   try {
     // it holds the host's key and everybody's files: made for its user's eyes only
     writeFileSync(part, "", { mode: 0o600 });
-    tar("-czf", part, "-C", folder, "settings.env", "data");
+    tar("-czf", part, "-C", folder, "settings.env", "names.txt", "data");
     // read again and compared with the folder before it counts as a copy
     tar("-dzf", part, "-C", folder);
     renameSync(part, file);

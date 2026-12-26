@@ -40,13 +40,15 @@ cd apps/chat
 corepack pnpm model     # optional: search by meaning, 67 MB
 corepack pnpm build
 ln -sfn "/opt/statewalker/$release" /opt/statewalker/current
+exit
 ```
 
-**3. The installation**, still as `statewalker`. This makes its keys and its settings:
+**3. The installation.** `statewalker-chat` is the command that the rest of this guide uses; it runs as
+`statewalker`. Here it makes the installation's keys and settings:
 
 ```sh
-node scripts/server.ts init /var/lib/statewalker/chat https://chat.example.org
-exit
+install -m 755 /opt/statewalker/current/apps/chat/server/statewalker-chat /usr/local/bin/
+statewalker-chat init /var/lib/statewalker/chat https://chat.example.org
 ```
 
 `/var/lib/statewalker/chat/settings.env` holds the settings. Its secret key signs everybody in, so nobody
@@ -59,12 +61,11 @@ else may read it. Restart the service after a change.
 | `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server. `0`: only you do, as in step 5 |
 | `PRIVATE_NETWORK` | `1`: the Chat may call this machine and its network, for a model that runs there. `0`: public addresses only |
 
-**4. The services**, and the `statewalker-chat` command that the rest of this guide uses. Write your own address in the `Caddyfile`.
+**4. The services.** Write your own address in the `Caddyfile`.
 
 ```sh
 cd /opt/statewalker/current/apps/chat/server
 cp statewalker-chat.service /etc/systemd/system/
-install -m 755 statewalker-chat /usr/local/bin/
 sed 's/chat.example.org/<your address>/' Caddyfile > /etc/caddy/Caddyfile
 systemctl daemon-reload
 systemctl enable --now statewalker-chat
@@ -112,8 +113,8 @@ members, chats, vault and people.
 
 ## Restore
 
-On a new server, first do steps 1, 2 and 4 of the installation (its service fails until there is an
-installation to start), then bring the copy there and give it to the Chat's user:
+On a new server, first do the installation without `statewalker-chat init` and step 5 (the service fails
+until there is an installation to start), then bring the copy there and give it to the Chat's user:
 
 ```sh
 install -d -o statewalker -g statewalker -m 700 /var/backups/statewalker
@@ -134,7 +135,7 @@ every start of the server. Remove the `chat-before-…` folder once you are sati
 
 ## Upgrade
 
-1. Build the new release beside the present one: step 2 of the installation without its last line. The
+1. Build the new release beside the present one: step 2 of the installation without its `ln` line. The
    server still runs.
 2. [Back up](#back-up), without the last line: the server stays stopped.
 3. Switch, and start:
