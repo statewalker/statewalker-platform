@@ -23,8 +23,10 @@ export interface Part {
  * Then the job ends, and the next one starts with the next file, or once the runtime wakes. */
 const AWAY = { seconds: 300, times: 60 };
 
-/** A step the host's restart cut runs again: what it had read is kept, or read again. */
+/** A step the host's restart cut runs again, on some hosts only when its time is over: what it had
+ * read is kept, or read again. */
 const AGAIN: WorkflowStepConfig = {
+  timeout: "5 minutes",
   retries: { limit: 5, delay: "1 second", backoff: "constant" },
 };
 

@@ -29,7 +29,7 @@ const recognizing = turns();
 /** Files whose pictures are taken out at once in a process. */
 const EXTRACTORS = 2;
 /** How long one waits for a turn, and how long a turn may last beyond its Worker's time. */
-const WAIT = 5 * 60_000;
+const WAIT = 2 * 60_000;
 const GRACE = 5_000;
 
 /** Tells the Workers of this process, or of this isolate on Cloudflare, from those of others. */

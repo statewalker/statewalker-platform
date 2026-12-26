@@ -40,7 +40,16 @@ async function work(ws: Workspace, server: RecognizerApi, job?: string): Promise
 export async function resume(ws: Workspace, server: RecognizerApi): Promise<void> {
   if (!ws.registry.has(Jobs.id)) return;
   const waits = await server.waits();
-  if (waits) await work(ws, server, waits.job);
+  if (!waits) return;
+  await work(ws, server, waits.job);
+  // what was read before the restart is told now: the job's step that was cut may be tried again
+  // only once its time is over (Cloudflare's local runtime)
+  while (await server.waits()) {
+    const turn = await server.turn();
+    if (!turn?.read) return;
+    for (const uri of turn.uris) await readAgain(ws, uri);
+    await server.told(turn.key);
+  }
 }
 
 export async function recognize(
