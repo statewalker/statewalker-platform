@@ -1,0 +1,22 @@
+# The Chat as a systemd service (../SERVER.md): copy to /etc/systemd/system/
+[Unit]
+Description=StateWalker Chat
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=statewalker
+ExecStart=/opt/node24/bin/node /opt/statewalker/current/apps/chat/scripts/server.ts start /var/lib/statewalker/chat
+Restart=on-failure
+RestartSec=2
+# it closes every database before it ends
+TimeoutStopSec=60
+# it writes its installation and nothing else
+ProtectSystem=strict
+ReadWritePaths=/var/lib/statewalker
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# The web server in front of the Chat (../SERVER.md): copy to /etc/caddy/Caddyfile, with your address.
+# Caddy gets and renews the certificate on its own.
+chat.example.org {
+	encode gzip
+	request_body {
+		max_size 100MB
+	}
+	reverse_proxy 127.0.0.1:8080
+}

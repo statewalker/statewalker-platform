@@ -1,13 +1,13 @@
 # @statewalker/devkit.app.node
 
-Builds, serves and tests an application from Node. It bundles the application for every host (Node, workerd, CellB, Cloudflare, a browser tab), serves its page while you work on it, and runs one test scenario on all the hosts. It is a development tool: a running application never loads it.
+Builds, serves and tests an application from Node. It bundles the application for every host (Node, workerd, CellB, Cloudflare, a browser tab), serves its page while you work on it, and runs one test scenario on all the hosts. It also installs an application on a server of your own. It is a tool: the application itself never loads it.
 
 ## Provides
 
 | Entry | What you use it for |
 | --- | --- |
 | `.` | `appBuilder(options)`: the application's builds. `servePage(options)`: a small web server for its page. `buildFragmentArchive`, `buildSharedModules`, `buildRuntimeRelease`, `buildRepositoryArchives`: fragments built to be installed at run time |
-| `./hosts` | `runOnHost(app, host, scenario)`: runs a scenario on one of the `HOSTS`. `serve(app, host, port)`: serves the application for a person. `pageScreenshots(app, shots)`: pictures of its page |
+| `./hosts` | `runOnHost(app, host, scenario)`: runs a scenario on one of the `HOSTS`. `serve(app, host, port)`: serves the application for a person. `serverCommand(app, args)`: installs, starts, backs up and restores it on a server. `pageScreenshots(app, shots)`: pictures of its page |
 
 | Host | What runs |
 | --- | --- |

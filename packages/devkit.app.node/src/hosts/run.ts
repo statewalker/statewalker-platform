@@ -513,6 +513,35 @@ export async function cellbSocket(fetcher: Fetcher, name: string, kind: string, 
   return res.webSocket;
 }
 
+/** The application's Worker as built, on CellB in this process over `data`, for `servePage`.
+ * `privateNetwork`: it may call this machine and its network too (a model served there), not
+ * public addresses only. */
+export async function cellbHost(
+  app: HostApp,
+  folder: string,
+  data: string,
+  vars?: Record<string, string>,
+  privateNetwork = true,
+): Promise<{ fetch: Fetcher; connect: Connect; close(): Promise<void> }> {
+  const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
+  mkdirSync(data, { recursive: true });
+  const project = await loadProject(cellbProject(app.root, folder, vars, app.catalog), {
+    data,
+    ...(privateNetwork ? { network: PRIVATE_NETWORK } : {}),
+  });
+  const fetch: Fetcher = (req) => project.fetch(req);
+  return {
+    fetch,
+    connect: async (name, kind, token) => {
+      const ws = await cellbSocket(fetch, name, kind, token);
+      return { port: socketPort(ws), close: () => ws.close() };
+    },
+    close: async () => {
+      await project.close();
+    },
+  };
+}
+
 async function runCellb(app: HostApp, scenario: Scenario) {
   const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
   await app.buildWorkerd({ devLogin: true }); // wrangler.jsonc's main: workerd/worker-node.js
@@ -730,19 +759,9 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
       return { port, close: () => port.close() };
     };
   } else if (kind === "cellb") {
-    const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
     await app.buildWorkerd({ devLogin: !invited });
-    mkdirSync(`${app.root}data/serve-cellb`, { recursive: true });
-    const project = await loadProject(
-      cellbProject(app.root, `${app.root}data/serve-cellb-project`, auth, app.catalog),
-      { data: `${app.root}data/serve-cellb`, network: PRIVATE_NETWORK },
-    );
-    const fetcher: Fetcher = (req) => project.fetch(req);
-    handler = fetcher;
-    connect = async (name, kind, token) => {
-      const ws = await cellbSocket(fetcher, name, kind, token);
-      return { port: socketPort(ws), close: () => ws.close() };
-    };
+    const data = `${app.root}data/serve-cellb`;
+    ({ fetch: handler, connect } = await cellbHost(app, `${data}-project`, data, auth));
   } else if (kind !== "browser")
     throw new Error(`Unknown page host "${kind}": node, cellb or browser`);
   const server = await servePage(app, port, handler, connect);
