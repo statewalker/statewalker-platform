@@ -15,12 +15,16 @@ import { s } from "@statewalker/core.sdk/schema";
 import type { RecognizedPage } from "./api.js";
 import reader, { id } from "./generated/reader.js";
 import { type Answer, type Ask, LIMITS } from "./limits.js";
+import { inTurn } from "./turns.js";
 import { RecognizeFlow } from "./workflow.js";
 
 /** The version of what is kept: raised when pages would be read otherwise. */
 const VERSION = 1;
 /** So often a page is tried whose Worker ended. */
 const TRIES = 3;
+/** How long a call waits for its turn, and how long a turn may last beyond the Worker's time. */
+const WAIT = 5 * 60_000;
+const GRACE = 5_000;
 const MANIFEST = "manifest.json";
 
 /** A file to read: its content's hash instead of its bytes. */
@@ -48,6 +52,8 @@ export interface RecognizerApi {
   turn(): Promise<Turn | null>;
   read(key: string, bytes: Uint8Array, limits?: Partial<typeof LIMITS>): Promise<number>;
   told(key: string): Promise<null>;
+  later(key: string): Promise<null>;
+  waits(): Promise<{ job?: string } | null>;
   forget(uri: string, key: string): Promise<null>;
 }
 
@@ -66,7 +72,7 @@ function tables(storage: SqlStorage) {
   if (!ready.has(storage)) {
     sql(`CREATE TABLE IF NOT EXISTS file (key TEXT PRIMARY KEY, kind TEXT NOT NULL,
       language TEXT, alone INTEGER NOT NULL DEFAULT 0,
-      ended INTEGER NOT NULL DEFAULT 0, told INTEGER NOT NULL DEFAULT 0)`);
+      ended INTEGER NOT NULL DEFAULT 0, later INTEGER NOT NULL DEFAULT 0, told INTEGER NOT NULL DEFAULT 0)`);
     sql(`CREATE TABLE IF NOT EXISTS address (uri TEXT NOT NULL, key TEXT NOT NULL,
       PRIMARY KEY (uri, key))`);
     sql(`CREATE TABLE IF NOT EXISTS page (key TEXT NOT NULL, page INTEGER NOT NULL,
@@ -131,13 +137,13 @@ async function readAlone(
     body.set(part, at);
     at += part.length;
   }
-  const header: Ask = {
+  const header = (share: number): Ask => ({
     kind: ask.kind,
     pages: ask.pages,
     size: bytes.length,
     languages: names.map((name, i) => [name, models[i]?.length ?? 0]),
-    share: limits.share,
-  };
+    share,
+  });
 
   let worker: Loaded | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -155,10 +161,13 @@ async function readAlone(
         }) as never,
     ) as Loaded;
     worker = its;
+    // a host that can't end a Worker (workerd) may run it on the server's own thread: a page at a
+    // time then, and the server answers others in between
+    const share = its.dispose || its[Symbol.dispose] ? limits.share : 0;
     const answer = (async (): Promise<Answer | "none"> => {
       const response = await its.getEntrypoint().fetch("http://ocr/", {
         method: "POST",
-        headers: { "x-ask": JSON.stringify(header) },
+        headers: { "x-ask": JSON.stringify(header(share)) },
         body: body as BodyInit,
       });
       const text = await response.text();
@@ -183,6 +192,8 @@ async function readAlone(
 
 /** Its stored state: the job started last for the files that wait, until it finds none. */
 const state = { job: s.string() };
+/** The jobs being started: several files are read at once, and one job is for all. */
+const starting = new WeakMap<SqlStorage, Promise<null>>();
 type Ctx = ServerContext<typeof state>;
 
 const methods = {
@@ -194,7 +205,7 @@ const methods = {
     if (!languages.length) return undefined;
     const sql = tables(storage);
     const { uri, kind } = wanted;
-    const key = [wanted.hash, languages.join("+"), VERSION].join(":");
+    const key = [wanted.hash, kind, languages.join("+"), VERSION].join(":");
     // the file as it was before is there no more
     if (sql("SELECT 1 FROM address WHERE uri = ? AND key <> ?", uri, key).length) {
       sql("DELETE FROM address WHERE uri = ? AND key <> ?", uri, key);
@@ -215,20 +226,37 @@ const methods = {
   },
 
   /** Starts the job for the files that wait, unless one runs: `ended` is one that does not. */
-  async start({ jobs, state }: Ctx, title: string, ended?: string): Promise<null> {
+  async start({ jobs, state, storage }: Ctx, title: string, ended?: string): Promise<null> {
+    const under = starting.get(storage);
+    if (under) return under;
     const job = state.get("job");
-    if (jobs && (!job || job === ended))
-      state.put("job", await jobs.start(RecognizeFlow, { title, params: null }));
-    return null;
+    if (!jobs || (job && job !== ended)) return null;
+    const start = jobs.start(RecognizeFlow, { title, params: null }).then((id) => {
+      state.put("job", id);
+      return null;
+    });
+    starting.set(storage, start);
+    try {
+      return await start;
+    } finally {
+      starting.delete(storage);
+    }
+  },
+
+  /** Whether files wait, and the job started last for them. */
+  waits({ storage, state }: Ctx): { job?: string } | null {
+    if (!tables(storage)("SELECT 1 FROM file WHERE told = 0 LIMIT 1").length) return null;
+    const job = state.get("job");
+    return job ? { job } : {};
   },
 
   /** The file whose turn it is: one that was read and not told of first, so that a host that
-   * restarts between the two still tells. None waits: the job ends, and the next file starts another. */
+   * restarts between the two still tells; those put off come last. None waits: the job ends, and the next file starts another. */
   turn({ storage, state }: Ctx): Turn | null {
     const sql = tables(storage);
     const key = sql(
       `SELECT key FROM file WHERE told = 0
-       ORDER BY key IN (SELECT key FROM page WHERE paragraphs IS NULL), rowid LIMIT 1`,
+       ORDER BY later, key IN (SELECT key FROM page WHERE paragraphs IS NULL), rowid LIMIT 1`,
     )[0]?.key;
     if (key === undefined) {
       state.delete("job");
@@ -252,25 +280,37 @@ const methods = {
     bytes: Uint8Array,
     limits: Partial<typeof LIMITS> = {},
   ): Promise<number> {
-    const sql = tables(storage);
-    const file = sql("SELECT kind, language, alone, ended FROM file WHERE key = ?", key)[0];
-    const pages = sql(
-      "SELECT page FROM page WHERE key = ? AND paragraphs IS NULL ORDER BY page",
-      key,
-    ).map((r) => Number(r.page));
     if (!loader || !shipped) throw new Error("This host recognizes no text");
-    if (!file || !pages.length) return 0;
-    const alone = Number(file.alone) > 0 || pages.length === 1;
-    const answer = await readAlone(
-      { loader, shipped },
-      bytes,
-      {
-        kind: file.kind as Ask["kind"],
-        pages: alone ? pages.slice(0, 1) : pages,
-        ...(file.language ? { language: String(file.language) } : {}),
+    const sql = tables(storage);
+    const its = { ...LIMITS, ...limits };
+    const done = await inTurn(
+      its.time + GRACE,
+      async () => {
+        // as it stands now that its turn has come
+        const file = sql("SELECT kind, language, alone, ended FROM file WHERE key = ?", key)[0];
+        const pages = sql(
+          "SELECT page FROM page WHERE key = ? AND paragraphs IS NULL ORDER BY page",
+          key,
+        ).map((r) => Number(r.page));
+        if (!file || !pages.length) return undefined;
+        const alone = Number(file.alone) > 0 || pages.length === 1;
+        const answer = await readAlone(
+          { loader, shipped },
+          bytes,
+          {
+            kind: file.kind as Ask["kind"],
+            pages: alone ? pages.slice(0, 1) : pages,
+            ...(file.language ? { language: String(file.language) } : {}),
+          },
+          its,
+        );
+        return { file, pages, alone, answer };
       },
-      { ...LIMITS, ...limits },
+      WAIT,
     );
+    // it is read already, or others take long: the job's next step asks again
+    if (!done) return 0;
+    const { file, pages, alone, answer } = done;
     const keep = (page: number, paragraphs: string[]) =>
       sql(
         "UPDATE page SET paragraphs = ? WHERE key = ? AND page = ?",
@@ -281,6 +321,7 @@ const methods = {
     if (typeof answer === "object") {
       for (const [page, paragraphs] of answer.pages) keep(page, paragraphs);
       if (answer.language) sql("UPDATE file SET language = ? WHERE key = ?", answer.language, key);
+      sql("UPDATE file SET ended = 0, later = 0 WHERE key = ?", key);
       return answer.pages.length;
     }
     if (!alone) {
@@ -300,6 +341,12 @@ const methods = {
   /** Who asked for the file `key` was told that its text is known. */
   told({ storage }: Ctx, key: string): null {
     tables(storage)("UPDATE file SET told = 1 WHERE key = ?", key);
+    return null;
+  },
+
+  /** The file `key` can't be read now, or not be told of: the others go first. */
+  later({ storage }: Ctx, key: string): null {
+    tables(storage)("UPDATE file SET later = later + 1 WHERE key = ?", key);
     return null;
   },
 

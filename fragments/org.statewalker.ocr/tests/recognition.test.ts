@@ -115,7 +115,7 @@ async function app(
     settings?: Record<string, unknown>;
   },
 ) {
-  const { loader, running, asked } = threads(how);
+  const { loader, running, asked, most } = threads(how);
   const its = await testApplication(
     [
       l10n,
@@ -147,7 +147,7 @@ async function app(
       },
       { timeout: 60_000, interval: 200 },
     );
-  return { ...its, write, read, done, running, asked };
+  return { ...its, write, read, done, running, asked, most };
 }
 
 test("a picture is read in the background, then a document like any other", async () => {
@@ -206,6 +206,39 @@ test("a picture whose Worker ended, as with a host that stops, is tried again, a
   await never.write("resource://notes/scan.png", fixture("scan.png"));
   expect(await never.done("resource://notes/scan.png")).toContain("not-text");
   expect(never.asked).toHaveLength(3);
+}, 60_000);
+
+test("several files read at once are recognized once each, by one job, a Worker at a time", async () => {
+  const { write, read, done, asked, most } = await app();
+  const uris = ["a.jpg", "b.jpg", "c.jpg"].map((name) => `resource://notes/${name}`);
+  for (const [i, uri] of uris.entries())
+    await write(uri, Buffer.concat([fixture("scan.jpg"), Buffer.from([i])]));
+  await Promise.all(uris.map(read));
+  for (const uri of uris) expect(await done(uri)).toContain("lighthouse");
+  expect(asked).toHaveLength(3);
+  expect(most()).toBe(1);
+}, 60_000);
+
+test("two app runtimes don't end each other's Worker", async () => {
+  const [one, two] = [await app(), await app()];
+  const page = fixture("scan.jpg");
+  await one.write("resource://notes/long.scans", scanned([page, page, page]));
+  await one.read("resource://notes/long.scans");
+  const uris = [0, 1, 2, 3].map((i) => `resource://notes/${i}.jpg`);
+  for (const [i, uri] of uris.entries())
+    await two.write(uri, Buffer.concat([page, Buffer.from([i])]));
+  await Promise.all(uris.map(two.read));
+  expect((await one.done("resource://notes/long.scans")).match(/The harbour/g)).toHaveLength(3);
+  for (const uri of uris) expect(await two.done(uri)).toContain("lighthouse");
+}, 90_000);
+
+test("a PDF is read though a copy of it was taken for a picture", async () => {
+  const { write, done } = await app();
+  const pdf = scanned([fixture("scan.jpg")]);
+  await write("resource://notes/wrong.png", pdf);
+  expect(await done("resource://notes/wrong.png")).toContain("not-text");
+  await write("resource://notes/right.scans", pdf);
+  expect(await done("resource://notes/right.scans")).toContain("lighthouse");
 }, 60_000);
 
 test("a damaged picture has no text, and is not tried again", async () => {

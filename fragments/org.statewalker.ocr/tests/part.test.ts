@@ -1,0 +1,72 @@
+// A step of the job over storages that fail, or files that are gone (the workspace and the server
+// part are stand-ins): a file whose storage fails is put off and never forgotten.
+
+import type { Workspace } from "@statewalker/core.sdk";
+import { expect, test, vi } from "vitest";
+import { part } from "../src/recognition.js";
+import type { RecognizerApi, Turn } from "../src/server.js";
+
+const BYTES = new TextEncoder().encode("abc");
+/** The SHA-256 of `BYTES`. */
+const KEY = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad:picture:eng:1";
+
+function step(turn: Partial<Turn>, files: Record<string, () => Promise<Uint8Array | undefined>>) {
+  const turns: (Turn | null)[] = [
+    { key: KEY, uris: Object.keys(files), read: false, left: 1, ...turn },
+    null,
+  ];
+  const server = {
+    turn: vi.fn(async () => turns.shift() ?? null),
+    read: vi.fn(async () => 1),
+    told: vi.fn(async () => null),
+    later: vi.fn(async () => null),
+    forget: vi.fn(async () => null),
+  };
+  const ws = {
+    registry: { has: () => false },
+    getFor: () => ({ ready: () => Promise.reject(new Error("the storage is away")) }),
+    resource(uri: string) {
+      const bytes = files[uri];
+      if (!bytes) throw new Error("No mount");
+      return { get: () => ({ bytes }), mount: { root: "resource://m" } };
+    },
+  };
+  return {
+    server,
+    part: part(ws as unknown as Workspace, server as unknown as RecognizerApi),
+  };
+}
+const fails = () => Promise.reject(new Error("the storage is away"));
+
+test("a file whose storage fails is put off, and stays", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const its = step({}, { "resource://m/a.png": fails });
+  expect(await its.part).toEqual({ done: false, count: 0, left: 1, away: true });
+  expect(its.server.later).toHaveBeenCalledWith(KEY);
+  expect(its.server.forget).not.toHaveBeenCalled();
+});
+
+test("so is one that was read, when the chain can't be told of it", async () => {
+  const its = step({ read: true }, { "resource://m/a.png": async () => BYTES });
+  expect(await its.part).toMatchObject({ away: true });
+  expect(its.server.later).toHaveBeenCalledWith(KEY);
+  expect(its.server.told).not.toHaveBeenCalled();
+});
+
+test("a copy elsewhere is read instead", async () => {
+  const its = step({}, { "resource://m/a.png": fails, "resource://m/b.png": async () => BYTES });
+  expect(await its.part).toEqual({ done: false, count: 1, left: 0, uri: "resource://m/b.png" });
+});
+
+test("a file that is gone, or another one now, is forgotten", async () => {
+  const its = step(
+    {},
+    {
+      "resource://m/gone.png": async () => undefined,
+      "resource://m/other.png": async () => new Uint8Array(3),
+    },
+  );
+  expect(await its.part).toEqual({ done: true, count: 0, left: 0 });
+  expect(its.server.forget).toHaveBeenCalledTimes(2);
+  expect(its.server.later).not.toHaveBeenCalled();
+});

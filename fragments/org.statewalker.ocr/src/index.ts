@@ -16,7 +16,7 @@ import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, PICTURES, RECOGNIZE, TextRecognition, type TextRecognitionApi } from "./api.js";
 import { ocrHelp } from "./help.js";
 import { LIMITS } from "./limits.js";
-import { part, recognize } from "./recognition.js";
+import { part, recognize, resume } from "./recognition.js";
 import type { RecognizerApi, server } from "./server.js";
 import { Recognizer } from "./tokens.js";
 
@@ -42,6 +42,8 @@ export default defineFragment({
         turn: () => server.turn(),
         read: (key, bytes, limits) => server.read(key, bytes, limits),
         told: (key) => server.told(key),
+        later: (key) => server.later(key),
+        waits: () => server.waits(),
         forget: (uri, key) => server.forget(uri, key),
       };
     }),
@@ -99,20 +101,10 @@ export default defineFragment({
       type: "boolean",
     }),
   ],
-  // its job that has not ended, read once the runtime wakes: reading it asks its Workflow's engine
-  // where it stands, which wakes an engine that did not go on by itself after a host restart
+  // files that wait when the runtime wakes: their job goes on, or another is started
   start: ({ workspace }) => {
-    if (!workspace.registry.has(Jobs.id)) return;
-    const jobs = workspace.require(Jobs);
-    void jobs
-      .list()
-      .then((all) =>
-        Promise.all(
-          all
-            .filter((job) => job.fragment === ID && job.ended === undefined)
-            .map((job) => jobs.get(job.id).catch(() => undefined)),
-        ),
-      )
-      .catch((e) => console.error(`${ID}: its jobs were not read:`, e));
+    void resume(workspace, workspace.requireFor(Recognizer, undefined)).catch((e) =>
+      console.error(`${ID}: the files that wait were not looked at:`, e),
+    );
   },
 });

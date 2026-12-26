@@ -23,6 +23,9 @@ parentPort.on("message", async ({ url, method, headers, body }) => {
   } catch (e) { parentPort.postMessage({ status: 500, text: String(e) }); }
 });`;
 
+/** The Workers that run, of every loader: they have one name, as one CellB keeps them. */
+const started = new Set<Worker>();
+
 /** The loader, and how many Workers it started and still run. `never`: they give no answer;
  * `ends`: they end. */
 export function threads({
@@ -33,10 +36,10 @@ export function threads({
   ends?: (ask: string) => boolean;
 } = {}) {
   const running = new Set<Worker>();
+  let most = 0;
   const asked: { pages: number[]; languages: [string, number][] }[] = [];
   const loader: WorkerLoader = {
     get(_id, code) {
-      let thread: Worker | undefined;
       return {
         getEntrypoint: () => ({
           async fetch(input, init) {
@@ -54,8 +57,9 @@ export function threads({
             }
             const main = pathToFileURL(join(dir, mainModule.replace(/\.js$/, ".mjs"))).href;
             const its = new Worker(RUN, { eval: true, workerData: { main, wasm } });
-            thread = its;
+            started.add(its);
             running.add(its);
+            most = Math.max(most, running.size);
             its.once("exit", () => running.delete(its));
             const ask = (init?.headers as Record<string, string> | undefined)?.["x-ask"] ?? "";
             asked.push(JSON.parse(ask));
@@ -68,9 +72,13 @@ export function threads({
             });
           },
         }),
-        dispose: () => thread?.terminate(),
+        // for all who loaded it by this name, whoever ends it
+        dispose: () => {
+          for (const its of started) void its.terminate();
+          started.clear();
+        },
       };
     },
   };
-  return { loader, running, asked };
+  return { loader, running, asked, most: () => most };
 }
