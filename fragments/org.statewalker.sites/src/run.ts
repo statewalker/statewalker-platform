@@ -438,12 +438,10 @@ export class Writer {
           // one of those that say the same stays: the first that repeats no other
           let stays = other;
           while (stays !== undefined && first.has(stays)) stays = first.get(stays);
-          if (stays === sentence || (stays !== undefined && failed.has(stays))) continue;
-          if (stays !== undefined) first.set(sentence, stays);
-          fail(
-            sentence,
-            stays === undefined ? reason || problem : repeats(said[stays]?.text ?? ""),
-          );
+          // without a name, nothing says that another one stays
+          if (stays === undefined || stays === sentence || failed.has(stays)) continue;
+          first.set(sentence, stays);
+          fail(sentence, repeats(said[stays]?.text ?? ""));
         }
       }
       return "more";
