@@ -23,6 +23,7 @@ import {
   WIKI_VIEWER,
   WikiStore,
 } from "./api.js";
+import { placeOf } from "./index-core.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -109,6 +110,9 @@ export const views = () => [
         report: await ctx.t("viewer.report", "Report"),
         answerKind: await ctx.t("viewer.answerKind", "Answer"),
         lines: await ctx.t("viewer.lines", "lines {start}–{end}"),
+        page: await ctx.t("viewer.page", "page {page}"),
+        slide: await ctx.t("viewer.slide", "slide {slide}"),
+        rows: await ctx.t("viewer.rows", "{sheet}, rows {start}–{end}"),
         documents: await ctx.t("viewer.documents", "{count} documents"),
         quoted: await ctx.t("viewer.quoted", "Quoted from the wikis: no model provider is set."),
       };
@@ -149,14 +153,7 @@ export const views = () => [
           uri: found.uri,
           key: found.section,
         });
-        object.data.source = block
-          ? {
-              ...found,
-              startLine: block.startLine ?? found.startLine,
-              endLine: block.endLine ?? found.endLine,
-              text: block.text,
-            }
-          : null;
+        object.data.source = block ? { ...found, ...placeOf(block), text: block.text } : null;
       },
       async save({ object, ctx }) {
         const answer = object.data.answer as Answer | null;

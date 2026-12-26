@@ -6,11 +6,14 @@
 import { expect, test } from "vitest";
 import { citation, indexable, parseCitations } from "../src/index-core.js";
 
-test("indexable: Markdown and text files, not dot paths", () => {
+test("indexable: documents, not code, data or dot paths", () => {
   expect(indexable("a/b.md")).toBe(true);
   expect(indexable("b.MARKDOWN")).toBe(true);
   expect(indexable("c.txt")).toBe(true);
-  expect(indexable("d.pdf")).toBe(false);
+  for (const name of ["d.pdf", "e.docx", "f.XLSX", "g.pptx", "h.odt", "i.ods", "j.odp"])
+    expect(indexable(name)).toBe(true);
+  for (const name of ["k.ts", "l.json", "m.csv", "n.png", "docx"])
+    expect(indexable(name)).toBe(false);
   expect(indexable(".project/x.md")).toBe(false);
 });
 
@@ -20,5 +23,11 @@ test("citations: written as [[/path#section]] and read back", () => {
   expect(parseCitations("See [[/guide/setup.md#install]] and [[/faq.txt]], not [[x]].")).toEqual([
     { path: "guide/setup.md", key: "install" },
     { path: "faq.txt", key: "" },
+  ]);
+  // the marks of a citation in a file's name
+  const cite = citation("Budget [v2] 100% #1.xlsx", "costs");
+  expect(cite).toBe("[[/Budget %5Bv2%5D 100%25 %231.xlsx#costs]]");
+  expect(parseCitations(cite)).toEqual([
+    { path: "Budget %5Bv2%5D 100%25 %231.xlsx", key: "costs" },
   ]);
 });

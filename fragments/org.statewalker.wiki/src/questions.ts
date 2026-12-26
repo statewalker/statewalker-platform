@@ -4,10 +4,10 @@
 
 import type { Workspace } from "@statewalker/core.sdk";
 import type { AgentContextScope } from "@statewalker/fragment.assistant/api";
-import { ProjectFiles } from "@statewalker/system.files/api";
+import { MarkdownAdapter, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import { ID, WikiStore } from "./api.js";
-import { indexable } from "./index-core.js";
+import { indexable, TEXT_EXTENSIONS } from "./index-core.js";
 import { wikisOf } from "./indexer.js";
 
 /** At most this many names are kept, a share for each folder: enough to tell. */
@@ -117,6 +117,22 @@ export async function suggest(workspace: Workspace, ctx: AgentContextScope): Pro
   const share = Math.ceil(MAX_NAMES / Math.max(1, wikis.length));
   const paths: string[] = [];
   const folders: string[] = [];
+  // a kind of file that nothing here reads (a PDF without its fragment) is not searched either
+  const kinds = new Map<string, boolean>();
+  const read = (uri: string) => {
+    const kind = (/\.([^./]+)$/.exec(uri)?.[1] ?? "").toLowerCase();
+    let known = kinds.get(kind);
+    if (known === undefined) {
+      // system.files reads any file as text: only a reader that names its kinds knows this one
+      known =
+        TEXT_EXTENSIONS.includes(kind) ||
+        workspace.registry
+          .match(workspace.resource(uri), MarkdownAdapter.id)
+          .some((p) => p.mime || p.extensions);
+      kinds.set(kind, known);
+    }
+    return known;
+  };
   for (const project of workspace.mounts()) {
     const files = project.get(ProjectFiles)?.files;
     if (!files) continue;
@@ -124,8 +140,10 @@ export async function suggest(workspace: Workspace, ctx: AgentContextScope): Pro
     for (const wiki of wikis.filter((w) => w.uri.startsWith(`${root}/`))) {
       const documents = async function* () {
         for await (const e of files.list(`/${wiki.title}`, { recursive: true }))
-          if (e.kind === "file" && indexable(e.path))
-            yield `${root}${e.path.replace(/[%#?]/g, encodeURIComponent)}`;
+          if (e.kind === "file" && indexable(e.path)) {
+            const uri = `${root}${e.path.replace(/[%#?]/g, encodeURIComponent)}`;
+            if (read(uri)) yield uri;
+          }
       };
       const found = await firstVisible(documents(), (uris) => store.visible(uris), share);
       if (!found.length) continue;

@@ -55,6 +55,21 @@
               "endLine": {
                 "type": "number"
               },
+              "page": {
+                "type": "number"
+              },
+              "sheet": {
+                "type": "string"
+              },
+              "startRow": {
+                "type": "number"
+              },
+              "endRow": {
+                "type": "number"
+              },
+              "slide": {
+                "type": "number"
+              },
               "snippet": {
                 "type": "string"
               },
@@ -62,17 +77,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "wiki",
-              "uri",
-              "path",
-              "section",
-              "title",
-              "startLine",
-              "endLine",
-              "snippet",
-              "cite"
-            ]
+            "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite"]
           }
         },
         "mode": {
@@ -510,6 +515,21 @@
               "endLine": {
                 "type": "number"
               },
+              "page": {
+                "type": "number"
+              },
+              "sheet": {
+                "type": "string"
+              },
+              "startRow": {
+                "type": "number"
+              },
+              "endRow": {
+                "type": "number"
+              },
+              "slide": {
+                "type": "number"
+              },
               "snippet": {
                 "type": "string"
               },
@@ -520,18 +540,7 @@
                 "type": "number"
               }
             },
-            "required": [
-              "wiki",
-              "uri",
-              "path",
-              "section",
-              "title",
-              "startLine",
-              "endLine",
-              "snippet",
-              "cite",
-              "score"
-            ]
+            "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite", "score"]
           }
         }
       },
