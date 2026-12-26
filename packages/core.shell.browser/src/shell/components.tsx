@@ -33,11 +33,12 @@ import { CopyValue } from "./copy-value.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
-import { usePanelId } from "./panel.js";
+import { usePanelId, useTabId } from "./panel.js";
 import { pagePlaces } from "./places.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
+import { ClosedView, Slot } from "./view-slot.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
 
@@ -137,6 +138,8 @@ function domComponent(
     latest.current = p;
     const panel = useRef("");
     panel.current = usePanelId(p.surfaceId);
+    const tab = useRef("");
+    tab.current = useTabId(p.surfaceId);
     const values = Object.fromEntries(
       Object.entries(p.props).flatMap(([k, v]) =>
         typeof v === "string" || typeof v === "number" ? [[k, String(v)]] : [],
@@ -150,7 +153,7 @@ function domComponent(
         action: (name: string, ctx: Record<string, unknown> = {}) =>
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
         open: (uri: string, options?: { newTab?: boolean }) =>
-          pageTabs.open(uri, { from: panel.current, ...options }).then(
+          pageTabs.open(uri, { from: tab.current, ...options }).then(
             () => undefined,
             (e) => void notifyError(e),
           ),
@@ -221,6 +224,9 @@ export function pageRegistry(
     WorkbenchDialog: { render: WorkbenchDialog, schema: schema("WorkbenchDialog", {}) },
     Toolbar: { render: Toolbar, schema: schema("Toolbar", { menu: { type: "string" } }) },
     SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
+    // the views other calls showed in this view, and the link that stands for one not shown
+    Slot: { render: Slot, schema: schema("Slot", { name: { type: "string" } }, ["name"]) },
+    ClosedView: { render: ClosedView, schema: schema("ClosedView", {}) },
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },

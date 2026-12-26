@@ -170,7 +170,7 @@ const YOU = "you";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
  * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
- * read by its view's components. */
+ * read by its view's components; a view in another's slot is drawn there. */
 const notPanel = (id: string) =>
   id === WORKBENCH ||
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
@@ -178,7 +178,8 @@ const notPanel = (id: string) =>
   id === BROWSER_DATA ||
   id === YOU ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
-  pageSurfaces.info(id)?.zone === "settings";
+  pageSurfaces.info(id)?.zone === "settings" ||
+  !!pageSurfaces.slot(pageClient?.model(id));
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 /** This page's client stub: whose connection views are not panels. */
 let pageClient: ClientStub | undefined;
@@ -443,7 +444,9 @@ function useTabsOf(client: ClientStub) {
  * page's menu shows), from now on; a file's editor gets a tab. */
 function useFocus(client: ClientStub, show: (id: string) => void, onFile?: () => void) {
   const latest = useRef(show);
-  latest.current = (id) => {
+  latest.current = (asked) => {
+    // a view in a slot comes to the front with the view it is in
+    const id = pageSurfaces.outermost(asked, (s) => client.model(s));
     if (!isEditor(id)) return show(id);
     pageTabs.show(id);
     onFile?.();

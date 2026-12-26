@@ -45,6 +45,10 @@ export type ViewType = Omit<DeclarativeType<CommandScope>, "actions"> & {
    * application's layout goes before it, a client half's `zone` after it, then the centre. A phone
    * shows one view at a time and ignores it. */
   place?: ViewPlace | readonly ViewPlace[];
+  /** The slots of its views: the named places others can fill (`runtime.run(Command, args, {
+   * target: { slot, in: <the view's id> } })`), each drawn where the view puts a `Slot` component of
+   * that name (`slot()`). A function gives those that depend on what the view shows. */
+  slots?: Readonly<Record<string, ViewSlot>> | ((view: View) => Readonly<Record<string, ViewSlot>>);
   /** The typed changes that reload its open objects (`viewType({ on })`): the hub hears them on
    * the workspace (`Workspace.publish`) and reloads each object a change reaches (`reloadsOn`)
    * once per turn. */
@@ -74,6 +78,27 @@ export type ViewPlace = {
       side: "start" | "end" | "above" | "below" | "tab";
     }
 );
+
+/** A named place in a view that other views can be shown in. */
+export interface ViewSlot {
+  /** Holds what several calls show, in order. Without it, a call's view takes the place of the
+   * one before. */
+  many?: boolean;
+}
+
+/** A slot of an open view: `in` is the view's id. */
+export interface SlotTarget {
+  slot: string;
+  in: string;
+}
+
+/** Where a call asks for its result to be shown: a slot of an open view, or a place on the page.
+ * A hint: a slot that is not there leaves the view to open where it would without it, and a
+ * person's own arrangement of the page goes before a place. */
+export type ViewTarget = SlotTarget | ViewPlace;
+
+export const isSlotTarget = (target: ViewTarget | undefined): target is SlotTarget =>
+  !!target && "slot" in target;
 
 /** Which of a view type's open objects a typed change reloads (`ViewType.on`), from the change's
  * payload and an object's `params`: true reloads it (statewalker-platform#554). */
