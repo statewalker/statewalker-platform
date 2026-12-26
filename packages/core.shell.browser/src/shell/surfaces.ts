@@ -29,10 +29,10 @@ export function isOwnConnectionView(
 }
 
 /** What the hub sent with a surface (core.host's `SurfaceTab`): its view type, the type's title,
- * translated, and icon, and where it would like to open. */
+ * translated, and icon, where it would like to open, and the slot it is shown in. */
 function tabOf(
   model: unknown,
-): { type?: unknown; title?: unknown; icon?: unknown; place?: unknown } | undefined {
+): { type?: unknown; title?: unknown; icon?: unknown; place?: unknown; in?: unknown } | undefined {
   const tab = (model as { surface?: unknown } | undefined)?.surface;
   return tab && typeof tab === "object" ? tab : undefined;
 }
@@ -72,6 +72,23 @@ export const pageSurfaces = {
   places(model: unknown): readonly ViewPlace[] {
     const places = tabOf(model)?.place;
     return Array.isArray(places) ? places : [];
+  },
+  /** The slot of another view a surface is shown in (`/surface`): drawn there, never a panel. */
+  slot(
+    model: unknown,
+  ): { view?: string | null; slot?: string; order?: number; one?: boolean } | undefined {
+    const at = tabOf(model)?.in;
+    return at && typeof at === "object" ? at : undefined;
+  },
+  /** The outermost view a surface is in: itself, when it is in no slot. */
+  outermost(surfaceId: string, model: (surfaceId: string) => unknown): string {
+    const seen = new Set<string>();
+    let id = surfaceId;
+    for (let at = this.slot(model(id)); at?.view && !seen.has(id); at = this.slot(model(id))) {
+      seen.add(id);
+      id = at.view;
+    }
+    return id;
   },
   /** Records the surfaces the application's layout opened, in its order. */
   laidOut(ids?: readonly string[]): readonly string[] {

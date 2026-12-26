@@ -17,6 +17,7 @@
 import type { Adaptable, Level } from "./adaptable.js";
 import type { AskCaller, MenuGroup, MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
 import type { JsonSchema } from "./json-schema.js";
+import type { CallPlace } from "./runtime-api.js";
 import type { CommandAccess, HttpRoute } from "./tokens.js";
 import type { ViewType } from "./views.js";
 
@@ -89,8 +90,14 @@ export interface Command {
   http?: HttpRoute;
   /** `caller`: the caller's token (`CommandScope.caller`), server-side only; `ask`: how the call
    * asks that caller in band (`CommandScope.ask`); `page`: the page it came from
-   * (`CommandScope.page`). */
-  run: (args: unknown, caller?: string, ask?: AskCaller, page?: string) => Promise<unknown>;
+   * (`CommandScope.page`); `at`: where it shows its result (`CommandScope.target`). */
+  run: (
+    args: unknown,
+    caller?: string,
+    ask?: AskCaller,
+    page?: string,
+    at?: CallPlace,
+  ) => Promise<unknown>;
 }
 
 export class Registry {

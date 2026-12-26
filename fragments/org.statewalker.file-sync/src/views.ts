@@ -37,8 +37,8 @@ export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
 export async function showSync(ctx: Ctx, user: string) {
   const views = ctx.get(Views);
   const id = syncView(user);
-  await views.open({ id, type: SYNC_TYPE, params: user ? { user } : {} });
-  return id;
+  const surfaceId = await views.open({ id, type: SYNC_TYPE, params: user ? { user } : {} });
+  return surfaceId;
 }
 
 export const views = (mesh: () => MeshLink | undefined) => {

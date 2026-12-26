@@ -41,6 +41,10 @@ export const RUNTIME_TEXTS = "runtime";
 export const RUNTIME_MESSAGES = {
   "error.invalid-input": "Invalid arguments: {problems}",
   "error.internal": "Something went wrong",
+  "slot.repeated": "Already shown above",
+  "slot.deep": "Not shown here: too many views inside one another",
+  "slot.full": "Not shown here: too many views in this one",
+  "slot.open": "Open",
 } as const;
 
 /** Thrown by a run that waits for its caller's answer (MCP's input requests, tool-input.ts): it
@@ -85,12 +89,12 @@ export function checked(command: Command, workspace: () => Workspace | undefined
   };
   return {
     ...command,
-    async run(args, caller, ask, page) {
+    async run(args, caller, ask, page, at) {
       const refused = await inputFailure(command, args, t);
       if (refused) throw refused;
       let result: unknown;
       try {
-        result = await command.run(args, caller, ask, page);
+        result = await command.run(args, caller, ask, page, at);
       } catch (e) {
         if (passes(e)) throw e;
         const schema =

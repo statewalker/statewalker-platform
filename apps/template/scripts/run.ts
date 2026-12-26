@@ -19,21 +19,26 @@ import type { Page } from "playwright-core";
 import { app } from "./build.ts";
 import { templateScenario } from "./scenario.ts";
 
-/** Greets Grace later from the Hello view: the Jobs list shows her job (on a phone, its tab of
- * the stack brought to the front). */
+/** The Jobs list, not the job in the Hello view's slot. */
+const jobsList = (page: Page) => page.locator('[data-panel^="jobs-"], [data-drawer]');
+
+/** Greets Grace later from the Hello view, which shows the job in its slot; the Jobs list shows it
+ * too (on a phone, in the drawer of its side). */
 async function greetLater(page: Page, phone = false) {
   await page.getByRole("textbox").first().fill("Grace");
   await page.getByRole("button", { name: "Greet later" }).click();
-  if (phone) await page.getByText("Jobs", { exact: true }).first().click();
-  await page.getByText("Greet Grace", { exact: true }).waitFor();
+  await page.locator('[data-view-slot="job"]').getByText("Greet Grace").first().waitFor();
+  if (phone) await page.getByRole("navigation").last().getByRole("button").last().click();
+  await jobsList(page).getByText("Greet Grace", { exact: true }).waitFor();
 }
 
 /** Opens Grace's job from the Jobs list and waits until it greeted her. */
 async function openJob(page: Page, phone = false) {
   await greetLater(page, phone);
-  await page.getByRole("button", { name: "Open", exact: true }).click();
-  await page.getByText("Greeting Grace", { exact: true }).waitFor({ timeout: 30_000 });
-  await page.getByText("Result", { exact: true }).waitFor({ timeout: 30_000 });
+  await jobsList(page).getByRole("button", { name: "Open", exact: true }).click();
+  const job = page.locator('[data-panel^="job-"], [data-drawer]');
+  await job.getByText("Greeting Grace", { exact: true }).waitFor({ timeout: 30_000 });
+  await job.getByText("Result", { exact: true }).waitFor({ timeout: 30_000 });
 }
 
 /** Opens the Team view from the View menu and lets bob in as an editor. */

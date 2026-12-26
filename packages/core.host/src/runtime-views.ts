@@ -22,14 +22,51 @@
 //   - a surface's tab: its type's name, `title` (as its `load` translated it into `data.title`),
 //     `icon` and `place` go in each of its objects' data model at `/surface`, so a page names the
 //     tab and places it with no client half (ADR point 5; statewalker/statewalker-root#1059);
+//   - slots (`ViewType.slots`): a view a call opens in another view's slot is a copy of its own,
+//     named in its `/surface` (`in`), seen by whoever sees the view it is in and removed with it;
+//     what is in what, and how views are kept from being shown inside themselves, is view-slots.ts;
 //   - `socketPort`, a WebSocket as the hub's `Port`.
 
-import { type CommandScope, withCaller } from "@statewalker/core.sdk";
+import {
+  type AdmittedPlace,
+  type CallPlace,
+  type CommandScope,
+  fillParams,
+  Texts,
+  withCaller,
+} from "@statewalker/core.sdk";
 import type { Component } from "@statewalker/core.sdk/a2ui";
-import { reloadsOn, type ViewPlace, type ViewType } from "@statewalker/core.sdk/views";
+import {
+  isSlotTarget,
+  reloadsOn,
+  type SlotTarget,
+  type ViewPlace,
+  type ViewRef,
+  type ViewSlot,
+  type ViewTarget,
+  type ViewType,
+} from "@statewalker/core.sdk/views";
 import { serve } from "@statewalker/webrun-views";
-import { type DeclarativeType, DeclarativeViews } from "@statewalker/webrun-views/declarative";
+import {
+  type DeclarativeSnapshot,
+  type DeclarativeType,
+  DeclarativeViews,
+} from "@statewalker/webrun-views/declarative";
+import { RUNTIME_MESSAGES, RUNTIME_TEXTS } from "./command-checks.js";
 import type { Port } from "./page-protocol.js";
+import {
+  type Closed,
+  callKey,
+  type Filling,
+  FULL,
+  fillingId,
+  isFillingId,
+  MAX_DEPTH,
+  MAX_FILLINGS,
+  Slots,
+  viewKey,
+  Within,
+} from "./view-slots.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's values are whatever JSON its type keeps
 type Json = Record<string, any>;
@@ -58,7 +95,51 @@ export interface SurfaceTab {
   title?: string;
   icon?: string;
   place?: readonly ViewPlace[];
+  /** The slot it is shown in: no tab of its own. */
+  in?: {
+    view: string;
+    slot: string;
+    /** Its place among those in the slot. */
+    order: number;
+    /** The slot is for one: only the last is drawn (each member sees the last of theirs). */
+    one?: true;
+  };
 }
+
+/** What the hub knows of a view beside its type: the slot it is in, or the place on the page its
+ * call asked for. */
+interface Placed {
+  filling?: Filling;
+  place?: ViewPlace;
+}
+
+/** The snapshot of the hub, with where its views are. */
+export type RuntimeSnapshot = (DeclarativeSnapshot[number] & Placed)[];
+
+/** The view that stands in a slot for what is not shown there: why, and what opens it by itself
+ * (the page's `ClosedView`). */
+const CLOSED_TYPE = "runtime/closed";
+const closedView: ViewType = {
+  type: CLOSED_TYPE,
+  data: ["reason", "open", "command", "args"],
+  async load({ data, params }, { workspace }) {
+    const texts = await workspace.get(Texts)?.translator(RUNTIME_TEXTS);
+    const t = (key: keyof typeof RUNTIME_MESSAGES) =>
+      texts ? texts(key, RUNTIME_MESSAGES[key]) : fillParams(RUNTIME_MESSAGES[key], {});
+    data.reason = t(`slot.${params.reason as Closed}`);
+    data.open = t("slot.open");
+    data.command = params.command;
+    data.args = params.args;
+  },
+  components: () => [{ id: "root", component: "ClosedView" }],
+};
+
+const slotOf = ({ in: view, slot, order, one }: Filling): SurfaceTab["in"] => ({
+  view,
+  slot,
+  order,
+  ...(one ? { one } : {}),
+});
 
 const GONE = "The page that asked for this is no longer connected";
 
@@ -69,10 +150,13 @@ const UNKNOWN = Symbol("unknown");
 const askers = new WeakMap<object, string | undefined | typeof UNKNOWN>();
 
 /** A fragment's view type as a declarative one: its actions get `scope`, its components valid
- * ids, its objects their tab (`/surface`). Made once per type, so the
- * hub sees one object per type. */
-const declared = new WeakMap<ViewType, DeclarativeType<CommandScope>>();
-function declarative(type: ViewType): DeclarativeType<CommandScope> {
+ * ids, its objects their tab (`/surface`), with where each is (`placed`). Made once per type
+ * (`declared`, a hub's own), so the hub sees one object per type. */
+function declarative(
+  type: ViewType,
+  declared: WeakMap<ViewType, DeclarativeType<CommandScope>>,
+  placed: ReadonlyMap<string, Placed>,
+): DeclarativeType<CommandScope> {
   let out = declared.get(type);
   if (!out) {
     const actions = type.actions;
@@ -86,11 +170,14 @@ function declarative(type: ViewType): DeclarativeType<CommandScope> {
         // a type with neither leaves the tab's name to the page, whatever `title` its data holds
         const named = title !== undefined || icon !== undefined;
         const loaded = named && typeof view.data.title === "string" ? view.data.title : title;
+        const at = placed.get(view.id);
+        const places = [...(at?.place ? [at.place] : []), ...(place ?? [])];
         view.data.surface = {
           type: type.type,
           ...(loaded !== undefined ? { title: loaded } : {}),
           ...(icon !== undefined ? { icon } : {}),
-          ...(place?.length ? { place } : {}),
+          ...(places.length ? { place: places } : {}),
+          ...(at?.filling ? { in: slotOf(at.filling) } : {}),
         } satisfies SurfaceTab;
       },
       components: (view) => identifiers(type.components(view).flat()),
@@ -177,17 +264,22 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The objects a change's reload runs on now, and those a change came to meanwhile. */
   readonly #reloading = new Set<string>();
   readonly #again = new Set<string>();
+  /** Where the views are that a call placed, by id: those in slots are in `#slots` too. */
+  readonly #placed: Map<string, Placed>;
+  readonly #slots = new Slots();
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     const readOnly = new Set<string>();
     const tokens: Tokens = new Map();
     const users = new Map<string, string>();
     const clients = new Map<string, Set<object>>();
+    const placed = new Map<string, Placed>();
+    const declared = new WeakMap<ViewType, DeclarativeType<CommandScope>>();
     super({
       // Looked up live: the types come and go with the runtime's fragments.
       types: (name) => {
-        const type = types(name);
-        return type && declarative(type);
+        const type = name === CLOSED_TYPE ? closedView : types(name);
+        return type && declarative(type, declared, placed);
       },
       context: scope,
       // View objects are shared, so an action acts for the connection that ran it.
@@ -200,6 +292,13 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     this.#users = users;
     this.#clients = clients;
     this.#types = types;
+    this.#placed = placed;
+    // what is in a view's slots goes with it
+    this.hub.subscribe((event) => {
+      if (event.kind !== "removed") return;
+      this.#forgetPlace(event.id);
+      for (const id of this.#slots.in(event.id)) this.hub.remove(id);
+    });
     const run = this.hub.run.bind(this.hub);
     this.hub.run = async (r) => {
       const input = { ...r.input };
@@ -218,6 +317,12 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     const own = this.hub.access.canSee;
     this.hub.access.canSee = (clientId, object) => {
       if (own && !own(clientId, object)) return false;
+      // a view in a slot is seen by whoever sees the view it is in
+      const filling = this.#slots.get(object.id);
+      if (filling) {
+        const host = this.hub.get(filling.in);
+        if (!host || !this.hub.access.canSee?.(clientId, host)) return false;
+      }
       const audience = audienceOf(object as { params?: unknown });
       if (audience === undefined) return true;
       const user = this.#users.get(clientId);
@@ -237,9 +342,259 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     };
   }
 
+  // ---- slots ------------------------------------------------------------------------------
+
+  #forgetPlace(id: string): void {
+    this.#placed.delete(id);
+    this.#slots.delete(id);
+  }
+
+  #place(id: string, at: Placed): void {
+    this.#placed.set(id, at);
+    if (at.filling) this.#slots.set(id, at.filling);
+  }
+
+  /** The slot `target` names, when its view is open and `user` (none: the runtime) sees it. */
+  #slot({ in: host, slot }: SlotTarget, user: string | undefined): ViewSlot | undefined {
+    const view = this.get(host);
+    if (!view) return undefined;
+    for (let at: string | undefined = host; at !== undefined; at = this.#slots.get(at)?.in) {
+      const audience = audienceOf(this.hub.get(at) as { params?: unknown });
+      if (user !== undefined && audience !== undefined && audience !== user) return undefined;
+    }
+    const slots = this.#types(view.type)?.slots;
+    const all = typeof slots === "function" ? slots(view) : slots;
+    return all && Object.hasOwn(all, slot) ? all[slot] : undefined;
+  }
+
+  /** `ViewsApi.admit`, for `user` (none: the runtime's own work): the place of a call that asks for
+   * `target`, run by a call at `at`. A slot that is not there leaves the call no target. */
+  async admit(
+    target: ViewTarget,
+    { command, args }: { command: string; args: unknown },
+    user: string | undefined,
+    at: CallPlace = {},
+  ): Promise<AdmittedPlace | undefined> {
+    const outer = at.within instanceof Within ? at.within : undefined;
+    if (!isSlotTarget(target)) return { target, within: outer };
+    // what is not shown, or no more, fills nothing in its turn
+    if (this.#slots.get(target.in)?.closed || this.#left(target.in)) return undefined;
+    const slot = this.#slot(target, user);
+    const above = slot && this.#slots.chain(target.in, (id) => this.#keyOf(id));
+    const call = { command, args, key: callKey(command, args) };
+    const chain = new Set([...(outer?.chain ?? []), ...(above?.keys ?? [])]);
+    const depth = Math.max(outer?.depth ?? 0, above?.depth ?? 0) + 1;
+    const within = new Within(call, new Set([...chain, call.key]), depth, user, this.#slots.next());
+    const closed: Closed | undefined = chain.has(call.key)
+      ? "repeated"
+      : depth > MAX_DEPTH
+        ? "deep"
+        : slot && this.#noRoom(target, slot, within)
+          ? "full"
+          : undefined;
+    if (!closed)
+      return slot ? { target, within, end: () => this.#settle(target, within) } : { within };
+    if (slot) {
+      await this.#close(target, slot, within, closed);
+      this.#settle(target, within);
+    }
+    return undefined;
+  }
+
+  /** Whether a call can show nothing more in `target`: not where it shows something already. */
+  #noRoom(target: SlotTarget, slot: ViewSlot, within: Within): boolean {
+    const { call, user } = within;
+    const { key } = call;
+    const here = this.#slots.in(target.in, target.slot);
+    if (here.some((id) => this.#slots.get(id)?.call === key)) return false;
+    // whom its view is for is known once it opens: here, for the caller or for all
+    const given = this.#filling(target, slot, within, { call: key, view: "", of: "" });
+    const except = [given, { ...given, ...(user === undefined ? {} : { user }) }].flatMap((f) =>
+      this.#slots.replaced("", f, user),
+    );
+    return this.#full(target, user, except);
+  }
+
+  /** Whether `id` was a view in a slot, and went (another took its place). */
+  #left(id: string): boolean {
+    return isFillingId(id) && !this.hub.get(id);
+  }
+
+  #keyOf(id: string): string | undefined {
+    const view = this.get(id);
+    return view && viewKey(view);
+  }
+
+  /** Whether the outermost view of `target` holds all it may, beside those `except`. */
+  #full(target: SlotTarget, user: string | undefined, except: readonly string[]): boolean {
+    const root = this.#slots.outermost(target.in);
+    return this.#slots.count(root, user, (id) => except.includes(id)) >= MAX_FILLINGS;
+  }
+
+  /** What the run at `within` shows in `target`, as the hub keeps it. */
+  #filling(
+    { slot, in: host }: SlotTarget,
+    { many }: ViewSlot,
+    { run }: Within,
+    shown: Pick<Filling, "call" | "view" | "of" | "user">,
+  ): Filling {
+    return { slot, in: host, run, order: run, ...(many ? {} : { one: true }), ...shown };
+  }
+
+  /** Puts a link in the slot in the place of what `within`'s call would show; returns its id. */
+  async #close(
+    target: SlotTarget,
+    slot: ViewSlot,
+    within: Within,
+    reason: Closed,
+  ): Promise<string> {
+    const { call, user } = within;
+    const key = reason === "full" ? FULL : call.key;
+    const id = fillingId(target, `${key} ${user ?? ""}`, CLOSED_TYPE);
+    const { command, args } = call;
+    return this.#show(
+      {
+        id,
+        type: CLOSED_TYPE,
+        params: { reason, command, args, ...(user === undefined ? {} : { user }) },
+      },
+      {
+        ...this.#filling(target, slot, within, {
+          call: key,
+          view: key,
+          of: id,
+          ...(user === undefined ? {} : { user }),
+        }),
+        closed: true,
+      },
+    );
+  }
+
+  /** `open` at the place of the call that opens it (`ViewsApi.open`). */
+  async openAt(ref: ViewRef, { target, within }: CallPlace = {}): Promise<string> {
+    if (!target || this.#shared(ref)) return this.open(ref);
+    if (!isSlotTarget(target)) {
+      if (!this.hub.get(ref.id)) this.#placed.set(ref.id, { place: target });
+      return this.#opened(ref);
+    }
+    const user = within instanceof Within ? within.user : undefined;
+    const slot = this.#slot(target, user);
+    const view = viewKey(ref);
+    if (this.#left(target.in)) return fillingId(target, view, ref.id);
+    if (!(within instanceof Within) || !slot) return this.open(ref);
+    if (within.chain.has(view)) return this.#close(target, slot, within, "repeated");
+    const id = fillingId(target, view, ref.id);
+    const audience = audienceOf(ref);
+    const filling = this.#filling(target, slot, within, {
+      call: within.call.key,
+      view,
+      of: ref.id,
+      ...(audience === undefined ? {} : { user: audience }),
+    });
+    // one call may open several views, and calls admitted at once more than there is room for
+    if (!this.#slots.get(id) && this.#full(target, user, this.#slots.replaced(id, filling, user)))
+      return this.#close(target, slot, within, "full");
+    return this.#show({ ...ref, id }, filling);
+  }
+
+  /** Opens `ref` as `filling`; returns its id. What earlier runs showed there goes once this one
+   * ends (`#settle`). */
+  async #show(ref: ViewRef, filling: Filling): Promise<string> {
+    const { id } = ref;
+    const before = this.#slots.get(id);
+    const again = !!this.hub.get(id);
+    // a run that was slower than a later one that shows the same leaves it that one's
+    const run = Math.max(before?.run ?? 0, filling.run);
+    this.#place(id, {
+      filling: { ...filling, run, order: filling.one ? run : (before?.order ?? filling.order) },
+    });
+    await this.#opened(ref);
+    // the view it is in may have closed while it loaded
+    if (!this.hub.get(filling.in)) this.hub.remove(id);
+    // in a slot for one, the last shown comes over the others' (`SurfaceTab.in`); not awaited: an
+    // action of this view may be what shows it again
+    if (again && filling.one) void this.reload(id);
+    return id;
+  }
+
+  /** A run ended: what it showed in `target` takes the place of what earlier runs did there, or
+   * goes itself where a later run has shown its own meanwhile. */
+  #settle(target: SlotTarget, { run, user }: Within): void {
+    const here = this.#slots.in(target.in, target.slot).filter((id) => this.hub.get(id));
+    const filling = (id: string) => this.#slots.get(id) as Filling;
+    const over = (id: string) => this.#slots.replaced(id, filling(id), user);
+    const mine = here.filter((id) => filling(id).run === run);
+    const later = here.filter((id) => filling(id).run > run);
+    const gone = new Set([
+      ...mine.flatMap(over),
+      ...later.flatMap(over).filter((id) => mine.includes(id)),
+    ]);
+    for (const id of gone) this.hub.remove(id);
+  }
+
+  /** `open` of a view placed before: one that does not load leaves no place behind, unless another
+   * call is opening it too. */
+  async #opened(ref: ViewRef): Promise<string> {
+    const { id } = ref;
+    this.#opening.set(id, (this.#opening.get(id) ?? 0) + 1);
+    try {
+      return await this.open(ref);
+    } finally {
+      const others = (this.#opening.get(id) ?? 1) - 1;
+      if (others) this.#opening.set(id, others);
+      else {
+        this.#opening.delete(id);
+        if (!this.hub.get(id)) this.#forgetPlace(id);
+      }
+    }
+  }
+  /** How many calls are opening a placed view, by its id. */
+  readonly #opening = new Map<string, number>();
+
+  /** Whether a view opens where it always does, whatever the target: a file's editor, whose typing
+   * two copies would each keep, and a connection's own state of a view. */
+  #shared(ref: ViewRef): boolean {
+    return ref.id.startsWith("editor:") || ref.client !== undefined;
+  }
+
+  override snapshot(): RuntimeSnapshot {
+    return super.snapshot().map((entry) => ({ ...entry, ...this.#placed.get(entry.id) }));
+  }
+
+  override async restore(snapshot: RuntimeSnapshot): Promise<void> {
+    for (const { id, filling, place } of snapshot)
+      if (filling || place)
+        this.#place(id, { ...(filling ? { filling } : {}), ...(place ? { place } : {}) });
+    await super.restore(snapshot.map(({ filling: _, place: __, ...entry }) => entry));
+    // a view that no longer loads takes with it what it held
+    for (const { id, filling } of snapshot)
+      if (!this.hub.get(id)) this.#forgetPlace(id);
+      else if (filling && !this.hub.get(filling.in)) this.hub.remove(id);
+  }
+
+  /** View `id` and its copies in slots: those with its params, or all while it is not open itself. */
+  #everywhere(id: string): string[] {
+    return [id, ...this.#slots.copies(id, this.#keyOf(id))];
+  }
+
+  /** The views `id` is in, from the nearest out. */
+  hostsOf(id: string): string[] {
+    return this.#slots.hosts(id);
+  }
+
+  /** `ViewsApi.reload`: the view, and its copies in slots. */
+  async reloadAll(id: string): Promise<void> {
+    await Promise.all(this.#everywhere(id).map((each) => this.reload(each)));
+  }
+
   /** Writes fields as the app; the reload that follows is not awaited (see ViewsApi.update). */
-  update(id: string, fields: Json): void {
-    if (!this.hub.get(id)) return;
+  update(id: string, fields: Json, { copies = false }: { copies?: boolean } = {}): void {
+    for (const each of copies ? this.#everywhere(id) : [id]) this.#update(each, fields);
+  }
+
+  #update(id: string, fields: Json): void {
+    // a link stands there for the view the call would have opened
+    if (!this.hub.get(id) || this.#slots.get(id)?.closed) return;
     for (const [field, value] of Object.entries(fields))
       this.hub.write({ id, field, value: value ?? null, by: "app" });
     void this.reload(id);
