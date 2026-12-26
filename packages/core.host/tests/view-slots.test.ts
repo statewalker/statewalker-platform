@@ -49,8 +49,10 @@ const Several = token("several");
 /** What the pages show in their slot, by page. */
 type Pages = Record<string, [ReturnType<typeof token>, Json][]>;
 
-/** What `Several` opens for a name: changes between runs of the same call. */
+/** What `Several` opens, and `Count` answers, for a name: changes between runs of the same call. */
 const latest: Record<string, string[]> = {};
+/** How long `Count` takes, by name. */
+const waits: Record<string, number> = {};
 
 async function setup(pages: Pages = {}) {
   const runs: string[] = [];
@@ -107,8 +109,10 @@ async function setup(pages: Pages = {}) {
         return of;
       }),
       command(Count, async (_, { of, ms }) => {
-        if (ms) await new Promise((r) => setTimeout(r, ms));
-        return of;
+        const answer = typeof of === "string" ? latest[of] : of;
+        const wait = typeof ms === "string" ? waits[ms] : ms;
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        return answer;
       }),
       resultView(Find, {
         data: ["words"],
@@ -672,21 +676,39 @@ test("an answer too large to draw is said to be", async () => {
   expect(inside(surfaceId)).toEqual(["(large)"]);
 });
 
-test("a run that answers nothing takes away what the same call showed before", async () => {
-  const { run, inside } = await setup();
+test("a run that answers nothing takes away what the same call showed its caller before", async () => {
+  const { hub, run, inside } = await setup();
   const { surfaceId } = await run(ShowPage, { page: "a" });
+  const jobs = (target: ViewTarget, caller?: string) => run(Count, { of: "jobs" }, target, caller);
   latest.jobs = ["x", "y"];
-  await run(Several, { ids: "jobs" }, body(surfaceId));
+  for (const caller of ["token-ann", "token-bob"]) await jobs(body(surfaceId), caller);
   await run(ShowPage, { page: "b" }, body(surfaceId));
-  expect(inside(surfaceId)).toHaveLength(3);
   latest.jobs = [];
-  await run(Several, { ids: "jobs" }, body(surfaceId));
-  expect(inside(surfaceId)).toHaveLength(1);
-  // in a slot for one, whatever call was there
+  await jobs(body(surfaceId));
+  expect(inside(surfaceId).map((id) => hub.get(id)?.params.user)).toEqual(["bob", undefined]);
+  // in a slot for one, whatever call was there; not what everyone sees
   const one = { slot: "one", in: surfaceId };
   await run(Count, { of: { n: 1 } }, one);
-  await run(Find, { q: "roof", of: [] }, one);
+  await jobs(one);
   expect(inside(surfaceId, "one")).toEqual([]);
+  await run(ShowPage, { page: "b" }, one);
+  await jobs(one, "token-bob");
+  expect(inside(surfaceId, "one")).toHaveLength(1);
+});
+
+test("a slow run shows nothing once a later one of the same call answered nothing", async () => {
+  const { run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  latest.jobs = ["x"];
+  const args = { of: "jobs", ms: "slow" };
+  waits.slow = 30;
+  const slow = run(Count, args, body(surfaceId));
+  await new Promise((r) => setTimeout(r, 5));
+  latest.jobs = [];
+  waits.slow = 0;
+  await run(Count, args, body(surfaceId));
+  await slow;
+  expect(inside(surfaceId)).toEqual([]);
 });
 
 test("an answer that comes once the view it was for has closed is not shown", async () => {

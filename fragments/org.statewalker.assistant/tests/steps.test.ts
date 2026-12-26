@@ -52,6 +52,14 @@ test("the answer of a call that waited on an approval goes to that call", () => 
     ["call:1:a", 1, true],
     ["call:1:b", undefined, false],
   ]);
+  // the same call twice waits on one approval
+  const twice = stepsOf([waiting("a", "p1"), waiting("b", "p1"), answered("p1", "1")]);
+  expect(twice.map(answerOf)).toEqual([1, 1]);
+  // a second approval of the same call; with two calls waiting, it could be either's
+  expect(stepsOf([waiting("a", "p1"), answered("p2", "1")]).map(answerOf)).toEqual([1]);
+  expect(
+    stepsOf([waiting("a", "p1"), waiting("b", "p2"), answered("p3", "1")]).map((s) => s.answer),
+  ).toEqual([undefined, undefined, undefined]);
   // one that names nothing known is no call's
   expect(stepsOf([call("a"), answer(undefined, "2")]).map((s) => s.answer)).toEqual([
     undefined,

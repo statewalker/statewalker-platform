@@ -56,13 +56,21 @@ export function stepsOf(events: readonly SessionEvent[]): SessionStep[] {
       steps.push({ event, ...(call ? { call } : {}) });
       continue;
     }
-    const isIts = (its: SessionEvent["tool"]) =>
+    const open = steps.filter((step) => step.call && !step.answer);
+    const waiting = open.filter((step) => step.event.tool?.approval !== undefined);
+    // the same call made twice waits on one approval; one that waited on a second approval has the
+    // first one's name, and is known when no other call waits
+    const same = waiting.filter((step) => step.event.tool?.approval === tool.approval);
+    const asked =
       tool.id !== undefined
-        ? its?.id === tool.id
-        : tool.approval !== undefined && its?.approval === tool.approval;
-    const asked = steps.findLast((step) => step.call && !step.answer && isIts(step.event.tool));
-    if (asked) asked.answer = event;
-    else steps.push({ event });
+        ? open.filter((step) => step.event.tool?.id === tool.id).slice(-1)
+        : tool.approval === undefined
+          ? []
+          : same.length || waiting.length > 1
+            ? same
+            : waiting;
+    for (const step of asked) step.answer = event;
+    if (!asked.length) steps.push({ event });
   }
   return steps;
 }

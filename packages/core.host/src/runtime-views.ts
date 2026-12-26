@@ -438,10 +438,15 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         : slot && this.#noRoom(target, slot, within)
           ? "full"
           : undefined;
-    if (!closed)
-      return slot
-        ? { target, within, show: show(within), end: () => this.#settle(target, within) }
-        : { within };
+    if (!closed) {
+      if (!slot) return { within };
+      this.#running.set(within, target);
+      const end = () => {
+        this.#running.delete(within);
+        this.#settle(target, within);
+      };
+      return { target, within, show: show(within), end };
+    }
     if (slot) {
       await this.#close(target, slot, within, closed, kept);
       this.#settle(target, within);
@@ -521,9 +526,26 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     );
   }
 
-  /** The run at `within` has nothing to show: what stood in its place goes. */
+  /** The runs going on in slots. */
+  readonly #running = new Map<Within, SlotTarget>();
+  /** Those a later run came before that has nothing to show: they show nothing either. */
+  readonly #overtaken = new WeakSet<Within>();
+
+  /** The run at `within` has nothing to show: what stood in its place for its caller goes. What
+   * everyone sees stays: it answered nothing to them. */
   #empty(target: SlotTarget, slot: ViewSlot, within: Within): void {
-    for (const id of this.#before(target, slot, within)) this.hub.remove(id);
+    const { call, user, run } = within;
+    for (const id of this.#before(target, slot, within))
+      if (this.#slots.get(id)?.user === user) this.hub.remove(id);
+    for (const [other, at] of this.#running)
+      if (
+        other.run < run &&
+        other.user === user &&
+        at.in === target.in &&
+        at.slot === target.slot &&
+        (!slot.many || other.call.key === call.key)
+      )
+        this.#overtaken.add(other);
   }
 
   /** Whether `id` was a view in a slot, and went (another took its place). */
@@ -637,7 +659,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
 
   /** A run ended: what it showed in `target` takes the place of what earlier runs did there, or
    * goes itself where a later run has shown its own meanwhile. */
-  #settle(target: SlotTarget, { run, user }: Within): void {
+  #settle(target: SlotTarget, within: Within): void {
+    const { run, user } = within;
     const here = this.#slots.in(target.in, target.slot).filter((id) => this.hub.get(id));
     const filling = (id: string) => this.#slots.get(id) as Filling;
     const over = (id: string) => this.#slots.replaced(id, filling(id), user);
@@ -646,6 +669,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     const gone = new Set([
       ...mine.flatMap(over),
       ...later.flatMap(over).filter((id) => mine.includes(id)),
+      ...(this.#overtaken.has(within) ? mine.filter((id) => filling(id).user === user) : []),
     ]);
     for (const id of gone) this.hub.remove(id);
   }

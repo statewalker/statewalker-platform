@@ -33,10 +33,7 @@
           "description": "A key of TurnStreams the turn's progress goes to"
         }
       },
-      "required": [
-        "id",
-        "allow"
-      ],
+      "required": ["id", "allow"],
       "additionalProperties": false
     },
     "output": {
@@ -48,11 +45,7 @@
             "type": "object",
             "properties": {
               "role": {
-                "enum": [
-                  "user",
-                  "agent",
-                  "tool"
-                ],
+                "enum": ["user", "agent", "tool"],
                 "type": "string",
                 "description": "Who: the user, the agent, a tool"
               },
@@ -96,18 +89,12 @@
                 "description": "The tool's call it is, or whose answer it is"
               }
             },
-            "required": [
-              "role",
-              "text",
-              "at"
-            ]
+            "required": ["role", "text", "at"]
           },
           "description": "The session's events"
         }
       },
-      "required": [
-        "events"
-      ]
+      "required": ["events"]
     },
     "errors": {
       "unavailable": {
@@ -117,9 +104,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "reason"
-        ],
+        "required": ["reason"],
         "description": "{reason}"
       }
     }
@@ -159,22 +144,15 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "method"
-                ]
+                "required": ["method"]
               }
             },
-            "required": [
-              "id",
-              "reason"
-            ]
+            "required": ["id", "reason"]
           },
           "description": "The approvals waiting"
         }
       },
-      "required": [
-        "approvals"
-      ]
+      "required": ["approvals"]
     }
   },
   "AskUser": {
@@ -182,10 +160,7 @@
     "id": "org.statewalker.assistant/ask-user",
     "title": "Ask the User",
     "access": "read",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -205,10 +180,7 @@
           "description": "The answers' names"
         }
       },
-      "required": [
-        "title",
-        "question"
-      ],
+      "required": ["title", "question"],
       "additionalProperties": false
     },
     "output": {
@@ -261,11 +233,7 @@
             "type": "object",
             "properties": {
               "role": {
-                "enum": [
-                  "user",
-                  "agent",
-                  "tool"
-                ],
+                "enum": ["user", "agent", "tool"],
                 "type": "string",
                 "description": "Who: the user, the agent, a tool"
               },
@@ -309,18 +277,12 @@
                 "description": "The tool's call it is, or whose answer it is"
               }
             },
-            "required": [
-              "role",
-              "text",
-              "at"
-            ]
+            "required": ["role", "text", "at"]
           },
           "description": "The session's events"
         }
       },
-      "required": [
-        "events"
-      ]
+      "required": ["events"]
     }
   },
   "GetContext": {
@@ -328,10 +290,7 @@
     "id": "org.statewalker.assistant/get-context",
     "title": "What the Views Show",
     "access": "read",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {},
@@ -354,18 +313,12 @@
               },
               "content": {}
             },
-            "required": [
-              "view",
-              "description",
-              "content"
-            ]
+            "required": ["view", "description", "content"]
           },
           "description": "Each open view an agent may read: its id, what it is, what it shows"
         }
       },
-      "required": [
-        "views"
-      ]
+      "required": ["views"]
     }
   },
   "History": {
@@ -388,11 +341,7 @@
             "type": "object",
             "properties": {
               "role": {
-                "enum": [
-                  "user",
-                  "agent",
-                  "tool"
-                ],
+                "enum": ["user", "agent", "tool"],
                 "type": "string",
                 "description": "Who: the user, the agent, a tool"
               },
@@ -436,18 +385,12 @@
                 "description": "The tool's call it is, or whose answer it is"
               }
             },
-            "required": [
-              "role",
-              "text",
-              "at"
-            ]
+            "required": ["role", "text", "at"]
           },
           "description": "The session's events"
         }
       },
-      "required": [
-        "events"
-      ]
+      "required": ["events"]
     }
   },
   "ID": "org.statewalker.assistant",
@@ -472,9 +415,7 @@
           "description": "The caller's harness session the turn goes to"
         }
       },
-      "required": [
-        "text"
-      ],
+      "required": ["text"],
       "additionalProperties": false
     },
     "output": {
@@ -486,11 +427,7 @@
             "type": "object",
             "properties": {
               "role": {
-                "enum": [
-                  "user",
-                  "agent",
-                  "tool"
-                ],
+                "enum": ["user", "agent", "tool"],
                 "type": "string",
                 "description": "Who: the user, the agent, a tool"
               },
@@ -534,18 +471,12 @@
                 "description": "The tool's call it is, or whose answer it is"
               }
             },
-            "required": [
-              "role",
-              "text",
-              "at"
-            ]
+            "required": ["role", "text", "at"]
           },
           "description": "The session's events"
         }
       },
-      "required": [
-        "events"
-      ]
+      "required": ["events"]
     },
     "errors": {
       "unavailable": {
@@ -555,9 +486,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "reason"
-        ],
+        "required": ["reason"],
         "description": "{reason}"
       }
     }
@@ -580,9 +509,7 @@
           "description": "A key of TurnStreams the turn's progress goes to"
         }
       },
-      "required": [
-        "text"
-      ],
+      "required": ["text"],
       "additionalProperties": false
     },
     "output": {
@@ -594,11 +521,7 @@
             "type": "object",
             "properties": {
               "role": {
-                "enum": [
-                  "user",
-                  "agent",
-                  "tool"
-                ],
+                "enum": ["user", "agent", "tool"],
                 "type": "string",
                 "description": "Who: the user, the agent, a tool"
               },
@@ -642,18 +565,12 @@
                 "description": "The tool's call it is, or whose answer it is"
               }
             },
-            "required": [
-              "role",
-              "text",
-              "at"
-            ]
+            "required": ["role", "text", "at"]
           },
           "description": "The session's events"
         }
       },
-      "required": [
-        "events"
-      ]
+      "required": ["events"]
     },
     "errors": {
       "unavailable": {
@@ -663,9 +580,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "reason"
-        ],
+        "required": ["reason"],
         "description": "{reason}"
       }
     }
@@ -683,9 +598,7 @@
           "description": "The view's surface"
         }
       },
-      "required": [
-        "surfaceId"
-      ]
+      "required": ["surfaceId"]
     }
   },
   "StopTurn": {
@@ -712,9 +625,7 @@
           "description": "Whether a turn was running"
         }
       },
-      "required": [
-        "stopped"
-      ]
+      "required": ["stopped"]
     }
   },
   "TranscriptChanged": {
