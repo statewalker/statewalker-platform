@@ -46,6 +46,7 @@ Recognizes the text of scanned PDF pages and of pictures (PNG and JPEG), so that
 | `src/server.ts` | The server part: keeps the texts and what waits, and hands each picture to a lane |
 | `src/workflow.ts` | The job, a Workflow: one step for each half minute of pages |
 | `src/workers.ts`, `src/turns.ts` | The two Workers as the server part loads them, and how many run at once |
+| `src/ranges.ts`, `src/ranges-worker.ts` | A file read by ranges by a Worker that has no access to it, and a PDF opened that way; `org.statewalker.pdf` reads its text with them |
 | `src/extractor.ts`, `src/pdf-pictures.ts` | The first Worker: takes the pictures out of the file with PDF.js, one after the other, and makes them gray |
 | `src/worker.ts`, `src/recognize.ts` | The second Worker: runs Tesseract on one picture |
 
@@ -56,7 +57,8 @@ file ─▶ extractor ─▶ picture ─▶ server part ─┬▶ lane-1 ─▶ 
          decoded)
 ```
 
-- **Memory doesn't grow with the pages.** The extractor gives a stream, and decodes a page only when the picture before it was taken. A black and white scan is a bit a pixel until its gray copy is made. At most three pictures are being read, whether the file has ten pages or a thousand.
+- **A PDF is read by ranges, never whole.** PDF.js asks for the 32 KB pieces it needs. The Worker calls the server part for them, which asks the runtime half, the only one that reads files. Each storage reads just that range. PDF.js keeps what it was given, so the PDF is opened anew once it holds 32 MB. Of a scan of 500 MB with 420 pages, opening takes 14 MB, and each page its own picture.
+- **Memory doesn't grow with the file or its pages.** The extractor decodes a page only when the picture before it was taken. A black and white scan is a bit a pixel until its gray copy is made. At most three pictures are being read, whether the file has ten pages or a thousand.
 - **Pages are read in parallel by lanes**, keyed instances of the server part: each is a Durable Object that loads its own Tesseract and holds one picture. The text of a page is kept as soon as it is read.
 - **On a host that runs loaded Workers on the server's own thread, lanes gain nothing**: `workerd` run by yourself. The server part notices that its timers stand still while a picture is read, reads one page at a time there, and leaves the server half a second for others after each.
 - **A file is not trusted, and neither PDF.js nor Tesseract can be interrupted**, so each runs in a Worker of its own, which the host's Worker Loader loads with no binding and no network, and which ends with its answer or after a minute. A page that gives no answer is read again by itself; one that gives none then is left without text, and one whose Worker ended is tried three times. After five such pages the rest of the file is given up.
@@ -65,9 +67,11 @@ file ─▶ extractor ─▶ picture ─▶ server part ─┬▶ lane-1 ─▶ 
 
 ### Limits
 
-- Files up to 30 MB, which are held whole; pictures up to 40 million pixels, and 1,000 pages of a PDF. Pictures under 40 pixels either way are icons and lines, and a page of so many pictures that they take over a minute is read as far as it got. A picture of more than 12 million pixels (a Letter or A4 page at 350 dpi) is halved first.
+- PDFs up to 2 GB, and picture files up to 30 MB, which are held whole; pictures up to 40 million pixels, and 1,000 pages of a PDF. Pictures under 40 pixels either way are icons and lines, and a page of so many pictures that they take over a minute is read as far as it got. A picture of more than 12 million pixels (a Letter or A4 page at 350 dpi) is halved first.
 - A page of 300 dpi takes about 4 seconds of a processor. With three lanes on four processors, CellB on Node reads about 30 such pages a minute; it takes some 200 MB for each lane.
 - `workerd` run by yourself answers nobody while a page is read: another request may wait those 4 or 5 seconds.
+- A PDF over 30 MB is known by its size, its date and 16 samples of it, not by all its bytes: a copy with another date is read anew.
+- A damaged PDF that has lost its table of objects is looked through whole, up to 128 MB.
 - Handwriting is not read, and neither are TIFF, WebP and GIF pictures. Pictures inside a page that has text of its own are left out.
 - Recognized text has mistakes. It comes as paragraphs, with no headings, lists or tables.
 - `workerd` run by yourself ends no loaded Worker and limits none: a crafted file can keep one busy without end.
@@ -104,7 +108,7 @@ import { TextRecognition } from "@statewalker/fragment.ocr/api";
 
 const found = await workspace
   .getFor(TextRecognition, undefined)
-  ?.read({ uri, bytes, kind: "pdf", pages: [2, 3] });
+  ?.read({ uri, kind: "pdf", pages: [2, 3] });
 // undefined: nothing is recognized here
 // { pages: [[2, ["A paragraph.", "Another."]]], pending: true }: page 3 is still being read
 ```
@@ -112,10 +116,11 @@ const found = await workspace
 ## Test
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; its runtime half stands alone; its texts are in German, French and Russian.
-- `tests/extractor.test.ts`: the pictures of a page, however a scanner stored them: bits, grays, colours, stencils, strips; pages decoded one by one.
+- `tests/extractor.test.ts`: the pictures of a page, however a scanner stored them: bits, grays, colours, stencils, strips; pages decoded one by one, and only their ranges read.
 - `tests/part.test.ts`: a storage that fails puts a file off, and forgets none.
+- `tests/ranges.test.ts`: ranges asked for by a Worker; a storage that fails or is slow, a Worker that ends or hangs; how a large file is told from another.
 - `tests/recognition.test.ts`, on Tesseract itself in a thread: a picture and a PDF's scanned pages read in the background, in the language that fits, by several lanes, or one where a Worker holds up the server; a copy known at once; a page that never answers, a Worker that ends, a damaged picture; nothing recognized where it is off or no language is shipped. The first run downloads English and German (`OCR_MODELS` avoids it).
-- `fragments/org.statewalker.pdf/tests/hosts/` (`node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`): a PDF with a scanned page and a picture found by a search on each host, and after a restart.
+- `fragments/org.statewalker.pdf/tests/hosts/` (`node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`): a PDF with a scanned page and a picture found by a search on each host, and after a restart; a PDF of 60 MB read by ranges.
 
 ## Layer
 

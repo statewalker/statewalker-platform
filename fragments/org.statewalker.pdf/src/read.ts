@@ -3,8 +3,8 @@
 // (unpdf's build, for every host): a crafted PDF can keep PDF.js busy without end, and only the
 // Worker's end stops it. What a stream unpacks to is bounded in the library (patches/unpdf.patch).
 
+import { openPdf, type PdfFile, type RangeFile } from "@statewalker/fragment.ocr/ranges-worker";
 import type { UnreadableReason } from "@statewalker/system.files/api";
-import type { getDocumentProxy } from "unpdf";
 import { type Limits, MAX_TEXT, type PdfPages, type PdfParagraph, TITLE } from "./pages.js";
 
 /** Why a PDF has no text to read. */
@@ -106,12 +106,11 @@ function paragraphsOf(lines: readonly Line[]): PdfParagraph[] {
   return found;
 }
 
-type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
-
 /** The title the outline gives each page: its first entry there. */
-async function outlineTitles(pdf: Pdf, onTime: () => void): Promise<Map<number, string>> {
+async function outlineTitles(file: PdfFile, onTime: () => void): Promise<Map<number, string>> {
   const titles = new Map<number, string>();
-  const entries = [...((await pdf.getOutline()) ?? [])];
+  const pdf = await file.fresh();
+  const entries = [...((await file.guarded(pdf.getOutline())) ?? [])];
   for (let i = 0; i < entries.length && i < OUTLINE; i++) {
     onTime();
     const entry = entries[i];
@@ -119,9 +118,12 @@ async function outlineTitles(pdf: Pdf, onTime: () => void): Promise<Map<number, 
     entries.push(...entry.items.slice(0, OUTLINE));
     try {
       const target =
-        typeof entry.dest === "string" ? await pdf.getDestination(entry.dest) : entry.dest;
+        typeof entry.dest === "string"
+          ? await file.guarded(pdf.getDestination(entry.dest))
+          : entry.dest;
       const page = Array.isArray(target) ? target[0] : undefined;
-      const at = typeof page === "number" ? page : page && (await pdf.getPageIndex(page));
+      const at =
+        typeof page === "number" ? page : page && (await file.guarded(pdf.getPageIndex(page)));
       const title = entry.title.replace(/\s+/g, " ").trim().slice(0, TITLE);
       if (typeof at === "number" && title && !titles.has(at + 1)) titles.set(at + 1, title);
     } catch {
@@ -131,34 +133,32 @@ async function outlineTitles(pdf: Pdf, onTime: () => void): Promise<Map<number, 
   return titles;
 }
 
-/** The pages of the PDF in `bytes`, which PDF.js takes for itself; throws `Refused` when there is
- * none to read. */
-export async function pagesOf(
-  open: typeof getDocumentProxy,
-  bytes: Uint8Array,
-  limits: Limits,
-): Promise<PdfPages> {
-  if (bytes.length > limits.size) throw new Refused("too-large");
+/** The pages of a PDF, its pictures left where they are; throws `Refused` when there is none to
+ * read. */
+export async function pagesOf(source: RangeFile, limits: Limits): Promise<PdfPages> {
+  if (source.size > limits.size) throw new Refused("too-large");
   const until = Date.now() + limits.time;
   const onTime = () => {
     if (Date.now() > until) throw new Refused("too-large");
   };
-  let pdf: Pdf | undefined;
+  // no picture is asked for (patches/unpdf.patch)
+  const file = openPdf(source, { maxImageSize: 0 });
   try {
-    pdf = await open(bytes, { verbosity: 0 });
-    if (pdf.numPages > limits.pages) throw new Refused("too-large");
+    const { numPages } = await file.fresh();
+    if (numPages > limits.pages) throw new Refused("too-large");
     const pages: PdfParagraph[][] = [];
     let items = 0;
     let size = 0;
     let paragraphs = 0;
-    for (let n = 1; n <= pdf.numPages; n++) {
-      const page = await pdf.getPage(n);
+    for (let n = 1; n <= numPages; n++) {
+      const pdf = await file.fresh();
+      const page = await file.guarded(pdf.getPage(n));
       const reader = page.streamTextContent().getReader();
       const pieces: Piece[] = [];
       try {
         for (;;) {
           onTime();
-          const { value, done } = await reader.read();
+          const { value, done } = await file.guarded(reader.read());
           if (done) break;
           for (const item of value.items) {
             if (!("str" in item)) continue;
@@ -177,12 +177,12 @@ export async function pagesOf(
       pages.push(found);
       page.cleanup();
     }
-    const titles = await outlineTitles(pdf, onTime);
+    const titles = await outlineTitles(file, onTime);
     return { pages, titles: [...titles] };
   } catch (e) {
     if (e instanceof Refused) throw e;
     throw new Refused((e as Error)?.name === "PasswordException" ? "protected" : "damaged");
   } finally {
-    await pdf?.loadingTask.destroy().catch(() => {});
+    await file.close();
   }
 }

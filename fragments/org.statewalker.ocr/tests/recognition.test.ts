@@ -8,13 +8,8 @@ import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
-import {
-  FileContent,
-  MarkdownAdapter,
-  ReadDocument,
-  WriteFile,
-} from "@statewalker/system.files/api";
-import { documentOf, readBytes, Unreadable } from "@statewalker/system.files/content";
+import { MarkdownAdapter, ReadDocument, WriteFile } from "@statewalker/system.files/api";
+import { documentOf, Unreadable } from "@statewalker/system.files/content";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -83,11 +78,9 @@ const scans = defineFragment({
       extensions: [".scans"],
       create: (resource) => ({
         async document() {
-          const bytes = await readBytes(resource.require(FileContent), 1e8);
-          if (!bytes) return undefined;
           const found = await resource.mount.workspace
             .requireFor(TextRecognition, undefined)
-            .read({ uri: resource.uri, bytes, kind: "pdf", pages: [1, 2, 3] });
+            .read({ uri: resource.uri, kind: "pdf", pages: [1, 2, 3] });
           if (!found) throw new Unreadable("no-text");
           if (found.pending) throw new Unreadable("recognizing");
           return documentOf(

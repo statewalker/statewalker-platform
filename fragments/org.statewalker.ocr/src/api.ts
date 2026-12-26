@@ -15,10 +15,9 @@ export const PICTURES = ["image/png", "image/jpeg"] as const;
 /** A page's paragraphs, in reading order; a picture is one page. */
 export type RecognizedPage = [page: number, paragraphs: string[]];
 
-/** A file to recognize the text of. */
+/** A file to recognize the text of: it is read by ranges, as far as it takes. */
 export interface PictureFile {
   uri: string;
-  bytes: Uint8Array;
   kind: "picture" | "pdf";
   /** A PDF's pages that hold no text of their own, from 1. */
   pages?: number[];

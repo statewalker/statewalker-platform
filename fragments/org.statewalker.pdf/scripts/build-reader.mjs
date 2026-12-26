@@ -14,6 +14,7 @@ const out = join(root, "src/generated/reader.js");
 const build = await rolldown({
   input: join(root, "src/worker.ts"),
   platform: "browser",
+  external: ["cloudflare:workers"],
   resolve: { conditionNames: ["source", "workerd", "worker", "browser", "import", "default"] },
   logLevel: "warn",
 });
