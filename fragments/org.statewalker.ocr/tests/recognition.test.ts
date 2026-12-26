@@ -162,7 +162,8 @@ test("a picture is read in the background, then a document like any other", asyn
     expect(text).toContain("The keeper reported that the lamp");
     expect(text).toContain("Visitors may climb the tower on Sundays");
   }
-  expect(running.size).toBe(0);
+  // a thread ends a moment after it is told to
+  await vi.waitFor(() => expect(running.size).toBe(0));
   // the same content elsewhere is known at once
   const count = asked.length;
   await write("resource://notes/copy.png", fixture("scan.png"));
@@ -199,7 +200,8 @@ test("a page that gives no answer is read again by itself, then left without tex
     await write("resource://notes/bad.scans", scanned([page, page, page]));
     const text = await done("resource://notes/bad.scans");
     expect(text.match(/The harbour committee/g)).toHaveLength(read);
-    expect(running.size).toBe(0);
+    // a thread ends a moment after it is told to
+    await vi.waitFor(() => expect(running.size).toBe(0));
   }
 }, 90_000);
 
