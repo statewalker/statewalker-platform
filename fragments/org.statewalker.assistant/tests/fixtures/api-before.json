@@ -56,6 +56,34 @@
               "at": {
                 "type": "number",
                 "description": "When (ms)"
+              },
+              "tool": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The call's id, the same on its answer"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The tool's name"
+                  },
+                  "command": {
+                    "type": "string",
+                    "description": "The command it runs, when it is one"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The command's title"
+                  },
+                  "args": {},
+                  "ok": {
+                    "type": "boolean",
+                    "description": "On the answer: whether the call did not fail"
+                  }
+                },
+                "required": [],
+                "description": "The tool's call it is, or whose answer it is"
               }
             },
             "required": ["role", "text", "at"]
@@ -213,6 +241,34 @@
               "at": {
                 "type": "number",
                 "description": "When (ms)"
+              },
+              "tool": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The call's id, the same on its answer"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The tool's name"
+                  },
+                  "command": {
+                    "type": "string",
+                    "description": "The command it runs, when it is one"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The command's title"
+                  },
+                  "args": {},
+                  "ok": {
+                    "type": "boolean",
+                    "description": "On the answer: whether the call did not fail"
+                  }
+                },
+                "required": [],
+                "description": "The tool's call it is, or whose answer it is"
               }
             },
             "required": ["role", "text", "at"]
@@ -290,6 +346,34 @@
               "at": {
                 "type": "number",
                 "description": "When (ms)"
+              },
+              "tool": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The call's id, the same on its answer"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The tool's name"
+                  },
+                  "command": {
+                    "type": "string",
+                    "description": "The command it runs, when it is one"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The command's title"
+                  },
+                  "args": {},
+                  "ok": {
+                    "type": "boolean",
+                    "description": "On the answer: whether the call did not fail"
+                  }
+                },
+                "required": [],
+                "description": "The tool's call it is, or whose answer it is"
               }
             },
             "required": ["role", "text", "at"]
@@ -345,6 +429,34 @@
               "at": {
                 "type": "number",
                 "description": "When (ms)"
+              },
+              "tool": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The call's id, the same on its answer"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The tool's name"
+                  },
+                  "command": {
+                    "type": "string",
+                    "description": "The command it runs, when it is one"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The command's title"
+                  },
+                  "args": {},
+                  "ok": {
+                    "type": "boolean",
+                    "description": "On the answer: whether the call did not fail"
+                  }
+                },
+                "required": [],
+                "description": "The tool's call it is, or whose answer it is"
               }
             },
             "required": ["role", "text", "at"]
@@ -408,6 +520,34 @@
               "at": {
                 "type": "number",
                 "description": "When (ms)"
+              },
+              "tool": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The call's id, the same on its answer"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The tool's name"
+                  },
+                  "command": {
+                    "type": "string",
+                    "description": "The command it runs, when it is one"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The command's title"
+                  },
+                  "args": {},
+                  "ok": {
+                    "type": "boolean",
+                    "description": "On the answer: whether the call did not fail"
+                  }
+                },
+                "required": [],
+                "description": "The tool's call it is, or whose answer it is"
               }
             },
             "required": ["role", "text", "at"]

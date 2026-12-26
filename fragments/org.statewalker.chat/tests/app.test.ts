@@ -7,7 +7,8 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import { command, commandToken, defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { Questions } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
@@ -31,6 +32,7 @@ import {
   RenameSession,
   SendMessage,
   SessionHistory,
+  ShowAnswer,
   ShowSessions,
   StopSession,
   sessionsView,
@@ -213,6 +215,89 @@ test("a session opened while its first turn runs comes to the front; with messag
   const before = asked;
   await run(OpenSession, { id });
   expect(asked).toBe(before);
+  app.sleep();
+});
+
+test("what a tool answered is shown in the session's view, by its command's drawing or as a table", async () => {
+  const at = 1;
+  const tool = (id: string, command: string, args: object, result: unknown, ok = true) => [
+    { role: "tool", text: `${command} {}`, at, tool: { id, name: command, args } },
+    {
+      role: "tool",
+      text: `${ok ? "answered" : "failed"}: ${JSON.stringify(result)}`,
+      at,
+      tool: { id, ok },
+    },
+  ];
+  const said = { role: "user", text: "hello", at };
+  const turn = [
+    said,
+    ...tool("a", "org_example_finds_find", { q: "roof" }, { found: ["x"] }),
+    ...tool("b", "org_example_finds_find", { q: "bad" }, { other: 1 }),
+    ...tool("c", "org_example_finds_find", { q: "no" }, "refused", false),
+    ...tool("d", "read", { path: "/a" }, "text"),
+  ];
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: async () => turn,
+          }) as never,
+      }),
+    ],
+  });
+  let ran = 0;
+  const Find = commandToken("org.example.finds/find", {
+    title: "Find",
+    access: "read",
+    expose: ["agent"],
+    input: s.object({ q: s.string() }),
+    output: s.object({ found: s.array(s.string()) }),
+  });
+  const finds = defineFragment({
+    id: "org.example.finds",
+    contributes: [
+      command(Find, async () => {
+        ran++;
+        return { found: [] };
+      }),
+    ],
+  });
+  const { app } = await chatRuntime(harness as never, finds as never);
+  await app.call("share", "bob", "editor");
+  const run = (user: string, command: { id: string }, args: object = {}) =>
+    app.runAs(user, command, args) as Promise<Json>;
+  const { id, surfaceId } = await run("test", NewSession);
+  const { events } = await run("test", SendMessage, { id, text: "hello" });
+  expect(events[1].tool).toEqual({
+    id: "a",
+    name: "org_example_finds_find",
+    args: { q: "roof" },
+    command: Find.id,
+    title: "Find",
+  });
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.events?.length === turn.length);
+  const show = (call: string, user = "test") =>
+    run(user, ShowAnswer, { view: surfaceId, call: `call:1:${call}` });
+  expect(await show("a")).toEqual({ shown: true });
+  const shown = () => tab.surfaces().filter((s) => s.startsWith("slot:"));
+  await tab.until(() => tab.model(shown()[0] ?? "")?.result);
+  expect(tab.model(shown()[0] ?? "")).toMatchObject({
+    result: { found: ["x"] },
+    surface: { in: { view: surfaceId, slot: "call:1:a" } },
+  });
+  // the command did not run again
+  expect(ran).toBe(0);
+  // not its command's shape, failed, no command, unknown: its text is all there is
+  for (const call of ["b", "c", "d", "z"]) expect(await show(call)).toEqual({ shown: false });
+  // nor does another member show anything there
+  expect(await show("a", "bob")).toEqual({ shown: false });
+  expect(shown()).toHaveLength(1);
   app.sleep();
 });
 

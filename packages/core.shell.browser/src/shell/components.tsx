@@ -35,6 +35,7 @@ import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { usePanelId, useTabId } from "./panel.js";
 import { pagePlaces } from "./places.js";
+import { ResultView } from "./result-view.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
@@ -227,6 +228,8 @@ export function pageRegistry(
     // the views other calls showed in this view, and the link that stands for one not shown
     Slot: { render: Slot, schema: schema("Slot", { name: { type: "string" } }, ["name"]) },
     ClosedView: { render: ClosedView, schema: schema("ClosedView", {}) },
+    // what a command answered, when its fragment draws it in no way of its own
+    ResultView: { render: ResultView, schema: schema("ResultView", {}) },
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },

@@ -271,6 +271,9 @@ export const searchView = (user: string) =>
 export const SEARCH_TYPE = key("view");
 /** The client half's component, which draws the view's whole data model. */
 export const SEARCH_PANEL = "SearchPanel";
+/** The component that lists what a search found: `result` (`Search`'s output), `labels` (as `HitLabels`
+ * names them) and `reader` of its view's data. */
+export const SEARCH_HITS = "SearchHits";
 
 // the hand-written types are the schemas' (other fragments import them)
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

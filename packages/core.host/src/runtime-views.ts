@@ -32,6 +32,7 @@ import {
   type CallPlace,
   type CommandScope,
   fillParams,
+  resultType,
   Texts,
   withCaller,
 } from "@statewalker/core.sdk";
@@ -63,6 +64,8 @@ import {
   isFillingId,
   MAX_DEPTH,
   MAX_FILLINGS,
+  MAX_RESULT,
+  resultId,
   Slots,
   viewKey,
   Within,
@@ -106,6 +109,15 @@ export interface SurfaceTab {
   };
 }
 
+/** A call whose result is shown: its command, with its title, and its arguments. */
+interface ShownCall {
+  command: string;
+  args: unknown;
+  title?: string;
+  /** Its answer is kept from before: it is not run again. */
+  kept?: boolean;
+}
+
 /** What the hub knows of a view beside its type: the slot it is in, or the place on the page its
  * call asked for. */
 interface Placed {
@@ -127,12 +139,37 @@ const closedView: ViewType = {
     const t = (key: keyof typeof RUNTIME_MESSAGES) =>
       texts ? texts(key, RUNTIME_MESSAGES[key]) : fillParams(RUNTIME_MESSAGES[key], {});
     data.reason = t(`slot.${params.reason as Closed}`);
-    data.open = t("slot.open");
+    // an answer kept from before is not had again by running its call
+    data.open = params.kept ? "" : t("slot.open");
     data.command = params.command;
     data.args = params.args;
   },
   components: () => [{ id: "root", component: "ClosedView" }],
 };
+
+/** What a command answered, when its fragment contributes no view of it (`resultView`): a plain
+ * table, or its properties (the page's `ResultView`). */
+const RESULT_TYPE = "runtime/result";
+const plainResult: ViewType = {
+  type: RESULT_TYPE,
+  icon: "table",
+  data: ["title", "result"],
+  async load({ data, params }) {
+    data.title = params.title;
+    data.result = params.result;
+  },
+  components: () => [{ id: "root", component: "ResultView" }],
+};
+const OWN_TYPES: Record<string, ViewType> = {
+  [CLOSED_TYPE]: closedView,
+  [RESULT_TYPE]: plainResult,
+};
+
+/** Whether an answer says something a table can show: not nothing, nor only the view it opened. */
+const saysSomething = (result: unknown): boolean =>
+  result !== undefined &&
+  result !== null &&
+  !(typeof result === "object" && (!Object.keys(result).length || "surfaceId" in result));
 
 const slotOf = ({ in: view, slot, order, one }: Filling): SurfaceTab["in"] => ({
   view,
@@ -278,7 +315,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     super({
       // Looked up live: the types come and go with the runtime's fragments.
       types: (name) => {
-        const type = name === CLOSED_TYPE ? closedView : types(name);
+        const type = Object.hasOwn(OWN_TYPES, name) ? OWN_TYPES[name] : types(name);
         return type && declarative(type, declared, placed);
       },
       context: scope,
@@ -371,12 +408,16 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
    * `target`, run by a call at `at`. A slot that is not there leaves the call no target. */
   async admit(
     target: ViewTarget,
-    { command, args }: { command: string; args: unknown },
+    { command, args, title, kept }: ShownCall,
     user: string | undefined,
     at: CallPlace = {},
   ): Promise<AdmittedPlace | undefined> {
     const outer = at.within instanceof Within ? at.within : undefined;
-    if (!isSlotTarget(target)) return { target, within: outer };
+    // this run's own: known by it as the one that opened a view (`openAt`)
+    target = { ...target };
+    const show = (within?: Within) => (result: unknown) =>
+      this.#showResult({ command, args, title }, result, { target, within }, user);
+    if (!isSlotTarget(target)) return { target, within: outer, show: show(outer) };
     // what is not shown, or no more, fills nothing in its turn
     if (this.#slots.get(target.in)?.closed || this.#left(target.in)) return undefined;
     const slot = this.#slot(target, user);
@@ -393,12 +434,63 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
           ? "full"
           : undefined;
     if (!closed)
-      return slot ? { target, within, end: () => this.#settle(target, within) } : { within };
+      return slot
+        ? { target, within, show: show(within), end: () => this.#settle(target, within) }
+        : { within };
     if (slot) {
-      await this.#close(target, slot, within, closed);
+      await this.#close(target, slot, within, closed, kept);
       this.#settle(target, within);
     }
     return undefined;
+  }
+
+  /** `ViewsApi.show`, for `user`: shows what a call run before answered. */
+  async show(
+    call: ShownCall,
+    result: unknown,
+    target: ViewTarget,
+    user: string | undefined,
+    at?: CallPlace,
+  ): Promise<string | undefined> {
+    const place = await this.admit(target, { ...call, kept: true }, user, at);
+    try {
+      // with no target, its slot is not there
+      return place?.target && (await this.#showResult(call, result, place, user));
+    } finally {
+      place?.end?.();
+    }
+  }
+
+  /** The targets of the runs that opened a view: their answer is not drawn too. */
+  readonly #openedAt = new WeakSet<ViewTarget>();
+
+  /** Shows what a call at `place` answered, unless it opened a view itself. Returns the view's id. */
+  async #showResult(
+    call: ShownCall,
+    result: unknown,
+    place: CallPlace,
+    user: string | undefined,
+  ): Promise<string | undefined> {
+    const { target, within } = place;
+    if (!target || this.#openedAt.has(target) || !saysSomething(result)) return undefined;
+    if (JSON.stringify(result).length > MAX_RESULT) {
+      const slot = isSlotTarget(target) ? this.#slot(target, user) : undefined;
+      if (!slot || !isSlotTarget(target) || !(within instanceof Within)) return undefined;
+      return this.#close(target, slot, within, "large", true);
+    }
+    const { command, args } = call;
+    const own = resultType(command);
+    const theirs = user === undefined ? {} : { user };
+    return this.openAt(
+      this.#types(own)
+        ? { id: resultId(call, result), type: own, params: { args, result, ...theirs } }
+        : {
+            id: resultId(call, result),
+            type: RESULT_TYPE,
+            params: { title: call.title ?? command, result, ...theirs },
+          },
+      place,
+    );
   }
 
   /** Whether a call can show nothing more in `target`: not where it shows something already. */
@@ -447,6 +539,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     slot: ViewSlot,
     within: Within,
     reason: Closed,
+    kept = false,
   ): Promise<string> {
     const { call, user } = within;
     const key = reason === "full" ? FULL : call.key;
@@ -456,7 +549,13 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       {
         id,
         type: CLOSED_TYPE,
-        params: { reason, command, args, ...(user === undefined ? {} : { user }) },
+        params: {
+          reason,
+          command,
+          args,
+          ...(kept ? { kept } : {}),
+          ...(user === undefined ? {} : { user }),
+        },
       },
       {
         ...this.#filling(target, slot, within, {
@@ -472,6 +571,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
 
   /** `open` at the place of the call that opens it (`ViewsApi.open`). */
   async openAt(ref: ViewRef, { target, within }: CallPlace = {}): Promise<string> {
+    if (target) this.#openedAt.add(target);
     if (!target || this.#shared(ref)) return this.open(ref);
     if (!isSlotTarget(target)) {
       if (!this.hub.get(ref.id)) this.#placed.set(ref.id, { place: target });

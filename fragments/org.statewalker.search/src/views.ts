@@ -6,10 +6,10 @@
 // tells it to ask again. Its tab's title and icon come with the view type; one component of the client half
 // draws its data.
 
-import { type Ctx, viewType } from "@statewalker/core.sdk";
+import { type Ctx, resultView, viewType } from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { Reindex, SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
+import { Reindex, SEARCH_HITS, SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
 import { addressOf } from "./names.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -23,7 +23,31 @@ const readsOnly = (ctx: Ctx, user: string) => {
   }
 };
 
+/** The texts of a list of what was found (`SEARCH_HITS`). */
+const hitLabels = async (ctx: Ctx) => ({
+  none: await ctx.t("view.none", "Nothing matches."),
+  lines: await ctx.t("view.lines", "lines {start}–{end}"),
+  page: await ctx.t("view.page", "page {page}"),
+  slide: await ctx.t("view.slide", "slide {slide}"),
+  rows: await ctx.t("view.rows", "{sheet}, rows {start}–{end}"),
+  open: await ctx.t("view.open", "Open"),
+  byWords: await ctx.t("view.byWords", "Words"),
+  byParts: await ctx.t("view.byParts", "Parts"),
+  byMeaning: await ctx.t("view.byMeaning", "Meaning"),
+});
+
 export const views = () => [
+  // what a search answered, where a call shows it: in a chat, a page, a tab
+  resultView(Search, {
+    icon: "search",
+    data: ["labels", "reader"],
+    async load(object, ctx, { args }) {
+      object.data.title = args.query;
+      object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.labels = await hitLabels(ctx);
+    },
+    components: () => [{ id: "root", component: SEARCH_HITS }],
+  }),
   viewType({
     type: SEARCH_TYPE,
     title: "Search",
@@ -58,13 +82,8 @@ export const views = () => [
         under: await ctx.t("view.under", "Under a folder (resource://…), everywhere when empty"),
         search: await ctx.t("view.search", "Search"),
         searching: await ctx.t("view.searching", "Searching…"),
+        ...(await hitLabels(ctx)),
         empty: await ctx.t("view.empty", "Type words to find them in the projects' files."),
-        none: await ctx.t("view.none", "Nothing matches."),
-        lines: await ctx.t("view.lines", "lines {start}–{end}"),
-        page: await ctx.t("view.page", "page {page}"),
-        slide: await ctx.t("view.slide", "slide {slide}"),
-        rows: await ctx.t("view.rows", "{sheet}, rows {start}–{end}"),
-        open: await ctx.t("view.open", "Open"),
         reading: await ctx.t("view.reading", "What search reads"),
         readingHint: await ctx.t(
           "view.readingHint",
@@ -73,9 +92,6 @@ export const views = () => [
         read: await ctx.t("view.read", "Files read: {count}"),
         notYet: await ctx.t("view.notYet", "Not read yet: the first search reads it"),
         meaning: await ctx.t("view.meaning", "found by meaning: {count} of {total}"),
-        byWords: await ctx.t("view.byWords", "Words"),
-        byParts: await ctx.t("view.byParts", "Parts"),
-        byMeaning: await ctx.t("view.byMeaning", "Meaning"),
         checked: await ctx.t("view.checked", "checked {when}"),
         unread: await ctx.t("view.unread", "Files not read: {count}"),
         more: await ctx.t("view.more", "and {count} more"),

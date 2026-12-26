@@ -106,12 +106,19 @@ const RUNNING = new Set(["queued", "running"]);
 // biome-ignore lint/suspicious/noExplicitAny: the harness's items, as JSON
 type Item = any;
 
+const idOf = (item: Item) => (item.callId ? { id: String(item.callId) } : {});
+
 /** A harness item as the assistant shows it, if it shows it. */
 function eventOf(item: Item, at: number): AgentEvent | undefined {
   if (item.kind === "message" && typeof item.text === "string")
     return { role: item.role === "user" ? "user" : "agent", text: item.text, at };
   if (item.kind === "tool_call")
-    return { role: "tool", text: `${item.name} ${JSON.stringify(item.args ?? {})}`, at };
+    return {
+      role: "tool",
+      text: `${item.name} ${JSON.stringify(item.args ?? {})}`,
+      at,
+      tool: { ...idOf(item), name: String(item.name), args: item.args ?? {} },
+    };
   // a call left waiting on an approval: the approval's own item says so
   if (item.kind === "tool_result" && item.isError && /^waiting on /.test(String(item.output ?? "")))
     return undefined;
@@ -120,6 +127,7 @@ function eventOf(item: Item, at: number): AgentEvent | undefined {
       role: "tool",
       text: `${item.isError ? "failed" : "answered"}: ${item.output ?? ""}`,
       at,
+      tool: { ...idOf(item), ok: !item.isError },
     };
   if (item.kind === "approval" || item.kind === "question")
     return { role: "agent", text: String(item.request?.reason ?? "waiting for an answer"), at };

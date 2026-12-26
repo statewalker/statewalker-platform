@@ -7,6 +7,7 @@
 
 import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
+import { EventSchema } from "@statewalker/fragment.assistant/api";
 import {
   type ChatSession,
   type ChatsApi,
@@ -25,17 +26,12 @@ const Session = s.object({
   created: s.number(),
   updated: s.number(),
 });
-const Event = s.object({
-  role: s.enum(["user", "agent", "tool"]),
-  text: s.string(),
-  at: s.number(),
-});
 
 /** Its stored state: each member's sessions (`sessions/<user>`), each session's events
  * (`events/<user>/<id>`), and the sequence the sessions' ids come from. */
 const state = {
   sessions: s.map(s.array(Session, { default: [] })),
-  events: s.map(s.array(Event, { default: [] })),
+  events: s.map(s.array(EventSchema, { default: [] })),
   next: s.integer({ default: 0 }),
 };
 type Ctx = ServerContext<typeof state>;

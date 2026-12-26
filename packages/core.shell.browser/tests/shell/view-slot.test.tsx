@@ -82,6 +82,11 @@ it("the link says why, and opens the view by itself", () => {
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
   expect(run).toHaveBeenCalledWith("workbench", {
     name: "run",
-    context: { page: expect.any(String), command: "x/show", args: { p: 1 } },
+    context: { page: expect.any(String), command: "x/show", args: { p: 1 }, show: true },
   });
+  // nothing to open again: only why
+  cleanup();
+  models.link = { reason: "Too large", open: "" };
+  render(<ClosedView {...props("link")} />);
+  expect(screen.queryByRole("button")).toBeNull();
 });

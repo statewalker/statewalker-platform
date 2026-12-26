@@ -9,8 +9,8 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, start, WikiViewer } from "../client/client.js";
-import { WIKI_VIEWER, wikiView } from "../src/api.js";
+import { activate, start, WikiAnswer, WikiViewer } from "../client/client.js";
+import { WIKI_ANSWER, WIKI_VIEWER, wikiView } from "../src/api.js";
 import fragment from "../src/index.js";
 
 const WIKI_VIEW = wikiView("alice");
@@ -91,6 +91,7 @@ it("is the client half the fragment declares; registers WikiViewer and the tab",
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(WIKI_VIEWER, WikiViewer);
+  expect(component).toHaveBeenCalledWith(WIKI_ANSWER, WikiAnswer);
   const info = surface.mock.calls[0]?.[0];
   expect(info).toMatchObject({ icon: "library", zone: "main" });
   expect(info.match(WIKI_VIEW)).toBe(true);
@@ -291,4 +292,16 @@ it("shows a member who only reads the answer and its sections, and no button tha
   expect(screen.getAllByRole("button", { name: labels.show }).length).toBeGreaterThan(0);
   for (const name of [labels.open, labels.save, labels.reindex])
     expect(screen.queryByRole("button", { name })).toBeNull();
+});
+
+it("draws an answer given elsewhere: its text, its sources, the section a chip shows", () => {
+  const { props, run } = clientWith({ labels, result: answer });
+  render(<WikiAnswer {...props} />);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  const [cited] = answer.citations;
+  fireEvent.click(screen.getByRole("button", { name: `[1] ${cited?.title}` }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, {
+    name: "cite",
+    context: { cite: cited?.cite },
+  });
 });

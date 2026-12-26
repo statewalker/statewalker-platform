@@ -35,5 +35,6 @@
   "session.remove": "Entfernen",
   "session.files": "Dateien und Ordner",
   "session.noFiles": "Keine Datei mit diesem Namen",
-  "session.placeholderFiles": "Fragen Sie etwas, @ nennt eine Datei"
+  "session.placeholderFiles": "Fragen Sie etwas, @ nennt eine Datei",
+  "session.failed": "Fehlgeschlagen"
 }

@@ -26,7 +26,7 @@ import {
   SendMessage,
   type Unsent,
 } from "./api.js";
-import { takeStopped, whose } from "./commands.js";
+import { shownSteps, takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -124,6 +124,9 @@ export const views = () => [
     title: "Chat",
     icon: "messages-square",
     on: [ChatsChanged],
+    // one for each tool's call: what it answered is shown there (`ShowAnswer`)
+    slots: ({ data }) =>
+      Object.fromEntries(shownSteps(data).flatMap(({ call }) => (call ? [[call, {}]] : []))),
     data: [
       "session",
       "events",
@@ -165,6 +168,7 @@ export const views = () => [
         you: await ctx.t("session.you", "You"),
         agent: await ctx.t("session.agent", "Agent"),
         tool: await ctx.t("session.tool", "Tool"),
+        failed: await ctx.t("session.failed", "Failed"),
         files: await ctx.t("session.files", "Files and folders"),
         noFiles: await ctx.t("session.noFiles", "No file of that name"),
         stopped: await ctx.t("session.stopped", "Stopped"),

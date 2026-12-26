@@ -4,8 +4,15 @@
 // they saw them); an action acts as its caller. One component of the
 // client half draws it; its actions run the wiki's commands, and a failure shows as `status`.
 
-import { type Ctx, Views, viewType, type Workspace } from "@statewalker/core.sdk";
-import { GetBlock } from "@statewalker/fragment.search/api";
+import {
+  type Ctx,
+  resultView,
+  type ViewDeclaration,
+  Views,
+  viewType,
+  type Workspace,
+} from "@statewalker/core.sdk";
+import { GetBlock, SEARCH_HITS } from "@statewalker/fragment.search/api";
 import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
 import {
   type Answer,
@@ -17,8 +24,10 @@ import {
   ListWikis,
   Reindex,
   SaveAnswer,
+  SearchWiki,
   type Snapshot,
   SnapshotsChanged,
+  WIKI_ANSWER,
   WIKI_TYPE,
   WIKI_VIEWER,
   WikiStore,
@@ -39,6 +48,7 @@ const readsOnly = (ctx: Ctx, user: string) => {
 /** The citations the view shows now: the answer's and the open snapshot's. */
 const citationsOf = (data: Record<string, unknown>): Citation[] => [
   ...((data.answer as Answer | null)?.citations ?? []),
+  ...((data.result as Answer | null)?.citations ?? []),
   ...((data.snapshot as Snapshot | null)?.answers ?? []).flatMap((a) => a.citations),
 ];
 
@@ -67,7 +77,66 @@ function watch(ctx: Ctx, id: string) {
   views.add(id);
 }
 
+/** The texts of an answer with its sources. */
+const answerLabels = async (ctx: Ctx) => ({
+  sources: await ctx.t("viewer.sources", "Sources"),
+  show: await ctx.t("viewer.show", "Show"),
+  open: await ctx.t("viewer.open", "Open"),
+  lines: await ctx.t("viewer.lines", "lines {start}–{end}"),
+  page: await ctx.t("viewer.page", "page {page}"),
+  slide: await ctx.t("viewer.slide", "slide {slide}"),
+  rows: await ctx.t("viewer.rows", "{sheet}, rows {start}–{end}"),
+  notCovered: await ctx.t(
+    "viewer.notCovered",
+    "Documents not read: {count}. The answer says nothing of them.",
+  ),
+  quoted: await ctx.t("viewer.quoted", "Quoted from the wikis: no model provider is set."),
+});
+
+/** Shows a cited section's text, as the caller: one they may not read is not shown. */
+const cite: NonNullable<ViewDeclaration["actions"]>[string] = async ({ object, input, ctx }) => {
+  const found = citationsOf(object.data).find((c) => c.cite === input.cite);
+  if (!found) return;
+  const { block } = await ctx.runtime.run(GetBlock, { uri: found.uri, key: found.section });
+  object.data.source = block ? { ...found, ...placeOf(block), text: block.text } : null;
+};
+
 export const views = () => [
+  // what the wikis answered, where a call shows it: in a chat, a page, a tab
+  resultView(Ask, {
+    icon: "library",
+    data: ["source", "labels", "reader"],
+    async load(object, ctx, { args }) {
+      object.data.title = args.question;
+      object.data.source ??= null;
+      object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.labels = await answerLabels(ctx);
+    },
+    components: () => [{ id: "root", component: WIKI_ANSWER }],
+    readerActions: ["cite"],
+    actions: { cite },
+  }),
+  // the sections found, drawn as what any search finds
+  resultView(SearchWiki, {
+    icon: "library",
+    data: ["labels", "reader"],
+    async load(object, ctx, { args, result }) {
+      object.data.title = args.query;
+      object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.labels = {
+        ...(await answerLabels(ctx)),
+        none: await ctx.t("viewer.nothing", "Nothing matches."),
+      };
+      object.data.result = {
+        results: result.results.map(({ wiki, section, ...found }) => ({
+          ...found,
+          key: section,
+          project: wiki,
+        })),
+      };
+    },
+    components: () => [{ id: "root", component: SEARCH_HITS }],
+  }),
   viewType({
     type: WIKI_TYPE,
     // its tab (core.sdk puts the translated title in `data.title`)
@@ -100,6 +169,7 @@ export const views = () => [
       object.data.busy ??= false;
       object.data.status ??= "";
       object.data.labels = {
+        ...(await answerLabels(ctx)),
         all: await ctx.t("viewer.all", "All wikis"),
         question: await ctx.t("viewer.question", "Ask the wikis"),
         ask: await ctx.t("viewer.ask", "Ask"),
@@ -107,9 +177,6 @@ export const views = () => [
         answer: await ctx.t("viewer.answer", "Answer"),
         saved: await ctx.t("viewer.saved", "Saved"),
         save: await ctx.t("viewer.save", "Save"),
-        sources: await ctx.t("viewer.sources", "Sources"),
-        show: await ctx.t("viewer.show", "Show"),
-        open: await ctx.t("viewer.open", "Open"),
         delete: await ctx.t("viewer.delete", "Delete"),
         reindex: await ctx.t("viewer.reindex", "Index again"),
         none: await ctx.t(
@@ -120,15 +187,7 @@ export const views = () => [
         empty: await ctx.t("viewer.empty", "Ask a question to see an answer with its sources."),
         report: await ctx.t("viewer.report", "Report"),
         answerKind: await ctx.t("viewer.answerKind", "Answer"),
-        lines: await ctx.t("viewer.lines", "lines {start}–{end}"),
-        page: await ctx.t("viewer.page", "page {page}"),
-        slide: await ctx.t("viewer.slide", "slide {slide}"),
-        rows: await ctx.t("viewer.rows", "{sheet}, rows {start}–{end}"),
         documents: await ctx.t("viewer.documents", "{count} documents"),
-        notCovered: await ctx.t(
-          "viewer.notCovered",
-          "Documents not read: {count}. The answer says nothing of them.",
-        ),
         unread: await ctx.t("viewer.unread", "Files not read: {count}"),
         more: await ctx.t("viewer.more", "and {count} more"),
         kind: await ctx.t("viewer.kind", "holds no text"),
@@ -136,7 +195,6 @@ export const views = () => [
         size: await ctx.t("viewer.size", "too large"),
         protected: await ctx.t("viewer.protected", "protected by a password"),
         unreadable: await ctx.t("viewer.unreadable", "its text can't be read here"),
-        quoted: await ctx.t("viewer.quoted", "Quoted from the wikis: no model provider is set."),
       };
     },
     components: () => [{ id: "root", component: WIKI_VIEWER }],
@@ -171,17 +229,7 @@ export const views = () => [
           object.data.busy = false;
         }
       },
-      /** Shows a cited section's text. */
-      async cite({ object, input, ctx }) {
-        const found = citationsOf(object.data).find((c) => c.cite === input.cite);
-        if (!found) return;
-        // as the caller: a section they may not read is not shown
-        const { block } = await ctx.runtime.run(GetBlock, {
-          uri: found.uri,
-          key: found.section,
-        });
-        object.data.source = block ? { ...found, ...placeOf(block), text: block.text } : null;
-      },
+      cite,
       async save({ object, ctx }) {
         const answer = object.data.answer as Answer | null;
         if (!answer) return;

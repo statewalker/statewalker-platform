@@ -22,7 +22,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 
 **View types**
 
-`org.statewalker.wiki/viewer`
+`org.statewalker.wiki/ask-result`, `org.statewalker.wiki/search-result`, `org.statewalker.wiki/viewer`
 
 **Menu items and keys**
 
@@ -39,7 +39,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 **Halves**
 
 - Server part (its fragment instance): `visible`, `saveSnapshot`, `snapshots`, `snapshot`, `deleteSnapshot`.
-- Client half (`../client/client.tsx`): the components `WikiViewer`.
+- Client half (`../client/client.tsx`): the components `WikiViewer`, `WikiAnswer`.
 
 **Requires**
 
@@ -54,6 +54,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 - The runtime asks for this, never a member: a change batch names no author, and the index is the runtime's. It reads every file as the runtime, and every search filters what it answers per caller (`access.check`, agents included). A long indexing goes on as the chain's own job, which only admins see.
 - A server part (`server.ts`) keeps the snapshots, so they survive the runtime's sleep, and tells which resources a caller may read (`access.check`).
 - The wiki viewer. The view object `wiki-<user>` (one per member) is opened by `show`, with the wikis as its caller sees them. Its client half (`client/client.tsx`, `WikiViewer`) draws it with `core.ui.view-shadcn` inside `webrun-views-react`'s tree: a wiki picker, an ask field, the answer with its citations as numbered chips and its sources, a cited section's text, and the saved answers and reports in tabs. When documents could not be read, it says how many, and lists them with why (the search's `unread`), which the page asks for itself: their names are never in the view's data. A source opens in its editor at the section cited, in a new tab with Ctrl or Command; a section shows only if the caller may read it. A viewer (a member who only reads) asks, and sees a source's text here; opening a file, saving and indexing again are not offered to them.
+- The views of its answers (`resultView`): `ask` shows the answer with its numbered citations and sources (`WikiAnswer`), `search` the sections found, as the search fragment draws them. Another view embeds them with a target, and a chat shows them under the agent's calls.
 - An agent plugin on the assistant's `AgentPlugin` point. It tells every session to search the wikis before reading files and to cite what it uses.
 - First questions for a new session, on the assistant's `Questions` point. They come from the documents' names alone (a client or a job several of them name, the latest quarter, the latest meeting, a todo list), so they are ready before anything is indexed. Names that say nothing give one question about each folder.
 

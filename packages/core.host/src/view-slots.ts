@@ -17,8 +17,11 @@ export const MAX_DEPTH = 3;
 /** How many views the slots of one outermost view hold, those in other slots included. */
 export const MAX_FILLINGS = 20;
 
+/** The longest answer drawn, as JSON. */
+export const MAX_RESULT = 256 * 1024;
+
 /** Why a call is not shown in a slot. */
-export type Closed = "repeated" | "deep" | "full";
+export type Closed = "repeated" | "deep" | "full" | "large";
 
 /** A view in a slot, as the hub's snapshot keeps it. */
 export interface Filling extends SlotTarget {
@@ -57,18 +60,27 @@ export const callKey = (command: string, args: unknown): string =>
 
 /** A view's own key: a file's address is in its id or its params. */
 export const viewKey = (ref: Pick<ViewRef, "id" | "params">): string =>
-  `view ${ref.id} ${stableJson(ref.params ?? {})}`;
+  isResultId(ref.id) ? `view ${ref.id}` : `view ${ref.id} ${stableJson(ref.params ?? {})}`;
+
+/** The id of the view of what a call answered: it stands for all of its params. */
+export const resultId = (call: { command: string; args: unknown }, result: unknown): string =>
+  `result:${hashOf([call.command, call.args ?? {}, result])}`;
+const isResultId = (id: string): boolean => /^(slot:[0-9a-z]+:)?result:/.test(id);
+
+/** FNV-1a over 64 bits: enough to tell the views and slots of a workspace apart. */
+function hashOf(value: unknown): string {
+  let h = 0xcbf29ce484222325n;
+  for (const ch of stableJson(value)) {
+    h ^= BigInt(ch.codePointAt(0) as number);
+    h = (h * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return h.toString(36);
+}
 
 /** The id of view `id` in a slot: a copy of its own. It ends with the view's id, so an address in
  * it is still seen where the runtime hides what a member may not read. */
 export function fillingId(target: SlotTarget, view: string, id: string): string {
-  // FNV-1a over 64 bits: enough to tell the slots of a workspace's open views apart
-  let h = 0xcbf29ce484222325n;
-  for (const ch of stableJson([target.in, target.slot, view])) {
-    h ^= BigInt(ch.codePointAt(0) as number);
-    h = (h * 0x100000001b3n) & 0xffffffffffffffffn;
-  }
-  return `slot:${h.toString(36)}:${id}`;
+  return `slot:${hashOf([target.in, target.slot, view])}:${id}`;
 }
 
 /** Whether `id` is one `fillingId` made. */

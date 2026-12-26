@@ -9,7 +9,7 @@
 // from the id written once.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
-import type { SessionEvent } from "@statewalker/fragment.assistant/api";
+import { EventSchema, type SessionEvent } from "@statewalker/fragment.assistant/api";
 
 export type { SessionEvent };
 
@@ -33,10 +33,7 @@ const SessionSchema = s.object({
 export type ChatSession = Infer<typeof SessionSchema>;
 
 const EventsSchema = s.object({
-  events: s.array(
-    s.object({ role: s.enum(["user", "agent", "tool"]), text: s.string(), at: s.number() }),
-    { description: "The session's events, oldest first" },
-  ),
+  events: s.array(EventSchema, { description: "The session's events, oldest first" }),
 });
 const Id = s.string({ description: "The session's id (from list)" });
 const Surface = s.object({ surfaceId: s.string({ description: "The view's surface" }) });
@@ -156,6 +153,19 @@ export const OpenSession = command("open", {
   input: { id: Id },
   output: Surface,
   errors: { "not-found": NotFound },
+});
+/** Shows what a tool of a session answered, in the session's view: as its command's results are drawn
+ * (`resultView`). The command is not run again. */
+export const ShowAnswer = command("show-answer", {
+  title: "Show a Tool's Answer",
+  access: "read",
+  input: {
+    view: s.string({ description: "The session's view (its surface)" }),
+    call: s.string({ description: "The call there (its slot)" }),
+  },
+  output: s.object({
+    shown: s.boolean({ description: "Whether it can be drawn: its text is all there is, else" }),
+  }),
 });
 /** Opens the Sessions view. */
 export const ShowSessions = command("sessions", {

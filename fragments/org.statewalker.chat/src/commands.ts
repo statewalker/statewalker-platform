@@ -12,7 +12,14 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
-import { FirstQuestions, RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
+import {
+  answerOf,
+  FirstQuestions,
+  RunTurn,
+  type SessionEvent,
+  StopTurn,
+  stepsOf,
+} from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -30,6 +37,7 @@ import {
   SESSIONS_TYPE,
   SendMessage,
   SessionHistory,
+  ShowAnswer,
   ShowSessions,
   StopSession,
   sessionsView,
@@ -59,6 +67,13 @@ const stopKey = (scope: CommandScope, id: string) => JSON.stringify([whose(scope
 /** Whether session `id`'s turn was stopped, forgetting it. */
 export const takeStopped = (scope: CommandScope, id: string): boolean =>
   stopped.get(scope.workspace)?.delete(stopKey(scope, id)) ?? false;
+
+/** What a session's view shows: its events, then the turn that runs. */
+export const shownSteps = (data: Record<string, unknown>) =>
+  stepsOf([
+    ...((data.events ?? []) as SessionEvent[]),
+    ...((data.current ?? []) as SessionEvent[]),
+  ]);
 
 type OnOne =
   | typeof SendMessage
@@ -169,6 +184,23 @@ export const commands = () => [
   command(OpenSession, async (ctx, { id }) => {
     await theirs(ctx, OpenSession, id);
     return openSession(ctx, id);
+  }),
+  // a command, not an action of the view: those wait for the turn that runs
+  command(ShowAnswer, async (ctx, { view, call }) => {
+    const views = ctx.get(Views);
+    const open = await views.get(view);
+    // a session's view is its member's alone
+    if (open?.type !== SESSION_TYPE || open.params.user !== whose(ctx)) return { shown: false };
+    const step = shownSteps(open.data).find((s) => s.call === call);
+    const result = step && answerOf(step);
+    const { command: id, args } = step?.event.tool ?? {};
+    if (!id || result === undefined) return { shown: false };
+    const { caller } = ctx;
+    const shown = await views.show?.(
+      { command: id, args, result, ...(caller ? { caller } : {}) },
+      { slot: call, in: view },
+    );
+    return { shown: !!shown };
   }),
   command(
     ShowSessions,

@@ -46,6 +46,7 @@ import {
   type Citation,
   type Snapshot,
   type SnapshotInfo,
+  WIKI_ANSWER,
   WIKI_VIEW_PREFIX,
   WIKI_VIEWER,
   type Wiki,
@@ -153,6 +154,21 @@ function Sources({ citations, labels, run }: { citations: Citation[]; labels: La
   );
 }
 
+/** An answer's text with its sources, and what it says nothing of. */
+function AnswerBody({ answer, labels, run }: { answer: Answer; labels: Labels; run: Run }) {
+  return (
+    <>
+      <AnswerText answer={answer} run={run} />
+      <Sources citations={answer.citations} labels={labels} run={run} />
+      {answer.unread ? (
+        <p className="text-sm text-muted-foreground">
+          {fill(labels.notCovered, { count: answer.unread })}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function AnswerCard({
   answer,
   labels,
@@ -174,13 +190,7 @@ function AnswerCard({
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <AnswerText answer={answer} run={run} />
-        <Sources citations={answer.citations} labels={labels} run={run} />
-        {answer.unread ? (
-          <p className="text-sm text-muted-foreground">
-            {fill(labels.notCovered, { count: answer.unread })}
-          </p>
-        ) : null}
+        <AnswerBody answer={answer} labels={labels} run={run} />
         {onSave && !reader && answer.citations.length > 0 && (
           <Button size="sm" variant="outline" className="self-start" onClick={onSave}>
             <Icon name="save" plain />
@@ -323,6 +333,30 @@ function Saved({
   );
 }
 
+/** What the wikis answered, where a call shows it. */
+export function WikiAnswer({ client, surfaceId }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  const labels = (model.labels ?? {}) as Labels;
+  const answer = model.result as Answer | undefined;
+  const source = (model.source ?? null) as (Citation & { text: string }) | null;
+  if (!answer) return null;
+  return (
+    <Reader.Provider value={model.reader === true}>
+      <div className="flex flex-col gap-3">
+        {answer.mode === "extractive" && answer.citations.length > 0 && (
+          <p className="text-sm text-muted-foreground">{labels.quoted}</p>
+        )}
+        <AnswerBody
+          answer={answer}
+          labels={labels}
+          run={(name, context = {}) => runOn(client, surfaceId, name, context)}
+        />
+        {source && <SourceCard source={source} labels={labels} />}
+      </div>
+    </Reader.Provider>
+  );
+}
+
 export function WikiViewer({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
@@ -426,6 +460,7 @@ export function start(context: ClientContext): void {
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(WIKI_VIEWER, WikiViewer);
+  renderer.component?.(WIKI_ANSWER, WikiAnswer);
   renderer.surface?.({
     match: (id) => id.startsWith(WIKI_VIEW_PREFIX),
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Wiki"),

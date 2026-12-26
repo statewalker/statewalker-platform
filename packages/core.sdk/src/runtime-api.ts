@@ -111,6 +111,9 @@ export interface CallPlace {
 
 /** The place of a call the hub admitted (`ViewsApi.admit`). */
 export interface AdmittedPlace extends CallPlace {
+  /** Told what the call answered: its command's result view shows it there (`resultView`), or a
+   * plain table, unless the call opened a view itself. */
+  show?(result: unknown): Promise<unknown>;
   /** Told once the call ended, done or failed: what its views take the place of goes now. */
   end?(): void;
 }
@@ -132,6 +135,16 @@ export interface ViewsApi {
     call: { command: string; args: unknown; caller?: string },
     at?: CallPlace,
   ): Promise<AdmittedPlace | undefined>;
+  /** Shows at `target` what `call`, run before, answered (a tool's call in a chat), without running
+   * it again: by its command's result view (`resultView`), or as a plain table. To `caller` alone.
+   * Returns the view's id; undefined when it is not shown: the target is not there, the command is
+   * unknown, or its answer is not what it answers now. A link says so where there is no room.
+   * Absent where no hub keeps slots. */
+  show?(
+    call: { command: string; args: unknown; result: unknown; caller?: string },
+    target: ViewTarget,
+    at?: CallPlace,
+  ): Promise<string | undefined>;
   /** Reloads it, and its copies in slots. */
   reload(id: string): Promise<void>;
   close(id: string): void;

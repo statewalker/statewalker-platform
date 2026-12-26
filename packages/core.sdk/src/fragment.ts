@@ -693,9 +693,12 @@ export async function runAt<R>(
   if (!options?.target || !views?.admit) return go(at);
   const admitted = await views.admit(options.target, call, at);
   if (!admitted) return undefined;
-  const { end, ...place } = admitted;
+  const { end, show, ...place } = admitted;
   try {
-    return await go(place);
+    const result = await go(place);
+    // the call is done: that its answer can't be drawn is no failure of its own
+    await show?.(result).catch(() => {});
+    return result;
   } finally {
     end?.();
   }
@@ -961,6 +964,44 @@ export const viewType = ({ on, ...type }: ViewDeclaration): ViewTypeContribution
         }
       : {}),
   }) as ViewTypeContribution;
+
+/** The type of the view that shows what command `id` answers (`resultView`). */
+export const resultType = (id: string): string => `${id}-result`;
+
+/** How a command's result is drawn: a view type whose data holds the call's `args` and `result`. */
+export type ResultViewDeclaration<K extends AnyCommandToken> = Omit<
+  ViewDeclaration,
+  "type" | "load"
+> & {
+  /** Adds what the drawing needs beside them (its texts, say). */
+  load?: (
+    object: ViewObject,
+    ctx: Ctx,
+    call: { args: ArgsOf<K>; result: ResultOf<K> },
+  ) => void | Promise<void>;
+};
+
+/** The view of what `token`'s command answers, for a command that opens none itself: shown where a
+ * call names a target (`runtime.run(Command, args, { target })`), or for an answer kept from before
+ * (`ViewsApi.show`). A command of the fragment's own. Without one, the runtime draws the answer as
+ * a plain table. */
+export function resultView<K extends AnyCommandToken>(
+  token: K,
+  { load, data, ...type }: ResultViewDeclaration<K>,
+): ViewTypeContribution {
+  return viewType({
+    title: token.title,
+    ...type,
+    type: resultType(token.id),
+    data: ["args", "result", ...(data ?? [])],
+    async load(object, ctx) {
+      const { args, result } = object.params as { args: ArgsOf<K>; result: ResultOf<K> };
+      object.data.args = args;
+      object.data.result = result;
+      await load?.(object, ctx, { args, result });
+    },
+  });
+}
 
 export interface ProvideOptions<T, L extends Level> {
   level: L;
@@ -1623,6 +1664,7 @@ function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
           close: (id) => views.close(its(id)),
           get: (id) => views.get(its(id)),
           update: (id, fields, options) => views.update(its(id), fields, options),
+          ...(views.show ? { show: (call, to) => views.show?.(call, to, at) as never } : {}),
         };
         bound.set(token.id, placed);
         return placed as unknown as T;

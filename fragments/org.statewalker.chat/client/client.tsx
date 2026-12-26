@@ -4,7 +4,7 @@
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { runOn, Slot, useInSlot, useModel } from "@statewalker/core.shell.browser";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +29,7 @@ import {
   ScrollArea,
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
+import { answerOf, type SessionStep, stepsOf } from "@statewalker/fragment.assistant/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {
@@ -39,6 +40,7 @@ import {
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
+  ShowAnswer,
   StopSession,
   type Unsent,
 } from "../src/api.js";
@@ -57,27 +59,80 @@ const toolCall = (text: string) => {
     : { name: text.slice(0, space), args: text.slice(space + 1) };
 };
 
-function ToolCall({ text, label }: { text: string; label: string }) {
-  const { name, args } = toolCall(text);
+/** What a call is about, in a few words: its first text argument (what was searched, asked). */
+const about = (args: unknown): string =>
+  String(Object.values((args ?? {}) as object).find((v) => typeof v === "string" && v) ?? "");
+
+/** A tool's call, folded: unfolded, what it answered, drawn as its command's results are (in the
+ * call's slot), or as text where the runtime can't draw it. */
+function ToolCall({
+  step,
+  labels,
+  chosen,
+  toggle,
+  view,
+}: {
+  step: SessionStep;
+  labels: Labels;
+  /** Whether it was unfolded here; not touched yet, it is as the runtime has it. */
+  chosen?: boolean;
+  toggle: (open: boolean) => void;
+  view: ComponentProps;
+}) {
+  const { event, answer, call = "" } = step;
+  const { name, args } = toolCall(event.text);
+  const { title, args: given } = event.tool ?? {};
+  const { client, surfaceId } = view;
+  const drawable = answerOf(step) !== undefined;
+  const filled = useInSlot(view, call);
+  const shown = filled.length > 0;
+  // shown already (in another tab of the member's, or before the page was loaded again)
+  const open = chosen ?? shown;
+  const [plain, setPlain] = useState(false);
+  const ask = open && drawable && !shown && !plain;
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    Promise.resolve(page?.run(ShowAnswer.id, { view: surfaceId, call }))
+      .then((r) => live && !(r as { shown?: boolean } | undefined)?.shown && setPlain(true))
+      .catch(() => live && setPlain(true));
+    return () => {
+      live = false;
+    };
+  }, [ask, surfaceId, call]);
+  const change = (next: boolean) => {
+    toggle(next);
+    setPlain(false);
+    // folded, it leaves its room to others
+    if (!next) for (const id of filled) runOn(client, id, "close");
+  };
   return (
-    <Collapsible className="max-w-[85%] self-start rounded-md border bg-card px-3 py-2 text-sm">
-      <CollapsibleTrigger className="flex items-center gap-2 text-start">
-        <Badge variant="secondary">{label}</Badge>
-        <span className="font-mono text-xs">{name}</span>
+    <Collapsible open={open} onOpenChange={change} className="w-full min-w-0 self-start text-sm">
+      <CollapsibleTrigger className="flex max-w-full items-center gap-2 rounded-md px-1 py-0.5 text-start text-muted-foreground hover:text-foreground">
+        <Icon name={open ? "chevron-down" : "chevron-right"} plain />
+        <span className="sr-only">{labels.tool}: </span>
+        <span className={cn("shrink-0", !title && "font-mono text-xs")}>{title ?? name}</span>
+        <span className="truncate">{about(given)}</span>
+        {answer?.tool?.ok === false && (
+          <Badge variant="destructive" className="shrink-0">
+            {labels.failed}
+          </Badge>
+        )}
       </CollapsibleTrigger>
-      {args && (
-        <CollapsibleContent>
-          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">
-            {args}
+      <CollapsibleContent className="ps-7 pt-1">
+        {drawable && !plain ? (
+          <Slot {...view} props={{ name: call }} />
+        ) : (
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">
+            {[args, answer?.text].filter(Boolean).join("\n")}
           </pre>
-        </CollapsibleContent>
-      )}
+        )}
+      </CollapsibleContent>
     </Collapsible>
   );
 }
 
 function Message({ event, labels }: { event: SessionEvent; labels: Labels }) {
-  if (event.role === "tool") return <ToolCall text={event.text} label={labels.tool ?? "Tool"} />;
   const mine = event.role === "user";
   return (
     <div
@@ -184,11 +239,17 @@ function Files({
  * (`current`, its text growing as it streams), then what is not answered or waits its turn; a
  * composer that runs `send`, and beside it Stop while a turn runs: the command, not an action of
  * the view, which would wait for `send` to end. */
-export function ChatSession({ client, surfaceId }: ComponentProps) {
+export function ChatSession(view: ComponentProps) {
+  const { client, surfaceId } = view;
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const events = (model.events ?? []) as SessionEvent[];
   const current = (Array.isArray(model.current) ? model.current : []) as SessionEvent[];
+  const steps = stepsOf([...events, ...current]);
+  // the tool calls folded or unfolded here, by name: they stay so when their turn ends
+  const [unfolded, setUnfolded] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const unfold = (call: string, open: boolean) =>
+    setUnfolded((all) => new Map(all).set(call, open));
   const questions = (model.questions ?? []) as string[];
   const busy = model.busy === true;
   // the agent's text of the running turn, once it starts to come
@@ -308,7 +369,8 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
   };
   return (
     <div className="flex h-full min-h-64 flex-col gap-2">
-      <ScrollArea className="min-h-0 flex-1 rounded-md border">
+      {/* a scroll area lays its content out as a table, as wide as its longest line */}
+      <ScrollArea className="min-h-0 flex-1 rounded-md border [&>div>div]:!block">
         <div className="flex flex-col gap-3 p-3">
           {events.length === 0 &&
             !busy &&
@@ -333,12 +395,20 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
                 ))}
               </div>
             )}
-          {events.map((event, i) => (
-            <Message key={`${event.at}-${i}`} event={event} labels={labels} />
-          ))}
-          {current.map((event, i) => (
-            <Message key={`current-${i}`} event={event} labels={labels} />
-          ))}
+          {steps.map((step, i) =>
+            step.event.role === "tool" ? (
+              <ToolCall
+                key={step.call ?? `tool-${i}`}
+                step={step}
+                labels={labels}
+                chosen={unfolded.get(step.call ?? `tool-${i}`)}
+                toggle={(open) => unfold(step.call ?? `tool-${i}`, open)}
+                view={view}
+              />
+            ) : (
+              <Message key={`${step.event.at}-${i}`} event={step.event} labels={labels} />
+            ),
+          )}
           {stopped && !busy && (
             <p className="self-start text-xs text-muted-foreground">{labels.stopped}</p>
           )}

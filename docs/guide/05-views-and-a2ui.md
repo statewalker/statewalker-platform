@@ -448,6 +448,34 @@ that shows less in a slot reads `ctx.target`.
   a subscription that outlives the call uses, with the id `open` returned. A view's `update` reaches
   its copies in slots too with `{ copies: true }`.
 
+**What a command answers can be shown too**, when it opens no view itself. Run with a target, its
+result is drawn there: by the result view its fragment contributes, else as a plain table made from
+the answer's own shape. The search draws its hits so, in
+`fragments/org.statewalker.search/src/views.ts`:
+
+```ts
+  resultView(Search, {
+    icon: "search",
+    data: ["labels", "reader"],
+    async load(object, ctx, { args }) {
+      object.data.title = args.query;
+      // …
+      object.data.labels = await hitLabels(ctx);
+    },
+    components: () => [{ id: "root", component: SEARCH_HITS }],
+  }),
+```
+
+- `resultView(Command, …)` is a view type for a command of the same fragment: its data holds the
+  call's `args` and `result`, and `load` adds what else the drawing needs.
+- Nothing is drawn for an empty answer, or one that only names the view it opened (`surfaceId`). An
+  answer over 256 KiB gives a line that says so.
+- **An answer kept from before** is shown with `ctx.get(Views).show?.({ command, args, result, caller },
+  target)`, and the command does not run again. The chat shows the calls of its agent so
+  (`ShowAnswer`, `fragments/org.statewalker.chat/src/commands.ts`): what is drawn is what the agent
+  got, a write is not repeated and no model is asked twice. An answer that no longer fits its
+  command's `output` is not shown.
+
 A view never ends up inside itself. The hub records what is in what, and these stop a chain of
 views; `run` then answers `undefined`, and a line with an *Open* button stands in the slot:
 
@@ -518,7 +546,9 @@ The second tab, after the first typed "Grace" and pressed Greet; it typed and pr
 | Editor helpers | `Editor`, `editorRef`, `watchesOwn`, `editorHead`, `editorConflict` | `packages/core.sdk/src/a2ui-views.ts` | today |
 | View hub | `RuntimeViews`, `audienceOf` | `packages/core.host/src/runtime-views.ts` | today |
 | Targets | `runtime.run(Token, args, { target })`, `ctx.target`: `{ slot, in }` or a `ViewPlace` | `packages/core.sdk/src/views.ts` | today |
-| Slots | `Slots`, `MAX_DEPTH`, `MAX_FILLINGS` | `packages/core.host/src/view-slots.ts` | today |
+| `resultView` | `resultView(Command, { title?, icon?, data?, load?, components, actions? })` | `packages/core.sdk/src/fragment.ts` | today |
+| Answers shown | `Views.show?({ command, args, result, caller }, target)` | `packages/core.sdk/src/runtime-api.ts` | today |
+| Slots | `Slots`, `MAX_DEPTH`, `MAX_FILLINGS`, `MAX_RESULT` | `packages/core.host/src/view-slots.ts` | today |
 | Field policies | `draft`, `versioned`, `continuous` | `@statewalker/webrun-views` | today |
 | Size guard | warn above 256 KiB, refuse above 960 KiB | `@statewalker/webrun-views` (`wire/size.ts`) | today |
 | Title and icon on the surface | the hub sends the view type's `title` and `icon` | `packages/core.host/src/runtime-views.ts` | today |

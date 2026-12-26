@@ -7,15 +7,12 @@
 
 import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import { type SessionEvent, TranscriptChanged, type TranscriptsApi } from "./api.js";
+import { EventSchema, type SessionEvent, TranscriptChanged, type TranscriptsApi } from "./api.js";
 
 /** The events kept, the newest. */
 const KEEP = 200;
 
-const Events = s.array(
-  s.object({ role: s.enum(["user", "agent", "tool"]), text: s.string(), at: s.number() }),
-  { default: [] },
-);
+const Events = s.array(EventSchema, { default: [] });
 
 /** Its stored state: each member's transcript (`events/<user>`), and the runtime's own work's
  * (`own`; before typed state, the key `events`, which a family's name now holds). */
