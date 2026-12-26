@@ -1,4 +1,4 @@
-// The Chat installed on a server (../SERVER.md, statewalker/statewalker-platform#696), by its own
+// The Chat installed on a server (../server/README.md, statewalker/statewalker-platform#696), by its own
 // commands: a new installation, its first person let in by a link, a copy made while it is stopped,
 // and the copy brought back elsewhere, which signs the same person in and answers the same question
 // with the same citations.

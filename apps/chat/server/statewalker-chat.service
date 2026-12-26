@@ -1,4 +1,4 @@
-# The Chat as a systemd service (../SERVER.md): copy to /etc/systemd/system/
+# The Chat as a systemd service (README.md): copy to /etc/systemd/system/
 [Unit]
 Description=StateWalker Chat
 After=network-online.target

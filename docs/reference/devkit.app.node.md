@@ -70,7 +70,7 @@ A `HostApp` describes the application:
 
 `serve(app, host, port)` serves the page for a person on `node`, `cellb` or `browser`. Its data is kept in the application's `data/` folder.
 
-`serverCommand(app, args)` installs the application on a server, on CellB on Node over its deployment build: `init`, `start`, `invite`, `backup` and `restore`, each on one folder that holds the installation's settings and data. [The Chat's guide](../../apps/chat/SERVER.md) uses it. `startServer(app, folder)` is its `start` in this process.
+`serverCommand(app, args)` installs the application on a server, on CellB on Node over its deployment build: `init`, `start`, `invite`, `backup` and `restore`, each on one folder that holds the installation's settings and data. [The Chat's guide](../../apps/chat/server/README.md) uses it. `startServer(app, folder)` is its `start` in this process.
 
 `pageScreenshots(app, shots)` takes one picture per shot, `{ name, query?, viewport?, act? }`, into `tests/screenshots/`.
 

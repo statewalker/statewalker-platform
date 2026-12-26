@@ -102,7 +102,7 @@ Keep a copy on another machine too. It holds everything, so keep it as secret as
 | The vaults, sealed: each still needs its owner's password or passkey | The passwords and passkeys |
 | The people and the public keys they sign in with, invites and the server's own key | The people's own keys, which stay in their browsers |
 
-`exportRuntime` of the [HTTP API](../../docs/reference/http-api.md) is not a backup: it gives one
+`exportRuntime` of the [HTTP API](../../../docs/reference/http-api.md) is not a backup: it gives one
 workspace's configuration and stored files, to make another one from. It leaves out the
 members, chats, vault and people.
 

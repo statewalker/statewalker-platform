@@ -1,4 +1,4 @@
-// The Chat on a server (SERVER.md): `node scripts/server.ts init|start|invite|backup|restore`, over
+// The Chat on a server (../server/README.md): `node scripts/server.ts init|start|invite|backup|restore`, over
 // what `node scripts/build.ts` built (@statewalker/devkit.app.node/hosts, `serverCommand`).
 
 import { serverCommand } from "@statewalker/devkit.app.node/hosts";

@@ -69,7 +69,7 @@ pnpm browser          # its page on the browser host, as CI runs it
 pnpm screenshots      # its views into tests/screenshots/
 ```
 
-**On a server**, for a team: [SERVER.md](SERVER.md), from an empty machine to the first person, with backup,
+**On a server**, for a team: [the guide](server/README.md), from an empty machine to the first person, with backup,
 restore and upgrade. The host is CellB on Node: one process and one folder, which runs all of the
 Chat, agents and jobs included.
 
@@ -124,8 +124,8 @@ application.ts          chatApp: its fragments, brand, setting defaults and init
 catalog.ts              what its hosts can run: the application, its fragments, their sidecars
 src/hosts/entry-*.ts    the Worker per host: workerd (and Cloudflare), CellB on Node, CellB in a tab
 wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
-scripts/server.ts       the Chat on a server: init, start, invite, backup, restore (SERVER.md)
-server/                 what a server is given: its systemd service and its Caddyfile
+scripts/server.ts       the Chat on a server: init, start, invite, backup, restore
+server/                 the guide for a server, its systemd service and its Caddyfile
 web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
 scripts/build.ts        workerd/ and web/build/ (PDFium vendored); the application as devkit's hosts run it
 scripts/run.ts          `browser`: its page opens on its layout; `serve [node|cellb|browser] [port]`: its
