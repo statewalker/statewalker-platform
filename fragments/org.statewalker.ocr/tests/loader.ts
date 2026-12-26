@@ -28,7 +28,10 @@ parentPort.on("message", async ({ url, method, headers, body }) => {
 export function threads({
   never = () => false,
   ends = () => false,
-}: { never?: (ask: string) => boolean; ends?: (ask: string) => boolean } = {}) {
+}: {
+  never?: (ask: string) => boolean;
+  ends?: (ask: string) => boolean;
+} = {}) {
   const running = new Set<Worker>();
   const asked: { pages: number[]; languages: [string, number][] }[] = [];
   const loader: WorkerLoader = {
@@ -54,7 +57,7 @@ export function threads({
             thread = its;
             running.add(its);
             its.once("exit", () => running.delete(its));
-            const ask = (init?.headers as Record<string, string>)["x-ask"] ?? "";
+            const ask = (init?.headers as Record<string, string> | undefined)?.["x-ask"] ?? "";
             asked.push(JSON.parse(ask));
             return new Promise<Response>((resolve, reject) => {
               its.once("message", ({ status, text }) => resolve(new Response(text, { status })));

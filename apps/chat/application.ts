@@ -10,6 +10,7 @@ import { ID as BUILD } from "@statewalker/fragment.build/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { ID as OCR } from "@statewalker/fragment.ocr/api";
 import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
@@ -37,6 +38,8 @@ export const chatApp: Application = {
     IMAGE,
     OFFICE,
     PDF,
+    // the text of scanned pages and pictures, for the search
+    OCR,
     AGENTS,
     ASSISTANT,
     CHAT,

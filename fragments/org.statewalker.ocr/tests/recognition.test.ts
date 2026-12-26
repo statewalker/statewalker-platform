@@ -117,7 +117,13 @@ async function app(
 ) {
   const { loader, running, asked } = threads(how);
   const its = await testApplication(
-    [l10n, workbench, withServer(filesRuntime, filesServer), withServer(runtimeHalf, server), scans],
+    [
+      l10n,
+      workbench,
+      withServer(filesRuntime, filesServer),
+      withServer(runtimeHalf, server),
+      scans,
+    ],
     {
       owner: "alice",
       bindings: { loader },
@@ -128,7 +134,9 @@ async function app(
   const write = (uri: string, bytes: Buffer) =>
     its.run(WriteFile, { uri, base64: bytes.toString("base64") });
   const read = async (uri: string): Promise<string> =>
-    JSON.stringify(await its.run(ReadDocument, { uri }).catch((e) => ({ failed: e.data ?? String(e) })));
+    JSON.stringify(
+      await its.run(ReadDocument, { uri }).catch((e) => ({ failed: e.data ?? String(e) })),
+    );
   /** What is read once the recognition is done. */
   const done = (uri: string) =>
     vi.waitFor(

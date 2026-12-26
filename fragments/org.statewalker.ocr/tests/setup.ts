@@ -16,5 +16,11 @@ export default function setup() {
   if (!existsSync(join(root, "src/generated/reader.js")))
     node(join(root, "scripts/build-reader.mjs"));
   if (!existsSync(join(APPLICATION, "shipped/org.statewalker.ocr/manifest.json")))
-    node("--experimental-strip-types", join(root, "scripts/ship-ocr.ts"), APPLICATION, "eng", "deu");
+    node(
+      "--experimental-strip-types",
+      join(root, "scripts/ship-ocr.ts"),
+      APPLICATION,
+      "eng",
+      "deu",
+    );
 }

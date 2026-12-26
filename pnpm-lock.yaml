@@ -691,6 +691,9 @@ importers:
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.markdown
+      '@statewalker/fragment.ocr':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.ocr
       '@statewalker/fragment.office':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.office
@@ -1178,6 +1181,9 @@ importers:
       '@statewalker/fragment.notes-export':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.notes-export
+      '@statewalker/fragment.ocr':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.ocr
       '@statewalker/fragment.pdf':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.pdf

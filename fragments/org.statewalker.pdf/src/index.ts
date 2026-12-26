@@ -10,11 +10,11 @@
 // catalog component to the `catalog` point) and apps/files' editors chosen by MIME type.
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
+import { TextRecognition } from "@statewalker/fragment.ocr/api";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { readBytes, Unreadable } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { TextRecognition } from "@statewalker/fragment.ocr/api";
 import { ID, PDF_VIEWER, PdfReader, type PdfReaderApi } from "./api.js";
 import { pdfDocument } from "./document.js";
 import { fileInfo } from "./file-info.js";

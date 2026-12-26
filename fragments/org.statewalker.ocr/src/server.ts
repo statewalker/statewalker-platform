@@ -280,8 +280,7 @@ const methods = {
       );
     if (typeof answer === "object") {
       for (const [page, paragraphs] of answer.pages) keep(page, paragraphs);
-      if (answer.language)
-        sql("UPDATE file SET language = ? WHERE key = ?", answer.language, key);
+      if (answer.language) sql("UPDATE file SET language = ? WHERE key = ?", answer.language, key);
       return answer.pages.length;
     }
     if (!alone) {

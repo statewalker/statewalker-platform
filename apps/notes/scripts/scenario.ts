@@ -136,6 +136,7 @@ export async function scenario({
     "org.statewalker.search",
     "system.explorer",
     "org.statewalker.pdf",
+    "org.statewalker.ocr",
     "org.statewalker.notes",
     IMAGE,
   ]);

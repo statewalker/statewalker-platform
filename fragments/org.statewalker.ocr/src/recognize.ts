@@ -2,7 +2,7 @@
 // a page takes seconds of a processor.
 
 import { createOCREngine, layoutFlags, type OCREngine } from "tesseract-wasm";
-import { type Word, sureness } from "./paragraphs.js";
+import { sureness, type Word } from "./paragraphs.js";
 import { type Gray, rowsOf, turned } from "./pixels.js";
 
 /** A page is read in bands of about so many pixels, as the memory Tesseract takes for one is never

@@ -1,7 +1,7 @@
 # Notes
 
 A notes application: browse files in the explorer, write notes as rich text saved as Markdown, see
-what links to a note, search by words and by meaning, read PDFs, and keep quick notes in a list. Its cross-host scenario also runs the platform's whole model
+what links to a note, search by words and by meaning, read PDFs, find scans and pictures by their text, and keep quick notes in a list. Its cross-host scenario also runs the platform's whole model
 on notes runtimes, on every host the platform supports.
 
 ## Provides
@@ -9,7 +9,7 @@ on notes runtimes, on every host the platform supports.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.notes`, "Notes", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.notes/show`.
 
@@ -55,6 +55,7 @@ pnpm install                 # at the repository's root
 pnpm --filter "@statewalker/notes.app^..." run build   # the workspace packages it imports, once and after changing them
 cd apps/notes
 pnpm model                   # once: the model of search by meaning, 67 MB into shipped/ (optional)
+pnpm run ocr eng deu         # once: text recognition with its languages, 7 MB into shipped/ (optional)
 pnpm build                   # workerd/ and web/build/
 pnpm test                    # Vitest: adapter rules, runtime checks, the scenario in process
 pnpm run typecheck           # tsc, including tests/token-types.ts, which must fail where marked
@@ -187,7 +188,7 @@ Its `tests/` run on Node in the `ci` job:
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

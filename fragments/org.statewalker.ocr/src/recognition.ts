@@ -67,7 +67,9 @@ export async function part(ws: Workspace, server: RecognizerApi): Promise<Part> 
     const { key, uris, left } = turn;
     if (turn.read) {
       for (const uri of uris)
-        await readAgain(ws, uri).catch((e) => console.error(`${ID}: ${uri} was not read again:`, e));
+        await readAgain(ws, uri).catch((e) =>
+          console.error(`${ID}: ${uri} was not read again:`, e),
+        );
       await server.told(key);
       return { done: false, count: 0, left };
     }

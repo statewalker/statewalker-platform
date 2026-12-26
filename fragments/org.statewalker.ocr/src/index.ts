@@ -5,14 +5,19 @@
 
 import { adapter, defineFragment, Jobs, provide, setting } from "@statewalker/core.sdk";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
-import { blocksToMarkdown, documentOf, readBytes, Unreadable } from "@statewalker/system.files/content";
+import {
+  blocksToMarkdown,
+  documentOf,
+  readBytes,
+  Unreadable,
+} from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, PICTURES, RECOGNIZE, TextRecognition, type TextRecognitionApi } from "./api.js";
 import { ocrHelp } from "./help.js";
 import { LIMITS } from "./limits.js";
 import { part, recognize } from "./recognition.js";
-import { type RecognizerApi, type server } from "./server.js";
+import type { RecognizerApi, server } from "./server.js";
 import { Recognizer } from "./tokens.js";
 
 export default defineFragment({
