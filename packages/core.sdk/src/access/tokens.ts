@@ -8,6 +8,7 @@
 //   check if time($t), expires($e), $t < $e;
 // Its holder narrows it with more blocks (`attenuate`): an agent's token adds checks such as
 //   check if operation("run"), command($c), class($c, "read"), exposed($c, "agent");
+// A block's checks have no regular expression (`slows`): such a token is refused.
 // A block can add checks but never rights: the authorizer trusts the first block and its own
 // facts only, so a `user(…)` or a `right(…)` in a later block counts for nothing.
 //
@@ -120,22 +121,35 @@ export function revocationId(token: string, publicKey: string): string {
 export function revocationOf(token: string, publicKey: string): Revocation {
   const { verified } = verifyToken(token, publicKey);
   const ids = verified.revocationIds;
-  const expires = read(verified, "e($e) <- expires($e)");
+  const expires = saidIn(verified, "expires")[0]?.[0];
   return { id: ids[ids.length - 1] as string, expires: Number(expires) * 1000 };
 }
 
-const read = (verified: VerifiedBiscuit, rule: string): unknown => {
-  const term = verified.evaluate("allow if true;").query(rule)[0]?.terms[0];
-  return term && "v" in term ? term.v : undefined;
-};
+/** What the host said in a token: the terms of each fact `name` of its first block. Read, not
+ * evaluated: anybody may add blocks to a token they hold, and evaluating runs those too. */
+const saidIn = (verified: VerifiedBiscuit, name: string, arity = 1): unknown[][] =>
+  (verified.token.blocks[0]?.facts ?? [])
+    .map((f) => f.predicate)
+    .filter((p) => p.name === name && p.terms.length === arity)
+    .map((p) => p.terms.map((t) => ("v" in t ? t.v : undefined)));
 
-/** Every value of a one-term rule, from the token's first block and the authorizer only. */
-const readAll = (verified: VerifiedBiscuit, rule: string): unknown[] =>
-  verified
-    .evaluate("allow if true;")
-    .query(rule)
-    .map((f) => f.terms[0])
-    .flatMap((t) => (t && "v" in t ? [t.v] : []));
+type Op =
+  VerifiedBiscuit["token"]["blocks"][number]["rules"][number]["expressions"][number][number];
+/** `.matches()`, by its number in the Biscuit format (`OpBinary.Kind.Regex`). */
+const REGEX = 8;
+const isRegex = (op: Op): boolean =>
+  (op.kind === "binary" && op.op === REGEX) || (op.kind === "closure" && op.ops.some(isRegex));
+
+/** Whether a block somebody added has a regular expression, which can run for minutes on a few
+ * letters and which no time limit interrupts. */
+const slows = (verified: VerifiedBiscuit) =>
+  verified.token.blocks
+    .slice(1)
+    .some((b) =>
+      [...b.rules, ...b.checks.flatMap((c) => c.queries)].some((r) =>
+        r.expressions.some((ops) => ops.some(isRegex)),
+      ),
+    );
 
 /** The agent a token was narrowed for (`asAgent`): the first `agent(<name>)` fact of any block
  * after the first. Read from the blocks themselves, since the authorizer trusts only the first: the
@@ -171,15 +185,16 @@ export function verifyToken(
   } catch {
     throw new AuthError(401, "Not a token of this platform");
   }
-  const user = read(verified, "u($u) <- user($u)");
-  const expires = read(verified, "e($e) <- expires($e)");
+  const user = saidIn(verified, "user")[0]?.[0];
+  const expires = saidIn(verified, "expires")[0]?.[0];
   if (typeof user !== "string") throw new AuthError(401, "A token without a user");
   // a date term: seconds since the epoch
   if (typeof expires !== "bigint") throw new AuthError(401, "A token without an expiry");
   if (Number(expires) * 1000 <= now) throw new AuthError(401, "The token expired");
-  const teams = readAll(verified, "t($t) <- team($t)").filter(
-    (t): t is string => typeof t === "string",
-  );
+  if (slows(verified)) throw new AuthError(401, "A token narrowed by a regular expression");
+  const teams = saidIn(verified, "team")
+    .map(([t]) => t)
+    .filter((t): t is string => typeof t === "string");
   const agent = agentOf(verified);
   return { user, teams, ...(agent !== undefined ? { agent } : {}), verified };
 }
@@ -324,16 +339,16 @@ const DAY = 24 * 60 * MINUTE;
 const signed = (secretKey: string, code: Datalog) =>
   Biscuit.build(unhex(secretKey), code.source, { params: code.params }).toBase64();
 
+/** The longest challenge or invite read, in characters: the host's own are a tenth of it, and each
+ * block somebody adds is one more signature to check. */
+const MAX_SIGNED = 4096;
+
 /** The terms of the one fact `name` in the first block of `text`, once the host's signature
  * holds; undefined otherwise. */
 function factIn(text: string, publicKey: string, name: string, arity: number) {
+  if (text.length > MAX_SIGNED) return undefined;
   try {
-    const vars = Array.from({ length: arity }, (_, i) => `$x${i}`).join(", ");
-    const facts = Biscuit.fromBase64(text)
-      .verify(unhex(publicKey))
-      .evaluate("allow if true;")
-      .query(`found(${vars}) <- ${name}(${vars})`);
-    return facts[0]?.terms.map((t) => ("v" in t ? t.v : undefined));
+    return saidIn(Biscuit.fromBase64(text).verify(unhex(publicKey)), name, arity)[0];
   } catch {
     return undefined;
   }
