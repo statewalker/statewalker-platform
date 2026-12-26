@@ -10,7 +10,7 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { strToU8, zipSync } from "fflate";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { officeDocument } from "../src/content/index.js";
 import office from "../src/index.js";
 
@@ -333,6 +333,9 @@ test("a sheet's long name is cut, and a link's address too long for a page is dr
 });
 
 test("what the limits say is read", () => {
+  // the limits on size alone: the clock stands still, or a slow machine reaches the one on time
+  const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now());
+  onTestFinished(() => clock.mockRestore());
   const cells = `<row>${"<c><v>12</v></c>".repeat(10)}</row>`.repeat(15_000);
   expect(officeDocument("a", xlsx(cells)).sections).toHaveLength(150);
   const strings = {

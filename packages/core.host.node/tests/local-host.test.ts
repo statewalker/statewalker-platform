@@ -157,7 +157,8 @@ test("an alarm set before a host restart fires after it", async () => {
   } finally {
     await again.close();
   }
-});
+  // it waits for a real alarm: a machine that pauses for some seconds is no failure
+}, 30_000);
 
 // CellB up to 0.30 kept its data in celld's format, which a later one still reads, and keeps. The
 // objects' ids differ by format: opened in the other one, every object would start empty.
