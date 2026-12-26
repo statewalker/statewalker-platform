@@ -130,6 +130,11 @@ it("draws the answer with its citations as chips: a chip shows the section, a so
     place: expect.objectContaining({ section: "vector-index", startLine: 4 }),
     newTab: false,
   });
+  // with Ctrl or Command, in a new tab
+  for (const key of [{ ctrlKey: true }, { metaKey: true }]) {
+    fireEvent.click(within(source).getByRole("button", { name: "Open" }), key);
+    expect(opened.mock.lastCall?.[1]).toMatchObject({ newTab: true });
+  }
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "save", context: {} });
 });
