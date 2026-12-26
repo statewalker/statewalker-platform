@@ -30,8 +30,8 @@ the files open in the explorer and the Markdown, image and PDF viewers.
 - A team in one workspace ([`system.members`](../../fragments/system.members), View > Team): an
   owner lets people in, by a link where the host has `AUTH_INVITES`, changes their role and takes
   access back at once. Everybody searches and asks over what they may read, and sees only their own
-  chats. A viewer opens no chat (its agent works on files): that takes an editor. The Wiki
-  view's buttons do nothing yet for a viewer.
+  chats. A viewer opens no chat (its agent works on files): that takes an editor. A viewer
+  opens no file either: the Wiki and the Search views show them what was found.
 - The model and its key are the owner's: members use them and never see the key. The key opens in
   a page of the owner's: after the host starts again, a question or a chat says that the vault is
   locked until the owner opens the application.

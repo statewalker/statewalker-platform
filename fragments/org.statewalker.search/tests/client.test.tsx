@@ -254,3 +254,11 @@ it("says why what a search reads cannot be listed", async () => {
   render(<SearchPanel {...props} />);
   expect((await screen.findByRole("alert")).textContent).toBe("No connection");
 });
+
+it("gives a member who only reads no button to read a project again", async () => {
+  start({ run: vi.fn(async (id: string) => answers[id]) } as never);
+  const { props } = clientWith({ labels, results: null, rereading: "", reread: 0, reader: true });
+  render(<SearchPanel {...props} />);
+  expect(await screen.findByText("notes")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Read again/ })).toBeNull();
+});
