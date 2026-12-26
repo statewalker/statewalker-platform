@@ -36,6 +36,23 @@ if (!app) throw new Error("usage: ship-ocr <the application's folder> [languageâ
 const languages = [...new Set(asked.length ? asked : ["eng"])];
 const out = join(resolve(app), "shipped", ID);
 
+/** The file at `url`; asked for again, a little later each time, when its server is busy or away. */
+async function download(url: string, tries = 5): Promise<Uint8Array> {
+  for (let n = 1; ; n++) {
+    let failed: Error;
+    try {
+      const res = await fetch(url);
+      if (res.ok) return new Uint8Array(await res.arrayBuffer());
+      failed = new Error(`${url}: ${res.status} ${res.statusText}`);
+      if (res.status < 500 && res.status !== 429) n = tries;
+    } catch (e) {
+      failed = new Error(`${url}: ${e}`, { cause: e });
+    }
+    if (n >= tries) throw failed;
+    await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (n - 1)));
+  }
+}
+
 async function model(language: string): Promise<Uint8Array> {
   const expected = SHA256[language];
   if (!expected)
@@ -44,9 +61,7 @@ async function model(language: string): Promise<Uint8Array> {
   let bytes: Uint8Array;
   if (process.env.OCR_MODELS) bytes = await readFile(join(process.env.OCR_MODELS, file));
   else {
-    const res = await fetch(`${MODELS}/${file}`);
-    if (!res.ok) throw new Error(`${MODELS}/${file}: ${res.status} ${res.statusText}`);
-    bytes = new Uint8Array(await res.arrayBuffer());
+    bytes = await download(`${MODELS}/${file}`);
   }
   const sum = createHash("sha256").update(bytes).digest("hex");
   if (sum !== expected) throw new Error(`${file} is not the model of ${VERSION}: sha256 ${sum}`);
