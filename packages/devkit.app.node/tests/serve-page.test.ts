@@ -4,7 +4,7 @@
 // `fetch`, nothing outside `web/`.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { type AddressInfo, connect as connectTcp } from "node:net";
+import { type AddressInfo, connect as connectTcp, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -378,4 +378,34 @@ test("a large body is held for a known caller only", async () => {
   expect(await send(large)).toEqual([413, 0]);
   expect(await send(large, "Bearer bad")).toEqual([413, 0]);
   expect(await send(large, "Bearer good")).toEqual([200, large]);
+});
+
+test("clients that ask for a large file and do not read hold none of it (gate of #715)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  mkdirSync(join(root, "web"));
+  const size = 20 * 1024 * 1024;
+  writeFileSync(join(root, "web/large.js"), Buffer.alloc(size, 1));
+  const server = await servePage({ root, port: 0 });
+  closing.push(server);
+  const { port } = server.address() as AddressInfo;
+  const before = process.memoryUsage().arrayBuffers;
+  const waiting = await Promise.all(
+    Array.from(
+      { length: 20 },
+      () =>
+        new Promise<Socket>((asked) => {
+          const socket = connectTcp(port, "127.0.0.1", () => {
+            socket.pause();
+            socket.write("GET /large.js HTTP/1.1\r\nHost: x\r\n\r\n");
+            setTimeout(() => asked(socket), 300);
+          });
+          socket.on("error", () => {});
+        }),
+    ),
+  );
+  expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(3 * size);
+  for (const socket of waiting) socket.destroy();
+  const whole = await fetch(`http://127.0.0.1:${port}/large.js`);
+  expect(whole.headers.get("content-length")).toBe(String(size));
+  expect((await whole.arrayBuffer()).byteLength).toBe(size);
 });

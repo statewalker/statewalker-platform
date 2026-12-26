@@ -6,10 +6,12 @@
 // the runtime's end that `connect` gives. Moved from apps/platform-model's scripts/run.ts
 // (statewalker-root#763: every application serves its page alike).
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
+import { type FileHandle, open } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { connectionOf, type Port } from "@statewalker/core.host";
 import { type Hosting, hostingHeaders } from "@statewalker/core.sdk";
 import { acceptWebSocket, bridge } from "./ws-server.js";
@@ -162,15 +164,7 @@ export async function servePage({
     }
     const file = resolve(web, `.${path === "/" ? "/index.html" : path}`);
     if (!file.startsWith(`${web}${sep}`)) return void res.writeHead(404).end();
-    try {
-      const body = readFileSync(file);
-      res.writeHead(200, {
-        "content-type": TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream",
-      });
-      res.end(body);
-    } catch {
-      res.writeHead(404).end();
-    }
+    await sendFile(file, res);
   };
   // Whatever one request does (its client goes away half way, its answer breaks), the server
   // stays: a rejection nobody hears would end the process.
@@ -218,7 +212,7 @@ export async function servePage({
 }
 
 /** A file of `folder` at `pathname`, never outside it; any other path is its `index.html`. */
-function serveFolder(folder: string, pathname: string, res: ServerResponse): void {
+async function serveFolder(folder: string, pathname: string, res: ServerResponse): Promise<void> {
   let path: string;
   try {
     path = decodeURIComponent(pathname);
@@ -228,14 +222,28 @@ function serveFolder(folder: string, pathname: string, res: ServerResponse): voi
   let file = resolve(folder, `.${path === "/" ? "/index.html" : path}`);
   if (!file.startsWith(`${folder}${sep}`) || !existsSync(file) || statSync(file).isDirectory())
     file = resolve(folder, "index.html");
+  res.setHeader("cache-control", "no-store");
+  return sendFile(file, res);
+}
+
+/** Sends a file as its client takes it: never the whole of it in memory, which a client that asks
+ * for a large one and does not read would hold. */
+async function sendFile(file: string, res: ServerResponse): Promise<void> {
+  let from: FileHandle;
   try {
-    const body = readFileSync(file);
+    from = await open(file);
+  } catch {
+    return void res.writeHead(404).end();
+  }
+  try {
+    const stat = await from.stat();
+    if (!stat.isFile()) return void res.writeHead(404).end();
     res.writeHead(200, {
       "content-type": TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream",
-      "cache-control": "no-store",
+      "content-length": stat.size,
     });
-    res.end(body);
-  } catch {
-    res.writeHead(404).end();
+    await pipeline(from.createReadStream({ autoClose: false }), res);
+  } finally {
+    await from.close();
   }
 }
