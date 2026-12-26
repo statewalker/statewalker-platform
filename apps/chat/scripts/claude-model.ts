@@ -66,7 +66,8 @@ const textOf = ({ content }: Message) =>
 /** The conversation as one prompt: `claude -p` takes a text, not messages. */
 function promptOf(messages: Message[]): string {
   const said = messages.filter((m) => !isSystem(m));
-  if (said.length === 1 && said[0]) return textOf(said[0]);
+  // a prompt that starts with "/" is a command to the CLI
+  if (said.length === 1 && said[0] && !/^\s*\//.test(textOf(said[0]))) return textOf(said[0]);
   const lines = said.map((m) =>
     [
       `<${m.role}>`,
@@ -124,10 +125,16 @@ async function ask(
       ...first,
       ...["-p", "--output-format", "json", "--model", model, "--tools", ""],
       ...["--system-prompt-file", file, "--no-session-persistence"],
-      ...["--strict-mcp-config", "--setting-sources", ""],
+      ...["--strict-mcp-config", "--setting-sources", "", "--restricted"],
       ...(tools.length ? ["--json-schema", JSON.stringify(schemaOf(tools))] : []),
     ],
-    { cwd: folder, stdio: ["pipe", "pipe", "pipe"], timeout: 5 * 60_000 },
+    {
+      cwd: folder,
+      // else an "@/path" anywhere in a prompt sends that file of this machine to the model
+      env: { ...process.env, CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" },
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: 5 * 60_000,
+    },
   );
   let out = "";
   let err = "";

@@ -58,6 +58,11 @@ test("a text, a call of a tool, and a refusal come back as a provider gives them
     user("Three"),
   ]);
   expect(later.body.choices[0].message.content).toMatch(/One[\s\S]*Two[\s\S]*Three/);
+  // neither a command to the CLI nor a file of this machine
+  const command = await complete(base, [user("/context")]);
+  expect(command.body.choices[0].message.content).toMatch(/\| The conversation so far/);
+  const file = await complete(base, [user("ENV")]);
+  expect(file.body.choices[0].message.content).toBe("attachments off");
   expect(await complete(base, [user("FAIL")])).toMatchObject({
     status: 401,
     body: { error: { message: "Not signed in" } },

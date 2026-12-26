@@ -16,6 +16,8 @@ const reply: Record<string, unknown> = {
 const call = /CALL (\w+) (\{.*\})/.exec(prompt);
 if (prompt.includes("FAIL"))
   Object.assign(reply, { is_error: true, api_error_status: 401, result: "Not signed in" });
+else if (prompt === "ENV")
+  reply.result = process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS === "1" ? "attachments off" : "on";
 else if (call && process.argv.includes("--json-schema")) {
   const { anyOf } = JSON.parse(option("--json-schema")).properties.answer;
   const known = anyOf.some(
