@@ -156,7 +156,7 @@ test("the Hello view's Greet later starts a job of its member's, greeting the na
   await tab.write(surfaceId, "/name", "Grace");
   expect(await tab.act(surfaceId, "greetLater")).toEqual({ ok: true });
   await tab.until(() => /Grace/.test(tab.model(surfaceId).message));
-  expect(tab.model(surfaceId).message).toBe("Greeting Grace in 10 seconds: see Jobs");
+  expect(tab.model(surfaceId).message).toBe("Greeting Grace in 10 seconds");
   const { jobs: listed } = await app.run(ListJobs);
   expect(listed).toMatchObject([{ title: "Greet Grace", starter: "alice" }]);
 }, 60_000);

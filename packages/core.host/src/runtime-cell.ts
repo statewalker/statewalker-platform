@@ -88,6 +88,7 @@ import {
   adapterToken,
   applicationBundles,
   applicationOf,
+  type CallPlace,
   type Command,
   CommandFailure,
   Content,
@@ -112,6 +113,7 @@ import {
   PageFiles,
   Peers,
   type Principal,
+  placeOf,
   providedIds,
   type Question,
   type QuestionAnswer,
@@ -159,7 +161,7 @@ import {
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import { filesBackends } from "@statewalker/core.sdk/files";
-import type { ViewRef } from "@statewalker/core.sdk/views";
+import { isSlotTarget, type ViewRef, type ViewTarget } from "@statewalker/core.sdk/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import {
@@ -757,7 +759,16 @@ export class RuntimeCell {
     addProject: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeProject: async (name, o) => void (await this.removeMount(name, o?.caller)),
     updateProject: async (name, patch, o) => void (await this.updateMount(name, patch, o?.caller)),
-    run: async (command, args) => (await this.run(command.id, args)) as never,
+    run: async (
+      command: { id: string },
+      args: unknown,
+      options?: { target?: ViewTarget },
+    ): Promise<never> => {
+      if (!options?.target) return (await this.run(command.id, args)) as never;
+      await this.#ready();
+      const at = await placeOf(this.#ws, command.id, args, options, {});
+      return (at && (await this.run(command.id, args, undefined, at))) as never;
+    },
     backends: filesBackends,
     principal: (o) => this.principal(o?.caller),
     member: (user) => this.member(user),
@@ -3207,7 +3218,7 @@ export class RuntimeCell {
   };
 
   /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
-  async run(command: string, args: unknown = {}, caller?: string) {
+  async run(command: string, args: unknown = {}, caller?: string, at?: CallPlace) {
     await this.#ready();
     const c = this.#ws.registry.command(command);
     if (!c) {
@@ -3222,7 +3233,7 @@ export class RuntimeCell {
         });
       throw new Error(`No command "${command}"`);
     }
-    return await c.run(args, caller);
+    return await c.run(args, caller, undefined, undefined, at);
   }
 
   commands() {
@@ -3759,7 +3770,24 @@ export class RuntimeCell {
       level: "workspace",
       source: "runtime",
       create: () => ({
-        open: async (ref: ViewRef) => this.#hubNow().open(ref),
+        open: async (ref: ViewRef, at?: CallPlace) => this.#hubNow().openAt(ref, at),
+        admit: async (
+          target: ViewTarget,
+          { command, args, caller }: { command: string; args: unknown; caller?: string },
+          at?: CallPlace,
+        ) => {
+          const hub = await this.#views();
+          const visible = caller ? this.#frameAccess(caller) : undefined;
+          // a view whose id names what the caller may not read is not there for them
+          const hidden =
+            visible && isSlotTarget(target) && !urisIn(target.in).every((uri) => visible(uri));
+          return hub.admit(
+            hidden ? { ...target, in: "" } : target,
+            { command, args },
+            caller ? this.principal(caller).user : undefined,
+            at,
+          );
+        },
         reload: async (id: string) => this.#hubNow().reload(id),
         close: (id: string) => this.#hubNow().remove(id),
         list: async () => this.#hubNow().list(),

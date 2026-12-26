@@ -18,7 +18,8 @@ import {
   via,
   viewType,
 } from "@statewalker/core.sdk";
-import { act, bind, column, field, row, text } from "@statewalker/core.sdk/a2ui";
+import { act, bind, column, field, row, slot, text } from "@statewalker/core.sdk/a2ui";
+import { OpenJob } from "@statewalker/system.jobs/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   CountGreetings,
@@ -71,6 +72,8 @@ export default defineFragment({
       title: "Hello",
       icon: "info",
       on: [GreetingsChanged],
+      // the job of a greeting later, shown under the form by the jobs' own view
+      slots: { job: {} },
       fields: ["name"],
       data: ["labels", "message", "count"],
       async load(object, ctx) {
@@ -85,7 +88,7 @@ export default defineFragment({
         object.fields.name ??= "";
       },
       components: () => [
-        column("root", ["title", "form", "message", "count"]),
+        column("root", ["title", "form", "message", "count", "job"]),
         text("title", bind("/title"), "h4"),
         row("form", ["name", "greet", "later"], { align: "end" }),
         field("name", bind("/labels/name"), bind("/name")),
@@ -93,6 +96,7 @@ export default defineFragment({
         ...act("later", bind("/labels/later"), "greetLater"),
         text("message", bind("/message")),
         text("count", bind("/count"), "caption"),
+        slot("job", "job"),
       ],
       actions: {
         /** Greets the name in the field; a refused name shows why. */
@@ -100,18 +104,22 @@ export default defineFragment({
           const r = await ctx.command(Greet).settle({ name: String(object.fields.name) });
           object.data.message = "value" in r ? r.value.message : r.error.message;
         },
-        /** Greets the name in the field in 10 seconds, as a job of the member's (system.jobs
-         * shows it); a refused name shows why. */
+        /** Greets the name in the field in 10 seconds, as a job of the member's: the command of
+         * system.jobs that opens a job shows it here, in the view's slot, to that member alone. A
+         * refused name shows why. */
         async greetLater({ object, ctx }) {
           const name = String(object.fields.name).trim();
-          object.data.message = await ctx.runtime.run(GreetLater, { name, seconds: LATER }).then(
-            () =>
-              ctx.t("view.later.started", "Greeting {name} in {seconds} seconds: see Jobs", {
-                name,
-                seconds: LATER,
-              }),
-            (e: Error) => e.message,
-          );
+          try {
+            const { job } = await ctx.runtime.run(GreetLater, { name, seconds: LATER });
+            object.data.message = await ctx.t(
+              "view.later.started",
+              "Greeting {name} in {seconds} seconds",
+              { name, seconds: LATER },
+            );
+            await ctx.runtime.run(OpenJob, { job }, { target: { slot: "job", in: object.id } });
+          } catch (e) {
+            object.data.message = (e as Error).message;
+          }
         },
       },
     }),

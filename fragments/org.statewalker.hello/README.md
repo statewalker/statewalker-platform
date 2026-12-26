@@ -49,6 +49,7 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 - `greetings` answers `{ count, last }`: the count and the last name greeted.
 - `greet-later` (`{ name, seconds }`) answers `{ job }` at once. The job waits `seconds` (1 to 3600), then greets once. If the host restarts while it waits, it goes on from its last completed step, so the greeting is counted once. A host without Workflows refuses it.
 - `greeting-job` (`{ job }`) answers the job's status (`queued`, `running`, `waiting`, `complete`…) and, once complete, its `{ message, count }`. An unknown job fails with its declared error `not-found` (`{ job }`).
+- The view's *Greet later* shows the job under the form, to the member who asked: it runs `system.jobs`' command that opens a job with the view's slot `job` as its target.
 - The job is the fragment's Workflow `greet-later`, declared in `src/server.ts` with `defineServer(methods, { workflows })` and the short `workflow(fn)` form. `ctx.jobs` starts it as the caller's.
 - `greet`, `greetings`, `greet-later` and `greeting-job` are agents' and MCP's tools; `show` (the Hello view) is not. A user with no rights in the runtime is refused.
 - The view object `hello` (one per runtime): a name field, Greet, the greeting and the count. It reloads on the typed change `greetings-changed`, which the server part announces with each greeting, whoever greets (a command, an agent, the Workflow).
@@ -102,6 +103,6 @@ Its tests pair the halves by its package's entries and take its version from `pa
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n).
 - Used by: [`apps/template`](../../apps/template).
 <!-- layer:end -->

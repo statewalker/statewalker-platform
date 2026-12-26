@@ -1,0 +1,368 @@
+// Views in the slots of other views: a call's target, whose the views in a slot are, and what
+// keeps a view from being shown inside itself without end. The commands run as fragments' do,
+// through a registry and `withCaller`; the hub is the runtime's own.
+
+import {
+  type AnyFragment,
+  type CommandScope,
+  command,
+  commandToken,
+  contribute,
+  defineFragment,
+  type Principal,
+  Registry,
+  Views,
+  type ViewsApi,
+  viewType,
+  Workspace,
+  withCaller,
+} from "@statewalker/core.sdk";
+import { slot, text } from "@statewalker/core.sdk/a2ui";
+import { s } from "@statewalker/core.sdk/schema";
+import type { ViewTarget } from "@statewalker/core.sdk/views";
+import { expect, test } from "vitest";
+import { RuntimeViews } from "../src/index.js";
+import { Subscriber } from "../src/testing.js";
+import { MAX_DEPTH, MAX_FILLINGS } from "../src/view-slots.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: view models are any JSON
+type Json = any;
+const Any = s.json<Json>({ type: "object" });
+const token = (id: string) => commandToken(`test/${id}`, { title: id, input: Any, output: Any });
+/** Opens page `page`, then runs what its `with` names in its slot: [command, args]. */
+const ShowPage = token("page");
+/** Opens a list of results for `q`, then shows each of `pages` in it. */
+const ShowResults = token("results");
+/** Shows itself in itself, its arguments new each time. */
+const Again = token("again");
+/** Opens a view of the caller's own. */
+const ShowMine = token("mine");
+const Editor = token("editor");
+const Fails = token("fails");
+
+/** What the pages show in their slot, by page. */
+type Pages = Record<string, [ReturnType<typeof token>, Json][]>;
+
+async function setup(pages: Pages = {}) {
+  const runs: string[] = [];
+  const fragment = defineFragment({
+    id: "test",
+    title: "Test",
+    contributes: [
+      command(ShowPage, async (ctx, { page }) => {
+        runs.push(`page ${page}`);
+        const surfaceId = await ctx.get(Views).open({ id: `page:${page}`, type: "test/page" });
+        for (const [shown, args] of pages[page] ?? [])
+          await ctx.runtime.run(shown, args, { target: { slot: "body", in: surfaceId } });
+        return { surfaceId };
+      }),
+      command(ShowResults, async (ctx, { q, pages: found = [] }) => {
+        runs.push(`results ${q}`);
+        const surfaceId = await ctx
+          .get(Views)
+          .open({ id: "results", type: "test/page", params: { q } });
+        for (const page of found)
+          await ctx.runtime.run(ShowPage, { page }, { target: { slot: "body", in: surfaceId } });
+        return { surfaceId };
+      }),
+      command(Again, async (ctx, { n, slot: name = "body" }) => {
+        runs.push(`again ${n}`);
+        const surfaceId = await ctx.get(Views).open({ id: `again:${n}`, type: "test/page" });
+        await ctx.runtime.run(
+          Again,
+          { n: n + 1, slot: name },
+          { target: { slot: name, in: surfaceId } },
+        );
+        return { surfaceId };
+      }),
+      command(ShowMine, async (ctx, { user }) => ({
+        surfaceId: await ctx
+          .get(Views)
+          .open({ id: `mine:${user}`, type: "test/page", params: { user } }),
+      })),
+      command(Editor, async (ctx) => ({
+        surfaceId: await ctx.get(Views).open({ id: "editor:resource://a/b", type: "test/page" }),
+      })),
+      command(Fails, async (ctx) => ({
+        surfaceId: await ctx.get(Views).open({ id: "fails", type: "test/fails" }),
+      })),
+      viewType({
+        type: "test/page",
+        slots: { body: { many: true }, one: {} },
+        data: [],
+        async load() {},
+        components: () => [slot("root", "body")],
+      }),
+      viewType({
+        type: "test/fails",
+        data: [],
+        async load() {
+          throw new Error("no");
+        },
+        components: () => [text("root", "")],
+      }),
+    ],
+  });
+  const registry = new Registry();
+  const workspace = new Workspace({ id: "test", registry });
+  const scope = { workspace } as CommandScope;
+  const hub = new RuntimeViews((t) => registry.viewType(t), scope);
+  const user = (caller?: string) => (caller ? caller.replace("token-", "") : undefined);
+  scope.runtime = {
+    principal: (o: { caller?: string }) => ({ user: user(o?.caller) }) as Principal,
+  } as never;
+  registry.add({
+    id: Views.id,
+    level: "workspace",
+    source: "runtime",
+    create: () =>
+      ({
+        open: (ref, at) => hub.openAt(ref, at),
+        update: async (id, fields) => hub.update(id, fields),
+        admit: (target, call, at) => hub.admit(target, call, user(call.caller), at),
+      }) as ViewsApi,
+  });
+  contribute(registry, fragment as AnyFragment, async () => undefined, scope);
+  /** Runs a command as `caller`, at `target`, as `runtime.run` does. */
+  const run = (c: { id: string }, args: Json, target?: ViewTarget, caller?: string) =>
+    withCaller(scope, caller ?? "token-ann").runtime.run(
+      c as typeof ShowPage,
+      args,
+      target ? { target } : {},
+    ) as Promise<Json>;
+  /** What the slots of a view hold: ids of views, with links as "(reason)". */
+  const inside = (id: string, name?: string): string[] =>
+    hub.list().flatMap((other) => {
+      const at = (hub.get(other)?.data.surface as Json)?.in;
+      if (at?.view !== id || (name && at.slot !== name)) return [];
+      const view = hub.get(other);
+      return [view?.params.reason ? `(${view.params.reason})` : other];
+    });
+  const shown = (id: string): Json =>
+    inside(id).map((other) =>
+      other.startsWith("(") ? other : { [other.replace(/^slot:\w+:/, "")]: shown(other) },
+    );
+  return { hub, run, runs, inside, shown, registry, scope };
+}
+
+const body = (id: string): ViewTarget => ({ slot: "body", in: id });
+
+test("a call's target puts its view in the slot, as a copy; the view stays where it was too", async () => {
+  const { hub, run, inside } = await setup();
+  await run(ShowPage, { page: "a" });
+  await run(ShowPage, { page: "b" });
+  const { surfaceId } = await run(ShowPage, { page: "b" }, body("page:a"));
+  expect(surfaceId).not.toBe("page:b");
+  expect(inside("page:a")).toEqual([surfaceId]);
+  expect(hub.get(surfaceId)?.data.surface).toMatchObject({ in: { view: "page:a", slot: "body" } });
+  expect(hub.get("page:b")?.data.surface).not.toHaveProperty("in");
+  // the same call again finds it there
+  expect(await run(ShowPage, { page: "b" }, body("page:a"))).toEqual({ surfaceId });
+  expect(inside("page:a")).toEqual([surfaceId]);
+});
+
+test("a slot for one shows the last call's view; one for many, each", async () => {
+  const { run, inside } = await setup();
+  await run(ShowPage, { page: "a" });
+  const one = { slot: "one", in: "page:a" };
+  await run(ShowPage, { page: "b" }, one);
+  const { surfaceId } = await run(ShowPage, { page: "c" }, one);
+  expect(inside("page:a", "one")).toEqual([surfaceId]);
+  await run(ShowPage, { page: "b" }, body("page:a"));
+  await run(ShowPage, { page: "c" }, body("page:a"));
+  expect(inside("page:a", "body")).toHaveLength(2);
+});
+
+test("a target that is not there leaves the view to open where it would without it", async () => {
+  const { run, hub } = await setup();
+  expect(await run(ShowPage, { page: "b" }, body("page:gone"))).toEqual({ surfaceId: "page:b" });
+  await run(ShowPage, { page: "a" });
+  const target = { slot: "nothing", in: "page:a" };
+  expect(await run(ShowPage, { page: "c" }, target)).toEqual({ surfaceId: "page:c" });
+  // an editor is one for everyone: never a copy
+  expect(await run(Editor, {}, body("page:a"))).toEqual({ surfaceId: "editor:resource://a/b" });
+  expect(hub.get("editor:resource://a/b")?.data.surface).not.toHaveProperty("in");
+});
+
+test("a place on the page goes before those its type names", async () => {
+  const { run, hub } = await setup();
+  await run(ShowPage, { page: "a" }, { zone: "aside" });
+  expect(hub.get("page:a")?.data.surface).toMatchObject({ place: [{ zone: "aside" }] });
+});
+
+test("what is in a view goes with it, and a view that does not load leaves nothing", async () => {
+  const { run, hub, inside } = await setup({ b: [[ShowPage, { page: "c" }]] });
+  await run(ShowPage, { page: "a" });
+  await run(ShowPage, { page: "b" }, body("page:a"));
+  expect(hub.list()).toHaveLength(3);
+  await expect(run(Fails, {}, body("page:a"))).rejects.toThrow("no");
+  expect(inside("page:a")).toHaveLength(1);
+  hub.remove("page:a");
+  expect(hub.list()).toEqual([]);
+  expect(hub.snapshot()).toEqual([]);
+});
+
+test("a restart keeps the views in their slots, and what keeps them from repeating", async () => {
+  const first = await setup();
+  await first.run(ShowPage, { page: "a" });
+  const { surfaceId } = await first.run(ShowPage, { page: "b" }, body("page:a"));
+  const next = await setup();
+  await next.hub.restore(JSON.parse(JSON.stringify(first.hub.snapshot())));
+  expect(next.inside("page:a")).toEqual([surfaceId]);
+  await next.run(ShowPage, { page: "a" }, body(surfaceId));
+  expect(next.inside(surfaceId)).toEqual(["(repeated)"]);
+});
+
+// ---- whose ------------------------------------------------------------------------------------
+
+test("a member's view in a shared one is seen by them alone, and nobody fills another's", async () => {
+  const { run, hub } = await setup();
+  await run(ShowPage, { page: "a" });
+  const { surfaceId } = await run(ShowMine, { user: "ann" }, body("page:a"));
+  const see = async (user: string) => {
+    const { port1, port2 } = new MessageChannel();
+    hub.serve(port1 as never, { user, readOnly: false, token: `token-${user}` });
+    const tab = new Subscriber("tab", port2 as never);
+    await tab.until(() => tab.model("page:a"));
+    await new Promise((r) => setTimeout(r, 20));
+    const seen = [surfaceId, "mine:ann", inAnns].map((id) => !!tab.model(id));
+    port1.close();
+    port2.close();
+    return seen;
+  };
+  await run(ShowMine, { user: "ann" });
+  // a view everyone may see, shown in a view of ann's, is ann's there
+  const inAnns = (await run(ShowPage, { page: "b" }, body("mine:ann"))).surfaceId;
+  expect(await see("ann")).toEqual([true, true, true]);
+  expect(await see("bob")).toEqual([false, false, false]);
+  // bob names ann's view: as one that is not there
+  expect(await run(ShowPage, { page: "c" }, body("mine:ann"), "token-bob")).toEqual({
+    surfaceId: "page:c",
+  });
+});
+
+// ---- no end ------------------------------------------------------------------------------------
+
+test("a page that shows a search that shows the page: a link the second time", async () => {
+  const { run, runs, shown } = await setup({
+    wiki: [[ShowResults, { q: "x", pages: ["wiki", "other"] }]],
+  });
+  await run(ShowPage, { page: "wiki" });
+  expect(shown("page:wiki")).toEqual([{ results: ["(repeated)", { "page:other": [] }] }]);
+  // it ran once more, to find it would show the page in itself, and its own search did not
+  expect(runs).toEqual(["page wiki", "results x", "page wiki", "page other"]);
+  // the same page inside another: its call is in the chain by then, and is not run
+  runs.length = 0;
+  await run(ShowPage, { page: "home" });
+  await run(ShowPage, { page: "wiki" }, body("page:home"));
+  expect(shown("page:home")).toEqual([
+    { "page:wiki": [{ results: ["(repeated)", { "page:other": [] }] }] },
+  ]);
+  expect(runs).toEqual(["page home", "page wiki", "results x", "page other"]);
+});
+
+test("arguments that change each time: only so many deep, then a link", async () => {
+  const { run, runs, shown } = await setup();
+  await run(Again, { n: 0 });
+  expect(runs).toHaveLength(MAX_DEPTH + 1);
+  expect(shown("again:0")).toEqual([{ "again:1": [{ "again:2": [{ "again:3": ["(deep)"] }] }] }]);
+});
+
+test("the same where the slot is not there: the calls still end", async () => {
+  const { run, runs } = await setup();
+  await run(Again, { n: 0, slot: "gone" });
+  expect(runs).toHaveLength(MAX_DEPTH + 1);
+});
+
+test("an outermost view holds so many, at any depth, however many calls come at once", async () => {
+  const { run, runs, inside, hub } = await setup();
+  await run(ShowPage, { page: "a" });
+  const { surfaceId } = await run(ShowPage, { page: "b" }, body("page:a"));
+  await Promise.all(
+    Array.from({ length: 40 }, (_, i) => run(ShowPage, { page: `n${i}` }, body(surfaceId))),
+  );
+  const held = inside(surfaceId);
+  expect(held.filter((id) => id !== "(full)")).toHaveLength(MAX_FILLINGS - 1);
+  expect(held.filter((id) => id === "(full)")).toHaveLength(1);
+  // full: the next calls are not run
+  runs.length = 0;
+  expect(await run(ShowPage, { page: "more" }, body("page:a"))).toBeUndefined();
+  expect(runs).toEqual([]);
+  // room again once one goes
+  hub.remove(held.find((id) => id.includes("page:n1")) as string);
+  expect(await run(ShowPage, { page: "more" }, body("page:a"))).toBeDefined();
+});
+
+test("a link fills nothing: a call for a slot of one is not run", async () => {
+  const { run, runs, hub } = await setup();
+  await run(ShowPage, { page: "a" });
+  await run(ShowPage, { page: "a" }, body("page:a"));
+  const link = hub.list().find((id) => id.includes("runtime/closed")) as string;
+  expect(hub.get(link)?.data).toMatchObject({
+    reason: "Already shown above",
+    command: ShowPage.id,
+    args: { page: "a" },
+  });
+  runs.length = 0;
+  expect(await run(ShowPage, { page: "z" }, body(link))).toBeUndefined();
+  expect(runs).toEqual([]);
+});
+
+test("a view's load keeps no target: a view that reloads shows nothing more by itself", async () => {
+  const { registry, scope } = await setup();
+  let seen: unknown = "not loaded";
+  contribute(
+    registry,
+    defineFragment({
+      id: "other",
+      title: "Other",
+      contributes: [
+        viewType({
+          type: "other/view",
+          data: [],
+          load: async (_, ctx) => {
+            seen = [ctx.target, ctx.within];
+          },
+          components: () => [text("root", "")],
+        }),
+      ],
+    }) as AnyFragment,
+    async () => undefined,
+    { ...scope, target: body("x"), within: {} },
+  );
+  const type = registry.viewType("other/view");
+  await type?.load({ data: {} } as never, { ...scope, target: body("x"), within: {} });
+  expect(seen).toEqual([undefined, undefined]);
+});
+
+test("what a call does by the id it gave its view is done to the copy", async () => {
+  const { registry, scope, run, hub } = await setup();
+  const Fixed = token("fixed");
+  contribute(
+    registry,
+    defineFragment({
+      id: "test",
+      title: "Fixed",
+      contributes: [
+        viewType({
+          type: "test/fixed",
+          data: ["n"],
+          async load() {},
+          components: () => [text("root", "")],
+        }),
+        command(Fixed, async (ctx) => {
+          const views = ctx.get(Views);
+          const surfaceId = await views.open({ id: "fixed", type: "test/fixed" });
+          await views.update("fixed", { n: 1 });
+          return { surfaceId };
+        }),
+      ],
+    }) as AnyFragment,
+    async () => undefined,
+    scope,
+  );
+  await run(ShowPage, { page: "a" });
+  const { surfaceId } = await run(Fixed, {}, body("page:a"));
+  expect(hub.get(surfaceId)?.data.n).toBe(1);
+  expect(hub.get("fixed")).toBeUndefined();
+});

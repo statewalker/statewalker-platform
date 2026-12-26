@@ -7,6 +7,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { toolName } from "@statewalker/core.sdk";
 import jobs from "@statewalker/system.jobs";
+import { JOB_TYPE } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
@@ -87,4 +88,22 @@ test("the open view reloads on a greeting by the server part's Workflow, across 
   const tab = new Subscriber("tab-2", await app.connect());
   await tab.until(() => tab.model(surfaceId)?.count === "Greetings so far: 0");
   await tab.until(() => tab.model(surfaceId).count === "Greetings so far: 1", 20_000);
+}, 60_000);
+
+test("a greeting later shows its job in the view, for the member who asked alone", async () => {
+  const { tab, surfaceId } = await opened();
+  await tab.write(surfaceId, "/name", "Lin");
+  expect(await tab.act(surfaceId, "greetLater")).toEqual({ ok: true });
+  const inSlot = () =>
+    tab.surfaces().filter((id: string) => tab.model(id)?.surface?.in?.view === surfaceId);
+  await tab.until(() => inSlot().length === 1);
+  const first = inSlot()[0] as string;
+  expect(tab.model(first).surface).toMatchObject({ type: JOB_TYPE, in: { slot: "job" } });
+  expect(tab.model(first).job).toMatchObject({ title: "Greet Lin" });
+  // the next takes its place
+  await tab.act(surfaceId, "greetLater");
+  await tab.until(() => inSlot().length === 1 && inSlot()[0] !== first);
+  // it goes with the view
+  await tab.act(surfaceId, "close");
+  await tab.until(() => !inSlot().length);
 }, 60_000);

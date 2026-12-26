@@ -42,7 +42,16 @@ import {
 } from "./keys.js";
 import { type ObjectDeclaration, type ObjectNamespace, objectBindingOf } from "./objects.js";
 import type { Registry } from "./registry.js";
-import { Access, type ResourceAccess, type RuntimeApi, Settings, Texts } from "./runtime-api.js";
+import {
+  Access,
+  type CallPlace,
+  type ResourceAccess,
+  type RuntimeApi,
+  Settings,
+  Texts,
+  Views,
+  type ViewsApi,
+} from "./runtime-api.js";
 import { type ShippedFetcher, type ShippedFiles, shippedFiles } from "./shipped.js";
 import { checkStateDeclaration, type State, type StateDeclaration } from "./state.js";
 import type { FilesSpec } from "./storage.js";
@@ -64,6 +73,7 @@ import type {
   ChangeFilter,
   ViewChange,
   View as ViewObject,
+  ViewTarget,
   ViewType,
 } from "./views.js";
 import {
@@ -534,6 +544,13 @@ export interface CommandScope {
   /** The page the call came from: the id its connection to the view hub claimed, when a view's
    * action started it; a command it runs gets the same. What opens a view shows it there. */
   page?: string;
+  /** Where the call was asked to show its result (`runtime.run(Command, args, { target })`): a slot
+   * of a view, or a place on the page. The views it opens go there by themselves
+   * (`ctx.get(Views).open`), and a command it runs gets the same; read it only to show less in a
+   * slot, say. */
+  target?: ViewTarget;
+  /** What the call is embedded in (`CallPlace.within`): the runtime's own. */
+  within?: unknown;
 }
 
 /** A question for the caller's person: `fields` names the text answers asked for; none asks to
@@ -601,22 +618,41 @@ export interface AdapterLink<S = ServerMethods, St extends SettingValues = Setti
 /** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller,
  * and its mount changes (`runtime.addMount`, …) carry it to the owner's profile. With `ask`, the
  * scope and the commands it runs ask that caller (`CommandScope.ask`); with `page`, they are that
- * page's (`CommandScope.page`). */
+ * page's (`CommandScope.page`); with `at`, they show their results there (`CommandScope.target`). */
 export function withCaller(
   scope: CommandScope,
   caller: string | undefined,
   ask?: AskCaller,
   page?: string,
+  at: CallPlace = {},
 ): CommandScope {
-  const given = { ...(ask ? { ask } : {}), ...(page ? { page } : {}) };
-  if (!caller) return { ...scope, ...given };
-  const run: RuntimeApi["run"] = async (command, args) => {
+  const given = { ...(ask ? { ask } : {}), ...(page ? { page } : {}), ...at };
+  if (!caller) {
+    if (at.target === undefined && at.within === undefined) return { ...scope, ...given };
+    // the runtime's own work: its commands keep the place too
+    const run = async (command: { id: string }, args: unknown, options?: RunOptions) => {
+      const place = await placeOf(scope.workspace, command.id, args, options, at);
+      const c = scope.workspace.registry.command(command.id);
+      if (!c) throw new Error(`No command "${command.id}"`);
+      return place && (await c.run(args, undefined, ask, page, place));
+    };
+    return { ...scope, ...given, runtime: { ...scope.runtime, run: run as RuntimeApi["run"] } };
+  }
+  const run = async (
+    command: { id: string },
+    args: unknown,
+    options?: RunOptions,
+  ): Promise<unknown> => {
     const c = scope.workspace.registry.command(command.id);
     if (!c) throw new Error(`No command "${command.id}"`);
     // the runtime entry's checks, for a call that does not pass the entry (#345)
     const ws = scope.workspace;
     const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-    const go = async () => (await c.run(args, caller, ask, page)) as never;
+    // its place is checked once the call is allowed
+    const go = async () => {
+      const place = await placeOf(ws, c.id, args, options, at, caller);
+      return place && (await c.run(args, caller, ask, page, place));
+    };
     return access?.run ? access.run(c, args, { caller }, go) : go();
   };
   const { runtime } = scope;
@@ -626,7 +662,7 @@ export function withCaller(
     ...given,
     runtime: {
       ...runtime,
-      run,
+      run: run as RuntimeApi["run"],
       addMount: (declaration) => runtime.addMount(declaration, { caller }),
       updateMount: (name, patch) => runtime.updateMount(name, patch, { caller }),
       removeMount: (name) => runtime.removeMount(name, { caller }),
@@ -638,6 +674,24 @@ export function withCaller(
       proposeInstall: (ids, o) => runtime.proposeInstall(ids, { ...o, caller }),
     },
   };
+}
+
+type RunOptions = { target?: ViewTarget };
+
+/** The place of a call run with `options` by a call at `at`: the target asked for once the hub
+ * admits it, else the running call's own. Undefined when the call is not to run. */
+export async function placeOf(
+  workspace: Workspace,
+  command: string,
+  args: unknown,
+  options: RunOptions | undefined,
+  at: CallPlace,
+  caller?: string,
+): Promise<CallPlace | undefined> {
+  if (!options?.target) return at;
+  const views = workspace.registry.has(Views.id) ? workspace.require(Views) : undefined;
+  if (!views?.admit) return at;
+  return views.admit(options.target, { command, args, ...(caller ? { caller } : {}) }, at);
 }
 
 export type HandleOf<L extends Level> = L extends "workspace"
@@ -1504,7 +1558,8 @@ export function contribute(
         ...(c.output ? { output: c.output } : {}),
         ...(c.errors ? { errors: c.errors } : {}),
         ...(c.http ? { http: c.http } : {}),
-        run: (args, caller, ask, page) => c.run(ctxOf(withCaller(scope, caller, ask, page)), args),
+        run: (args, caller, ask, page, at) =>
+          c.run(ctxOf(withCaller(scope, caller, ask, page, at)), args),
       });
       for (const m of c.menus ?? []) registry.addMenu({ ...m, source: fragment.id });
     }
@@ -1544,6 +1599,27 @@ function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
       const value = scope.workspace.getFor(token, scope.caller);
       if (value === undefined)
         throw new Error(`No adapter "${token.id}" on ${scope.workspace.uri}`);
+      if (token.id === Views.id && (scope.target || scope.within)) {
+        const at: CallPlace = { target: scope.target, within: scope.within };
+        const views = value as unknown as ViewsApi;
+        // a view opened in a slot is a copy: what the call then does by the id it gave is done to it
+        const copies = new Map<string, string>();
+        const its = (id: string) => copies.get(id) ?? id;
+        const placed: ViewsApi = {
+          ...views,
+          async open(ref) {
+            const opened = await views.open(ref, at);
+            copies.set(ref.id, opened);
+            return opened;
+          },
+          reload: (id) => views.reload(its(id)),
+          close: (id) => views.close(its(id)),
+          get: (id) => views.get(its(id)),
+          update: (id, fields) => views.update(its(id), fields),
+        };
+        bound.set(token.id, placed);
+        return placed as unknown as T;
+      }
       bound.set(token.id, value);
       return value;
     },
@@ -1587,7 +1663,7 @@ function viewOf(
       ? {
           async load(object: ViewObject, scope: CommandScope) {
             // one view object serves every connection: its load acts as the runtime
-            const { caller: _, ask: __, page: ___, ...runtime } = scope;
+            const { caller: _, ask: __, page: ___, target: _t, within: _w, ...runtime } = scope;
             const ctx = ctxOf(runtime);
             if (title) object.data.title = await ctx.t(`views.${local}`, title);
             await load?.(object, ctx);

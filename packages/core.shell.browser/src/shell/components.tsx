@@ -38,6 +38,7 @@ import { pagePlaces } from "./places.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
+import { ClosedView, Slot } from "./view-slot.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
 
@@ -221,6 +222,9 @@ export function pageRegistry(
     WorkbenchDialog: { render: WorkbenchDialog, schema: schema("WorkbenchDialog", {}) },
     Toolbar: { render: Toolbar, schema: schema("Toolbar", { menu: { type: "string" } }) },
     SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
+    // the views other calls showed in this view, and the link that stands for one not shown
+    Slot: { render: Slot, schema: schema("Slot", { name: { type: "string" } }, ["name"]) },
+    ClosedView: { render: ClosedView, schema: schema("ClosedView", {}) },
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
