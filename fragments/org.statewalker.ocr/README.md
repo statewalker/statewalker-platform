@@ -43,22 +43,36 @@ Recognizes the text of scanned PDF pages and of pictures (PNG and JPEG), so that
 | Part | What it does |
 | --- | --- |
 | `src/index.ts`, `src/recognition.ts` | The runtime half: the adapters, and the job's steps, which read the files as the runtime |
-| `src/server.ts` | The server part: keeps the texts and what waits, and loads the Worker |
-| `src/workflow.ts` | The job, a Workflow: one step for each few pages |
-| `src/worker.ts` | The Worker: takes the pictures out of the file, makes them gray, and runs Tesseract on them |
+| `src/server.ts` | The server part: keeps the texts and what waits, and hands each picture to a lane |
+| `src/workflow.ts` | The job, a Workflow: one step for each half minute of pages |
+| `src/workers.ts`, `src/turns.ts` | The two Workers as the server part loads them, and how many run at once |
+| `src/extractor.ts`, `src/pdf-pictures.ts` | The first Worker: takes the pictures out of the file with PDF.js, one after the other, and makes them gray |
+| `src/worker.ts`, `src/recognize.ts` | The second Worker: runs Tesseract on one picture |
 
-- **A file is not trusted, and Tesseract can't be interrupted**, so both run in a Worker of their own, which the host's Worker Loader loads with no binding and no network, and which ends with its answer or after a minute. Pages that give no answer together are read one by one; one that gives none by itself is left without text, and one whose Worker ended is tried three times.
+```
+file ─▶ extractor ─▶ picture ─▶ server part ─┬▶ lane-1 ─▶ Tesseract ─┐
+        (a Worker,   (one at a               ├▶ lane-2 ─▶ Tesseract ─┼▶ text of the page, kept
+         one page     time)                  └▶ lane-3 ─▶ Tesseract ─┘
+         decoded)
+```
+
+- **Memory doesn't grow with the pages.** The extractor gives a stream, and decodes a page only when the picture before it was taken. A black and white scan is a bit a pixel until its gray copy is made. At most three pictures are being read, whether the file has ten pages or a thousand.
+- **Pages are read in parallel by lanes**, keyed instances of the server part: each is a Durable Object that loads its own Tesseract and holds one picture. The text of a page is kept as soon as it is read.
+- **On a host that runs loaded Workers on the server's own thread, lanes gain nothing**: `workerd` run by yourself. The server part notices that its timers stand still while a picture is read, reads one page at a time there, and leaves the server half a second for others after each.
+- **A file is not trusted, and neither PDF.js nor Tesseract can be interrupted**, so each runs in a Worker of its own, which the host's Worker Loader loads with no binding and no network, and which ends with its answer or after a minute. When a Worker ends early, the pages are read one by one; one that gives none by itself is left without text after three tries.
 - Workers refuse to compile WebAssembly from bytes. Tesseract's core is given to the Worker as a compiled module.
 - A page is read in bands, as the memory that Tesseract takes is never given back. Pages that lie on their side are turned first.
 
 ### Limits
 
-- Files up to 30 MB, pictures up to 40 million pixels, and 1,000 pages of a PDF.
+- Files up to 30 MB, which are held whole; pictures up to 40 million pixels, and 1,000 pages of a PDF. A picture of more than 12 million pixels (a Letter or A4 page at 350 dpi) is halved first.
+- A page of 300 dpi takes about 4 seconds of a processor. With three lanes on four processors, CellB on Node reads about 30 such pages a minute; it takes some 200 MB for each lane.
+- `workerd` run by yourself answers nobody while a page is read: another request may wait those 4 or 5 seconds.
 - Handwriting is not read, and neither are TIFF, WebP and GIF pictures. Pictures inside a page that has text of its own are left out.
 - Recognized text has mistakes. It comes as paragraphs, with no headings, lists or tables.
 - `workerd` run by yourself ends no loaded Worker and limits none: a crafted file can keep one busy without end.
 - A host without a Worker Loader (the in-process host of tests, plain Node) recognizes nothing.
-- It has run on Cloudflare's own runtime only locally, under `wrangler dev`. There a Worker has 128 MB of memory, which a large page may exceed; it is then left without text.
+- It has run on Cloudflare's own runtime only locally, under `wrangler dev`. There a Worker has 128 MB of memory, which a large page may exceed; it is then left without text. Whether lanes run in parallel there is not measured.
 
 ## Requires
 
@@ -98,7 +112,9 @@ const found = await workspace
 ## Test
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; its runtime half stands alone; its texts are in German, French and Russian.
-- `tests/recognition.test.ts`, on Tesseract itself in a thread: a picture and a PDF's scanned pages read in the background, in the language that fits; a copy known at once; a page that never answers, a Worker that ends, a damaged picture; nothing recognized where it is off or no language is shipped. The first run downloads English and German (`OCR_MODELS` avoids it).
+- `tests/extractor.test.ts`: the pictures of a page, however a scanner stored them: bits, grays, colours, stencils, strips; pages decoded one by one.
+- `tests/part.test.ts`: a storage that fails puts a file off, and forgets none.
+- `tests/recognition.test.ts`, on Tesseract itself in a thread: a picture and a PDF's scanned pages read in the background, in the language that fits, by several lanes, or one where a Worker holds up the server; a copy known at once; a page that never answers, a Worker that ends, a damaged picture; nothing recognized where it is off or no language is shipped. The first run downloads English and German (`OCR_MODELS` avoids it).
 - `fragments/org.statewalker.pdf/tests/hosts/` (`node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`): a PDF with a scanned page and a picture found by a search on each host, and after a restart.
 
 ## Layer

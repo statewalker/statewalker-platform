@@ -1,5 +1,5 @@
-// The tests' setup: the source of the Worker that recognizes text (src/generated/reader.js), which
-// the fragment's build generates, generated when it is not there yet; and Tesseract with English and
+// The tests' setup: the sources of its two Workers (src/generated/*.js), which the fragment's
+// build generates, generated when they are not there yet; and Tesseract with English and
 // German, as an application ships them (scripts/ship-ocr.ts), downloaded once and kept in
 // node_modules/. OCR_MODELS=<folder> takes the languages from there: no network is needed then.
 
@@ -13,7 +13,7 @@ export const APPLICATION = join(root, "node_modules/.cache/ocr-tests");
 
 export default function setup() {
   const node = (...args: string[]) => execFileSync(process.execPath, args, { stdio: "inherit" });
-  if (!existsSync(join(root, "src/generated/reader.js")))
+  if (!["extractor", "reader"].every((n) => existsSync(join(root, `src/generated/${n}.js`))))
     node(join(root, "scripts/build-reader.mjs"));
   if (!existsSync(join(APPLICATION, "shipped/org.statewalker.ocr/manifest.json")))
     node(

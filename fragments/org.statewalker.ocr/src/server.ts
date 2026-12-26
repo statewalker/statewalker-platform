@@ -1,8 +1,7 @@
 // The fragment's server part, the package's `./server` entry: keeps the text recognized so far, by
-// the content of each file, and the files that wait; reads their pictures in a Worker of its own,
-// which the host's Worker Loader loads (`bindings: { loader: true }`), as Tesseract can't be
-// interrupted. Tesseract and its languages are files the application ships (scripts/ship-ocr.ts):
-// nothing is downloaded, and no picture leaves the host.
+// the content of each file, and the files that wait. It takes the pictures out of a file one after
+// the other, and has each recognized by one of a few instances of its own, its lanes: Durable
+// Objects, so that several pages are read at once and none holds more than one (workers.ts).
 
 import {
   defineServer,
@@ -13,25 +12,22 @@ import {
 } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import type { RecognizedPage } from "./api.js";
-import reader, { id } from "./generated/reader.js";
-import { type Answer, type Ask, LIMITS } from "./limits.js";
-import { inTurn } from "./turns.js";
+import { type Answer, type Extract, LIMITS, type Limits } from "./limits.js";
+import type { Gray } from "./pixels.js";
+import { extract, type Failure, recognize } from "./workers.js";
 import { RecognizeFlow } from "./workflow.js";
 
 /** The version of what is kept: raised when pages would be read otherwise. */
 const VERSION = 1;
 /** So often a page is tried whose Worker ended. */
 const TRIES = 3;
-/** How long a call waits for its turn, and how long a turn may last beyond the Worker's time. */
-const WAIT = 5 * 60_000;
-const GRACE = 5_000;
 const MANIFEST = "manifest.json";
 
 /** A file to read: its content's hash instead of its bytes. */
 export interface Wanted {
   uri: string;
   hash: string;
-  kind: Ask["kind"];
+  kind: Extract["kind"];
   pages: number[];
 }
 /** What there is of it. `job`: the one that was started for the files that wait. */
@@ -50,18 +46,21 @@ export interface RecognizerApi {
   find(wanted: Wanted): Promise<Found>;
   start(title: string, ended?: string): Promise<null>;
   turn(): Promise<Turn | null>;
-  read(key: string, bytes: Uint8Array, limits?: Partial<typeof LIMITS>): Promise<number>;
+  read(key: string, bytes: Uint8Array, limits?: Partial<Limits>): Promise<number>;
   told(key: string): Promise<null>;
   later(key: string): Promise<null>;
   waits(): Promise<{ job?: string } | null>;
   forget(uri: string, key: string): Promise<null>;
 }
 
-/** A loaded Worker as its host gives it; `dispose` (CellB) ends it at once, whatever it does. */
-type Loaded = ReturnType<NonNullable<ServerContext["loader"]>["get"]> & {
-  dispose?(): void;
-  [Symbol.dispose]?(): void;
-};
+/** What a lane does: it keeps nothing. */
+interface LaneApi {
+  recognize(
+    picture: Gray,
+    languages: string[],
+    limits?: Partial<Limits>,
+  ): Promise<Answer | Failure>;
+}
 
 // ---- what is kept ----
 
@@ -111,84 +110,36 @@ function languagesOf(shipped: ShippedFiles): Promise<string[]> {
   }
   return languages;
 }
-async function shippedFile(shipped: ShippedFiles, name: string): Promise<Uint8Array> {
-  const bytes = await shipped.read(name);
-  if (!bytes) throw new Error(`The application ships no ${name} for text recognition`);
-  return bytes;
-}
 
-// ---- the Worker ----
+// ---- whether its lanes run beside it ----
 
-/** Reads some pages of the file in `bytes`. `none`: they can't be read, or not in time; `ended`: the
- * Worker did, out of memory or with its host, which may be stopping. */
-async function readAlone(
-  { loader, shipped }: { loader: NonNullable<ServerContext["loader"]>; shipped: ShippedFiles },
-  bytes: Uint8Array,
-  ask: Pick<Ask, "kind" | "pages"> & { language?: string },
-  limits: typeof LIMITS,
-): Promise<Answer | "none" | "ended"> {
-  // before the Worker's time starts, and its failures are not the file's
-  const names = ask.language ? [ask.language] : await languagesOf(shipped);
-  const models = await Promise.all(names.map((l) => shippedFile(shipped, `${l}.traineddata`)));
-  const tesseract = await shippedFile(shipped, "tesseract-core.wasm");
-  const body = new Uint8Array(models.reduce((sum, m) => sum + m.length, bytes.length));
-  let at = 0;
-  for (const part of [bytes, ...models]) {
-    body.set(part, at);
-    at += part.length;
-  }
-  const header = (share: number): Ask => ({
-    kind: ask.kind,
-    pages: ask.pages,
-    size: bytes.length,
-    languages: names.map((name, i) => [name, models[i]?.length ?? 0]),
-    share,
-  });
+/** A host that runs loaded Workers on the server's own thread, as a workerd one runs oneself does,
+ * answers nobody while a picture is read, and gains nothing from lanes. No host says so, but there
+ * no timer fires meanwhile. Undefined until a picture took long enough to tell. */
+let beside: boolean | undefined;
+const TICK = 50;
+const TELLS = 500;
+/** How long such a host is left to the others after each page. */
+const REST = 500;
 
-  let worker: Loaded | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+async function watched<T>(work: Promise<T>): Promise<T> {
+  const start = Date.now();
+  let [last, longest] = [start, 0];
+  const tick = () => {
+    longest = Math.max(longest, Date.now() - last);
+    last = Date.now();
+  };
+  const timer = setInterval(tick, TICK);
   try {
-    // under one name, as org.statewalker.pdf's reader: CellB loads it anew once it is ended
-    const its = loader.get(
-      id,
-      () =>
-        ({
-          compatibilityDate: "2026-02-24",
-          mainModule: "reader.js",
-          modules: { "reader.js": reader, "tesseract-core.wasm": { wasm: tesseract } },
-          globalOutbound: null,
-          limits: { cpuMs: limits.time },
-        }) as never,
-    ) as Loaded;
-    worker = its;
-    // a host that can't end a Worker (workerd) may run it on the server's own thread: a page at a
-    // time then, and the server answers others in between
-    const share = its.dispose || its[Symbol.dispose] ? limits.share : 0;
-    const answer = (async (): Promise<Answer | "none"> => {
-      const response = await its.getEntrypoint().fetch("http://ocr/", {
-        method: "POST",
-        headers: { "x-ask": JSON.stringify(header(share)) },
-        body: body as BodyInit,
-      });
-      const text = await response.text();
-      if (response.ok) return JSON.parse(text);
-      console.warn(`org.statewalker.ocr: pictures were not read: ${text.slice(0, 300)}`);
-      return "none";
-    })();
-    // its Worker is ended with the call still open
-    answer.catch(() => undefined);
-    const late = new Promise<"none">((resolve) => {
-      timer = setTimeout(() => resolve("none"), limits.time);
-    });
-    return await Promise.race([answer, late]);
-  } catch {
-    return "ended";
+    return await work;
   } finally {
-    clearTimeout(timer);
-    if (worker?.dispose) worker.dispose();
-    else worker?.[Symbol.dispose]?.();
+    clearInterval(timer);
+    tick();
+    if (last - start > TELLS) beside = longest < (last - start) / 2;
   }
 }
+
+// ---- its methods ----
 
 /** Its stored state: the job started last for the files that wait, until it finds none. */
 const state = { job: s.string() };
@@ -271,71 +222,131 @@ const methods = {
     };
   },
 
-  /** Reads some of the pages of file `key` that wait. When its Worker gives no answer, they are
-   * read one by one, and one that gives none by itself is left without text: at once when it can't be
-   * read, after a few tries when the Worker ended. Answers how many. */
+  /** Reads some of the pages of file `key` that wait, a few at once. When they give no answer, they
+   * are read one by one, and one that gives none by itself is left without text: at once when it
+   * can't be read, after a few tries when its Worker ended. Answers how many. */
   async read(
-    { loader, shipped, storage }: Ctx,
+    ctx: Ctx,
     key: string,
     bytes: Uint8Array,
-    limits: Partial<typeof LIMITS> = {},
+    limits: Partial<Limits> = {},
   ): Promise<number> {
+    const { loader, shipped } = ctx;
     if (!loader || !shipped) throw new Error("This host recognizes no text");
-    const sql = tables(storage);
+    const sql = tables(ctx.storage);
     const its = { ...LIMITS, ...limits };
-    const done = await inTurn(
-      its.time + GRACE,
-      async () => {
-        // as it stands now that its turn has come
-        const file = sql("SELECT kind, language, alone, ended FROM file WHERE key = ?", key)[0];
-        const pages = sql(
-          "SELECT page FROM page WHERE key = ? AND paragraphs IS NULL ORDER BY page",
-          key,
-        ).map((r) => Number(r.page));
-        if (!file || !pages.length) return undefined;
-        const alone = Number(file.alone) > 0 || pages.length === 1;
-        const answer = await readAlone(
-          { loader, shipped },
-          bytes,
-          {
-            kind: file.kind as Ask["kind"],
-            pages: alone ? pages.slice(0, 1) : pages,
-            ...(file.language ? { language: String(file.language) } : {}),
-          },
-          its,
-        );
-        return { file, pages, alone, answer };
-      },
-      WAIT,
-    );
-    // it is read already, or others take long: the job's next step asks again
-    if (!done) return 0;
-    const { file, pages, alone, answer } = done;
-    const keep = (page: number, paragraphs: string[]) =>
+    const file = sql("SELECT kind, language, alone, ended FROM file WHERE key = ?", key)[0];
+    const pages = sql(
+      "SELECT page FROM page WHERE key = ? AND paragraphs IS NULL ORDER BY page",
+      key,
+    ).map((r) => Number(r.page));
+    if (!file || !pages.length) return 0;
+    const alone = Number(file.alone) > 0 || pages.length === 1;
+    let languages = file.language ? [String(file.language)] : await languagesOf(shipped);
+
+    let count = 0;
+    const keep = (page: number, paragraphs: string[]) => {
       sql(
         "UPDATE page SET paragraphs = ? WHERE key = ? AND page = ?",
         JSON.stringify(paragraphs),
         key,
         page,
       );
-    if (typeof answer === "object") {
-      for (const [page, paragraphs] of answer.pages) keep(page, paragraphs);
-      if (answer.language) sql("UPDATE file SET language = ? WHERE key = ?", answer.language, key);
-      sql("UPDATE file SET ended = 0, later = 0 WHERE key = ?", key);
-      return answer.pages.length;
-    }
+      count++;
+    };
+    /** Why some page was not read. */
+    let failure: Failure | undefined;
+    /** The lanes at work, each until its picture is read. */
+    const lanes = new Map<number, Promise<void>>();
+    const free = async (at: number) => {
+      while (lanes.size >= at) await Promise.race(lanes.values());
+    };
+    let texts: Promise<Answer | Failure>[] = [];
+    const ending: Promise<void>[] = [];
+    const until = Date.now() + its.share;
+
+    const stopped = await extract(
+      loader,
+      bytes,
+      { kind: file.kind as Extract["kind"], pages: alone ? pages.slice(0, 1) : pages },
+      its,
+      async ({ head, pixels }, ends) => {
+        if ("end" in head) {
+          const all = texts;
+          texts = [];
+          ending.push(
+            Promise.all(all).then((answers) => {
+              const bad = answers.find((a) => a === "ended" || a === "busy") as Failure | undefined;
+              if (bad) failure ??= bad;
+              else
+                keep(
+                  head.page,
+                  answers.flatMap((a) => (typeof a === "object" ? a.paragraphs : [])),
+                );
+            }),
+          );
+          if (!ends && !beside) await free(1);
+          // a page at a time where the server can't answer others meanwhile
+          return !failure && (ends || beside === true) && Date.now() < until;
+        }
+        // until the file's language is known, one picture at a time
+        await free(languages.length > 1 || !(ends || beside) ? 1 : its.lanes);
+        const lane = [...Array(its.lanes).keys()].find((n) => !lanes.has(n)) ?? 0;
+        const { width, height } = head;
+        const call = (ctx.instances.get(`lane-${lane + 1}`) as unknown as LaneApi).recognize(
+          { width, height, data: pixels },
+          languages,
+          limits,
+        );
+        const text = (ends || beside ? call : watched(call))
+          // a lane that is reset, out of memory say, is as its Worker
+          .catch((): Failure => "ended")
+          .then((answer) => {
+            if (typeof answer === "object" && answer.language && languages.length > 1) {
+              languages = [answer.language];
+              sql("UPDATE file SET language = ? WHERE key = ?", answer.language, key);
+            }
+            return answer;
+          });
+        texts.push(text);
+        lanes.set(
+          lane,
+          text.then(() => void lanes.delete(lane)),
+        );
+        return true;
+      },
+    );
+    // a page cut off in the middle is read again
+    await Promise.all(texts);
+    await Promise.all(ending);
+    failure ??= stopped;
+    if (beside === false) await new Promise((next) => setTimeout(next, REST));
+
+    if (count) sql("UPDATE file SET ended = 0, later = 0 WHERE key = ?", key);
+    if (!failure || failure === "busy") return count;
     if (!alone) {
       sql("UPDATE file SET alone = 1 WHERE key = ?", key);
-      return 0;
+      return count;
     }
-    if (answer === "ended" && Number(file.ended) < TRIES - 1) {
+    if (failure === "ended" && Number(file.ended) < TRIES - 1) {
       sql("UPDATE file SET ended = ended + 1 WHERE key = ?", key);
       // the job's step is tried again a little later, on the host as it is then
       throw new Error("The Worker that recognizes text ended");
     }
     keep(pages[0] as number, []);
     sql("UPDATE file SET ended = 0 WHERE key = ?", key);
-    return 1;
+    return count;
+  },
+
+  /** In a lane: the text of one picture. */
+  async recognize(
+    { loader, shipped }: Ctx,
+    picture: Gray,
+    languages: string[],
+    limits: Partial<Limits> = {},
+  ): Promise<Answer | Failure> {
+    if (!loader || !shipped) throw new Error("This host recognizes no text");
+    return recognize({ loader, shipped }, picture, languages, { ...LIMITS, ...limits });
   },
 
   /** Who asked for the file `key` was told that its text is known. */
@@ -357,7 +368,7 @@ const methods = {
     tidy(sql);
     return null;
   },
-} satisfies ServerOf<RecognizerApi, typeof state>;
+} satisfies ServerOf<RecognizerApi & LaneApi, typeof state>;
 
 /** Its Workflow by name: the name is its identity on the hosts and in the jobs that store it. */
 export const server = defineServer(methods, { state, workflows: { recognize: RecognizeFlow } });

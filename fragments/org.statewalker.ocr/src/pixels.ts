@@ -37,6 +37,37 @@ export function grayFrom(
   return { width, height, data: out };
 }
 
+/** Pixels of a bit, 1 white, each row from a byte of its own. */
+export function grayFromBits(data: ArrayLike<number>, width: number, height: number): Gray {
+  const row = Math.ceil(width / 8);
+  const out = new Uint8Array(width * height);
+  for (let y = 0, p = 0; y < height; y++)
+    for (let x = 0; x < width; x++, p++)
+      out[p] = ((data[y * row + (x >> 3)] as number) >> (7 - (x & 7))) & 1 ? 255 : 0;
+  return { width, height, data: out };
+}
+
+/** The picture with at most `pixels`: halved, each pixel the mean of four, as often as it takes. */
+export function smaller(picture: Gray, pixels: number): Gray {
+  let its = picture;
+  while (its.width * its.height > pixels && its.width > 1 && its.height > 1) {
+    const { width, data } = its;
+    const w = width >> 1;
+    const h = its.height >> 1;
+    const out = new Uint8Array(w * h);
+    for (let y = 0, p = 0; y < h; y++)
+      for (let x = 0, i = 2 * y * width; x < w; x++, p++, i += 2)
+        out[p] =
+          ((data[i] as number) +
+            (data[i + 1] as number) +
+            (data[i + width] as number) +
+            (data[i + width + 1] as number)) >>
+          2;
+    its = { width: w, height: h, data: out };
+  }
+  return its;
+}
+
 /** The size a PNG says it has: a small file can unpack to gigabytes. */
 function pngSize(bytes: Uint8Array): number {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

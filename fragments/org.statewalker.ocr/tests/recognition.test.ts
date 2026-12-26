@@ -23,7 +23,7 @@ import { ID, RECOGNIZE, TextRecognition } from "../src/api.js";
 import runtimeHalf from "../src/index.js";
 import { LIMITS } from "../src/limits.js";
 import { server } from "../src/server.js";
-import { threads } from "./loader.js";
+import { type Asked, threads } from "./loader.js";
 import { APPLICATION } from "./setup.js";
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, "fixtures", name));
@@ -110,8 +110,10 @@ async function app(
   { shipped = join(APPLICATION, "shipped"), ...how } = {} as {
     /** Its shipped files; "" for none. */
     shipped?: string;
-    never?: (ask: string) => boolean;
-    ends?: (ask: string) => boolean;
+    never?: (ask: Asked) => boolean;
+    ends?: (ask: Asked) => boolean;
+    disposes?: boolean;
+    blocks?: number;
     settings?: Record<string, unknown>;
   },
 ) {
@@ -180,14 +182,15 @@ test("the pages of a PDF are read, in the language that fits", async () => {
 }, 90_000);
 
 test("a page that never gives an answer is left without text, and the others are read", async () => {
-  // the Worker hangs on page 2, alone or with others, and is ended after its time
+  // the Worker hangs on the second page, and is ended after its time
   const { time } = LIMITS;
   LIMITS.time = 8_000;
   onTestFinished(() => {
     LIMITS.time = time;
   });
+  let n = 0;
   const { write, done, running } = await app({
-    never: (ask) => JSON.parse(ask).pages.includes(2),
+    never: () => ++n === 2,
   });
   const page = fixture("scan.jpg");
   await write("resource://notes/bad.scans", scanned([page, page, page]));
@@ -208,16 +211,49 @@ test("a picture whose Worker ended, as with a host that stops, is tried again, a
   expect(never.asked).toHaveLength(3);
 }, 60_000);
 
-test("several files read at once are recognized once each, by one job, a Worker at a time", async () => {
-  const { write, read, done, asked, most } = await app();
+test("several files read at once are recognized once each, by one job", async () => {
+  const { write, read, done, asked } = await app();
   const uris = ["a.jpg", "b.jpg", "c.jpg"].map((name) => `resource://notes/${name}`);
   for (const [i, uri] of uris.entries())
     await write(uri, Buffer.concat([fixture("scan.jpg"), Buffer.from([i])]));
   await Promise.all(uris.map(read));
   for (const uri of uris) expect(await done(uri)).toContain("lighthouse");
   expect(asked).toHaveLength(3);
-  expect(most()).toBe(1);
 }, 60_000);
+
+test("once a PDF's language is known, its pages are read several at a time, by its lanes", async () => {
+  const { write, done, asked, most } = await app();
+  const page = fixture("scan.jpg");
+  await write("resource://notes/three.scans", scanned([page, page, page]));
+  const text = await done("resource://notes/three.scans");
+  expect(text.match(/The harbour committee/g)).toHaveLength(3);
+  expect(asked.map((a) => a.languages.length)).toEqual([2, 1, 1]);
+  expect(most()).toBe(2);
+}, 60_000);
+
+test("where a Worker holds up the server, pages are read one by one, and others are answered between", async () => {
+  const page = fixture("scan.jpg");
+  const pdf = scanned([page, page, page]);
+  const held = await app({ disposes: false, blocks: 3_000 });
+  await held.write("resource://notes/three.scans", pdf);
+  await held.read("resource://notes/three.scans");
+  let answered = 0;
+  const others = setInterval(async () => {
+    if (held.asked.length === 2 && (await held.read("resource://notes/three.scans"))) answered++;
+  }, 50);
+  expect((await held.done("resource://notes/three.scans")).match(/The harbour/g)).toHaveLength(3);
+  clearInterval(others);
+  expect(held.most()).toBe(1);
+  expect(answered).toBeGreaterThan(0);
+
+  // one that runs them elsewhere, as Cloudflare may
+  const free = await app({ disposes: false });
+  await free.write("resource://notes/three.scans", pdf);
+  await free.done("resource://notes/three.scans");
+  await free.write("resource://notes/again.scans", Buffer.concat([pdf, Buffer.from("\n")]));
+  await free.done("resource://notes/again.scans");
+  expect(free.most()).toBe(2);
+}, 90_000);
 
 test("two app runtimes don't end each other's Worker", async () => {
   const [one, two] = [await app(), await app()];
