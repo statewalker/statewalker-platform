@@ -1,6 +1,6 @@
 {
   "name": "@statewalker/core.host",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
   "type": "module",
   "description": "What every host shares to run the platform: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, jobs and Workflows, the runtime's view hub on @statewalker/webrun-views and the platform's one edge (./edge). It is not a host by itself: core.host.node, core.host.workerd and core.host.browser are.",
