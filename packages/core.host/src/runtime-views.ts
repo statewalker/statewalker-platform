@@ -62,8 +62,11 @@ export interface SurfaceTab {
 
 const GONE = "The page that asked for this is no longer connected";
 
+/** Who asked is unknown: no caller equals it. */
+const UNKNOWN = Symbol("unknown");
+
 /** The token each action was asked with, by its input (an object of that action's alone). */
-const askers = new WeakMap<object, string | undefined>();
+const askers = new WeakMap<object, string | undefined | typeof UNKNOWN>();
 
 /** A fragment's view type as a declarative one: its actions get `scope`, its components valid
  * ids, its objects their tab (`/surface`). Made once per type, so the
@@ -200,7 +203,12 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     const run = this.hub.run.bind(this.hub);
     this.hub.run = async (r) => {
       const input = { ...r.input };
-      askers.set(input, callerOf(tokens, clients, r.by));
+      try {
+        askers.set(input, callerOf(tokens, clients, r.by));
+      } catch {
+        // refused at its turn; the hub's own `close` needs no caller and goes on
+        askers.set(input, UNKNOWN);
+      }
       return run({ ...r, input });
     };
     // A member's view reaches only that member (and the runtime's own connections): it is never

@@ -253,6 +253,14 @@ test("a view action from a client id whose connections hold different tokens is 
   await local.client.until(() => local.client.model("w2"));
   expect(await local.client.act("w2", "who")).toEqual({ ok: true });
   expect(callers).toEqual(["t-old", "t-new", undefined]);
+  // closing a view asks for no caller: a page that holds two sign-ins for a moment still can
+  const stale = connect("tab", { user: "alice", readOnly: false, token: "t-old" });
+  await stale.client.until(() => stale.client.surfaces().includes("w"));
+  const last = connect("tab", { user: "alice", readOnly: false, token: "t-new" });
+  await last.client.until(() => last.client.surfaces().includes("w"));
+  expect(await last.client.act("w", "who")).toMatchObject({ ok: false });
+  expect(await last.client.act("w", "close")).toMatchObject({ ok: true });
+  expect(views.get("w")).toBeUndefined();
   close();
 });
 
