@@ -4,6 +4,7 @@
 // reads no PDF (org.statewalker.pdf's tests/document.test.ts).
 
 import { localHost } from "@statewalker/core.host.node";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { FirstQuestions } from "@statewalker/fragment.assistant/api";
 import { Ask, ListWikis, SearchWiki } from "@statewalker/fragment.wiki/api";
 import { WriteFile } from "@statewalker/system.files/api";
@@ -155,4 +156,24 @@ test("a changed document is indexed again, and one hidden from a member answers 
   await write("offer.docx", docx(paragraph("Guarantee", 0), paragraph("Ten years.")));
   expect(await uris(alice, "warranty")).toEqual([]);
   expect(await uris(alice, "guarantee")).toEqual([`${GUIDE}/offer.docx`]);
+}, 60_000);
+
+test("a protected document is counted for its readers only, an agent included", async () => {
+  const { alice, bob, call, run, write } = await wiki();
+  // what Word saves with a password: a container of another kind
+  const compound = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0];
+  await write("private/locked.docx", new Uint8Array(compound));
+  await call(alice, "share", "bob", "viewer");
+  await call(alice, "setRules", [{ path: `${GUIDE}/private`, mode: "hidden", role: "viewer" }]);
+  const agent = asAgent(alice, "assistant");
+  for (const [token, unread] of [
+    [alice, 1],
+    [agent, 1],
+    [bob, undefined],
+  ] as const) {
+    const answer = await run(token, Ask, { question: "How long is the warranty?" });
+    expect(answer.citations[0].path).toBe("offer.docx");
+    expect(answer.unread).toBe(unread);
+    expect((await run(token, ListWikis)).wikis[0].unread).toBe(unread ?? 0);
+  }
 }, 60_000);

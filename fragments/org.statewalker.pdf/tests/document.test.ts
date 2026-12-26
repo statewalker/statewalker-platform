@@ -218,6 +218,9 @@ test("an application's agent reads a PDF as Markdown, in a Worker that is then e
   });
   await write(Buffer.from("text"));
   await expect(run(ReadDocument, { uri })).rejects.toThrow("damaged");
+  // scanned pages hold a picture and no text
+  await write(pdfOf(["0 0 100 100 re f", ""]));
+  await expect(run(ReadDocument, { uri })).rejects.toThrow("no-text");
   await vi.waitFor(() => expect(running.size).toBe(0));
 }, 60_000);
 

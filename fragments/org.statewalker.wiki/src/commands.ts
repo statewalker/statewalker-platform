@@ -26,12 +26,7 @@ const LIMIT = 10;
 const MAX_LIMIT = 50;
 
 export const commands = () => [
-  command(ListWikis, async (ctx) => {
-    const wikis = [];
-    for (const w of await wikisFor(ctx))
-      wikis.push({ id: w.id, uri: w.uri, title: w.title, ...(await statsOf(ctx, w)) });
-    return { wikis };
-  }),
+  command(ListWikis, async (ctx) => ({ wikis: await statsOf(ctx, await wikisFor(ctx)) })),
   command(SearchWiki, async (ctx, { query, wiki, limit }) => {
     const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || LIMIT)));
     const found = await find(ctx, String(query ?? ""), wiki, n);

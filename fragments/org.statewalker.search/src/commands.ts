@@ -19,9 +19,10 @@ import {
   Status,
   searchView,
   Unread,
+  type UnreadFiles,
   type UnreadReason,
 } from "./api.js";
-import { at } from "./blocks.js";
+import { at, extensionOf } from "./blocks.js";
 import { type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
 import { addressOf, nameOf } from "./names.js";
 import type { Scope } from "./server.js";
@@ -63,6 +64,7 @@ export async function scopesFor(
 const REASONS: Partial<Record<Extract<ContentRow, { unread: unknown }>["unread"], UnreadReason>> = {
   kind: "kind",
   "not-text": "kind",
+  "no-text": "scanned",
   "too-large": "size",
   protected: "protected",
 };
@@ -83,6 +85,44 @@ function apart(found: Awaited<ReturnType<typeof scopesFor>>): typeof found {
   );
 }
 
+/** `scopesFor` each of these folders, each scope with the folder it was asked for. */
+async function inFolders(
+  ctx: Ctx,
+  token: typeof Status | typeof Unread,
+  folders: readonly (string | undefined)[],
+) {
+  const found = [];
+  for (const folder of folders)
+    for (const scope of await scopesFor(ctx, token, folder)) found.push({ ...scope, folder });
+  return found;
+}
+
+/** The files of a project under a folder of it that its index left out (only those with
+ * `extensions` when given), as the caller sees them, by path; a project is read once. */
+function leftOut(ctx: Ctx, extensions?: readonly string[]) {
+  const kinds = extensions && new Set(extensions.map((e) => e.replace(/^\./, "").toLowerCase()));
+  // as the runtime: they may see a folder and not the project around it
+  const products = ctx.workspace.requireFor(Products, undefined);
+  const read = async (project: string): Promise<UnreadFiles["files"]> => {
+    const left = (await products.rows<ContentRow>(project, CONTENT)).flatMap(({ path, value }) =>
+      "unread" in value && (!kinds || kinds.has(extensionOf(path)))
+        ? [{ path, reason: REASONS[value.unread] ?? ("unreadable" as const) }]
+        : [],
+    );
+    const address = (path: string) => addressOf(`${project}/${path}`);
+    const seen = new Set(await ctx.get(SearchIndex).visible(left.map((l) => address(l.path))));
+    return left
+      .filter((l) => seen.has(address(l.path)))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  };
+  const known = new Map<string, ReturnType<typeof read>>();
+  return async (project: string, prefix: string) => {
+    const files = known.get(project) ?? read(project);
+    known.set(project, files);
+    return (await files).filter((l) => at(prefix)(l.path));
+  };
+}
+
 export const commands = () => [
   command(Search, async (ctx, { query, under, folders, limit, extensions, text }) => {
     const found = folders
@@ -97,28 +137,35 @@ export const commands = () => [
     });
     return { results };
   }),
-  command(Status, async (ctx, { under }) => {
-    const found = await scopesFor(ctx, Status, under);
-    return { indexes: await ctx.get(SearchIndex).status(plain(found)) };
+  command(Status, async (ctx, { under, folders, unread }) => {
+    const found = await inFolders(ctx, Status, folders ?? [under]);
+    const indexes = await ctx.get(SearchIndex).status(plain(found));
+    const leftOf = unread && leftOut(ctx, unread);
+    return {
+      indexes: await Promise.all(
+        indexes.map(async (status, i) => {
+          const { scope, prefix = "", folder } = found[i] ?? {};
+          return {
+            ...status,
+            ...(folders ? { folder } : {}),
+            // a number alone: agents ask for it too, and learn no name of a file left out
+            ...(leftOf && scope ? { unread: (await leftOf(scope.project, prefix)).length } : {}),
+          };
+        }),
+      ),
+    };
   }),
-  command(Unread, async (ctx, { under }) => {
-    // as the runtime: they may see a folder and not the project around it
+  command(Unread, async (ctx, { under, folders, extensions }) => {
     const products = ctx.workspace.requireFor(Products, undefined);
-    const index = ctx.get(SearchIndex);
-    const indexes = [];
-    for (const { scope, prefix } of await scopesFor(ctx, Unread, under)) {
+    const leftOf = leftOut(ctx, extensions);
+    const indexes: UnreadFiles[] = [];
+    for (const { scope, prefix, folder } of await inFolders(ctx, Unread, folders ?? [under])) {
       const { project } = scope;
-      const left = (await products.rows<ContentRow>(project, CONTENT)).flatMap(({ path, value }) =>
-        "unread" in value && at(prefix)(path)
-          ? [{ path, reason: REASONS[value.unread] ?? ("unreadable" as const) }]
-          : [],
-      );
-      const address = (path: string) => addressOf(`${project}/${path}`);
-      const seen = new Set(await index.visible(left.map((l) => address(l.path))));
-      const files = left.filter((l) => seen.has(address(l.path)));
+      const files = await leftOf(project, prefix);
       indexes.push({
         project,
-        files: files.sort((a, b) => a.path.localeCompare(b.path)).slice(0, MAX_UNREAD),
+        ...(folders ? { folder } : {}),
+        files: files.slice(0, MAX_UNREAD),
         total: files.length,
         partial: (await products.state(project)).partial,
       });

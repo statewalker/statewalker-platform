@@ -31,6 +31,7 @@
   "view.reading": "Ce que la recherche lit",
   "view.readingHint": "Tous les fichiers dont cette application sait lire le texte. Un fichier modifié est relu automatiquement.",
   "view.rows": "{sheet}, lignes {start}–{end}",
+  "view.scanned": "ses pages ne contiennent pas de texte : numérisées ?",
   "view.search": "Rechercher",
   "view.searching": "Recherche…",
   "view.size": "trop volumineux",

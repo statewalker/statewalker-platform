@@ -36,5 +36,13 @@
   "question.meeting": "Was wurde beim Treffen am {date} vereinbart?",
   "question.about": "Was haben wir zu {topic}?",
   "question.todo": "Was ist auf meiner Aufgabenliste noch offen?",
-  "question.folder": "Worum geht es in {title}?"
+  "question.folder": "Worum geht es in {title}?",
+  "viewer.kind": "enthält keinen Text",
+  "viewer.more": "und {count} weitere",
+  "viewer.protected": "durch ein Passwort geschützt",
+  "viewer.scanned": "ihre Seiten enthalten keinen Text: gescannt?",
+  "viewer.size": "zu groß",
+  "viewer.unread": "Nicht gelesene Dateien: {count}",
+  "viewer.unreadable": "ihr Text kann hier nicht gelesen werden",
+  "viewer.notCovered": "Nicht gelesene Dokumente: {count}. Die Antwort berücksichtigt sie nicht."
 }

@@ -20,7 +20,9 @@ import { views } from "./views.js";
 export const INSTRUCTIONS =
   "Every top-level folder of a project is a wiki (org.statewalker.wiki/wikis lists them). " +
   "To answer a question about the user's documents, call org.statewalker.wiki/search before " +
-  "reading files, then cite each section you use as it is given ([[/<path>#<section>]]).";
+  "reading files, then cite each section you use as it is given ([[/<path>#<section>]]). " +
+  "If you find no answer and a wiki has unread documents (`unread` in the list), say that some " +
+  "could not be read.";
 
 export default defineFragment({
   id: ID,

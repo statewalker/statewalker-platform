@@ -6,20 +6,21 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { isFail, withServer } from "@statewalker/core.sdk";
+import { defineFragment, isFail, provide, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { FirstQuestions } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import chatRuntime from "@statewalker/fragment.chat";
 import { server as chatServer } from "@statewalker/fragment.chat/server";
 import searchRuntime from "@statewalker/fragment.search";
-import { Search, Status } from "@statewalker/fragment.search/api";
+import { Search, Status, Unread } from "@statewalker/fragment.search/api";
 import { server as searchServer } from "@statewalker/fragment.search/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import filesRuntime from "@statewalker/system.files";
-import { Delete, WriteFile } from "@statewalker/system.files/api";
+import { Delete, MarkdownAdapter, WriteFile } from "@statewalker/system.files/api";
+import { textDocument, Unreadable } from "@statewalker/system.files/content";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -37,6 +38,7 @@ import {
   ShowWiki,
   wikiView,
 } from "../src/api.js";
+import { WIKI_EXTENSIONS } from "../src/index-core.js";
 import { build, markdown } from "./app-catalog.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
@@ -322,3 +324,65 @@ test("the wiki viewer asks, shows the answer's citations and their sections, sav
   await tab.until(() => /nothing/i.test(tab.model(surfaceId).status ?? ""));
   app.sleep();
 });
+
+test("the documents that could not be read are counted, listed with why, and said in an answer", async () => {
+  // a reader of PDF whose files say what is wrong with them
+  const pdf = defineFragment({
+    id: "test.pdf",
+    contributes: [
+      provide(MarkdownAdapter, {
+        level: "resource",
+        extensions: [".pdf"],
+        create: (resource) => ({
+          async document() {
+            const name = resource.path.split("/").pop() ?? "";
+            if (name.startsWith("scan")) throw new Unreadable("no-text");
+            if (name.startsWith("locked")) throw new Unreadable("protected");
+            return textDocument(name, "The warranty lasts seven years.");
+          },
+        }),
+      }),
+    ],
+  });
+  const app = await testApplication([...fragments(), pdf], { owner: "alice" });
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  const guide = "resource://notes/guide";
+  for (const name of ["good.pdf", "scan.pdf", "private/locked.pdf", "photo.png"])
+    await run(WriteFile, { uri: `${guide}/${name}`, text: "x" });
+  await run(WriteFile, { uri: "resource://notes/other/a.md", text: "# Other" });
+
+  // the view, opened before anything was read, shows the count with the answer
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(ShowWiki);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  await tab.act(surfaceId, "ask", { question: "warranty" });
+  await tab.until(() => tab.model(surfaceId).answer?.unread === 2);
+  expect(tab.model(surfaceId).wikis[0].unread).toBe(2);
+  // the names of those files are not in it
+  expect(JSON.stringify(tab.model(surfaceId))).not.toContain("locked.pdf");
+
+  const answer = await run(Ask, { question: "warranty" });
+  expect(answer.citations[0].uri).toBe(`${guide}/good.pdf`);
+  expect(answer.unread).toBe(2);
+  // a picture is no document of a wiki; a wiki where all was read has none
+  const { wikis } = await run(ListWikis);
+  expect(wikis.map((w: Json) => [w.title, w.documents, w.unread])).toEqual([
+    ["guide", 1, 2],
+    ["other", 1, 0],
+  ]);
+  expect(await run(Ask, { question: "warranty", wiki: "notes/other" })).not.toHaveProperty(
+    "unread",
+  );
+  expect((await run(Unread, { folders: [guide], extensions: WIKI_EXTENSIONS })).indexes).toEqual([
+    {
+      project: "resource://notes",
+      folder: guide,
+      files: [
+        { path: "guide/private/locked.pdf", reason: "protected" },
+        { path: "guide/scan.pdf", reason: "scanned" },
+      ],
+      total: 2,
+      partial: false,
+    },
+  ]);
+}, 60_000);

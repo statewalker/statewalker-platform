@@ -3551,7 +3551,15 @@
             "type": "string"
           },
           "reason": {
-            "enum": ["not-text", "too-large", "damaged", "protected", "busy", "not-on-this-host"],
+            "enum": [
+              "not-text",
+              "no-text",
+              "too-large",
+              "damaged",
+              "protected",
+              "busy",
+              "not-on-this-host"
+            ],
             "type": "string"
           }
         },

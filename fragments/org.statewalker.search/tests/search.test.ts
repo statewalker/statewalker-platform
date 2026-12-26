@@ -353,10 +353,22 @@ test("the files a search does not read, with why, as each caller sees them", asy
   ]);
   const under = await ok(alice, Unread, { under: "resource://notes/private" });
   expect(under.indexes[0].files).toEqual([{ path: "private/program", reason: "kind" }]);
+  // several folders in one question, only files of some kinds
+  const [big, folder] = ["resource://notes", "resource://notes/private"];
+  const { indexes } = await ok(alice, Unread, { folders: [big, folder], extensions: [".TXT"] });
+  expect(indexes.map((i: Json) => [i.folder, i.project, i.total])).toEqual([
+    [big, "resource://notes", 1],
+    [big, "resource://notes/site", 0],
+    [folder, "resource://notes", 0],
+  ]);
+  const counted = { folders: [big, folder], unread: ["txt"] };
+  expect((await ok(agent, Status, counted)).indexes.map((i: Json) => i.unread)).toEqual([1, 0, 0]);
+  expect((await ok(alice, Status)).indexes[0]).not.toHaveProperty("unread");
   // a file hidden from a caller is neither listed nor counted
   await owner("setRules", [{ path: "resource://notes/private", mode: "hidden", role: "viewer" }]);
   const theirs = (await ok(bob, Unread)).indexes[0];
   expect(theirs).toMatchObject({ total: 2, files: notes.files.slice(0, 2) });
+  expect((await run(bob, Unread, { folders: [folder] })).status).not.toBe(200);
   // not offered to agents
   expect((await run(agent, Unread)).status).not.toBe(200);
 });

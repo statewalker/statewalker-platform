@@ -4,7 +4,7 @@
 // chips and its sources (show the section, open the document), a cited section's text, and the
 // saved answers and reports.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Badge,
@@ -14,6 +14,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Icon,
   Input,
   ScrollArea,
@@ -27,6 +30,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
+import { Unread, type UnreadFiles } from "@statewalker/fragment.search/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, Fragment, type MouseEvent, useEffect, useState } from "react";
 import {
@@ -38,9 +42,13 @@ import {
   WIKI_VIEWER,
   type Wiki,
 } from "../src/api.js";
+import { WIKI_EXTENSIONS } from "../src/index-core.js";
 
 type Labels = Record<string, string>;
 type Run = (name: string, context?: object) => void;
+
+/** Runs a command as the page's member; held from the page's start. */
+let runCommand: ClientContext["run"] | undefined;
 
 /** `{name}` in a label, filled. */
 const fill = (label: string | undefined, params: Record<string, unknown>) =>
@@ -153,6 +161,11 @@ function AnswerCard({
       <CardContent className="flex flex-col gap-3">
         <AnswerText answer={answer} run={run} />
         <Sources citations={answer.citations} labels={labels} run={run} />
+        {answer.unread ? (
+          <p className="text-sm text-muted-foreground">
+            {fill(labels.notCovered, { count: answer.unread })}
+          </p>
+        ) : null}
         {onSave && answer.citations.length > 0 && (
           <Button size="sm" variant="outline" className="self-start" onClick={onSave}>
             <Icon name="save" plain />
@@ -161,6 +174,62 @@ function AnswerCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** The documents a search leaves out in these wikis, and why. The page asks for them itself, as its
+ * member: their names are never in the view's data, which an agent of the member may receive. */
+function NotRead({ wikis, labels }: { wikis: Wiki[]; labels: Labels }) {
+  const [open, setOpen] = useState(false);
+  const [left, setLeft] = useState<UnreadFiles[]>([]);
+  const [failed, setFailed] = useState("");
+  // asked again whenever the wikis were read again, as their counts are
+  const read = JSON.stringify(wikis.map((w) => [w.uri, w.unread, w.indexed]));
+  useEffect(() => {
+    if (!open || !runCommand) return;
+    let current = true;
+    runCommand(Unread.id, {
+      folders: JSON.parse(read).map(([uri]: [string]) => uri),
+      extensions: WIKI_EXTENSIONS,
+    }).then(
+      (found) => {
+        if (!current) return;
+        setLeft((found as { indexes: UnreadFiles[] }).indexes);
+        setFailed("");
+      },
+      (e) => current && setFailed(String(e?.message ?? e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [open, read]);
+  const files = left.flatMap((l) =>
+    l.files.map((f) => ({ ...f, path: `${l.project.replace(/^resource:\/\//, "")}/${f.path}` })),
+  );
+  const more = left.reduce((n, l) => n + l.total, 0) - files.length;
+  const count = wikis.reduce((n, w) => n + (w.unread ?? 0), 0);
+  if (!count) return null;
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="text-sm text-muted-foreground">
+      <CollapsibleTrigger asChild>
+        <Button type="button" size="sm" variant="ghost">
+          {fill(labels.unread, { count })}
+          <Icon name="chevron-down" plain />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        {failed && <p role="alert">{failed}</p>}
+        <ul className="flex flex-col gap-1 px-3 pt-2">
+          {files.map((f) => (
+            <li key={f.path} className="flex flex-wrap justify-between gap-x-3">
+              <span className="min-w-0 break-all text-foreground">{f.path}</span>
+              <span>{labels[f.reason]}</span>
+            </li>
+          ))}
+          {more > 0 && <li>{fill(labels.more, { count: more })}</li>}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -286,6 +355,10 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
             {labels.reindex}
           </Button>
         </form>
+        <NotRead
+          wikis={wiki === ALL ? wikis : wikis.filter((w) => w.id === wiki)}
+          labels={labels}
+        />
         {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
         {busy && <p className="animate-pulse text-sm text-muted-foreground">{labels.asking}</p>}
         {model.status ? (
@@ -318,6 +391,11 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
       </div>
     </ScrollArea>
   );
+}
+
+/** Keeps how to run a command, for what the panel asks as its member. */
+export function start(context: ClientContext): void {
+  runCommand = context.run;
 }
 
 export function activate(renderer: ClientRenderer): void {

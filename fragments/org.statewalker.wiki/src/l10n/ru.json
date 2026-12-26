@@ -36,5 +36,13 @@
   "question.meeting": "О чём договорились на встрече {date}?",
   "question.about": "Что у нас есть по теме {topic}?",
   "question.todo": "Что ещё не сделано в моём списке задач?",
-  "question.folder": "О чём папка {title}?"
+  "question.folder": "О чём папка {title}?",
+  "viewer.kind": "не содержит текста",
+  "viewer.more": "и ещё {count}",
+  "viewer.protected": "защищён паролем",
+  "viewer.scanned": "на страницах нет текста: это скан?",
+  "viewer.size": "слишком большой",
+  "viewer.unread": "Не прочитано файлов: {count}",
+  "viewer.unreadable": "его текст здесь не прочитать",
+  "viewer.notCovered": "Не прочитано документов: {count}. Ответ их не учитывает."
 }

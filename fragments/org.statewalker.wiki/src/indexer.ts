@@ -7,6 +7,7 @@ import { type CommandScope, fail, type Workspace } from "@statewalker/core.sdk";
 import { Reindex, Status } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { type IndexReport, SearchWiki } from "./api.js";
+import { WIKI_EXTENSIONS } from "./index-core.js";
 
 export interface WikiRef {
   /** `<project>/<folder>`. */
@@ -66,13 +67,25 @@ export async function refresh(
   };
 }
 
-/** What the search index holds of a wiki, as the caller sees it. */
-export async function statsOf(scope: CommandScope, wiki: WikiRef) {
-  const { indexes } = await scope.runtime.run(Status, { under: wiki.uri });
-  const indexed = indexes[0]?.indexed;
-  return {
-    documents: indexes.reduce((n, i) => n + i.documents, 0),
-    sections: indexes.reduce((n, i) => n + i.blocks, 0),
-    ...(indexed ? { indexed } : {}),
-  };
+/** What the search index holds of each wiki, and how many of its documents could not be read, as
+ * the caller sees them. */
+export async function statsOf(scope: CommandScope, wikis: readonly WikiRef[]) {
+  if (!wikis.length) return [];
+  const { indexes } = await scope.runtime.run(Status, {
+    folders: wikis.map((w) => w.uri),
+    unread: WIKI_EXTENSIONS,
+  });
+  return wikis.map((wiki) => {
+    const its = indexes.filter((i) => i.folder === wiki.uri);
+    const sum = (key: "documents" | "blocks" | "unread") =>
+      its.reduce((n, i) => n + (i[key] ?? 0), 0);
+    const indexed = its[0]?.indexed;
+    return {
+      ...wiki,
+      documents: sum("documents"),
+      sections: sum("blocks"),
+      unread: sum("unread"),
+      ...(indexed ? { indexed } : {}),
+    };
+  });
 }
