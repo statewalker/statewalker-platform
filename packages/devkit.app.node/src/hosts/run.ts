@@ -599,6 +599,7 @@ export const servePage = (
   port: number,
   fetch?: Fetcher,
   connect?: Connect,
+  known?: ServePageOptions["known"],
 ): Promise<Server> =>
   serveAppPage({
     root: app.root,
@@ -607,6 +608,7 @@ export const servePage = (
     ...(app.hosts ? { hosts: app.hosts } : {}),
     ...(fetch ? { fetch } : {}),
     ...(connect ? { connect } : {}),
+    ...(known ? { known } : {}),
   });
 
 /** The application's page on this process's server, its runtimes in a local host

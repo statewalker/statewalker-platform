@@ -2,6 +2,11 @@
 # Caddy gets and renews the certificate on its own.
 chat.example.org {
 	encode gzip
+	# signing in takes little; a file sent to the Chat may be large
+	@sign-in path /auth/*
+	request_body @sign-in {
+		max_size 64KB
+	}
 	request_body {
 		max_size 100MB
 	}

@@ -11,6 +11,8 @@ Restart=on-failure
 RestartSec=2
 # it closes every database before it ends
 TimeoutStopSec=60
+# the rest of the machine keeps working if it asks for too much
+MemoryMax=75%
 # it writes its installation and nothing else
 ProtectSystem=strict
 ReadWritePaths=/var/lib/statewalker

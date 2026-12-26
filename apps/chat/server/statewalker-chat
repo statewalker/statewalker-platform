@@ -1,0 +1,5 @@
+#!/bin/sh
+# The Chat's server commands as its own user (README.md): copy to /usr/local/bin/
+# statewalker-chat invite|backup|restore …
+cd / && exec runuser -u statewalker -- /opt/node24/bin/node \
+  /opt/statewalker/current/apps/chat/scripts/server.ts "$@"

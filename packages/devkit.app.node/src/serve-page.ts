@@ -7,8 +7,9 @@
 // (statewalker-root#763: every application serves its page alike).
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { createServer, type Server, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { resolve, sep } from "node:path";
+import type { Duplex } from "node:stream";
 import { connectionOf, type Port } from "@statewalker/core.host";
 import { type Hosting, hostingHeaders } from "@statewalker/core.sdk";
 import { acceptWebSocket, bridge } from "./ws-server.js";
@@ -33,6 +34,18 @@ const APART = /^sbx-[^.]*\.localhost$/;
 const APART_POLICY =
   "connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
 
+/** The longest body of a request whose caller is not known (`ServePageOptions.known`). */
+const UNKNOWN_BODY = 1024 * 1024;
+
+/** A request's address, or undefined for one that is none ("//"). */
+const addressOf = (url: string | undefined) => {
+  try {
+    return new URL(url ?? "/", "http://local");
+  } catch {
+    return undefined;
+  }
+};
+
 const hostnameOf = (host: string | undefined) =>
   (host ?? "").replace(/\.?(:\d+)?$/, "").toLowerCase();
 
@@ -47,6 +60,9 @@ export interface ServePageOptions {
   /** The host's HTTP entry (the edge): the JSON API and login. None for a page whose runtime is
    * in the tab (CellB in the browser). */
   fetch?(request: Request): Promise<Response>;
+  /** Whether a request's `authorization` is somebody's. Given, anybody else's body over 1 MB is
+   * refused before it is held in memory: for a server on the internet. */
+  known?(authorization: string | undefined): boolean;
   /** Hosts served from a folder of their own, at their root: a request whose `Host` names one
    * (`match`, the host name without its port) gets that folder's file at its path, else the
    * folder's `index.html`. A fragment's session origins on the loopback
@@ -69,14 +85,16 @@ export async function servePage({
   port,
   fetch,
   connect,
+  known,
   hosts = [],
   hosting = {},
 }: ServePageOptions): Promise<Server> {
   const web = resolve(root, "web");
   const pageHeaders = hostingHeaders(hosting);
   const frameHeaders = hostingHeaders(hosting, "frame");
-  const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://local");
+  const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const url = addressOf(req.url);
+    if (!url) return void res.writeHead(400).end();
     const hostname = hostnameOf(req.headers.host);
     const own = hosts.find((h) => h.match.test(hostname));
     if (own) {
@@ -90,8 +108,14 @@ export async function servePage({
       if (routed) return void res.writeHead(404).end();
     }
     if (routed && fetch) {
+      const longest = !known || known(req.headers.authorization) ? Infinity : UNKNOWN_BODY;
       const chunks: Buffer[] = [];
-      for await (const c of req) chunks.push(c as Buffer);
+      let size = 0;
+      for await (const c of req) {
+        size += (c as Buffer).length;
+        if (size > longest) return void res.writeHead(413, { connection: "close" }).end();
+        chunks.push(c as Buffer);
+      }
       // every request header goes to the host (the edge keeps the credentials), and every
       // response header comes back: a server half's redirect, cache headers, types
       const headers = new Headers();
@@ -147,9 +171,18 @@ export async function servePage({
     } catch {
       res.writeHead(404).end();
     }
+  };
+  // Whatever one request does (its client goes away half way, its answer breaks), the server
+  // stays: a rejection nobody hears would end the process.
+  const server = createServer((req, res) => {
+    answer(req, res).catch(() => {
+      if (res.headersSent || req.destroyed) res.destroy();
+      else res.writeHead(500).end();
+    });
   });
-  server.on("upgrade", async (req, socket) => {
-    const url = new URL(req.url ?? "/", "http://local");
+  const upgrade = async (req: IncomingMessage, socket: Duplex): Promise<void> => {
+    const url = addressOf(req.url);
+    if (!url) return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     let at: ReturnType<typeof connectionOf>;
     try {
       at = connectionOf(url.pathname);
@@ -165,6 +198,7 @@ export async function servePage({
         void socket.end(`HTTP/1.1 ${(e as { status?: number }).status ?? 500} Refused\r\n\r\n`),
     );
     if (!runtime) return;
+    if (socket.destroyed) return runtime.close(); // the page left while the runtime opened
     let unbridge = () => {};
     const page = acceptWebSocket(req, socket, () => {
       unbridge();
@@ -174,6 +208,10 @@ export async function servePage({
     // wrapped WebSocket both tell, though a `Port` names its messages only
     (runtime.port as unknown as EventTarget).addEventListener("close", () => page.close());
     unbridge = bridge(page, runtime.port);
+  };
+  server.on("upgrade", (req, socket) => {
+    socket.on("error", () => socket.destroy());
+    upgrade(req, socket).catch(() => socket.destroy());
   });
   await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
   return server;

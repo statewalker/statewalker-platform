@@ -102,7 +102,7 @@ describe("every application is a folder of configuration, hosts and tests", () =
       // its build, its hosts' runner and its part of the scenario
       /^scripts\/[a-z-]+\.ts$/,
       // how it is installed on a server: the guide, and the files a server is given
-      /^server\/(README\.md|Caddyfile|[a-z-]+\.service)$/,
+      /^server\/(README\.md|Caddyfile|[a-z-]+(\.service)?)$/,
       // its tests
       /^tests\/[a-z0-9-]+(\.test)?\.tsx?$/,
       // its views' screenshots (statewalker-platform#338: `node scripts/run.ts screenshots`)

@@ -39,6 +39,7 @@ An asset that a fragment declares and does not have, or has and does not declare
 | `connect` | Opens a page's WebSocket on the runtime |
 | `hosts` | Other host names with a folder of their own, such as a fragment's isolated frames |
 | `hosting` | `hostingOf(catalog)`: the headers for cross-origin isolation, when the application needs it |
+| `known` | Whether a request's `authorization` is somebody's. Given, anybody else's body over 1 MB is refused: for a server on the internet |
 
 Nothing outside the served folders can be read.
 

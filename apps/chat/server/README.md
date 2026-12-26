@@ -59,11 +59,12 @@ else may read it. Restart the service after a change.
 | `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server. `0`: only you do, as in step 5 |
 | `PRIVATE_NETWORK` | `1`: the Chat may call this machine and its network, for a model that runs there. `0`: public addresses only |
 
-**4. The services.** Write your own address in the `Caddyfile`.
+**4. The services**, and the `statewalker-chat` command that the rest of this guide uses. Write your own address in the `Caddyfile`.
 
 ```sh
 cd /opt/statewalker/current/apps/chat/server
 cp statewalker-chat.service /etc/systemd/system/
+install -m 755 statewalker-chat /usr/local/bin/
 sed 's/chat.example.org/<your address>/' Caddyfile > /etc/caddy/Caddyfile
 systemctl daemon-reload
 systemctl enable --now statewalker-chat
@@ -75,13 +76,16 @@ systemctl reload-or-restart caddy
 **5. The first person.** This prints a link that works once, for seven days:
 
 ```sh
-server() { su statewalker -s /bin/bash -c '/opt/node24/bin/node /opt/statewalker/current/apps/chat/scripts/server.ts "$@"' server "$@"; }
-server invite /var/lib/statewalker/chat ann
+statewalker-chat invite /var/lib/statewalker/chat ann
 ```
 
 Whoever opens it signs in as `ann`, with a key that stays in their browser. They choose the model and
-its key in Settings, and invite their team in View > Team. `--recover` makes a link for a name already in
-use, for somebody who lost the browser that held their key.
+its key in Settings, and invite their team in View > Team. For somebody who lost the browser
+that held their key, this makes a link for a name already in use:
+
+```sh
+statewalker-chat invite /var/lib/statewalker/chat ann --recover
+```
 
 ## Back up
 
@@ -90,7 +94,7 @@ The server stops for the copy, which is then compared with the installation:
 ```sh
 install -d -o statewalker -g statewalker -m 700 /var/backups/statewalker
 systemctl stop statewalker-chat
-server backup /var/lib/statewalker/chat /var/backups/statewalker/chat-$(date +%Y%m%d-%H%M).tar.gz
+statewalker-chat backup /var/lib/statewalker/chat /var/backups/statewalker/chat-$(date +%Y%m%d-%H%M).tar.gz
 systemctl start statewalker-chat
 ```
 
@@ -108,12 +112,20 @@ members, chats, vault and people.
 
 ## Restore
 
-On the same server, or on a new one after steps 1, 2 and 4 of the installation:
+On a new server, first do steps 1, 2 and 4 of the installation (its service fails until there is an
+installation to start), then bring the copy there and give it to the Chat's user:
+
+```sh
+install -d -o statewalker -g statewalker -m 700 /var/backups/statewalker
+install -o statewalker -g statewalker -m 600 <copy>.tar.gz /var/backups/statewalker/
+```
+
+On every server:
 
 ```sh
 systemctl stop statewalker-chat
 mv /var/lib/statewalker/chat "/var/lib/statewalker/chat-before-$(date +%Y%m%d-%H%M)"   # if there is one
-server restore /var/backups/statewalker/<copy>.tar.gz /var/lib/statewalker/chat
+statewalker-chat restore /var/backups/statewalker/<copy>.tar.gz /var/lib/statewalker/chat
 systemctl start statewalker-chat
 ```
 

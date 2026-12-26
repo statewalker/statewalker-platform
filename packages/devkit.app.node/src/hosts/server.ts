@@ -26,7 +26,7 @@ import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs, parseEnv } from "node:util";
 import { inviteLink, isUserName } from "@statewalker/core.sdk/access/sign-in";
-import { hex, issueInvite } from "@statewalker/core.sdk/access/tokens";
+import { hex, issueInvite, verifyToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { cellbHost, type HostApp, servePage } from "./run.js";
 
@@ -123,7 +123,16 @@ export async function startServer(
       { ...Object.fromEntries(passed), AUTH_DEV: "0" },
       settings.PRIVATE_NETWORK === "1",
     );
-    const server = await servePage(app, Number(settings.PORT ?? 8080), host.fetch, host.connect);
+    const known = (authorization: string | undefined) => {
+      try {
+        verifyToken(authorization?.replace(/^Bearer /i, "") ?? "", settings.AUTH_PUBLIC_KEY ?? "");
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const port = Number(settings.PORT ?? 8080);
+    const server = await servePage(app, port, host.fetch, host.connect, known);
     return {
       port: (server.address() as AddressInfo).port,
       async close() {
