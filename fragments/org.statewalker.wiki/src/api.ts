@@ -159,6 +159,8 @@ const Saved = s.object({ id: s.string({ description: "The snapshot's id" }) });
 const NoWiki = s.object({ wiki: s.string() }, { description: 'No wiki "{wiki}"' });
 const NoSnapshot = s.object({ id: s.string() }, { description: 'No snapshot "{id}"' });
 const NoQuestion = s.object({}, { description: "Nothing to ask" });
+// the owner's model gave no answer: its provider refused, or the vault that holds its key is locked
+const Unavailable = s.object({ reason: s.string() }, { description: "{reason}" });
 
 // ---- the commands
 
@@ -208,7 +210,7 @@ export const Ask = command("ask", {
     wiki: s.optional(WikiId),
   },
   output: AnswerSchema,
-  errors: { "no-wiki": NoWiki, "no-question": NoQuestion },
+  errors: { "no-wiki": NoWiki, "no-question": NoQuestion, unavailable: Unavailable },
 });
 /** Saves an answer as a snapshot. */
 export const SaveAnswer = command("save-answer", {
@@ -233,6 +235,7 @@ export const RunReport = command("run-report", {
   errors: {
     "no-wiki": NoWiki,
     "no-questions": s.object({}, { description: "A report needs a question" }),
+    unavailable: Unavailable,
   },
 });
 /** The saved answers and reports, the newest first. */

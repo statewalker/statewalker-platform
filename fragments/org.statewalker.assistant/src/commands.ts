@@ -66,6 +66,14 @@ const answersOf = (names: string[], values: Record<string, unknown>) =>
 /** At most this many first questions: a glance, not a list to read. */
 const MAX_QUESTIONS = 4;
 
+/** The turn's own refusal: with no page to open the owner's vault, `token` fails `unavailable`. */
+const why =
+  (token: Parameters<typeof ready>[1]) =>
+  (e: Error & { code?: unknown }): never => {
+    if (e?.code === "unavailable") fail(token, "unavailable", { reason: e.message });
+    throw e;
+  };
+
 /** One question of each fragment in turn, so the first one does not fill the list. */
 export const interleave = (lists: readonly string[][], max: number): string[] => {
   const longest = Math.max(0, ...lists.map((l) => l.length));
@@ -79,10 +87,12 @@ export const commands = () => [
     // the turn's progress goes to `stream` while it runs; its events are kept when it ends
     const user = whose(ctx);
     const agents = await ready(ctx, Send);
-    const events = await agents.send(memberOf(ctx), said, progressOf(ctx, stream), {
-      ...turnHost(ctx, said),
-      mode: await modeOf(ctx),
-    });
+    const events = await agents
+      .send(memberOf(ctx), said, progressOf(ctx, stream), {
+        ...turnHost(ctx, said),
+        mode: await modeOf(ctx),
+      })
+      .catch(why(Send));
     // the Chat view's transcript (its view reloads on the change); the session is the harness's
     await ctx.get(Transcripts).append(user, events);
     return { events };
@@ -95,10 +105,12 @@ export const commands = () => [
   command(AnswerApproval, async (ctx, { id, allow, stream }) => {
     const agents = await ready(ctx, AnswerApproval);
     const user = whose(ctx);
-    const events = await agents.answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
-      ...turnHost(ctx, ""),
-      mode: await modeOf(ctx),
-    });
+    const events = await agents
+      .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
+        ...turnHost(ctx, ""),
+        mode: await modeOf(ctx),
+      })
+      .catch(why(AnswerApproval));
     await ctx.get(Transcripts).append(user, events);
     return { events };
   }),
@@ -174,13 +186,15 @@ export const commands = () => [
     const agents = await ready(ctx, RunTurn);
     // a thread of the caller's on the harness keeps its history (a chat session's,
     // statewalker/statewalker-root#943); none: the caller's current session
-    const events = await agents.send(
-      memberOf(ctx),
-      said,
-      progressOf(ctx, stream),
-      { ...turnHost(ctx, said), mode: await modeOf(ctx) },
-      ...(thread ? [thread] : []),
-    );
+    const events = await agents
+      .send(
+        memberOf(ctx),
+        said,
+        progressOf(ctx, stream),
+        { ...turnHost(ctx, said), mode: await modeOf(ctx) },
+        ...(thread ? [thread] : []),
+      )
+      .catch(why(RunTurn));
     return { events };
   }),
   command(History, async (ctx) => {

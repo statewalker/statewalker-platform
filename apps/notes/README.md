@@ -270,7 +270,7 @@ Everything else is a package of its own. Its README says where its code is:
 - `This storage is kept by a browser (…): open the app there` as an explorer row: a Browser
   Storage or a local folder is served by the page that mounted it, and no page of that browser is
   connected. A local folder after a reload says it needs access: File > Grant Folder Access Again.
-- `The vault is locked: open the app in a browser and unlock it` under an S3 storage: the runtime
+- `The vault is locked: its owner has to open the app in a browser and unlock it` under an S3 storage: the runtime
   woke without the storage's key, and no page of the user holds the unlocked vault. Open the app;
   it asks for the vault password when the key is needed.
 - A mount added in one runtime missing from another runtime of the same user: an awake runtime

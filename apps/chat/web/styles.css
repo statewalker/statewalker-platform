@@ -30,6 +30,8 @@
 @source "../../../fragments/system.jobs/src";
 @source "../../../fragments/system.jobs/client";
 @source "../../../fragments/system.l10n/src";
+@source "../../../fragments/system.members/src";
+@source "../../../fragments/system.members/client";
 @source "../../../fragments/system.workbench/src";
 @source "../web";
 @source "../../../fragments/system.help/client";

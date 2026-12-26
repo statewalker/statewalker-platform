@@ -54,6 +54,8 @@ import jobs from "@statewalker/system.jobs";
 import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
+import members from "@statewalker/system.members";
+import membersTexts from "@statewalker/system.members/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { chatApp } from "./application.ts";
@@ -102,6 +104,7 @@ export const catalog = newCatalog(
     l10n,
     workbench,
     help,
+    members,
     chatTexts,
     imageTexts,
     officeTexts,
@@ -117,5 +120,6 @@ export const catalog = newCatalog(
     l10nTexts,
     workbenchTexts,
     helpTexts,
+    membersTexts,
   ],
 );

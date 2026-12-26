@@ -7,13 +7,14 @@ import { expect, test } from "vitest";
 import { chatApp } from "../application.ts";
 import { catalog } from "../catalog.ts";
 
-test("the chat application is the files app's fragments but the editors, plus chat, the wiki, its search and the sites", () => {
+test("the chat application is the files app's fragments but the editors, plus the team, chat, the wiki, its search and the sites", () => {
   expect(chatApp.id).toBe("org.statewalker.app.chat");
   expect(chatApp.fragments).toEqual([
     "system.files",
     "system.l10n",
     "system.workbench",
     "system.help",
+    "system.members",
     "system.explorer",
     "org.statewalker.markdown",
     "org.statewalker.image",
