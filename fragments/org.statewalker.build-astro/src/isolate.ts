@@ -38,7 +38,7 @@ const methods = {
       const built = await astroInLoader({
         loader: ctx.loader as unknown as WorkerLoader,
         files,
-        esbuild: (await esbuild()) as never,
+        esbuild: await esbuild(),
         packages: await projectPeers(store, files),
         registryFetch: (input, init) => fetch(input, init),
         npm,

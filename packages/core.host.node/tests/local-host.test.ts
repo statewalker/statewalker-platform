@@ -1,7 +1,7 @@
 // The cells in one process with a catalog of one fragment: sign-in, a runtime created and run
 // through the edge, its state kept across `sleep()`, and the Node files backend registered (no other).
 
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import {
   type Application,
@@ -17,7 +17,7 @@ import {
 } from "@statewalker/core.sdk";
 import { filesBackends } from "@statewalker/core.sdk/files";
 import { s } from "@statewalker/core.sdk/schema";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import "../src/backends.js";
 import { localHost } from "../src/index.js";
 
@@ -157,6 +157,47 @@ test("an alarm set before a host restart fires after it", async () => {
   } finally {
     await again.close();
   }
+  // it waits for a real alarm: a machine that pauses for some seconds is no failure
+}, 30_000);
+
+// CellB up to 0.30 kept its data in celld's format, which a later one still reads, and keeps. The
+// objects' ids differ by format: opened in the other one, every object would start empty.
+test("a data directory in celld's format is found again, and a new one is in workerd's", async () => {
+  const catalog = newCatalog([sleeperApp], [sleeper]);
+  const RT = "alice/sleeper";
+  const old = mkdtempSync(`${tmpdir()}/local-host-`);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const kept = async (data: string) => {
+    const at = Date.now() + 3_600_000;
+    const first = localHost(catalog, { data });
+    await first.api("runtime", RT, "create", {
+      id: RT,
+      owner: "alice",
+      application: sleeperApp.id,
+    });
+    await first.api("runtime", RT, "run", Wake.id, { at });
+    await first.runAlarms(at);
+    await first.close();
+    vi.unstubAllEnvs();
+    for (let i = 0; i < 2; i++) {
+      const again = localHost(catalog, { data });
+      expect(await again.api("runtime", RT, "run", Woken.id, {})).toBe(1);
+      await again.close();
+    }
+    // the objects' databases: flat files in celld's format, in a directory each class in workerd's
+    return readdirSync(data).filter((f) => /_[0-9a-f]{64}\.sqlite$/.test(f)).length;
+  };
+  try {
+    vi.stubEnv("CELLB_STORAGE_FORMAT", "celld");
+    expect(await kept(old)).toBeGreaterThan(0);
+    expect(warn.mock.calls.flat().join()).toContain("celld's storage format");
+    warn.mockClear();
+    expect(await kept(mkdtempSync(`${tmpdir()}/local-host-`))).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+    warn.mockRestore();
+  }
 });
 
 // A fragment instance's SQL storage (statewalker/statewalker-root#862): its server half reaches
@@ -228,7 +269,7 @@ test("a fragment instance's server half keeps tables of its own in its own SQL s
 // A turn's writes are committed after it. A host that closes between the two drops them, and the
 // commit left over must not throw: nothing could catch it, and the process would end with it. The
 // call that wrote fails, though: it must not say that its writes are saved.
-// CellB 0.30 and 0.31 let it throw; `patches/cellb.patch` holds the fix until a CellB has it.
+// CellB before 0.31.1 let it throw.
 const Busy = commandToken("org.example.busy/work", {
   title: "Work",
   input: s.json<Record<string, never>>({ type: "object" }),

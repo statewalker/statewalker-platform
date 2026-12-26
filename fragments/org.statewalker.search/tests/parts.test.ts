@@ -75,15 +75,18 @@ test("off until it is turned on in Settings", async () => {
   await a.ok(a.alice, WriteFile, { uri: "resource://notes/shop.md", text: DOCS["shop.md"] });
   expect(await find(a, "martph")).toEqual([]);
   /** The tables of the indexes of parts, in the objects' files. */
-  const tables = () =>
-    readdirSync(data)
-      .filter((f) => f.startsWith("FragmentDO") && f.endsWith(".sqlite"))
-      .flatMap((f) => {
-        const db = new DatabaseSync(join(data, f), { readOnly: true });
-        const names = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'idx_g%'").all();
-        db.close();
-        return names;
-      }).length;
+  const tables = () => {
+    const files = readdirSync(data, { recursive: true, encoding: "utf8" }).filter((f) =>
+      /FragmentDO[/\\_][0-9a-f]{64}\.sqlite$/.test(f),
+    );
+    expect(files).not.toEqual([]);
+    return files.flatMap((f) => {
+      const db = new DatabaseSync(join(data, f), { readOnly: true });
+      const names = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'idx_g%'").all();
+      db.close();
+      return names;
+    }).length;
+  };
   expect(tables()).toBe(0);
   await turn(a, true);
   await vi.waitFor(async () => expect(await find(a, "martph")).toHaveLength(1), 10_000);
