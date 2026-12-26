@@ -39,6 +39,7 @@ An asset that a fragment declares and does not have, or has and does not declare
 | `connect` | Opens a page's WebSocket on the runtime |
 | `hosts` | Other host names with a folder of their own, such as a fragment's isolated frames |
 | `hosting` | `hostingOf(catalog)`: the headers for cross-origin isolation, when the application needs it |
+| `known` | Whether a request's `authorization` is somebody's. Given, anybody else's body over 1 MB is refused: for a server on the internet |
 
 Nothing outside the served folders can be read.
 
@@ -69,6 +70,8 @@ A `HostApp` describes the application:
 `wrangler dev` does not continue a workflow after a restart, though Cloudflare does. A scenario on the `cloudflare` host should not restart in the middle of one.
 
 `serve(app, host, port)` serves the page for a person on `node`, `cellb` or `browser`. Its data is kept in the application's `data/` folder.
+
+`serverCommand(app, args)` installs the application on a server, on CellB on Node over its deployment build: `init`, `start`, `invite`, `backup` and `restore`, each on one folder that holds the installation's settings and data. [The Chat's guide](../../apps/chat/server/README.md) uses it. `startServer(app, folder)` is its `start` in this process.
 
 `pageScreenshots(app, shots)` takes one picture per shot, `{ name, query?, viewport?, act? }`, into `tests/screenshots/`.
 

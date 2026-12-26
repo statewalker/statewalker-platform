@@ -11,6 +11,9 @@ import type { Port } from "@statewalker/core.host";
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
+/** The longest message a page may send: a larger one ends its connection. */
+const LONGEST = 128 * 1024 * 1024;
+
 function frame(opcode: number, payload: Buffer): Buffer {
   const n = payload.length;
   const head =
@@ -68,6 +71,7 @@ export function acceptWebSocket(
         len = Number(buf.readBigUInt64BE(2));
         at = 10;
       }
+      if (len + parts.reduce((n, p) => n + p.length, 0) > LONGEST) return close();
       const masked = (buf.readUInt8(1) & 128) !== 0;
       const end = at + (masked ? 4 : 0) + len;
       if (buf.length < end) return;

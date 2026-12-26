@@ -49,6 +49,7 @@
     "@embedpdf/pdfium": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/ai-environment": "catalog:",
+    "@statewalker/httpeers-person": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",
