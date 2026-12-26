@@ -135,11 +135,25 @@ async function outlineTitles(file: PdfFile, onTime: () => void): Promise<Map<num
 
 /** The pages of a PDF, its pictures left where they are; throws `Refused` when there is none to
  * read. */
-export async function pagesOf(source: RangeFile, limits: Limits): Promise<PdfPages> {
-  if (source.size > limits.size) throw new Refused("too-large");
-  const until = Date.now() + limits.time;
+export async function pagesOf(stored: RangeFile, limits: Limits): Promise<PdfPages> {
+  if (stored.size > limits.size) throw new Refused("too-large");
+  let until = Date.now() + limits.time;
   const onTime = () => {
-    if (Date.now() > until) throw new Refused("too-large");
+    if (!waits && Date.now() > until) throw new Refused("too-large");
+  };
+  // the time its storage takes is no time of the PDF's
+  let waits = 0;
+  let since = 0;
+  const source: RangeFile = {
+    size: stored.size,
+    async get(start, end) {
+      if (!waits++) since = Date.now();
+      try {
+        return await stored.get(start, end);
+      } finally {
+        if (!--waits) until += Date.now() - since;
+      }
+    },
   };
   // no picture is asked for (patches/unpdf.patch)
   const file = openPdf(source, { maxImageSize: 0 });

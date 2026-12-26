@@ -55,7 +55,9 @@ async function readAlone(
         return false;
       },
     );
-    await within(reading, limits.time + GRACE, "late");
+    // one that takes too long by itself is late long before
+    if (!(await within(reading, limits.time + limits.storage + GRACE, undefined)))
+      throw new StorageFailed("The file's storage is too slow");
     return text ?? refused("too-large");
   } catch (e) {
     // it may be read another time
@@ -84,7 +86,7 @@ const methods = {
       its.time,
       Math.min(its.longest, its.time + (its.perMB * file.size) / (1024 * 1024)),
     );
-    const answer = await inTurn(appRuntime, its.time + GRACE, () =>
+    const answer = await inTurn(appRuntime, its.time + its.storage + GRACE, () =>
       readAlone(loader, ask, file, its),
     );
     return answer ?? refused("busy");

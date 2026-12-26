@@ -195,7 +195,7 @@ test("only what the pages asked for need of a large PDF is read", async () => {
   const noise = (seed: number) =>
     Array.from({ length: side * side }, (_, i) => (i * (seed + 7) * 2654435761) >>> 24);
   const file = pdf(
-    [1, 2, 3, 4, 5, 6].map((seed) => ({
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((seed) => ({
       content: at(0, 0, "I0"),
       pictures: [[`/Width ${side}/Height ${side}${GRAY}`, noise(seed)]],
     })),
@@ -213,7 +213,7 @@ test("only what the pages asked for need of a large PDF is read", async () => {
   expect(noise(5).filter((value, i) => Math.abs(value - (pixels[i] as number)) > 1)).toEqual([]);
   const read = ranges.reduce((sum, [, length = 0]) => sum + length, 0);
   expect(read).toBeLessThan(3 * side * side);
-  expect(file.length).toBeGreaterThan(6 * side * side);
+  expect(file.length).toBeGreaterThan(9 * side * side);
 }, 20_000);
 
 test("what can't be read is said", async () => {

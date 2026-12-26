@@ -59,6 +59,23 @@ export const inMemory = (bytes: Uint8Array): RangeFile => ({
   get: async (start, end) => bytes.slice(start, end),
 });
 
+/** A PDF up to so large is read at once: PDF.js asks for one piece after the other, and each may
+ * take its storage a while. */
+const WHOLE = 8 * 1024 * 1024;
+
+/** A small file, read whole at the first `get`. */
+function atOnce(file: RangeFile): RangeFile {
+  if (file.size > WHOLE) return file;
+  let whole: Promise<Uint8Array> | undefined;
+  return {
+    size: file.size,
+    async get(start, end) {
+      whole ??= file.get(0, file.size);
+      return (await whole).slice(start, end);
+    },
+  };
+}
+
 /** The least PDF.js asks for. */
 const CHUNK = 32 * 1024;
 /** The PDF is opened anew when PDF.js holds so much of it, and twice what opening it took. */
@@ -89,7 +106,8 @@ export interface PdfFile {
 }
 
 /** A PDF read by ranges; opened at the first `fresh`. `options` are PDF.js's. */
-export function openPdf(file: RangeFile, options: object = {}): PdfFile {
+export function openPdf(stored: RangeFile, options: object = {}): PdfFile {
+  const file = atOnce(stored);
   let pdf: Pdf | undefined;
   let held = 0;
   /** What was held when the PDF was open, and at the last page. */

@@ -57,7 +57,7 @@ file ─▶ extractor ─▶ picture ─▶ server part ─┬▶ lane-1 ─▶ 
          decoded)
 ```
 
-- **A PDF is read by ranges, never whole.** PDF.js asks for the 32 KB pieces it needs. The Worker calls the server part for them, which asks the runtime half, the only one that reads files. Each storage reads just that range. PDF.js keeps what it was given, so the PDF is opened anew once it holds 32 MB. Of a scan of 500 MB with 420 pages, opening takes 14 MB, and each page its own picture.
+- **A PDF is read by ranges.** PDF.js asks for the 32 KB pieces it needs; one of up to 8 MB is asked for at once. The Worker calls the server part for them, which asks the runtime half, the only one that reads files. Each storage reads just that range. PDF.js keeps what it was given, so the PDF is opened anew once it holds 32 MB. Of a scan of 500 MB with 420 pages, opening takes 14 MB, and each page its own picture.
 - **Memory doesn't grow with the file or its pages.** The extractor decodes a page only when the picture before it was taken. A black and white scan is a bit a pixel until its gray copy is made. At most three pictures are being read, whether the file has ten pages or a thousand.
 - **Pages are read in parallel by lanes**, keyed instances of the server part: each is a Durable Object that loads its own Tesseract and holds one picture. The text of a page is kept as soon as it is read.
 - **On a host that runs loaded Workers on the server's own thread, lanes gain nothing**: `workerd` run by yourself. The server part notices that its timers stand still while a picture is read, reads one page at a time there, and leaves the server half a second for others after each.

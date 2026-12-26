@@ -1,8 +1,8 @@
 // What the Worker that reads a PDF (worker.ts) answers with, and how much it may read.
 
 /** The most read of one PDF: bytes (it is read by ranges, ranges.ts of org.statewalker.ocr), pages, pieces of
- * text, paragraphs (the runtime makes the document of them, in its own time), milliseconds, and more of them for each MB, up to `longest`. A
- * test lowers them. */
+ * text, paragraphs (the runtime makes the document of them, in its own time), milliseconds, and more of them for each MB, up to `longest`; the
+ * file's storage may take `storage` more. A test lowers them. */
 export const LIMITS = {
   size: 2 * 1024 * 1024 * 1024 - 1,
   pages: 5000,
@@ -11,6 +11,7 @@ export const LIMITS = {
   time: 10_000,
   perMB: 100,
   longest: 60_000,
+  storage: 60_000,
 };
 export type Limits = typeof LIMITS;
 

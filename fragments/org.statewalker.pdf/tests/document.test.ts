@@ -395,3 +395,39 @@ test("a PDF that a browser printed, with its fonts packed in it, is read", async
     "The kitchen deposit is paid.",
   ]);
 });
+
+test("a slow storage is no fault of the PDF, and a small one is asked for once", async () => {
+  const { loader, running } = threads();
+  const slowly = (bytes: Uint8Array, ms: number) => {
+    const [context, file] = lent(loader, bytes);
+    const { ask } = context as { ask: (op: string, args: unknown[]) => Promise<Uint8Array> };
+    const slow = vi.fn(async (op: string, args: unknown[]) => {
+      await new Promise((next) => setTimeout(next, ms));
+      return ask(op, args);
+    });
+    return { slow, read: { ...(context as object), ask: slow } as never, file };
+  };
+  // three times the time the PDF itself may take
+  const small = slowly(report(), 1500);
+  expect(await server.read(small.read, small.file, { time: 500, perMB: 0 })).toHaveProperty(
+    "pages",
+  );
+  expect(small.slow).toHaveBeenCalledTimes(1);
+  const large = slowly(
+    withPictures(
+      [1, 2, 3, 4].map((n) => line(`Page ${n}`, 700)),
+      "x".repeat(3 * 1024 * 1024),
+    ),
+    300,
+  );
+  expect(await server.read(large.read, large.file, { time: 500, perMB: 0 })).toHaveProperty(
+    "pages",
+  );
+  expect(large.slow.mock.calls.length).toBeGreaterThan(3);
+  // one that never ends is given up, and not kept as a PDF that is too large
+  const never = slowly(report(), 60_000);
+  await expect(
+    server.read(never.read, never.file, { time: 500, perMB: 0, storage: 500 }),
+  ).rejects.toThrow("too slow");
+  await vi.waitFor(() => expect(running.size).toBe(0));
+}, 30_000);

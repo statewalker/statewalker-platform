@@ -45,7 +45,7 @@ export default defineFragment({
       mime: ["application/pdf"],
       extensions: [".pdf"],
       // raised when a PDF is read otherwise: what was kept of each is then read again
-      facts: { version: 3 },
+      facts: { version: 4 },
       create: (resource) => ({
         async document() {
           const content = resource.require(FileContent);
