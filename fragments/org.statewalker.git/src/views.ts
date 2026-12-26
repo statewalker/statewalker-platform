@@ -87,7 +87,7 @@ function watch(ctx: Ctx, id: string, root: string) {
     open.set(workspace, views);
     if (workspace.registry.has(ProjectChanges.id)) {
       const known = views;
-      const hub = ctx.get(Views);
+      const hub = workspace.require(Views);
       workspace.require(ProjectChanges).subscribe((batch) => {
         for (const [view, at] of known) {
           if (!batch.uris.some((u) => u === at || u.startsWith(`${at}/`))) continue;
@@ -155,10 +155,14 @@ export async function dataOf(
 export async function showHistory(ctx: Ctx, user: string, project: string) {
   const views = ctx.get(Views);
   const id = historyView(user, project);
-  await views.open({ id, type: HISTORY_TYPE, params: { ...(user ? { user } : {}), project } });
+  const surfaceId = await views.open({
+    id,
+    type: HISTORY_TYPE,
+    params: { ...(user ? { user } : {}), project },
+  });
   await views.update(id, await dataOf(ctx, project));
   watch(ctx, id, projectOf(ctx, project).root);
-  return id;
+  return surfaceId;
 }
 
 export const views = () => {

@@ -107,16 +107,16 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
   const views = ctx.get(Views);
   const id = previewView(user);
   if (!name && !(await visible(ctx)).length) {
-    await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
+    const surfaceId = await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
     await views.update(id, { project: "", name: "", projects: [], built: false, error: "" });
-    return id;
+    return surfaceId;
   }
   const project = await projectFor(ctx, name);
-  await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
+  const surfaceId = await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
   const data = await dataOf(ctx, user, project);
   await views.update(id, data);
   watch(ctx.workspace, id, String(data.output));
-  return id;
+  return surfaceId;
 }
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];

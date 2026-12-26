@@ -31,6 +31,8 @@ Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
       title: "Hello",
       icon: "info",
       on: [GreetingsChanged],
+      // the job of a greeting later, shown under the form by the jobs' own view
+      slots: { job: {} },
       fields: ["name"],
       data: ["labels", "message", "count"],
       async load(object, ctx) {
@@ -45,7 +47,7 @@ Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
         object.fields.name ??= "";
       },
       components: () => [
-        column("root", ["title", "form", "message", "count"]),
+        column("root", ["title", "form", "message", "count", "job"]),
         text("title", bind("/title"), "h4"),
         row("form", ["name", "greet", "later"], { align: "end" }),
         field("name", bind("/labels/name"), bind("/name")),
@@ -53,6 +55,7 @@ Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
         ...act("later", bind("/labels/later"), "greetLater"),
         text("message", bind("/message")),
         text("count", bind("/count"), "caption"),
+        slot("job", "job"),
       ],
       actions: {
         /** Greets the name in the field; a refused name shows why. */
@@ -99,7 +102,7 @@ Two more keys exist for editors: `watches(object, uri)` (reload when that resour
   ```ts
           async load(object: ViewObject, scope: CommandScope) {
             // one view object serves every connection: its load acts as the runtime
-            const { caller: _, ask: __, page: ___, ...runtime } = scope;
+            const { caller: _, ask: __, page: ___, target: _t, within: _w, ...runtime } = scope;
             const ctx = ctxOf(runtime);
             if (title) object.data.title = await ctx.t(`views.${local}`, title);
             await load?.(object, ctx);
@@ -126,8 +129,10 @@ and serves it to each connection with webrun-views' `serve`. Fragments reach the
 
 ```ts
 export interface ViewsApi {
-  /** Publishes the object (loading it), or finds it open; returns its id (= its surface id). */
-  open(ref: ViewRef): Promise<string>;
+  /** Publishes the object (loading it), or finds it open; returns its id (= its surface id).
+  // …
+  open(ref: ViewRef, at?: CallPlace): Promise<string>;
+  // …
   reload(id: string): Promise<void>;
   close(id: string): void;
   /** The ids of the open objects. */
@@ -428,7 +433,8 @@ and draws each with the `slot(id, name)` builder; a call then names one as its `
 `ShowSearch` belongs to any fragment and does nothing for it: `ctx.get(Views).open(ref)` reads the
 call's target, and the commands it runs get the same one. In a slot the view opens as a copy of its
 own, whose id `open` returns, so the same view may be a tab too. Return that id, not the one of the
-`ref`. A command that shows less in a slot reads `ctx.target`.
+`ref`. What the command then does by the `ref`'s id (`update`, `get`) is done to the copy. A command
+that shows less in a slot reads `ctx.target`.
 
 - **A slot** holds one call's view, the next taking its place, or with `many` one for each call. A
   `slots` function of the view gives those that depend on what it shows.
@@ -438,7 +444,9 @@ own, whose id `open` returns, so the same view may be a tab too. Return that id,
   what the person or the application's layout chose.
 - **Who sees it**: a view in a slot runs as the caller of its command and is seen by whoever sees both
   it and the view it is in. It goes when that view closes.
-- **Reach the hub through `ctx.get(Views)`.** `workspace.require(Views)` knows no call, so no target.
+- **Open through `ctx.get(Views)`.** `workspace.require(Views)` knows no call, so no target. It is what
+  a subscription that outlives the call uses: its `update` and `reload` reach the view and its
+  copies in slots.
 
 A view never ends up inside itself. The hub records what is in what, and these stop a chain of
 views; `run` then answers `undefined`, and a line with an *Open* button stands in the slot:

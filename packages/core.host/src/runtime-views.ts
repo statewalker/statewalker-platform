@@ -57,6 +57,7 @@ import {
   type Closed,
   callKey,
   type Filling,
+  FULL,
   fillingId,
   MAX_DEPTH,
   MAX_FILLINGS,
@@ -93,7 +94,14 @@ export interface SurfaceTab {
   icon?: string;
   place?: readonly ViewPlace[];
   /** The slot it is shown in: no tab of its own. */
-  in?: { view: string; slot: string };
+  in?: {
+    view: string;
+    slot: string;
+    /** Its place among those in the slot. */
+    order: number;
+    /** The slot is for one: only the last is drawn (each member sees the last of theirs). */
+    one?: true;
+  };
 }
 
 /** What the hub knows of a view beside its type: the slot it is in, or the place on the page its
@@ -123,6 +131,13 @@ const closedView: ViewType = {
   },
   components: () => [{ id: "root", component: "ClosedView" }],
 };
+
+const slotOf = ({ in: view, slot, order, one }: Filling): SurfaceTab["in"] => ({
+  view,
+  slot,
+  order,
+  ...(one ? { one } : {}),
+});
 
 const GONE = "The page that asked for this is no longer connected";
 
@@ -160,7 +175,7 @@ function declarative(
           ...(loaded !== undefined ? { title: loaded } : {}),
           ...(icon !== undefined ? { icon } : {}),
           ...(places.length ? { place: places } : {}),
-          ...(at?.filling ? { in: { view: at.filling.in, slot: at.filling.slot } } : {}),
+          ...(at?.filling ? { in: slotOf(at.filling) } : {}),
         } satisfies SurfaceTab;
       },
       components: (view) => identifiers(type.components(view).flat()),
@@ -367,12 +382,12 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     const call = { command, args, key: callKey(command, args) };
     const chain = new Set([...(outer?.chain ?? []), ...(above?.keys ?? [])]);
     const depth = Math.max(outer?.depth ?? 0, above?.depth ?? 0) + 1;
-    const within = new Within(call, new Set([...chain, call.key]), depth, user);
+    const within = new Within(call, new Set([...chain, call.key]), depth, user, this.#slots.next());
     const closed: Closed | undefined = chain.has(call.key)
       ? "repeated"
       : depth > MAX_DEPTH
         ? "deep"
-        : slot && this.#full(target, slot, call.key, user)
+        : slot && this.#noRoom(target, slot, within)
           ? "full"
           : undefined;
     if (!closed) return { ...(slot ? { target } : {}), within };
@@ -380,52 +395,69 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     return undefined;
   }
 
+  /** Whether a call can show nothing more in `target`: not where it shows something already. */
+  #noRoom(target: SlotTarget, slot: ViewSlot, within: Within): boolean {
+    const { call, user } = within;
+    const { key } = call;
+    const here = this.#slots.in(target.in, target.slot);
+    if (here.some((id) => this.#slots.get(id)?.call === key)) return false;
+    // whom its view is for is known once it opens: here, for the caller or for all
+    const given = this.#filling(target, slot, within, { call: key, view: "", of: "" });
+    const except = [given, { ...given, ...(user === undefined ? {} : { user }) }].flatMap((f) =>
+      this.#slots.replaced("", f, user),
+    );
+    return this.#full(target, user, except);
+  }
+
   #keyOf(id: string): string | undefined {
     const view = this.get(id);
     return view && viewKey(view);
   }
 
-  /** Whether the outermost view of `target` holds all it may, beside what this call replaces. */
-  #full(target: SlotTarget, slot: ViewSlot, call: string, user: string | undefined): boolean {
+  /** Whether the outermost view of `target` holds all it may, beside those `except`. */
+  #full(target: SlotTarget, user: string | undefined, except: readonly string[]): boolean {
     const root = this.#slots.outermost(target.in);
-    const replaced = new Set(this.#replaced(target, slot, call, user));
-    return (
-      this.#slots.count(root, user, (id) => replaced.has(id)) >= MAX_FILLINGS &&
-      // shown there already
-      !this.#slots.in(target.in, target.slot).some((id) => this.#slots.get(id)?.call === call)
-    );
+    return this.#slots.count(root, user, (id) => except.includes(id)) >= MAX_FILLINGS;
   }
 
-  /** What a call shown in `target` takes the place of: its own link, and, in a slot for one, what
-   * other calls showed there to the same people. */
-  #replaced(target: SlotTarget, slot: ViewSlot, call: string, user: string | undefined): string[] {
-    return this.#slots.in(target.in, target.slot).filter((id) => {
-      const f = this.#slots.get(id) as Filling;
-      if (f.user !== undefined && f.user !== user) return false;
-      return f.call === call ? !!f.closed : !slot.many;
-    });
+  /** What the run at `within` shows in `target`, as the hub keeps it. */
+  #filling(
+    { slot, in: host }: SlotTarget,
+    { many }: ViewSlot,
+    { run }: Within,
+    shown: Pick<Filling, "call" | "view" | "of" | "user">,
+  ): Filling {
+    return { slot, in: host, run, order: run, ...(many ? {} : { one: true }), ...shown };
   }
 
   /** Puts a link in the slot in the place of what `within`'s call would show; returns its id. */
   async #close(
     target: SlotTarget,
     slot: ViewSlot,
-    { call, user }: Within,
+    within: Within,
     reason: Closed,
   ): Promise<string> {
-    // one link says a view is full, however many calls it did not run
-    const key = reason === "full" ? "full" : call.key;
+    const { call, user } = within;
+    const key = reason === "full" ? FULL : call.key;
     const id = fillingId(target, `${key} ${user ?? ""}`, CLOSED_TYPE);
-    if (this.hub.get(id)) return id;
     const { command, args } = call;
-    const params = { reason, command, args, ...(user === undefined ? {} : { user }) };
-    this.#place(id, {
-      filling: { ...target, call: key, view: key, closed: true, ...(user ? { user } : {}) },
-    });
-    await this.open({ id, type: CLOSED_TYPE, params });
-    for (const other of this.#replaced(target, slot, key, user))
-      if (other !== id) this.hub.remove(other);
-    return id;
+    return this.#show(
+      {
+        id,
+        type: CLOSED_TYPE,
+        params: { reason, command, args, ...(user === undefined ? {} : { user }) },
+      },
+      {
+        ...this.#filling(target, slot, within, {
+          call: key,
+          view: key,
+          of: id,
+          ...(user === undefined ? {} : { user }),
+        }),
+        closed: true,
+      },
+      user,
+    );
   }
 
   /** `open` at the place of the call that opens it (`ViewsApi.open`). */
@@ -438,27 +470,48 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     const user = within instanceof Within ? within.user : undefined;
     const slot = this.#slot(target, user);
     if (!(within instanceof Within) || !slot) return this.open(ref);
-    const { call } = within;
     const view = viewKey(ref);
     if (within.chain.has(view)) return this.#close(target, slot, within, "repeated");
     const id = fillingId(target, view, ref.id);
-    // calls admitted at once may open more than there is room for
-    if (!this.hub.get(id) && this.#full(target, slot, call.key, user))
-      return this.#close(target, slot, within, "full");
     const audience = audienceOf(ref);
+    const filling = this.#filling(target, slot, within, {
+      call: within.call.key,
+      view,
+      of: ref.id,
+      ...(audience === undefined ? {} : { user: audience }),
+    });
+    // one call may open several views, and calls admitted at once more than there is room for
+    if (!this.#slots.get(id) && this.#full(target, user, this.#slots.replaced(id, filling, user)))
+      return this.#close(target, slot, within, "full");
+    return this.#show({ ...ref, id }, filling, user);
+  }
+
+  /** Opens `ref` as `filling`, in the place of what earlier runs showed there; returns its id. */
+  async #show(ref: ViewRef, filling: Filling, asker: string | undefined): Promise<string> {
+    const { id } = ref;
+    const before = this.#slots.get(id);
+    const again = !!this.hub.get(id);
     this.#place(id, {
       filling: {
-        slot: target.slot,
-        in: target.in,
-        call: call.key,
-        view,
-        ...(audience === undefined ? {} : { user: audience }),
+        ...filling,
+        order: filling.one ? filling.order : (before?.order ?? filling.order),
       },
     });
-    await this.#opened({ ...ref, id });
+    await this.#opened(ref);
     // the view it is in may have closed while it loaded
-    if (!this.hub.get(target.in)) this.hub.remove(id);
-    for (const other of this.#replaced(target, slot, call.key, user)) this.hub.remove(other);
+    if (!this.hub.get(filling.in)) this.hub.remove(id);
+    // … or a later run shown its own first: this one is what that would have replaced
+    const late = this.#slots
+      .in(filling.in, filling.slot)
+      .some(
+        (other) =>
+          this.hub.get(other) &&
+          this.#slots.replaced(other, this.#slots.get(other) as Filling, asker).includes(id),
+      );
+    if (late) this.hub.remove(id);
+    for (const other of this.#slots.replaced(id, filling, asker)) this.hub.remove(other);
+    // in a slot for one, the last shown comes over the others' (`SurfaceTab.in`)
+    if (again && filling.one && this.hub.get(id)) await this.reload(id);
     return id;
   }
 
@@ -492,8 +545,27 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       else if (filling && !this.hub.get(filling.in)) this.hub.remove(id);
   }
 
+  /** View `id` and its copies in slots: those with its params, or all while it is not open itself. */
+  #everywhere(id: string): string[] {
+    return [id, ...this.#slots.copies(id, this.#keyOf(id))];
+  }
+
+  /** The views `id` is in, from the nearest out. */
+  hostsOf(id: string): string[] {
+    return this.#slots.hosts(id);
+  }
+
+  /** `ViewsApi.reload`: the view, and its copies in slots. */
+  async reloadAll(id: string): Promise<void> {
+    await Promise.all(this.#everywhere(id).map((each) => this.reload(each)));
+  }
+
   /** Writes fields as the app; the reload that follows is not awaited (see ViewsApi.update). */
   update(id: string, fields: Json): void {
+    for (const each of this.#everywhere(id)) this.#update(each, fields);
+  }
+
+  #update(id: string, fields: Json): void {
     // a link stands there for the view the call would have opened
     if (!this.hub.get(id) || this.#slots.get(id)?.closed) return;
     for (const [field, value] of Object.entries(fields))

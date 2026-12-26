@@ -1255,6 +1255,7 @@ export class RuntimeCell {
     } catch {
       return data;
     }
+    if (this.#inHidden(frame, visible)) return undefined;
     const out = redact(frame, visible);
     if (out === undefined) return undefined;
     if (out === frame || JSON.stringify(out) === data) return data;
@@ -1282,7 +1283,19 @@ export class RuntimeCell {
     } catch {
       return true;
     }
-    return urisIn(frame).every(visible);
+    return urisIn(frame).every(visible) && !this.#inHidden(frame, visible);
+  }
+
+  /** Whether a frame is of a view in a slot of one whose id names what its user may not read: that
+   * view is not there for them, nor is what it holds. */
+  #inHidden(frame: unknown, visible: (uri: string) => boolean): boolean {
+    if (!frame || typeof frame !== "object") return false;
+    return Object.values(frame).some((message) => {
+      const id = (message as { surfaceId?: unknown } | null)?.surfaceId;
+      if (typeof id !== "string") return false;
+      const hosts = this.#hubObject?.hostsOf(id) ?? [];
+      return !hosts.every((host) => urisIn(host).every(visible));
+    });
   }
 
   /** The storages pages hold, served over their storage connections. */
@@ -3780,7 +3793,9 @@ export class RuntimeCell {
           const visible = caller ? this.#frameAccess(caller) : undefined;
           // a view whose id names what the caller may not read is not there for them
           const hidden =
-            visible && isSlotTarget(target) && !urisIn(target.in).every((uri) => visible(uri));
+            visible &&
+            isSlotTarget(target) &&
+            ![target.in, ...hub.hostsOf(target.in)].every((id) => urisIn(id).every(visible));
           return hub.admit(
             hidden ? { ...target, in: "" } : target,
             { command, args },
@@ -3788,7 +3803,7 @@ export class RuntimeCell {
             at,
           );
         },
-        reload: async (id: string) => this.#hubNow().reload(id),
+        reload: async (id: string) => this.#hubNow().reloadAll(id),
         close: (id: string) => this.#hubNow().remove(id),
         list: async () => this.#hubNow().list(),
         get: async (id: string) => this.#hubNow().get(id),

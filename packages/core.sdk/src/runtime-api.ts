@@ -114,7 +114,8 @@ export interface CallPlace {
 export interface ViewsApi {
   /** Publishes the object (loading it), or finds it open; returns its id (= its surface id).
    * `ctx.get(Views).open(ref)` opens it at the call's target (`CommandScope.target`): in a slot, as
-   * a copy of its own, whose id is the one returned. */
+   * a copy of its own, whose id is the one returned; what the call then does by the `ref`'s id is
+   * done to that copy. What outlives the call (a subscription) uses `workspace.require(Views)`. */
   open(ref: ViewRef, at?: CallPlace): Promise<string>;
   /** Checks a call that asks for a target before it runs: where it shows its result, or undefined
    * when it is not to run (it would show a view inside itself, or too many), a link standing in
@@ -125,13 +126,14 @@ export interface ViewsApi {
     call: { command: string; args: unknown; caller?: string },
     at?: CallPlace,
   ): Promise<CallPlace | undefined>;
+  /** Reloads it, and its copies in slots. */
   reload(id: string): Promise<void>;
   close(id: string): void;
   /** The ids of the open objects. */
   list(): Promise<string[]>;
   /** An open object's current values, or undefined. */
   get(id: string): Promise<View | undefined>;
-  /** Writes fields of an open object (as the app), then reloads it. Does not wait for the
+  /** Writes fields of an open object (as the app), and of its copies in slots, then reloads it. Does not wait for the
    * reload: an action of that object may be running (and waiting on this). */
   update(id: string, fields: Record<string, unknown>): Promise<void>;
   /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can

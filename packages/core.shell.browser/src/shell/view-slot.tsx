@@ -5,23 +5,26 @@
 import { Button } from "@statewalker/core.ui.view-shadcn";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useCallback, useContext, useSyncExternalStore } from "react";
+import { PanelId } from "./panel.js";
 import { pageSurfaces } from "./surfaces.js";
 import { runOn, useModel } from "./workbench.js";
 
-/** The surfaces in slot `name` of `surfaceId`; re-renders as they come and go. */
+/** The surfaces in slot `name` of `surfaceId`, as their calls were made; in a slot for one, the
+ * last. Re-renders as they come and go. */
 function useInSlot({ client, surfaceId }: ComponentProps, name: string): string[] {
   const subscribe = useCallback((cb: () => void) => client.onChange(cb), [client]);
-  return useSyncExternalStore(subscribe, () =>
-    client
-      .surfaceIds()
-      .filter((id) => {
-        const at = pageSurfaces.slot(client.model(id));
-        return at?.view === surfaceId && at.slot === name;
-      })
-      .join("\n"),
-  )
-    .split("\n")
-    .filter(Boolean);
+  const read = () => {
+    const here = client.surfaceIds().flatMap((id) => {
+      const at = pageSurfaces.slot(client.model(id));
+      return at?.view === surfaceId && at.slot === name
+        ? [{ id, order: at.order ?? 0, one: at.one }]
+        : [];
+    });
+    here.sort((a, b) => a.order - b.order);
+    const shown = here.some(({ one }) => one) ? here.slice(-1) : here;
+    return shown.map(({ id }) => id).join("\n");
+  };
+  return useSyncExternalStore(subscribe, read).split("\n").filter(Boolean);
 }
 
 export function Slot(p: ComponentProps) {
@@ -33,7 +36,10 @@ export function Slot(p: ComponentProps) {
     <div className="flex w-full min-w-0 flex-col gap-4" data-view-slot={name}>
       {ids.map((id) => (
         <section key={id} className="min-w-0" data-in-slot={id}>
-          <ViewsSurface mirror={mirror} surfaceId={id} />
+          {/* its outline and tools are its own, not the document's it is in */}
+          <PanelId.Provider value={id}>
+            <ViewsSurface mirror={mirror} surfaceId={id} />
+          </PanelId.Provider>
         </section>
       ))}
     </div>

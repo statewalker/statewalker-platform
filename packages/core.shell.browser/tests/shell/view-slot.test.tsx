@@ -1,16 +1,19 @@
-// A view's slot: the views the runtime put there, drawn in the order they came, and the link that
+// A view's slot: the views the runtime put there, drawn in the order of their calls, and the link that
 // stands for one it did not.
 
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { usePanelId } from "../../src/shell/panel.js";
 
 vi.mock("@statewalker/webrun-views-react", async (original) => {
   const { createContext } = await import("react");
   return {
     ...(await original<object>()),
     SurfaceCtx: createContext({ mirror: {} }),
-    ViewsSurface: ({ surfaceId }: { surfaceId: string }) => <p>{`view ${surfaceId}`}</p>,
+    ViewsSurface: ({ surfaceId }: { surfaceId: string }) => (
+      <p data-panel={usePanelId("none")}>{`view ${surfaceId}`}</p>
+    ),
   };
 });
 
@@ -19,12 +22,16 @@ const { pageSurfaces } = await import("../../src/shell/surfaces.js");
 
 afterEach(cleanup);
 
-const at = (view: string | null, slot: string) => ({ surface: { type: "t", in: { view, slot } } });
+const at = (view: string | null, slot: string, more: object = {}) => ({
+  surface: { type: "t", in: { view, slot, ...more } },
+});
 const models: Record<string, unknown> = {
   host: { surface: { type: "t" } },
-  a: at("host", "body"),
+  b: at("host", "body", { order: 2 }),
+  a: at("host", "body", { order: 1 }),
   other: at("host", "side"),
-  b: at("host", "body"),
+  late: at("host", "one", { order: 4, one: true }),
+  early: at("host", "one", { order: 3, one: true }),
   inner: at("a", "body"),
   hidden: at(null, "body"),
 };
@@ -42,6 +49,16 @@ const props = (surfaceId: string, more: object = {}) =>
 it("draws what is in its own view and of its name", () => {
   render(<Slot {...props("host", { name: "body" })} />);
   expect(screen.getAllByText(/^view/).map((e) => e.textContent)).toEqual(["view a", "view b"]);
+});
+
+it("in a slot for one, draws the last shown alone", () => {
+  render(<Slot {...props("host", { name: "one" })} />);
+  expect(screen.getAllByText(/^view/).map((e) => e.textContent)).toEqual(["view late"]);
+});
+
+it("gives each a panel of its own: its tools and outline are not those of the view it is in", () => {
+  render(<Slot {...props("host", { name: "body" })} />);
+  expect(screen.getByText("view a").dataset.panel).toBe("a");
 });
 
 it("draws nothing while it is empty", () => {

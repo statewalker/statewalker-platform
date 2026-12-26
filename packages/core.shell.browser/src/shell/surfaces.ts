@@ -74,7 +74,9 @@ export const pageSurfaces = {
     return Array.isArray(places) ? places : [];
   },
   /** The slot of another view a surface is shown in (`/surface`): drawn there, never a panel. */
-  slot(model: unknown): { view?: string | null; slot?: string } | undefined {
+  slot(
+    model: unknown,
+  ): { view?: string | null; slot?: string; order?: number; one?: boolean } | undefined {
     const at = tabOf(model)?.in;
     return at && typeof at === "object" ? at : undefined;
   },

@@ -116,7 +116,10 @@ export default defineFragment({
               "Greeting {name} in {seconds} seconds",
               { name, seconds: LATER },
             );
-            await ctx.runtime.run(OpenJob, { job }, { target: { slot: "job", in: object.id } });
+            // the greeting is on its way, whether or not its job can be shown
+            await ctx.runtime
+              .run(OpenJob, { job }, { target: { slot: "job", in: object.id } })
+              .catch(() => undefined);
           } catch (e) {
             object.data.message = (e as Error).message;
           }

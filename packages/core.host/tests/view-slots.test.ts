@@ -39,9 +39,14 @@ const Again = token("again");
 const ShowMine = token("mine");
 const Editor = token("editor");
 const Fails = token("fails");
+/** Opens each of `ids`, `ms` later. */
+const Several = token("several");
 
 /** What the pages show in their slot, by page. */
 type Pages = Record<string, [ReturnType<typeof token>, Json][]>;
+
+/** What `Several` opens for a name: changes between runs of the same call. */
+const latest: Record<string, string[]> = {};
 
 async function setup(pages: Pages = {}) {
   const runs: string[] = [];
@@ -83,6 +88,13 @@ async function setup(pages: Pages = {}) {
       command(Editor, async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: "editor:resource://a/b", type: "test/page" }),
       })),
+      command(Several, async (ctx, { ids, ms }) => {
+        const list = typeof ids === "string" ? latest[ids] : ids;
+        if (ms) await new Promise((r) => setTimeout(r, ms));
+        for (const id of list ?? [])
+          await ctx.get(Views).open({ id, type: "test/page", params: { of: id } });
+        return {};
+      }),
       command(Fails, async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: "fails", type: "test/fails" }),
       })),
@@ -365,4 +377,90 @@ test("what a call does by the id it gave its view is done to the copy", async ()
   const { surfaceId } = await run(Fixed, {}, body("page:a"));
   expect(hub.get(surfaceId)?.data.n).toBe(1);
   expect(hub.get("fixed")).toBeUndefined();
+});
+
+test("one call holds to the limit too, however many views it opens", async () => {
+  const { run, inside } = await setup();
+  await run(ShowPage, { page: "a" });
+  await run(Several, { ids: Array.from({ length: 30 }, (_, i) => `v${i}`) }, body("page:a"));
+  expect(inside("page:a")).toHaveLength(MAX_FILLINGS + 1);
+  expect(inside("page:a").at(-1)).toBe("(full)");
+});
+
+test("the line that says a view is full goes once a call finds room", async () => {
+  const { run, inside, hub } = await setup();
+  await run(ShowPage, { page: "a" });
+  for (let i = 0; i <= MAX_FILLINGS; i++) await run(ShowPage, { page: `n${i}` }, body("page:a"));
+  expect(inside("page:a")).toContain("(full)");
+  hub.remove(inside("page:a")[0] as string);
+  await run(ShowPage, { page: `n${MAX_FILLINGS}` }, body("page:a"));
+  expect(inside("page:a")).toHaveLength(MAX_FILLINGS);
+  expect(inside("page:a")).not.toContain("(full)");
+});
+
+// ---- which one a slot shows --------------------------------------------------------------------
+
+test("a call that shows another view the next time takes the place of its own", async () => {
+  const { run, shown } = await setup();
+  await run(ShowPage, { page: "a" });
+  for (const target of [body("page:a"), { slot: "one", in: "page:a" }]) {
+    latest.x = ["item1"];
+    await run(Several, { ids: "x" }, target);
+    latest.x = ["item2"];
+    await run(Several, { ids: "x" }, target);
+  }
+  expect(shown("page:a")).toEqual([{ item2: [] }, { item2: [] }]);
+});
+
+test("a slot for one shows the last call's view, not the last to load", async () => {
+  const { run, shown } = await setup();
+  await run(ShowPage, { page: "a" });
+  const one = { slot: "one", in: "page:a" };
+  await Promise.all([
+    run(Several, { ids: ["slow"], ms: 40 }, one),
+    run(Several, { ids: ["fast"] }, one),
+  ]);
+  expect(shown("page:a")).toEqual([{ fast: [] }]);
+});
+
+test("a member's own view leaves what the others see in a slot for one, and comes over it", async () => {
+  const { run, inside, hub } = await setup();
+  await run(ShowPage, { page: "a" });
+  const one = { slot: "one", in: "page:a" };
+  const everyones = (await run(ShowPage, { page: "b" }, one)).surfaceId;
+  const bobs = (await run(ShowMine, { user: "bob" }, one, "token-bob")).surfaceId;
+  expect(inside("page:a")).toEqual([everyones, bobs]);
+  const order = (id: string) => (hub.get(id)?.data.surface as Json)?.in.order;
+  expect(order(bobs)).toBeGreaterThan(order(everyones));
+  // shown again, everyone's is the last
+  await run(ShowPage, { page: "b" }, one);
+  expect(order(everyones)).toBeGreaterThan(order(bobs));
+});
+
+test("a link whose view closed while it loaded is not left behind", async () => {
+  const { run, hub } = await setup();
+  await run(ShowPage, { page: "a" });
+  const linked = run(ShowPage, { page: "a" }, body("page:a"));
+  hub.remove("page:a");
+  await linked;
+  expect(hub.list().filter((id) => id.includes("runtime/closed"))).toEqual([]);
+});
+
+test("an update from outside a call reaches a view's copies, those with other params apart", async () => {
+  const { run, hub, inside } = await setup();
+  await run(ShowPage, { page: "a" });
+  await run(ShowResults, { q: "one" }, body("page:a"));
+  await run(ShowResults, { q: "two" }, body("page:a"));
+  const reloaded: string[] = [];
+  const reload = hub.reload.bind(hub);
+  hub.reload = async (id) => {
+    reloaded.push(id);
+    await reload(id);
+  };
+  hub.update("results", {});
+  expect(reloaded).toEqual(expect.arrayContaining(inside("page:a")));
+  await run(ShowResults, { q: "two" });
+  reloaded.length = 0;
+  await hub.reloadAll("results");
+  expect(reloaded).toEqual(["results", inside("page:a")[1]]);
 });
