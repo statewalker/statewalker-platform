@@ -14,7 +14,7 @@ import {
   SessionHistory,
 } from "@statewalker/fragment.chat/api";
 import { Search } from "@statewalker/fragment.search/api";
-import { Ask, ListWikis } from "@statewalker/fragment.wiki/api";
+import { Ask, ListWikis, RunReport } from "@statewalker/fragment.wiki/api";
 import { ID as AGENTS, SetProviderKey } from "@statewalker/system.agents/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { ListMembers, RemoveMember, SetRole } from "@statewalker/system.members/api";
@@ -124,6 +124,13 @@ test("a team shares one workspace: each asks over what they may read, on the own
       expect(answer).not.toContain(KEY);
     }
 
+    // a provider that refuses: they are told what it said, without her key
+    served.model.fail("scripted-model", 401);
+    const refused = await cleo.run(Ask, { question: "zephyr?" }).then(String, (e) => e.message);
+    served.model.heal("scripted-model");
+    expect(refused).toContain("401");
+    expect(refused).not.toContain(KEY);
+
     // chats: each their own
     const hers = await alice.run(NewSession, { title: "Hers" });
     await alice.run(SendMessage, { id: hers.id, text: "apple" });
@@ -141,6 +148,7 @@ test("a team shares one workspace: each asks over what they may read, on the own
     await h.restart();
     const locked = /vault is locked: its owner/;
     await expect(bob.run(Ask, { question: "zephyr?" })).rejects.toThrow(locked);
+    await expect(bob.run(RunReport, { questions: ["zephyr?"] })).rejects.toThrow(locked);
     await expect(bob.run(SendMessage, { id: his.id, text: "cherry" })).rejects.toThrow(locked);
     await openHerPage();
     const back = await bob.run(SendMessage, { id: his.id, text: "date" });
