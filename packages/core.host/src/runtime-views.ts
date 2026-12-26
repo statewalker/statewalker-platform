@@ -60,6 +60,11 @@ export interface SurfaceTab {
   place?: readonly ViewPlace[];
 }
 
+const GONE = "The page that asked for this is no longer connected";
+
+/** The token each action was asked with, by its input (an object of that action's alone). */
+const askers = new WeakMap<object, string | undefined>();
+
 /** A fragment's view type as a declarative one: its actions get `scope`, its components valid
  * ids, its objects their tab (`/surface`). Made once per type, so the
  * hub sees one object per type. */
@@ -91,7 +96,12 @@ function declarative(type: ViewType): DeclarativeType<CommandScope> {
         Object.fromEntries(
           Object.entries(actions).map(([name, run]) => [
             name,
-            ({ context, ...rest }) => run({ ...rest, scope: context }),
+            ({ context, ...rest }) => {
+              // it waited its turn: the id it came under may be another connection's by now
+              if (askers.has(rest.input) && askers.get(rest.input) !== context.caller)
+                throw new Error(GONE);
+              return run({ ...rest, scope: context });
+            },
           ]),
         ),
     };
@@ -118,14 +128,14 @@ type Tokens = Map<string, Map<object, string | undefined>>;
  * Different tokens under one id (a page reconnecting with a refreshed token before its old
  * socket closes, a member logged in twice under one claimed id) refuse the action: it never runs
  * with no caller, as the runtime, nor with one connection's token lent to another
- * (statewalker-platform#325). */
+ * (statewalker-platform#325). Looked up when the action is asked and again when its turn comes:
+ * another token by then refuses it too (`askers`). */
 function callerOf(
   tokens: Tokens,
   live: ReadonlyMap<string, Set<object>>,
   client: string,
 ): string | undefined {
-  if (client !== "app" && !live.get(client)?.size)
-    throw new Error("The page that asked for this is no longer connected");
+  if (client !== "app" && !live.get(client)?.size) throw new Error(GONE);
   const held = new Set(tokens.get(client)?.values());
   if (held.size > 1)
     throw new Error("This page's connection is ambiguous (more than one sign-in): reload the page");
@@ -187,6 +197,12 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     this.#users = users;
     this.#clients = clients;
     this.#types = types;
+    const run = this.hub.run.bind(this.hub);
+    this.hub.run = async (r) => {
+      const input = { ...r.input };
+      askers.set(input, callerOf(tokens, clients, r.by));
+      return run({ ...r, input });
+    };
     // A member's view reaches only that member (and the runtime's own connections): it is never
     // sent to another member, and their writes and actions on it are refused as for a view that
     // does not exist (webrun-views' `canSee`; DeclarativeViews takes no option for it).
