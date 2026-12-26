@@ -309,9 +309,9 @@ test("an action that waited is refused once the page that asked for it is gone",
     runtime: {},
   } as never);
   await views.open({ id: "s", type: "slow", params: { user: "bob" } });
-  const connect = () => {
+  const connect = (token = "t-bob") => {
     const { port1, port2 } = new MessageChannel();
-    const stop = views.serve(port1, { user: "bob", readOnly: false, token: "t-bob" });
+    const stop = views.serve(port1, { user: "bob", readOnly: false, token });
     return { client: new Subscriber("tab", port2), stop, port: port1 };
   };
   /** Holds the view's reload, asks for `who` behind it, ends the page's hold on its id, goes on. */
@@ -333,6 +333,15 @@ test("an action that waited is refused once the page that asked for it is gone",
   };
   await askThen(({ stop }) => stop());
   expect(callers).toEqual([]);
+  // nor does it run with the token of another connection that took the page's id meanwhile
+  let other: ReturnType<typeof connect> | undefined;
+  await askThen(({ stop }) => {
+    stop();
+    other = connect("t-other");
+  });
+  expect(callers).toEqual([]);
+  other?.stop();
+  other?.port.close();
   // still there: it runs, as its member
   await askThen(() => {});
   expect(callers).toEqual(["t-bob"]);
