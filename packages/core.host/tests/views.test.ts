@@ -288,3 +288,52 @@ test("a connection's own view reaches only it, and goes when its last connection
   expect(views.get("shared")).toBeDefined();
   close();
 });
+
+test("an action that waited is refused once the page that asked for it is gone", async () => {
+  const callers: (string | undefined)[] = [];
+  let hold: Promise<void> | undefined;
+  const Slow: ViewType = {
+    type: "slow",
+    data: [],
+    async load() {
+      await hold;
+    },
+    components: () => [text("root", "slow")],
+    actions: {
+      who: async ({ scope }) => {
+        callers.push(scope.caller);
+      },
+    },
+  };
+  const views = new RuntimeViews((t) => (t === "slow" ? Slow : undefined), {
+    runtime: {},
+  } as never);
+  await views.open({ id: "s", type: "slow", params: { user: "bob" } });
+  const connect = () => {
+    const { port1, port2 } = new MessageChannel();
+    const stop = views.serve(port1, { user: "bob", readOnly: false, token: "t-bob" });
+    return { client: new Subscriber("tab", port2), stop, port: port1 };
+  };
+  /** Holds the view's reload, asks for `who` behind it, ends the page's hold on its id, goes on. */
+  const askThen = async (leave: (page: ReturnType<typeof connect>) => void) => {
+    const page = connect();
+    await page.client.until(() => page.client.surfaces().includes("s"));
+    let release = () => {};
+    hold = new Promise((r) => {
+      release = r;
+    });
+    void views.reload("s");
+    const asked = page.client.act("s", "who").catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 30));
+    leave(page);
+    await new Promise((r) => setTimeout(r, 30));
+    release();
+    await Promise.race([asked, new Promise((r) => setTimeout(r, 100))]);
+    page.port.close();
+  };
+  await askThen(({ stop }) => stop());
+  expect(callers).toEqual([]);
+  // still there: it runs, as its member
+  await askThen(() => {});
+  expect(callers).toEqual(["t-bob"]);
+});
