@@ -166,7 +166,11 @@ function members() {
   const Who: ViewType = {
     ...Note,
     type: "who",
+    readerActions: ["look"],
     actions: {
+      look: async ({ scope }) => {
+        callers.push(scope.caller);
+      },
       who: async ({ scope }) => {
         callers.push(scope.caller);
         pages.push(scope.page);
@@ -188,6 +192,29 @@ function members() {
   };
   return { views, connect, close, callers, pages };
 }
+
+test("a member who only reads runs what their own view lets readers run, and nothing else", async () => {
+  const { views, connect, close, callers } = members();
+  const alice = connect("tab", { user: "alice", readOnly: false, token: "t-alice" });
+  const bob = connect("tab", { user: "bob", readOnly: true, token: "t-bob" });
+  await views.open({ id: "his", type: "who", params: { user: "bob" } });
+  await views.open({ id: "hers", type: "who", params: { user: "alice" } });
+  await views.open({ id: "shared", type: "who" });
+  await bob.client.until(() => bob.client.surfaces().length === 2);
+  await alice.client.until(() => alice.client.surfaces().length === 2);
+  expect(await bob.client.act("his", "look")).toMatchObject({ ok: true });
+  expect(callers).toEqual(["t-bob"]); // as himself: a command he runs checks his access
+  for (const [id, action] of [
+    ["his", "who"], // not named
+    ["shared", "look"], // a view others see too
+    ["hers", "look"],
+  ] as const)
+    expect(await bob.client.act(id, action)).toMatchObject({ ok: false });
+  expect(await bob.client.write("his", "/name", "x")).toMatchObject({ ok: false });
+  expect(callers).toEqual(["t-bob"]);
+  expect(await alice.client.act("shared", "look")).toMatchObject({ ok: true });
+  close();
+});
 
 test("a member's view reaches only that member's connections (#324)", async () => {
   const { views, connect, close } = members();
@@ -253,6 +280,14 @@ test("a view action from a client id whose connections hold different tokens is 
   await local.client.until(() => local.client.model("w2"));
   expect(await local.client.act("w2", "who")).toEqual({ ok: true });
   expect(callers).toEqual(["t-old", "t-new", undefined]);
+  // closing a view asks for no caller: a page that holds two sign-ins for a moment still can
+  const stale = connect("tab", { user: "alice", readOnly: false, token: "t-old" });
+  await stale.client.until(() => stale.client.surfaces().includes("w"));
+  const last = connect("tab", { user: "alice", readOnly: false, token: "t-new" });
+  await last.client.until(() => last.client.surfaces().includes("w"));
+  expect(await last.client.act("w", "who")).toMatchObject({ ok: false });
+  expect(await last.client.act("w", "close")).toMatchObject({ ok: true });
+  expect(views.get("w")).toBeUndefined();
   close();
 });
 
@@ -287,4 +322,62 @@ test("a connection's own view reaches only it, and goes when its last connection
   expect(views.get(hosts)).toBeUndefined();
   expect(views.get("shared")).toBeDefined();
   close();
+});
+
+test("an action that waited is refused once the page that asked for it is gone", async () => {
+  const callers: (string | undefined)[] = [];
+  let hold: Promise<void> | undefined;
+  const Slow: ViewType = {
+    type: "slow",
+    data: [],
+    async load() {
+      await hold;
+    },
+    components: () => [text("root", "slow")],
+    actions: {
+      who: async ({ scope }) => {
+        callers.push(scope.caller);
+      },
+    },
+  };
+  const views = new RuntimeViews((t) => (t === "slow" ? Slow : undefined), {
+    runtime: {},
+  } as never);
+  await views.open({ id: "s", type: "slow", params: { user: "bob" } });
+  const connect = (token = "t-bob") => {
+    const { port1, port2 } = new MessageChannel();
+    const stop = views.serve(port1, { user: "bob", readOnly: false, token });
+    return { client: new Subscriber("tab", port2), stop, port: port1 };
+  };
+  /** Holds the view's reload, asks for `who` behind it, ends the page's hold on its id, goes on. */
+  const askThen = async (leave: (page: ReturnType<typeof connect>) => void) => {
+    const page = connect();
+    await page.client.until(() => page.client.surfaces().includes("s"));
+    let release = () => {};
+    hold = new Promise((r) => {
+      release = r;
+    });
+    void views.reload("s");
+    const asked = page.client.act("s", "who").catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 30));
+    leave(page);
+    await new Promise((r) => setTimeout(r, 30));
+    release();
+    await Promise.race([asked, new Promise((r) => setTimeout(r, 100))]);
+    page.port.close();
+  };
+  await askThen(({ stop }) => stop());
+  expect(callers).toEqual([]);
+  // nor does it run with the token of another connection that took the page's id meanwhile
+  let other: ReturnType<typeof connect> | undefined;
+  await askThen(({ stop }) => {
+    stop();
+    other = connect("t-other");
+  });
+  expect(callers).toEqual([]);
+  other?.stop();
+  other?.port.close();
+  // still there: it runs, as its member
+  await askThen(() => {});
+  expect(callers).toEqual(["t-bob"]);
 });

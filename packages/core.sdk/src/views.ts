@@ -31,6 +31,10 @@ export type ActionContext = Omit<DeclarativeActionContext<CommandScope>, "contex
  * (only the app writes them), `load`, `components`, `actions`, `watches`, `autosave`. */
 export type ViewType = Omit<DeclarativeType<CommandScope>, "actions"> & {
   actions?: Readonly<Record<string, (context: ActionContext) => Promise<void>>>;
+  /** The actions a member who only reads (a viewer) may run too, on a view of their own
+   * (`params.user` names them): name only those that read, by commands run as the caller, whose
+   * own access is checked as ever. Every other action is refused to them. */
+  readerActions?: readonly string[];
   /** Its tab's title in English, translated as `views.<the type's local name>` into the view's
    * `data.title` (ADR fragment-declaration-api, point 5). The hub sends it, as loaded, with the
    * type's `icon` in each surface's `/surface`, so a page names the tab with no client half. */
