@@ -72,8 +72,10 @@ export const views = () => [
     const user = userOf(scope);
     const params: Params = { ...(user ? { user } : {}), uri: after.uri, before, after };
     const id = viewId(params);
-    await scope.get(Views).open({ id, type: COMPARISON_TYPE, params: params as never });
-    scope.get(Workbench).focusOutput({ surfaceId: id }, { user, page });
-    return { surfaceId: id };
+    const surfaceId = await scope
+      .get(Views)
+      .open({ id, type: COMPARISON_TYPE, params: params as never });
+    scope.get(Workbench).focusOutput({ surfaceId }, { user, page });
+    return { surfaceId };
   }),
 ];

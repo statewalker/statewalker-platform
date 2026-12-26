@@ -49,9 +49,9 @@ export async function dataOf(ctx: Ctx): Promise<Record<string, unknown>> {
 export async function showProblems(ctx: Ctx, user: string): Promise<string> {
   const views = ctx.get(Views);
   const id = problemsView(user);
-  await views.open({ id, type: PROBLEMS_TYPE, params: user ? { user } : {} });
+  const surfaceId = await views.open({ id, type: PROBLEMS_TYPE, params: user ? { user } : {} });
   await views.update(id, await dataOf(ctx));
-  return id;
+  return surfaceId;
 }
 
 export const views = () => {

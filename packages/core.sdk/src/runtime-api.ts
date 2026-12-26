@@ -4,7 +4,7 @@
 import type { CommandScope } from "./fragment.js";
 import type { FilesSpec, ProjectData } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
-import type { View, ViewRef } from "./views.js";
+import type { View, ViewRef, ViewTarget } from "./views.js";
 import type { MountDeclaration } from "./workspace.js";
 
 /** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
@@ -101,20 +101,52 @@ export interface TextsApi {
 
 export const Texts = adapterToken<TextsApi>("runtime/texts");
 
+/** Where a call shows its result, and what it is embedded in. */
+export interface CallPlace {
+  target?: ViewTarget;
+  /** The calls this one is embedded in: the runtime's own record, which stops a view from being
+   * shown inside itself. Fragments pass it on, never make one. */
+  within?: unknown;
+}
+
+/** The place of a call the hub admitted (`ViewsApi.admit`). */
+export interface AdmittedPlace extends CallPlace {
+  /** Told once the call ended, done or failed: what its views take the place of goes now. */
+  end?(): void;
+}
+
 /** The runtime's view hub, as fragments reach it: publish a view object (every subscriber
  * connection gets its surface), reload or close one. */
 export interface ViewsApi {
-  /** Publishes the object (loading it), or finds it open; returns its id (= its surface id). */
-  open(ref: ViewRef): Promise<string>;
+  /** Publishes the object (loading it), or finds it open; returns its id (= its surface id).
+   * `ctx.get(Views).open(ref)` opens it at the call's target (`CommandScope.target`): in a slot, as
+   * a copy of its own, whose id is the one returned; what the call then does by the `ref`'s id is
+   * done to that copy. What outlives the call (a subscription) uses `workspace.require(Views)`. */
+  open(ref: ViewRef, at?: CallPlace): Promise<string>;
+  /** Checks a call that asks for a target before it runs: where it shows its result, or undefined
+   * when it is not to run (it would show a view inside itself, or too many), a link standing in
+   * its place. `at` is the place of the call that runs it. The runtime's `run` calls it. Absent
+   * where no hub keeps slots. */
+  admit?(
+    target: ViewTarget,
+    call: { command: string; args: unknown; caller?: string },
+    at?: CallPlace,
+  ): Promise<AdmittedPlace | undefined>;
+  /** Reloads it, and its copies in slots. */
   reload(id: string): Promise<void>;
   close(id: string): void;
   /** The ids of the open objects. */
   list(): Promise<string[]>;
   /** An open object's current values, or undefined. */
   get(id: string): Promise<View | undefined>;
-  /** Writes fields of an open object (as the app), then reloads it. Does not wait for the
+  /** Writes fields of an open object (as the app; with `copies`, of its copies in slots too, those
+   * with its params, or all while it is not open itself), then reloads it. Does not wait for the
    * reload: an action of that object may be running (and waiting on this). */
-  update(id: string, fields: Record<string, unknown>): Promise<void>;
+  update(
+    id: string,
+    fields: Record<string, unknown>,
+    options?: { copies?: boolean },
+  ): Promise<void>;
   /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
    * answer a dialog. With `user`: those that see a view of that member's (`params.user`) and
    * may act on it, their own that do not only read and the runtime's in-process ones
@@ -160,6 +192,13 @@ export interface RuntimeApi {
     options?: CallerOptions,
   ): Promise<void>;
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
+  /** Runs it with a target for what it shows (`CommandScope.target`). Undefined when it was not
+   * run: the slot shows a link instead (`ViewsApi.admit`). */
+  run<A, R>(
+    command: CommandToken<A, R>,
+    args: A,
+    options: { target?: ViewTarget },
+  ): Promise<R | undefined>;
   /** The names of the files backends this host registered (storage/files-backends.ts). */
   backends(): string[];
   /** Who the caller is on this runtime: its user and level (the owner "admin", a member the

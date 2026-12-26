@@ -64,5 +64,9 @@ export const act = (
   variant: ButtonVariant = "default",
 ): Component[] => ui.button(id, label, action, { variant, context, base: false });
 
+/** The slot `name` of the view: what other calls showed in it is drawn here, nothing while it is
+ * empty. The view's type declares it (`ViewType.slots`). */
+export const slot = (id: string, name: string): Component => ui.component(id, "Slot", { name });
+
 /** An image from a URL (a data: URL here). */
 export const image = (id: string, url: Bound<string>): Component => ui.image(id, url);
