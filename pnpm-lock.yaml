@@ -727,6 +727,9 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../../fragments/system.l10n
+      '@statewalker/system.members':
+        specifier: workspace:^
+        version: link:../../fragments/system.members
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../../fragments/system.workbench

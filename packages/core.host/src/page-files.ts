@@ -81,7 +81,7 @@ export class PageFilesHub {
     return this.#send(
       { vault: request },
       300_000,
-      "The vault is locked: open the app in a browser and unlock it",
+      "The vault is locked: its owner has to open the app in a browser and unlock it",
       "The vault was not unlocked in time",
     ) as Promise<VaultAnswer>;
   }

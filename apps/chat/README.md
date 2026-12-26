@@ -9,7 +9,7 @@ the files open in the explorer and the Markdown, image and PDF viewers.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.chat`, "Chat", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.sites`](../../fragments/org.statewalker.sites).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.members`](../../fragments/system.members), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.sites`](../../fragments/org.statewalker.sites).
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.chat/sessions`, `org.statewalker.wiki/show`.
 
@@ -27,6 +27,14 @@ the files open in the explorer and the Markdown, image and PDF viewers.
   MCP's reads, answering only what the caller may read; saving an answer is not. The wiki viewer
   asks, cites, saves and opens a source.
 - The files, the explorer, and the Markdown, image and PDF viewers.
+- A team in one workspace ([`system.members`](../../fragments/system.members), View > Team): an
+  owner lets people in, by a link where the host has `AUTH_INVITES`, changes their role and takes
+  access back at once. Everybody searches and asks over what they may read, and sees only their own
+  chats. A viewer opens no chat (its agent works on files): that takes an editor. The Wiki
+  view's buttons do nothing yet for a viewer.
+- The model and its key are the owner's: members use them and never see the key. The key opens in
+  a page of the owner's: after the host starts again, a question or a chat says that the vault is
+  locked until the owner opens the application.
 
 Its page opens on the explorer, the wiki and the chats. `node scripts/run.ts screenshots` takes
 its views on the browser host at deviceScaleFactor 2: [at start](tests/screenshots/1-start.png),
@@ -79,6 +87,9 @@ The page's runtime is `alice/chat`.
   owner's model's (system.agents' `Model`, on statewalker-ai's scripted model) once she sets one,
   keeping only verified citations; answers and reports saved, frozen and kept
   across a sleep; ask is an agent's and MCP's read, saving is not.
+- `tests/team.test.ts`, on CellB on Node: an owner, an editor and a viewer; each searches and asks on
+  the owner's model with nothing of a hidden folder in the answer or in what the model gets; chats
+  apart; the host started again with the owner away; access taken back.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
 - `tests/agents.test.ts`, on CellB on Node and workerd, and in CI's `apps` matrix on Bun, the page
   and Cloudflare (`AGENTS_HOSTS` names the hosts): each chat session is a harness session of its
@@ -97,7 +108,7 @@ their own: `fragments/org.statewalker.chat` and `fragments/org.statewalker.wiki`
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.sites`](../../fragments/org.statewalker.sites), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.sites`](../../fragments/org.statewalker.sites), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.members`](../../fragments/system.members), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

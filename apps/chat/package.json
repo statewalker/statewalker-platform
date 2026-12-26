@@ -43,6 +43,7 @@
     "@statewalker/system.help": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.members": "workspace:^",
     "@statewalker/system.workbench": "workspace:^"
   },
   "devDependencies": {

@@ -83,14 +83,16 @@ export async function ask(ctx: Ctx, question: string, wiki?: string): Promise<An
       mode: "extractive",
     };
   }
-  const answer = await model.step(
-    {
-      messages: [
-        { role: "system", text: `${INSTRUCTIONS}\n\n${sourcesOf(found)}` },
-        { role: "user", text: asked },
-      ],
-    },
-    { caller: ctx.caller ? (ctx.runtime.principal().user ?? "") : "" },
-  );
+  const answer = await model
+    .step(
+      {
+        messages: [
+          { role: "system", text: `${INSTRUCTIONS}\n\n${sourcesOf(found)}` },
+          { role: "user", text: asked },
+        ],
+      },
+      { caller: ctx.caller ? (ctx.runtime.principal().user ?? "") : "" },
+    )
+    .catch((e) => fail(Ask, "unavailable", { reason: String(e?.message ?? e) }));
   return { ...base, ...verify(String(answer.text ?? ""), found), mode: "model" };
 }

@@ -113,6 +113,16 @@
         "properties": {},
         "required": [],
         "description": "Nothing to ask"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "{reason}"
       }
     }
   },
@@ -431,6 +441,16 @@
         "properties": {},
         "required": [],
         "description": "A report needs a question"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "{reason}"
       }
     }
   },
