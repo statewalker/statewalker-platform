@@ -362,11 +362,7 @@ export class Writer {
       for (const at of asked) {
         const statement = said[at];
         if (!statement) continue;
-        const twin =
-          again.length && said.find((s, i) => i !== at && plain(s.text) === plain(statement.text));
-        const reason =
-          codeCheck(statement, new Map(facts.map((f) => [f.id, f])), corpus.stands) ??
-          (twin ? repeats(twin.text) : undefined);
+        const reason = codeCheck(statement, new Map(facts.map((f) => [f.id, f])), corpus.stands);
         if (reason) failed.push({ at, reason });
         else judged.push(at);
       }
@@ -384,6 +380,18 @@ export class Writer {
       }
       draft.failed = failed;
       if (again.length) {
+        // written again as what already stands there: one of them stays
+        const out = new Set(failed.map((f) => f.at));
+        for (const at of again) {
+          const words = plain(said[at]?.text ?? "");
+          const twin = said.find(
+            (s, i) =>
+              i !== at && !out.has(i) && (i < at || !(i in draft.was)) && plain(s.text) === words,
+          );
+          if (!twin || out.has(at)) continue;
+          out.add(at);
+          failed.push({ at, reason: repeats(twin.text) });
+        }
         this.#drop(draft, topic);
         finish();
       } else {
@@ -401,30 +409,30 @@ export class Writer {
         caller,
         about,
         said.map((s) => s.text),
+        said.flatMap((b, at) =>
+          said.slice(0, at).flatMap((a, i) => (alike(a.text, b.text) ? [[i, at] as const] : [])),
+        ),
       );
       const failed = new Set(draft.failed.map((f) => f.at));
-      for (const { sentence, problem, other, reason } of problems) {
-        if (problem === "contradicts") {
-          // both are what their files say: the files disagree, and the report says so
-          const [a, b] = [said[sentence], other === undefined ? undefined : said[other]];
-          if (a && b && other !== undefined && !failed.has(sentence) && !failed.has(other))
-            this.#conflict(page, a.text, b.text, reason);
-        } else if (!failed.has(sentence)) {
-          failed.add(sentence);
-          const first = problem === "repeats" && other !== undefined && said[other]?.text;
-          draft.failed.push({
-            at: sentence,
-            reason: first ? repeats(first) : reason || problem,
-          });
-        }
-      }
-      // two of nearly the same words, whoever judged them
-      said.forEach(({ text }, at) => {
-        const first = said.slice(0, at).find((s, i) => !failed.has(i) && alike(s.text, text));
-        if (!first || failed.has(at)) return;
+      const disagree = new Set<number>();
+      const fail = (at: number, reason: string) => {
+        if (failed.has(at)) return;
         failed.add(at);
-        draft.failed.push({ at, reason: repeats(first.text) });
-      });
+        draft.failed.push({ at, reason });
+      };
+      for (const { sentence, problem, other, reason } of problems) {
+        if (problem === "off-topic") fail(sentence, reason || problem);
+        if (problem !== "contradicts" || other === undefined) continue;
+        disagree.add(sentence).add(other);
+      }
+      for (const { sentence, problem, other, reason } of problems) {
+        const [a, b] = [said[sentence], other === undefined ? undefined : said[other]];
+        if (!a || !b || other === undefined || failed.has(sentence) || failed.has(other)) continue;
+        // both are what their files say: the files disagree, and the report says so
+        if (problem === "contradicts") this.#conflict(page, a.text, b.text, reason);
+        // one of them stays
+        else if (problem === "repeats" && !disagree.has(sentence)) fail(sentence, repeats(b.text));
+      }
       return "more";
     }
 

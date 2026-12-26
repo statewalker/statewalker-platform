@@ -340,6 +340,8 @@ export async function coherence(
   caller: string,
   about: About,
   sentences: readonly string[],
+  /** Pairs of nearly the same words, by their numbers from 0. */
+  alike: readonly (readonly [number, number])[] = [],
 ): Promise<{ sentence: number; problem: Problem; other?: number; reason: string }[]> {
   const answer = await ask(model, caller, {
     tool: "problems",
@@ -353,6 +355,11 @@ export async function coherence(
     user: [
       topicText(about.site, about.page, about.topic),
       sentences.map((s, i) => `Sentence ${i + 1}: ${s}`).join("\n"),
+      ...(alike.length
+        ? [
+            `These have nearly the same words. Judge of each whether the second one repeats the first, or says something else:\n${alike.map(([a, b]) => `Sentences ${a + 1} and ${b + 1}`).join("\n")}`,
+          ]
+        : []),
     ].join("\n\n"),
     input: object({
       problems: list(

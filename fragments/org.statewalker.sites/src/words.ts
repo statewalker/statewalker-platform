@@ -112,7 +112,8 @@ export function termsOf(text: string): string[] {
     .map((w) => (/^\p{N}/u.test(w) ? w : w.slice(0, STEM)));
 }
 
-/** Whether two sentences have nearly the same words, and the same numbers: they may say the same. */
+/** Whether two sentences have nearly the same words, and the same numbers: they may say the
+ * same, or the opposite. */
 export function alike(a: string, b: string): boolean {
   const numbers = (text: string) => [...numbersIn(text)].sort().join(" ");
   if (numbers(a) !== numbers(b)) return false;

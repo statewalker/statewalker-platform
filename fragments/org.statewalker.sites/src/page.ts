@@ -52,8 +52,9 @@ export interface PageTexts {
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** Code within a line: between two backquotes, nothing else is read as Markdown. */
-const CODE = /(?<!`)(`(?!`)[^`]+`)(?!`)/;
+/** The name of code within a line. What could make a link, an image or HTML is no name: a reader
+ * of Markdown may take a backquote for part of an address before it, and read on. */
+const CODE = /(?<!`)(`[^`[\]<>!\\]+`)(?!`)/;
 
 /** Text the model wrote, as text: it may repeat what a file says, an image's address say. Only
  * the names of code between backquotes are shown as code. */

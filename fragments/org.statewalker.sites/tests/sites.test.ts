@@ -101,6 +101,16 @@ test("a sentence that repeats another is written again or left out, and a topic 
   );
 }, 60_000);
 
+test("two sentences written again as the same one: one of them stays", async () => {
+  const a = await start();
+  model.plant.Budget = [{ text: "Budget pleased all." }, { text: "Budget pleased everyone." }];
+  model.again["Budget pleased all."] = { text: "The budget is agreed." };
+  model.again["Budget pleased everyone."] = { text: "The budget is agreed." };
+  await a.site();
+  const budget = (await a.read("about/budget.md")) ?? "";
+  expect(budget.match(/The budget is agreed\./g)).toHaveLength(1);
+}, 60_000);
+
 test("nothing changed: nothing is asked twice; one file changed: only its pages", async () => {
   const a = await start();
   await a.site();

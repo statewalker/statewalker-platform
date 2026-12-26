@@ -296,10 +296,10 @@ export function takeTicks(
 ): void {
   const ticks = new Map<string, boolean>();
   for (const [, mark, line] of (report ?? "").matchAll(/^- \[([ xX])\] (.*?)[ \t\r]*$/gm))
-    ticks.set(line as string, mark !== " ");
+    ticks.set(unescaped(line as string), mark !== " ");
   const skip = new Set(coverage.skip);
   for (const fact of facts) {
-    const tick = ticks.get(lineOf(fact, folder));
+    const tick = ticks.get(unescaped(lineOf(fact, folder)));
     if (tick) skip.add(fact.id);
     else if (tick === false) skip.delete(fact.id);
   }

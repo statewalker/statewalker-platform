@@ -57,8 +57,9 @@ const attr = (name: string, value: string | null | undefined) =>
 export function frontMatterOf(text: string): { front: string; body: string } {
   const [all = "", front = ""] =
     /^---[ \t]*\r?\n((?:.*\r?\n)*?)---[ \t]*(?:\r?\n|$)/.exec(text) ?? [];
-  // a text between two lines is none
-  return /^\s*(?:#.*\s+)*[^\s:#][^:\n]*:(?:\s|$)/.test(front)
+  // a text between two lines is none: past the comments, properties begin with a key
+  const first = front.split("\n").find((line) => line.trim() && !line.startsWith("#")) ?? "";
+  return /^[^\s:#-][^:]*:(?:\s|$)/.test(first)
     ? { front: front.trimEnd(), body: text.slice(all.length) }
     : { front: "", body: text };
 }

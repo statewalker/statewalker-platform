@@ -146,4 +146,11 @@ test("a document's properties are shown as they are, not as a heading", () => {
   // a text between two lines is no list of keys
   expect(render("---\nPlain words.\n\n---\n")).toContain("Plain words.");
   expect(render("---\nPlain words.\n\n---\n")).not.toContain("<pre");
+  const parts = render("---\n# Part one: the plan\n\nPlain words.\n\n- [ ] do\n\n---\nrest\n");
+  expect(parts).toContain("<h1>Part one: the plan</h1>");
+  expect(parts).toContain("checkbox");
+  // a small file that would keep a careless search busy for hours
+  const from = performance.now();
+  render(`---\n${"# ".repeat(5000)}\n---\n`);
+  expect(performance.now() - from).toBeLessThan(1000);
 });

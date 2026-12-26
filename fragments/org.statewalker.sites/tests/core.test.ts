@@ -3,6 +3,7 @@
 
 import { expect, test } from "vitest";
 import { fileFor, isContents, parseContents, writeContents } from "../src/contents.js";
+import { emptyCoverage, takeTicks } from "../src/coverage.js";
 import { chosen } from "../src/masks.js";
 import {
   blockHashes,
@@ -266,6 +267,9 @@ test("a page links each statement to the exact words, and reads as text whatever
     "Run `a_b *c*` in \\<b\\>, not \\`\\`d\\`\\` or \\`e",
   );
   expect(escaped("`#`")).toBe("`#`");
+  // a bare address may take in the backquote after it: no image after one is live
+  const image = "See https://e.x` ![a](https://evil.example/p.png)`.";
+  expect(escaped(image)).toBe("See https://e.x\\` !\\[a\\](https://evil.example/p.png)\\`.");
   const quote = "## The **`a_b`** [guide](g.md) *starts* at 2 * 3 * 4, my_own_name";
   expect(quoteOf({ path: "a.md", quote })).toBe("The `a_b` guide starts at 2 * 3 * 4, my_own_name");
   expect(quoteOf({ path: "a.txt", quote })).toBe(quote);
@@ -274,4 +278,11 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(render("Text")).toContain("“The `a_b` guide starts at 2 \\* 3");
   expect(linkTo("", "a#b/c.md")).toBe("a%23b/c.md");
   expect(hashOf("a")).not.toBe(hashOf("b"));
+});
+
+test("a tick in a report saved before names of code were shown as code is still found", () => {
+  const code = { ...fact("a", "`a_b` starts", "a.md"), statement: "`a_b` starts" };
+  const coverage = emptyCoverage();
+  takeTicks(coverage, "- [x] \\`a\\_b\\` starts ([a.md](../a.md))\n", [code], "site");
+  expect(coverage.skip).toEqual(["a"]);
 });

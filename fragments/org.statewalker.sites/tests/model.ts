@@ -151,7 +151,19 @@ export function answer(tool: string, user: string): object {
         return { fact: Number(m[1]), said: words(m[2] as string).every((w) => sentences.has(w)) };
       }),
     };
-  return { problems: [] };
+  // of two with the same words, the second repeats the first
+  const said = new Map([...user.matchAll(/^Sentence (\d+): (.*)$/gm)].map((m) => [m[1], m[2]]));
+  const same = (n: string | undefined) =>
+    words(said.get(n) ?? "")
+      .sort()
+      .join(" ");
+  return {
+    problems: [...user.matchAll(/^Sentences (\d+) and (\d+)$/gm)].flatMap((m) =>
+      same(m[1]) === same(m[2])
+        ? [{ sentence: Number(m[2]), other: Number(m[1]), problem: "repeats", reason: "Twice" }]
+        : [],
+    ),
+  };
 }
 
 export default defineFragment({
