@@ -4,7 +4,7 @@
 // `fetch`, nothing outside `web/`.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect as connectTcp, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -307,4 +307,105 @@ test("with no host fetch (the runtime in the tab), the page without ?host= goes 
 test("with a host fetch, the page without ?host= is served as it is (the runtime on the server)", async () => {
   const { base } = await app();
   expect((await fetch(`${base}/`, { redirect: "manual" })).status).toBe(200);
+});
+
+/** Sends raw bytes on a connection of its own; `reset` ends it at once, else the answer. */
+const raw = (base: string, text: string, reset = false) =>
+  new Promise<string>((done) => {
+    const socket = connectTcp(Number(new URL(base).port), "127.0.0.1", () => {
+      socket.write(text);
+      if (reset) setTimeout(() => socket.resetAndDestroy(), 30);
+    });
+    let got = "";
+    socket.on("data", (d) => {
+      got += d;
+      socket.destroy();
+    });
+    socket.on("error", () => {});
+    socket.on("close", () => done(got));
+  });
+
+test("no request ends the server: a broken address, a client that leaves half way (gate of #715)", async () => {
+  // an unhandled rejection in a listener ends the process outside of a test runner
+  const unhandled: unknown[] = [];
+  const hear = (e: unknown) => unhandled.push(e);
+  process.on("unhandledRejection", hear);
+  process.on("uncaughtException", hear);
+  let closed = 0;
+  const { base, seen } = await app(async () => {
+    await new Promise((r) => setTimeout(r, 100));
+    return { port: new MessageChannel().port1 as never, close: () => closed++ };
+  });
+  const upgrade =
+    "Host: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: a\r\n\r\n";
+  expect(await raw(base, "GET // HTTP/1.1\r\nHost: x\r\n\r\n")).toContain("400");
+  expect(await raw(base, `GET // HTTP/1.1\r\n${upgrade}`)).toContain("400");
+  await raw(base, "POST /auth/x HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nabc", true);
+  await raw(base, `GET /runtimes/alice/x/ws/runtime?token=t HTTP/1.1\r\n${upgrade}`, true);
+  await new Promise((r) => setTimeout(r, 200));
+  process.off("unhandledRejection", hear);
+  process.off("uncaughtException", hear);
+  expect(unhandled).toEqual([]);
+  expect(closed).toBe(1); // the runtime's end does not stay open for a page that left
+  expect(seen).toEqual([]);
+  expect((await fetch(`${base}/`)).status).toBe(200);
+});
+
+test("a large body is held for a known caller only", async () => {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  let held = 0;
+  const server = await servePage({
+    root,
+    port: 0,
+    known: (authorization) => authorization === "Bearer good",
+    fetch: async (req) => {
+      held = (await req.arrayBuffer()).byteLength;
+      return Response.json({});
+    },
+  });
+  closing.push(server);
+  const send = async (size: number, authorization?: string) => {
+    held = 0;
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/x`, {
+      method: "POST",
+      body: new Uint8Array(size),
+      ...(authorization ? { headers: { authorization } } : {}),
+    }).catch(() => undefined); // refused while it was still sending
+    return [res?.status ?? 413, held];
+  };
+  const large = 3 * 1024 * 1024;
+  expect(await send(1000)).toEqual([200, 1000]);
+  expect(await send(large)).toEqual([413, 0]);
+  expect(await send(large, "Bearer bad")).toEqual([413, 0]);
+  expect(await send(large, "Bearer good")).toEqual([200, large]);
+});
+
+test("clients that ask for a large file and do not read hold none of it (gate of #715)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  mkdirSync(join(root, "web"));
+  const size = 20 * 1024 * 1024;
+  writeFileSync(join(root, "web/large.js"), Buffer.alloc(size, 1));
+  const server = await servePage({ root, port: 0 });
+  closing.push(server);
+  const { port } = server.address() as AddressInfo;
+  const before = process.memoryUsage().arrayBuffers;
+  const waiting = await Promise.all(
+    Array.from(
+      { length: 20 },
+      () =>
+        new Promise<Socket>((asked) => {
+          const socket = connectTcp(port, "127.0.0.1", () => {
+            socket.pause();
+            socket.write("GET /large.js HTTP/1.1\r\nHost: x\r\n\r\n");
+            setTimeout(() => asked(socket), 300);
+          });
+          socket.on("error", () => {});
+        }),
+    ),
+  );
+  expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(3 * size);
+  for (const socket of waiting) socket.destroy();
+  const whole = await fetch(`http://127.0.0.1:${port}/large.js`);
+  expect(whole.headers.get("content-length")).toBe(String(size));
+  expect((await whole.arrayBuffer()).byteLength).toBe(size);
 });

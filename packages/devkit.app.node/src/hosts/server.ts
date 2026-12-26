@@ -1,0 +1,236 @@
+// An application installed on a server (statewalker/statewalker-platform#696): CellB on Node over
+// its deployment build, behind a web server that ends TLS. Everything an installation holds is in
+// one folder:
+//
+//   settings.env   its keys and its address (readable by its user only)
+//   data/          every object's storage: files, runtimes, chats, settings, vaults, people
+//   names.txt      the names people were let in by (./names.ts)
+//   project/       what CellB loads, written again at each start
+//   server.lock    held while a server, a backup or a restore uses the folder
+//
+// `serverCommand(app, args)` is an application's `scripts/server.ts`: init, start, invite, backup
+// and restore, each on that folder.
+
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import type { AddressInfo } from "node:net";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { parseArgs, parseEnv } from "node:util";
+import { inviteLink, isUserName } from "@statewalker/core.sdk/access/sign-in";
+import { hex, issueInvite, verifyToken } from "@statewalker/core.sdk/access/tokens";
+import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { forNames } from "./names.js";
+import { cellbHost, type HostApp, servePage } from "./run.js";
+
+const USAGE = `usage:
+  init <folder> <address>            a new installation, for the address people open
+  start <folder>                     serves it on 127.0.0.1, until SIGTERM
+  invite <folder> <name> [--recover] [--days <n>]   a link that signs a person in
+  backup <folder> <file.tar.gz>      copies a stopped installation
+  restore <file.tar.gz> <folder>     brings a copy back into a folder that does not exist yet`;
+
+/** The settings the Worker gets; any other line of settings.env stays with the server. */
+const PASSED = [
+  "AUTH_PUBLIC_KEY",
+  "AUTH_SECRET_KEY",
+  "AUTH_HOST",
+  "AUTH_INVITES",
+  "RUNTIME_REMOVAL_DAYS",
+];
+
+const settingsOf = (folder: string, app: HostApp): Record<string, string> => {
+  const file = join(folder, "settings.env");
+  if (!existsSync(file)) throw new Error(`${folder} is no installation: it has no settings.env`);
+  const settings = parseEnv(readFileSync(file, "utf8")) as Record<string, string>;
+  if (settings.APPLICATION !== app.name)
+    throw new Error(`${folder} is an installation of "${settings.APPLICATION}", not "${app.name}"`);
+  for (const name of ["ADDRESS", "AUTH_PUBLIC_KEY", "AUTH_SECRET_KEY", "AUTH_HOST"])
+    if (!settings[name]) throw new Error(`${file} has no ${name}`);
+  return settings;
+};
+
+/** Takes the folder for this process: refused while another holds it. The system lets it go when
+ * the process ends, however it ends. */
+function hold(folder: string): () => void {
+  const lock = new DatabaseSync(join(folder, "server.lock"));
+  try {
+    lock.exec("BEGIN EXCLUSIVE");
+  } catch {
+    lock.close();
+    throw new Error(`${folder} is in use: stop its server first`);
+  }
+  return () => lock.close();
+}
+
+function tar(...args: string[]): void {
+  const done = spawnSync("tar", args, { encoding: "utf8" });
+  if (done.error) throw done.error;
+  if (done.status !== 0) throw new Error(`tar: ${done.stderr || done.stdout}`);
+}
+
+function init(app: HostApp, folder: string, address: string): void {
+  const url = new URL(address);
+  if (url.pathname !== "/" || url.search || !/^https?:$/.test(url.protocol))
+    throw new Error("The address is the page's, such as https://chat.example.org");
+  if (existsSync(folder) && readdirSync(folder).length) throw new Error(`${folder} is not empty`);
+  mkdirSync(join(folder, "data"), { recursive: true, mode: 0o700 });
+  chmodSync(folder, 0o700);
+  writeFileSync(join(folder, "names.txt"), "", { mode: 0o600 });
+  const keys = generateKeypair();
+  writeFileSync(
+    join(folder, "settings.env"),
+    `# An installation of "${app.name}". Keep this file secret: its key signs everybody in.
+APPLICATION=${app.name}
+# The address people open
+ADDRESS=${url.origin}
+AUTH_HOST=${url.host}
+# The port on this machine, which the web server in front passes requests to
+PORT=8080
+# 1: the owner of a workspace may invite people who have no name here yet
+AUTH_INVITES=0
+# 1: a model on this machine or its network may be used, not public addresses only
+PRIVATE_NETWORK=0
+AUTH_PUBLIC_KEY=${hex(keys.publicKey)}
+AUTH_SECRET_KEY=${hex(keys.secretKey)}
+`,
+    { mode: 0o600 },
+  );
+  console.log(`${folder} is ready for ${url.origin}`);
+}
+
+/** Serves the installation in `folder` until `close`. */
+export async function startServer(
+  app: HostApp,
+  folder: string,
+): Promise<{ port: number; close(): Promise<void> }> {
+  const settings = settingsOf(folder, app);
+  for (const built of ["workerd/worker-node.js", "web/build/app.js"])
+    if (!existsSync(`${app.root}${built}`)) throw new Error(`No ${built}: build it first`);
+  const release = hold(folder);
+  try {
+    const passed = PASSED.flatMap((name) => (settings[name] ? [[name, settings[name]]] : []));
+    const host = await cellbHost(
+      app,
+      join(folder, "project"),
+      join(folder, "data"),
+      { ...Object.fromEntries(passed), AUTH_DEV: "0" },
+      settings.PRIVATE_NETWORK === "1",
+    );
+    const known = (authorization: string | undefined) => {
+      try {
+        verifyToken(authorization?.replace(/^Bearer /i, "") ?? "", settings.AUTH_PUBLIC_KEY ?? "");
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const port = Number(settings.PORT ?? 8080);
+    const fetch = forNames(
+      join(folder, "names.txt"),
+      settings.AUTH_PUBLIC_KEY as string,
+      host.fetch,
+    );
+    const server = await servePage(app, port, fetch, host.connect, known);
+    return {
+      port: (server.address() as AddressInfo).port,
+      async close() {
+        server.close();
+        await host.close();
+        server.closeAllConnections();
+        release();
+      },
+    };
+  } catch (e) {
+    release();
+    throw e;
+  }
+}
+
+async function start(app: HostApp, folder: string): Promise<void> {
+  const server = await startServer(app, folder);
+  console.log(`${app.name}: http://127.0.0.1:${server.port}/`);
+  let closing = false;
+  const stop = async () => {
+    if (closing) return;
+    closing = true;
+    await server.close();
+    process.exit(0);
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+}
+
+function backup(app: HostApp, folder: string, file: string): void {
+  settingsOf(folder, app);
+  if (existsSync(file)) throw new Error(`${file} exists already`);
+  if (file.startsWith(`${folder}/`)) throw new Error("Keep the copy outside the installation");
+  const release = hold(folder);
+  const part = `${file}.part`;
+  try {
+    // it holds the host's key and everybody's files: made for its user's eyes only
+    writeFileSync(part, "", { mode: 0o600 });
+    tar("-czf", part, "-C", folder, "settings.env", "names.txt", "data");
+    // read again and compared with the folder before it counts as a copy
+    tar("-dzf", part, "-C", folder);
+    renameSync(part, file);
+  } finally {
+    rmSync(part, { force: true });
+    release();
+  }
+  console.log(`${file} is a copy of ${folder}`);
+}
+
+function restore(app: HostApp, file: string, folder: string): void {
+  if (existsSync(folder)) throw new Error(`${folder} exists: move it away first`);
+  const part = `${folder}.part`;
+  if (existsSync(part)) throw new Error(`${part} is left from a restore that failed: remove it`);
+  mkdirSync(dirname(folder), { recursive: true });
+  mkdirSync(part, { mode: 0o700 });
+  tar("-xzf", file, "-C", part);
+  settingsOf(part, app);
+  renameSync(part, folder);
+  console.log(`${folder} is the installation of ${file}`);
+}
+
+/** An application's server commands, from its command line: see `USAGE`. */
+export async function serverCommand(app: HostApp, args: string[]): Promise<void> {
+  try {
+    const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { recover: { type: "boolean" }, days: { type: "string", default: "7" } },
+    });
+    const [command, first, second] = positionals;
+    if (!first || (command !== "start" && !second)) throw new Error(USAGE);
+    const at = resolve(first);
+    if (command === "init") init(app, at, second as string);
+    else if (command === "start") await start(app, at);
+    else if (command === "backup") backup(app, at, resolve(second as string));
+    else if (command === "restore") restore(app, at, resolve(second as string));
+    else if (command === "invite") {
+      const settings = settingsOf(at, app);
+      const days = Number(values.days);
+      if (!isUserName(second))
+        throw new Error("A name has 1 to 64 lowercase letters, digits and hyphens");
+      if (!(days > 0)) throw new Error(USAGE);
+      const invite = issueInvite(settings.AUTH_SECRET_KEY as string, second, {
+        ttl: days * 86_400_000,
+        recover: values.recover ?? false,
+      });
+      console.log(inviteLink(`${settings.ADDRESS}/`, second, invite));
+    } else throw new Error(USAGE);
+  } catch (e) {
+    console.error(String((e as Error).message));
+    process.exitCode = 1;
+  }
+}

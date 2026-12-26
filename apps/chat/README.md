@@ -70,6 +70,10 @@ pnpm browser          # its page on the browser host, as CI runs it
 pnpm screenshots      # its views into tests/screenshots/
 ```
 
+**On a server**, for a team: [the guide](server/README.md), from an empty machine to the first person, with backup,
+restore and upgrade. The host is CellB on Node: one process and one folder, which runs all of the
+Chat, agents and jobs included.
+
 `pnpm serve [node|cellb|browser] [port]` serves its page for a person, on port 8080 unless given.
 The page's runtime is `alice/chat`.
 
@@ -90,6 +94,8 @@ The page's runtime is `alice/chat`.
 - `tests/team.test.ts`, on CellB on Node: an owner, an editor and a viewer; each searches and asks on
   the owner's model with nothing of a hidden folder in the answer or in what the model gets; chats
   apart; the host started again with the owner away; access taken back.
+- `tests/server.test.ts`: installed on a server by its own commands, copied while stopped and restored
+  elsewhere: the same person signs in and gets the same citations.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
 - `tests/agents.test.ts`, on CellB on Node and workerd, and in CI's `apps` matrix on Bun, the page
   and Cloudflare (`AGENTS_HOSTS` names the hosts): each chat session is a harness session of its
@@ -119,6 +125,8 @@ application.ts          chatApp: its fragments, brand, setting defaults and init
 catalog.ts              what its hosts can run: the application, its fragments, their sidecars
 src/hosts/entry-*.ts    the Worker per host: workerd (and Cloudflare), CellB on Node, CellB in a tab
 wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
+scripts/server.ts       the Chat on a server: init, start, invite, backup, restore
+server/                 the guide for a server, its systemd service and its Caddyfile
 web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
 scripts/build.ts        workerd/ and web/build/ (PDFium vendored); the application as devkit's hosts run it
 scripts/run.ts          `browser`: its page opens on its layout; `serve [node|cellb|browser] [port]`: its

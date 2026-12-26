@@ -3,3 +3,4 @@
 // and the scenario's kit.
 export * from "./kit.js";
 export * from "./run.js";
+export { serverCommand, startServer } from "./server.js";

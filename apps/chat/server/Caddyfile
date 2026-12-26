@@ -1,0 +1,14 @@
+# The web server in front of the Chat (README.md): copy to /etc/caddy/Caddyfile, with your address.
+# Caddy gets and renews the certificate on its own.
+chat.example.org {
+	encode gzip
+	# signing in takes little; a file sent to the Chat may be large
+	@sign-in path /auth/*
+	request_body @sign-in {
+		max_size 64KB
+	}
+	request_body {
+		max_size 100MB
+	}
+	reverse_proxy 127.0.0.1:8080
+}
