@@ -1,5 +1,5 @@
 import { generatePersonKey } from "@statewalker/httpeers-person";
-import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { Biscuit, generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, it } from "vitest";
 import { inviteIn, inviteLink, proofOf, provedBy } from "../../src/access/sign-in.js";
 import {
@@ -84,4 +84,25 @@ it("a link carries the invite after its #, and only a whole one is read", () => 
   expect(readInvite(inviteIn(link)?.invite ?? "", host.publicKey).recover).toBe(true);
   for (const text of ["", "https://app.example/", "#invite=alice", "#invite=.x", "alice"])
     expect(inviteIn(text)).toBeUndefined();
+});
+
+it("a block somebody added to a token is not run to read what the host said", () => {
+  const keys = generateKeypair();
+  const [secret, key] = [hex(keys.secretKey), hex(keys.publicKey)];
+  // a false claim, and a check that would take minutes
+  const added = `challenge("mine", 2100-01-01T00:00:00Z); user("eve"); expires(2100-01-01T00:00:00Z);
+    check if ["x"].any($x -> "${"a".repeat(40)}!".matches("^(a|a)*$"));`;
+  const more = (token: string) => Biscuit.fromBase64(token).attenuate(added).toBase64();
+  const [challenge, session] = [issueChallenge(secret), issueToken(secret, "ann")];
+  const before = performance.now();
+  expect(readChallenge(more(challenge), key)).toEqual(readChallenge(challenge, key));
+  expect(() => verifyToken(more(challenge), key)).toThrow("A token without a user");
+  expect(() => verifyToken(more(session), key)).toThrow("narrowed by a regular expression");
+  expect(performance.now() - before).toBeLessThan(5000);
+
+  const invite = issueInvite(secret, "ann", { runtime: "bob/notes" });
+  expect(readInvite(invite, key).runtime).toBe("bob/notes");
+  let long = Biscuit.fromBase64(invite);
+  while (long.toBase64().length <= 4096) long = long.attenuate("check if true;");
+  expect(() => readInvite(long.toBase64(), key)).toThrow("Not an invite to this host");
 });

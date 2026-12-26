@@ -22,8 +22,12 @@ export const model = {
   again: {} as Record<string, Planted>,
   /** Facts with one of these words are left out of a section, unless a person asked for them. */
   omit: [] as string[],
+  /** What each tool was asked of a topic, the last time. */
+  told: {} as Record<string, string>,
   /** Leaves them out even then. */
   deaf: false,
+  /** Sentences that repeat another, or none that is named. */
+  repeat: [] as [string, string?][],
   /** Pairs of sentences that disagree. */
   disagree: [] as [string, string][],
   /** Answers without what was asked for, as an answer cut off does. */
@@ -39,9 +43,11 @@ export function reset(): void {
     asked: [],
     plant: {},
     again: {},
+    repeat: [],
     disagree: [],
     omit: [],
     deaf: false,
+    told: {},
     fails: () => false,
     cut: () => false,
     gate: Promise.resolve(),
@@ -56,6 +62,7 @@ const topicOf = (user: string) => /^Topic: (.*)$/m.exec(user)?.[1] ?? "";
 export function answer(tool: string, user: string): object {
   if (model.cut(tool, user)) return {};
   const topic = topicOf(user);
+  model.told[`${tool} ${topic}`] = user;
   if (tool === "facts") {
     const wanted = new Set(words(topic).filter((w) => w.length > 3));
     const facts = files(user).flatMap((passage, i) =>
@@ -147,7 +154,29 @@ export function answer(tool: string, user: string): object {
         return { fact: Number(m[1]), said: words(m[2] as string).every((w) => sentences.has(w)) };
       }),
     };
-  return { problems: [] };
+  // of two with the same words, the second repeats the first
+  const said = new Map([...user.matchAll(/^Sentence (\d+): (.*)$/gm)].map((m) => [m[1], m[2]]));
+  const same = (n: string | undefined) =>
+    words(said.get(n) ?? "")
+      .sort()
+      .join(" ");
+  const numberOf = (text?: string) => Number([...said].find(([, t]) => t === text)?.[0]);
+  const planted = model.repeat
+    .filter(([a]) => numberOf(a))
+    .map(([a, b]) => ({
+      sentence: numberOf(a),
+      problem: "repeats",
+      reason: "Said before",
+      ...(b && { other: numberOf(b) }),
+    }));
+  if (planted.length) return { problems: planted };
+  return {
+    problems: [...user.matchAll(/^Sentences (\d+) and (\d+)$/gm)].flatMap((m) =>
+      same(m[1]) === same(m[2])
+        ? [{ sentence: Number(m[2]), other: Number(m[1]), problem: "repeats", reason: "Twice" }]
+        : [],
+    ),
+  };
 }
 
 export default defineFragment({

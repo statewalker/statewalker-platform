@@ -34,9 +34,9 @@ export const commands = () => [
       const user = whose(ctx);
       const views = ctx.get(Views);
       const id = jobsView(user);
-      await views.open({ id, type: JOBS_TYPE, params: user ? { user } : {} });
+      const surfaceId = await views.open({ id, type: JOBS_TYPE, params: user ? { user } : {} });
       await views.update(id, await listOf(ctx));
-      return { surfaceId: id };
+      return { surfaceId };
     },
     { menu: { menu: "view", group: "activity", icon: "list" } },
   ),
@@ -46,8 +46,12 @@ export const commands = () => [
     const data = await jobOf(ctx, job);
     const views = ctx.get(Views);
     const id = jobView(user, job);
-    await views.open({ id, type: JOB_TYPE, params: { ...(user ? { user } : {}), job } });
+    const surfaceId = await views.open({
+      id,
+      type: JOB_TYPE,
+      params: { ...(user ? { user } : {}), job },
+    });
     await views.update(id, data);
-    return { surfaceId: id };
+    return { surfaceId };
   }),
 ];

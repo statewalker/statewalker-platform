@@ -2662,6 +2662,9 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
@@ -2672,9 +2675,6 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
-      '@statewalker/system.jobs':
-        specifier: workspace:^
-        version: link:../system.jobs
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench

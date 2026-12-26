@@ -31,6 +31,8 @@ Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
       title: "Hello",
       icon: "info",
       on: [GreetingsChanged],
+      // the job of a greeting later, shown under the form by the jobs' own view
+      slots: { job: {} },
       fields: ["name"],
       data: ["labels", "message", "count"],
       async load(object, ctx) {
@@ -45,7 +47,7 @@ Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
         object.fields.name ??= "";
       },
       components: () => [
-        column("root", ["title", "form", "message", "count"]),
+        column("root", ["title", "form", "message", "count", "job"]),
         text("title", bind("/title"), "h4"),
         row("form", ["name", "greet", "later"], { align: "end" }),
         field("name", bind("/labels/name"), bind("/name")),
@@ -53,6 +55,7 @@ Hello's view, from `fragments/org.statewalker.hello/src/index.ts`:
         ...act("later", bind("/labels/later"), "greetLater"),
         text("message", bind("/message")),
         text("count", bind("/count"), "caption"),
+        slot("job", "job"),
       ],
       actions: {
         /** Greets the name in the field; a refused name shows why. */
@@ -99,7 +102,7 @@ Two more keys exist for editors: `watches(object, uri)` (reload when that resour
   ```ts
           async load(object: ViewObject, scope: CommandScope) {
             // one view object serves every connection: its load acts as the runtime
-            const { caller: _, ask: __, page: ___, ...runtime } = scope;
+            const { caller: _, ask: __, page: ___, target: _t, within: _w, ...runtime } = scope;
             const ctx = ctxOf(runtime);
             if (title) object.data.title = await ctx.t(`views.${local}`, title);
             await load?.(object, ctx);
@@ -126,8 +129,10 @@ and serves it to each connection with webrun-views' `serve`. Fragments reach the
 
 ```ts
 export interface ViewsApi {
-  /** Publishes the object (loading it), or finds it open; returns its id (= its surface id). */
-  open(ref: ViewRef): Promise<string>;
+  /** Publishes the object (loading it), or finds it open; returns its id (= its surface id).
+  // …
+  open(ref: ViewRef, at?: CallPlace): Promise<string>;
+  // …
   reload(id: string): Promise<void>;
   close(id: string): void;
   /** The ids of the open objects. */
@@ -221,6 +226,7 @@ webrun-views' `ui`:
 | `act(id, label, action, context)` | a button that runs an action of this object |
 | `button(id, label, Token, context)` | a button that runs a command; `context` is type-checked against its arguments |
 | `image(id, url)`, `divider(id)` | an image, a divider |
+| `slot(id, name)` | what other calls showed in this view ([a view in another view](#a-view-in-another-view)) |
 | `bind(path)` | a binding: `{ "@path": "/pointer" }`, relative inside a list's template |
 
 A component may also be written by hand, `{ id, component: "<type>", ...props }`, to place a
@@ -404,6 +410,56 @@ A type that opens one view per object (a job, a document's versions) first asks 
 own type, `{ beside: JOB_TYPE, side: "tab" }`: otherwise each view splits the dock again.
 End a list with a zone: the view it goes beside may be closed, or its fragment not installed.
 
+## A view in another view
+
+**Status: today.** A view can hold what other commands show. Its type declares `slots`, named places,
+and draws each with the `slot(id, name)` builder; a call then names one as its `target`:
+
+```ts
+    viewType({
+      type: "org.example.notes/note",
+      slots: { below: { many: true } },
+      components: () => [column("root", ["body", "below"]), text("body", bind("/body")), slot("below", "below")],
+      actions: {
+        async related({ object, ctx }) {
+          const target = { slot: "below", in: object.id };
+          await ctx.runtime.run(ShowSearch, { query: object.data.title }, { target });
+        },
+      },
+      // …
+    }),
+```
+
+`ShowSearch` belongs to any fragment and does nothing for it: `ctx.get(Views).open(ref)` reads the
+call's target, and the commands it runs get the same one. In a slot the view opens as a copy of its
+own, whose id `open` returns, so the same view may be a tab too. Return that id, not the one of the
+`ref`. What the command then does by the `ref`'s id (`update`, `get`) is done to the copy. A command
+that shows less in a slot reads `ctx.target`.
+
+- **A slot** holds one call's view, the next taking its place, or with `many` one for each call. A
+  `slots` function of the view gives those that depend on what it shows.
+- **A target is a hint.** A slot that is not there, or in a view the caller does not see, leaves the
+  view to open where it would without a target. A file's editor always opens in its tab.
+- **A target may be a place** (`{ zone: "aside" }`): it goes before the type's own `place`, after
+  what the person or the application's layout chose.
+- **Who sees it**: a view in a slot runs as the caller of its command and is seen by whoever sees both
+  it and the view it is in. It goes when that view closes.
+- **Open through `ctx.get(Views)`.** `workspace.require(Views)` knows no call, so no target. It is what
+  a subscription that outlives the call uses, with the id `open` returned. A view's `update` reaches
+  its copies in slots too with `{ copies: true }`.
+
+A view never ends up inside itself. The hub records what is in what, and these stop a chain of
+views; `run` then answers `undefined`, and a line with an *Open* button stands in the slot:
+
+| What | Stops |
+| --- | --- |
+| the same command with the same arguments, or the same view, already in the chain | a page that shows a search that shows the page |
+| 3 slots deep | a call whose arguments change each time |
+| 20 views in the slots of one outermost view, at any depth | a view that shows very many |
+
+A view's `load` has no target and no caller, so a reload never shows anything new in a slot: fill
+slots from commands and actions.
+
 ## Examples
 
 - **Notes** (`fragments/org.statewalker.notes/src/views.ts`): a list drawn from the data model,
@@ -452,15 +508,17 @@ The second tab, after the first typed "Grace" and pressed Greet; it typed and pr
 
 | Name | Shape | Declared in | Status |
 | --- | --- | --- | --- |
-| `viewType` | `viewType({ type, title?, icon?, place?, on?, fields?, data?, load?, components, actions?, watches?, autosave? })` | `packages/core.sdk/src/fragment.ts` | today |
+| `viewType` | `viewType({ type, title?, icon?, place?, slots?, on?, fields?, data?, load?, components, actions?, watches?, autosave? })` | `packages/core.sdk/src/fragment.ts` | today |
 | `viewObject` | `declare(ID).viewObject(local)`: `{ id, type }` | `packages/core.sdk/src/tokens.ts` | today |
 | `change` / `changeToken` | `change<T>(local)`: a typed change id | `packages/core.sdk/src/tokens.ts` | today |
 | `changed` | `emit(changed(Token, payload))` in the server part | `packages/core.sdk/src/errors.ts` | today |
 | `Views` | adapter `runtime/views`: `open(ref)`, `reload(id)`, `close(id)`, `list()`, `get(id)`, `update(id, fields)` | `packages/core.sdk/src/runtime-api.ts` | today |
 | `ViewRef` | `{ id, type, params }`; `params.user` for one member; `of`, `client` for one connection | `@statewalker/webrun-views/declarative` | today |
-| A2UI builders | `column`, `row`, `text`, `field`, `list`, `act`, `button`, `image`, `divider`, `bind` | `packages/core.sdk/src/a2ui-messages.ts` | today |
+| A2UI builders | `column`, `row`, `text`, `field`, `list`, `act`, `button`, `image`, `divider`, `slot`, `bind` | `packages/core.sdk/src/a2ui-messages.ts` | today |
 | Editor helpers | `Editor`, `editorRef`, `watchesOwn`, `editorHead`, `editorConflict` | `packages/core.sdk/src/a2ui-views.ts` | today |
 | View hub | `RuntimeViews`, `audienceOf` | `packages/core.host/src/runtime-views.ts` | today |
+| Targets | `runtime.run(Token, args, { target })`, `ctx.target`: `{ slot, in }` or a `ViewPlace` | `packages/core.sdk/src/views.ts` | today |
+| Slots | `Slots`, `MAX_DEPTH`, `MAX_FILLINGS` | `packages/core.host/src/view-slots.ts` | today |
 | Field policies | `draft`, `versioned`, `continuous` | `@statewalker/webrun-views` | today |
 | Size guard | warn above 256 KiB, refuse above 960 KiB | `@statewalker/webrun-views` (`wire/size.ts`) | today |
 | Title and icon on the surface | the hub sends the view type's `title` and `icon` | `packages/core.host/src/runtime-views.ts` | today |

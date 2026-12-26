@@ -88,6 +88,7 @@ import {
   adapterToken,
   applicationBundles,
   applicationOf,
+  type CallPlace,
   type Command,
   CommandFailure,
   Content,
@@ -119,6 +120,7 @@ import {
   ResourceView,
   type RuntimeApi,
   type RuntimeEvent,
+  runAt,
   type Sealed,
   Settings,
   type SettingsApi,
@@ -159,7 +161,7 @@ import {
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import { filesBackends } from "@statewalker/core.sdk/files";
-import type { ViewRef } from "@statewalker/core.sdk/views";
+import { isSlotTarget, type ViewRef, type ViewTarget } from "@statewalker/core.sdk/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import {
@@ -369,7 +371,7 @@ function mountsAndProjects(o: {
  * to its actionId), or a write's response (#365). A frame on a surface its user may not see is
  * answered as one on a surface that is not there (`serve`'s "gone"), so a hidden surface and a
  * missing one look the same. Other frames are dropped. */
-function refuseFrame(port: Port, data: unknown, visible: (uri: string) => boolean) {
+function refuseFrame(port: Port, data: unknown, shows: (surfaceId: string) => boolean) {
   let frame: unknown = data;
   try {
     if (typeof data === "string") frame = JSON.parse(data);
@@ -380,7 +382,7 @@ function refuseFrame(port: Port, data: unknown, visible: (uri: string) => boolea
     action?: { surfaceId?: unknown; name?: unknown; metadata?: { extensions?: unknown } };
     callAgentFunction?: { functionCallId?: unknown; surfaceId?: unknown };
   };
-  const hiddenSurface = (surfaceId: unknown) => urisIn(surfaceId).some((uri) => !visible(uri));
+  const hiddenSurface = (surfaceId: unknown) => typeof surfaceId === "string" && !shows(surfaceId);
   const error = { code: "not-found", message: "Not found" };
   const send = (out: Parameters<typeof sendFrame>[1]) => sendFrame(port, out);
   if (f.action) {
@@ -757,7 +759,17 @@ export class RuntimeCell {
     addProject: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeProject: async (name, o) => void (await this.removeMount(name, o?.caller)),
     updateProject: async (name, patch, o) => void (await this.updateMount(name, patch, o?.caller)),
-    run: async (command, args) => (await this.run(command.id, args)) as never,
+    run: async (
+      command: { id: string },
+      args: unknown,
+      options?: { target?: ViewTarget },
+    ): Promise<never> => {
+      if (!options?.target) return (await this.run(command.id, args)) as never;
+      await this.#ready();
+      return (await runAt(this.#ws, { command: command.id, args }, options, {}, (place) =>
+        this.run(command.id, args, undefined, place),
+      )) as never;
+    },
     backends: filesBackends,
     principal: (o) => this.principal(o?.caller),
     member: (user) => this.member(user),
@@ -1189,7 +1201,7 @@ export class RuntimeCell {
       // a frame naming what its user may not read (an action on a hidden file) is not served:
       // it is refused as a command is, naming nothing (#365)
       if (token && !this.#mayReceive(token, e.data))
-        return refuseFrame(port, e.data, this.#frameAccess(token) ?? (() => true));
+        return refuseFrame(port, e.data, (id) => this.#shows(id, this.#frameAccess(token)));
       if (deliver) deliver(e);
       else queued.push(e);
     });
@@ -1244,6 +1256,7 @@ export class RuntimeCell {
     } catch {
       return data;
     }
+    if (this.#inHidden(frame, visible)) return undefined;
     const out = redact(frame, visible);
     if (out === undefined) return undefined;
     if (out === frame || JSON.stringify(out) === data) return data;
@@ -1271,7 +1284,24 @@ export class RuntimeCell {
     } catch {
       return true;
     }
-    return urisIn(frame).every(visible);
+    return urisIn(frame).every(visible) && !this.#inHidden(frame, visible);
+  }
+
+  /** Whether a frame is of a view in a slot of one whose id names what its user may not read: that
+   * view is not there for them, nor is what it holds. */
+  #inHidden(frame: unknown, visible: (uri: string) => boolean): boolean {
+    if (!frame || typeof frame !== "object") return false;
+    return Object.values(frame).some((message) => {
+      const id = (message as { surfaceId?: unknown } | null)?.surfaceId;
+      return typeof id === "string" && !this.#shows(id, visible);
+    });
+  }
+
+  /** Whether neither view `id` nor any it is in names what is not `visible` (none: all is). */
+  #shows(id: string, visible: ((uri: string) => boolean) | undefined): boolean {
+    if (!visible) return true;
+    const hosts = this.#hubObject?.hostsOf(id) ?? [];
+    return [id, ...hosts].every((each) => urisIn(each).every(visible));
   }
 
   /** The storages pages hold, served over their storage connections. */
@@ -3207,7 +3237,7 @@ export class RuntimeCell {
   };
 
   /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
-  async run(command: string, args: unknown = {}, caller?: string) {
+  async run(command: string, args: unknown = {}, caller?: string, at?: CallPlace) {
     await this.#ready();
     const c = this.#ws.registry.command(command);
     if (!c) {
@@ -3222,7 +3252,7 @@ export class RuntimeCell {
         });
       throw new Error(`No command "${command}"`);
     }
-    return await c.run(args, caller);
+    return await c.run(args, caller, undefined, undefined, at);
   }
 
   commands() {
@@ -3759,13 +3789,32 @@ export class RuntimeCell {
       level: "workspace",
       source: "runtime",
       create: () => ({
-        open: async (ref: ViewRef) => this.#hubNow().open(ref),
-        reload: async (id: string) => this.#hubNow().reload(id),
+        open: async (ref: ViewRef, at?: CallPlace) => this.#hubNow().openAt(ref, at),
+        admit: async (
+          target: ViewTarget,
+          { command, args, caller }: { command: string; args: unknown; caller?: string },
+          at?: CallPlace,
+        ) => {
+          const hub = await this.#views();
+          const visible = caller ? this.#frameAccess(caller) : undefined;
+          // a view whose id names what the caller may not read is not there for them
+          const hidden = isSlotTarget(target) && !this.#shows(target.in, visible);
+          return hub.admit(
+            hidden ? { ...target, in: "" } : target,
+            { command, args },
+            caller ? this.principal(caller).user : undefined,
+            at,
+          );
+        },
+        reload: async (id: string) => this.#hubNow().reloadAll(id),
         close: (id: string) => this.#hubNow().remove(id),
         list: async () => this.#hubNow().list(),
         get: async (id: string) => this.#hubNow().get(id),
-        update: async (id: string, fields: Record<string, unknown>) =>
-          this.#hubNow().update(id, fields),
+        update: async (
+          id: string,
+          fields: Record<string, unknown>,
+          options?: { copies?: boolean },
+        ) => this.#hubNow().update(id, fields, options),
         connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
         serves: (page: string, user?: string) => this.#hubObject?.serves(page, user) ?? false,
         // what each member may see, under every token their connections hold: the tokens stay

@@ -3,7 +3,7 @@
 // support, and some statements picked at random for a person to check.
 
 import { CONTENTS, type Contents } from "./contents.js";
-import { escaped, type Fact, linkTo } from "./page.js";
+import { escaped, type Fact, linkTo, quoteOf } from "./page.js";
 import { type Change, type SiteState, statementsOf } from "./state.js";
 import type { Say } from "./texts.js";
 import { hashOf } from "./words.js";
@@ -108,7 +108,7 @@ export function renderReport(o: {
             const fact = record.facts[id];
             return fact
               ? [
-                  `   - [${escaped(fact.path)}](${linkTo(folder, fact.path)}): “${escaped(fact.quote)}”`,
+                  `   - [${escaped(fact.path)}](${linkTo(folder, fact.path)}): “${escaped(quoteOf(fact))}”`,
                 ]
               : [];
           });

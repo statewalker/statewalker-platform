@@ -135,8 +135,7 @@ function preview(
       now(text);
       if (wanted !== undefined) made.section(wanted);
     },
-    /** Shows its heading `at`, counted from the last one: a front matter the source's outline
-     * leaves out may be drawn as one more, at the top. */
+    /** Shows its heading `at`, counted from the last one. */
     heading(at: number) {
       [...element.querySelectorAll("h1, h2, h3, h4, h5, h6")]
         .at(at)
