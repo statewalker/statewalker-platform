@@ -11,7 +11,10 @@ import { runOn, useModel } from "./workbench.js";
 
 /** The surfaces in slot `name` of `surfaceId`, as their calls were made; in a slot for one, the
  * last. Re-renders as they come and go. */
-function useInSlot({ client, surfaceId }: ComponentProps, name: string): string[] {
+export function useInSlot(
+  { client, surfaceId }: Pick<ComponentProps, "client" | "surfaceId">,
+  name: string,
+): string[] {
   const subscribe = useCallback((cb: () => void) => client.onChange(cb), [client]);
   const read = () => {
     const here = client.surfaceIds().flatMap((id) => {
@@ -27,7 +30,7 @@ function useInSlot({ client, surfaceId }: ComponentProps, name: string): string[
   return useSyncExternalStore(subscribe, read).split("\n").filter(Boolean);
 }
 
-export function Slot(p: ComponentProps) {
+export function Slot(p: Pick<ComponentProps, "client" | "surfaceId" | "props">) {
   const name = String(p.props.name ?? "");
   const mirror = useContext(SurfaceCtx)?.mirror;
   const tab = useTabId(p.surfaceId);
@@ -49,21 +52,24 @@ export function Slot(p: ComponentProps) {
   );
 }
 
-/** What stands in a slot for a view not shown there: why, and Open, which shows it by itself. */
+/** What stands in a slot for a view not shown there: why, and Open, which shows it by itself (none
+ * where that would run a call again that was only shown). */
 export function ClosedView({ client, surfaceId }: ComponentProps) {
   const { reason, open, command, args } = useModel(client, surfaceId);
   return (
     <p className="text-muted-foreground text-sm">
       {reason}{" "}
-      <Button
-        type="button"
-        variant="link"
-        size="sm"
-        className="h-auto p-0"
-        onClick={() => runOn(client, "workbench", "run", { command, args })}
-      >
-        {open}
-      </Button>
+      {open ? (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          onClick={() => runOn(client, "workbench", "run", { command, args, show: true })}
+        >
+          {open}
+        </Button>
+      ) : null}
     </p>
   );
 }

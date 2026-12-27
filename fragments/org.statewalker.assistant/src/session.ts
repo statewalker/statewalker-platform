@@ -16,7 +16,7 @@ import {
 } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
-import type { AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
+import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AGENT,
@@ -146,9 +146,9 @@ export function progressOf(scope: CommandScope, stream?: string) {
   if (!stream || !ws.registry.has(TurnStreams.id)) return undefined;
   const streams = use(scope, TurnStreams);
   const user = turnsUser(scope) ?? "";
-  return streams.has(stream, user)
-    ? (events: SessionEvent[]) => streams.publish(stream, user, events)
-    : undefined;
+  if (!streams.has(stream, user)) return undefined;
+  const named = withCommands(scope);
+  return (events: AgentEvent[]) => streams.publish(stream, user, named(events));
 }
 
 export { DEFAULTS };
@@ -161,6 +161,20 @@ export function toolName(id: string): string {
   let h = 0;
   for (const c of id) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
   return `${name.slice(0, 55)}_${(h >>> 0).toString(36)}`;
+}
+
+/** A turn's events, each tool's call with the command it runs. */
+export function withCommands(scope: Pick<CommandScope, "workspace">) {
+  const commands = new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
+  return (events: readonly AgentEvent[]): SessionEvent[] =>
+    events.map((event) => {
+      const c = event.tool?.name === undefined ? undefined : commands.get(event.tool.name);
+      if (!c) return event;
+      return {
+        ...event,
+        tool: { ...event.tool, command: c.id, ...(c.title ? { title: c.title } : {}) },
+      };
+    });
 }
 
 const EMPTY = { type: "object", properties: {}, additionalProperties: false };

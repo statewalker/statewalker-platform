@@ -8,8 +8,8 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, SearchPanel, start } from "../client/client.js";
-import { SEARCH_PANEL, SEARCH_TYPE, Status, searchView, Unread } from "../src/api.js";
+import { activate, SearchHits, SearchPanel, start } from "../client/client.js";
+import { SEARCH_HITS, SEARCH_PANEL, SEARCH_TYPE, Status, searchView, Unread } from "../src/api.js";
 import fragment from "../src/index.js";
 
 const VIEW = searchView("alice");
@@ -79,6 +79,8 @@ it("is the client half the fragment declares; registers SearchPanel, the view ty
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(SEARCH_PANEL, SearchPanel);
+  expect(component).toHaveBeenCalledWith(SEARCH_HITS, SearchHits);
+  expect(fragment.client?.components).toEqual([SEARCH_PANEL, SEARCH_HITS]);
   expect(surface).not.toHaveBeenCalled();
   const type = fragment.contributes?.find((c) => c.kind === "viewType" && c.type === SEARCH_TYPE);
   expect(type).toMatchObject({ title: "Search", icon: "search" });
@@ -261,4 +263,15 @@ it("gives a member who only reads no button to read a project again", async () =
   render(<SearchPanel {...props} />);
   expect(await screen.findByText("notes")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Read again/ })).toBeNull();
+});
+
+it("draws what a search answered elsewhere: the blocks alone, or that there is none", () => {
+  const { props } = clientWith({ labels, result: { results: [hit] } });
+  render(<SearchHits {...props} />);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open guide/setup.md: Vector index" }));
+  expect(opened.mock.lastCall?.[0]).toBe(hit.uri);
+  document.body.innerHTML = "";
+  render(<SearchHits {...clientWith({ labels, result: { results: [] } }).props} />);
+  expect(screen.getByText("Nothing matches.")).toBeTruthy();
 });

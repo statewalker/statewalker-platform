@@ -44,6 +44,7 @@ export const RUNTIME_MESSAGES = {
   "slot.repeated": "Already shown above",
   "slot.deep": "Not shown here: too many views inside one another",
   "slot.full": "Not shown here: too many views in this one",
+  "slot.large": "Not shown here: too large",
   "slot.open": "Open",
 } as const;
 

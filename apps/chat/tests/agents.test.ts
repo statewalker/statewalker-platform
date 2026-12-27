@@ -9,12 +9,14 @@ import { servePageFiles } from "@statewalker/core.host/page";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
+import { argsOf, stepsOf } from "@statewalker/fragment.assistant/api";
 import {
   DeleteSession,
   ListSessions,
   NewSession,
   SendMessage,
   SessionHistory,
+  ShowAnswer,
   StopSession,
   sessionView,
 } from "@statewalker/fragment.chat/api";
@@ -164,6 +166,26 @@ test.each(HOSTS)(
         expect.arrayContaining(["org_statewalker_wiki_search", "org_statewalker_wiki_ask"]),
       );
       expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
+
+      // the call and its answer are kept as data, so the session's view shows what was found, drawn
+      // by the search's own view and with no second search; another member's page cannot
+      const page = new Subscriber("alice", await h.connect(RT));
+      const viewW = sessionView("alice", w.id);
+      await page.until(() => page.model(viewW)?.events?.length);
+      const events = (await run(SessionHistory, { id: w.id })).events as Json[];
+      const called = events.find((e) => e.tool?.command === "org.statewalker.wiki/search");
+      expect(argsOf(called)).toEqual({ query: "rayleigh" });
+      expect(events.some((e) => e.tool?.ok && e.tool.id === called?.tool.id)).toBe(true);
+      const call = stepsOf(events).find((step) => step.event === called)?.call;
+      from = model.requests.length;
+      expect(await run(ShowAnswer, { view: viewW, call })).toEqual({ shown: true });
+      const shown = () =>
+        page.surfaces().find((id) => /^slot:/.test(id) && page.model(id).result?.results);
+      await page.until(shown);
+      expect(page.model(shown() as string).result.results[0].snippet).toContain("Rayleigh");
+      expect(model.requests.length).toBe(from);
+      if (h.edge)
+        expect(await bob("run", ShowAnswer.id, { view: viewW, call })).toEqual({ shown: false });
 
       // a member sees only their own sessions (through the edge: a page is its owner's alone)
       if (h.edge) {

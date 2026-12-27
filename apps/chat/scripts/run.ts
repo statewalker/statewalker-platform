@@ -5,9 +5,15 @@
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/ (statewalker-platform#338)
 
+import { servePageFiles } from "@statewalker/core.host/page";
+import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
+import { serveModel } from "../tests/served-model.ts";
 import { app } from "./build.ts";
+
+/** The password of the vault the scenario makes. */
+const PASSWORD = "correct horse";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window
 type Json = any;
@@ -22,7 +28,7 @@ const runIn = (page: Page, id: string, args: object = {}) =>
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if (command === "serve") await serve(app, kind, Number(port));
 else if (command === "browser") {
-  await runOnHost(app, "browser", async ({ page: host }) => {
+  await runOnHost(app, "browser", async ({ page: host, api, connect }) => {
     if (!host) throw new Error("no page");
     console.log("\nThe chat's page opens on the views of its layout (#340)");
     await host.open("runtime=alice/chat");
@@ -75,6 +81,70 @@ else if (command === "browser") {
       { timeout: 30_000 },
     );
     console.log("   a search result in a PDF opens it at its page");
+
+    // the agent's calls, folded in the chat, show what they answered (a scripted model calls them)
+    const { header } = await createVault(PASSWORD);
+    await api("profile", "alice", "vaultCreate", header);
+    servePageFiles(
+      (await connect("alice/chat", "storage")) as never,
+      async () => {
+        throw new Error("no storages here");
+      },
+      vaultAgent(async () => PASSWORD),
+    );
+    const served = await serveModel(({ messages }) => {
+      // the wiki's own question, and what the agent says once a tool answered
+      if (JSON.stringify(messages[0]?.content ?? "").includes("[[/sky.md#sky]]"))
+        return "Because of Rayleigh scattering [[/sky.md#sky]].";
+      return messages.at(-1)?.role === "tool" ? "Here is what I found." : undefined;
+    });
+    try {
+      await runIn(page, "system.agents/set-key", { key: "scripted" });
+      for (const [key, value] of Object.entries({
+        provider: "openai",
+        endpoint: `${served.base}/v1`,
+        model: "scripted-model",
+      }))
+        await runIn(page, "system.workbench/set-setting", {
+          key: `system.agents/${key}`,
+          value,
+          scope: "user",
+        });
+      const chat = (await runIn(page, "org.statewalker.chat/new", { title: "Results" })) as {
+        id: string;
+      };
+      for (const [tool, args] of [
+        ["org_statewalker_search_search", { query: "kitchen deposit" }],
+        ["org_statewalker_wiki_ask", { question: "Why is the sky blue?" }],
+        ["org_statewalker_wiki_wikis", {}],
+      ] as const)
+        await runIn(page, "org.statewalker.chat/send", {
+          id: chat.id,
+          text: `CALL ${tool} ${JSON.stringify(args)}`,
+        });
+      const shown = page.locator("[data-in-slot]");
+      const unfold = async (call: RegExp, text: string | RegExp) => {
+        await page.getByRole("button", { name: call }).click();
+        await shown.getByText(text).first().waitFor();
+      };
+      await unfold(/^Tool: Search kitchen/, "The kitchen deposit is paid.");
+      await unfold(/^Tool: Ask the Wikis/, /Rayleigh scattering/);
+      await unfold(/^Tool: Wikis/, "notes/guide");
+      if (process.env.SHOTS) {
+        await page.screenshot({ path: `${process.env.SHOTS}/chat-results-end.png` });
+        await page.getByRole("button", { name: /^Tool: Search kitchen/ }).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${process.env.SHOTS}/chat-results.png` });
+      }
+      await page.getByRole("button", { name: /^Tool: Wikis/ }).click();
+      await page.waitForFunction(
+        () => document.querySelectorAll("[data-in-slot]").length === 2,
+        undefined,
+        { timeout: 10_000 },
+      );
+      console.log("   search results, a wiki's answer and a plain table shown in the chat");
+    } finally {
+      served.close();
+    }
   });
   console.log("\nOK: every step passed");
 } else if (command === "screenshots")

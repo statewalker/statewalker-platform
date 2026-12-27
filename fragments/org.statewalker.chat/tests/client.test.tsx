@@ -105,6 +105,57 @@ it("draws the events: the user's, the agent's, a tool call; and the empty sessio
   expect(screen.queryByText("Start the conversation")).toBeNull();
 });
 
+it("folds each tool's call; unfolded, the runtime shows what it answered, or its text is shown", async () => {
+  const at = 1;
+  const use = (id: string, answer: string, ok = true) => [
+    {
+      role: "tool",
+      text: `x_find {"q":"roof ${id}","under":"/plans"}`,
+      at,
+      tool: { id, name: "x_find", command: "x/find", title: "Find" },
+    },
+    { role: "tool", text: `${ok ? "answered" : "failed"}: ${answer}`, at, tool: { id, ok } },
+  ];
+  const { props, run } = clientWith("v", {
+    labels: { ...labels, failed: "Failed" },
+    events: [...use("a", '{"n":1}'), ...use("b", '{"n":2}'), ...use("c", "refused", false)],
+  });
+  const slot = (name: string) => ({ surface: { type: "t", in: { view: "v", slot: name } } });
+  const models: Record<string, object> = { filled: slot("call:1:a") };
+  const model = props.client.model("v");
+  vi.spyOn(props.client, "model").mockImplementation(((id: string) =>
+    id === "v" ? model : models[id]) as never);
+  vi.spyOn(props.client, "surfaceIds").mockReturnValue(["v", "filled"]);
+  const command = vi.fn(async (_id: string, { call }: { call: string }) => ({
+    shown: call === "call:1:a",
+  }));
+  start({ run: command } as never);
+  render(<ChatSession {...props} />);
+  const row = (name: string) => screen.getByRole("button", { name: new RegExp(`Find.*${name}`) });
+  expect(screen.queryByText(/answered/)).toBeNull();
+  // what is there already (shown before a reload) is unfolded, not asked for again; folded, it goes
+  expect(row("roof a").getAttribute("aria-expanded")).toBe("true");
+  expect(row("roof b").getAttribute("aria-expanded")).toBe("false");
+  expect(command).not.toHaveBeenCalled();
+  // what else it was asked, which the line does not say
+  expect(screen.getByText("under: /plans")).toBeTruthy();
+  fireEvent.click(row("roof a"));
+  expect(run).toHaveBeenLastCalledWith("filled", { name: "close", context: {} });
+  expect(row("roof a").getAttribute("aria-expanded")).toBe("false");
+  // what can't be drawn: its text
+  fireEvent.click(row("roof b"));
+  expect(command).toHaveBeenLastCalledWith("org.statewalker.chat/show-answer", {
+    view: "v",
+    call: "call:1:b",
+  });
+  await waitFor(() => expect(screen.getByText(/answered: \{"n":2\}/)).toBeTruthy());
+  // failed: said on the line, and why, with nothing asked
+  expect(screen.getByText("Failed")).toBeTruthy();
+  fireEvent.click(row("roof c"));
+  expect(screen.getByText(/failed: refused/)).toBeTruthy();
+  expect(command).toHaveBeenCalledTimes(1);
+});
+
 it("offers the first questions in an empty session, and sends the one clicked", () => {
   const model = {
     labels: { ...labels, suggest: "To start:" },

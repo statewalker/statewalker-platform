@@ -194,8 +194,21 @@ export const views = () => [
     actions: {
       async run({ input, ctx }) {
         const state = stateOf(ctx);
+        const command = String(input.command);
+        const args = (input.args ?? {}) as object;
+        // `show`: what it answers is shown too, when it opens no view
+        const shown = async (result: unknown) => {
+          const { caller } = ctx;
+          const views = input.show ? ctx.get(Views) : undefined;
+          const opened = !!(result as { surfaceId?: unknown } | null)?.surfaceId;
+          if (!views?.show || opened) return result;
+          const call = { command, args, result, ...(caller ? { caller } : {}) };
+          const surfaceId = await views.show(call, { zone: "main" });
+          return surfaceId ? { surfaceId } : result;
+        };
         void ctx.runtime
-          .run(byId(String(input.command)), (input.args ?? {}) as object)
+          .run(byId(command), args)
+          .then(shown)
           .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
           .catch((e) => state.notify("error", message(e)));
       },

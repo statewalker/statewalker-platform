@@ -21,6 +21,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   type Hit,
   type IndexStatus,
+  SEARCH_HITS,
   SEARCH_PANEL,
   Status,
   Unread,
@@ -153,12 +154,71 @@ function ReadingItem({
   );
 }
 
+/** What a search found, each opening its document at its place. */
+function Hits({ results, labels, reader }: { results: Hit[]; labels: Labels; reader: boolean }) {
+  const ways = results.some((hit) => hit.by?.some((by) => by !== "words"));
+  const several = new Set(results.map((hit) => hit.project)).size > 1;
+  return (
+    <ul className="flex flex-col">
+      {results.map((hit) => (
+        <li key={`${hit.uri}#${hit.key}`}>
+          <button
+            type="button"
+            // no editor opens for a member who only reads: what was found is here
+            disabled={reader}
+            className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm enabled:hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+            aria-label={`${labels.open} ${hit.path}: ${hit.title}`}
+            onClick={(e) =>
+              void openFile(hit.uri, {
+                place: { ...hit, section: hit.key },
+                newTab: e.ctrlKey || e.metaKey,
+              })
+            }
+          >
+            <span className="truncate font-medium">{hit.title}</span>
+            <span className="truncate text-xs text-muted-foreground" title={hit.uri}>
+              {[
+                // the project only where the results are of several
+                several ? hit.uri.replace(/^resource:\/\//, "") : hit.path,
+                ...placeOf(hit, labels),
+                // said only where there are several ways to find
+                ...(ways
+                  ? [
+                      hit.by
+                        .map(
+                          (by) =>
+                            ({
+                              words: labels.byWords,
+                              parts: labels.byParts,
+                              meaning: labels.byMeaning,
+                            })[by],
+                        )
+                        .join(" + "),
+                    ]
+                  : []),
+              ].join(" · ")}
+            </span>
+            <span className="line-clamp-3 break-words text-muted-foreground">{hit.snippet}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What a search answered, where a call shows it. */
+export function SearchHits({ client, surfaceId }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  const labels = (model.labels ?? {}) as Labels;
+  const results = (model.result as { results?: Hit[] } | undefined)?.results ?? [];
+  if (!results.length) return <p className="text-sm text-muted-foreground">{labels.none}</p>;
+  return <Hits results={results} labels={labels} reader={model.reader === true} />;
+}
+
 export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const results = (model.results ?? null) as Hit[] | null;
-  const ways = results?.some((hit) => hit.by?.some((by) => by !== "words")) === true;
-  const several = new Set(results?.map((hit) => hit.project)).size > 1;
   const busy = model.busy === true;
   const reader = model.reader === true;
   const [query, setQuery] = useState(String(model.query ?? ""));
@@ -251,61 +311,17 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
           <p className="text-sm text-muted-foreground">{labels.none}</p>
         )}
         {!idle && results && results.length > 0 && (
-          <ul className="flex flex-col">
-            {results.map((hit) => (
-              <li key={`${hit.uri}#${hit.key}`}>
-                <button
-                  type="button"
-                  // no editor opens for a member who only reads: what was found is here
-                  disabled={reader}
-                  className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm enabled:hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-                  aria-label={`${labels.open} ${hit.path}: ${hit.title}`}
-                  onClick={(e) =>
-                    void openFile(hit.uri, {
-                      place: { ...hit, section: hit.key },
-                      newTab: e.ctrlKey || e.metaKey,
-                    })
-                  }
-                >
-                  <span className="truncate font-medium">{hit.title}</span>
-                  <span className="truncate text-xs text-muted-foreground" title={hit.uri}>
-                    {[
-                      // the project only where the results are of several
-                      several ? hit.uri.replace(/^resource:\/\//, "") : hit.path,
-                      ...placeOf(hit, labels),
-                      // said only where there are several ways to find
-                      ...(ways
-                        ? [
-                            hit.by
-                              .map(
-                                (by) =>
-                                  ({
-                                    words: labels.byWords,
-                                    parts: labels.byParts,
-                                    meaning: labels.byMeaning,
-                                  })[by],
-                              )
-                              .join(" + "),
-                          ]
-                        : []),
-                    ].join(" · ")}
-                  </span>
-                  <span className="line-clamp-3 break-words text-muted-foreground">
-                    {hit.snippet}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <Hits results={results} labels={labels} reader={reader} />
         )}
       </div>
     </ScrollArea>
   );
 }
 
-/** Registers SearchPanel; the view's tab (its title and icon) comes with its view type. */
+/** Registers SearchPanel and SearchHits; the view's tab (its title and icon) comes with its view type. */
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SEARCH_PANEL, SearchPanel);
+  renderer.component?.(SEARCH_HITS, SearchHits);
 }
 
 /** Keeps how to run a command, for what the panel asks as its member. */

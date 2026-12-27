@@ -26,7 +26,7 @@ import {
   Suggested,
   Transcripts,
 } from "./api.js";
-import { modeOf, progressOf, turnHost } from "./session.js";
+import { modeOf, progressOf, turnHost, withCommands } from "./session.js";
 
 /** Whose session a command works on: its caller's. The runtime's own work (no caller: an
  * in-process call) has its own, "". */
@@ -87,12 +87,14 @@ export const commands = () => [
     // the turn's progress goes to `stream` while it runs; its events are kept when it ends
     const user = whose(ctx);
     const agents = await ready(ctx, Send);
-    const events = await agents
-      .send(memberOf(ctx), said, progressOf(ctx, stream), {
-        ...turnHost(ctx, said),
-        mode: await modeOf(ctx),
-      })
-      .catch(why(Send));
+    const events = withCommands(ctx)(
+      await agents
+        .send(memberOf(ctx), said, progressOf(ctx, stream), {
+          ...turnHost(ctx, said),
+          mode: await modeOf(ctx),
+        })
+        .catch(why(Send)),
+    );
     // the Chat view's transcript (its view reloads on the change); the session is the harness's
     await ctx.get(Transcripts).append(user, events);
     return { events };
@@ -105,12 +107,14 @@ export const commands = () => [
   command(AnswerApproval, async (ctx, { id, allow, stream }) => {
     const agents = await ready(ctx, AnswerApproval);
     const user = whose(ctx);
-    const events = await agents
-      .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
-        ...turnHost(ctx, ""),
-        mode: await modeOf(ctx),
-      })
-      .catch(why(AnswerApproval));
+    const events = withCommands(ctx)(
+      await agents
+        .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
+          ...turnHost(ctx, ""),
+          mode: await modeOf(ctx),
+        })
+        .catch(why(AnswerApproval)),
+    );
     await ctx.get(Transcripts).append(user, events);
     return { events };
   }),
@@ -186,21 +190,26 @@ export const commands = () => [
     const agents = await ready(ctx, RunTurn);
     // a thread of the caller's on the harness keeps its history (a chat session's,
     // statewalker/statewalker-root#943); none: the caller's current session
-    const events = await agents
-      .send(
-        memberOf(ctx),
-        said,
-        progressOf(ctx, stream),
-        { ...turnHost(ctx, said), mode: await modeOf(ctx) },
-        ...(thread ? [thread] : []),
-      )
-      .catch(why(RunTurn));
+    const events = withCommands(ctx)(
+      await agents
+        .send(
+          memberOf(ctx),
+          said,
+          progressOf(ctx, stream),
+          { ...turnHost(ctx, said), mode: await modeOf(ctx) },
+          ...(thread ? [thread] : []),
+        )
+        .catch(why(RunTurn)),
+    );
     return { events };
   }),
   command(History, async (ctx) => {
     // the member's harness session; none where no agents run
     const { agents } = await agentsOf(ctx);
-    if (agents && ctx.caller) return { events: await agents.history(memberOf(ctx)) };
+    if (agents && ctx.caller) {
+      const events = await agents.history(memberOf(ctx));
+      return { events: withCommands(ctx)(events) };
+    }
     return { events: [] };
   }),
   command(

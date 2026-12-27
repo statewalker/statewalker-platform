@@ -258,13 +258,47 @@
             "properties": {
               "role": {
                 "enum": ["user", "agent", "tool"],
-                "type": "string"
+                "type": "string",
+                "description": "Who: the user, the agent, a tool"
               },
               "text": {
-                "type": "string"
+                "type": "string",
+                "description": "What was said, or the tool's call"
               },
               "at": {
-                "type": "number"
+                "type": "number",
+                "description": "When (ms)"
+              },
+              "tool": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The call's id, the same on its answer"
+                  },
+                  "approval": {
+                    "type": "string",
+                    "description": "The approval it waited on: its answer names it, not the id"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The tool's name"
+                  },
+                  "command": {
+                    "type": "string",
+                    "description": "The command it runs, when it is one"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The command's title"
+                  },
+                  "ok": {
+                    "type": "boolean",
+                    "description": "On the answer: whether the call did not fail"
+                  }
+                },
+                "required": [],
+                "description": "The tool's call it is, or whose answer it is"
               }
             },
             "required": ["role", "text", "at"]
@@ -329,13 +363,47 @@
             "properties": {
               "role": {
                 "enum": ["user", "agent", "tool"],
-                "type": "string"
+                "type": "string",
+                "description": "Who: the user, the agent, a tool"
               },
               "text": {
-                "type": "string"
+                "type": "string",
+                "description": "What was said, or the tool's call"
               },
               "at": {
-                "type": "number"
+                "type": "number",
+                "description": "When (ms)"
+              },
+              "tool": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The call's id, the same on its answer"
+                  },
+                  "approval": {
+                    "type": "string",
+                    "description": "The approval it waited on: its answer names it, not the id"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The tool's name"
+                  },
+                  "command": {
+                    "type": "string",
+                    "description": "The command it runs, when it is one"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The command's title"
+                  },
+                  "ok": {
+                    "type": "boolean",
+                    "description": "On the answer: whether the call did not fail"
+                  }
+                },
+                "required": [],
+                "description": "The tool's call it is, or whose answer it is"
               }
             },
             "required": ["role", "text", "at"]
