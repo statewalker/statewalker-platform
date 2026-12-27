@@ -23,6 +23,15 @@ export interface MarkdownEditorProps {
   previewLabel: string;
 }
 
+/** The client half's component of a note shown to read inside another view, or of its section. */
+export const MARKDOWN_NOTE = "MarkdownNote";
+
+export interface MarkdownNoteProps {
+  title: string;
+  text: string;
+  uri: string;
+}
+
 export interface Heading {
   level: number;
   text: string;

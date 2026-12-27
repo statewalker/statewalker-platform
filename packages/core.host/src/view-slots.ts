@@ -6,7 +6,8 @@
 // shows the page):
 //   - a call, or a view, already in the chain from the outermost view down is not shown again;
 //   - a chain is at most MAX_DEPTH slots deep: a call whose arguments change each time ends there;
-//   - an outermost view holds at most MAX_FILLINGS of them, for each member.
+//   - an outermost view holds at most MAX_FILLINGS of them, for each member; one that goes on
+//     growing (a chat) says of what part each slot is (`ViewSlot.part`), and each part holds that.
 // A link stands in the place of what is not shown.
 
 import type { SlotTarget, ViewRef } from "@statewalker/core.sdk/views";
@@ -23,8 +24,18 @@ export const MAX_RESULT = 256 * 1024;
  * holds 2 MB. Those over it are gone after the runtime slept. */
 export const MAX_RESULTS_KEPT = 2 * MAX_RESULT;
 
-/** Why a call is not shown in a slot. */
-export type Closed = "repeated" | "deep" | "full" | "large";
+/** Why a call is not shown in a slot; the last ones, only the slot's own call (`ViewSlot.call`). */
+export type Closed =
+  | "repeated"
+  | "deep"
+  | "full"
+  | "large"
+  | "empty"
+  | "unknown"
+  | "refused"
+  | "asks"
+  | "running"
+  | "failed";
 
 /** A view in a slot, as the hub's snapshot keeps it. */
 export interface Filling extends SlotTarget {
@@ -39,6 +50,8 @@ export interface Filling extends SlotTarget {
   order: number;
   /** In a slot for one view. */
   one?: true;
+  /** Shown by the slot's own call (`ViewSlot.call`). */
+  own?: true;
   /** The member it is for; none: everyone who sees the view it is in. */
   user?: string;
   /** A link, not a view. */
@@ -62,9 +75,13 @@ export class Within {
 export const callKey = (command: string, args: unknown): string =>
   `run ${command} ${hashOf(args ?? {})}`;
 
-/** A view's own key: a file's address is in its id or its params. */
-export const viewKey = (ref: Pick<ViewRef, "id" | "params">): string =>
-  isResultId(ref.id) ? `view ${ref.id}` : `view ${ref.id} ${stableJson(ref.params ?? {})}`;
+/** A view's own key: a file's address is in its id or its params. A file is the same one in each of
+ * its editors and where it is only shown (`editorRef`, `fileRef`). */
+export const viewKey = (ref: Pick<ViewRef, "id" | "params">): string => {
+  if (isResultId(ref.id)) return `view ${ref.id}`;
+  const file = /^(?:editor|file):([^#]*)/.exec(ref.id)?.[1];
+  return file ? `file ${file}` : `view ${ref.id} ${stableJson(ref.params ?? {})}`;
+};
 
 /** The id of the view of what a call of `user` answered: it stands for all of its params. */
 export const resultId = (
@@ -164,6 +181,18 @@ export class Slots {
   outermost(id: string): string {
     const at = this.#all.get(id);
     return at ? this.outermost(at.in) : id;
+  }
+
+  /** The views with something in their slots, of those under outermost view `root` and itself. */
+  hostsUnder(root: string): string[] {
+    const hosts = new Set([...this.#all.values()].map((f) => f.in));
+    return [...hosts].filter((host) => this.outermost(host) === root);
+  }
+
+  /** The slot of the outermost view that `at` is in. */
+  outermostSlot(at: SlotTarget): SlotTarget {
+    const above = this.#all.get(at.in);
+    return above ? this.outermostSlot(above) : at;
   }
 
   /** The calls and views from the outermost view down to `id`, and how many slots deep it is.

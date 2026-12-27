@@ -4,6 +4,7 @@
     "id": "org.statewalker.wiki/ask",
     "title": "Ask the Wikis",
     "access": "read",
+    "embed": "once-asked",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
@@ -167,6 +168,7 @@
     "id": "org.statewalker.wiki/snapshot",
     "title": "Answer or Report",
     "access": "read",
+    "embed": "at-once",
     "input": {
       "type": "object",
       "properties": {
@@ -277,6 +279,7 @@
     "id": "org.statewalker.wiki/wikis",
     "title": "Wikis",
     "access": "read",
+    "embed": "at-once",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
@@ -494,6 +497,7 @@
     "id": "org.statewalker.wiki/search",
     "title": "Search the Wikis",
     "access": "read",
+    "embed": "at-once",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",

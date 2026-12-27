@@ -359,6 +359,7 @@ export const StatFile = command("stat", {
 export const ListFiles = command("list", {
   title: "List a folder",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: optional(s.string(), "A folder; the projects when absent") }),
   output: s.object({ entries: s.array(EntrySchema) }),
@@ -448,6 +449,19 @@ export const OpenResource = command("open", {
   }),
   output: Shown,
   errors: opening,
+});
+/** Shows a file to read, beside what is around it: in a slot of another view (a note's
+ * `![Plan](plan.pdf)`), or by itself. */
+export const ShowFile = command("show-file", {
+  title: "Show a file",
+  access: "read",
+  embed: "at-once",
+  input: s.strict({
+    uri: Uri,
+    section: optional(s.string(), "The key of the section to show, of a text; all when absent"),
+  }),
+  output: Shown,
+  errors: { ...storage, "not-found": NotFound, "not-a-file": NotAFile },
 });
 /** Picks one of the file's editors in a dialog (or `editor`). */
 export const OpenWith = command("open-with", {

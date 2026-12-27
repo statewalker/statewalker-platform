@@ -15,6 +15,7 @@ import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.sdk";
 import {
+  type ClientElement,
   type ClientRenderer,
   draftText,
   type EditorTool,
@@ -24,8 +25,16 @@ import {
 import { headingAt } from "@statewalker/system.files/addresses";
 import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
-import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.js";
-import { createRenderer, headingSources } from "./render.js";
+import {
+  ID,
+  MARKDOWN_EDITOR,
+  MARKDOWN_NOTE,
+  type MarkdownEditorProps,
+  type MarkdownNoteProps,
+  Outline,
+  OutlineOf,
+} from "./api.js";
+import { createRenderer, headingSources, placesOf } from "./render.js";
 import { tick, todoLines } from "./tasks.js";
 
 type Layout = "edit" | "split" | "preview";
@@ -59,15 +68,25 @@ const entryIds = (entries: readonly OutlineEntry[]): string[] =>
 function preview(
   uri: string,
   context: InstanceContext,
-  onTick: (shown: string, line: number, done: boolean) => void,
+  onTick?: (shown: string, line: number, done: boolean) => void,
+  options: { remote?: boolean } = {},
 ) {
-  const element = el("div", "sw-markdown min-w-0 overflow-auto rounded-md border px-6 py-4");
-  element.dataset.preview = "";
-  const render = createRenderer(uri);
+  const element = el("div", "sw-markdown min-w-0");
+  const render = createRenderer(uri, { embeds: !!context.embed, ...options });
+  const places = placesOf((at, slot) => context.embed?.(at, slot) ?? (() => undefined));
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const boxes = () => [...element.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+  /** Whether `node` is of this text, and not of a view shown among it. */
+  const isOwn = (node: Element) => {
+    const at = node.closest("[data-embed-slot]");
+    return !at || !element.contains(at);
+  };
+  const own = <E extends HTMLElement>(selector: string) =>
+    [...element.querySelectorAll<E>(selector)].filter(isOwn);
+  const HEADINGS = "h1, h2, h3, h4, h5, h6";
+  const boxes = () => own<HTMLInputElement>("input[type=checkbox]");
   /** Each todo's box ticks its line; all stay read-only if they are not the todos found. */
   const live = (text: string) => {
+    if (!onTick) return;
     const lines = todoLines(text);
     const drawn = boxes();
     if (lines.length !== drawn.length) return;
@@ -75,12 +94,12 @@ function preview(
       const line = lines[i];
       if (line === undefined) return;
       box.disabled = false;
-      const own = [...(box.closest("li")?.childNodes ?? [])].filter(
+      const said = [...(box.closest("li")?.childNodes ?? [])].filter(
         (n) => !/^(UL|OL)$/.test(n.nodeName),
       );
       box.setAttribute(
         "aria-label",
-        own
+        said
           .map((n) => n.textContent)
           .join("")
           .trim(),
@@ -94,10 +113,10 @@ function preview(
     const focused = boxes().indexOf(document.activeElement as HTMLInputElement);
     element.innerHTML = render(text);
     live(text);
+    places.drawn(element);
     if (focused >= 0) boxes()[focused]?.focus();
-    for (const h of element.querySelectorAll("h1, h2, h3, h4, h5, h6"))
-      h.id = slug(h.textContent ?? "");
-    for (const img of element.querySelectorAll<HTMLImageElement>("img[data-file-src]")) {
+    for (const h of own(HEADINGS)) h.id = slug(h.textContent ?? "");
+    for (const img of own<HTMLImageElement>("img[data-file-src]")) {
       const src = img.dataset.fileSrc ?? "";
       const type = IMAGE_TYPES[src.split(".").pop()?.toLowerCase() ?? ""] ?? "image/png";
       void context.content
@@ -110,7 +129,7 @@ function preview(
   };
   element.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest("a");
-    if (!a) return;
+    if (!a || !isOwn(a)) return;
     if (a.dataset.fileUri) {
       e.preventDefault();
       const uri = a.dataset.fileUri;
@@ -119,8 +138,9 @@ function preview(
       else void context.run(OpenResource.id, { uri });
     } else if (a.getAttribute("href")?.startsWith("#")) {
       e.preventDefault();
-      element
-        .querySelector(`[id="${CSS.escape(decodeURIComponent(a.hash.slice(1)))}"]`)
+      const id = decodeURIComponent(a.hash.slice(1));
+      own(HEADINGS)
+        .find((h) => h.id === id)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
@@ -137,9 +157,7 @@ function preview(
     },
     /** Shows its heading `at`, counted from the last one. */
     heading(at: number) {
-      [...element.querySelectorAll("h1, h2, h3, h4, h5, h6")]
-        .at(at)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      own(HEADINGS).at(at)?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
     /** Shows the heading of the section `key`; the top for what is before the first. */
     section(key: string) {
@@ -155,7 +173,10 @@ function preview(
       clearTimeout(timer);
       timer = setTimeout(() => made.now(next), 150);
     },
-    dispose: () => clearTimeout(timer),
+    dispose() {
+      clearTimeout(timer);
+      places.dispose();
+    },
   };
   return made;
 }
@@ -220,7 +241,30 @@ export function formatting(view: () => EditorView): EditorTool[] {
   ];
 }
 
+/** A note, or a section of it, as it reads inside another view: its name, which opens it, and its
+ * text, drawn anew as its file changes. */
+function note(props: MarkdownNoteProps, context: InstanceContext): ClientElement {
+  const element = el("div", "flex min-w-0 flex-col gap-1 border-s-2 ps-4");
+  const name = el("button", "w-fit text-start text-muted-foreground text-xs hover:underline");
+  name.type = "button";
+  name.addEventListener("click", (e) => {
+    const { uri } = props;
+    if (context.open) void context.open(uri, { newTab: e.ctrlKey || e.metaKey });
+    else void context.run(OpenResource.id, { uri });
+  });
+  // an agent's answer may show a note as it is drawn: no picture of another site is loaded for it
+  const shown = preview(props.uri, context, undefined, { remote: false });
+  element.append(name, shown.element);
+  const draw = ({ title, text }: Partial<MarkdownNoteProps>) => {
+    name.textContent = title ?? "";
+    shown.now(text ?? "");
+  };
+  draw(props);
+  return { element, update: draw, dispose: shown.dispose };
+}
+
 export function activate(renderer: ClientRenderer): void {
+  renderer.define(MARKDOWN_NOTE, note, ["text", "uri", "title"]);
   renderer.define(
     MARKDOWN_EDITOR,
     (props: MarkdownEditorProps, context) => {
@@ -245,6 +289,8 @@ export function activate(renderer: ClientRenderer): void {
         // after the text moved on shows it first)
         shown.now(draft.text);
       });
+      shown.element.classList.add("overflow-auto", "rounded-md", "border", "px-6", "py-4");
+      shown.element.dataset.preview = "";
       panes.append(source, shown.element);
       element.append(bar, panes);
 

@@ -74,6 +74,7 @@ async function attachChecks(
     const after = await outline();
     if (!after.includes("Written in tab one")) throw new Error(`tab two's outline: ${after}`);
     console.log(`   tab two heard the write of tab one; its outline: ${before} -> ${after}`);
+    await viewsCheck(one);
     await cellsCheck(one);
     await tabsCheck(one, two);
     await sidesCheck(one);
@@ -247,6 +248,50 @@ async function sidesCheck(page: Json) {
   assert.ok(across <= 390, `the phone's page is ${across} px wide`);
   await page.setViewportSize(size);
   console.log("   the explorer folded, kept so on reload, as wide as before; a drawer on a phone");
+}
+
+/** A note shows a search, a PDF and another note in the rich text editor, each member's own. */
+async function viewsCheck(tab: Json) {
+  console.log("\n28. Views in a note: a search and a file among its text");
+  const write = (uri: string, more: object) =>
+    tab.evaluate(
+      ([uri, more]: [string, object]) =>
+        (window as Json).pm.call("runtime", "alice/notes", "run", "system.files/write", {
+          uri,
+          ...more,
+        }),
+      [uri, more],
+    );
+  const paper = await tab.context().newPage();
+  await paper.setContent("<h1>The plan of the roof</h1><p>Slates, battens, wool.</p>");
+  await write("resource://notes/plan.pdf", {
+    base64: (await paper.pdf({ width: "600px", height: "400px" })).toString("base64"),
+  });
+  await paper.close();
+  await write("resource://notes/wool.md", { text: "# Wool\n\nRoof insulation of sheep's wool.\n" });
+  const uri = "resource://notes/house.md";
+  await write(uri, {
+    text: [
+      "# House",
+      "What my notes say of insulation:",
+      '```view\ncommand: org.statewalker.search/search\nargs: { query: "sheep wool insulation", limit: 3 }\n```',
+      "The plan it follows:",
+      "![The plan](plan.pdf)",
+      "",
+    ].join("\n\n"),
+  });
+  await tab.locator(`[data-uri="${uri}"]`).first().click();
+  const note = tab.getByTestId("pt-editable");
+  const shown = note.locator("[data-embed]");
+  await shown.first().getByText("wool.md").first().waitFor();
+  if (process.env.SHOTS) await tab.screenshot({ path: `${process.env.SHOTS}/note-top.png` });
+  await shown.last().scrollIntoViewIfNeeded();
+  await shown.last().locator('[data-page="1"]').waitFor();
+  if (process.env.SHOTS) {
+    await tab.waitForTimeout(1000);
+    await tab.screenshot({ path: `${process.env.SHOTS}/note.png` });
+  }
+  console.log("   the search finds a note, and the PDF is there to read");
 }
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);

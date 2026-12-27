@@ -81,6 +81,8 @@ export interface Command {
   title?: string;
   access: CommandAccess;
   expose: readonly string[];
+  /** Whether a page's text may have it run, and when (`CommandToken.embed`). */
+  embed?: "at-once" | "once-asked";
   input?: JsonSchema;
   /** Its result's JSON Schema, when its token declares one. */
   output?: JsonSchema;

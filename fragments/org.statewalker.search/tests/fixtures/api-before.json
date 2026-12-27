@@ -145,6 +145,7 @@
     "id": "org.statewalker.search/search",
     "title": "Search",
     "access": "read",
+    "embed": "at-once",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
@@ -355,6 +356,89 @@
               }
             },
             "required": ["project", "documents", "blocks"]
+          }
+        }
+      },
+      "required": ["indexes"]
+    },
+    "errors": {
+      "nothing-there": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nothing to search there"
+      }
+    }
+  },
+  "Unread": {
+    "kind": "command",
+    "id": "org.statewalker.search/unread",
+    "title": "Files Not Read",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "under": {
+          "type": "string",
+          "description": "Only under this folder"
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Under each of these folders (instead of `under`)"
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only files with these extensions (\"pdf\", \"docx\")"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "indexes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "enum": ["kind", "scanned", "recognizing", "size", "protected", "unreadable"],
+                      "type": "string"
+                    }
+                  },
+                  "required": ["path", "reason"]
+                }
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "partial": {
+                "type": "boolean"
+              }
+            },
+            "required": ["project", "files", "total", "partial"]
           }
         }
       },

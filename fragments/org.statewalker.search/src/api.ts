@@ -171,6 +171,7 @@ const NothingThere = s.object({}, { description: "Nothing to search there" });
 export const Search = command("search", {
   title: "Search",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {
     query: s.string({ pattern: /\S/, description: "Words or a question (not blank)" }),
