@@ -1,0 +1,204 @@
+// The searches beside words: only by the indexes asked for, the documents closest in meaning to
+// one, and the lines a regular expression matches.
+
+import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { afterEach, expect, test } from "vitest";
+import {
+  CreateIndex,
+  FindSimilar,
+  RemoveIndex,
+  Search,
+  SearchPattern,
+  Status,
+  UpdateIndex,
+} from "../src/api.js";
+import { refusedPattern, wordsIn } from "../src/patterns.js";
+import { type Json, start } from "./app.js";
+import { shipModel } from "./model.js";
+
+let app: Awaited<ReturnType<typeof start>>;
+afterEach(() => app?.h.close());
+
+const SITE = "resource://notes/site";
+const WAIT = { timeout: 10_000 };
+
+async function seeded(files: Record<string, string>, options: Parameters<typeof start>[1] = {}) {
+  app = await start(["notes"], options);
+  const { ok, alice } = app;
+  const write = (path: string, text: string) =>
+    ok(alice, WriteFile, { uri: `resource://notes/${path}`, text });
+  await write("site/.project/manifest.json", JSON.stringify({ name: "Site" }));
+  for (const [path, text] of Object.entries(files)) await write(path, text);
+  const full = async (kind: "meaning" | "parts") => {
+    await ok(alice, Search, { query: "anything" });
+    await expect
+      .poll(async () => {
+        const { indexes } = await ok(alice, Status);
+        const its = indexes.filter((i: Json) => i.kinds.includes(kind));
+        return its.length > 0 && its.every((i: Json) => i[kind] === i.documents);
+      }, WAIT)
+      .toBe(true);
+  };
+  return { ...app, write, full };
+}
+
+test("a search asks only the indexes it names", async () => {
+  const { run, ok, alice, full } = await seeded(
+    {
+      "site/a.md": "# A\nA car.",
+      "site/b.md": "# B\nAn automobile.",
+      "site/c.md": "# C\nCarpets.",
+    },
+    { shipped: await shipModel() },
+  );
+  await ok(alice, UpdateIndex, { project: "Site", kinds: ["meaning", "parts"] });
+  await full("meaning");
+  await full("parts");
+  const find = async (...by: string[]) => {
+    const { results } = await ok(alice, Search, { query: "car", ...(by.length ? { by } : {}) });
+    return Object.fromEntries(results.map((r: Json) => [r.path, r.by.join()]));
+  };
+  expect(await find("words")).toEqual({ "a.md": "words" });
+  expect(await find("meaning")).toEqual({ "a.md": "meaning", "b.md": "meaning" });
+  expect(await find("parts")).toEqual({ "a.md": "parts", "c.md": "parts" });
+  expect(await find("words", "parts")).toEqual({ "a.md": "words", "c.md": "parts" });
+  expect(Object.keys(await find()).sort()).toEqual(["a.md", "b.md", "c.md"]);
+  expect((await run(alice, Search, { query: "car", by: [] })).code).toBe("invalid-input");
+}, 30_000);
+
+test("the documents closest in meaning to a document, a section or a text, as the caller sees them", async () => {
+  const { run, ok, owner, alice, bob, full } = await seeded(
+    {
+      "site/car.md": "# Car\nA car.\n\n# Pay\nMoney.",
+      "site/auto.md": "# Auto\nAn automobile.\n\n# Again\nThe car.",
+      "site/doctor.md": "# Doctor\nA physician.",
+      "site/pay.md": "# Pay\nA salary.",
+      "secret.md": "# Secret\nThe auto.",
+    },
+    { shipped: await shipModel() },
+  );
+  await full("meaning");
+  const similar = async (args: object, token = alice) =>
+    (await ok(token, FindSimilar, args)).results.map((r: Json) => r.path);
+  const uri = `${SITE}/car.md`;
+  // each document once, and never itself
+  expect((await similar({ text: "automobile" })).sort()).toEqual([
+    "auto.md",
+    "car.md",
+    "secret.md",
+  ]);
+  expect((await similar({ uri, key: "car" })).sort()).toEqual(["auto.md", "secret.md"]);
+  expect(await similar({ uri, key: "pay" })).toEqual(["pay.md"]);
+  expect((await similar({ uri })).sort()).toEqual(["auto.md", "pay.md", "secret.md"]);
+  expect(await similar({ uri, key: "car", under: SITE, limit: 1 })).toEqual(["auto.md"]);
+  // compared from outside the folder searched
+  expect((await similar({ uri: "resource://notes/secret.md", under: SITE })).sort()).toEqual([
+    "auto.md",
+    "car.md",
+  ]);
+  await owner("setRules", [{ path: "resource://notes/secret.md", mode: "hidden", role: "viewer" }]);
+  expect((await similar({ text: "automobile" }, bob)).sort()).toEqual(["auto.md", "car.md"]);
+  const code = async (args: object, token = alice) => (await run(token, FindSimilar, args)).code;
+  expect(await code({ uri: "resource://notes/secret.md" }, bob)).toBe("not-found");
+  expect(await code({ uri: `${SITE}/none.md` })).toBe("nothing-there");
+  expect(await code({ uri, key: "none" })).toBe("nothing-there");
+  expect(await code({})).toBe("nothing-to-compare");
+  expect(await code({ uri, text: "car" })).toBe("nothing-to-compare");
+  await ok(alice, RemoveIndex, { project: "Site", kinds: ["meaning"] });
+  expect(await code({ uri, under: SITE })).toBe("no-meaning");
+}, 30_000);
+
+const LINES = {
+  "site/a.md":
+    "---\ntag: x\n---\n\nBefore.\n\n# First\n\nOne TODO here.\n\n## Second ##\nfixme(1)\n",
+  "site/code.ts": "\n\nconst a = 1;\n// TODO later\nconst text = `\n```\n`;\n",
+  "site/long.txt": `${"x".repeat(1000)}TODO${"y".repeat(1000)}\nend`,
+  "site/deck.pages": "Nothing\n\nTODO on a page",
+  "other.md": "# Other\nTODO elsewhere",
+};
+
+test("a pattern finds lines, with their numbers as they are in the file", async () => {
+  const { run, ok, owner, alice, bob } = await seeded(LINES);
+  const find = async (pattern: string, args: object = {}, token = alice) =>
+    ok(token, SearchPattern, { pattern, ...args });
+  const shown = ({ lines }: Json) => lines.map((l: Json) => [l.path, l.line, l.text]);
+  const { lines, partial } = await find("TODO", { under: SITE });
+  expect(partial).toBe(false);
+  expect(lines.map((l: Json) => [l.path, l.key, l.line ?? `page ${l.page}`])).toEqual([
+    ["a.md", "first", 9],
+    ["code.ts", "p1", 4],
+    ["deck.pages", "page-2", "page 2"],
+    ["long.txt", "p1", 1],
+  ]);
+  expect(lines[3].text).toContain("xTODOy");
+  expect(lines[3].text.length).toBeLessThanOrEqual(300);
+  // each line found is the file's own
+  const all = await find(".", { under: SITE, extensions: ["md", ".TS"] });
+  for (const { uri, line, text } of all.lines)
+    expect((await ok(alice, ReadFile, { uri })).text.split("\n")[line - 1]).toBe(text);
+  expect(shown(await find("^## |^const .*;$", { under: SITE }))).toEqual([
+    ["a.md", 11, "## Second ##"],
+    ["code.ts", 3, "const a = 1;"],
+  ]);
+  expect(shown(await find("FIXME", { under: SITE }))).toEqual([]);
+  expect(shown(await find("FIXME", { under: SITE, ignoreCase: true }))).toEqual([
+    ["a.md", 12, "fixme(1)"],
+  ]);
+  const one = await find("TODO", { limit: 1 });
+  expect(one.lines).toHaveLength(1);
+  expect(one.partial).toBe(true);
+  await owner("setRules", [{ path: `${SITE}/a.md`, mode: "hidden", role: "viewer" }]);
+  const his = await find("TODO", { extensions: ["md"] }, bob);
+  expect(his.lines.map((l: Json) => l.path)).toEqual(["other.md"]);
+  expect(await run(alice, SearchPattern, { pattern: "(a+)+$" })).toMatchObject({
+    code: "bad-pattern",
+  });
+  await ok(alice, RemoveIndex, { project: "Site" });
+  expect((await find("TODO", { under: SITE })).lines).toEqual([]);
+}, 30_000);
+
+test("the index of parts of words leaves out the files that can't match, and changes no answer", async () => {
+  const { ok, alice, write } = await seeded(LINES);
+  const patterns = ["TODO", "^# First$|elsewhere", "^## Sec.*", "const", "x.", "[Tt]ODO", "tag: x"];
+  const answers = () =>
+    Promise.all(patterns.map((pattern) => ok(alice, SearchPattern, { pattern })));
+  const before = await answers();
+  expect(before.every((a) => a.lines.length)).toBe(true);
+  await ok(alice, CreateIndex, { project: "Site", kinds: ["parts"] });
+  await expect
+    .poll(async () => (await ok(alice, Status, { under: SITE })).indexes[0].parts, WAIT)
+    .toBe(4);
+  expect(await answers()).toEqual(before);
+  // one changed a moment ago is found all the same
+  await write("site/late.md", "# Late\nTODO at once");
+  const { lines } = await ok(alice, SearchPattern, { pattern: "at once" });
+  expect(lines.map((l: Json) => l.path)).toEqual(["late.md"]);
+}, 30_000);
+
+test("the words a pattern can't do without", () => {
+  const cases: [string, string[] | undefined][] = [
+    ["TODO|FIXME", ["TODO", "FIXME"]],
+    ["import .*react", ["import"]],
+    ["colou?rs", ["colo"]],
+    ["colours?", ["colour"]],
+    ["abc*", undefined],
+    ["abcd*", ["abc"]],
+    ["abc+d", ["abc"]],
+    ["ab{2}cde", ["cde"]],
+    ["\\bword\\b", ["word"]],
+    ["\\d+abc", ["abc"]],
+    ["\\x41bcd", ["bcd"]],
+    ["\\u0041bcd", ["bcd"]],
+    ["\\cAbcd", ["bcd"]],
+    ["[abc]def|ghi", ["def", "ghi"]],
+    ["[\\]x]yes!", ["yes"]],
+    ["TODO|a", undefined],
+    ["TODO|", undefined],
+    ["été", undefined],
+    [".", undefined],
+  ];
+  for (const [pattern, words] of cases) {
+    expect(refusedPattern(pattern), pattern).toBeUndefined();
+    expect(wordsIn(pattern), pattern).toEqual(words);
+  }
+});

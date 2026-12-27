@@ -69,6 +69,22 @@ export interface Hit extends Block {
   text?: string;
 }
 
+/** The default and the largest number of lines a search by pattern answers. */
+export const LINES_LIMIT = 50;
+export const MAX_LINES = 200;
+
+/** A line of a document that a pattern matches. */
+export interface LineFound extends Block {
+  uri: string;
+  project: string;
+  path: string;
+  /** Its number in the file, from 1; none where the document has no lines of its own (a PDF, a
+   * sheet), whose section then tells the page or the rows. */
+  line?: number;
+  /** The line, cut around the match when it is long. */
+  text: string;
+}
+
 /** An index as it stands. */
 export interface IndexStatus extends IndexChoice {
   /** Its project's folder. */
@@ -216,6 +232,27 @@ const Folders = s.optional(
   s.array(s.string(), { description: "Under each of these folders (instead of `under`)" }),
 );
 
+const Limit = (usual: number, maximum: number, what: string) =>
+  s.optional(
+    s.integer({
+      minimum: 1,
+      maximum,
+      description: `At most this many ${what} (1 to ${maximum}, default ${usual})`,
+    }),
+  );
+const LineSchema = s.object({
+  ...blockShape,
+  uri: s.string(),
+  project: s.string(),
+  path: s.string(),
+  line: s.optional(s.integer()),
+  text: s.string(),
+});
+const BadPattern = s.object(
+  { reason: s.string() },
+  { description: "This pattern is not taken: {reason}" },
+);
+
 /** A folder the caller may not see, or that no index holds: nothing to them. Its data names no
  * URI: a message naming a resource hidden from the caller is dropped on its way. */
 const NothingThere = s.object({}, { description: "Nothing to search there" });
@@ -251,10 +288,83 @@ export const Search = command("search", {
     extensions: s.optional(
       s.array(s.string(), { description: 'Only files with these extensions ("md", "ts")' }),
     ),
+    by: s.optional(
+      s.array(Kind, {
+        minItems: 1,
+        description:
+          "Only by these: words, parts (of words), meaning. By all that the projects have when absent",
+      }),
+    ),
     text: s.optional(s.boolean({ description: "With each block's whole text" })),
   },
   output: s.object({ results: s.array(HitSchema) }),
   errors: { "nothing-there": NothingThere },
+});
+
+/** The documents closest in meaning to a document, one of its sections, or a text: of each its
+ * closest section. The document itself is not among them. */
+export const FindSimilar = command("find-similar", {
+  title: "Find Similar",
+  description:
+    "Finds the documents closest in meaning to a document, to one of its sections, or to a text you give. It tells the closest section of each.",
+  categories: ["Search"],
+  tags: ["search.files.similar"],
+  keywords: ["related", "like", "alike", "meaning", "neighbours", "vector"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    uri: s.optional(s.string({ description: "The document to compare with (resource://…)" })),
+    key: s.optional(
+      s.string({ description: "Only this section of it, by its key; all of it when absent" }),
+    ),
+    text: s.optional(
+      s.string({ pattern: /\S/, description: "A text to compare with, instead of `uri`" }),
+    ),
+    under: Under("Only documents under this folder (resource://<mount>/<path>)"),
+    limit: Limit(LIMIT, MAX_LIMIT, "documents"),
+  },
+  output: s.object({ results: s.array(HitSchema, { description: "The closest first" }) }),
+  errors: {
+    "nothing-there": NothingThere,
+    "nothing-to-compare": s.object(
+      {},
+      { description: "Give a document or a text to compare with, one of the two" },
+    ),
+    "no-meaning": s.object({}, { description: "Search by meaning is not on there" }),
+  },
+});
+
+/** The lines that a regular expression matches, in the files that have an index. The index of parts
+ * of words, where it is on, tells which files can't match. */
+export const SearchPattern = command("search-pattern", {
+  title: "Search by Pattern",
+  description:
+    "Finds the lines of the files that match a regular expression, as grep does, with the file and the number of each line.",
+  categories: ["Search"],
+  tags: ["search.files.pattern"],
+  keywords: ["grep", "regexp", "regex", "code", "exact", "line"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    pattern: s.string({
+      pattern: /\S/,
+      description:
+        "A regular expression, matched line by line: no groups, one repetition (TODO|FIXME, import .*react)",
+    }),
+    ignoreCase: s.optional(s.boolean({ description: "Capital and small letters are the same" })),
+    under: Under("Only under this folder (resource://<mount>/<path>); everywhere when absent"),
+    extensions: s.optional(
+      s.array(s.string(), { description: 'Only files with these extensions ("md", "ts")' }),
+    ),
+    limit: Limit(LINES_LIMIT, MAX_LINES, "lines"),
+  },
+  output: s.object({
+    lines: s.array(LineSchema, { description: "By file, then in the order of the file" }),
+    partial: s.boolean({
+      description: "Whether there may be more: the limit was reached, or it took too long",
+    }),
+  }),
+  errors: { "nothing-there": NothingThere, "bad-pattern": BadPattern },
 });
 
 /** The indexes (those under a folder when given), as the caller sees their projects; counts under
@@ -526,10 +636,7 @@ export const FindCommands = command("find-commands", {
     ),
   }),
   errors: {
-    "bad-pattern": s.object(
-      { reason: s.string() },
-      { description: "This pattern is not taken: {reason}" },
-    ),
+    "bad-pattern": BadPattern,
   },
 });
 
@@ -556,6 +663,7 @@ export const SEARCH_HITS = "SearchHits";
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const same = <_ extends true>() => {};
 same<Same<Infer<typeof HitSchema>, Hit>>();
+same<Same<Infer<typeof LineSchema>, LineFound>>();
 same<Same<Infer<typeof IndexStatusSchema>, IndexStatus>>();
 same<Same<Infer<typeof UnreadFilesSchema>, UnreadFiles>>();
 same<Same<Infer<typeof ChosenSchema>, IndexChoice & { project: string }>>();

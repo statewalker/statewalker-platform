@@ -27,7 +27,7 @@ import {
   newSqliteVectorProvider,
 } from "@statewalker/indexer-sqlite";
 import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker/indexer-vector";
-import type { Hit, IndexStatus } from "./api.js";
+import type { Hit, IndexKind, IndexStatus } from "./api.js";
 import { at, extensionOf, type IndexedBlock, type IndexedSection } from "./blocks.js";
 import type { CommandQuery, CommandText, FoundBy, FoundCommand } from "./commands-index.js";
 import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
@@ -58,6 +58,14 @@ export interface SearchOptions {
   extensions?: string[];
   /** Which ways to find by, beside the words. */
   ways: Ways;
+  /** Only these of them, and of the words; all when absent. */
+  by?: readonly IndexKind[];
+}
+
+/** How the best blocks are chosen: one enough for each document, none of this one. */
+interface Choosing extends SearchOptions {
+  documents?: boolean;
+  except?: string;
 }
 
 /** What is counted of an index: how many of its documents its other two hold, where they are on. */
@@ -100,6 +108,8 @@ const GRAMS = "grams";
 const grams = newNgramAccess(GRAMS);
 /** How many of the best blocks of each way are put in one order, at least. */
 const FUSED = 40;
+/** The most blocks asked for of those that hold a word: the index looks at no more. */
+const ALL_BLOCKS = 10_000;
 /** The indexes are made anew when what they hold is of another form. */
 const FORMAT = 2;
 
@@ -355,19 +365,23 @@ function readable({ access }: Ctx) {
   };
 }
 
+/** The extensions asked for, as `extensionOf` tells them; undefined: all. */
+const extensionsIn = (extensions: readonly string[] | undefined) =>
+  extensions?.length
+    ? new Set(extensions.map((e) => e.replace(/^\./, "").toLowerCase()))
+    : undefined;
+
 /** The best blocks of `index` that the caller may read, the best first: it is read deeper until
  * `enough` are found or `ask` answers fewer than asked for. */
 async function bestOf(
   scope: Scope,
-  options: SearchOptions,
+  options: Choosing,
   enough: number,
   may: ReturnType<typeof readable>,
   ask: (depth: number, paths: DocumentPath[] | undefined) => Promise<Omit<Found, "scope">[]>,
 ): Promise<Found[]> {
   const inScope = at(scope.prefix);
-  const extensions = options.extensions?.length
-    ? new Set(options.extensions.map((e) => e.replace(/^\./, "").toLowerCase()))
-    : undefined;
+  const extensions = extensionsIn(options.extensions);
   for (let depth = Math.max(enough * 4, 40); ; depth = Math.min(depth * 4, MAX_DEPTH)) {
     const found = await ask(depth, scope.prefix ? [pathOf(scope.prefix)] : undefined);
     const candidates = found.filter(
@@ -375,8 +389,12 @@ async function bestOf(
     );
     const uris = candidates.map((r) => uriOf(scope.project, r.path));
     const sees = await may([addressOf(scope.project), ...uris]);
-    const seen = candidates.filter((r) => sees(uriOf(scope.project, r.path)));
-    if (seen.length >= enough || found.length < depth || depth >= MAX_DEPTH)
+    const seen = candidates.filter((r) => {
+      const uri = uriOf(scope.project, r.path);
+      return uri !== options.except && sees(uri);
+    });
+    const count = options.documents ? new Set(seen.map((r) => r.path)).size : seen.length;
+    if (count >= enough || found.length < depth || depth >= MAX_DEPTH)
       return seen.map((r) => ({ ...r, scope }));
   }
 }
@@ -397,9 +415,21 @@ async function byMeaning(
   const model = await modelOf(ctx.shipped);
   const embedding = model && (await embedQuery(model, query));
   if (!embedding) return [];
+  return nearest(ctx, scopes, { id: model.id, embedding }, options, enough, may);
+}
+
+/** The blocks nearest to a vector of the model `id`. */
+async function nearest(
+  ctx: Ctx,
+  scopes: Scope[],
+  { id, embedding }: { id: string; embedding: Float32Array },
+  options: Choosing,
+  enough: number,
+  may: ReturnType<typeof readable>,
+): Promise<Found[]> {
   const all: Found[] = [];
   for (const scope of scopes) {
-    if (ctx.state.map("vectors").get(scope.project)?.model !== model.id) continue;
+    if (ctx.state.map("vectors").get(scope.project)?.model !== id) continue;
     const index = await vectorsOf(ctx, scope.project);
     if (!index) continue;
     all.push(
@@ -417,6 +447,45 @@ async function byMeaning(
     );
   }
   return all.sort(byScore);
+}
+
+/** A block found, as its section. */
+function sectionFound(ctx: Ctx, f: Found, by: Hit["by"]): FoundSection | undefined {
+  const { project } = f.scope;
+  const [section, piece] = f.block.split(".").map(Number);
+  const found = ctx.state.map("file").get(fileKey(project, f.path))?.sections[section ?? 0];
+  return (
+    found && {
+      ...found,
+      uri: uriOfFound(f),
+      project,
+      path: f.path,
+      score: f.score,
+      by,
+      piece: piece ?? 0,
+      ...(f.snippet ? { snippet: f.snippet.replace(/\s+/g, " ").trim() } : {}),
+      ...(f.part ? { part: f.part } : {}),
+    }
+  );
+}
+
+/** The files of a project whose texts hold one of `words` in its index of parts of words;
+ * undefined when that does not tell of all. */
+async function holding(ctx: Ctx, project: string, words: string[]) {
+  const index = await gramsOf(ctx, project);
+  if (!index) return undefined;
+  const paths = new Set<string>();
+  for (const word of words) {
+    const query = { pattern: patternOf([word]), regex: true, caseSensitive: false };
+    const found = grams.get(index).search({ ...query, topK: ALL_BLOCKS });
+    for (;;) {
+      const next = await found.next();
+      if (!next.done) paths.add(next.value.path.slice(1));
+      else if (next.value?.truncated !== false) return undefined;
+      else break;
+    }
+  }
+  return paths;
 }
 
 /** The blocks that hold `query`'s words, by BM25. */
@@ -845,7 +914,9 @@ export const server = defineServer(
       options: SearchOptions,
     ): Promise<FoundSection[]> => {
       const limit = Math.max(0, options.limit);
-      const having = (way: keyof Ways) => scopes.filter((s) => (s.ways ?? options.ways)[way]);
+      const { by } = options;
+      const having = (way: keyof Ways) =>
+        !by || by.includes(way) ? scopes.filter((s) => (s.ways ?? options.ways)[way]) : [];
       const [meaning, parts] = [having("meaning"), having("parts")];
       const may = readable(ctx);
       // a section may be found by several of its pieces
@@ -862,7 +933,8 @@ export const server = defineServer(
         ? await byParts(ctx, parts, query, options, deep, may).catch(missed("parts of words"))
         : [];
       const several = near.length + within.length > 0;
-      const words = await byWords(ctx, scopes, query, options, deep, may);
+      const words =
+        !by || by.includes("words") ? await byWords(ctx, scopes, query, options, deep, may) : [];
       const best = new Map<string, Found & { by: Hit["by"] }>();
       for (const [by, list] of [
         ["words", words],
@@ -894,23 +966,60 @@ export const server = defineServer(
       const hits: FoundSection[] = [];
       for (const f of [...best.values()].sort(byScore)) {
         if (hits.length >= limit) break;
-        const { project } = f.scope;
-        const [section, piece] = f.block.split(".").map(Number);
-        const found = ctx.state.map("file").get(fileKey(project, f.path))?.sections[section ?? 0];
-        if (!found) continue;
-        hits.push({
-          ...found,
-          uri: uriOfFound(f),
-          project,
-          path: f.path,
-          score: f.score,
-          by: f.by,
-          piece: piece ?? 0,
-          ...(f.snippet ? { snippet: f.snippet.replace(/\s+/g, " ").trim() } : {}),
-          ...(f.part ? { part: f.part } : {}),
-        });
+        const found = sectionFound(ctx, f, f.by);
+        if (found) hits.push(found);
       }
       return hits;
+    },
+    /** The documents nearest in meaning to `text`, each by its nearest section, only those the
+     * caller may read and not `except`; undefined where there is no search by meaning. */
+    similar: async (
+      ctx: Ctx,
+      scopes: Scope[],
+      text: string,
+      options: SearchOptions,
+      except?: string,
+    ): Promise<FoundSection[] | undefined> => {
+      const near = scopes.filter((s) => (s.ways ?? options.ways).meaning);
+      const model = near.length ? await modelOf(ctx.shipped) : undefined;
+      if (!model) return undefined;
+      const embedding = await embedText(model, text);
+      if (!embedding) return [];
+      const choosing = { ...options, documents: true, ...(except ? { except } : {}) };
+      const vector = { id: model.id, embedding };
+      const all = await nearest(ctx, near, vector, choosing, options.limit, readable(ctx));
+      const best = new Map<string, FoundSection>();
+      for (const f of all) {
+        if (best.size >= options.limit) break;
+        const uri = uriOfFound(f);
+        const found = best.has(uri) ? undefined : sectionFound(ctx, f, ["meaning"]);
+        if (found) best.set(uri, found);
+      }
+      return [...best.values()];
+    },
+    /** The files of `scopes` that the caller may read, by path, without those whose texts hold none
+     * of `words`, as far as the indexes of parts of words tell. */
+    files: async (
+      ctx: Ctx,
+      scopes: Scope[],
+      options: { words?: string[]; extensions?: string[]; ways: Ways },
+    ): Promise<{ project: string; path: string }[]> => {
+      const { words, ways } = options;
+      const kinds = extensionsIn(options.extensions);
+      const found = new Map<string, { project: string; path: string }>();
+      for (const scope of scopes) {
+        const { project } = scope;
+        const parts = words && (scope.ways ?? ways).parts;
+        const held = parts ? await holding(ctx, project, words) : undefined;
+        for (const { path, rev } of filesOf(ctx, scope)) {
+          if (kinds && !kinds.has(extensionOf(path))) continue;
+          // one that is not in that index yet may hold them
+          const told = held && ctx.state.map("cut").get(fileKey(project, path)) === rev;
+          if (!told || held.has(path)) found.set(uriOf(project, path), { project, path });
+        }
+      }
+      const sees = await readable(ctx)([...found.keys()]);
+      return [...found].filter(([uri]) => sees(uri)).map(([, file]) => file);
     },
   },
   { state },

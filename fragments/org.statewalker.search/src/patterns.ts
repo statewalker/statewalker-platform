@@ -1,6 +1,9 @@
-// The regular expressions a caller may search the commands with. Whoever may call the search chooses
+// The regular expressions a caller may search the commands and the files with. Whoever may call the search chooses
 // the pattern, and the runtime waits while it runs: only those that can't take long are taken. With
 // no group, and at most one repetition, each place of a short text is tried a few times at most.
+
+import type { StoredSection } from "@statewalker/fragment.build/api";
+import { unfenced } from "./blocks.js";
 
 /** The longest pattern taken. */
 const MAX_PATTERN = 200;
@@ -20,4 +23,56 @@ export function refusedPattern(pattern: string): string | undefined {
   if ((bare.match(/[*+{]/g) ?? []).length > 1 || (bare.match(/\?/g) ?? []).length > 3)
     return "it repeats too much: one of * + {} at most";
   return undefined;
+}
+
+/** The fewest letters the index of parts of words is asked for. */
+const MIN_WORD = 3;
+
+/** Words of which each text that `pattern` matches holds one, whatever the case, at least as a part
+ * of others; undefined when there is no telling. Only plain letters, digits and "_": the index
+ * holds a text without the marks of its heading. `pattern` is one that `refusedPattern` takes. */
+export function wordsIn(pattern: string): string[] | undefined {
+  const words: string[] = [];
+  let runs: string[] = [""];
+  const close = () => {
+    const longest = runs.reduce((a, b) => (b.length > a.length ? b : a));
+    runs = [""];
+    if (longest.length < MIN_WORD) return false;
+    words.push(longest);
+    return true;
+  };
+  for (const [token] of pattern.matchAll(
+    /\\c[A-Za-z]|\\x[\da-fA-F]{2}|\\u[\da-fA-F]{4}|\\\d+|\\.|\[(?:\\.|[^\]\\])*\]|\{\d+(?:,\d*)?\}|[\s\S]/g,
+  )) {
+    const last = runs.length - 1;
+    if (token === "|") {
+      if (!close()) return undefined;
+    } else if (/^\w$/.test(token)) runs[last] += token;
+    else {
+      // what may be there any number of times, or not at all
+      if (/^[*?{]/.test(token)) runs[last] = (runs[last] as string).slice(0, -1);
+      runs.push("");
+    }
+  }
+  return close() ? words : undefined;
+}
+
+/** The longest part of a line looked at, and the longest answered of it. */
+const LINE_READ = 4000;
+const LINE_SHOWN = 300;
+
+/** The lines of a section that `pattern` matches, with their numbers in the file when it has any. */
+export function* linesOf(
+  { key, markdown, place }: StoredSection,
+  pattern: RegExp,
+): Generator<{ line?: number; text: string }> {
+  const lines = unfenced(key, markdown).split("\n");
+  for (const [i, whole] of lines.entries()) {
+    const line = whole.slice(0, LINE_READ);
+    const at = line.search(pattern);
+    if (at < 0) continue;
+    const from = whole.length > LINE_SHOWN ? Math.max(0, at - LINE_SHOWN / 3) : 0;
+    const text = whole.slice(from, from + LINE_SHOWN).trimEnd();
+    yield { ...(place.startLine === undefined ? {} : { line: place.startLine + i }), text };
+  }
 }
