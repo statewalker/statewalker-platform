@@ -70,6 +70,28 @@ test("an index of the form before is made anew", async () => {
   expect(await one.call("search", scopes, "ext", parts)).toEqual([]);
 });
 
+test("the index of parts tells which files can't hold a word, and says nothing of the others", async () => {
+  const one = serverInstance(server);
+  Object.assign(one.ctx, { storage: storage() });
+  const texts = { "a.md": "smartphones", "b.md": "cars", "c.md": "not cut yet" };
+  for (const [path, text] of Object.entries(texts)) {
+    const file = { path, hash: path, sections: [{ key: "k", title: "T" }] };
+    const rev = await one.call("put", project, file, [["0.0", text]], 0);
+    if (path !== "c.md") await one.call("cut", project, path, rev, [["0.0", text]], 0);
+  }
+  const files = async (parts: boolean, words?: string[]) =>
+    (
+      (await one.call("files", [{ project, prefix: "" }], {
+        ways: { meaning: false, parts },
+        ...(words ? { words } : {}),
+      })) as { path: string }[]
+    ).map((f) => f.path);
+  expect(await files(true, ["martPH"])).toEqual(["a.md", "c.md"]);
+  expect(await files(true, ["martPH", "cars"])).toEqual(["a.md", "b.md", "c.md"]);
+  expect(await files(true)).toEqual(["a.md", "b.md", "c.md"]);
+  expect(await files(false, ["martPH"])).toEqual(["a.md", "b.md", "c.md"]);
+});
+
 test("a step that goes on after a drop brings back no part of the index", async () => {
   const shipped = await shipModel();
   const read = (file: string) => readFile(join(shipped, ID, file)).catch(() => undefined);

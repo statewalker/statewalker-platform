@@ -23,13 +23,23 @@ test("every command is under the fragment's id; agents write only a project's ch
     if ((c.expose ?? []).includes("agent"))
       expect(c.access, String(c.id)).toBe(/-index$/.test(String(c.id)) ? "write" : "read");
   }
-  for (const token of [api.Search, api.Status, api.Unread, api.Reindex, api.GetBlock])
+  for (const token of [
+    api.Search,
+    api.FindSimilar,
+    api.SearchPattern,
+    api.Status,
+    api.Unread,
+    api.Reindex,
+    api.GetBlock,
+  ])
     expect(token.expose, token.id).toEqual(["agent", "mcp"]);
 });
 
 test("a command that agents may ask for says what it does and which group it is of", () => {
   for (const token of [
     api.Search,
+    api.FindSimilar,
+    api.SearchPattern,
     api.Status,
     api.Unread,
     api.Reindex,
@@ -55,7 +65,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("the folder commands declare nothing-there, its message naming no URI", () => {
-  for (const token of [api.Search, api.Status, api.Reindex])
+  for (const token of [api.Search, api.FindSimilar, api.SearchPattern, api.Status, api.Reindex])
     expect(token.errors?.["nothing-there"]?.description).toBe("Nothing to search there");
 });
 

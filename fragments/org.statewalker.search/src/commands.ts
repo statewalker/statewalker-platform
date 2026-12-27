@@ -22,14 +22,17 @@ import {
   COMMANDS_LIMIT,
   CreateIndex,
   FindCommands,
+  FindSimilar,
   GetBlock,
   type IndexReport,
   LIMIT,
+  LINES_LIMIT,
   MAX_UNREAD,
   Reindex,
   RemoveIndex,
   SEARCH_TYPE,
   Search,
+  SearchPattern,
   ShowSearch,
   Status,
   searchView,
@@ -55,7 +58,13 @@ export const whose = (scope: CommandScope): string =>
  * the caller may not see is nothing to them: `token`'s `nothing-there`. */
 export async function scopesFor(
   ctx: Ctx,
-  token: typeof Search | typeof Status | typeof Unread | typeof Reindex,
+  token:
+    | typeof Search
+    | typeof FindSimilar
+    | typeof SearchPattern
+    | typeof Status
+    | typeof Unread
+    | typeof Reindex,
   under?: string,
 ): Promise<{ scope: ProjectScope; prefix: string }[]> {
   const all = await scopesOf(ctx.workspace);
@@ -197,7 +206,7 @@ function categoriesOf(commands: readonly Command[]) {
 }
 
 export const commands = () => [
-  command(Search, async (ctx, { query, under, folders, limit, extensions, text }) => {
+  command(Search, async (ctx, { query, under, folders, limit, extensions, by, text }) => {
     const found = folders
       ? apart((await Promise.all(folders.map((f) => scopesFor(ctx, Search, f)))).flat())
       : await scopesFor(ctx, Search, under);
@@ -206,9 +215,40 @@ export const commands = () => [
     const results = await index.search(plain(found), query.trim(), {
       limit: limit ?? LIMIT,
       ...(extensions ? { extensions } : {}),
+      ...(by ? { by } : {}),
       ...(text ? { text: true } : {}),
     });
     return { results };
+  }),
+  command(FindSimilar, async (ctx, { uri, key, text, under, limit }) => {
+    if ((uri === undefined) === (text === undefined))
+      return fail(FindSimilar, "nothing-to-compare", {});
+    const found = await scopesFor(ctx, FindSimilar, under);
+    const index = ctx.get(SearchIndex);
+    let to: Parameters<typeof index.similar>[1] = { text: text ?? "" };
+    const scopes = found.map((s) => s.scope);
+    if (uri !== undefined) {
+      const its = scopeOf(await scopesOf(ctx.workspace), nameOf(ctx.workspace, uri) ?? "");
+      if (!its?.path) return fail(FindSimilar, "nothing-there", {});
+      const { scope, path } = its;
+      to = { project: scope.project, path, ...(key === undefined ? {} : { key }) };
+      if (!scopes.some((s) => s.project === scope.project)) scopes.push(scope);
+    }
+    await index.ready(scopes);
+    const results = await index.similar(plain(found), to, limit ?? LIMIT);
+    return typeof results === "string" ? fail(FindSimilar, results, {}) : { results };
+  }),
+  command(SearchPattern, async (ctx, { pattern, under, limit, ignoreCase, extensions }) => {
+    const reason = refusedPattern(pattern);
+    if (reason) return fail(SearchPattern, "bad-pattern", { reason });
+    const found = await scopesFor(ctx, SearchPattern, under);
+    const index = ctx.get(SearchIndex);
+    await index.ready(found.map((s) => s.scope));
+    return index.lines(plain(found), pattern, {
+      limit: limit ?? LINES_LIMIT,
+      ...(ignoreCase ? { ignoreCase } : {}),
+      ...(extensions ? { extensions } : {}),
+    });
   }),
   command(Status, async (ctx, { under, folders, unread }) => {
     const found = await inFolders(ctx, Status, folders ?? [under]);

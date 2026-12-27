@@ -16,6 +16,7 @@ import {
   type IndexKind,
   type IndexReport,
   type IndexStatus,
+  type LineFound,
   MEANING,
   PARTS,
 } from "./api.js";
@@ -25,6 +26,7 @@ import { type CommandQuery, commandText, type FoundCommand } from "./commands-in
 import { type Indexes, indexesOf, type ProjectScope } from "./indexing.js";
 import { addressOf } from "./names.js";
 import { around } from "./parts.js";
+import { linesOf, wordsIn } from "./patterns.js";
 import type { FoundSection, Scope, SearchOptions, server, Ways } from "./server.js";
 import { IndexStore, type IndexStoreApi } from "./steps.js";
 
@@ -38,6 +40,20 @@ export interface SearchIndexApi {
     query: string,
     options: Omit<SearchOptions, "ways"> & { text?: boolean },
   ): Promise<Hit[]>;
+  /** The documents nearest in meaning to a text, or to a document or its section, which is not
+   * among them; why there are none otherwise. */
+  similar(
+    scopes: Scope[],
+    to: { text: string } | { project: string; path: string; key?: string },
+    limit: number,
+  ): Promise<Hit[] | "nothing-there" | "no-meaning">;
+  /** The lines that match `pattern`, one `refusedPattern` takes, in the files the caller may
+   * read; `partial`: there may be more. */
+  lines(
+    scopes: Scope[],
+    pattern: string,
+    options: { limit: number; ignoreCase?: boolean; extensions?: string[] },
+  ): Promise<{ lines: LineFound[]; partial: boolean }>;
   /** The indexes of `scopes`, counting only what the caller may read. */
   status(scopes: Scope[]): Promise<IndexStatus[]>;
   /** Takes the choice for a project that its manifest holds now: what it leaves out is dropped,
@@ -118,6 +134,12 @@ const choiceShown = (choice: Choice | undefined, files: boolean): IndexChoice =>
 });
 const manifestOf = (project: string) => addressOf(`${project}/${MANIFEST}`);
 
+/** The most of a document that is compared with others, in characters: its first ten pages or so. */
+const COMPARED = 40_000;
+/** How long a search by pattern reads files (ms), and how many characters of them. */
+const LINES_MS = 5000;
+const LINES_READ = 50_000_000;
+
 /** The start of a section's piece, as the snippet of one found by its meaning only. */
 const startOf = (text: string) => {
   const plain = text.slice(0, 1000).replace(/\s+/g, " ").trim();
@@ -145,6 +167,14 @@ export const searchIndex = () =>
         const { meaning, parts } = choice;
         return { ...scope, ways: { meaning, parts } };
       });
+    /** Those that have an index, with their ways. */
+    const searched = async (scopes: Scope[]) => {
+      const all = await choices();
+      return withWays(
+        scopes.filter(({ project }) => all.get(project)?.on !== false),
+        all,
+      );
+    };
     /** What the chain has of the sections found: their snippets and texts. */
     const filled = async (found: FoundSection[], withText: boolean): Promise<Hit[]> => {
       const read = new Map<string, ReturnType<typeof piecesOf>>();
@@ -174,14 +204,60 @@ export const searchIndex = () =>
     };
     return {
       visible: (uris) => f.server.visible(uris),
-      search: async (scopes, query, { text, ...options }) => {
-        const all = await choices();
-        const on = scopes.filter(({ project }) => all.get(project)?.on !== false);
-        const ways = await waysOf(f);
-        return filled(
-          await f.server.search(withWays(on, all), query, { ...options, ways }),
+      search: async (scopes, query, { text, ...options }) =>
+        filled(
+          await f.server.search(await searched(scopes), query, {
+            ...options,
+            ways: await waysOf(f),
+          }),
           !!text,
-        );
+        ),
+      similar: async (scopes, to, limit) => {
+        let text = "text" in to ? to.text : "";
+        let except: string | undefined;
+        if ("path" in to) {
+          except = addressOf(`${to.project}/${to.path}`);
+          if (!(await f.server.visible([except])).length) return "nothing-there";
+          const sections = (await products().sections(to.project, to.path)) ?? [];
+          const its = sections.filter((s) => to.key === undefined || s.key === to.key);
+          text = its.map((s) => s.markdown).join("\n\n");
+          if (!text.trim()) return "nothing-there";
+        }
+        const options = { limit, ways: await waysOf(f) };
+        const from = text.slice(0, COMPARED);
+        const found = await f.server.similar(await searched(scopes), from, options, except);
+        return found ? filled(found, false) : "no-meaning";
+      },
+      lines: async (scopes, pattern, { limit, ignoreCase, extensions }) => {
+        const words = wordsIn(pattern);
+        const files = await f.server.files(await searched(scopes), {
+          ways: await waysOf(f),
+          ...(words ? { words } : {}),
+          ...(extensions ? { extensions } : {}),
+        });
+        const regexp = new RegExp(pattern, ignoreCase ? "i" : "");
+        const end = Date.now() + LINES_MS;
+        let read = 0;
+        const lines: LineFound[] = [];
+        for (const { project, path } of files) {
+          if (Date.now() >= end || read >= LINES_READ) return { lines, partial: true };
+          const uri = addressOf(`${project}/${path}`);
+          const sections = (await products().sections(project, path)) ?? [];
+          for (const { markdown } of sections) read += markdown.length;
+          for (const found of linesOf(sections, regexp)) {
+            if (!found) {
+              // the clock of some hosts goes on only then
+              await new Promise((resolve) => setTimeout(resolve, 0));
+              if (Date.now() >= end) return { lines, partial: true };
+              continue;
+            }
+            if (lines.length >= limit) return { lines, partial: true };
+            const { section, ...shown } = found;
+            const { key, title, place } = section;
+            lines.push({ ...place, key, title, uri, project, path, ...shown });
+          }
+        }
+        return { lines, partial: false };
       },
       status: async (scopes) => {
         const all = await choices();

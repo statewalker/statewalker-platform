@@ -13,11 +13,13 @@ import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import { ID as OCR, RECOGNIZE } from "@statewalker/fragment.ocr/api";
 import {
   CreateIndex,
+  FindSimilar,
   MEANING,
   PARTS,
   RemoveIndex,
   ID as SEARCH,
   Search,
+  SearchPattern,
   Status,
   UpdateIndex,
 } from "@statewalker/fragment.search/api";
@@ -101,6 +103,16 @@ export async function subset(run: HostRun, folder: string, write: boolean) {
         (hit) => `${hit.path}#${hit.key} ${hit.by.join("+")}`,
       );
   answers.found = found;
+  const lines = (await command(SearchPattern, { pattern: "onsular\\b", under: PROJECT })).lines;
+  const alike = { uri: addressOf("files/pypdf/00/example.pdf"), under: PROJECT, limit: 1 };
+  answers.asked = {
+    "by meaning alone": (await search("consular regulations Japan", { by: ["meaning"] }))
+      .slice(0, 1)
+      .map((hit) => `${hit.path} ${hit.by.join("+")}`),
+    pattern: [...new Set(lines.map((line: Json) => line.path))],
+    // its scanned copy
+    similar: (await command(FindSimilar, alike)).results.map((hit: Json) => hit.path),
+  };
   say("searched");
 
   // ---- the files change: from here nobody searches, or asks for an index, until it is done ----
