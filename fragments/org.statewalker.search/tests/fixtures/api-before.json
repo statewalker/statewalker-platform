@@ -320,7 +320,7 @@
     "kind": "command",
     "id": "org.statewalker.search/status",
     "title": "Search Indexes",
-    "description": "Tells how many files the index of each project holds, how many are found by meaning, and how many were left out.",
+    "description": "Tells how the index of each project stands: whether it is on, its kinds, how many files it holds, whether it is being updated, and how many files failed.",
     "categories": ["Indexes"],
     "tags": ["indexes.inspect"],
     "keywords": ["index", "documents", "count"],
@@ -359,6 +359,28 @@
           "items": {
             "type": "object",
             "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "enum": ["words", "meaning", "parts"],
+                  "type": "string"
+                }
+              },
+              "extensions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "exclude": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "project": {
                 "type": "string"
               },
@@ -380,12 +402,23 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "parts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "working": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0
+              },
               "unread": {
                 "type": "integer",
                 "minimum": 0
               }
             },
-            "required": ["project", "documents", "blocks"]
+            "required": ["on", "kinds", "project", "documents", "blocks", "working"]
           }
         }
       },
@@ -404,7 +437,7 @@
     "kind": "command",
     "id": "org.statewalker.search/unread",
     "title": "Files Not Read",
-    "description": "Lists the files that the search can't find because their text could not be read, with the reason for each: scanned, protected, too large, damaged, or a kind without text.",
+    "description": "Lists the files that the search can't find because their text could not be read, with the reason for each: scanned, protected, too large, damaged, a kind without text, or an index step that failed.",
     "categories": ["Indexes"],
     "tags": ["indexes.inspect"],
     "keywords": ["missing", "failed", "skipped", "scanned", "index"],
@@ -458,7 +491,18 @@
                       "type": "string"
                     },
                     "reason": {
-                      "enum": ["kind", "scanned", "recognizing", "size", "protected", "unreadable"],
+                      "enum": [
+                        "kind",
+                        "scanned",
+                        "recognizing",
+                        "size",
+                        "protected",
+                        "unreadable",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "error": {
                       "type": "string"
                     }
                   },

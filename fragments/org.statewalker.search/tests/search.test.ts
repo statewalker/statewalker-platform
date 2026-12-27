@@ -345,7 +345,14 @@ test("the commands about indexes and searches are found by their tags", async ()
     (await ok(agent, FindCommands, { tags: [tag], limit: 50 })).commands
       .map((c: Json) => c.id.split("/")[1])
       .sort();
-  expect(await under("indexes")).toEqual(["reindex", "status", "unread"]);
+  expect(await under("indexes")).toEqual([
+    "create-index",
+    "reindex",
+    "remove-index",
+    "status",
+    "unread",
+    "update-index",
+  ]);
   expect(await under("indexes.inspect")).toEqual(["status", "unread"]);
   expect(await under("search")).toEqual(["block", "search"]);
 });

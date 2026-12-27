@@ -2,7 +2,7 @@
 // cut into pieces, then, each while its setting is on, the one of parts of words and the vectors.
 // They run as the runtime's own work and write through the server part (./server.ts).
 
-import type { Workspace } from "@statewalker/core.sdk";
+import { Projects, type Workspace } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
 import {
   PIECES,
@@ -12,7 +12,8 @@ import {
 } from "@statewalker/fragment.build/api";
 import { ID } from "./api.js";
 import { type IndexedBlock, indexed } from "./blocks.js";
-import type { ServerPart, Ways } from "./server.js";
+import { type Choice, choiceOf, takes } from "./choice.js";
+import type { Dropped, ServerPart, Ways } from "./server.js";
 
 export const WORDS_STEP = `${ID}/words`;
 export const PARTS_STEP = `${ID}/parts`;
@@ -27,8 +28,10 @@ const VERSION = "1";
 /** Blocks embedded in one call: another search gets in between. */
 const EMBEDDED = 32;
 
-/** The settings each workspace's steps were last made by. */
-export const takenWays = new WeakMap<Workspace, string>();
+/** The choice each project's steps were last made by, in a workspace. */
+const taken = new WeakMap<Workspace, Map<string, string>>();
+/** The choice that the steps of the project at `uri` were last made by, if they were. */
+export const takenChoice = (ws: Workspace, uri: string) => taken.get(ws)?.get(uri);
 
 /** What the steps work with: the server part and the settings, as the runtime. */
 export interface IndexStoreApi {
@@ -38,7 +41,8 @@ export interface IndexStoreApi {
 /** Internal to the fragment. */
 export const IndexStore = declare(ID).adapter<IndexStoreApi>("store");
 
-type TaskContext = Parameters<Awaited<ReturnType<StepSpec["builders"]>>[number]["run"]>[0];
+type BuilderDef = Awaited<ReturnType<StepSpec["builders"]>>[number];
+type TaskContext = Parameters<BuilderDef["run"]>[0];
 /** The step after the index of words that takes each file there once more. */
 const after = (
   { pieces }: StepTarget,
@@ -58,22 +62,45 @@ const after = (
 
 export function searchSteps(ws: Workspace): StepSpec[] {
   const store = () => ws.requireFor(IndexStore, undefined);
-  /** The settings the steps are made by, now. */
-  const taken = async () => {
-    const ways = await store().ways();
-    takenWays.set(ws, JSON.stringify(ways));
-    return ways;
+  /** The choice for a project, now. */
+  const chosen = async (uri: string): Promise<Choice> => {
+    const project = ws.registry.has(Projects.id)
+      ? (await ws.require(Projects).list()).find((p) => p.uri.replace(/\/+$/, "") === uri)
+      : undefined;
+    return choiceOf(project?.settings ?? {}, await store().ways());
+  };
+  /** The same, as what the project's steps are made by. */
+  const take = async ({ project }: StepTarget) => {
+    const choice = await chosen(project.uri);
+    if (!taken.has(ws)) taken.set(ws, new Map());
+    taken.get(ws)?.set(project.uri, JSON.stringify(choice));
+    return choice;
+  };
+  /** Dropped and turned on again while a project's chain was not open, a step looks unchanged
+   * there: its version tells how often that was. */
+  const again = async (project: string, which: Dropped) => {
+    const times = (await store().server.drops(project))[which];
+    return times ? `:${times}` : "";
   };
   return [
     {
       id: WORDS_STEP,
-      version: VERSION,
-      builders: ({ project, pieces }) => [
-        {
+      // other files to take: each is looked at again
+      version: async ({ uri }) => {
+        const { extensions, exclude } = await chosen(uri);
+        const files = extensions || exclude ? `:${JSON.stringify([extensions, exclude])}` : "";
+        return `${VERSION}${await again(uri, "all")}${files}`;
+      },
+      builders: async (target) => {
+        const { project, pieces } = target;
+        const choice = await take(target);
+        if (!choice.on) return [];
+        const words: BuilderDef = {
           id: WORDS_STEP,
           inputs: [PIECES],
           outputs: [WORDS_ROWS],
           async run(ctx) {
+            if (!takes(choice, ctx.key)) return store().server.remove(project.uri, ctx.key);
             const row = (await ctx.get(PIECES, ctx.key)) as PiecesRow | undefined;
             if (!row) return;
             const { sections, blocks } = indexed((await pieces(ctx.key)) ?? []);
@@ -82,28 +109,32 @@ export function searchSteps(ws: Workspace): StepSpec[] {
             ctx.emit(WORDS_ROWS, ctx.key, { rev } satisfies WordsRow);
           },
           dispose: (path) => store().server.remove(project.uri, path),
-        },
-      ],
+        };
+        return [words];
+      },
     },
     {
       id: PARTS_STEP,
-      // turned off and on again while a project's chain was not open, the step looks unchanged there
-      version: async () => `${VERSION}:${await store().server.drops()}`,
-      builders: async (target) =>
-        (await taken()).parts
+      version: async ({ uri }) => `${VERSION}:${(await store().server.drops(uri)).grams}`,
+      builders: async (target) => {
+        const { on, parts } = await take(target);
+        return on && parts
           ? after(target, PARTS_STEP, (path, rev, blocks) =>
               store().server.cut(target.project.uri, path, rev, blocks),
             )
-          : [],
+          : [];
+      },
     },
     {
       id: MEANING_STEP,
       // another model makes them all again
-      version: async () => `${VERSION}:${await store().server.model()}`,
+      version: async ({ uri }) =>
+        `${VERSION}:${await store().server.model()}${await again(uri, "vectors")}`,
       // a change waits for no more than two files
       batch: 2,
-      builders: async (target) =>
-        (await taken()).meaning && (await store().server.model())
+      builders: async (target) => {
+        const { on, meaning } = await take(target);
+        return on && meaning && (await store().server.model())
           ? after(target, MEANING_STEP, async (path, rev, blocks) => {
               const { server } = store();
               let from = 0;
@@ -114,7 +145,8 @@ export function searchSteps(ws: Workspace): StepSpec[] {
                 from += EMBEDDED;
               } while (from < blocks.length);
             })
-          : [],
+          : [];
+      },
     },
   ];
 }

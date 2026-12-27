@@ -11,12 +11,15 @@ import {
   type BlockText,
   type Hit,
   ID,
+  type IndexChoice,
+  type IndexKind,
   type IndexReport,
   type IndexStatus,
   MEANING,
   PARTS,
 } from "./api.js";
 import { sectionText, textsOf, untabled } from "./blocks.js";
+import { type Choice, kindsOf } from "./choice.js";
 import { type CommandQuery, commandText, type FoundCommand } from "./commands-index.js";
 import { type Indexes, indexesOf, type ProjectScope } from "./indexing.js";
 import { addressOf } from "./names.js";
@@ -36,6 +39,9 @@ export interface SearchIndexApi {
   ): Promise<Hit[]>;
   /** The indexes of `scopes`, counting only what the caller may read. */
   status(scopes: Scope[]): Promise<IndexStatus[]>;
+  /** Takes the choice for a project that its manifest holds now: what it leaves out is dropped,
+   * and what it adds is being made when this returns. */
+  chosen(scope: ProjectScope, dropped?: readonly IndexKind[]): Promise<IndexChoice>;
   /** A document's section with its text; undefined when the caller may not read it. */
   block(project: string, path: string, key?: string): Promise<BlockText | undefined>;
   /** Has the projects read ahead of their first use, where search by meaning is on and there is a
@@ -102,6 +108,14 @@ async function waysOf(f: { setting(key: Way): Promise<unknown> }): Promise<Ways>
 }
 type Way = typeof MEANING | typeof PARTS;
 
+/** A choice as commands answer it. */
+const choiceShown = (choice: Choice | undefined): IndexChoice => ({
+  on: !!choice?.on,
+  kinds: choice ? kindsOf(choice) : [],
+  ...(choice?.extensions ? { extensions: choice.extensions } : {}),
+  ...(choice?.exclude ? { exclude: choice.exclude } : {}),
+});
+
 /** The start of a section's piece, as the snippet of one found by its meaning only. */
 const startOf = (text: string) => {
   const plain = text.slice(0, 1000).replace(/\s+/g, " ").trim();
@@ -120,6 +134,15 @@ export const searchIndex = () =>
      * a folder and not the project around it, which the chain answers nothing of. */
     const products = () => f.workspace.requireFor(Products, undefined);
     const indexes = (): Indexes => indexesOf(f.workspace, f.asRuntime().server);
+    const choices = async () => indexes().heed(await waysOf(f));
+    /** Each with the ways that are on for its project. */
+    const withWays = (scopes: Scope[], all: Map<string, Choice>) =>
+      scopes.map((scope) => {
+        const choice = all.get(scope.project);
+        if (!choice) return scope;
+        const { meaning, parts } = choice;
+        return { ...scope, ways: { meaning, parts } };
+      });
     /** What the chain has of the sections found: their snippets and texts. */
     const filled = async (found: FoundSection[], withText: boolean): Promise<Hit[]> => {
       const read = new Map<string, ReturnType<typeof piecesOf>>();
@@ -150,11 +173,38 @@ export const searchIndex = () =>
     return {
       visible: (uris) => f.server.visible(uris),
       search: async (scopes, query, { text, ...options }) =>
-        filled(await f.server.search(scopes, query, { ...options, ways: await waysOf(f) }), !!text),
+        filled(
+          await f.server.search(withWays(scopes, await choices()), query, {
+            ...options,
+            ways: await waysOf(f),
+          }),
+          !!text,
+        ),
       status: async (scopes) => {
-        const ways = await waysOf(f);
-        await indexes().heed(ways);
-        return f.server.status(scopes, ways);
+        const all = await choices();
+        const counted = await f.server.status(withWays(scopes, all), await waysOf(f));
+        return Promise.all(
+          counted.map(async ({ parts, ...count }) => {
+            const choice = all.get(count.project);
+            const { working } = await products().state(count.project);
+            return {
+              ...count,
+              ...choiceShown(choice),
+              ...(parts === undefined ? {} : { parts }),
+              working: !!choice?.on && working,
+            };
+          }),
+        );
+      },
+      chosen: async (scope, dropped) => {
+        const { server } = f.asRuntime();
+        const choice = (await choices()).get(scope.project);
+        if (dropped?.includes("meaning")) await server.dropVectors(scope.project);
+        if (choice?.on)
+          void indexes()
+            .ready([scope], await waysOf(f))
+            .catch((e) => console.error(`${scope.project}: its index is not made:`, e));
+        return choiceShown(choice);
       },
       block: async (project, path, key) => {
         const uri = addressOf(`${project}/${path}`);
@@ -166,7 +216,7 @@ export const searchIndex = () =>
         const { title, place } = found;
         return { ...place, key: found.key, title, uri, project, path, text: sectionText(found) };
       },
-      start: async () => indexes().ahead(await waysOf(f)),
+      start: () => indexes().ahead(() => waysOf(f)),
       ready: async (scopes) => indexes().ready(scopes, await waysOf(f)),
       reindex: async (scope, prefix, force) =>
         indexes().reindex(scope, await waysOf(f), prefix, force),

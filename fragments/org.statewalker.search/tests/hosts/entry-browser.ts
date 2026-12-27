@@ -96,8 +96,8 @@ async function run() {
       ...(principal ? { principal } : {}),
     });
   const ways = { meaning: false, parts: true };
-  await call("follow", [ways]);
   const project = "resource://notes";
+  await call("follow", [[{ project, on: true, parts: true }]]);
   for (const { file: f, blocks } of [
     file("guide/setup.md", {
       Install: "Run it.",

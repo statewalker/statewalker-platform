@@ -49,6 +49,8 @@ interface StoredFile {
 export interface Scope {
   project: string;
   prefix: string;
+  /** The ways to find that are on for the project; those of the question when absent. */
+  ways?: Ways;
 }
 
 export interface SearchOptions {
@@ -57,6 +59,12 @@ export interface SearchOptions {
   /** Which ways to find by, beside the words. */
   ways: Ways;
 }
+
+/** What is counted of an index: how many of its documents its other two hold, where they are on. */
+export type Counted = Pick<
+  IndexStatus,
+  "project" | "documents" | "blocks" | "indexed" | "meaning"
+> & { parts?: number };
 
 /** The ways to find beside the words, on or off (the settings). */
 export interface Ways {
@@ -91,7 +99,8 @@ const FORMAT = 2;
  * were last looked at (`scanned/<project>`). Its index of vectors with its model
  * (`vectors/<project>`), its index of parts of words (`grams/<project>`), and the number of each
  * file in them (`embedded/…`, `cut/…`, by `file`'s keys). How often the indexes of parts of words
- * were dropped (`drops`). The commands in their index by id, as they were put (`command/…`), and that
+ * were dropped (`drops`), and, of one project, all its indexes or one of them (`dropped/<which>/<project>`).
+ * The commands in their index by id, as they were put (`command/…`), and that
  * index with the model of its vectors, "" for none (`commands`). The maps `doc`, `pending` and `behind`
  * are those of the form before `FORMAT` 2. */
 const state = {
@@ -115,6 +124,7 @@ const state = {
   cut: s.map(s.integer()),
   rev: s.integer({ default: 0 }),
   drops: s.integer({ default: 0 }),
+  dropped: s.map(s.integer()),
   command: s.map(s.string()),
   commands: s.object({ name: s.string(), model: s.string() }, { default: { name: "", model: "" } }),
   format: s.integer({ default: 0 }),
@@ -277,6 +287,18 @@ async function drop(ctx: Ctx, project: string): Promise<void> {
   state.map("index").delete(project);
   await dropOther(ctx, project, "vectors");
   await dropOther(ctx, project, "grams");
+}
+
+/** What of a project's indexes was dropped to be made anew if it is turned on again. */
+export type Dropped = "all" | "vectors" | "grams";
+const droppedKey = (which: Dropped, project: string) => `${which}/${encodeURIComponent(project)}`;
+/** Drops a project's indexes, or one of the others, counted first: a stop on the way leaves them to
+ * be made again all the same. */
+async function dropCounted(ctx: Ctx, project: string, which: Dropped): Promise<void> {
+  const dropped = ctx.state.map("dropped");
+  const key = droppedKey(which, project);
+  dropped.put(key, (dropped.get(key) ?? 0) + 1);
+  await (which === "all" ? drop(ctx, project) : dropOther(ctx, project, which));
 }
 
 /** Whether a step may go on with a file: it is still the one it was given. */
@@ -669,40 +691,61 @@ export const server = defineServer(
       }),
     /** The model the application ships for search by meaning, if any. */
     model: async (ctx: Ctx): Promise<string | undefined> => (await modelOf(ctx.shipped))?.id,
-    /** The ways to find beside the words, as set now: the indexes of parts of words are dropped when
-     * they are off. */
-    follow: async (ctx: Ctx, { parts }: Ways): Promise<void> => {
-      if (parts || !ctx.state.map("grams").list().length) return;
+    /** Drops what the choices of these projects leave out: all the indexes of one that is off, and
+     * the index of parts of words, five times as large as the texts, where that is off. */
+    follow: async (
+      ctx: Ctx,
+      projects: { project: string; on: boolean; parts: boolean }[],
+    ): Promise<void> => {
+      const { state } = ctx;
+      const work = projects.flatMap(({ project, on, parts }): [string, Dropped][] => {
+        if (!on)
+          return typeof state.map("index").get(project) === "string" ? [[project, "all"]] : [];
+        return parts || state.map("grams").get(project) === undefined ? [] : [[project, "grams"]];
+      });
+      if (!work.length) return;
       await serial(ctx, async () => {
-        // first: a stop on the way leaves them to be made again all the same
-        ctx.state.put("drops", ctx.state.get("drops") + 1);
-        for (const [project] of ctx.state.map("grams").list())
-          await dropOther(ctx, project, "grams");
+        for (const [project, which] of work) await dropCounted(ctx, project, which);
       });
     },
-    /** How often the indexes of parts of words were dropped: each time, all files are to be put in
-     * them again. */
-    drops: (ctx: Ctx): number => ctx.state.get("drops"),
+    /** Drops a project's vectors: made again when search by meaning is turned on again. */
+    dropVectors: (ctx: Ctx, project: string): Promise<void> =>
+      serial(ctx, () => dropCounted(ctx, project, "vectors")),
+    /** How often each of a project's indexes was dropped: each time, all files are to be put in it
+     * again. */
+    drops: ({ state }: Ctx, project: string): Record<Dropped, number> => {
+      const count = (which: Dropped) => state.map("dropped").get(droppedKey(which, project)) ?? 0;
+      const all = count("all");
+      return {
+        all,
+        vectors: all + count("vectors"),
+        grams: state.get("drops") + all + count("grams"),
+      };
+    },
     /** Notes when a project's files were last looked at. */
     scanned: (ctx: Ctx, project: string, at: number): Promise<void> =>
       serial(ctx, async () => ctx.state.map("scanned").put(project, at)),
     /** The projects that have an index. */
     indexed: (ctx: Ctx): string[] => indexNames(ctx).map(([project]) => project),
-    /** Which of `projects` have files that `ways` don't find yet, or none that was ever looked for. */
-    late: async (ctx: Ctx, projects: string[], ways: Ways): Promise<string[]> => {
+    /** Which projects have files that their ways don't find yet, or none that was ever looked for. */
+    late: async (ctx: Ctx, projects: { project: string; ways: Ways }[]): Promise<string[]> => {
       const { state } = ctx;
-      const model = ways.meaning ? (await modelOf(ctx.shipped))?.id : undefined;
-      if (!model && !ways.parts) return [];
-      return projects.filter((project) => {
-        if (state.map("scanned").get(project) === undefined) return model !== undefined;
+      const id = projects.some((p) => p.ways.meaning)
+        ? (await modelOf(ctx.shipped))?.id
+        : undefined;
+      return projects.flatMap(({ project, ways }) => {
+        const model = ways.meaning ? id : undefined;
+        if (!model && !ways.parts) return [];
+        if (state.map("scanned").get(project) === undefined) return model ? [project] : [];
         const made = [
           ...(model ? [state.map("embedded")] : []),
           ...(ways.parts ? [state.map("cut")] : []),
         ].map((map) => new Map(map.list(filePrefix(project))));
-        return state
+        const behind = state
           .map("file")
           .list(filePrefix(project))
           .some(([key, { rev }]) => made.some((m) => m.get(key) !== rev));
+        return behind ? [project] : [];
       });
     },
     /** How a project's index differs from `known`, the files the chain has put there with their
@@ -724,9 +767,9 @@ export const server = defineServer(
           if (!projects.includes(project)) await drop(ctx, project);
       }),
     /** The indexes as the caller sees them: only the files they may read are counted. */
-    status: async (ctx: Ctx, scopes: Scope[], ways: Ways): Promise<IndexStatus[]> => {
+    status: async (ctx: Ctx, scopes: Scope[], ways: Ways): Promise<Counted[]> => {
       const { state, access } = ctx;
-      const model = ways.meaning
+      const id = scopes.some((s) => (s.ways ?? ways).meaning)
         ? (await modelOf(ctx.shipped).catch(() => undefined))?.id
         : undefined;
       const files = scopes.map((scope) => ({ scope, files: filesOf(ctx, scope) }));
@@ -734,13 +777,15 @@ export const server = defineServer(
         files.map((f) => uriOf(scope.project, f.path)),
       );
       const allowed = await access.check(uris);
-      return files.map(({ scope: { project }, files }) => {
+      return files.map(({ scope: { project, ways: own = ways }, files }) => {
+        const model = own.meaning ? id : undefined;
         const seen = files.filter((f) => allowed[uriOf(project, f.path)] !== "hidden");
         const indexed = state.map("scanned").get(project);
         const made =
           model && state.map("vectors").get(project)?.model === model
             ? new Map(state.map("embedded").list(filePrefix(project)))
             : undefined;
+        const cut = own.parts ? new Map(state.map("cut").list(filePrefix(project))) : undefined;
         return {
           project,
           documents: seen.length,
@@ -748,6 +793,9 @@ export const server = defineServer(
           ...(indexed ? { indexed } : {}),
           ...(model
             ? { meaning: seen.filter((f) => made?.get(fileKey(project, f.path)) === f.rev).length }
+            : {}),
+          ...(own.parts
+            ? { parts: seen.filter((f) => cut?.get(fileKey(project, f.path)) === f.rev).length }
             : {}),
         };
       });
@@ -766,7 +814,8 @@ export const server = defineServer(
       options: SearchOptions,
     ): Promise<FoundSection[]> => {
       const limit = Math.max(0, options.limit);
-      const { meaning, parts } = options.ways;
+      const having = (way: keyof Ways) => scopes.filter((s) => (s.ways ?? options.ways)[way]);
+      const [meaning, parts] = [having("meaning"), having("parts")];
       const may = readable(ctx);
       // a section may be found by several of its pieces
       const deep = Math.max(limit, FUSED);
@@ -775,11 +824,11 @@ export const server = defineServer(
         console.error(`Search by ${way} failed:`, e);
         return [];
       };
-      const near = meaning
-        ? await byMeaning(ctx, scopes, query, options, deep, may).catch(missed("meaning"))
+      const near = meaning.length
+        ? await byMeaning(ctx, meaning, query, options, deep, may).catch(missed("meaning"))
         : [];
-      const within = parts
-        ? await byParts(ctx, scopes, query, options, deep, may).catch(missed("parts of words"))
+      const within = parts.length
+        ? await byParts(ctx, parts, query, options, deep, may).catch(missed("parts of words"))
         : [];
       const several = near.length + within.length > 0;
       const words = await byWords(ctx, scopes, query, options, deep, may);

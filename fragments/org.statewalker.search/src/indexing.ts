@@ -13,8 +13,9 @@ import { Products } from "@statewalker/fragment.build/api";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import type { IndexReport } from "./api.js";
 import { at } from "./blocks.js";
+import { type Choice, choiceOf } from "./choice.js";
 import type { ServerPart, Ways } from "./server.js";
-import { PARTS_STEP, takenWays, WORDS_ROWS, WORDS_STEP, type WordsRow } from "./steps.js";
+import { PARTS_STEP, takenChoice, WORDS_ROWS, WORDS_STEP, type WordsRow } from "./steps.js";
 
 /** How long a search waits for the index of parts of words (ms): made anew it takes long, and the
  * words are found meanwhile. */
@@ -25,6 +26,8 @@ export interface ProjectScope {
   /** Its folder's URI (`resource://<mount>[/<path>]`): the index's name. */
   project: string;
   mount: Mount;
+  /** What its manifest or declaration sets for it. */
+  settings: Record<string, unknown>;
 }
 
 const trim = (uri: string) => uri.replace(/\/+$/, "");
@@ -32,16 +35,16 @@ const trim = (uri: string) => uri.replace(/\/+$/, "");
 /** Every index's scope: the projects, and each mount's root unless a project is there. */
 export async function scopesOf(ws: Workspace): Promise<ProjectScope[]> {
   const projects = ws.registry.has(ProjectsToken.id)
-    ? (await ws.require(ProjectsToken).list()).map((p) => trim(p.uri))
-    : [];
+    ? new Map((await ws.require(ProjectsToken).list()).map((p) => [trim(p.uri), p.settings]))
+    : new Map<string, Record<string, unknown>>();
   const out: ProjectScope[] = [];
   for (const mount of ws.mounts()) {
     if (!mount.get(ProjectFiles)?.files) continue;
     const root = trim(mount.root);
-    const mine = projects.filter((p) => p === root || p.startsWith(`${root}/`));
+    const mine = [...projects.keys()].filter((p) => p === root || p.startsWith(`${root}/`));
     const roots = mine.includes(root) ? mine : [root, ...mine];
     for (const project of roots) {
-      out.push({ project, mount });
+      out.push({ project, mount, settings: projects.get(project) ?? {} });
     }
   }
   return out.sort((a, b) => a.project.localeCompare(b.project));
@@ -76,7 +79,8 @@ export class Indexes {
   #server: ServerPart;
   /** When each project's files were looked at, as far as its index was compared with them. */
   #compared = new Map<string, number>();
-  #ways: string | undefined;
+  /** The choice for each project, as last heeded. */
+  #choices = new Map<string, string>();
   /** The projects the chain works on since this wake: it follows their files by itself. */
   #followed = new Set<string>();
   #tidied = false;
@@ -96,23 +100,50 @@ export class Indexes {
     return new Map(rows.filter((r) => at(prefix)(r.path)).map((r) => [r.path, r.value.rev]));
   }
 
-  /** Takes the settings: turned on or off, a way to find is a step more or less. */
-  async heed(ways: Ways): Promise<void> {
-    const now = JSON.stringify(ways);
-    if (this.#ways === now) return;
-    const first = this.#ways === undefined;
-    this.#ways = now;
+  /** Takes the choices for the projects as they are now: the settings and the manifests. Turned on
+   * or off, an index is a step more or less. */
+  async heed(ways: Ways): Promise<Map<string, Choice>> {
+    const choices = new Map<string, Choice>();
+    /** Those that are new here, or have another choice; those whose steps were made by another. */
+    const others: string[] = [];
+    let stale = false;
+    for (const { project, settings } of await scopesOf(this.#ws)) {
+      const choice = choiceOf(settings, ways);
+      choices.set(project, choice);
+      const [now, before] = [JSON.stringify(choice), this.#choices.get(project)];
+      if (now === before) continue;
+      this.#choices.set(project, now);
+      others.push(project);
+      stale ||= before !== undefined || (takenChoice(this.#ws, project) ?? now) !== now;
+    }
+    if (!others.length) return choices;
+    const drops = () =>
+      this.#server.follow(
+        others.map((project) => {
+          const { on, parts } = choices.get(project) as Choice;
+          return { project, on, parts };
+        }),
+      );
     // before the steps run again: what is dropped after is lost
-    await this.#server.follow(ways);
-    if (!first || takenWays.get(this.#ws) !== now) this.#products.refresh();
+    await drops();
+    if (!stale) return choices;
+    this.#products.refresh();
+    // a file being put meanwhile, by the steps as they were, made an index that is off: read once
+    // that is done
+    const off = others.filter((project) => !choices.get(project)?.on);
+    for (const project of off) await this.#products.rows(project, WORDS_ROWS);
+    if (off.length) await drops();
+    return choices;
   }
 
   /** The indexes `scopes` names, up to date with their files. */
   async ready(scopes: readonly ProjectScope[], ways: Ways): Promise<void> {
-    await this.heed(ways);
+    const choices = await this.heed(ways);
     for (const scope of scopes) {
+      const choice = choices.get(scope.project);
+      if (!choice?.on) continue;
       await this.#bring(scope);
-      if (!ways.parts) continue;
+      if (!choice.parts) continue;
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
         this.#products
@@ -163,16 +194,15 @@ export class Indexes {
   }
 
   /** Has the chain work on the projects that need it now, and on those made later. */
-  async ahead(ways: Ways): Promise<void> {
-    await this.heed(ways);
+  async ahead(ways: () => Promise<Ways>): Promise<void> {
     if (this.#ws.registry.has(ProjectChanges.id))
       this.#ws.require(ProjectChanges).subscribe(({ uris }) => {
-        // a change there may make a project
+        // a change there may make a project, or choose another index for one
         if (uris.some((u) => u.split("/").includes(".project")))
-          void this.#first().catch((e) => console.error("indexing a new project failed:", e));
+          void this.#first(ways).catch((e) => console.error("indexing a new project failed:", e));
         void this.#follow(uris).catch((e) => console.error("indexing a change failed:", e));
       });
-    await this.#first();
+    await this.#first(ways);
   }
 
   /** Has the chain work on the projects of the files that changed, where there is an index: it
@@ -188,6 +218,7 @@ export class Indexes {
     const asleep = [...new Set(changed)].filter((s) => !this.#followed.has(s.project));
     if (!asleep.length) return;
     const indexed = new Set(await this.#server.indexed());
+    // one that is off has none
     for (const scope of asleep)
       if (indexed.has(scope.project))
         await this.#bring(scope).catch((e) =>
@@ -195,21 +226,23 @@ export class Indexes {
         );
   }
 
-  async #first(): Promise<void> {
-    if (!this.#ways) return;
-    const ways = JSON.parse(this.#ways) as Ways;
-    const scopes = await scopesOf(this.#ws);
+  async #first(ways: () => Promise<Ways>): Promise<void> {
+    const choices = await this.heed(await ways());
+    const on = [...choices].filter(([, choice]) => choice.on);
     const late = await this.#server.late(
-      scopes.map((s) => s.project),
-      ways,
+      on.map(([project, { meaning, parts }]) => ({ project, ways: { meaning, parts } })),
     );
-    for (const scope of scopes) if (late.includes(scope.project)) await this.#bring(scope);
+    for (const scope of await scopesOf(this.#ws))
+      if (late.includes(scope.project)) await this.#bring(scope);
   }
 
   /** Looks at the files at or under `prefix` now (all: a scan), and says what changed. */
   async reindex(scope: ProjectScope, ways: Ways, prefix = "", force = false): Promise<Synced> {
     const { project } = scope;
-    await this.heed(ways);
+    if (!(await this.heed(ways)).get(project)?.on) {
+      const paths = { documents: [], added: [], updated: [], removed: [] };
+      return { project, documents: 0, added: 0, updated: 0, removed: 0, paths };
+    }
     const before = await this.#rows(scope, prefix);
     const again = { ...(prefix ? { path: prefix } : {}), ...(force ? { force } : {}) };
     await this.#products.ready(project, [WORDS_STEP, PARTS_STEP], again);

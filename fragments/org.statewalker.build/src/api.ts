@@ -332,8 +332,8 @@ export interface StepSpec {
   id: string;
   /** Its code's version (and its settings'): a new one runs its builders again, and what depends
    * on them only where the result is another. A function is asked each time the chain is opened
-   * (the runtime woke, or `Products.refresh`). */
-  version?: string | (() => Promise<string>);
+   * (the runtime woke, or `Products.refresh`), and told which project it is opened for. */
+  version?: string | ((project: StepTarget["project"]) => Promise<string>);
   /** How many of a builder's tasks run as one piece of work, 1 to 32 (32 when absent): fewer for
    * slow ones, since a change waits for all of them. */
   batch?: number;
@@ -364,6 +364,8 @@ export interface ProductsState {
   scanned?: number;
   /** It has more files than a scan takes: the products are not of all of them. */
   partial: boolean;
+  /** Its files are read, or its steps run, now. */
+  working: boolean;
 }
 
 /** The chain's products as a caller reads them: rows and files they may not see left out. A

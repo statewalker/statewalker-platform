@@ -2432,6 +2432,10 @@
     "kind": "adapter",
     "id": "system.files/changes"
   },
+  "ProjectManifests": {
+    "kind": "adapter",
+    "id": "system.files/manifests"
+  },
   "ProjectFiles": {
     "kind": "adapter",
     "id": "system.files/project"

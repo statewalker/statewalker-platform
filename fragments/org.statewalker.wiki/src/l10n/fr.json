@@ -45,6 +45,7 @@
   "viewer.size": "trop volumineux",
   "viewer.unread": "Fichiers non lus : {count}",
   "viewer.unreadable": "son texte ne peut pas être lu ici",
+  "viewer.failed": "n'a pas pu être mis dans un index",
   "viewer.notCovered": "Documents non lus : {count}. La réponse n’en tient pas compte.",
   "viewer.nothing": "Aucun résultat.",
   "views.ask-result": "Réponse des wikis",

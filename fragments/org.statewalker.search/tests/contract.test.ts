@@ -17,10 +17,11 @@ test("the fragment is org.statewalker.search, its api's ID", () => {
   expect(fragment.id).toBe(api.ID);
 });
 
-test("every command is under the fragment's id; agents get only reads", () => {
+test("every command is under the fragment's id; agents write only a project's choice of index", () => {
   for (const c of commands()) {
     expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
-    if ((c.expose ?? []).includes("agent")) expect(c.access).toBe("read");
+    if ((c.expose ?? []).includes("agent"))
+      expect(c.access, String(c.id)).toBe(/-index$/.test(String(c.id)) ? "write" : "read");
   }
   for (const token of [api.Search, api.Status, api.Unread, api.Reindex, api.GetBlock])
     expect(token.expose, token.id).toEqual(["agent", "mcp"]);
@@ -34,6 +35,9 @@ test("a command that agents may ask for says what it does and which group it is 
     api.Reindex,
     api.GetBlock,
     api.FindCommands,
+    api.CreateIndex,
+    api.UpdateIndex,
+    api.RemoveIndex,
   ]) {
     expect(token.description, token.id).toBeTruthy();
     expect(token.categories, token.id).toHaveLength(1);

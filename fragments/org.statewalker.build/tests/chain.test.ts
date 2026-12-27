@@ -440,7 +440,11 @@ test("files that never have text take no room of the others, and are not opened"
   expect(Object.keys(content)).toHaveLength(3);
   const state = () =>
     a.ok<{ scanned?: number; partial: boolean }>(a.alice, State, { project: PLACE });
-  expect(await state()).toEqual({ scanned: expect.any(Number), partial: true });
+  expect(await state()).toEqual({
+    scanned: expect.any(Number),
+    partial: true,
+    working: expect.any(Boolean),
+  });
   LIMITS.files = 10;
   await ready(a, undefined, PLACE, {});
   expect(await state()).toMatchObject({ partial: false });

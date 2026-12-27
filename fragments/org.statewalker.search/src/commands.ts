@@ -11,19 +11,23 @@ import {
   commandCard,
   fail,
   isUnderTag,
+  Projects,
   Views,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { CONTENT, type ContentRow, Products } from "@statewalker/fragment.build/api";
+import { ProjectManifests } from "@statewalker/system.files/api";
 import { CommandIndex, SearchIndex } from "./adapter.js";
 import {
   COMMANDS_LIMIT,
+  CreateIndex,
   FindCommands,
   GetBlock,
   type IndexReport,
   LIMIT,
   MAX_UNREAD,
   Reindex,
+  RemoveIndex,
   SEARCH_TYPE,
   Search,
   ShowSearch,
@@ -32,8 +36,10 @@ import {
   Unread,
   type UnreadFiles,
   type UnreadReason,
+  UpdateIndex,
 } from "./api.js";
 import { at, extensionOf } from "./blocks.js";
+import { type Change, changed } from "./choice.js";
 import type { FoundBy } from "./commands-index.js";
 import { type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
 import { addressOf, nameOf } from "./names.js";
@@ -137,6 +143,47 @@ function leftOut(ctx: Ctx, extensions?: readonly string[]) {
   };
 }
 
+/** How many files of a project under a folder of it a step failed on, and their errors, as the caller
+ * sees them. */
+async function failedIn(ctx: Ctx, project: string, prefix: string) {
+  const products = ctx.workspace.requireFor(Products, undefined);
+  const failures = (await products.failures(project)).filter((f) => at(prefix)(f.path));
+  const address = (path: string) => addressOf(`${project}/${path}`);
+  const seen = new Set(await ctx.get(SearchIndex).visible(failures.map((f) => address(f.path))));
+  // a file may fail in several steps: told once
+  return new Map(
+    failures.filter((f) => seen.has(address(f.path))).map(({ path, error }) => [path, error]),
+  );
+}
+
+/** Changes what the index of the project a caller names is made of, in its manifest. */
+async function choose(
+  ctx: Ctx,
+  token: typeof CreateIndex | typeof UpdateIndex | typeof RemoveIndex,
+  name: string,
+  change: Change,
+) {
+  const wanted = name.replace(/\/+$/, "");
+  const projects = ctx.workspace.registry.has(Projects.id)
+    ? await ctx.get(Projects).list(ctx.caller ? { caller: ctx.caller } : {})
+    : [];
+  const uri = projects
+    .find((p) => p.name === wanted || p.uri.replace(/\/+$/, "") === wanted)
+    ?.uri.replace(/\/+$/, "");
+  const scope = (await scopesOf(ctx.workspace)).find((s) => s.project === uri);
+  if (!uri || !scope) return fail(token, "not-a-project", {});
+  const index = ctx.get(SearchIndex);
+  if (token.id === UpdateIndex.id) {
+    const [status] = await index.status([{ project: uri, prefix: "" }]);
+    if (!status?.on) return fail(UpdateIndex, "no-index", {});
+  }
+  const refused = await ctx.workspace
+    .require(ProjectManifests)
+    .update(uri, (manifest) => changed(manifest, change), ctx.caller ? { caller: ctx.caller } : {});
+  if (refused) return fail(token, refused, {});
+  return { index: { project: uri, ...(await index.chosen(scope, change.without)) } };
+}
+
 /** The categories of `commands`, by name, with the tags and the number of those of each. */
 function categoriesOf(commands: readonly Command[]) {
   const names = [...new Set(commands.flatMap((c) => c.categories ?? []))].sort();
@@ -165,6 +212,10 @@ export const commands = () => [
     const found = await inFolders(ctx, Status, folders ?? [under]);
     const indexes = await ctx.get(SearchIndex).status(plain(found));
     const leftOf = unread && leftOut(ctx, unread);
+    const failuresOf = async (project: string, prefix: string) => {
+      const failed = (await failedIn(ctx, project, prefix)).size;
+      return failed ? { failed } : {};
+    };
     return {
       indexes: await Promise.all(
         indexes.map(async (status, i) => {
@@ -174,6 +225,7 @@ export const commands = () => [
             ...(folders ? { folder } : {}),
             // a number alone: `unread` names them
             ...(leftOf && scope ? { unread: (await leftOf(scope.project, prefix)).length } : {}),
+            ...(await failuresOf(status.project, prefix)),
           };
         }),
       ),
@@ -186,6 +238,12 @@ export const commands = () => [
     for (const { scope, prefix, folder } of await inFolders(ctx, Unread, folders ?? [under])) {
       const { project } = scope;
       const files = await leftOf(project, prefix);
+      const left = new Set(files.map((f) => f.path));
+      const kinds = extensions?.map((e) => e.replace(/^\./, "").toLowerCase());
+      for (const [path, error] of await failedIn(ctx, project, prefix))
+        if (!left.has(path) && (!kinds || kinds.includes(extensionOf(path))))
+          files.push({ path, reason: "failed", error });
+      files.sort((a, b) => a.path.localeCompare(b.path));
       indexes.push({
         project,
         ...(folders ? { folder } : {}),
@@ -230,6 +288,18 @@ export const commands = () => [
     }
     return { indexes: reports };
   }),
+  command(CreateIndex, (ctx, { project, ...choice }) =>
+    choose(ctx, CreateIndex, project, { on: true, ...choice }),
+  ),
+  command(UpdateIndex, (ctx, { project, ...choice }) => choose(ctx, UpdateIndex, project, choice)),
+  command(RemoveIndex, (ctx, { project, kinds }) =>
+    choose(
+      ctx,
+      RemoveIndex,
+      project,
+      !kinds || kinds.includes("words") ? { on: false } : { without: kinds },
+    ),
+  ),
   command(GetBlock, async (ctx, { uri, key }) => {
     const found = scopeOf(await scopesOf(ctx.workspace), nameOf(ctx.workspace, uri) ?? "");
     if (!found?.path) return {};
