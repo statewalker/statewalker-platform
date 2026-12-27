@@ -72,8 +72,16 @@ export interface ChainStore {
 /** A place used after its last scan is this old (ms) is scanned again: what changed outside the
  * runtime with no watcher reporting it. The most files a place holds (those that never have text,
  * as pictures, don't count), how long the runtime works
- * before a job goes on, and how long one step of that job does (a test changes them). */
-export const LIMITS = { rescanMs: 60_000, files: 5000, budgetMs: 3000, stepMs: 2000 };
+ * before a job goes on, and how long one step of that job does. How often a file refused as busy is
+ * asked for again, and for how long (a test changes them). */
+export const LIMITS = {
+  rescanMs: 60_000,
+  files: 5000,
+  budgetMs: 3000,
+  stepMs: 2000,
+  busyMs: 200,
+  busyFor: 120_000,
+};
 /** Tasks committed together. */
 const BATCH = 32;
 /** How many names a scan looks at, for each file a place may hold. */
@@ -1001,8 +1009,20 @@ class Kept {
   }
 }
 
-/** A file's sections, or why it has none (neither: the file is gone). */
-async function extract(
+/** A file's sections, or why it has none (neither: the file is gone). One refused because too many
+ * are being read now is asked for again: the chain itself asks for several at once. */
+async function extract(ws: Workspace, uri: string): ReturnType<typeof extractNow> {
+  const end = Date.now() + LIMITS.busyFor;
+  for (;;) {
+    const read = await extractNow(ws, uri);
+    if (read.unread !== "busy") return read;
+    // no fact about the file, so not kept as one: a failed task runs again in the next wake
+    if (Date.now() >= end) throw new Error(`${uri} was not read: too many files are being read`);
+    await new Promise((next) => setTimeout(next, LIMITS.busyMs));
+  }
+}
+
+async function extractNow(
   ws: Workspace,
   uri: string,
 ): Promise<{ sections?: StoredSection[]; unread?: Unread }> {

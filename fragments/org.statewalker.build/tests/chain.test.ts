@@ -36,6 +36,7 @@ import steps, {
   Replaced,
   Rows,
   ran,
+  reader,
   State,
   stored,
   WORDS,
@@ -58,6 +59,7 @@ beforeEach(() => {
     batch: undefined,
     off: false,
   });
+  Object.assign(reader, { reads: 0, refused: 0, stuck: false });
 });
 afterEach(async () => {
   Object.assign(LIMITS, limits);
@@ -116,6 +118,30 @@ test("each file is read through its adapter, cut into pieces, and given to the n
   ]);
   expect(pieces?.[1]).toMatchObject({ section: "two", part: 0, title: "Two" });
   expect(pieces?.[1]?.text).toContain("gamma");
+});
+
+test("a file refused as busy is read once there is room", async () => {
+  LIMITS.busyMs = 5;
+  const names = Array.from({ length: 12 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  await ready(a);
+  expect(reader.refused).toBeGreaterThan(0);
+  const read = await rows(a, CONTENT);
+  for (const name of names) expect(read[name]).toEqual({ hash: expect.any(String), sections: 1 });
+});
+
+test("one that stays busy fails, and is read in the next wake", async () => {
+  Object.assign(LIMITS, { busyMs: 5, busyFor: 50 });
+  reader.stuck = true;
+  const a = await site({ "f.one": "x" }, mkdtempSync(join(tmpdir(), "chain-busy-")));
+  await ready(a);
+  expect(await rows(a, CONTENT)).toEqual({});
+  const { failures } = await a.ok<{ failures: unknown[] }>(a.alice, Failures, { project: PLACE });
+  expect(failures).toEqual([expect.objectContaining({ path: "f.one" })]);
+  reader.stuck = false;
+  await a.restart();
+  await ready(a);
+  expect(await rows(a, CONTENT)).toEqual({ "f.one": { hash: expect.any(String), sections: 1 } });
 });
 
 test("a change runs its own steps only; a removed file leaves nothing", async () => {
