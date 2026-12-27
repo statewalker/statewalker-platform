@@ -267,6 +267,71 @@ test("a slow step's small batches let a change through between them", async () =
   expect(ran.filter(letters)).toHaveLength(6);
 });
 
+const slow = (n: number) =>
+  Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${10 + i}.one`, "x"]));
+/** How many of the slow files were read when the next steps had the note `path`. */
+async function readBefore(a: App, path: string): Promise<number> {
+  await until(async () => path in (await rows(a, "words")));
+  return Object.keys(await rows(a, CONTENT)).filter((f) => f.endsWith(".one")).length;
+}
+
+test("a file changed while many slow ones are read goes through every step before them", async () => {
+  reader.takes = 100;
+  const a = await site({ ...slow(20), "z.md": "# Z\n" });
+  const done = ready(a);
+  await until(async () => reader.reads > 0);
+  await a.write(a.alice, `${SITE}/z.md`, "# Z\n\nchanged\n");
+  expect(await readBefore(a, "z.md")).toBeLessThan(12);
+  // and one that is new
+  await a.write(a.alice, `${SITE}/zz.md`, "# New\n");
+  expect(await readBefore(a, "zz.md")).toBeLessThan(20);
+  await done;
+  await ready(a);
+  expect(Object.keys(await rows(a, "words"))).toHaveLength(22);
+  expect(await rows(a, "letters")).toEqual(
+    Object.fromEntries(Object.keys(await rows(a, "words")).map((p) => [p, expect.any(Number)])),
+  );
+});
+
+test("the last one changed comes first, however many changed before it", async () => {
+  reader.takes = 60;
+  const a = await site({ "a.md": "# A\n" });
+  await ready(a);
+  for (const path of Object.keys(slow(40))) await a.write(a.alice, `${SITE}/${path}`, "x");
+  await a.write(a.alice, `${SITE}/z.md`, "# Z\n");
+  expect(await readBefore(a, "z.md")).toBeLessThan(35);
+  await ready(a);
+  expect(Object.keys(await rows(a, "words"))).toHaveLength(42);
+});
+
+test("a file changed before many slow ones does not wait for them", async () => {
+  Object.assign(LIMITS, { busyMs: 5, firstMs: 50 });
+  reader.takes = 60;
+  const a = await site({ "a.md": "# A\n" });
+  await ready(a);
+  await a.write(a.alice, `${SITE}/z.md`, "# Z\n");
+  for (const path of Object.keys(slow(20))) await a.write(a.alice, `${SITE}/${path}`, "x");
+  expect(await readBefore(a, "z.md")).toBeLessThan(12);
+  await ready(a);
+  expect(Object.keys(await rows(a, "words"))).toHaveLength(22);
+});
+
+test("a slow step of a file just changed comes after the quick steps of the others", async () => {
+  gate.batch = 1;
+  reader.takes = 30;
+  const a = await site(slow(10));
+  const done = ready(a);
+  await until(async () => reader.reads > 0);
+  await a.write(a.alice, `${SITE}/z.md`, "# Z\n");
+  await done;
+  await ready(a);
+  const letters = ran.findIndex((r) => r.startsWith("letters"));
+  expect(ran.slice(0, letters)).toHaveLength(11);
+  expect(ran.slice(0, letters)).toContain("words z.md");
+  // there it goes before them
+  expect(ran[letters]).toBe("letters z.md");
+});
+
 test("each caller reads what they see, and a project hidden from them does not exist", async () => {
   const a = await site({ "a.md": "# A\n", "private/q3.md": "# Q3\n\nFAIL\n" });
   await a.h.api("runtime", "alice/build", "setRules", [

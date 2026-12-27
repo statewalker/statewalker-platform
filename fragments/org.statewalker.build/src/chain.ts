@@ -74,7 +74,8 @@ export interface ChainStore {
  * as pictures, don't count), how long the runtime works
  * before a job goes on, and how long one step of that job does. How often a file refused as busy is
  * asked for again, and for how long while no other file of the place is read either. How long a
- * batch of files is read before it is written (a test changes them). */
+ * batch of files is read before it is written, and one of the files changed last, which go before
+ * the others (a test changes them). */
 export const LIMITS = {
   rescanMs: 60_000,
   files: 5000,
@@ -83,9 +84,13 @@ export const LIMITS = {
   busyMs: 200,
   busyFor: 120_000,
   batchMs: 10_000,
+  firstMs: 1000,
 };
 /** Tasks committed together. */
 const BATCH = 32;
+/** How many of the files changed last go before the others: more of them are a copy or a checkout,
+ * whose files wait for each other as those of a first scan do. */
+const FIRST = 32;
 /** How many names a scan looks at, for each file a place may hold. */
 const WALKED = 10;
 const REPLACED = "The workspace is replaced";
@@ -138,6 +143,9 @@ async function placesOf(ws: Workspace): Promise<Map<string, Place>> {
   return places;
 }
 
+/** The keys of the tasks queued, in an engine's store. */
+const QUEUE = "q\u0001";
+
 /** An engine's store: in memory, written to `disk` as each commit comes, or together at
  * `flush` while it is held (a scan writes a row per file). */
 class HeldKV implements KV {
@@ -147,6 +155,8 @@ class HeldKV implements KV {
   /** Runs before a commit is written: what its rows speak of is kept first. */
   #before: () => Promise<void>;
   held = false;
+  /** The queued tasks that the engine is given, in this order; none: all of them. */
+  only?: [key: string, value: string][];
 
   private constructor(disk: KV, before: () => Promise<void>) {
     this.#disk = disk;
@@ -162,7 +172,8 @@ class HeldKV implements KV {
   }
 
   get = (key: string) => this.#mem.get(key);
-  scan = (prefix: string, o?: { after?: string; limit?: number }) => this.#mem.scan(prefix, o);
+  scan = (prefix: string, o?: { after?: string; limit?: number }) =>
+    this.only && prefix === QUEUE ? each(this.only) : this.#mem.scan(prefix, o);
 
   async commit(writes: readonly KvWrite[]): Promise<boolean[]> {
     const applied = await this.#mem.commit(writes);
@@ -180,6 +191,10 @@ class HeldKV implements KV {
     this.#pending.clear();
     await this.#disk.commit(writes);
   }
+}
+
+async function* each<T>(items: Iterable<T>): AsyncGenerator<T> {
+  yield* items;
 }
 
 /** Someone waiting for a place's products: of which builders (none named: all). */
@@ -203,6 +218,9 @@ interface Entry {
   batches: Map<string, number>;
   /** What to sync before the next batch: every file, or these paths. */
   dirty: Set<string> | "all";
+  /** The files reported changed, the last one last, while a step of theirs is queued: they go
+   * before the others. */
+  first: Set<string>;
   /** The files the batch that runs left for the next one, and when it takes no more. */
   later: Set<string>;
   batchEnd: number;
@@ -407,6 +425,7 @@ export class Chain {
         stepOf: new Map(),
         batches: new Map(),
         dirty: "all",
+        first: new Set(),
         later: new Set(),
         batchEnd: 0,
         forced: new Set(),
@@ -449,7 +468,12 @@ export class Chain {
           if (!best || this.#entries.get(best.place.uri) !== best) continue;
           const path = uri.slice(best.place.uri.length + 1);
           if (!path) best.dirty = "all";
-          else if (best.dirty !== "all") best.dirty.add(path);
+          else {
+            if (best.dirty !== "all") best.dirty.add(path);
+            putFirst(best, path);
+            // it waits for no more than the files being read now
+            best.batchEnd = Math.min(best.batchEnd, Date.now());
+          }
           touched.add(best);
         }
         for (const entry of touched) this.#work(entry);
@@ -606,11 +630,15 @@ export class Chain {
       for (const w of waiting) w.synced = true;
       let queued = await this.#settle(entry, engine);
       if (!queued.size) return { more: this.#left(entry), count: 0, queued: 0 };
-      const steps = engine.steps({ maxTasks: await this.#batchOf(entry) });
+      const kv = entry.kv as HeldKV;
+      const first = await firstOf(entry);
+      const [builder] = first ?? (await queuedIn(kv, 1))[0] ?? [];
+      const steps = engine.steps({ maxTasks: this.#batchOf(entry, builder) });
       let count = 0;
       entry.later.clear();
-      entry.batchEnd = Date.now() + LIMITS.batchMs;
+      entry.batchEnd = Date.now() + Math.min(LIMITS.batchMs, first ? LIMITS.firstMs : Infinity);
       try {
+        kv.only = first?.[1];
         const next = await steps.next();
         if (!next.done) {
           const failed = next.value.failed - entry.later.size;
@@ -618,6 +646,7 @@ export class Chain {
           if (failed) console.warn(`${next.value.builder}: ${failed} files failed in a project`);
         }
       } finally {
+        kv.only = undefined;
         await steps.return(undefined as never);
       }
       if (entry.later.size) await this.#putBack(entry, engine);
@@ -665,10 +694,9 @@ export class Chain {
     }
   }
 
-  /** How many tasks run next: as many as the step of the first one queued allows. */
-  async #batchOf(entry: Entry): Promise<number> {
-    const [next] = await queuedIn(entry.kv as KV, 1);
-    const batch = entry.batches.get(entry.stepOf.get(next?.[0] ?? "") ?? "");
+  /** How many tasks of a builder run at once: as many as its step allows. */
+  #batchOf(entry: Entry, builder = ""): number {
+    const batch = entry.batches.get(entry.stepOf.get(builder) ?? "");
     return Math.min(BATCH, Math.max(1, Math.floor(batch ?? BATCH) || 1));
   }
 
@@ -678,6 +706,7 @@ export class Chain {
   /** Answers those whose steps have nothing left to do; what is queued, by builder. */
   async #settle(entry: Entry, engine: BuildEngine): Promise<Map<string, number>> {
     const queued = new Map(Object.entries((await engine.status()).queued));
+    if (!queued.size) forgetFirst(entry, () => false);
     for (const w of [...entry.waiters]) {
       if (!w.synced) continue;
       const wanted = w.steps ? upstream(entry, w.steps) : undefined;
@@ -814,7 +843,8 @@ export class Chain {
           async run(ctx) {
             await ctx.get(SOURCES, ctx.key);
             const read = await extract(addressOf(`${project.uri}/${ctx.key}`));
-            if (read === "later") {
+            if (read === "later" || read === "refused") {
+              if (read === "refused") putBehind(entry, ctx.key);
               // the engine knows only failed tasks: the batch queues it again
               entry.later.add(ctx.key);
               throw new Error("Read in a later batch");
@@ -834,11 +864,11 @@ export class Chain {
   }
 
   /** A file's sections, or why it has none. One refused because too many are being read now is
-   * asked for again, the chain itself asking for several at once; "later": in the next batch, so
-   * that this one is written, and holds up nobody who waits for the place. */
-  async #readFile(entry: Entry, uri: string): Promise<Extracted | "later"> {
-    for (;;) {
-      if (this.#over(entry) || Date.now() >= entry.batchEnd) return "later";
+   * asked for again, the chain itself asking for several at once; "later", or "refused" when it was:
+   * in the next batch, so that this one is written, and holds up nobody who waits for the place. */
+  async #readFile(entry: Entry, uri: string): Promise<Extracted | "later" | "refused"> {
+    for (let asked = false; ; asked = true) {
+      if (this.#over(entry) || Date.now() >= entry.batchEnd) return asked ? "refused" : "later";
       const read = await extractNow(this.#ws, uri).catch((e) => {
         // it had its turn
         entry.refused = undefined;
@@ -992,11 +1022,66 @@ function upstream(entry: Entry, steps: readonly string[]): Set<string> {
   return wanted;
 }
 
+/** `path` goes before the files changed until now. */
+function putFirst({ first }: Entry, path: string): void {
+  first.delete(path);
+  first.add(path);
+  for (const old of first) {
+    if (first.size <= FIRST) break;
+    first.delete(old);
+  }
+}
+
+/** Those with nothing queued any more are not first, unless they changed just now. */
+function forgetFirst({ first, dirty }: Entry, queued: (path: string) => boolean): void {
+  if (dirty === "all") return;
+  for (const path of first) if (!queued(path) && !dirty.has(path)) first.delete(path);
+}
+
+/** `path` goes after the files that changed since: it could not be read now. */
+function putBehind({ first }: Entry, path: string): void {
+  if (!first.delete(path)) return;
+  const others = [...first];
+  first.clear();
+  for (const p of [path, ...others]) first.add(p);
+}
+
+/** The tasks to run before the others: a step of the files changed last, the last one first. What
+ * is read goes through its quick steps before another is read, so none waits for a slow file. A step
+ * that says it is slow (`batch`) comes in its turn, with these files before the others. */
+async function firstOf(entry: Entry): Promise<[string, HeldKV["only"]] | undefined> {
+  const { first } = entry;
+  if (!first.size) return undefined;
+  /** The next task of each of them, with its builder. */
+  const next = new Map<string, [builder: string, row: [key: string, value: string]]>();
+  const reduces = new Set(entry.defs.filter((d) => d.kind === "reduce").map((d) => d.id));
+  let turn: string | undefined;
+  for await (const row of (entry.kv as HeldKV).scan(QUEUE)) {
+    const [, , builder = "", task = ""] = row[0].split("\u0001");
+    if (!entry.stepOf.has(builder)) continue;
+    turn ??= builder;
+    if (first.has(task) && !next.has(task) && !reduces.has(builder)) next.set(task, [builder, row]);
+  }
+  forgetFirst(entry, (path) => next.has(path));
+  const tasks = [...first].reverse().flatMap((path) => {
+    const task = next.get(path);
+    return task ? [task] : [];
+  });
+  const slow = (builder: string) => entry.batches.has(entry.stepOf.get(builder) as string);
+  const [builder] =
+    tasks.find(([b]) => b !== EXTRACT && !slow(b)) ??
+    tasks.find(([b]) => b === EXTRACT) ??
+    tasks.find(([b]) => b === turn) ??
+    [];
+  if (builder === undefined) return undefined;
+  return [builder, tasks.filter(([b]) => b === builder).map(([, row]) => row)];
+}
+
 /** The tasks queued in an engine's store, `[builder, task]`: its rows "q", rank, builder, task
  * (webrun-builder's keys, which it reads out as counts only), in the order they run. */
 async function queuedIn(kv: KV, limit?: number): Promise<[builder: string, task: string][]> {
   const tasks: [string, string][] = [];
-  for await (const [key] of kv.scan("q\u0001", limit ? { limit } : undefined)) {
+  for await (const [key] of kv.scan(QUEUE, limit ? { limit } : undefined)) {
     const [, , builder, task] = key.split("\u0001");
     if (builder && task !== undefined) tasks.push([builder, task]);
   }
