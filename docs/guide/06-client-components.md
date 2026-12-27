@@ -51,7 +51,9 @@ types it registers. From `fragments/org.statewalker.notes/src/index.ts`:
 
 React client halves live in `client/client.tsx`, plain DOM ones in `src/client.ts`. The runtime
 lists the client halves of its fragments in the snapshot a page gets when it attaches
-(`clientModules()`: `fragments/<id>.js`); the page imports each one and calls its `activate`.
+(`clientModules()`: `fragments/<id>.js`); the page imports each one and calls its `activate`. A
+fragment installed from an archive has its client half there
+([views of installed fragments](../reference/run-time-loading.md#views-of-installed-fragments)).
 
 ## `activate(renderer)`
 

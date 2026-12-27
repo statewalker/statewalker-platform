@@ -19,8 +19,9 @@
 // release, so the runtime half imports them and the shared-modules map must provide each one; an
 // import of a platform module outside the map fails the build, naming it. Every other library is
 // the fragment's own and is bundled into its archive, another fragment's other entries included
-// (`fragment.git/repo` is 8.6 MB: the map stays small, ADR point 8). The client half leaves every
-// bare import to the page's import map.
+// (`fragment.git/repo` is 8.6 MB: the map stays small, ADR point 8). The client half imports the
+// page's shared modules (React, the core packages, the component library: page-modules.ts), one
+// copy for the whole page, and bundles the rest.
 
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,6 +32,8 @@ import type { ArchiveHalf, ArchiveManifest } from "@statewalker/core.host";
 import type { AnyFragment } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
+import { esmExternalRequirePlugin } from "rolldown/plugins";
+import { isPageSpecifier, PAGE_SPECIFIERS } from "./page-modules.js";
 import { stylesLeftOut } from "./styles.js";
 
 // The archive's manifest is the store's (core.host archive-store.ts, statewalker-root#980)
@@ -84,9 +87,19 @@ async function bundle(
     platform,
     external,
     logLevel: "silent",
-    plugins: [stylesLeftOut()],
-    resolve: { conditionNames: CONDITIONS, mainFields: ["module", "main"] },
-    transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
+    // a bundled CommonJS library's `require("react")` becomes an import too
+    plugins: [
+      ...(platform === "browser"
+        ? [esmExternalRequirePlugin({ external: [...PAGE_SPECIFIERS] })]
+        : []),
+      stylesLeftOut(),
+    ],
+    resolve:
+      platform === "browser" ? {} : { conditionNames: CONDITIONS, mainFields: ["module", "main"] },
+    transform: {
+      jsx: { runtime: "automatic" },
+      define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    },
   });
   try {
     const { output } = await build.generate({ format: "esm", codeSplitting: false });
@@ -188,7 +201,7 @@ export async function buildFragmentArchive(
       root,
       join(root, "src", definition.client.source),
       "browser",
-      (id) => isBare(id) || isBuiltin(id),
+      isPageSpecifier,
     );
     halves.client = write(dir, "client", client);
   }

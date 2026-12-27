@@ -199,6 +199,14 @@ export class ArchiveStoreCell {
     return this.kv.get<StoredArchive>(`archive/${owner}/${id}@${hash}`);
   }
 
+  /** The client half of `owner`'s archive `id`@`hash`: its hash and its code; undefined when the
+   * archive has none. */
+  client(owner: string, id: string, hash: string): { hash: string; code: string } | undefined {
+    const archive = this.get(owner, id, hash);
+    const half = archive?.manifest.halves.client;
+    return half && { hash: half.hash, code: archive?.files[half.file] as string };
+  }
+
   /** The newest archive of fragment `id` (by version) that `owner` uploaded, or undefined. */
   latest(owner: string, id: string): ArchiveEntry | undefined {
     return this.list(owner, id).at(-1);

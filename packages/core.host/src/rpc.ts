@@ -33,6 +33,7 @@ export const METHODS = {
       "openapi",
       "card",
       "clientModules",
+      "clientHalf",
       "create",
       "install",
       "remove",
@@ -97,7 +98,7 @@ export const METHODS = {
   store: {
     edge: [],
     public: [],
-    internal: ["put", "list", "get", "latest", "remove", "use", "release"],
+    internal: ["put", "list", "get", "client", "latest", "remove", "use", "release"],
     debug: [],
   },
   profile: {

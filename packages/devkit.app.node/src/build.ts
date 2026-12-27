@@ -71,6 +71,7 @@ import {
 } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
 import { buildRuntimeRelease } from "./archive.js";
+import { sharedFiles, sharedInputs, sharedModulesOfPage } from "./page-modules.js";
 import { stylesLeftOut } from "./styles.js";
 import { urlsBeside } from "./urls.js";
 
@@ -242,6 +243,14 @@ export interface AppBuild {
    * `workerd/runtime-release.json`, which the entry imports.
    */
   runtimeRelease?: { catalog: string; specifiers?: string[] };
+  /**
+   * Whether the page runs the client halves of fragments installed from the archive store
+   * (statewalker/statewalker-platform#724), for the runtime's owner only: off unless asked. The
+   * code runs in the page, with the owner's session: whoever may install fragments in a runtime
+   * may then act as its owner. `buildWeb` then writes the page's shared modules, `shared.json` and
+   * `shared/`, which those client halves import (page-modules.ts).
+   */
+  installedClients?: boolean;
 }
 
 /** The builds of `app` (above). */
@@ -452,12 +461,19 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
     // PortableText) is one chunk (chunks/), loaded once, so a client half may render with the page's
     // React. Each client half is fragments/<folder>/<client.source> -> build/fragments/<id>.js.
     const fragments = catalogFragments();
-    const input = webInputs(root, fragments);
+    const input = {
+      ...webInputs(root, fragments),
+      ...(app.installedClients ? sharedInputs() : {}),
+    };
     const page = await rolldown({
       input,
       platform: "browser",
       logLevel: "warn",
-      plugins: [urlsBeside(), stylesLeftOut()],
+      plugins: [
+        ...(app.installedClients ? [sharedModulesOfPage(root)] : []),
+        urlsBeside(),
+        stylesLeftOut(),
+      ],
       transform: {
         jsx: { runtime: "automatic" },
         define: { "process.env.NODE_ENV": JSON.stringify("production") },
@@ -471,6 +487,8 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       assetFileNames: "chunks/[name]-[hash][extname]",
     });
     await page.close();
+    if (app.installedClients)
+      writeFileSync(`${out}/shared.json`, `${JSON.stringify(sharedFiles(), null, 2)}\n`);
     // Tailwind v4 (with shadcn/ui's tokens and DockView's theme): web/styles.css -> app.css
     execFileSync(
       binOf(root, "tailwindcss"),

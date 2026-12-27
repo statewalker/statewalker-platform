@@ -141,6 +141,15 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       }
     }
     const runtime = host.runtime;
+    // The runtime of a supervised application is loaded code (core.host.workerd
+    // `runtimeSupervisor`), and answers the page's connections with a `WebSocketPair`. CellB gives
+    // the Workers' globals to the tab's own bundle; to code it loads in this realm it gives fetch's
+    // classes only, and the rest is read from the realm.
+    const realm = globalThis as {
+      WebSocketPair?: unknown;
+      __cellsGlobals?: Record<string, unknown>;
+    };
+    if (config.worker_loaders?.length) realm.WebSocketPair ??= realm.__cellsGlobals?.WebSocketPair;
 
     const relay = async (
       name: string,

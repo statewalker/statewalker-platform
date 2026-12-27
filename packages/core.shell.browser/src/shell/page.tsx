@@ -79,8 +79,10 @@ import {
 import { createRoot } from "react-dom/client";
 import {
   APPLICATION,
+  activateInstalled,
   BASE,
   BOOT,
+  type ClientHalfSource,
   call,
   configurePage,
   connect,
@@ -88,11 +90,14 @@ import {
   entryOf,
   HOST,
   type Invitation,
+  type LoadedHalf,
+  loadClientHalf,
   NoAccess,
   narrow,
   needsNoLogin,
   onSignedOut,
   openRuntime,
+  ownsRuntime,
   pageLink,
   pageStorages,
   person,
@@ -135,6 +140,7 @@ import { pageTabs } from "./page-tabs.js";
 import { PanelId } from "./panel.js";
 import { Drawer, type PhoneAction, PhoneBar, type PhoneView, phonePlace } from "./phone.js";
 import { fileOf, opened } from "./recent.js";
+import { refusedHalf } from "./refused-half.js";
 import { foldedIn, pageSides, type Side } from "./sides.js";
 import { SignIn } from "./sign-in.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
@@ -1365,15 +1371,49 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   const snapshot = (await rt("attach")) as AttachSnapshot;
   const halves: ClientHalf[] = [];
   const starts: NonNullable<ClientModule["start"]>[] = [];
-  for (const { id, module } of snapshot.clients) {
-    const url = new URL(module, BASE).href; // the build holds the client halves
-    // only the build's: a runtime whose code somebody else wrote names no script of its own
-    if (!url.startsWith(BASE.href))
-      throw new Error(`No client half of this application: ${module}`);
-    const half = (await import(/* @vite-ignore */ url)) as ClientModule;
-    half.activate?.(page);
-    halves.push({ id, contributes: half.contributes });
-    if (half.start) starts.push(half.start);
+  // only the build's and the installed archives': a runtime whose code somebody else wrote names
+  // no script of its own (connection/client-half.ts)
+  const source: ClientHalfSource = {
+    base: BASE,
+    owner: ownsRuntime,
+    read: (id, hash) => rt("clientHalf", id, hash) as Promise<string>,
+  };
+  for (const info of snapshot.clients) {
+    const { id, hash, components } = info;
+    const refuse = (refusal: Extract<LoadedHalf, { refused: string }>) => {
+      if (refusal.error) console.error(`${id}: its client half did not load`, refusal.error);
+      for (const name of components) page.component?.(name, refusedHalf(id, refusal));
+    };
+    const loaded = await loadClientHalf(info, source);
+    if ("refused" in loaded) {
+      refuse(loaded);
+      continue;
+    }
+    const { half } = loaded;
+    if (hash === undefined) {
+      half.activate?.(page);
+      halves.push({ id, contributes: half.contributes });
+    } else
+      try {
+        halves.push(activateInstalled(id, half, page, link, halves));
+      } catch (error) {
+        // an installed fragment's failure is its own: the page starts without it
+        refuse({ refused: "failed", error });
+        continue;
+      }
+    const begin = half.start;
+    if (begin)
+      starts.push(
+        hash === undefined
+          ? begin
+          : async (context) => {
+              try {
+                await begin(context);
+              } catch (error) {
+                console.error(`${id}: its client half did not start`, error);
+              }
+            },
+      );
   }
   // the storages this browser holds, served to the runtime wherever it runs: before the view hub
   // resumes the page's surfaces, so an Explorer restored there lists them instead of failing

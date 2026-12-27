@@ -138,6 +138,24 @@ test("what a half reaches only at run time is optional, not an import the host m
   ]);
 });
 
+test("a client half imports the page's shared modules and bundles the rest", async () => {
+  const dir = copy("client");
+  writeFileSync(join(dir, "src/own.ts"), 'export const own = "the fragment\'s own";\n');
+  writeFileSync(
+    join(dir, "src/client.ts"),
+    [
+      'import { useState } from "react";',
+      'import { Button } from "@statewalker/core.ui.view-shadcn";',
+      'import { own } from "./own.js";',
+      "export const activate = () => [useState, Button, own];",
+    ].join("\n"),
+  );
+  const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: SHARED });
+  const { client } = manifest.halves;
+  expect(client?.imports).toEqual(["@statewalker/core.ui.view-shadcn", "react"]);
+  expect(readFileSync(join(out, client?.file ?? ""), "utf8")).toContain("the fragment's own");
+});
+
 test("an archive may be written outside the workspace", async () => {
   const out = mkdtempSync(join(tmpdir(), "archive-out-"));
   try {
