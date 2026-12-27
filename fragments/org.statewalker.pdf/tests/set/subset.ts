@@ -1,5 +1,5 @@
 // A few files of the set on every host: their texts extracted and recognized, the three indexes
-// made, then files added, changed, renamed and removed with nobody asking for their indexes. What a
+// made, then files added, changed, renamed and removed with nobody asking for their indexes; last, the index removed, created and changed by its commands. What a
 // host answers is compared with subset.json, so that it is the same on all of them:
 //
 //   node tests/set/run.ts <host> --subset           checks
@@ -11,7 +11,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import { ID as OCR, RECOGNIZE } from "@statewalker/fragment.ocr/api";
-import { MEANING, PARTS, ID as SEARCH, Search, Status } from "@statewalker/fragment.search/api";
+import {
+  CreateIndex,
+  MEANING,
+  PARTS,
+  RemoveIndex,
+  ID as SEARCH,
+  Search,
+  Status,
+  UpdateIndex,
+} from "@statewalker/fragment.search/api";
 import { Delete, ReadDocument, Rename, WriteFile } from "@statewalker/system.files/api";
 import { addressOf, driven, type Json, PROJECT } from "./app-run.ts";
 
@@ -138,6 +147,27 @@ export async function subset(run: HostRun, folder: string, write: boolean) {
     removed: (await paths("Toyota Corolla Fiat")).filter((p) => p.includes("renamed")),
   };
   say("and after a restart of the host");
+
+  // ---- the project's index as the commands choose it ----
+
+  await command(WriteFile, {
+    uri: addressOf(".project/manifest.json"),
+    text: JSON.stringify({ name: "set" }),
+  });
+  await command(RemoveIndex, { project: "set" });
+  const removed = await paths("Watson clothes");
+  await command(CreateIndex, { project: "set", kinds: ["words"], extensions: ["pdf"] });
+  await settled();
+  const words = await search("consular regulations Japan");
+  const exclude = ["files/pikepdf/00/jbig2.pdf"];
+  await command(UpdateIndex, { project: "set", kinds: ["words", "parts"], exclude });
+  await settled();
+  answers.chosen = {
+    removed,
+    created: words.map((hit) => `${hit.path} ${hit.by.join("+")}`),
+    "by parts, without one": await paths("onsula"),
+  };
+  say("its index removed, created and changed");
 
   const made = `${JSON.stringify(answers, null, 2)}\n`;
   if (write || !existsSync(EXPECTED)) writeFileSync(EXPECTED, made);

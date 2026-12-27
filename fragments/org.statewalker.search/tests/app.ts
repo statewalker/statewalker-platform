@@ -30,6 +30,7 @@ export async function start(
   mounts: (string | MountDeclaration)[] = ["notes"],
   {
     again = false,
+    projects,
     ...options
   }: {
     /** The folder of the application's shipped files (the model). */
@@ -38,6 +39,8 @@ export async function start(
     data?: string;
     /** The runtime is in `data` already. */
     again?: boolean;
+    /** The projects that the runtime's configuration declares. */
+    projects?: { path: string; settings?: Record<string, unknown> }[];
   } = {},
 ) {
   const h = localHost(catalog, options);
@@ -49,6 +52,7 @@ export async function start(
       owner: "alice",
       application: searchTestApp.id,
       mounts,
+      ...(projects ? { projects } : {}),
     });
     await h.api("runtime", RT, "share", "bob", "viewer");
   }
