@@ -105,7 +105,12 @@ export function activateInstalled(
 ): ClientHalf {
   half.activate?.(page);
   const contributions = half.contributes?.(link) ?? [];
-  const own: ClientHalf = { id, contributes: () => contributions };
+  const own: ClientHalf = {
+    id,
+    contributes() {
+      return contributions;
+    },
+  };
   const nothing: AttachSnapshot = { id, mounts: [], providers: [], commands: [], clients: [] };
   attachWorkspace(nothing, link, [...others, own]);
   return own;

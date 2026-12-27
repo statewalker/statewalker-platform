@@ -85,12 +85,12 @@ it("refuses a fragment id that leaves the build, whoever asks", async () => {
 it("an installed client half's adapters are tried before the page takes them", () => {
   const link = { run: async () => undefined, content: {} } as never;
   const page = {} as never;
-  const good = { id: "org.example.good", contributes: () => [] };
+  const good = { id: "org.example.good", contributes: vi.fn(() => []) };
   const activate = vi.fn();
   expect(activateInstalled(ID, { activate }, page, link, [good]).contributes?.(link)).toEqual([]);
   expect(activate).toHaveBeenCalledWith(page);
-  const failing = (contributes: () => unknown) => () =>
-    activateInstalled(ID, { contributes } as never, page, link, [good]);
+  const failing = (give: () => unknown) => () =>
+    activateInstalled(ID, { contributes: vi.fn(give) } as never, page, link, [good]);
   expect(
     failing(() => {
       throw new Error("boom");
