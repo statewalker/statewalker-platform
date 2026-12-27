@@ -37,6 +37,18 @@
       "import": "./dist/server.js",
       "default": "./dist/server.js"
     },
+    "./ranges": {
+      "source": "./src/ranges.ts",
+      "types": "./dist/ranges.d.ts",
+      "import": "./dist/ranges.js",
+      "default": "./dist/ranges.js"
+    },
+    "./ranges-worker": {
+      "source": "./src/ranges-worker.ts",
+      "types": "./dist/ranges-worker.d.ts",
+      "import": "./dist/ranges-worker.js",
+      "default": "./dist/ranges-worker.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",

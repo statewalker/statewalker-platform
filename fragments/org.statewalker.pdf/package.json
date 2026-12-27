@@ -97,6 +97,7 @@
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform",
+    "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@testing-library/react": "catalog:",

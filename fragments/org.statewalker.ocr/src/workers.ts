@@ -4,11 +4,11 @@
 // picture leaves the host.
 
 import type { ServerContext, ShippedFiles } from "@statewalker/core.sdk";
-import { type Frame, framesOf } from "./frames.js";
 import extractor, { id as extractorId } from "./generated/extractor.js";
 import reader, { id as readerId } from "./generated/reader.js";
-import type { Answer, Ask, Extract, Limits } from "./limits.js";
+import type { Answer, Ask, Extract, Head, Limits } from "./limits.js";
 import type { Gray } from "./pixels.js";
+import { converse, type LentFile, StorageFailed, within } from "./ranges.js";
 import { turns } from "./turns.js";
 
 export type Loader = NonNullable<ServerContext["loader"]>;
@@ -55,39 +55,19 @@ function load(
   return loader.get(`${name}:${scope}:${place}`, () => code as never) as Loaded;
 }
 
-/** What `its` gives, or `late` after `time` ms. It may fail later, unheard. */
-async function within<T, L>(its: Promise<T>, time: number, late: L): Promise<T | L> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  its.catch(() => undefined);
-  try {
-    return await Promise.race([
-      its,
-      new Promise<L>((resolve) => {
-        timer = setTimeout(() => resolve(late), time);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function ask(worker: Loaded, header: Extract | Ask, body: Uint8Array): Promise<Response> {
-  return worker.getEntrypoint().fetch("http://ocr/", {
-    method: "POST",
-    headers: { "x-ask": JSON.stringify(header) },
-    body: body as BodyInit,
-  });
-}
-
 /** Gives `take` the pictures of a file, one after the other: the next is decoded once `take` is done
  * with the one before. It answers false when it wants no more. `ends`: whether the host can end a
- * Worker. Undefined when all went well. */
+ * Worker. Undefined when all went well; throws `StorageFailed`. */
 export async function extract(
-  loader: Loader,
-  file: Uint8Array,
+  { loader, ask }: { loader: Loader; ask: ServerContext["ask"] },
+  file: LentFile,
   asked: Extract,
   limits: Limits,
-  take: (frame: Frame, ends: boolean) => Promise<boolean>,
+  take: (
+    head: Exclude<Head, { failed: string }>,
+    pixels: Uint8Array,
+    ends: boolean,
+  ) => Promise<boolean>,
 ): Promise<Failure | undefined> {
   // while pictures are recognized too, with others in line before them, and the last page's to its end
   const longest = limits.share + 2 * limits.time + WAIT;
@@ -96,25 +76,26 @@ export async function extract(
     longest,
     async (place): Promise<Failure | "done"> => {
       const worker = load(loader, extractorId, place, extractor, limits.share + limits.time);
-      let frames: ReturnType<typeof framesOf> | undefined;
+      let failed = false;
       try {
-        const response = await within(ask(worker, asked, file), limits.time, undefined);
-        if (!response) return "none";
-        if (!response.ok || !response.body) {
-          const why = (await response.text()).slice(0, 300);
-          console.warn(`org.statewalker.ocr: a file's pictures were not read: ${why}`);
-          return "none";
-        }
-        frames = framesOf(response.body);
-        for (;;) {
-          const next = await within(frames.next(), limits.time, "late" as const);
-          if (next === "late") return "none";
-          if (!next || !(await take(next, ends(worker)))) return "done";
-        }
-      } catch {
+        const how = await converse<Head>(
+          { ask },
+          worker.getEntrypoint(),
+          asked,
+          file,
+          limits.time,
+          async (head, pixels) => {
+            if (!("failed" in head)) return take(head, pixels, ends(worker));
+            console.warn(`org.statewalker.ocr: a file's pictures were not read: ${head.failed}`);
+            failed = true;
+            return false;
+          },
+        );
+        return failed || how === "late" ? "none" : "done";
+      } catch (e) {
+        if (e instanceof StorageFailed) throw e;
         return "ended";
       } finally {
-        void frames?.cancel();
         end(worker);
       }
     },
@@ -161,7 +142,11 @@ export async function recognize(
       });
       try {
         const read = async (): Promise<Answer | "none"> => {
-          const response = await ask(worker, header, body);
+          const response = await worker.getEntrypoint().fetch("http://ocr/", {
+            method: "POST",
+            headers: { "x-ask": JSON.stringify(header) },
+            body: body as BodyInit,
+          });
           const text = await response.text();
           if (response.ok) return JSON.parse(text);
           console.warn(`org.statewalker.ocr: a picture was not read: ${text.slice(0, 300)}`);

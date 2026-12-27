@@ -5,10 +5,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getDocumentProxy } from "unpdf";
 import { beforeEach, expect, test, vi } from "vitest";
-import extractor from "../src/extractor.js";
-import { type Frame, framesOf } from "../src/frames.js";
-import { type Extract, LIMITS } from "../src/limits.js";
+import { work } from "../src/extractor.js";
+import { type Extract, type Head, LIMITS } from "../src/limits.js";
 import { grayFromBits, smaller } from "../src/pixels.js";
+import { converse } from "../src/ranges.js";
 
 // the pictures here are of a few pixels
 const { smallest } = LIMITS;
@@ -16,25 +16,34 @@ beforeEach(() => {
   LIMITS.smallest = 1;
 });
 
-const ask = (its: Extract, body: Uint8Array) =>
-  extractor.fetch(
-    new Request("http://ocr/", {
-      method: "POST",
-      headers: { "x-ask": JSON.stringify(its) },
-      body: body as BodyInit,
-    }),
+type Picture = { head: Head; pixels: Uint8Array };
+/** What the server part takes of the Worker, `most` frames at most, and the ranges it gave. */
+async function talk(its: Extract, bytes: Uint8Array, most = Number.POSITIVE_INFINITY) {
+  const all: Picture[] = [];
+  const ranges: number[][] = [];
+  await converse<Head>(
+    {
+      ask: async (_, args) => {
+        const [, start, length] = args as [string, number, number];
+        ranges.push([start, length]);
+        return bytes.slice(start, start + length);
+      },
+    },
+    { work },
+    its,
+    { token: "", size: bytes.length },
+    10_000,
+    async (head, pixels) => all.push({ head, pixels }) < most,
   );
-async function frames(its: Extract, body: Uint8Array): Promise<Frame[]> {
-  const { body: stream } = await ask(its, body);
-  if (!stream) throw new Error("No stream");
-  const from = framesOf(stream);
-  const all: Frame[] = [];
-  for (let next = await from.next(); next; next = await from.next()) all.push(next);
-  return all;
+  return { all, ranges };
 }
+const frames = async (its: Extract, bytes: Uint8Array) => (await talk(its, bytes)).all;
 
 /** A PDF of pages, each its content and its pictures (dictionary, data) named /I0, /I1. */
-function pdf(pages: { content: string; pictures: [string, number[]][] }[]): Uint8Array {
+function pdf(
+  pages: { content: string; pictures: [string, number[]][] }[],
+  table = false,
+): Uint8Array {
   const objects: Buffer[] = [];
   const add = (object: string | Buffer) => objects.push(Buffer.from(object)) + 2;
   const stream = (dict: string, data: Buffer) =>
@@ -59,16 +68,29 @@ function pdf(pages: { content: string; pictures: [string, number[]][] }[]): Uint
       `<</Type/Pages/Kids[${kids.map((k) => `${k} 0 R`).join(" ")}]/Count ${kids.length}>>`,
     ),
   );
-  return Buffer.concat([
-    Buffer.from("%PDF-1.7\n"),
-    ...objects.flatMap((o, i) => [Buffer.from(`${i + 1} 0 obj\n`), o, Buffer.from("\nendobj\n")]),
-    Buffer.from(`trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\n%%EOF`),
-  ]);
+  const parts: Buffer[] = [Buffer.from("%PDF-1.7\n")];
+  const places = objects.map((object, i) => {
+    const at = parts.reduce((sum, part) => sum + part.length, 0);
+    parts.push(Buffer.from(`${i + 1} 0 obj\n`), object, Buffer.from("\nendobj\n"));
+    return `${String(at).padStart(10, "0")} 00000 n \n`;
+  });
+  const end = parts.reduce((sum, part) => sum + part.length, 0);
+  // without its table PDF.js looks through the whole file
+  if (table)
+    parts.push(
+      Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${places.join("")}`),
+    );
+  parts.push(
+    Buffer.from(
+      `trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\n${table ? `startxref\n${end}\n` : ""}%%EOF`,
+    ),
+  );
+  return Buffer.concat(parts);
 }
 const GRAY = "/ColorSpace/DeviceGray/BitsPerComponent 8";
 const at = (x: number, y: number, name: string, w = 50, h = 10) =>
   `q ${w} 0 0 ${h} ${x} ${y} cm /${name} Do Q\n`;
-const values = ({ pixels }: Frame) => [...pixels];
+const values = ({ pixels }: Picture) => [...pixels];
 
 test("a picture of bits, of grays, of colours and a stencil give their grays", async () => {
   const all = await frames(
@@ -92,10 +114,10 @@ test("a picture of bits, of grays, of colours and a stencil give their grays", a
     { page: 1, width: 8, height: 1 },
     { page: 1, end: true },
   ]);
-  expect(values(all[0] as Frame)).toEqual([255, 0, 255, 0, 0, 255, 0, 255]);
-  expect(values(all[1] as Frame)).toEqual([0, 80, 160, 255]);
-  expect(values(all[2] as Frame)).toEqual([255, 0]);
-  expect(values(all[3] as Frame)).toEqual([0, 0, 0, 0, 255, 255, 255, 255]);
+  expect(values(all[0] as Picture)).toEqual([255, 0, 255, 0, 0, 255, 0, 255]);
+  expect(values(all[1] as Picture)).toEqual([0, 80, 160, 255]);
+  expect(values(all[2] as Picture)).toEqual([255, 0]);
+  expect(values(all[3] as Picture)).toEqual([0, 0, 0, 0, 255, 255, 255, 255]);
 });
 
 test("the strips of a page are one picture, whatever their order; a picture beside is another", async () => {
@@ -143,10 +165,7 @@ test("PDF.js lets go of the file at its end, and when no more is wanted", async 
   const destroy = vi.spyOn(Object.getPrototypeOf(task), "destroy");
   await frames({ kind: "pdf", pages: [1] }, file());
   expect(destroy).toHaveBeenCalledTimes(1);
-  const { body } = await ask({ kind: "pdf", pages: [1] }, file());
-  const from = framesOf(body as ReadableStream<Uint8Array>);
-  await from.next();
-  await from.cancel();
+  await talk({ kind: "pdf", pages: [1] }, file(), 1);
   await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(2));
 });
 
@@ -162,18 +181,48 @@ test("the pages asked for, one by one; one without a picture ends at once", asyn
     { page: 3, width: 1, height: 1 },
     { page: 3, end: true },
   ]);
-  // a page that is not there is met only when it is its turn
-  const { body } = await ask({ kind: "pdf", pages: [1, 9] }, file);
-  const from = framesOf(body as ReadableStream<Uint8Array>);
-  expect((await from.next())?.head).toMatchObject({ page: 1, width: 1 });
-  expect((await from.next())?.head).toEqual({ page: 1, end: true });
-  await expect(from.next()).rejects.toThrow();
+  // one that is not there is met only when it is its turn
+  expect((await frames({ kind: "pdf", pages: [1, 9] }, file)).map((f) => f.head)).toEqual([
+    { page: 1, width: 1, height: 1 },
+    { page: 1, end: true },
+    { failed: expect.any(String) },
+  ]);
 });
 
-test("what can't be read is said at once", async () => {
+test("only what the pages asked for need of a large PDF is read", async () => {
+  // pictures that pack badly, 1 MB each
+  const side = 1024;
+  const noise = (seed: number) =>
+    Array.from({ length: side * side }, (_, i) => (i * (seed + 7) * 2654435761) >>> 24);
+  const file = pdf(
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((seed) => ({
+      content: at(0, 0, "I0"),
+      pictures: [[`/Width ${side}/Height ${side}${GRAY}`, noise(seed)]],
+    })),
+    true,
+  );
+  const { all, ranges } = await talk({ kind: "pdf", pages: [2, 5] }, file);
+  expect(all.map((f) => f.head)).toEqual([
+    { page: 2, width: side, height: side },
+    { page: 2, end: true },
+    { page: 5, width: side, height: side },
+    { page: 5, end: true },
+  ]);
+  // grays are rounded
+  const pixels = all[2]?.pixels as Uint8Array;
+  expect(noise(5).filter((value, i) => Math.abs(value - (pixels[i] as number)) > 1)).toEqual([]);
+  const read = ranges.reduce((sum, [, length = 0]) => sum + length, 0);
+  expect(read).toBeLessThan(3 * side * side);
+  expect(file.length).toBeGreaterThan(9 * side * side);
+}, 20_000);
+
+test("what can't be read is said", async () => {
   const damaged = readFileSync(join(import.meta.dirname, "fixtures/scan.png")).subarray(0, 500);
-  expect((await ask({ kind: "picture", pages: [1] }, damaged)).ok).toBe(false);
-  expect((await ask({ kind: "pdf", pages: [1] }, new Uint8Array(20))).ok).toBe(false);
+  const failed = [{ failed: expect.any(String) }];
+  const heads = async (kind: Extract["kind"], bytes: Uint8Array) =>
+    (await frames({ kind, pages: [1] }, bytes)).map((f) => f.head);
+  expect(await heads("picture", damaged)).toEqual(failed);
+  expect(await heads("pdf", new Uint8Array(20))).toEqual(failed);
 });
 
 test("bits start each row at a byte; a large picture is halved until it fits", () => {

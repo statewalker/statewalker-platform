@@ -1,16 +1,17 @@
 // A PDF read as a document: a section for each page, its lines put back into paragraphs, headings
 // and lists; files that are none, are locked, or are made to harm their reader.
 
+import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
+import { inMemory } from "@statewalker/fragment.ocr/ranges-worker";
 import filesRuntime from "@statewalker/system.files";
 import { ReadDocument, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { getDocumentProxy } from "unpdf";
 import { expect, test, vi } from "vitest";
 import { pdfDocument } from "../src/document.js";
 import pdfRuntime from "../src/index.js";
@@ -21,7 +22,7 @@ import { threads } from "./loader.js";
 
 /** The document in `bytes`, read here and not in a Worker. */
 const documentIn = async (bytes: Uint8Array, limits = LIMITS) =>
-  pdfDocument(await pagesOf(getDocumentProxy, bytes.slice(), limits));
+  pdfDocument(await pagesOf(inMemory(bytes), limits));
 
 /** A PDF of pages drawn by `contents`, and an outline entry for the last. */
 function pdfOf(
@@ -193,6 +194,44 @@ test("a stream that unpacks to more than 32 MB is not unpacked", async () => {
   expect(process.memoryUsage().rss - before).toBeLessThan(250 * 1024 * 1024);
 }, 30_000);
 
+/** What `server.read` takes: its context, and the file, which it asks for by ranges. */
+const lent = (loader: unknown, bytes: Uint8Array) =>
+  [
+    {
+      loader,
+      appRuntime: "alice/test",
+      ask: async (_: string, [, start, length]: [string, number, number]) =>
+        bytes.slice(start, start + length),
+    } as never,
+    { token: "", size: bytes.length },
+  ] as const;
+
+/** A PDF of pages with a picture each, named /P. */
+function withPictures(contents: string[], picture: string): Uint8Array {
+  const dict = `/Type/XObject/Subtype/Image/Width 1024/Height 1024/ColorSpace/DeviceRGB/BitsPerComponent 8`;
+  const stream = (dict: string, data: string) =>
+    `<<${dict}/Length ${data.length}>>\nstream\n${data}\nendstream`;
+  const objects = [
+    "<</Type/Catalog/Pages 2 0 R>>",
+    `<</Type/Pages/Kids[${contents.map((_, i) => `${4 + i * 3} 0 R`).join(" ")}]/Count ${contents.length}>>`,
+    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ...contents.flatMap((content, i) => [
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents ${5 + i * 3} 0 R/Resources<</Font<</F 3 0 R>>/XObject<</P ${6 + i * 3} 0 R>>>>>>`,
+      stream("", content),
+      stream(dict, picture),
+    ]),
+  ];
+  let text = "%PDF-1.7\n";
+  const places = objects.map((object, i) => {
+    const at = text.length;
+    text += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(at).padStart(10, "0")} 00000 n \n`;
+  });
+  return Buffer.from(
+    `${text}xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${places.join("")}trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${text.length}\n%%EOF`,
+  );
+}
+
 /** An application with the fragment, on a host with a Worker Loader or without. */
 async function application(loader?: ReturnType<typeof threads>["loader"]) {
   const files = withServer(filesRuntime, filesServer);
@@ -261,9 +300,7 @@ test("a PDF that keeps its reader busy is stopped, and the host goes on", async 
   let ticks = 0;
   const ticking = setInterval(() => ticks++, 20);
   const start = performance.now();
-  expect(
-    await server.read({ loader, appRuntime: "alice/test" } as never, nested(12), { time: 500 }),
-  ).toEqual({
+  expect(await server.read(...lent(loader, nested(12)), { time: 500, perMB: 0 })).toEqual({
     reason: "too-large",
   });
   clearInterval(ticking);
@@ -275,12 +312,10 @@ test("a PDF that keeps its reader busy is stopped, and the host goes on", async 
   expect((await run(ReadDocument, { uri })).sections).toHaveLength(2);
 }, 60_000);
 
-test("a file too large for a call between a host's parts is refused before it is read", async () => {
+test("a file too large is refused before it is read", async () => {
   const { loader, running } = threads();
-  const read = server.read(
-    { loader, appRuntime: "alice/test" } as never,
-    new Uint8Array(LIMITS.size + 1),
-  );
+  const [context] = lent(loader, new Uint8Array(0));
+  const read = server.read(context, { token: "", size: LIMITS.size + 1 });
   expect(await read).toEqual({ reason: "too-large" });
   expect(running.size).toBe(0);
 });
@@ -291,8 +326,108 @@ test("the loader's own failure is said, and the next PDF is read", async () => {
       throw new Error("no more Workers");
     },
   };
-  const read = (loader: unknown) =>
-    server.read({ loader, appRuntime: "alice/test" } as never, report());
+  const read = (loader: unknown) => server.read(...lent(loader, report()));
   expect(await read(broken)).toHaveProperty("reason");
   expect(await read(threads().loader)).toHaveProperty("pages");
+}, 30_000);
+
+test("the storage's failure is no fault of the PDF: it is not said to be damaged", async () => {
+  const { loader, running } = threads();
+  const [context, file] = lent(loader, report());
+  const ask = async () => {
+    throw new Error("away");
+  };
+  await expect(server.read({ ...(context as object), ask } as never, file)).rejects.toThrow("away");
+  await vi.waitFor(() => expect(running.size).toBe(0));
+}, 30_000);
+
+test("of a large PDF only its text is read, not its pictures", async () => {
+  const picture = "x".repeat(3 * 1024 * 1024);
+  const pages = [1, 2, 3, 4].map((n) => `${line(`Page ${n}`, 700)}/P Do`);
+  // each page's picture stands in the file after its content
+  const file = withPictures(pages, picture);
+  let read = 0;
+  const source = inMemory(file);
+  const { pages: found } = await pagesOf(
+    {
+      size: source.size,
+      get(start, end) {
+        read += end - start;
+        return source.get(start, end);
+      },
+    },
+    LIMITS,
+  );
+  expect(found.map(([first]) => first?.text)).toEqual(["Page 1", "Page 2", "Page 3", "Page 4"]);
+  expect(file.length).toBeGreaterThan(12 * 1024 * 1024);
+  expect(read).toBeLessThan(1024 * 1024);
+});
+
+test("a PDF of many pages is not asked for all at once: a storage has so many streams", async () => {
+  const { loader } = threads();
+  const [context, file] = lent(
+    loader,
+    withPictures(
+      Array.from({ length: 400 }, (_, i) => line(`Page ${i + 1}`, 700)),
+      "x".repeat(40_000),
+    ),
+  );
+  const { ask } = context as { ask: (op: string, args: unknown[]) => Promise<Uint8Array> };
+  let [now, most] = [0, 0];
+  const slow = async (op: string, args: unknown[]) => {
+    most = Math.max(most, ++now);
+    await new Promise((next) => setTimeout(next, 2));
+    now--;
+    return ask(op, args);
+  };
+  const read = await server.read({ ...(context as object), ask: slow } as never, file);
+  expect(read).toMatchObject({ pages: { length: 400 } });
+  expect(most).toBeGreaterThan(1);
+  expect(most).toBeLessThanOrEqual(8);
+}, 30_000);
+
+test("a PDF that a browser printed, with its fonts packed in it, is read", async () => {
+  const printed = readFileSync(new URL("./fixtures/printed.pdf", import.meta.url));
+  const { pages } = await pagesOf(inMemory(printed), LIMITS);
+  expect(pages.map(([first]) => first?.text)).toEqual([
+    "Plan",
+    "Rooms",
+    "The kitchen deposit is paid.",
+  ]);
+});
+
+test("a slow storage is no fault of the PDF, and a small one is asked for once", async () => {
+  const { loader, running } = threads();
+  const slowly = (bytes: Uint8Array, ms: number) => {
+    const [context, file] = lent(loader, bytes);
+    const { ask } = context as { ask: (op: string, args: unknown[]) => Promise<Uint8Array> };
+    const slow = vi.fn(async (op: string, args: unknown[]) => {
+      await new Promise((next) => setTimeout(next, ms));
+      return ask(op, args);
+    });
+    return { slow, read: { ...(context as object), ask: slow } as never, file };
+  };
+  // three times the time the PDF itself may take
+  const small = slowly(report(), 1500);
+  expect(await server.read(small.read, small.file, { time: 500, perMB: 0 })).toHaveProperty(
+    "pages",
+  );
+  expect(small.slow).toHaveBeenCalledTimes(1);
+  const large = slowly(
+    withPictures(
+      [1, 2, 3, 4].map((n) => line(`Page ${n}`, 700)),
+      "x".repeat(3 * 1024 * 1024),
+    ),
+    300,
+  );
+  expect(await server.read(large.read, large.file, { time: 500, perMB: 0 })).toHaveProperty(
+    "pages",
+  );
+  expect(large.slow.mock.calls.length).toBeGreaterThan(3);
+  // one that never ends is given up, and not kept as a PDF that is too large
+  const never = slowly(report(), 60_000);
+  await expect(
+    server.read(never.read, never.file, { time: 500, perMB: 0, storage: 500 }),
+  ).rejects.toThrow("too slow");
+  await vi.waitFor(() => expect(running.size).toBe(0));
 }, 30_000);

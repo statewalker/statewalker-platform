@@ -5,17 +5,12 @@
 
 import { adapter, defineFragment, Jobs, provide, setting } from "@statewalker/core.sdk";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
-import {
-  blocksToMarkdown,
-  documentOf,
-  readBytes,
-  Unreadable,
-} from "@statewalker/system.files/content";
+import { blocksToMarkdown, documentOf, Unreadable } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, PICTURES, RECOGNIZE, TextRecognition, type TextRecognitionApi } from "./api.js";
 import { ocrHelp } from "./help.js";
-import { LIMITS } from "./limits.js";
+import { answerRange } from "./ranges.js";
 import { part, recognize, resume } from "./recognition.js";
 import type { RecognizerApi, server } from "./server.js";
 import { Recognizer } from "./tokens.js";
@@ -40,7 +35,7 @@ export default defineFragment({
         find: (wanted) => server.find(wanted),
         start: (title, ended) => server.start(title, ended),
         turn: () => server.turn(),
-        read: (key, bytes, limits) => server.read(key, bytes, limits),
+        read: (key, file, limits) => server.read(key, file, limits),
         told: (key) => server.told(key),
         later: (key) => server.later(key),
         waits: () => server.waits(),
@@ -59,10 +54,9 @@ export default defineFragment({
       extensions: [".png", ".jpg", ".jpeg"],
       create: (resource) => ({
         async document() {
-          const bytes = await readBytes(resource.require(FileContent), LIMITS.size);
-          if (!bytes) return undefined;
+          if (!(await resource.require(FileContent).exists())) return undefined;
           const recognition = resource.mount.workspace.requireFor(TextRecognition, undefined);
-          const found = await recognition.read({ uri: resource.uri, bytes, kind: "picture" });
+          const found = await recognition.read({ uri: resource.uri, kind: "picture" });
           if (found?.pending) throw new Unreadable("recognizing");
           const paragraphs = found?.pages.flatMap(([, texts]) => texts) ?? [];
           // most pictures hold no text: that is no failure to tell of
@@ -101,6 +95,8 @@ export default defineFragment({
       type: "boolean",
     }),
   ],
+  // its server part reads the files by ranges
+  answer: answerRange,
   // files that wait when the runtime wakes: their job goes on, or another is started
   start: ({ workspace }) => {
     void resume(workspace, workspace.requireFor(Recognizer, undefined)).catch((e) =>
