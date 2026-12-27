@@ -516,6 +516,9 @@ its name alone: what is run is what the runtime reads in the view's own text.
 `provide(…, { view: Inline })`; without one, a viewer with nothing to type in is taken (`fields` is
 empty), else the file's name. Declare `embed` only for a command that changes nothing at all, for anyone may have written the text:
 one that answers an approval, stops a job or leaves a workspace has none, whatever its `access`.
+A command about the page
+it stands in declares `embedIn`, the argument that takes the file's address where the text leaves it
+out.
 The rules against views without end hold for these as for any other
 call. A text over 256 K characters shows none.
 The text stays what is indexed and what an agent reads, never what is shown in it.

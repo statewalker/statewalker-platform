@@ -64,6 +64,7 @@ import {
   type Filling,
   FULL,
   fillingId,
+  hashOf,
   isFillingId,
   isResultId,
   MAX_DEPTH,
@@ -245,7 +246,8 @@ async function filledIn(type: ViewType, view: View, scope: CommandScope): Promis
         const { id, params } = view;
         const args = await argsFor({ id, type: type.type, params }, scope);
         if (args === undefined) return [];
-        const name = `${slot} ${source} ${command}`;
+        // another name for other arguments: what they showed goes, and a page asks for the new
+        const name = `${slot} ${source} ${command} ${hashOf(args)}`;
         return [{ slot, name, title: await titled(scope), call: { command, args } }];
       } catch (e) {
         console.error(`"${source}" fills slot "${slot}" of ${view.id}:`, e);
@@ -263,6 +265,7 @@ function declarative(
   type: ViewType,
   declared: WeakMap<ViewType, DeclarativeType<CommandScope>>,
   placed: ReadonlyMap<string, Placed>,
+  onLoaded: (id: string) => void,
 ): DeclarativeType<CommandScope> {
   let out = declared.get(type);
   if (!out) {
@@ -288,6 +291,7 @@ function declarative(
           ...(at?.filling ? { in: slotOf(at.filling) } : {}),
           ...(filled.length ? { filled } : {}),
         } satisfies SurfaceTab;
+        onLoaded(view.id);
       },
       components: (view) => {
         const all = identifiers(type.components(view).flat());
@@ -392,7 +396,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       // Looked up live: the types come and go with the runtime's fragments.
       types: (name) => {
         const type = Object.hasOwn(OWN_TYPES, name) ? OWN_TYPES[name] : types(name);
-        return type && declarative(type, declared, placed);
+        return type && declarative(type, declared, placed, (id) => this.#loaded(id));
       },
       context: scope,
       // View objects are shared, so an action acts for the connection that ran it.
@@ -558,7 +562,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       go?: boolean;
       /** Whether they may see view `id`. */
       sees?: (id: string) => boolean;
-      known: (command: string) => Partial<Pick<Command, "title" | "access" | "embed">> | undefined;
+      known: (
+        command: string,
+      ) => Partial<Pick<Command, "title" | "access" | "embed" | "embedIn">> | undefined;
       run: (command: string, args: unknown, target: SlotTarget) => Promise<unknown>;
     },
   ): Promise<boolean> {
@@ -566,7 +572,11 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     const slot = this.#slot(target, user);
     if (!slot?.call) return false;
     this.#prune(host);
-    const { command, args } = slot.call;
+    const { command } = slot.call;
+    const { embedIn } = known(command) ?? {};
+    const file = embedIn && this.get(host)?.params.uri;
+    // named whole: the same call in another file is another one, and so is what its link opens
+    const args = file ? { [embedIn]: file, ...(slot.call.args as object) } : slot.call.args;
     /** What they see there; not that it runs, which a runtime that slept leaves behind. */
     const there = () =>
       this.#slots.in(host, name).flatMap((id) => {
@@ -613,6 +623,17 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   }
   /** The slots whose own call runs now, by their view, name and member. */
   readonly #filled = new Set<string>();
+
+  /** View `host` loaded, again perhaps: what had nothing to show in its slots may have now. No line
+   * says so to its reader where a fragment put it (`filling()`), so its page asks again. */
+  #loaded(host: string): void {
+    for (const id of this.#slots.in(host)) {
+      const { filled } = (this.get(host)?.data.surface ?? {}) as Partial<SurfaceTab>;
+      const { slot, closed } = this.#slots.get(id) as Filling;
+      if (closed && filled?.some(({ name }) => name === slot))
+        if (this.get(id)?.params.reason === "empty") this.hub.remove(id);
+    }
+  }
 
   /** Closes what is in the slots `host` no longer has: its text names other calls now. */
   #prune(host: string): void {

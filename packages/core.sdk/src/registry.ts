@@ -83,6 +83,8 @@ export interface Command {
   expose: readonly string[];
   /** Whether a page's text may have it run, and when (`CommandToken.embed`). */
   embed?: "at-once" | "once-asked";
+  /** The argument a text may leave out: its own file (`CommandToken.embedIn`). */
+  embedIn?: string;
   input?: JsonSchema;
   /** Its result's JSON Schema, when its token declares one. */
   output?: JsonSchema;
@@ -303,6 +305,7 @@ export class Registry {
     for (const [id, t] of this.#viewTypes) if (t.source === source) this.#viewTypes.delete(id);
     this.#menus = this.#menus.filter((m) => m.source !== source);
     this.#menuGroups = this.#menuGroups.filter((g) => g.source !== source);
+    this.#fillings = this.#fillings.filter((f) => f.source !== source);
     this.#settingsGroups = this.#settingsGroups.filter((g) => g.source !== source);
     this.#settings = this.#settings.filter((s) => s.source !== source);
     this.#bundles = this.#bundles.filter((b) => b.source !== source);

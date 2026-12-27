@@ -63,6 +63,9 @@ export type HarnessFetch = (request: Request, env: Record<string, unknown>) => P
 
 interface Registry {
   grants: Map<string, MemberGrant>;
+  /** What each harness session's turn is given, while it runs (`sessionKey`): a member's turns run
+   * at once, and `grants` holds the latest one's. */
+  turns: Map<string, AgentTurnHost>;
   tokens: Map<string, HostCaller>;
   /** The files of each grant, served as webrun-files-rpc. */
   servers: WeakMap<FilesApi, FilesRpcServer>;
@@ -74,9 +77,13 @@ const KEY = Symbol.for("@statewalker/system.agents/registry");
 /** This realm's registry. */
 export function registry(): Registry {
   const g = globalThis as { [KEY]?: Registry };
-  g[KEY] ??= { grants: new Map(), tokens: new Map(), servers: new WeakMap() };
+  g[KEY] ??= { grants: new Map(), turns: new Map(), tokens: new Map(), servers: new WeakMap() };
   return g[KEY];
 }
+
+/** Where the turn of a harness session is kept (`turns`). */
+export const sessionKey = (workspace: string, session: string): string =>
+  JSON.stringify([workspace, session]);
 
 /** The harness workspace of `user` in app runtime `runtime`. */
 export const workspaceOf = (runtime: string, user: string): string =>
@@ -186,8 +193,12 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
       );
     case "beforeTools":
       return grantOf(workspace).turn?.beforeTools?.();
-    case "instructions":
-      return grantOf(workspace).turn?.instructions?.();
+    case "instructions": {
+      const { turn } = grantOf(workspace);
+      // the session's own: they may be about it alone (the page a chat is in)
+      const own = registry().turns.get(sessionKey(workspace, String(b))) ?? turn;
+      return own?.instructions?.();
+    }
     default:
       throw new Error(`${ID}: no call back "${op}"`);
   }
@@ -277,6 +288,7 @@ export const remoteHost: EmbeddingHost = {
   async instructions(session, env) {
     return (await callRuntime(env, runtimeOfWorkspace(session.workspace), "instructions", [
       session.workspace,
+      session.session,
     ])) as string | undefined;
   },
 };

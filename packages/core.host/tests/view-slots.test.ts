@@ -1070,6 +1070,47 @@ test("a fragment shows nothing where it says so or fails to say, asked again as 
   expect(held(hub, "noted:1")).toHaveLength(1);
 });
 
+test("other arguments show another view; what had nothing to show is asked again as the view loads", async () => {
+  let answer: Json = { a: 1 };
+  const { hub, run, inside, filled, fillAll } = await notedBy(() => ({ of: answer }));
+  await run(Noted, { of: 1 });
+  await fillAll("noted:1");
+  const [before] = filled("noted:1");
+  answer = {};
+  await hub.reload("noted:1");
+  expect(filled("noted:1")[0].name).not.toBe(before.name);
+  await fillAll("noted:1");
+  expect(inside("noted:1")).toEqual(["(empty)"]);
+  await hub.reload("noted:1");
+  expect(inside("noted:1")).toEqual([]);
+  answer = { a: 2 };
+  await hub.reload("noted:1");
+  await fillAll("noted:1");
+  expect(held(hub, "noted:1").map(({ data }) => data.result)).toEqual([{ a: 2 }]);
+});
+
+test("a command may take the file its text is in, so the same words in two files are two calls", async () => {
+  const { hub, registry, run, inside } = await setup();
+  const call = [Quick.id, {}];
+  for (const name of ["a", "b"]) {
+    const id = `text:${name}`;
+    await hub.open({ id, type: "test/text", params: { uri: `resource://${name}` } });
+    hub.update(id, { calls: [call] });
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const ran: Json[] = [];
+  for (const name of ["a", "b"])
+    await hub.fill({ slot: JSON.stringify(call), in: `text:${name}` }, "ann", {
+      known: (id) => ({ ...registry.command(id), embedIn: "file" }),
+      run: (id, args, target) => {
+        ran.push(args);
+        return run({ id }, { of: args }, target);
+      },
+    });
+  expect(ran).toEqual([{ file: "resource://a" }, { file: "resource://b" }]);
+  expect(inside("text:b")).toHaveLength(1);
+});
+
 test("a view that a fragment shows in itself: a line, and no more than so many deep", async () => {
   // the same again
   const same = await notedBy((of) => ({ of }), { command: Noted });

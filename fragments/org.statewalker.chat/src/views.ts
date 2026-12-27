@@ -169,6 +169,9 @@ export const views = () => [
         : await chats.find(user, String(params?.session ?? ""));
       // one about a page is made by its first message
       if (!session && !about) throw new Error(`No chat "${params?.session}"`);
+      // its conversation was deleted: what was not answered in it goes too
+      if (about && object.data.session && object.data.session !== session?.id)
+        Object.assign(object.data, { status: "", stopped: false, unsent: [] });
       object.data.session = session?.id ?? "";
       object.data.about = about ?? "";
       // its tab says the session's title (the view type's, translated, until it has one)

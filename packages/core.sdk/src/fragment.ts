@@ -742,6 +742,7 @@ export interface CommandContribution {
   access?: CommandAccess;
   expose?: readonly string[];
   embed?: "at-once" | "once-asked";
+  embedIn?: string;
   input?: JsonSchema;
   output?: JsonSchema;
   errors?: Readonly<Record<string, JsonSchema>>;
@@ -936,7 +937,12 @@ export const filling = <A, R>(
       ctx: Ctx,
     ) => A | undefined | Promise<A | undefined>;
   },
-): FillingContribution => ({ kind: "filling", command: token.id, title: title ?? token.id, ...spec });
+): FillingContribution => ({
+  kind: "filling",
+  command: token.id,
+  title: title ?? token.id,
+  ...spec,
+});
 
 /** A settings group (several fragments may add settings to one group, any may declare it). */
 export const settingsGroup = (group: SettingsGroup): SettingsGroupContribution => ({
@@ -1151,6 +1157,7 @@ export function command<A, R, E extends object>(
     access: token.access,
     expose: token.expose,
     ...(token.embed ? { embed: token.embed } : {}),
+    ...(token.embedIn ? { embedIn: token.embedIn } : {}),
     input: token.input,
     ...(token.output ? { output: token.output } : {}),
     ...(token.errors ? { errors: token.errors as Record<string, JsonSchema> } : {}),
@@ -1641,6 +1648,7 @@ export function contribute(
         expose:
           c.http && !c.expose?.includes("http") ? [...(c.expose ?? []), "http"] : (c.expose ?? []),
         ...(c.embed ? { embed: c.embed } : {}),
+        ...(c.embedIn ? { embedIn: c.embedIn } : {}),
         input: c.input,
         ...(c.output ? { output: c.output } : {}),
         ...(c.errors ? { errors: c.errors } : {}),

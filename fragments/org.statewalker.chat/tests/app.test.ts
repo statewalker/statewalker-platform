@@ -446,6 +446,27 @@ test("a page holds a chat about itself, each reader's own, kept from its first m
   app.sleep();
 });
 
+test("a page's chat that was deleted leaves nothing unanswered in the page", async () => {
+  const { run, page, tab, uri, chats } = await pageRuntime(BLOCK, [
+    () => "yes",
+    () => {
+      throw new Error("no answer");
+    },
+  ]);
+  const { slotsIn } = await import("@statewalker/system.files/embedded-calls");
+  const [slot] = Object.keys(slotsIn(BLOCK, uri));
+  await tab.act(dialogsView("alice"), "fill", { view: page, slot });
+  await tab.until(() => tab.model(chats()[0] ?? "")?.labels);
+  const [own] = chats() as [string];
+  await tab.act(own, "send", { text: "one" });
+  await tab.act(own, "send", { text: "two" });
+  await tab.until(() => tab.model(own)?.unsent.length === 1);
+  const [{ id }] = (await run("alice", ListSessions)).sessions;
+  await run("alice", DeleteSession, { id });
+  await tab.until(() => tab.model(own)?.unsent.length === 0);
+  expect(tab.model(own)).toMatchObject({ status: "", events: [], session: "" });
+});
+
 test("two readers of a page have two chats: neither sees nor finds the other's", async () => {
   const { app, run, uri } = await pageRuntime("# Lamp");
   const alice = (await run("alice", PageChat, { about: uri })).surfaceId;

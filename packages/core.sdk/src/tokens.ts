@@ -61,6 +61,9 @@ export interface CommandToken<A, R, E extends object = NoErrors> {
    * nothing, whoever wrote the text. "at-once" runs as the page opens (it costs little too),
    * "once-asked" when the reader says so (a question to a model). Without it, a text can't. */
   readonly embed?: "at-once" | "once-asked";
+  /** The argument that is the address of the file a text is in, where the text that names the command
+   * leaves it out (a chat about its page). */
+  readonly embedIn?: string;
   /** Its arguments' JSON Schema: an MCP tool's `inputSchema`, checked before `run`. */
   readonly input?: JsonSchema;
   /** Its result's JSON Schema: an MCP tool's `outputSchema`, an OpenAPI `200`. */
@@ -103,6 +106,7 @@ export interface CommandDeclaration<
   access?: CommandAccess;
   expose?: readonly string[];
   embed?: "at-once" | "once-asked";
+  embedIn?: string;
   http?: HttpRoute;
   input?: I;
   output?: O;
@@ -137,6 +141,7 @@ export function commandToken(
     access?: CommandAccess;
     expose?: readonly string[];
     embed?: "at-once" | "once-asked";
+    embedIn?: string;
     http?: HttpRoute;
     input?: Schema;
     output?: Schema;

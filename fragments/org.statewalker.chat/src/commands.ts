@@ -12,7 +12,6 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
-import { isSlotTarget } from "@statewalker/core.sdk/views";
 import {
   answerOf,
   argsOf,
@@ -218,14 +217,10 @@ export const commands = () => [
   }),
   // asks nothing and keeps nothing yet: a page may show it to whoever reads
   command(PageChat, async (ctx, { about }) => {
-    const views = ctx.get(Views);
-    const { target } = ctx;
-    // the file of the page it is shown in
-    const page = isSlotTarget(target) ? (await views.get(target.in))?.params.uri : undefined;
-    const uri = fileAt(ctx.workspace, about ?? page)?.uri;
+    const uri = fileAt(ctx.workspace, about)?.uri;
     if (!uri) return fail(PageChat, "no-page", {});
     const user = whose(ctx);
-    const surfaceId = await views.open({
+    const surfaceId = await ctx.get(Views).open({
       id: pageChatView(user, uri),
       type: SESSION_TYPE,
       params: { user, about: uri },

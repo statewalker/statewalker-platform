@@ -163,6 +163,7 @@ export const PageChat = command("page", {
   title: "Ask About This Page",
   access: "read",
   embed: "at-once",
+  embedIn: "about",
   input: {
     about: s.optional(
       s.string({ description: "The page's file (resource://<project>/<path>): the one it is in" }),

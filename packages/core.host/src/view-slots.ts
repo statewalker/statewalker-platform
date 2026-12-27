@@ -92,8 +92,8 @@ export const resultId = (
 ): string => `result:${hashOf([call.command, call.args ?? {}, result, user])}`;
 export const isResultId = (id: string): boolean => /^(slot:[0-9a-z]+:)?result:/.test(id);
 
-/** FNV-1a over 64 bits: enough to tell the views and slots of a workspace apart. */
-function hashOf(value: unknown): string {
+/** A short name of `value`, the same for equal JSON: FNV-1a over 64 bits: enough to tell the views and slots of a workspace apart. */
+export function hashOf(value: unknown): string {
   let h = 0xcbf29ce484222325n;
   for (const ch of stableJson(value)) {
     h ^= BigInt(ch.codePointAt(0) as number);

@@ -538,6 +538,7 @@
     "title": "Ask About This Page",
     "access": "read",
     "embed": "at-once",
+    "embedIn": "about",
     "input": {
       "type": "object",
       "properties": {
