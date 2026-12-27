@@ -653,6 +653,8 @@ export type ConnectionKind = "runtime" | "events" | "storage";
 
 interface EventsConnection {
   user?: string;
+  /** The agent the token was narrowed for, if any. */
+  agent?: string;
   token?: string;
   close?: () => void;
 }
@@ -1051,7 +1053,8 @@ export class RuntimeCell {
     workspace.onChange((uri) => {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
-      for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
+      for (const [send, who] of this.#events)
+        if (this.#hears(who, uri)) send({ type: "resource-changed", uri });
     });
     // the one subscription to the workspace's typed changes (`changeToken`), whoever announces
     // them (a command's adapter, an agent's call, a server part's Workflow): the hub reloads the
@@ -1387,6 +1390,26 @@ export class RuntimeCell {
     return this.#pageFiles.serve(port);
   }
 
+  /** Whether an events connection may learn that `uri` changed: not when it is hidden from its
+   * user, as the rules stand now. A token that expired since it connected takes nothing from a
+   * member (`#levelNow`): they, and the agent it was for, are then asked about by name. */
+  #hears({ user, token, agent }: EventsConnection, uri: string): boolean {
+    if (user === undefined || token === undefined) return true; // in process, unchecked
+    try {
+      let subject: Subject;
+      try {
+        subject = this.#callerSubject(token);
+      } catch (e) {
+        if (!this.#expired(token)) throw e;
+        subject = this.#subject(user, this.#teamsOf(user), this.config, agent);
+      }
+      return this.#accessOf(subject)?.(uri) !== "hidden";
+    } catch (e) {
+      if (e instanceof AuthError) return false;
+      throw e;
+    }
+  }
+
   /** Serves one attached client's events connection: each `RuntimeEvent`, a JSON frame. `as`:
    * whom `admit` let in (its token is checked again when access is taken back); `close`: how to
    * close the connection then. Returns what stops it. Frames from the client are ignored. */
@@ -1402,7 +1425,8 @@ export class RuntimeCell {
         this.#events.delete(send); // a closed connection
       }
     };
-    this.#events.set(send, { user: as?.user, token: as?.token, close });
+    const agent = as && verifyToken(as.token, this.#env.AUTH_PUBLIC_KEY).agent;
+    this.#events.set(send, { user: as?.user, token: as?.token, agent, close });
     return () => void this.#events.delete(send);
   }
 
@@ -2800,7 +2824,8 @@ export class RuntimeCell {
     if (step) return this.#subject(step.user, this.#teamsOf(step.user), config, step.agent);
     let known = this.#verified.get(caller);
     if (!known || known.until < Date.now()) {
-      const { user, teams, agent, verified } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
+      const verified = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
+      const { user, teams, agent } = verified;
       if (config.revoked?.length && verified.isRevoked(new Set(config.revoked)))
         throw new AuthError(401, "The token was revoked");
       if (this.#verified.size > 200) this.#verified.clear();

@@ -53,7 +53,7 @@ import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
-import { notesApp } from "./application.ts";
+import { notesApp, notesFilesApp } from "./application.ts";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
@@ -91,7 +91,7 @@ const sidecars = [
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
 export const catalog = newCatalog(
-  [notesApp],
+  [notesApp, notesFilesApp],
   [
     files,
     l10n,
