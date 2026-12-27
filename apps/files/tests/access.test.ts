@@ -340,6 +340,31 @@ test("a shared view never shows a connection what its principal may not read", a
   h.sleep();
 });
 
+test("an attached client hears of no change to a resource hidden from its user", async () => {
+  const { h, call, run, alice, bob } = await shared();
+  const heard = async (token: string) => {
+    const uris: string[] = [];
+    const port = (await h.connectWith(token, RT, "events")) as MessagePort;
+    port.addEventListener("message", (e) => uris.push(JSON.parse(String(e.data)).uri));
+    port.start();
+    return uris;
+  };
+  const short = issueToken(h.env.AUTH_SECRET_KEY as string, "bob", { ttl: 1500 });
+  const [own, theirs, expired] = [await heard(alice), await heard(bob), await heard(short)];
+  await new Promise((r) => setTimeout(r, 2100)); // a date in a token holds whole seconds
+  for (const uri of [PLAN, README]) await run(alice, WriteFile.id, { uri, text: "# Changed" });
+  await expect.poll(() => own).toEqual(expect.arrayContaining([PLAN, README]));
+  // a token that expired since it connected takes nothing from a member, and gives nothing more
+  for (const uris of [theirs, expired]) {
+    await expect.poll(() => uris).toContain(README);
+    expect(uris.join()).not.toContain("private");
+  }
+  // rules as they stand now
+  expect((await call(alice, "setRules", RT, [])).status).toBe(200);
+  await run(alice, WriteFile.id, { uri: PLAN, text: "# Shown" });
+  await expect.poll(() => theirs).toContain(PLAN);
+});
+
 test("consent is per app runtime: allowed in one, blocked in another", async () => {
   const { call, alice } = await setup();
   const notes = "alice/notes";

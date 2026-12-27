@@ -48,3 +48,15 @@ export const notesApp: Application = {
   // its initial layout: the views its page opens, in order (statewalker-platform#340)
   layout: [{ command: ShowExplorer.id }, { command: ShowNotes.id }],
 };
+
+/** The files alone, on the same server: browsed, edited as Markdown source and searched. The many
+ * sessions of scripts/sessions.ts run it beside the notes application. */
+export const notesFilesApp: Application = {
+  id: "org.statewalker.app.notes-files",
+  version: "1.0.0",
+  title: "Files of notes",
+  fragments: [FILES, L10N, WORKBENCH, HELP, JOBS, MARKDOWN, BUILD, SEARCH, EXPLORER],
+  branding: { title: "Files of notes", accent: "#2f6fde" },
+  settings: { [MENU_BAR_SETTING]: false },
+  layout: [{ command: ShowExplorer.id }],
+};
