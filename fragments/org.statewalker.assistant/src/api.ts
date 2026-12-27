@@ -10,7 +10,6 @@
 
 import type { AdapterToken } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
-import { FoundCommandSchema } from "@statewalker/fragment.search/api";
 
 export const ID = "org.statewalker.assistant";
 const { command, adapter, change, key } = declare(ID);
@@ -317,6 +316,21 @@ export const AskUser = command("ask-user", {
   },
 });
 
+/** A command as whoever is to call it gets it (core.sdk's `commandCard`). Written here, not taken from
+ * org.statewalker.search's api: the two packages may build at the same time (a cycle of
+ * devDependencies joins them), and a type of the other's would then be missing from this one's. */
+const CommandCardSchema = s.object({
+  id: s.string(),
+  title: s.optional(s.string()),
+  description: s.optional(s.string()),
+  categories: s.optional(s.array(s.string())),
+  tags: s.optional(s.array(s.string())),
+  access: s.enum(["read", "write", "admin"], {
+    description: "What it does: reads, writes, or administers",
+  }),
+  input: s.optional(s.unknown({ description: "The JSON Schema of its arguments" })),
+});
+
 /** Has a helper choose the commands for a task: one request of the owner's model, apart from the
  * session, that reads what every command does. Only among those the caller may ask for; it runs none.
  * Fails `unavailable`, with why, where there is no model. */
@@ -337,7 +351,7 @@ export const ChooseCommands = command("choose-commands", {
     }),
   },
   output: s.object({
-    commands: s.array(s.object({ command: FoundCommandSchema, why: s.optional(s.string()) }), {
+    commands: s.array(s.object({ command: CommandCardSchema, why: s.optional(s.string()) }), {
       description: "Those that fit, in the order to run them; none when nothing fits",
     }),
   }),
