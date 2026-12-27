@@ -55,6 +55,8 @@ export interface ProjectData {
   name: string;
   declared: boolean;
   manifest?: ProjectManifest;
+  /** Its manifest is there and is not a JSON object: what it sets is not known. */
+  damaged?: boolean;
   natures: string[];
   /** Fragments its natures or manifest ask for that the runtime does not have. */
   missing: string[];

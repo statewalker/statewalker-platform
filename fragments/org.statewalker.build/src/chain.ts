@@ -298,15 +298,15 @@ export class Chain {
   }
 
   async state(project: string): Promise<ProductsState> {
-    const { scanned, partial } = await this.#entry(project);
-    return { ...(scanned ? { scanned } : {}), partial };
+    const { scanned, partial, loop, job } = await this.#entry(project);
+    return { ...(scanned ? { scanned } : {}), partial, working: !!loop || !!job };
   }
 
   refresh(): void {
     for (const entry of this.#entries.values()) {
-      if (!entry.engine) continue;
+      // one being opened has perhaps asked its steps already
       entry.stale = true;
-      this.#work(entry);
+      if (entry.engine || entry.loop) this.#work(entry);
     }
   }
 
@@ -775,7 +775,10 @@ export class Chain {
         console.warn(`${p.source} contributes the step "${spec.id}", not its own or twice`);
         continue;
       }
-      const version = typeof spec.version === "function" ? await spec.version() : spec.version;
+      const version =
+        typeof spec.version === "function"
+          ? await spec.version({ name: entry.place.name, uri: entry.place.uri })
+          : spec.version;
       steps.push({ spec, version: JSON.stringify([version ?? ""]) });
     }
     return steps;

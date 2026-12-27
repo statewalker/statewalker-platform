@@ -105,6 +105,7 @@ export const views = () => [
         size: await ctx.t("view.size", "too large"),
         protected: await ctx.t("view.protected", "protected by a password"),
         unreadable: await ctx.t("view.unreadable", "its text can't be read here"),
+        failed: await ctx.t("view.failed", "could not be put into an index"),
         again: await ctx.t("view.again", "Read again"),
       };
     },

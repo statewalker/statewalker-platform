@@ -89,5 +89,10 @@
       "files/pypdf/00/example.pdf"
     ],
     "removed": []
+  },
+  "chosen": {
+    "removed": [],
+    "created": ["files/pikepdf/00/congress.pdf words", "files/pikepdf/00/jbig2.pdf words"],
+    "by parts, without one": ["files/pikepdf/00/congress.pdf"]
   }
 }
