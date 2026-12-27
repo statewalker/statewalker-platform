@@ -20,6 +20,7 @@ import {
   Mount,
   Move,
   MoveTo,
+  OpenResource,
   ReadFile,
   Rename,
   WriteFile,
@@ -29,7 +30,7 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test, vi } from "vitest";
-import { ListLinks, ListMentions, ShowLinks } from "../src/api.js";
+import { ListLinks, ListMentions, ShowLinks, ShowLinksOf } from "../src/api.js";
 
 const notes = await fragmentPackage(new URL("..", import.meta.url));
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
@@ -363,3 +364,30 @@ test("without the build fragment there is no index, and files move all the same"
   await expect(run(ListLinks, { uri: at("a.md") })).rejects.toMatchObject({ code: "no-index" });
   expect(await run(Rename, { uri: at("a.md"), name: "b.md" })).toEqual({ uri: at("b.md") });
 }, 60_000);
+
+test("the links of a note stand under it when the setting says so; not under another file", async () => {
+  const { app, run } = await vault({ "Lamp.md": "[one](one.md)", "one.md": "x", "a.txt": "x" });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(OpenResource, { uri: at("Lamp.md") });
+  const other = (await run(OpenResource, { uri: at("a.txt") })).surfaceId;
+  const filled = (id: string) => tab.model(id)?.surface?.filled ?? [];
+  await tab.until(() => tab.model(surfaceId)?.surface && tab.model(other)?.surface);
+  expect(filled(surfaceId)).toEqual([]);
+  const set = (value: boolean) =>
+    run(SetSetting, { key: "org.statewalker.notes/links-below", value, scope: "workspace" });
+  await set(true);
+  await tab.until(() => filled(surfaceId).length === 1);
+  expect(filled(other)).toEqual([]);
+  const [{ name, call }] = filled(surfaceId);
+  expect(call).toEqual({ command: ShowLinksOf.id, args: { uri: at("Lamp.md") } });
+  await tab.act(dialogsView("alice"), "fill", { view: surfaceId, slot: name });
+  const shown = () =>
+    tab.surfaces().find((id) => tab.model(id)?.surface?.in?.view === surfaceId) ?? "";
+  await tab.until(() => tab.model(shown())?.rev);
+  // off again: its slot is gone
+  await set(false);
+  await tab.until(() => filled(surfaceId).length === 0);
+  expect(
+    await tab.act(dialogsView("alice"), "fill", { view: surfaceId, slot: name }),
+  ).toBeDefined();
+});

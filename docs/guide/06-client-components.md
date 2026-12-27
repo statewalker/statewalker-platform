@@ -45,7 +45,7 @@ types it registers. From `fragments/org.statewalker.notes/src/index.ts`:
 ```ts
   client: {
     source: "../client/client.tsx",
-    components: ["NoteEditor", LINKS_PANEL, TAGS_PANEL, MAP_PANEL],
+    components: ["NoteEditor", LINKS_PANEL, LINKS_OF, TAGS_PANEL, MAP_PANEL],
   },
 ```
 

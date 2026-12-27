@@ -371,15 +371,14 @@ export function ChatSession(view: ComponentProps) {
   useEffect(() => {
     if (lost.some(sent)) setLost((all) => all.filter((m) => !sent(m)));
   });
-  const end = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   // scrolls to the newest when the events change
   useEffect(() => {
-    // a block, not an expression: Chromium's scrollIntoView answers a promise, which React would
-    // take for the effect's cleanup
-    end.current?.scrollIntoView?.({ block: "end" });
+    // the conversation's own area alone: a page it is in stays where its reader is
+    const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
+    if (area) area.scrollTop = area.scrollHeight;
   }, [events.length, busy, streamed, queue.length, unsent.length, lost.length]);
   // what an answer shows comes later than its words: whoever reads the end stays there
-  const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
     if (!content.current || !area || typeof ResizeObserver === "undefined") return;
@@ -455,10 +454,20 @@ export function ChatSession(view: ComponentProps) {
       send();
     }
   };
+  const nothing =
+    !busy && !(events.length + current.length + unsent.length + lost.length + queue.length);
+  // in a page it is as high as what was said, up to a point: only where to write, at first
+  const inPage = !!model.about && !!(model.surface as { in?: unknown } | undefined)?.in;
   return (
-    <div className="sw-fill flex min-h-64 flex-col gap-2">
+    <div className={cn("flex flex-col gap-2", !inPage && "sw-fill min-h-64")}>
       {/* a scroll area lays its content out as a table, as wide as its longest line */}
-      <ScrollArea className="min-h-0 flex-1 rounded-md border [&>div>div]:!block">
+      <ScrollArea
+        className={cn(
+          "min-h-0 flex-1 rounded-md border [&>div>div]:!block",
+          inPage && "[&>[data-radix-scroll-area-viewport]]:max-h-[min(24rem,50dvh)]",
+          inPage && nothing && "hidden",
+        )}
+      >
         <div ref={content} className="flex flex-col gap-3 p-3">
           {events.length === 0 &&
             !busy &&
@@ -565,7 +574,6 @@ export function ChatSession(view: ComponentProps) {
               ]}
             />
           ))}
-          <div ref={end} />
         </div>
       </ScrollArea>
       {failed || model.status ? (

@@ -25,6 +25,7 @@ const Session = s.object({
   title: s.string(),
   created: s.number(),
   updated: s.number(),
+  about: s.optional(s.string()),
 });
 
 /** Its stored state: each member's sessions (`sessions/<user>`), each session's events
@@ -64,11 +65,13 @@ const methods = {
       }
       return passageOf(title, query) ? [{ id }] : [];
     }),
-  create: (ctx, user: string, title: string, now: number): ChatSession => {
+  create: (ctx, user: string, title: string, now: number, about?: string): ChatSession => {
     const { state, emit } = ctx;
+    const there = about && sessionsOf(ctx, user).find((s) => s.about === about);
+    if (there) return there;
     const n = state.get("next") + 1;
     state.put("next", n);
-    const session = { id: `s${n}`, title, created: now, updated: now };
+    const session = { id: `s${n}`, title, created: now, updated: now, ...(about ? { about } : {}) };
     state.map("sessions").put(user, [...sessionsOf(ctx, user), session]);
     eventsOf(ctx).put(`${user}/${session.id}`, []);
     emit(changed(ChatsChanged, { user, id: session.id }));

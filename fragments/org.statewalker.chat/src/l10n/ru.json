@@ -36,5 +36,11 @@
   "session.files": "Файлы и папки",
   "session.noFiles": "Нет файла с таким именем",
   "session.placeholderFiles": "Спросите что угодно, @ — назвать файл",
-  "session.failed": "Ошибка"
+  "session.failed": "Ошибка",
+  "session.placeholderPage": "Спросите об этой странице",
+  "settings.under-pages.title": "Вопросы о странице под ней",
+  "settings.under-pages.description": "Показывает под редактором файла чат о нём, у каждого читателя свой",
+  "error.no-page": "Укажите файл страницы в `about`",
+  "fillings.file.below.org.statewalker.chat/page": "Спросите об этой странице",
+  "settingsGroups.chat.title": "Чат"
 }

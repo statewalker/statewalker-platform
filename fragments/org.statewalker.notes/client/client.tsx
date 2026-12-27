@@ -12,8 +12,8 @@ import {
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { LINKS_PANEL, MAP_PANEL, TAGS_PANEL } from "../src/api.js";
-import { NoteLinks } from "./links.js";
+import { LINKS_OF, LINKS_PANEL, MAP_PANEL, TAGS_PANEL } from "../src/api.js";
+import { LinksOfNote, NoteLinks } from "./links.js";
 import { NoteMap } from "./map.js";
 import { usePage } from "./panel.js";
 import { NoteTags } from "./tags.js";
@@ -65,6 +65,7 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("NoteEditor", NoteEditor);
   renderer.component?.(LINKS_PANEL, NoteLinks);
+  renderer.component?.(LINKS_OF, LinksOfNote);
   renderer.component?.(TAGS_PANEL, NoteTags);
   renderer.component?.(MAP_PANEL, NoteMap);
 }
