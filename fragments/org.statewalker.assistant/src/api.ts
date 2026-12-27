@@ -1,8 +1,8 @@
 // The assistant fragment's public contract (statewalker/statewalker-root#847, A3): an agent session
 // per member of the runtime (statewalker-platform#324) on statewalker-ai's harness, through
 // system.agents (statewalker/statewalker-root#940-#945), its tools the commands exposed to agents,
-// its calls under the user's policy. Only ask-user and get-context are exposed to agents: no agent
-// drives a session. In the fragment declaration API (ADR fragment-declaration-api,
+// its calls under the user's policy. Only ask-user, get-context and choose-commands are exposed to
+// agents: no agent drives a session. In the fragment declaration API (ADR fragment-declaration-api,
 // statewalker/statewalker-root#1012): its commands with their title, input, output and errors
 // (written in core.sdk's schema API, plain JSON Schema as they are), its adapters, its typed
 // change and its view. Every key is `<id>/<local>`, built by `declare(ID)` from the id written
@@ -316,6 +316,48 @@ export const AskUser = command("ask-user", {
   },
 });
 
+/** A command as whoever is to call it gets it (core.sdk's `commandCard`). Written here, not taken from
+ * org.statewalker.search's api: the two packages may build at the same time (a cycle of
+ * devDependencies joins them), and a type of the other's would then be missing from this one's. */
+const CommandCardSchema = s.object({
+  id: s.string(),
+  title: s.optional(s.string()),
+  description: s.optional(s.string()),
+  categories: s.optional(s.array(s.string())),
+  tags: s.optional(s.array(s.string())),
+  access: s.enum(["read", "write", "admin"], {
+    description: "What it does: reads, writes, or administers",
+  }),
+  input: s.optional(s.unknown({ description: "The JSON Schema of its arguments" })),
+});
+
+/** Has a helper choose the commands for a task: one request of the owner's model, apart from the
+ * session, that reads what every command does. Only among those the caller may ask for; it runs none.
+ * Fails `unavailable`, with why, where there is no model. */
+export const ChooseCommands = command("choose-commands", {
+  title: "Choose Commands for a Task",
+  description:
+    "Has a helper read what every command of this application does, and name those a task needs, in order, with their arguments. Use it when a request is broad or takes several steps.",
+  categories: ["Commands"],
+  tags: ["commands.find"],
+  keywords: ["tools", "plan", "steps", "select"],
+  access: "read",
+  expose: ["agent"],
+  input: {
+    task: s.string({
+      pattern: /\S/,
+      maxLength: 8000,
+      description: "What is to be done, in full: the user's request and what is known already",
+    }),
+  },
+  output: s.object({
+    commands: s.array(s.object({ command: CommandCardSchema, why: s.optional(s.string()) }), {
+      description: "Those that fit, in the order to run them; none when nothing fits",
+    }),
+  }),
+  errors: { unavailable: Unavailable },
+});
+
 /** What an agent context's `describe` runs with: the get-context call's context (core.sdk's
  * `Ctx`), whose adapters act as its caller. */
 export interface AgentContextScope {
@@ -383,10 +425,13 @@ export const FirstQuestions = command("first-questions", {
 });
 
 /** An agent plugin a fragment carries (A6): instructions every session gets (as a function, those
- * for the turns of `thread`, `RunTurn`'s: none for the others), the skills it names. A fragment provides one on the workspace; it joins while the fragment is installed. */
+ * for the turns of `thread`, `RunTurn`'s: none for the others), the ids of the commands those tell it
+ * to call (each a tool of its own, even where the agent finds the others: tools.ts), the skills it
+ * names. A fragment provides one on the workspace; it joins while the fragment is installed. */
 export interface AgentPluginApi {
   name: string;
   instructions: string | ((turn: { thread?: string }) => string | undefined);
+  tools?: string[];
   skills?: string[];
   agents?: string[];
 }

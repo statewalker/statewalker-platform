@@ -152,9 +152,17 @@ else if (command === "browser") {
       const chat = (await runIn(page, "org.statewalker.chat/new", { title: "Results" })) as {
         id: string;
       };
+      // two commands the agent found, run by their ids, and one that is a tool of its own (the wiki
+      // asks for it): the chat shows them all alike
       for (const [tool, args] of [
-        ["org_statewalker_search_search", { query: "kitchen deposit" }],
-        ["org_statewalker_wiki_ask", { question: "Why is the sky blue?" }],
+        [
+          "run_command",
+          { command: "org.statewalker.search/search", args: { query: "kitchen deposit" } },
+        ],
+        [
+          "run_command",
+          { command: "org.statewalker.wiki/ask", args: { question: "Why is the sky blue?" } },
+        ],
         ["org_statewalker_wiki_wikis", {}],
       ] as const)
         await runIn(page, "org.statewalker.chat/send", {

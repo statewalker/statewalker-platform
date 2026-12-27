@@ -1,5 +1,5 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
-// that id with its title, output and descriptions, only ask-user and get-context are exposed to
+// that id with its title, output and descriptions, only ask-user, choose-commands and get-context are exposed to
 // agents (no agent drives a session), its menu items are as before, and its Chat view's tab is its
 // view type's (no client half).
 
@@ -18,19 +18,19 @@ import { DEFAULTS } from "../src/session.js";
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
-test("the fragment is org.statewalker.assistant; its commands are under it, only ask-user and get-context for agents", () => {
+test("the fragment is org.statewalker.assistant; its commands are under it, only ask-user, choose-commands and get-context for agents", () => {
   expect(fragment.id).toBe(api.ID);
   const commands = Object.values(api)
     .map((v) => v as { kind?: unknown; id?: unknown; expose?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command");
-  expect(commands.length).toBe(11); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941)
+  expect(commands.length).toBe(12); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941)
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
   expect(
     commands
       .filter((c) => c.expose)
       .map((c) => String(c.id))
       .sort(),
-  ).toEqual([`${api.ID}/ask-user`, `${api.ID}/get-context`]);
+  ).toEqual([`${api.ID}/ask-user`, `${api.ID}/choose-commands`, `${api.ID}/get-context`]);
 });
 
 test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1012)", () => {
