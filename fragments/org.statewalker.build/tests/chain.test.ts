@@ -59,7 +59,7 @@ beforeEach(() => {
     batch: undefined,
     off: false,
   });
-  Object.assign(reader, { reads: 0, refused: 0, stuck: false });
+  Object.assign(reader, { reads: 0, refused: 0, stuck: false, takes: 20 });
 });
 afterEach(async () => {
   Object.assign(LIMITS, limits);
@@ -128,6 +128,33 @@ test("a file refused as busy is read once there is room", async () => {
   expect(reader.refused).toBeGreaterThan(0);
   const read = await rows(a, CONTENT);
   for (const name of names) expect(read[name]).toEqual({ hash: expect.any(String), sections: 1 });
+});
+
+test("files refused as busy for long are all read, as long as some are", async () => {
+  Object.assign(LIMITS, { busyMs: 5, busyFor: 150, batchMs: 50 });
+  reader.takes = 60;
+  const names = Array.from({ length: 10 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  await ready(a);
+  expect(Object.keys(await rows(a, CONTENT)).sort()).toEqual(names);
+  const { failures } = await a.ok<{ failures: unknown[] }>(a.alice, Failures, { project: PLACE });
+  expect(failures).toEqual([]);
+});
+
+test("files read one at a time are written as they come, not all at the end", async () => {
+  Object.assign(LIMITS, { busyMs: 5, batchMs: 50 });
+  reader.takes = 60;
+  const names = Array.from({ length: 16 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  const done = ready(a);
+  let some = 0;
+  await until(async () => {
+    some = Object.keys(await rows(a, CONTENT)).length;
+    return some > 0;
+  });
+  expect(some).toBeLessThan(names.length);
+  await done;
+  expect(Object.keys(await rows(a, CONTENT))).toHaveLength(names.length);
 });
 
 test("one that stays busy fails, and is read in the next wake", async () => {

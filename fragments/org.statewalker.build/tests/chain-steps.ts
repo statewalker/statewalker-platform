@@ -24,7 +24,7 @@ export const gate = {
   off: false,
 };
 /** What reads the `.one` files takes one at a time, and refuses the others as busy. */
-export const reader = { reads: 0, refused: 0, stuck: false };
+export const reader = { reads: 0, refused: 0, stuck: false, takes: 20 };
 /** What "words" finds in its storage, and the projects `Listen`'s caller heard of. */
 export const stored = new Set<string>();
 export const heard: string[] = [];
@@ -114,7 +114,7 @@ export default defineFragment({
             throw new Unreadable("busy");
           }
           reader.reads++;
-          await new Promise((r) => setTimeout(r, 20));
+          await new Promise((r) => setTimeout(r, reader.takes));
           reader.reads--;
           return markdownDocument(resource.path, "one at a time");
         },

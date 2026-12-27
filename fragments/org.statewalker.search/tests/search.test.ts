@@ -91,6 +91,23 @@ test("after a sleep, files added, changed and removed are indexed with nobody se
   );
 });
 
+test("a project removed and put back is followed again with nobody searching", async () => {
+  const { ok, alice, write } = await seeded();
+  const uri = "resource://notes/site";
+  const documents = async () =>
+    (await ok(alice, Status, {})).indexes.find((i: Json) => i.project === uri)?.documents;
+  await ok(alice, Search, { query: "rayleigh" });
+  const before = await documents();
+  expect(before).toBeGreaterThan(0);
+  const manifest = `${uri}/.project/manifest.json`;
+  await ok(alice, Delete, { uri: manifest, confirm: false });
+  await vi.waitFor(async () => expect(await documents()).toBeUndefined());
+  await write(manifest, JSON.stringify({ name: "Site" }));
+  await vi.waitFor(async () => expect(await documents()).toBeDefined());
+  await write(`${uri}/new.md`, "# New\nText.");
+  await vi.waitFor(async () => expect(await documents()).toBe(before + 1), 5000);
+});
+
 test("a project nobody searched yet is not read for a change", async () => {
   const { ok, alice, h, write } = await seeded();
   h.sleep();

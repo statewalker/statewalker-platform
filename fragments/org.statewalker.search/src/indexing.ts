@@ -179,11 +179,20 @@ export class Indexes {
    * follows only those that someone asked it for since the runtime woke. */
   async #follow(uris: readonly string[]): Promise<void> {
     const scopes = await scopesOf(this.#ws);
+    // the chain forgets a project that is gone: one put back is taken up again
+    const there = new Set(scopes.map((s) => s.project));
+    for (const project of this.#followed)
+      if (!there.has(project) || uris.some((uri) => uri.startsWith(`${project}/.project`)))
+        this.#followed.delete(project);
     const changed = uris.flatMap((uri) => scopeOf(scopes, uri)?.scope ?? []);
     const asleep = [...new Set(changed)].filter((s) => !this.#followed.has(s.project));
     if (!asleep.length) return;
     const indexed = new Set(await this.#server.indexed());
-    for (const scope of asleep) if (indexed.has(scope.project)) await this.#bring(scope);
+    for (const scope of asleep)
+      if (indexed.has(scope.project))
+        await this.#bring(scope).catch((e) =>
+          console.error(`${scope.project}: a change was not indexed:`, e),
+        );
   }
 
   async #first(): Promise<void> {
