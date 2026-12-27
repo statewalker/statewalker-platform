@@ -157,6 +157,24 @@ test("many lines and many sizes are put together in time", async () => {
   expect(performance.now() - start).toBeLessThan(10_000);
 }, 30_000);
 
+test("a page that is damaged leaves the others to read", async () => {
+  const drawn = [line("One", 700), line("Two", 700), line("Three", 700)];
+  const parts = Buffer.from(pdfOf(drawn)).toString("latin1").split("/MediaBox[");
+  /** What stands in a page's own object is no PDF. */
+  const broken = (...pages: number[]) =>
+    new Uint8Array(
+      Buffer.from(
+        parts.reduce(
+          (all, part, n) => `${all}${pages.includes(n) ? ")MediaBox[" : "/MediaBox["}${part}`,
+        ),
+        "latin1",
+      ),
+    );
+  const { pages } = await pagesOf(inMemory(broken(2)), LIMITS);
+  expect(pages.map((page) => page.map((p) => p.text))).toEqual([["One"], [], ["Three"]]);
+  expect(await reasonOf(broken(1, 2, 3))).toBe("damaged");
+});
+
 test("no PDF, and one that is locked", async () => {
   expect(await reasonOf(Buffer.from("text"))).toBe("damaged");
   const zeros = "0".repeat(64);
