@@ -58,6 +58,14 @@ test("a decimal comma is one, where it can't part thousands", () => {
   });
 });
 
+test("rows with no series of their own are one", () => {
+  const rows = [
+    { at: 1, of: "", n: 1 },
+    { at: 1, of: "a", n: 2 },
+  ];
+  expect(read({ rows, by: "of" }).series).toEqual(["–", "a"]);
+});
+
 test("dots keep every row", () => {
   const rows = [
     { a: 1, b: 2 },

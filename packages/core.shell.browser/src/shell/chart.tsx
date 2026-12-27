@@ -164,7 +164,8 @@ function Drawn({ data, label }: { data: ChartData; label: string }) {
         style={{ minHeight: drawing?.height ?? 260 }}
         onPointerMove={point}
         onPointerDown={point}
-        onPointerLeave={() => setTold(undefined)}
+        // a finger that is lifted leaves too: what it touched stays told
+        onPointerLeave={(e) => e.pointerType !== "touch" && setTold(undefined)}
         onBlur={() => setTold(undefined)}
         onKeyDown={(e) => {
           const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

@@ -24,7 +24,9 @@ export function rowsOf(name: string, bytes: Uint8Array): Row[] | undefined {
   const names: string[] = [];
   head.forEach((text, i) => {
     const given = text.trim();
-    names.push(given && !names.includes(given) ? given : `${i + 1}`);
+    let name = given && !names.includes(given) ? given : `${i + 1}`;
+    while (names.includes(name)) name += "'";
+    names.push(name);
   });
   return lines
     .filter((line) => line.some((value) => value.trim()))

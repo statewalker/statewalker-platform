@@ -93,6 +93,26 @@ it.each(["bar", "line", "area", "dot"] as const)(
   },
 );
 
+it("draws dots of one name at one place, and thousands of them", async () => {
+  const names = await draw({ rows: COSTS, x: "room", y: "cost", kind: "dot" });
+  expect(names.textContent?.match(/Kitchen/g)).toHaveLength(1);
+  cleanup();
+  const ys = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const rows = Array.from({ length: 2500 }, (_, i) => ({
+    x: i,
+    ...Object.fromEntries(ys.map((y, n) => [y, i * n])),
+  }));
+  expect((await draw({ rows, y: ys, kind: "dot" })).outerHTML).not.toContain("NaN");
+}, 30_000);
+
+it("keeps what a finger touched", async () => {
+  await draw({ rows: COSTS, x: "month", by: "room" });
+  const chart = screen.getByRole("slider");
+  fireEvent.pointerDown(chart, { clientX: 590, clientY: 20, pointerType: "touch" });
+  fireEvent.pointerLeave(chart, { pointerType: "touch" });
+  expect(chart.getAttribute("aria-valuetext")).toMatch(/^February 2027/);
+});
+
 it("shows its rows as a table, and that alone when there is nothing to draw", async () => {
   await draw({ rows: COSTS, x: "month", by: "room" });
   fireEvent.click(screen.getByRole("button", { name: "Table" }));

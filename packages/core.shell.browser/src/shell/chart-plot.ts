@@ -52,6 +52,10 @@ export function draw(
   const indexes = xs.map((_, i) => i);
   // bars stand for each value, however far apart
   const bands = kind === "bar" || type === "text";
+  // dots of one name stand at one place, that of the first
+  const firsts = new Map<number | string, number>();
+  for (const i of indexes) if (!firsts.has(xs[i] as string)) firsts.set(xs[i] as string, i);
+  const places = [...firsts.values()];
   const labels = xs.map(format.along);
   const longest = Math.max(...labels.map((l) => l.length)) * LETTER;
   const lying = kind === "bar" && type === "text" && xs.length <= 30 && longest > width / xs.length;
@@ -65,8 +69,9 @@ export function draw(
         )
       : at;
   });
-  const most = Math.max(...totals.flat());
-  const least = Math.min(...totals.flat());
+  // one by one: a call takes no hundred thousand arguments
+  let [least, most] = [0, 0];
+  for (const v of totals.flat()) [least, most] = [Math.min(least, v), Math.max(most, v)];
   const digits = Math.max(...[most, least, most / 4].map((v) => format.axis(v).length)) * LETTER;
 
   const perBand = (stack ? 1 : series.length) * (THICKEST + GAP) * 1.3;
@@ -81,21 +86,21 @@ export function draw(
   const band = (inner / (xs.length + PADDING)) * (1 - PADDING);
   const place = barsIn(band, stack ? 1 : series.length);
 
-  const every = Math.ceil((xs.length * Math.min(longest + 12, 96)) / inner);
-  const fits = Math.floor((bands ? inner / Math.min(xs.length, 12) : 96) / LETTER);
+  const every = Math.ceil((places.length * Math.min(longest + 12, 96)) / inner);
+  const fits = Math.floor((bands ? inner / Math.min(places.length, 12) : 96) / LETTER);
   const cut = (text: string, letters: number) =>
     text.length > letters ? `${text.slice(0, Math.max(1, letters - 1))}…` : text;
   const along = bands
     ? {
         type: kind === "bar" ? ("band" as const) : ("point" as const),
-        domain: indexes,
+        domain: places,
         round: false,
         ...(kind === "bar" ? { padding: PADDING } : {}),
       }
     : { type: type === "date" ? ("utc" as const) : ("linear" as const) };
   const alongTicks = bands
     ? {
-        ticks: lying ? indexes : indexes.filter((i) => i % every === 0),
+        ticks: lying ? places : places.filter((_, n) => n % every === 0),
         tickFormat: (i: number) =>
           type === "text"
             ? cut(labels[i] ?? "", lying ? Math.floor(frame.left / LETTER) - 1 : Math.max(fits, 10))
@@ -110,7 +115,8 @@ export function draw(
     ticks: lying ? Math.max(2, Math.floor((frame.right - frame.left) / 80)) : 5,
     tickFormat: format.axis,
   };
-  const at = (i: number) => (bands ? i : type === "date" ? new Date(xs[i] as number) : xs[i]);
+  const at = (i: number) =>
+    bands ? firsts.get(xs[i] as string) : type === "date" ? new Date(xs[i] as number) : xs[i];
 
   const marks: Plot.Markish[] = [];
   const line = { ticks: acrossTicks.ticks, stroke: "var(--border)", strokeOpacity: 1 };

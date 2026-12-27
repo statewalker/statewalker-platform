@@ -127,7 +127,7 @@ export function chartData(spec: ChartSpec): ChartData | ChartProblem {
     measures.forEach((measure, m) => {
       const value = numbers[m]?.[i];
       if (value === undefined) return;
-      const of = spec.by === undefined ? "" : textOf(row[spec.by]);
+      const of = spec.by === undefined ? "" : textOf(row[spec.by]) || "–";
       const name = [of, measures.length > 1 || !spec.by ? measure : ""].filter(Boolean).join(" · ");
       if (!names.has(name)) names.set(name, names.size);
       points.push({ at, series: names.get(name) as number, value });
