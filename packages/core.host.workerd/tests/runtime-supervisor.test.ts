@@ -2,7 +2,7 @@
 // at the first archive, and the same for good, also once the runtime is deleted. What a facet
 // reaches on a real host is devkit.app.node's tests/runtime-supervisor.test.ts.
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { runtimeSupervisor } from "../src/runtime-supervisor.js";
 
 const release = { modules: {}, catalog: "catalog", hash: "0" };
@@ -217,4 +217,56 @@ test("a call of its own instance names its own runtime, whatever the arguments s
     ["alice/a/x", "jobRead", ["alice/a", "x", "flow", "1"]],
   ]);
   expect(() => fragments.call("bob/b/x", "stats", [])).toThrow(/^Not this app runtime's/);
+});
+
+/** A supervisor whose `install` asks for new code that is refused, or that fits: each in turn as
+ * `fits` says. An install answers when its `answer` is called. */
+function installing(...fits: boolean[]) {
+  const installs: { answer(): void }[] = [];
+  const settles = [...fits];
+  const its = supervisor({
+    describe: "described",
+    install: () => {
+      const n = installs.length;
+      its.object.reload("alice/a", {
+        owner: "alice",
+        resolved: { ...resolved, [`y${n}`]: { archive: "b" } },
+      });
+      return new Promise((done) => {
+        installs.push({ answer: () => done(`installed ${n}`) });
+      });
+    },
+    settle: () => {
+      if (settles.shift() === false) throw new Error("it requires what is not here");
+    },
+  });
+  /** Until so many installs run. */
+  const running = (n: number) => vi.waitFor(() => expect(installs).toHaveLength(n));
+  return { ...its, installs, running };
+}
+
+test("the call that asked for new code gets its refusal, and no call that ends meanwhile", async () => {
+  const { object, installs, running } = installing(false);
+  const refused = expect(object.call("install", ["y"])).rejects.toThrow("it requires");
+  await running(1);
+  expect(await object.call("describe")).toBe("described");
+  installs[0]?.answer();
+  await refused;
+});
+
+test("of two installs at once each gets its own result", async () => {
+  const { object, installs, running, settled } = installing(false, true);
+  const first = expect(object.call("install", ["y"])).rejects.toThrow("it requires");
+  await running(1);
+  const second = object.call("consent", ["z", "block"]);
+  const third = object.call("install", ["z"]);
+  await settled();
+  // the next one starts once the first has its result
+  expect(installs).toHaveLength(1);
+  installs[0]?.answer();
+  await first;
+  await second;
+  await running(2);
+  installs[1]?.answer();
+  expect(await third).toBe("installed 1");
 });

@@ -13,10 +13,11 @@
 //
 // Adapters still compose in process, inside the facet. The runtime asks for new code through its
 // repository port (`reload`, core.host runtime-cell.ts `RepositoryPort`) when install,
-// upgrade or remove change its resolved section; once the call that asked returns, the supervisor
-// aborts the facet, starts it on the new code (its SQLite stays) and calls `settle`, which applies
-// the change that waited for that code, or goes back. The supervisor keeps the repository it runs
-// in its own storage, so a woken object starts on the right code at once.
+// upgrade or remove change its resolved section (one such call at a time, `CHANGES`); once the call
+// that asked returns, the supervisor aborts the facet, starts it on the new code (its SQLite stays)
+// and calls `settle`, which applies the change that waited for that code, or goes back. The
+// supervisor keeps the repository it runs in its own storage, so a woken object starts on the right
+// code at once.
 //
 // What a facet cannot hold, it reaches through this Worker's entrypoints, given as `ctx.exports`
 // stubs in its env: the namespaces (`RuntimeNamespace`) and the supervisor itself
@@ -196,6 +197,10 @@ const NAMESPACES = ["FRAGMENT", "PROFILE", "STORE"];
 /** The methods that create a runtime. */
 const CREATES = ["create", "importRuntime"];
 
+/** The methods that may change which code the runtime needs (`reload`). They run one at a time: the
+ * runtime does not say which call asked for its new code, and only that one may get its error. */
+const CHANGES = ["install", "remove", "upgradeFragment", "consent"];
+
 /** Whose facet it is: the app runtime and its owner. The supervisor records it when the runtime
  * asks for its first archive, so while the facet still runs only the host's own code, and keeps it
  * for good, also once the runtime is deleted: whatever installed code left behind (its storage, a
@@ -338,9 +343,29 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       };
     }
 
+    /** The last of the calls of `CHANGES` that run or wait, if any does. */
+    #changing: Promise<unknown> | undefined;
+
+    /** Runs `change` once those before it have their results. */
+    async #inTurn(change: () => Promise<unknown>): Promise<unknown> {
+      const before = this.#changing;
+      const its = (async () => {
+        await before;
+        return change();
+      })();
+      const over = its.catch(() => {});
+      this.#changing = over;
+      try {
+        return await its;
+      } finally {
+        if (this.#changing === over) this.#changing = undefined;
+      }
+    }
+
     /** Runs `call` on the facet; then, while the runtime asked for new code, starts it on that
-     * code and settles the change: the call fails if the change doesn't apply. */
-    async #around(call: (facet: Facet) => Promise<unknown>): Promise<unknown> {
+     * code and settles the change: the call fails if the change doesn't apply. While a call of
+     * `CHANGES` runs, that is its alone (`changes`), whichever call ends first. */
+    async #around(call: (facet: Facet) => Promise<unknown>, changes = false): Promise<unknown> {
       let value: unknown;
       let error: unknown;
       let failed = false;
@@ -350,7 +375,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
         [error, failed] = [e, true];
       }
       // at most a change and the way back to the previous code, twice over
-      for (let i = 0; this.#requested && i < 4; i++) {
+      for (let i = 0; this.#requested && (changes || !this.#changing) && i < 4; i++) {
         const gone = this.#gone;
         const previous = this.#repository;
         const requested = this.#requested;
@@ -376,7 +401,8 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
 
     async call(method: string, args: unknown[] = []): Promise<unknown> {
       const entry = method === "entry";
-      if (CREATES.includes(entry ? String(args[2]) : method)) {
+      const asked = entry ? String(args[2]) : method;
+      if (CREATES.includes(asked)) {
         // a new runtime under this name starts once the old one is gone altogether
         await this.#closing;
         const [options] = (entry ? args[3] : args) as [{ owner?: unknown }?];
@@ -389,7 +415,10 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       }
       // the debug route's inspection is the supervisor's own (the runtime answers it unsupervised)
       if (method === "supervision") return this.supervision();
-      const answer = await this.#around((facet) => facet.call(method, args));
+      const run = (facet: Facet) => facet.call(method, args);
+      const answer = await (CHANGES.includes(asked)
+        ? this.#inTurn(() => this.#around(run, true))
+        : this.#around(run));
       // which archive a server part runs is read in the owner's scope, whatever the facet says
       const scope = this.#scope;
       return method === "resolvedOf" && scope && answer

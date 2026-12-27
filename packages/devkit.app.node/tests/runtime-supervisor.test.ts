@@ -179,7 +179,7 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
         v2: await hello(),
       };
 
-      // two installs at once: one applies, the other is refused, and neither leaks its archive
+      // two installs at once: each gets its own result, and the refused one leaks no archive
       await api("uploadArchive", await archiveOf("loaded", "1.0.0", "other", OTHER));
       const both = await Promise.allSettled([api("install", NEEDY), api("install", OTHER)]);
       out.concurrent = {
@@ -190,8 +190,7 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
           ...((await api("archives", OTHER)) as { runtimes: string[] }[]),
         ].flatMap((a) => a.runtimes),
       };
-      if (out.concurrent && (out.concurrent as { fragments: string[] }).fragments.includes(OTHER))
-        await api("remove", OTHER);
+      await api("remove", OTHER);
 
       // a woken object starts on its repository's code
       await run.restart();
@@ -262,10 +261,9 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
       v2: "loaded v2",
     });
     const concurrent = out.concurrent as { settled: string[]; fragments: string[]; used: string[] };
-    // the needy one is refused whatever the order; the other applies unless it lost the race
-    expect(concurrent.settled[0]).toBe("rejected");
-    expect(concurrent.used).toEqual(concurrent.fragments.includes(OTHER) ? [RT] : []);
-    expect(concurrent.fragments.filter((f) => f !== OTHER)).toEqual([BUILTIN, LOADED]);
+    expect(concurrent.settled).toEqual(["rejected", "fulfilled"]);
+    expect(concurrent.used).toEqual([RT]);
+    expect(concurrent.fragments).toEqual([BUILTIN, LOADED, OTHER]);
 
     const restarted = out.afterRestart as { v2: string; supervision: Supervision };
     expect(restarted.v2).toBe("loaded v2");
