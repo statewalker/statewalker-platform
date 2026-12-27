@@ -209,21 +209,28 @@ test("more than the limits is refused", async () => {
 });
 
 // The limit is a patch of the library (patches/unpdf.patch): this fails when a new version lost it.
+// The time is held against a stream just under the limit, read on the same machine under the same
+// load: a fixed time fails on a busy one.
 test("a stream that unpacks to more than 32 MB is not unpacked", async () => {
   const after = Buffer.from(line("after", 700));
   const small = deflateSync(Buffer.concat([Buffer.alloc(1024 * 1024, " "), after]));
   expect((await documentIn(pdfOf([small]))).markdown()).toBe("after");
+  const patient = { ...LIMITS, time: 60_000 };
+  const allowed = pdfOf([deflateSync(Buffer.concat([Buffer.alloc(31 * 1024 * 1024, " "), after]))]);
+  const allowedStart = performance.now();
+  expect((await documentIn(allowed, patient)).markdown()).toBe("after");
+  const allowedTime = performance.now() - allowedStart;
   const bomb = deflateSync(Buffer.concat([Buffer.alloc(300 * 1024 * 1024, " "), after]));
   const before = process.memoryUsage().rss;
   const start = performance.now();
-  const read = await documentIn(pdfOf([bomb])).then(
+  const read = await documentIn(pdfOf([bomb]), patient).then(
     (document) => document.markdown(),
     (e) => e.reason,
   );
   expect(read).not.toContain("after");
-  expect(performance.now() - start).toBeLessThan(5000);
+  expect(performance.now() - start).toBeLessThan(4 * allowedTime);
   expect(process.memoryUsage().rss - before).toBeLessThan(250 * 1024 * 1024);
-}, 30_000);
+}, 120_000);
 
 /** What `server.read` takes: its context, and the file, which it asks for by ranges. */
 const lent = (loader: unknown, bytes: Uint8Array) =>
