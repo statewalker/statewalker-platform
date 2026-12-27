@@ -60,6 +60,7 @@ import type {
   ArgsOf,
   ChangeToken,
   CommandAccess,
+  CommandLabels,
   CommandToken,
   ErrorsOf,
   HttpRoute,
@@ -68,6 +69,7 @@ import type {
   View,
   ViewToken,
 } from "./tokens.js";
+import { isTag, labelsOf } from "./tokens.js";
 import type {
   ActionContext,
   ChangeFilter,
@@ -734,7 +736,7 @@ export interface AdapterContribution {
   factory?: (f: AdapterLink) => unknown;
 }
 
-export interface CommandContribution {
+export interface CommandContribution extends CommandLabels {
   kind: "command";
   id: string;
   title?: string;
@@ -1114,6 +1116,7 @@ export function command<A, R, E extends object>(
     kind: "command",
     id: token.id,
     title,
+    ...labelsOf(token),
     access: token.access,
     expose: token.expose,
     ...(token.embed ? { embed: token.embed } : {}),
@@ -1600,6 +1603,7 @@ export function contribute(
         id: c.id,
         source: fragment.id,
         title: c.title,
+        ...labelsOf(c),
         access: c.access ?? "write",
         // a declared route exposes the command to "http"
         expose:
@@ -1807,6 +1811,11 @@ export function checkKeys(fragment: AnyFragment, contributions: readonly Contrib
     if (key === undefined) continue;
     if (!ownsKey(fragment.id, key))
       throw new Error(`${where}: ${c.kind} "${key}" is not under "${fragment.id}/"`);
+    const odd = c.kind === "command" && c.tags?.find((tag) => !isTag(tag));
+    if (odd)
+      throw new Error(
+        `${where}: command "${key}": "${odd}" is not a tag ("files.organize"; fragment.… and level.… are reserved)`,
+      );
     if (
       c.kind === "command" &&
       (c.expose ?? []).some((e) => TOOL_EXPOSURES.includes(e)) &&

@@ -26,6 +26,10 @@ The functions behind it, `commandToken`, `adapterToken`, `viewToken` and `change
 | Field | Meaning |
 | --- | --- |
 | `title` | What people see in menus and agents see in tools |
+| `description` | What it does and when to use it, in a sentence or two |
+| `categories` | Broad names people read, such as `"Files"` |
+| `tags` | Groups in a dot hierarchy: `files.organize` is under `files` |
+| `keywords` | Other words people use for it |
 | `access` | The level it needs: `"read"`, `"write"` (the default) or `"admin"` |
 | `expose` | Who may call it besides people and fragments: `"agent"`, `"mcp"`, `"http"` |
 | `http` | `{ method, path }`: a route of its own, beside `commands/<id>` |

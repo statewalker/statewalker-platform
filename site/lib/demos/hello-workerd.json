@@ -298,7 +298,7 @@
               {
                 "name": "system_jobs__list",
                 "title": "Jobs",
-                "description": "Jobs",
+                "description": "Lists the background jobs, running and finished, the newest first.",
                 "inputSchema": {
                   "type": "object",
                   "properties": {},
@@ -399,7 +399,7 @@
               {
                 "name": "system_jobs__get",
                 "title": "Job",
-                "description": "Job",
+                "description": "Tells where a background job stands: its progress, its log and its result.",
                 "inputSchema": {
                   "type": "object",
                   "properties": {
@@ -520,7 +520,7 @@
               {
                 "name": "system_jobs__cancel",
                 "title": "Cancel job",
-                "description": "Cancel job",
+                "description": "Cancels a background job.",
                 "inputSchema": {
                   "type": "object",
                   "properties": {
@@ -612,7 +612,7 @@
               {
                 "name": "org_statewalker_hello__greet",
                 "title": "Greet",
-                "description": "Greet",
+                "description": "Greets someone by name.",
                 "inputSchema": {
                   "type": "object",
                   "properties": {
@@ -643,7 +643,7 @@
               {
                 "name": "org_statewalker_hello__greetings",
                 "title": "Greetings",
-                "description": "Greetings",
+                "description": "Tells how many greetings there were, and who was greeted last.",
                 "inputSchema": {
                   "type": "object",
                   "properties": {},
@@ -674,7 +674,7 @@
               {
                 "name": "org_statewalker_hello__greet-later",
                 "title": "Greet later",
-                "description": "Greet later",
+                "description": "Greets someone after some seconds, as a background job.",
                 "inputSchema": {
                   "type": "object",
                   "properties": {
@@ -708,7 +708,7 @@
               {
                 "name": "org_statewalker_hello__greeting-job",
                 "title": "Greeting job",
-                "description": "Greeting job Errors: not-found (No greeting job \"{job}\").",
+                "description": "Tells where a greeting made as a background job stands. Errors: not-found (No greeting job \"{job}\").",
                 "inputSchema": {
                   "type": "object",
                   "properties": {

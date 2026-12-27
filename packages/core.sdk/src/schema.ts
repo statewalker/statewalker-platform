@@ -29,6 +29,7 @@ export { isAsyncSchema, type StandardSchema } from "./standard.js";
 
 import {
   type CommandAccess,
+  type CommandLabels,
   type CommandToken,
   type Declare,
   declare as declareKeys,
@@ -504,7 +505,7 @@ export interface SchemaCommandDeclaration<
   I extends SchemaShape | undefined,
   O extends SchemaShape | undefined,
   E extends Readonly<Record<string, SchemaShape>>,
-> {
+> extends CommandLabels {
   title: string;
   access?: CommandAccess;
   expose?: readonly string[];

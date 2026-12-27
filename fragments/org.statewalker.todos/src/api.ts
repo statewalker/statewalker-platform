@@ -21,6 +21,10 @@ export type TodoList = Infer<typeof ItemsSchema>;
 /** The todos, oldest first. An agent's read. */
 export const ListTodos = command("list", {
   title: "List Todos",
+  description: "Lists the todos.",
+  categories: ["Todos"],
+  tags: ["todos.inspect"],
+  keywords: ["tasks", "to-do", "plan"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -29,6 +33,10 @@ export const ListTodos = command("list", {
 /** Adds a todo (1 to 200 characters, trimmed). An agent's write. */
 export const AddTodo = command("add", {
   title: "Add Todo",
+  description: "Adds a todo.",
+  categories: ["Todos"],
+  tags: ["todos.write"],
+  keywords: ["task", "to-do", "remember", "reminder", "create"],
   expose: ["agent", "mcp"],
   input: {
     text: s.string({

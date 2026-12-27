@@ -464,6 +464,11 @@ export const OpenRun = command("open-run", {
 /** For agents and the JSON API. */
 export const ListProcesses = command("processes", {
   title: "List Processes",
+  description:
+    "Lists the processes (workflows) that can be started, with the parameters each needs.",
+  categories: ["Processes"],
+  tags: ["processes.inspect"],
+  keywords: ["workflow", "automation"],
   access: "read",
   expose: ["agent"],
   input: {},
@@ -483,6 +488,11 @@ export const ListProcesses = command("processes", {
 });
 export const ListRuns = command("runs", {
   title: "List Runs",
+  description:
+    "Lists the runs of processes, with their state and the requests that wait for an answer.",
+  categories: ["Processes"],
+  tags: ["processes.inspect"],
+  keywords: ["workflow", "instances", "pending"],
   access: "read",
   expose: ["agent"],
   input: {},
@@ -493,6 +503,10 @@ export const ListRuns = command("runs", {
 });
 export const StartRun = command("start", {
   title: "Start Run",
+  description: "Starts a process (a workflow) with its parameters.",
+  categories: ["Processes"],
+  tags: ["processes.run"],
+  keywords: ["workflow", "run", "launch", "automation"],
   access: "write",
   expose: ["agent"],
   input: {
@@ -506,6 +520,10 @@ export const StartRun = command("start", {
 });
 export const AnswerRequest = command("answer", {
   title: "Answer Request",
+  description: "Answers a request that a running process waits for.",
+  categories: ["Processes"],
+  tags: ["processes.requests"],
+  keywords: ["workflow", "approve", "reply", "form"],
   access: "write",
   expose: ["agent"],
   input: {
@@ -518,6 +536,10 @@ export const AnswerRequest = command("answer", {
 });
 export const DeclineRequest = command("decline", {
   title: "Decline Request",
+  description: "Declines a request that a running process waits for.",
+  categories: ["Processes"],
+  tags: ["processes.requests"],
+  keywords: ["workflow", "reject", "refuse"],
   access: "write",
   expose: ["agent"],
   input: { run: Run, key: Key, reason: s.string({ description: "Why it is declined" }) },
@@ -526,6 +548,10 @@ export const DeclineRequest = command("decline", {
 });
 export const CancelRun = command("cancel", {
   title: "Cancel Run",
+  description: "Asks a running process to stop.",
+  categories: ["Processes"],
+  tags: ["processes.run"],
+  keywords: ["workflow", "stop", "abort"],
   access: "write",
   expose: ["agent"],
   input: { run: Run },
@@ -535,6 +561,10 @@ export const CancelRun = command("cancel", {
 /** Ends a live run at once: the app runtime's owners only (`admin`). */
 export const TerminateRun = command("terminate", {
   title: "Terminate Run",
+  description: "Ends a running process at once.",
+  categories: ["Processes"],
+  tags: ["processes.run"],
+  keywords: ["workflow", "kill", "stop", "force"],
   access: "admin",
   expose: ["agent"],
   input: { run: Run },
@@ -583,6 +613,10 @@ export const OpenDebugger = command("open-debugger", {
  * now or as they were at a history entry (`at`): its file name, media type and bytes (base64). */
 export const DownloadFiles = command("download-files", {
   title: "Download Files",
+  description: "Gives the files of a run as one archive.",
+  categories: ["Processes"],
+  tags: ["processes.inspect"],
+  keywords: ["workflow", "zip", "export"],
   access: "read",
   expose: ["agent"],
   input: {
