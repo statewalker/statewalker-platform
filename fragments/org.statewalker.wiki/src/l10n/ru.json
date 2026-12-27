@@ -45,6 +45,7 @@
   "viewer.size": "слишком большой",
   "viewer.unread": "Не прочитано файлов: {count}",
   "viewer.unreadable": "его текст здесь не прочитать",
+  "viewer.failed": "не удалось добавить в индекс",
   "viewer.notCovered": "Не прочитано документов: {count}. Ответ их не учитывает.",
   "viewer.nothing": "Ничего не найдено.",
   "views.ask-result": "Ответ вики",

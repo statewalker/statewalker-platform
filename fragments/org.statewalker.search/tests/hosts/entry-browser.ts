@@ -96,8 +96,8 @@ async function run() {
       ...(principal ? { principal } : {}),
     });
   const ways = { meaning: false, parts: true };
-  await call("follow", [ways]);
   const project = "resource://notes";
+  await call("follow", [[{ project, on: true, parts: true }]]);
   for (const { file: f, blocks } of [
     file("guide/setup.md", {
       Install: "Run it.",
@@ -105,8 +105,8 @@ async function run() {
     }),
     file("secret/plan.md", { Plan: "The vector plan." }),
   ]) {
-    const rev = await call("put", [project, f, blocks]);
-    await call("cut", [project, f.path, rev, blocks]);
+    const rev = await call("put", [project, f, blocks, 0]);
+    await call("cut", [project, f.path, rev, blocks, 0]);
   }
   const scopes = [{ project: "resource://notes", prefix: "" }];
   const alice = await call("search", [scopes, "vector", { limit: 10, ways }], "alice");

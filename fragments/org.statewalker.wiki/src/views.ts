@@ -196,6 +196,7 @@ export const views = () => [
         size: await ctx.t("viewer.size", "too large"),
         protected: await ctx.t("viewer.protected", "protected by a password"),
         unreadable: await ctx.t("viewer.unreadable", "its text can't be read here"),
+        failed: await ctx.t("viewer.failed", "could not be put into an index"),
       };
     },
     components: () => [{ id: "root", component: WIKI_VIEWER }],

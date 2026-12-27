@@ -58,6 +58,8 @@ beforeEach(() => {
     delay: 0,
     batch: undefined,
     off: false,
+    asked: () => {},
+    answers: Promise.resolve(),
   });
   Object.assign(reader, { reads: 0, refused: 0, stuck: false, takes: 20 });
 });
@@ -440,7 +442,11 @@ test("files that never have text take no room of the others, and are not opened"
   expect(Object.keys(content)).toHaveLength(3);
   const state = () =>
     a.ok<{ scanned?: number; partial: boolean }>(a.alice, State, { project: PLACE });
-  expect(await state()).toEqual({ scanned: expect.any(Number), partial: true });
+  expect(await state()).toEqual({
+    scanned: expect.any(Number),
+    partial: true,
+    working: expect.any(Boolean),
+  });
   LIMITS.files = 10;
   await ready(a, undefined, PLACE, {});
   expect(await state()).toMatchObject({ partial: false });
@@ -547,4 +553,24 @@ test("a section is cut at its paragraphs, lines, sentences or words, and nothing
   const at = Date.now();
   expect(piecesOf([section("a ".repeat(1_000_000))]).length).toBeGreaterThan(900);
   expect(Date.now() - at).toBeLessThan(2000);
+});
+
+test("steps that change while a project is first opened are asked for again", async () => {
+  const a = await site({ "a.md": "one two" });
+  gate.off = true;
+  let answer = () => {};
+  gate.answers = new Promise((r) => {
+    answer = r;
+  });
+  const asked = new Promise<void>((r) => {
+    gate.asked = r;
+  });
+  const first = ready(a);
+  await asked;
+  // "letters" said that it is off, and the project is not open yet
+  gate.off = false;
+  await a.ok(a.alice, Refresh, {});
+  answer();
+  await first;
+  await until(async () => "a.md" in (await rows(a, "letters")));
 });

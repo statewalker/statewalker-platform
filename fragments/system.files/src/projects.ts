@@ -36,6 +36,8 @@ import {
   MANIFEST,
   OpenAsProject,
   ProjectFiles,
+  ProjectManifests,
+  type ProjectManifestsApi,
   ProjectOf,
   Projects,
 } from "./api.js";
@@ -47,28 +49,31 @@ export interface Found {
   path: string;
   declared?: DeclaredProject;
   manifest?: ProjectManifest;
+  /** The manifest there is not a JSON object. */
+  damaged?: boolean;
 }
 
 const trim = (path: string) => path.replace(/^\/+|\/+$/g, "");
 const SKIPPED = new Set(["node_modules"]);
 
-/** The manifest at a folder, parsed; `{}` for one that is not a JSON object; undefined: none. */
+/** The manifest at a folder, parsed; `{}` and `damaged` for one that is not a JSON object;
+ * undefined: none. */
 async function readManifest(
   files: ProjectFiles["files"],
   path: string,
-): Promise<ProjectManifest | undefined> {
+): Promise<Pick<Found, "manifest" | "damaged"> | undefined> {
   const text = await tryReadText(files, `${path ? `/${path}` : ""}/${MANIFEST}`).catch(
     () => undefined,
   );
   if (text === undefined) return undefined;
   try {
     const value = JSON.parse(text) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as ProjectManifest)
-      : {};
+    if (value && typeof value === "object" && !Array.isArray(value))
+      return { manifest: value as ProjectManifest };
   } catch {
-    return {};
+    // as one that is no object
   }
+  return { manifest: {}, damaged: true };
 }
 
 /** The natures a declaration's or manifest's `natures` turns on (`true`) and off (`false`). */
@@ -168,9 +173,9 @@ export class Finder implements ProjectsApi {
     const out: Found[] = [];
     const take = async (path: string) => {
       const decl = declared.find((d) => d.path === path);
-      const manifest = await readManifest(files, path);
-      if (!decl && manifest === undefined) return false;
-      out.push({ path, ...(decl ? { declared: decl } : {}), ...(manifest ? { manifest } : {}) });
+      const read = await readManifest(files, path);
+      if (!decl && !read) return false;
+      out.push({ path, ...(decl ? { declared: decl } : {}), ...read });
       return true;
     };
     let level: string[] = [""];
@@ -211,6 +216,7 @@ export class Finder implements ProjectsApi {
       name,
       declared: !!found.declared,
       ...(manifest ? { manifest } : {}),
+      ...(manifest && found.damaged ? { damaged: true } : {}),
       ...(await this.#describe(mount, found, fields, caller)),
       settings,
     };
@@ -256,6 +262,42 @@ async function propose(runtime: CommandScope["runtime"], projects: ProjectData[]
       });
 }
 
+/** Changes the manifests of a workspace's projects, each file by one change at a time. */
+function manifests(ws: Workspace, finder: Finder): ProjectManifestsApi {
+  const writing = new Map<string, Promise<unknown>>();
+  const write: ProjectManifestsApi["update"] = async (uri, change, options = {}) => {
+    const project = await finder.of(uri, options);
+    if (project?.uri !== uri.replace(/\/+$/, "")) return "not-a-project";
+    const target = ws.resource(`${project.uri}/${MANIFEST}`);
+    ws.require(Access).assert(target.uri, "write", options);
+    const { files } = target.mount.require(ProjectFiles);
+    const text = await tryReadText(files, `/${target.path}`);
+    let manifest: unknown = {};
+    try {
+      if (text !== undefined) manifest = JSON.parse(text);
+    } catch {
+      return "bad-manifest";
+    }
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return "bad-manifest";
+    const next = `${JSON.stringify(change(manifest as ProjectManifest), null, 2)}\n`;
+    if (next === text) return undefined;
+    await writeText(files, `/${target.path}`, next);
+    target.changed();
+    return undefined;
+  };
+  return {
+    update(uri, change, options) {
+      const before = writing.get(uri) ?? Promise.resolve();
+      const done = before.then(() => write(uri, change, options));
+      writing.set(
+        uri,
+        done.catch(() => {}),
+      );
+      return done;
+    },
+  };
+}
+
 /** The folder a command acts on: its `uri`, else the selection's first. */
 async function folderOf(ctx: Ctx, uri: string | undefined) {
   const picked = uri ?? (await ctx.workspace.getFor(FileSelection, ctx.caller)?.selection())?.[0];
@@ -276,6 +318,10 @@ export const projects = (describe?: Describe, suggest?: SuggestNatures) => {
   };
   return [
     provide(ProjectsToken, { level: "workspace", create: (ws) => finderOf(ws) }),
+    provide(ProjectManifests, {
+      level: "workspace",
+      create: (ws) => manifests(ws, finderOf(ws)),
+    }),
     // the project scope (ADR 7): a resource's settings are its project's, over its mount's
     provide(Settings, {
       level: "resource",

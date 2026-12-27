@@ -7,7 +7,7 @@
 // is its English message, `{field}` filled from its data; other languages say it as
 // `error.<code>` (the `./l10n` sidecar). One code means one message across every command.
 
-import type { CommandToken, FilesSpec, ProjectData } from "@statewalker/core.sdk";
+import type { CommandToken, FilesSpec, ProjectData, ProjectManifest } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -842,6 +842,23 @@ export interface ProjectChangesApi {
 }
 export const ProjectChanges = adapter<ProjectChangesApi>("changes");
 
+/** Why a project's manifest was not changed: the caller sees no project there, or its manifest is
+ * not a JSON object, which only a person can put right. */
+export type ManifestRefusal = "not-a-project" | "bad-manifest";
+
+/** The projects' manifests, as commands change them for a caller. */
+export interface ProjectManifestsApi {
+  /** Writes `change` of the manifest of the project at `uri` (its folder), one change at a time;
+   * a declared project without a manifest gets one. Undefined when it is done. Throws where the
+   * caller may not write it. */
+  update(
+    uri: string,
+    change: (manifest: ProjectManifest) => ProjectManifest,
+    options?: { caller?: string },
+  ): Promise<ManifestRefusal | undefined>;
+}
+export const ProjectManifests = adapter<ProjectManifestsApi>("manifests");
+
 /** The batches after `since` (all those kept when absent) and the newest seq, as the caller sees
  * them. */
 export const Changes = command("changes", {
@@ -879,6 +896,9 @@ const ProjectSchema = s.object({
   name: s.string(),
   declared: s.boolean(),
   manifest: s.optional(s.record(s.unknown())),
+  damaged: s.optional(
+    s.boolean({ description: "Its manifest is not a JSON object: a person is to put it right" }),
+  ),
   natures: s.array(s.string()),
   missing: s.array(s.string()),
   settings: s.record(s.unknown()),

@@ -4,7 +4,7 @@
 
 import { Delete, MoveTo, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test, vi } from "vitest";
-import { GetBlock, ID, Reindex, Search, Status, Unread } from "../src/api.js";
+import { FindCommands, GetBlock, ID, Reindex, Search, Status, Unread } from "../src/api.js";
 import { type Json, RT, start } from "./app.js";
 
 async function seeded() {
@@ -264,15 +264,6 @@ test("names an address reads otherwise: found and opened by their address, hidde
   );
 });
 
-test("search and status are agents' and MCP's reads; reindex is not exposed", async () => {
-  const { owner } = await seeded();
-  const tools = ((await owner("tools")) as { name: string }[]).map((t) => t.name);
-  expect(tools).toEqual(
-    expect.arrayContaining(["org_statewalker_search__search", "org_statewalker_search__status"]),
-  );
-  expect(tools).not.toContain("org_statewalker_search__reindex");
-});
-
 test("an empty query is refused by the search's input", async () => {
   const { run, alice } = await seeded();
   const refused = await run(alice, Search, { query: "  " });
@@ -302,26 +293,72 @@ test("a folder no index holds is the declared error nothing-there; a hidden one 
   expect(hidden.value).toBeUndefined();
 });
 
-test("reindex is refused to agents (and offered to no agent or MCP client); it counts only what its caller sees", async () => {
+test("agents bring the indexes up to date, but never read every file again; a reindex counts only what its caller sees", async () => {
   const { ok, run, owner, alice, bob, agent, write } = await seeded();
   await write("resource://notes/secret/plan.md", "# Plan\nHidden plan.");
   await owner("setRules", [{ path: "resource://notes/secret", mode: "hidden", role: "viewer" }]);
-  // an agent's token: refused, whatever it names
-  const refused = await run(agent, Reindex, {});
+  // an agent's token: not all the files again, whatever it names
+  const refused = await run(agent, Reindex, { force: true });
   expect(refused.status).toBe(403);
   expect(refused.value).toBeUndefined();
-  expect((await run(agent, Reindex, { under: "resource://notes/guide" })).status).toBe(403);
-  // no tool for it: agents and MCP clients only reach exposed commands
+  expect((await run(agent, Reindex, { under: "resource://notes/guide", force: true })).status).toBe(
+    403,
+  );
+  // a tool for each command about the indexes and their search
   const tools = ((await owner("tools")) as { name: string }[]).map((t) => t.name);
-  expect(tools.filter((t) => t.includes("reindex"))).toEqual([]);
+  for (const name of ["search", "status", "unread", "reindex", "block"])
+    expect(tools.some((t) => t.includes("search") && t.endsWith(name))).toBe(true);
   // bob, a viewer, indexes; what he is told counts nothing hidden from him
   const mine = await ok(bob, Reindex, {});
   expect(mine.indexes[0]).toMatchObject({ project: "resource://notes", documents: 3, added: 3 });
   expect((await ok(bob, Status, {})).indexes[0]).toMatchObject({ documents: 3 });
+  // a person's own token is not an agent's, whatever client holds it
+  expect((await run(bob, Reindex, { under: "resource://notes/guide", force: true })).status).toBe(
+    200,
+  );
+  // an agent refreshes what changed, told no more than its user
+  await write("resource://notes/more.md", "# More");
+  expect((await ok(agent, Reindex, {})).indexes[0].documents).toBeGreaterThan(0);
+  await ok(alice, Delete, { uri: "resource://notes/more.md", confirm: false });
+  await ok(alice, Reindex, {});
   // the index holds the hidden file all the same: alice counts it
   expect((await ok(alice, Status, {})).indexes[0]).toMatchObject({ documents: 4 });
   // a hidden folder is nothing to index for him
   expect((await run(bob, Reindex, { under: "resource://notes/secret" })).status).not.toBe(200);
+});
+
+test("a reindex that is not waited for answers at once, and the index follows", async () => {
+  const { ok, run, alice, bob, agent, owner, write } = await seeded();
+  await write("resource://notes/secret/plan.md", "# Plan\nHidden plan.");
+  await owner("setRules", [{ path: "resource://notes/secret", mode: "hidden", role: "viewer" }]);
+  expect(await ok(agent, Reindex, { wait: false })).toEqual({
+    indexes: [],
+    started: ["resource://notes", "resource://notes/site"],
+  });
+  await expect
+    .poll(async () => (await ok(alice, Status, {})).indexes[0]?.documents, { timeout: 10_000 })
+    .toBe(4);
+  // a hidden folder is nothing to him, waited for or not
+  const hidden = { under: "resource://notes/secret", wait: false };
+  expect((await run(bob, Reindex, hidden)).status).not.toBe(200);
+});
+
+test("the commands about indexes and searches are found by their tags", async () => {
+  const { ok, agent } = await seeded();
+  const under = async (tag: string) =>
+    (await ok(agent, FindCommands, { tags: [tag], limit: 50 })).commands
+      .map((c: Json) => c.id.split("/")[1])
+      .sort();
+  expect(await under("indexes")).toEqual([
+    "create-index",
+    "reindex",
+    "remove-index",
+    "status",
+    "unread",
+    "update-index",
+  ]);
+  expect(await under("indexes.inspect")).toEqual(["status", "unread"]);
+  expect(await under("search")).toEqual(["block", "search"]);
 });
 
 test("snippets pass the reply's redaction: a caller reads in them only what they may read", async () => {
@@ -411,8 +448,8 @@ test("the files a search does not read, with why, as each caller sees them", asy
   const theirs = (await ok(bob, Unread)).indexes[0];
   expect(theirs).toMatchObject({ total: 2, files: notes.files.slice(0, 2) });
   expect((await run(bob, Unread, { folders: [folder] })).status).not.toBe(200);
-  // not offered to agents
-  expect((await run(agent, Unread)).status).not.toBe(200);
+  // an agent learns of a file left out what its user may
+  expect((await ok(agent, Unread)).indexes[0].files).toContainEqual(notes.files[0]);
 });
 
 test("a file of another type is found through its adapter, each section with its place", async () => {
