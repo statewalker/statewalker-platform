@@ -20,19 +20,24 @@ import {
   editorConflict,
   editorHead,
   editorRef,
+  fileRef,
+  Inline,
   row,
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.js";
-import { createRenderer } from "./render.js";
+import { slotsIn } from "@statewalker/system.files/embedded-calls";
+import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, MARKDOWN_NOTE, RecentNotes } from "./api.js";
+import { createRenderer, sectionOf } from "./render.js";
 
 const own = declare(MARKDOWN);
 const HtmlView = own.adapter<View<Rendition>>("html");
 const EditorView = own.adapter<View<ViewRef>>("editor");
+const NoteView = own.adapter<View<ViewRef>>("note");
 const EDITOR = EditorView.id;
+const NOTE = NoteView.id;
 
 /** A note as HTML: CommonMark and GFM (headings, lists, code, quotes, tables) by the preview's own
  * renderer, raw HTML shown as text and only safe link targets kept (statewalker-platform#358). */
@@ -62,6 +67,45 @@ export const views = () => [
     view: Editor,
     create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
   }),
+  provide(NoteView, {
+    level: "resource",
+    mime: ["text/markdown"],
+    extensions: [".md", ".markdown"],
+    view: Inline,
+    create: (resource) => ({ open: async () => fileRef(NOTE, resource.uri) }),
+  }),
+  // The note as it reads inside another view, or its section: what it shows itself is in its slots
+  viewType({
+    type: NOTE,
+    data: ["title", "text"],
+    async load({ data, params }, { workspace, ...ctx }) {
+      const { uri, section } = params;
+      const resource = workspace.resource(uri);
+      const text = (await resource.require(FileContent).text()) ?? "";
+      const part = section ? sectionOf(text, section) : text;
+      const name =
+        resource.path
+          .split("/")
+          .pop()
+          ?.replace(/\.(md|markdown)$/i, "") ?? "";
+      const missing = part === undefined;
+      data.title = missing
+        ? await ctx.t("note.no-section", "{name} has no section “{section}”", { name, section })
+        : name;
+      data.text = part ?? "";
+    },
+    watches: watchesOwn,
+    slots: ({ data, params }) => slotsIn(String(data.text ?? ""), params.uri),
+    components: ({ params }) => [
+      {
+        id: "root",
+        component: MARKDOWN_NOTE,
+        title: bind("/title"),
+        text: bind("/text"),
+        uri: params.uri,
+      },
+    ],
+  }),
   // The editor, a view object per note: the text is a shared field, Save (or a pause in typing) writes it, and any write
   // of the note (from this editor, another connection or a command) reloads its text.
   viewType({
@@ -90,6 +134,7 @@ export const views = () => [
     },
     watches: watchesOwn,
     autosave: "save",
+    slots: ({ fields, params }) => slotsIn(String(fields.text ?? ""), params.uri),
     components: (object) => [
       column("root", ["head", "conflict", "body", "actions", "status"]),
       ...editorHead(bind("/title")),

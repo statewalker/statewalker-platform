@@ -82,6 +82,43 @@ else if (command === "browser") {
     );
     console.log("   a search result in a PDF opens it at its page");
 
+    // a page shows what its `view` blocks and pictures name: a search, a page's section, a PDF, a
+    // question that waits for a click; and itself no further
+    const block = (command: string, args: object) =>
+      `\`\`\`view\ncommand: ${command}\nargs: ${JSON.stringify(args)}\n\`\`\`\n`;
+    const search = block("org.statewalker.search/search", { query: "kitchen deposit", limit: 3 });
+    await runIn(page, "system.files/write", {
+      uri: "resource://notes/guide/home.md",
+      text: [
+        "# The house\n\nWhat is known of the deposit, from every document:\n",
+        search,
+        "The sky, from its own page:\n\n![](sky.md#sky)\n",
+        block("org.statewalker.wiki/ask", { question: "Why is the sky blue?" }),
+        "This page in itself: ![](home.md)\n\n![The report](report.pdf)\n",
+      ].join("\n"),
+    });
+    await runIn(page, "system.files/open", { uri: "resource://notes/guide/home.md" });
+    const preview = page.locator("[data-preview]");
+    await page.locator("[data-layout=preview]").click();
+    const embedded = preview.locator("[data-embed]");
+    await embedded.getByText("The kitchen deposit is paid.").first().waitFor();
+    await embedded.getByText("because of Rayleigh").waitFor();
+    await embedded.getByText("Already shown above").waitFor();
+    await embedded.getByRole("button", { name: "Show" }).waitFor();
+    if (process.env.SHOTS) {
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${process.env.SHOTS}/page.png` });
+    }
+    const report = preview.locator("[data-embed]").last();
+    await report.scrollIntoViewIfNeeded();
+    await report.locator('[data-page="1"]').waitFor();
+    await report.evaluate((e) => e.scrollIntoView({ block: "start" }));
+    if (process.env.SHOTS) {
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${process.env.SHOTS}/page-file.png` });
+    }
+    console.log("   a page shows a search, a section, a PDF, and itself no further");
+
     // the agent's calls, folded in the chat, show what they answered (a scripted model calls them)
     const { header } = await createVault(PASSWORD);
     await api("profile", "alice", "vaultCreate", header);
@@ -96,6 +133,8 @@ else if (command === "browser") {
       // the wiki's own question, and what the agent says once a tool answered
       if (JSON.stringify(messages[0]?.content ?? "").includes("[[/sky.md#sky]]"))
         return "Because of Rayleigh scattering [[/sky.md#sky]].";
+      if (/Show the deposit/.test(JSON.stringify(messages.at(-1)?.content ?? "")))
+        return `The deposit is **paid**. Every document that says so:\n\n${search}\nAnd the page about the sky:\n\n${block("system.files/show-file", { uri: "resource://notes/guide/sky.md" })}`;
       return messages.at(-1)?.role === "tool" ? "Here is what I found." : undefined;
     });
     try {
@@ -113,8 +152,8 @@ else if (command === "browser") {
       const chat = (await runIn(page, "org.statewalker.chat/new", { title: "Results" })) as {
         id: string;
       };
-      // two commands the agent found, run by their ids, and one that is a tool of its own (the wiki's
-      // instructions name it): the chat shows them all alike
+      // two commands the agent found, run by their ids, and one that is a tool of its own (the wiki
+      // asks for it): the chat shows them all alike
       for (const [tool, args] of [
         [
           "run_command",
@@ -150,6 +189,22 @@ else if (command === "browser") {
         { timeout: 10_000 },
       );
       console.log("   search results, a wiki's answer and a plain table shown in the chat");
+      await runIn(page, "org.statewalker.chat/send", { id: chat.id, text: "Show the deposit" });
+      const words = page.locator(".sw-markdown [data-embed]");
+      await words.getByText("The kitchen deposit is paid.").first().waitFor();
+      await words.getByText("because of Rayleigh").waitFor();
+      // the end of the answer stays in sight as its views come, over the box to write in
+      await page.waitForFunction(() => {
+        const last = [...document.querySelectorAll(".sw-markdown [data-embed]")].at(-1);
+        const box = document.querySelector("textarea[placeholder^='Ask anything']");
+        const top = box?.getBoundingClientRect().top ?? 0;
+        return !!last && last.getBoundingClientRect().bottom <= top && top < innerHeight;
+      });
+      if (process.env.SHOTS) {
+        await page.waitForTimeout(1000);
+        await page.screenshot({ path: `${process.env.SHOTS}/chat-answer.png` });
+      }
+      console.log("   the assistant's answer shows a search and a page among its words");
     } finally {
       served.close();
     }

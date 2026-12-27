@@ -36,6 +36,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.chat/chats` | workspace | any |  |
+| `org.statewalker.assistant/plugin` | workspace | any |  |
 
 **Halves**
 
@@ -112,6 +113,6 @@ Its language, with its sidecar, runs in `apps/chat/tests/chat.test.ts`. All on N
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.markdown`](../org.statewalker.markdown), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

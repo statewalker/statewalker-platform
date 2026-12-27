@@ -237,7 +237,7 @@ export const commands = () => [
           memberOf(ctx),
           said,
           progressOf(ctx, stream),
-          { ...turnHost(ctx, said), mode: await modeOf(ctx) },
+          { ...turnHost(ctx, said, thread), mode: await modeOf(ctx) },
           ...(thread ? [thread] : []),
         )
         .catch(why(RunTurn)),

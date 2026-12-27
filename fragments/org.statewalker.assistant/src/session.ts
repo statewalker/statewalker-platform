@@ -232,16 +232,20 @@ async function ask(scope: CommandScope, title: string, message: string) {
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
  * not when writes are blocked, the harness asking about changes unless writes are allowed); the run hooks before its
  * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
-export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
+export function turnHost(scope: CommandScope, text: string, thread?: string): AgentTurnHost {
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
-  const plugins = () => pluginsOf(scope).map((p) => `${p.name}: ${p.instructions}`);
+  const plugins = () =>
+    pluginsOf(scope).flatMap(({ name, instructions }) => {
+      const own = typeof instructions === "function" ? instructions({ thread }) : instructions;
+      return own ? [`${name}: ${own}`] : [];
+    });
   const offered = async () => {
     const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
     return turnTools(
       scope,
       [...commands().values()],
       choice === "all" ? "all" : "find",
-      plugins().join("\n"),
+      pluginsOf(scope).flatMap((p) => p.tools ?? []),
     );
   };
   const wrong = (c: Command, args: unknown) => {

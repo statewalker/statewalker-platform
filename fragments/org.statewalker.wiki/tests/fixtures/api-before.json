@@ -8,6 +8,7 @@
     "tags": ["wikis.ask"],
     "keywords": ["question", "documents", "knowledge", "answer", "source"],
     "access": "read",
+    "embed": "once-asked",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
@@ -171,6 +172,7 @@
     "id": "org.statewalker.wiki/snapshot",
     "title": "Answer or Report",
     "access": "read",
+    "embed": "at-once",
     "input": {
       "type": "object",
       "properties": {
@@ -285,6 +287,7 @@
     "tags": ["wikis.inspect"],
     "keywords": ["documents", "knowledge base"],
     "access": "read",
+    "embed": "at-once",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
@@ -506,6 +509,7 @@
     "tags": ["wikis.ask"],
     "keywords": ["find", "documents", "knowledge", "cite", "source"],
     "access": "read",
+    "embed": "at-once",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",

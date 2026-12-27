@@ -2,7 +2,7 @@
 // given as a tool costs a part of every request and makes the choice harder. So where the application
 // can search its commands (org.statewalker.search), the agent gets a few tools: to find commands, to
 // have a helper choose them for a request (choose.ts), to run one, those that ask the user and see
-// what they look at, and those the agent plugins' instructions name. With few commands, with no
+// what they look at, and those the agent plugins ask for (`tools`). With few commands, with no
 // search, or when the setting says so, it gets all of them.
 
 import type { Command, CommandScope } from "@statewalker/core.sdk";
@@ -42,19 +42,17 @@ export interface TurnTools {
   others: Command[];
 }
 
-/** Which of `commands` a turn is given, as `choice` and the plugins' `instructions` say. */
+/** Which of `commands` a turn is given, as `choice` says; `asked` are the ids agent plugins ask for. */
 export function turnTools(
   { workspace: { registry } }: Pick<CommandScope, "workspace">,
   commands: readonly Command[],
   choice: ToolsChoice,
-  instructions: string,
+  asked: readonly string[],
 ): TurnTools {
   const useful = commands.filter((c) => !FINDING.includes(c.id));
   if (choice === "all" || useful.length <= FEW || !registry.has(FindCommands.id))
     return { given: useful, others: [] };
-  // whole ids: "x/search-all" doesn't name "x/search"
-  const named = new Set(instructions.match(/[\w.-]+\/[\w-]+/g));
-  const isGiven = (c: Command) => GIVEN.includes(c.id) || named.has(c.id);
+  const isGiven = (c: Command) => GIVEN.includes(c.id) || asked.includes(c.id);
   return { given: commands.filter(isGiven), others: commands.filter((c) => !isGiven(c)) };
 }
 

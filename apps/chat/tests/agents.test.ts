@@ -162,7 +162,7 @@ test.each(HOSTS)(
       );
       const step = model.requests.slice(from).find((r) => !r.summary && !r.classifier);
       expect(step?.system).toContain("org.statewalker.wiki/search");
-      // the commands the wiki's instructions name are tools; the others are found, and run by id
+      // the commands the wiki asks for are tools; the others are found, and run by id
       expect(step?.tools).toEqual(
         expect.arrayContaining([
           "org_statewalker_wiki_search",

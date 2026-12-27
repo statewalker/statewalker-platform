@@ -66,6 +66,10 @@ export interface CommandToken<A, R, E extends object = NoErrors> {
   /** Who may run it besides a person's page (ADR commands-exposures-and-agents): "agent",
    * "mcp", "http". */
   readonly expose?: readonly string[];
+  /** Whether a page's text may name it (a `view` block, `ViewSlot.call`): only one that changes
+   * nothing, whoever wrote the text. "at-once" runs as the page opens (it costs little too),
+   * "once-asked" when the reader says so (a question to a model). Without it, a text can't. */
+  readonly embed?: "at-once" | "once-asked";
   /** Its arguments' JSON Schema: an MCP tool's `inputSchema`, checked before `run`. */
   readonly input?: JsonSchema;
   /** Its result's JSON Schema: an MCP tool's `outputSchema`, an OpenAPI `200`. */
@@ -142,6 +146,7 @@ export interface CommandDeclaration<
   title: string;
   access?: CommandAccess;
   expose?: readonly string[];
+  embed?: "at-once" | "once-asked";
   http?: HttpRoute;
   input?: I;
   output?: O;
@@ -175,6 +180,7 @@ export function commandToken(
     title?: string;
     access?: CommandAccess;
     expose?: readonly string[];
+    embed?: "at-once" | "once-asked";
     http?: HttpRoute;
     input?: Schema;
     output?: Schema;

@@ -742,6 +742,7 @@ export interface CommandContribution extends CommandLabels {
   title?: string;
   access?: CommandAccess;
   expose?: readonly string[];
+  embed?: "at-once" | "once-asked";
   input?: JsonSchema;
   output?: JsonSchema;
   errors?: Readonly<Record<string, JsonSchema>>;
@@ -1118,6 +1119,7 @@ export function command<A, R, E extends object>(
     ...labelsOf(token),
     access: token.access,
     expose: token.expose,
+    ...(token.embed ? { embed: token.embed } : {}),
     input: token.input,
     ...(token.output ? { output: token.output } : {}),
     ...(token.errors ? { errors: token.errors as Record<string, JsonSchema> } : {}),
@@ -1606,6 +1608,7 @@ export function contribute(
         // a declared route exposes the command to "http"
         expose:
           c.http && !c.expose?.includes("http") ? [...(c.expose ?? []), "http"] : (c.expose ?? []),
+        ...(c.embed ? { embed: c.embed } : {}),
         input: c.input,
         ...(c.output ? { output: c.output } : {}),
         ...(c.errors ? { errors: c.errors } : {}),
@@ -1740,7 +1743,7 @@ function viewOf(
 }
 
 /** The resource views several fragments may provide by design (ADR resource-views, 2, and
- * `editor`, the view every editing fragment gives, core.sdk/a2ui's `Editor`); any other is named
+ * `editor` and `inline`, the views every editing fragment gives, core.sdk/a2ui's `Editor` and `Inline`); any other is named
  * `<fragment id>.<name>`. */
 export const WELL_KNOWN_VIEWS: readonly string[] = [
   "text",
@@ -1749,6 +1752,7 @@ export const WELL_KNOWN_VIEWS: readonly string[] = [
   "meta",
   "ast",
   "editor",
+  "inline",
 ];
 
 /** Whether `name` is a view `owner` may provide: well-known, or `<owner>.<name>`. */

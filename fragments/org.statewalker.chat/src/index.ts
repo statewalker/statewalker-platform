@@ -7,12 +7,45 @@
 // server part announces. Its contributions are data (an array), read without running anything. It
 // never imports the server part (src/server.ts, the `./server` entry): the host pairs the halves.
 
-import { adapter, defineFragment, forward, Views } from "@statewalker/core.sdk";
-import { RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
+import {
+  adapter,
+  defineFragment,
+  forward,
+  provide,
+  Views,
+  type Workspace,
+} from "@statewalker/core.sdk";
+import { AgentPlugin, RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Chats, ID } from "./api.js";
-import { commands } from "./commands.js";
+import { commands, threadOf } from "./commands.js";
 import { views } from "./views.js";
+
+/** What the agent is told of `view` blocks, with the commands that run as they are drawn. */
+const viewsToShow = (workspace: Workspace): string => {
+  const { registry } = workspace;
+  const shown = registry.commands().filter(({ id }) => {
+    const { embed, access } = registry.command(id) ?? {};
+    return embed && access === "read";
+  });
+  return [
+    "Your answers are shown as Markdown. To show the user a live result among your words (a list",
+    "of what was found, a file), write a code block of the language `view` that names a command",
+    "and its arguments, for example:",
+    "",
+    "```view",
+    "command: system.files/show-file",
+    "args: { uri: resource://<project>/<path> }",
+    "```",
+    "",
+    "It runs as the user who reads it, so do not copy its result into your answer. Show only what",
+    "helps to answer. Commands that can be shown:",
+    ...shown.map(({ id, title }) => {
+      const asked = registry.command(id)?.embed === "once-asked";
+      return `- ${id}: ${title}${asked ? " (once the user chooses Show)" : ""}`;
+    }),
+  ].join("\n");
+};
 
 export default defineFragment({
   id: ID,
@@ -25,6 +58,15 @@ export default defineFragment({
       Chats,
       forward("list", "search", "create", "find", "rename", "remove", "events", "append"),
     ),
+    // how the agent shows a view among its words: in this fragment's sessions, which draw them
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: (workspace) => ({
+        name: "views",
+        instructions: ({ thread }) =>
+          thread?.startsWith(threadOf("")) ? viewsToShow(workspace) : undefined,
+      }),
+    }),
     ...views(),
     ...commands(),
   ],

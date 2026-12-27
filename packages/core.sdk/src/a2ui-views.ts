@@ -10,6 +10,21 @@ import type { ViewRef } from "./views.js";
 
 export const Editor = viewToken<ViewRef>("editor");
 
+/** A file shown inside another view, only to read (`system.files/show-file`): the view object of
+ * `fileRef`. A file with none is shown by its best editor that has nothing to type in. */
+export const Inline = viewToken<ViewRef>("inline");
+
+/** The ref of file `uri` shown to read, by view type `type`; `params` say which part of it. */
+export const fileRef = (
+  type: string,
+  uri: string,
+  params: Record<string, string> = {},
+): ViewRef => ({
+  id: `file:${uri}`,
+  type,
+  params: { uri, ...params },
+});
+
 /** The ref of resource `uri`'s editor object, of view type `type`: one editor per resource, its
  * surface id `editor:<uri>`, shared by every connection. */
 export const editorRef = (type: string, uri: string): ViewRef => ({

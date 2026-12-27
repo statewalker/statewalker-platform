@@ -44,6 +44,8 @@ export interface OfficeFile {
   uri: string;
   name: string;
   bytes: ArrayBuffer;
+  /** Only to read, whoever the reader is. */
+  readOnly?: boolean;
 }
 type Reading = { status: "loading" } | { status: "failed" } | { status: "read"; file: OfficeFile };
 
@@ -51,12 +53,13 @@ interface Model {
   uri?: string;
   rev?: string;
   title?: string;
+  reading?: string;
   labels?: Partial<Record<LabelKey, string>>;
 }
 
 /** The view's file, read again when its revision changes, and its texts. */
 export function useFile({ client, surfaceId }: ComponentProps): { reading: Reading; t: Translate } {
-  const { uri, rev, title = "", labels } = useModel(client, surfaceId) as Model;
+  const { uri, rev, title = "", labels, reading: only } = useModel(client, surfaceId) as Model;
   const [reading, setReading] = useState<Reading>({ status: "loading" });
   useEffect(() => {
     if (!uri) return;
@@ -67,7 +70,15 @@ export function useFile({ client, surfaceId }: ComponentProps): { reading: Readi
         const name = title.split("/").at(-1) || "file";
         setReading(
           bytes?.length
-            ? { status: "read", file: { uri, name, bytes: bytes.slice().buffer as ArrayBuffer } }
+            ? {
+                status: "read",
+                file: {
+                  uri,
+                  name,
+                  bytes: bytes.slice().buffer as ArrayBuffer,
+                  readOnly: !!only,
+                },
+              }
             : { status: "failed" },
         );
       })
@@ -75,7 +86,7 @@ export function useFile({ client, surfaceId }: ComponentProps): { reading: Readi
     return () => {
       live = false;
     };
-  }, [uri, rev, title]);
+  }, [uri, rev, title, only]);
   // the same function while the texts are the same: tools are made with it
   const texts = JSON.stringify(labels ?? {});
   const t = useMemo<Translate>(() => {

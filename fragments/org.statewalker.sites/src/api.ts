@@ -163,6 +163,7 @@ export const SiteStatus = command("status", {
   tags: ["sites.inspect"],
   keywords: ["website", "wiki", "progress"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: Site }),
   output: s.object({
@@ -323,6 +324,7 @@ export const ListSites = command("list", {
   tags: ["sites.inspect"],
   keywords: ["website", "wiki"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {},
   output: s.object({ sites: s.array(SiteInfoSchema) }),

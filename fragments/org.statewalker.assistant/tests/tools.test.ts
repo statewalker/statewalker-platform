@@ -30,13 +30,8 @@ const scope = (commands: readonly Command[]) => ({
 });
 const ids = (commands: readonly Command[]) => commands.map((c) => c.id);
 
-test("with many commands and a search, a turn is given those to find the others with, and those its instructions name", () => {
-  const { given, others } = turnTools(
-    scope(all),
-    all,
-    "find",
-    "Search with org.example.notes/c13.",
-  );
+test("with many commands and a search, a turn is given those to find the others with, and those agent plugins ask for", () => {
+  const { given, others } = turnTools(scope(all), all, "find", ["org.example.notes/c13"]);
   expect(ids(given)).toEqual([...ids(own), "org.example.notes/c13"]);
   expect(others).toHaveLength(FEW - 1);
 });
@@ -47,12 +42,12 @@ test("with few commands, without a search, or when the setting says so, it is gi
     [all, "all"],
     [all.slice(1), "find"], // no FindCommands
   ] as const) {
-    const { given, others } = turnTools(scope(commands), commands, choice, "");
+    const { given, others } = turnTools(scope(commands), commands, choice, []);
     expect(ids(given)).toEqual(useful);
     expect(others).toEqual([]);
   }
   const few = all.slice(0, 10);
-  expect(ids(turnTools(scope(few), few, "find", "").given)).toEqual(ids(few).slice(2));
+  expect(ids(turnTools(scope(few), few, "find", []).given)).toEqual(ids(few).slice(2));
 });
 
 test("the instructions name the categories of the commands to find, and how to find them", () => {
