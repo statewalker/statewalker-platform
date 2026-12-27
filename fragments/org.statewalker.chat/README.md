@@ -19,6 +19,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | `rename` | Rename Chat | write |  | `not-found`, `no-title` |
 | `delete` | Delete Chat | write |  | `not-found` |
 | `open` | Open Chat | read |  | `not-found` |
+| `page` | Ask About This Page | read |  | `no-page` |
 | `show-answer` | Show a Tool's Answer | read |  |  |
 | `sessions` | Chats | read |  |  |
 
@@ -37,6 +38,13 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | --- | --- | --- | --- |
 | `org.statewalker.chat/chats` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
+| `org.statewalker.assistant/plugin` | workspace | any |  |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.chat/under-pages` | `false` | Ask about a page under it (boolean, group `chat`) |
 
 **Halves**
 
@@ -57,6 +65,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 - A tool's call is one folded line: the command's title and what it was asked. Unfolded, it shows what the command answered, drawn by that command's result view (`resultView`: the search's hits, a wiki's answer with its sources) or as a plain table, in a slot of the session's view (`ShowAnswer`, `{ view, call }`). The answer is the one the agent got; the command does not run again. A call that failed shows why. Folding it closes the view. Calls stored before their data was kept show their text.
 - An empty session offers the assistant's `FirstQuestions` as buttons; one that is clicked is sent as if typed. They are asked when the session is opened, as its member.
 - A turn streams into its session's view while it runs: `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events. Its Stop button runs the command `StopSession` (`{ id }`), which ends that session's turn alone (the assistant's `StopTurn` with the session's thread) and keeps what the turn added so far; it is no action of the view, whose actions run one at a time and would wait for `send`.
+- `PageChat` (`page`, `{ about? }`) opens the caller's own conversation about a file, to show in its page: a `view` block of a Markdown text names it (without `about`, the file is the page it stands in), and the setting `under-pages` (off) shows one under every file, in the slot `BELOW_FILE` of its editor. The view is there before the session is: its first message makes one (`about` in `ListSessions`), listed like the others; deleting it starts the conversation over. The agent is told which file the page is and reads it with its own tools, as the member. A member who only reads the workspace sees the box but can't send. A page that is renamed gets another conversation; the old one stays in the list.
 - The server part (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's sessions and each one's last 500 events across the runtime's sleep; its methods are checked against `ChatsApi` (`ServerOf<ChatsApi>`), and the `Chats` adapter forwards to them (`forward(...)`).
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Its texts in other languages are in the sidecar `org.statewalker.chat.l10n`.

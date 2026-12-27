@@ -14,6 +14,7 @@ import {
   DeleteSession,
   ListSessions,
   NewSession,
+  PageChat,
   SendMessage,
   SessionHistory,
   ShowAnswer,
@@ -253,6 +254,27 @@ test.each(HOSTS)(
       const lastAsked = since.filter((r) => !r.summary && !r.classifier).at(-1);
       expect(lastAsked?.messages.some((m) => m.text.startsWith("LONG"))).toBe(false);
       expect(lastAsked?.messages.at(-1)?.text).toBe("note 6");
+
+      // two pages' chats answering at once: each turn is told of its own page
+      from = model.requests.length;
+      const pages = ["one", "two"];
+      const inPages = await Promise.all(
+        pages.map(async (name) => {
+          const about = `resource://notes/${name}.md`;
+          return (await run(PageChat, { about })).surfaceId as string;
+        }),
+      );
+      await tab.until(() => inPages.every((id) => tab.model(id)?.labels));
+      await Promise.all(inPages.map((id, i) => tab.act(id, "send", { text: `about ${pages[i]}` })));
+      await tab.until(() => inPages.every((id) => tab.model(id)?.events.length === 2));
+      for (const name of pages) {
+        const turn = model.requests
+          .slice(from)
+          .find((r) => r.messages.at(-1)?.text === `about ${name}` && !r.summary && !r.classifier);
+        expect(turn?.system).toContain(`"/notes/${name}.md"`);
+      }
+      for (const { id, about } of (await run(ListSessions)).sessions)
+        if (about) await run(DeleteSession, { id });
 
       // a deleted session is gone from the list
       await run(DeleteSession, { id: b.id });

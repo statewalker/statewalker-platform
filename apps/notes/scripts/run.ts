@@ -292,6 +292,30 @@ async function viewsCheck(tab: Json) {
     await tab.screenshot({ path: `${process.env.SHOTS}/note.png` });
   }
   console.log("   the search finds a note, and the PDF is there to read");
+
+  console.log("\n29. The links of a note under its text, once the setting says so");
+  await write("resource://notes/roof.md", {
+    text: "# Roof\n\nSlates over the [wool](wool.md) of the [house](house.md).\n",
+  });
+  await write("resource://notes/wool.md", {
+    text: "# Wool\n\nRoof insulation of sheep's wool, for the [house](house.md).\n",
+  });
+  await tab.evaluate(() =>
+    (window as Json).pm.call("runtime", "alice/notes", "run", "system.workbench/set-setting", {
+      key: "org.statewalker.notes/links-below",
+      value: true,
+      scope: "workspace",
+    }),
+  );
+  await tab.locator('[data-uri="resource://notes/wool.md"]').first().click();
+  const below = tab.locator('[data-view-slot="file.below"]').last();
+  await below.getByRole("heading", { name: "Links and Mentions" }).waitFor();
+  await below.getByText("Slates over the").waitFor();
+  if (process.env.SHOTS) {
+    await tab.waitForTimeout(500);
+    await tab.screenshot({ path: `${process.env.SHOTS}/links-below.png` });
+  }
+  console.log("   what links to the note, and what it links to");
 }
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);

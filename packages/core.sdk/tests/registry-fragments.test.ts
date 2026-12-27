@@ -14,3 +14,16 @@ test("a fragment contributed is in fragments(), one with no contributions too, u
   registry.removeSource(empty.id);
   expect(registry.fragments()).toEqual([]);
 });
+
+test("what a fragment shows in others' slots goes with it, and shows nothing without its command", () => {
+  const registry = new Registry();
+  const spec = { slot: "side", title: "T", args: async () => ({}), titled: async () => "T" };
+  registry.addCommand({ id: "a/show", source: "a", input: {}, run: async () => ({}) } as never);
+  registry.addFilling({ ...spec, command: "a/show", source: "b", order: 2 });
+  registry.addFilling({ ...spec, command: "a/show", source: "a", order: 1 });
+  registry.addFilling({ ...spec, command: "a/gone", source: "b" });
+  const from = () => registry.fillings("side").map((f) => f.source);
+  expect(from()).toEqual(["a", "b"]);
+  registry.removeSource("b");
+  expect(from()).toEqual(["a"]);
+});

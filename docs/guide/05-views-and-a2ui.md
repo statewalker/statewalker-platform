@@ -101,9 +101,7 @@ Two more keys exist for editors: `watches(object, uri)` (reload when that resour
 
   ```ts
           async load(object: ViewObject, scope: CommandScope) {
-            // one view object serves every connection: its load acts as the runtime
-            const { caller: _, ask: __, page: ___, target: _t, within: _w, ...runtime } = scope;
-            const ctx = ctxOf(runtime);
+            const ctx = ctxOf(unasked(scope));
             if (title) object.data.title = await ctx.t(`views.${local}`, title);
             await load?.(object, ctx);
           },
@@ -518,9 +516,48 @@ its name alone: what is run is what the runtime reads in the view's own text.
 `provide(…, { view: Inline })`; without one, a viewer with nothing to type in is taken (`fields` is
 empty), else the file's name. Declare `embed` only for a command that changes nothing at all, for anyone may have written the text:
 one that answers an approval, stops a job or leaves a workspace has none, whatever its `access`.
+A command about the page
+it stands in declares `embedIn`, the argument that takes the file's address where the text leaves it
+out.
 The rules against views without end hold for these as for any other
 call. A text over 256 K characters shows none.
 The text stays what is indexed and what an agent reads, never what is shown in it.
+
+### Filling a slot of another fragment's view
+
+**Status: today.** A fragment can show something in every view that has a slot of a given name, as it
+adds an item to another's menu. The view knows nothing of it. The notes show a note's links
+under its text this way:
+
+```ts
+    filling(ShowLinksOf, {
+      slot: BELOW_FILE,
+      args: async ({ params }, ctx) => {
+        const uri = String(params.uri);
+        const shown = isNote(uri) && indexed(ctx.workspace);
+        return shown && (await ctx.setting<boolean>(LINKS_BELOW)) ? { uri } : undefined;
+      },
+    }),
+```
+
+- **`slot`** is the name in the view types' `slots`. `BELOW_FILE` (`@statewalker/system.files/api`) is
+  the place under a file in the Markdown and the rich-text editor; an editor offers it with
+  `slots: { [BELOW_FILE]: { many: true } }` and `slot("below", BELOW_FILE)`.
+- **`args`** gives the command's arguments for one view, from its `params`, or `undefined` to show
+  nothing there. It is asked each time the view loads, so a setting that changes counts at once. It
+  acts as the runtime, for all who see the view.
+- **`title`** is written over it: the command's title, else. Translate it as `fillings.<slot>.<command>`. `order` places it among the others.
+
+Each is a slot of its own with its call in it, so what holds for a `view` block holds here: the
+command reads and declares `embed`, it runs as the member who reads once they see the place, and
+the rules against views without end stop it. It takes no room from the 20 views of the text. Where
+there is nothing to show, not even a line stands there; a failure is said.
+
+### A chat in a page
+
+A `view` block with the command `org.statewalker.chat/page` holds a chat about the page it is in, and
+the setting *Ask about a page under it* shows one under every file. Each reader has their own: its view
+is opened for them alone (`params.user`). Its session is made by the first message.
 
 ## Examples
 

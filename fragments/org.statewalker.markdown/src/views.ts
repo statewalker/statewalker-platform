@@ -23,11 +23,12 @@ import {
   fileRef,
   Inline,
   row,
+  slot,
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
-import { FileContent } from "@statewalker/system.files/api";
+import { BELOW_FILE, FileContent } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, MARKDOWN_NOTE, RecentNotes } from "./api.js";
 import { createRenderer, sectionOf } from "./render.js";
@@ -134,9 +135,12 @@ export const views = () => [
     },
     watches: watchesOwn,
     autosave: "save",
-    slots: ({ fields, params }) => slotsIn(String(fields.text ?? ""), params.uri),
+    slots: ({ fields, params }) => ({
+      ...slotsIn(String(fields.text ?? ""), params.uri),
+      [BELOW_FILE]: { many: true },
+    }),
     components: (object) => [
-      column("root", ["head", "conflict", "body", "actions", "status"]),
+      column("root", ["head", "conflict", "body", "actions", "status", "below"]),
       ...editorHead(bind("/title")),
       ...editorConflict(),
       {
@@ -151,6 +155,7 @@ export const views = () => [
       row("actions", ["save"]),
       act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),
+      slot("below", BELOW_FILE),
     ],
     actions: {
       async save({ object, ctx }) {

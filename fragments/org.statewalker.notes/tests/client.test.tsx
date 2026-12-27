@@ -5,10 +5,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { activate, NoteEditor, start } from "../client/client.js";
-import { LinksOf } from "../client/links.js";
+import { LinksOf, LinksOfNote } from "../client/links.js";
 import { layOut, MapOf } from "../client/map.js";
 import { TagsOf } from "../client/tags.js";
 import { ListLinks, ListMentions, ListTagged, ListTags, NOTES_TYPE } from "../src/api.js";
@@ -188,4 +189,16 @@ it("no two notes of a map are drawn on one another, however many there are", () 
         expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(20);
     }
   }
+});
+
+it("draws the links of the note its view is of, whatever is worked in", async () => {
+  const client = new ClientStub("test");
+  const uri = "resource://w/a.md";
+  vi.spyOn(client, "model").mockReturnValue({ uri, rev: 1 } as never);
+  const run = vi.fn(async () => ({ backlinks: [], links: [] }));
+  start({ run } as never);
+  const props = { client, surfaceId: "x", props: {}, node: {} } as never as ComponentProps;
+  render(<LinksOfNote {...props} />);
+  await screen.findByText("Links to this note");
+  expect(run).toHaveBeenCalledWith(ListLinks.id, { uri });
 });

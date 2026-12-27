@@ -73,6 +73,7 @@ import { isTag, labelsOf } from "./tokens.js";
 import type {
   ActionContext,
   ChangeFilter,
+  SlotFilling,
   ViewChange,
   View as ViewObject,
   ViewTarget,
@@ -743,6 +744,7 @@ export interface CommandContribution extends CommandLabels {
   access?: CommandAccess;
   expose?: readonly string[];
   embed?: "at-once" | "once-asked";
+  embedIn?: string;
   input?: JsonSchema;
   output?: JsonSchema;
   errors?: Readonly<Record<string, JsonSchema>>;
@@ -883,6 +885,16 @@ export interface SettingContribution extends SettingSpec {
   kind: "setting";
 }
 
+/** What a fragment shows in a slot of other fragments' views (`filling`). */
+export interface FillingContribution {
+  kind: "filling";
+  slot: string;
+  command: string;
+  title: string;
+  order?: number;
+  args: (view: Pick<ViewObject, "id" | "type" | "params">, ctx: Ctx) => unknown;
+}
+
 export type Contribution =
   | AdapterContribution
   | CommandContribution
@@ -891,7 +903,8 @@ export type Contribution =
   | MenuGroupContribution
   | SettingsGroupContribution
   | SettingContribution
-  | MessagesContribution;
+  | MessagesContribution
+  | FillingContribution;
 
 /** A menu item that runs `token`. A command's own items go in its declaration
  * (`command(Token, run, { menu })`); `menu` stays for items of other fragments' commands. */
@@ -904,6 +917,33 @@ export const menu = <A, R>(
 export const menuGroup = (group: MenuGroup): MenuGroupContribution => ({
   kind: "menuGroup",
   ...group,
+});
+
+/** Shows what `token`'s command opens or answers in a slot of other fragments' views, as an item is
+ * added to another's menu: `slot` is the slot's name in the view types that have it (`BELOW_FILE`,
+ * under a file's editor). `args` gives the arguments for one view, from its params, or undefined to
+ * show nothing there (its setting is off, it is no file of ours). It runs as whoever reads the view,
+ * once they see it: the command reads and declares `embed`. */
+export const filling = <A, R>(
+  token: CommandToken<A, R>,
+  {
+    title = token.title,
+    ...spec
+  }: {
+    slot: string;
+    /** What is written over it (the command's title, else). */
+    title?: string;
+    order?: number;
+    args: (
+      view: Pick<ViewObject, "id" | "type" | "params">,
+      ctx: Ctx,
+    ) => A | undefined | Promise<A | undefined>;
+  },
+): FillingContribution => ({
+  kind: "filling",
+  command: token.id,
+  title: title ?? token.id,
+  ...spec,
 });
 
 /** A settings group (several fragments may add settings to one group, any may declare it). */
@@ -1120,6 +1160,7 @@ export function command<A, R, E extends object>(
     access: token.access,
     expose: token.expose,
     ...(token.embed ? { embed: token.embed } : {}),
+    ...(token.embedIn ? { embedIn: token.embedIn } : {}),
     input: token.input,
     ...(token.output ? { output: token.output } : {}),
     ...(token.errors ? { errors: token.errors as Record<string, JsonSchema> } : {}),
@@ -1583,6 +1624,8 @@ export function contribute(
     else if (c.kind === "menuGroup") registry.addMenuGroup({ ...c, source: fragment.id });
     else if (c.kind === "viewType")
       registry.addViewType({ ...viewOf(c, ctxOf), source: fragment.id });
+    else if (c.kind === "filling")
+      registry.addFilling({ ...fillingOf(c, ctxOf), source: fragment.id });
     else if (c.kind === "settingsGroup") registry.addSettingsGroup({ ...c, source: fragment.id });
     else if (c.kind === "messages")
       registry.addMessages({
@@ -1609,6 +1652,7 @@ export function contribute(
         expose:
           c.http && !c.expose?.includes("http") ? [...(c.expose ?? []), "http"] : (c.expose ?? []),
         ...(c.embed ? { embed: c.embed } : {}),
+        ...(c.embedIn ? { embedIn: c.embedIn } : {}),
         input: c.input,
         ...(c.output ? { output: c.output } : {}),
         ...(c.errors ? { errors: c.errors } : {}),
@@ -1706,6 +1750,22 @@ async function translatorOf(
 
 /** A view type as the hub runs it: its `load` and actions given a `Ctx` (`load` without a
  * caller), and its translated title in its data. */
+function fillingOf(c: FillingContribution, ctxOf: (scope: CommandScope) => Ctx): SlotFilling {
+  const { kind: _, args, ...spec } = c;
+  return {
+    ...spec,
+    args: async (view, scope) => args(view, ctxOf(unasked(scope))),
+    titled: (scope) => ctxOf(unasked(scope)).t(`fillings.${c.slot}.${c.command}`, c.title),
+  };
+}
+
+/** `scope` as the runtime's own: one view object serves every connection, so what it loads is
+ * nobody's. */
+function unasked(scope: CommandScope): CommandScope {
+  const { caller: _, ask: __, page: ___, target: _t, within: _w, ...runtime } = scope;
+  return runtime;
+}
+
 function viewOf(
   c: ViewTypeContribution,
   ctxOf: (scope: CommandScope) => Ctx,
@@ -1718,9 +1778,7 @@ function viewOf(
     ...(load || title
       ? {
           async load(object: ViewObject, scope: CommandScope) {
-            // one view object serves every connection: its load acts as the runtime
-            const { caller: _, ask: __, page: ___, target: _t, within: _w, ...runtime } = scope;
-            const ctx = ctxOf(runtime);
+            const ctx = ctxOf(unasked(scope));
             if (title) object.data.title = await ctx.t(`views.${local}`, title);
             await load?.(object, ctx);
           },
@@ -1781,6 +1839,13 @@ export function checkKeys(fragment: AnyFragment, contributions: readonly Contrib
         `${where}: a sidecar gives only the texts of "${fragment.sidecarOf}", not of "${other.namespace}"`,
       );
     return;
+  }
+  const filled = new Set<string>();
+  for (const c of contributions) {
+    if (c.kind !== "filling") continue;
+    const at = `${c.slot} ${c.command}`;
+    if (filled.has(at)) throw new Error(`${where}: "${c.command}" fills slot "${c.slot}" twice`);
+    filled.add(at);
   }
   for (const key of Object.keys(fragment.settings ?? {}))
     if (!ownsKey(fragment.id, `${fragment.id}/${key}`))

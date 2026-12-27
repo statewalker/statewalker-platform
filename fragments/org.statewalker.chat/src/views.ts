@@ -141,6 +141,8 @@ export const views = () => [
     },
     data: [
       "session",
+      // the file of the page it is in ("": in none)
+      "about",
       "events",
       "questions",
       "current",
@@ -156,22 +158,32 @@ export const views = () => [
       const params = object.params as {
         user?: string;
         session?: string;
+        about?: string;
         questions?: string[];
       };
       const user = String(params?.user ?? "");
-      const id = String(params?.session ?? "");
+      const { about } = params;
       const chats = ctx.get(Chats);
-      const session = await chats.find(user, id);
-      if (!session) throw new Error(`No chat "${id}"`);
-      object.data.session = id;
+      const session = about
+        ? (await chats.list(user)).find((s) => s.about === about)
+        : await chats.find(user, String(params?.session ?? ""));
+      // one about a page is made by its first message
+      if (!session && !about) throw new Error(`No chat "${params?.session}"`);
+      // its conversation was deleted: what was not answered in it goes too
+      if (about && object.data.session && object.data.session !== session?.id)
+        Object.assign(object.data, { status: "", stopped: false, unsent: [] });
+      object.data.session = session?.id ?? "";
+      object.data.about = about ?? "";
       // its tab says the session's title (the view type's, translated, until it has one)
-      object.data.title = session.title || (await ctx.t("session.untitled", "New chat"));
-      object.data.events = await chats.events(user, id);
-      object.data.questions = ctx.get(Suggested).of(user) ?? params?.questions ?? [];
+      object.data.title = session?.title || (await ctx.t("session.untitled", "New chat"));
+      object.data.events = session ? await chats.events(user, session.id) : [];
+      object.data.questions = about ? [] : (ctx.get(Suggested).of(user) ?? params?.questions ?? []);
       object.data.labels = {
-        placeholder: ctx.workspace.registry.has(ProjectFiles.id)
-          ? await ctx.t("session.placeholderFiles", "Ask anything, @ names a file")
-          : await ctx.t("session.placeholder", "Ask anything"),
+        placeholder: about
+          ? await ctx.t("session.placeholderPage", "Ask about this page")
+          : ctx.workspace.registry.has(ProjectFiles.id)
+            ? await ctx.t("session.placeholderFiles", "Ask anything, @ names a file")
+            : await ctx.t("session.placeholder", "Ask anything"),
         send: await ctx.t("session.send", "Send"),
         stop: await ctx.t("session.stop", "Stop"),
         empty: await ctx.t("session.empty", "Start the conversation"),
@@ -198,8 +210,12 @@ export const views = () => [
     components: () => [{ id: "root", component: CHAT_SESSION }],
     actions: {
       async send({ object, input, ctx, flush }) {
-        const id = String(object.data.session ?? "");
         const said = String(input.text ?? "");
+        const { about } = object.params as { about?: string };
+        // made here, once there is something to keep
+        if (!object.data.session && about && said.trim())
+          object.data.session = (await ctx.get(Chats).create(whose(ctx), "", Date.now(), about)).id;
+        const id = String(object.data.session ?? "");
         // a message sent again leaves those not answered; one gone from there was sent again or
         // removed already, from another tab
         if (input.retry !== undefined && !forget(object.data, input.retry)) return;

@@ -135,6 +135,8 @@ else if (command === "browser") {
         return "Because of Rayleigh scattering [[/sky.md#sky]].";
       if (/Show the deposit/.test(JSON.stringify(messages.at(-1)?.content ?? "")))
         return `The deposit is **paid**. Every document that says so:\n\n${search}\nAnd the page about the sky:\n\n${block("system.files/show-file", { uri: "resource://notes/guide/sky.md" })}`;
+      if (/Show this page/.test(JSON.stringify(messages.at(-1)?.content ?? "")))
+        return `The tiles come in May, says the page:\n\n${block("system.files/show-file", { uri: "resource://notes/guide/kitchen.md" })}`;
       return messages.at(-1)?.role === "tool" ? "Here is what I found." : undefined;
     });
     try {
@@ -205,6 +207,30 @@ else if (command === "browser") {
         await page.screenshot({ path: `${process.env.SHOTS}/chat-answer.png` });
       }
       console.log("   the assistant's answer shows a search and a page among its words");
+      // a page holds the reader's own chat about it, whose answer may show the page: a line then
+      const kitchen = "resource://notes/guide/kitchen.md";
+      await runIn(page, "system.files/write", {
+        uri: kitchen,
+        text: `# The kitchen\n\nThe deposit is paid, the tiles come in May.\n\n${block("org.statewalker.chat/page", {})}\nLast changed by Alice.\n`,
+      });
+      await runIn(page, "system.files/open", { uri: kitchen });
+      const about = page.locator("[data-preview] [data-embed]");
+      await page.locator("[data-layout=preview]").last().click();
+      const ask = about.getByPlaceholder("Ask about this page");
+      await ask.waitFor();
+      if (process.env.SHOTS) {
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `${process.env.SHOTS}/page-chat-empty.png` });
+      }
+      await ask.fill("Show this page");
+      await ask.press("Enter");
+      await about.getByText("The tiles come in May").waitFor();
+      await about.getByText("Already shown above").waitFor();
+      if (process.env.SHOTS) {
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `${process.env.SHOTS}/page-chat.png` });
+      }
+      console.log("   a page holds a chat about itself, which shows the page no second time");
     } finally {
       served.close();
     }

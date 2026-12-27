@@ -430,7 +430,14 @@ export const FirstQuestions = command("first-questions", {
  * names. A fragment provides one on the workspace; it joins while the fragment is installed. */
 export interface AgentPluginApi {
   name: string;
-  instructions: string | ((turn: { thread?: string }) => string | undefined);
+  instructions:
+    | string
+    | ((turn: {
+        thread?: string;
+        /** Whose turn it is ("": the runtime's own), and their token, to read as them. */
+        user: string;
+        caller?: string;
+      }) => string | undefined | Promise<string | undefined>);
   tools?: string[];
   skills?: string[];
   agents?: string[];

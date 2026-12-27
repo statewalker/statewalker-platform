@@ -92,6 +92,34 @@ export interface ViewSlot {
   part?: string;
 }
 
+/** What a fragment shows in a slot of other fragments' views (`filling()`), as the registry keeps
+ * it. */
+export interface SlotFilling {
+  /** The slot, by its name in the view types that have it (`ViewType.slots`). */
+  slot: string;
+  /** The command whose view is shown; it says itself that it may run there (`embed`). */
+  command: string;
+  /** What is written over it, in English; translated as `fillings.<slot>.<command>`. */
+  title: string;
+  /** Lower first; then in contribution order. */
+  order?: number;
+  /** The command's arguments for one view, whose params they come from; undefined: nothing is
+   * shown in that one. Asked each time the view loads, which every change of a setting has it do;
+   * as the runtime, for all who see the view. */
+  args: (view: Pick<View, "id" | "type" | "params">, scope: CommandScope) => Promise<unknown>;
+  /** The title in the interface language. */
+  titled: (scope: CommandScope) => Promise<string>;
+}
+
+/** What fragments show in the slots of a view, in its data model (`/surface/filled`): each in a slot
+ * of its own, `name`, drawn in slot `slot`. */
+export interface Filled {
+  slot: string;
+  name: string;
+  title: string;
+  call: { readonly command: string; readonly args: unknown };
+}
+
 /** A slot of an open view: `in` is the view's id. */
 export interface SlotTarget {
   slot: string;
