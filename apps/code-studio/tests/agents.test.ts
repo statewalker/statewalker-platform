@@ -4,7 +4,9 @@
 // settings; the model is statewalker-ai's scripted model, served by this test as an
 // OpenAI-compatible endpoint (`CALL <tool> <args>` calls a tool, then it answers "RESULT: …").
 // With writes allowed, the agent edits a project's module through system.files' write command, after
-// git's checkpoint of the mount. Run as it is, on CellB on Node and workerd; `AGENTS_HOSTS` names
+// git's checkpoint of the mount. The studio has more commands than an agent is given as tools: it
+// finds one (find-commands, or choose-commands, whose helper this test plays) and runs it with
+// run_command, under the owner's policy for that command. Run as it is, on CellB on Node and workerd; `AGENTS_HOSTS` names
 // others (CI's `apps` matrix runs Bun, the page and Cloudflare).
 
 import { createServer, type Server } from "node:http";
@@ -13,8 +15,9 @@ import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/s
 import { servePageFiles } from "@statewalker/core.host/page";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { Send } from "@statewalker/fragment.assistant/api";
+import { Approvals, ChooseCommands, Send } from "@statewalker/fragment.assistant/api";
 import { ListCheckpoints } from "@statewalker/fragment.git/api";
+import { FindCommands } from "@statewalker/fragment.search/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
@@ -33,6 +36,15 @@ const HOSTS = (process.env.AGENTS_HOSTS ?? "cellb,workerd").split(",") as Host[]
 let model: ScriptedModel;
 let endpoint: { server: Server; base: string };
 
+/** What the helper was asked. */
+const helped: string[] = [];
+/** Its answer, as the endpoint streams it. */
+const streamed = (content: string) => {
+  const chunk = (delta: object, finish_reason: string | null) =>
+    `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: "scripted-model", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+  return `${chunk({ role: "assistant", content }, null)}${chunk({}, "stop")}data: [DONE]\n\n`;
+};
+
 beforeAll(async () => {
   model = scriptedModel();
   const server = createServer(async (req, res) => {
@@ -49,6 +61,14 @@ beforeAll(async () => {
     }
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
+    const body = Buffer.concat(chunks).toString();
+    // the helper that chooses commands: a request of its own, answered with a list
+    if (body.includes("You choose commands of an application")) {
+      helped.push(body);
+      res.writeHead(200, { "content-type": "text/event-stream", ...cors });
+      res.end(streamed(`${ReadFile.id}: read it\nno.such/command: invented`));
+      return;
+    }
     const response = await model.fetch(
       new Request(`http://127.0.0.1${req.url ?? "/"}`, {
         method: req.method,
@@ -71,6 +91,9 @@ afterAll(() => {
 });
 
 const tool = (id: string) => id.replace(/[^A-Za-z0-9_-]+/g, "_");
+/** A command run once found. */
+const runs = (command: string, args: object) =>
+  `CALL run_command ${JSON.stringify({ command, args })}`;
 const call = (id: string, args: object = {}) => `CALL ${tool(id)} ${JSON.stringify(args)}`;
 
 test.each(HOSTS)(
@@ -118,14 +141,56 @@ test.each(HOSTS)(
       const before = (await run(ListCheckpoints, { project: MOUNT })).checkpoints.length;
       const agentText = FILES["src/greet.ts"]?.replace("Hello", "Hi") ?? "";
       const { events } = await run(Send, {
-        text: call(WriteFile.id, { uri: GREET, text: agentText }),
+        text: runs(WriteFile.id, { uri: GREET, text: agentText }),
       });
-      const said = events.map((e: Json) => `${e.role}: ${e.text}`);
-      expect(said.at(-1)).toMatch(/^agent: RESULT: /);
+      const written = events.map((e: Json) => `${e.role}: ${e.text}`);
+      expect(written.at(-1)).toMatch(/^agent: RESULT: /);
       expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
       const { checkpoints } = await run(ListCheckpoints, { project: MOUNT });
       expect(checkpoints).toHaveLength(before + 1);
       expect(checkpoints[0].message).toMatch(/Before an agent run/);
+      // shown as the command it ran
+      expect(events.find((e: Json) => e.tool?.command)?.tool.command).toBe(WriteFile.id);
+
+      // its tools are those that find the commands, and few others; the rest is told in words
+      const sent = model.requests.at(-1);
+      expect(sent?.tools).toEqual(
+        expect.arrayContaining([tool(FindCommands.id), tool(ChooseCommands.id), "run_command"]),
+      );
+      expect(sent?.tools).not.toContain(tool(WriteFile.id));
+      expect(sent?.system).toMatch(/The categories: .*Files \(\d+\)/);
+
+      // it finds a command by words, by a category, and by a tag
+      const said = async (text: string) => {
+        const answer = (await run(Send, { text })).events as Json[];
+        return answer.map((e) => `${e.role}: ${e.text}`).join("\n");
+      };
+      for (const query of [
+        { query: "move or rename a file" },
+        { category: "Files", limit: 50 },
+        { tags: ["files.organize"], limit: 50 },
+      ])
+        expect(await said(call(FindCommands.id, query)), JSON.stringify(query)).toContain(
+          '"id":"system.files/move"',
+        );
+
+      // the helper reads the studio's commands; only a command that exists comes of its answer
+      const chosen = await said(call(ChooseCommands.id, { task: "Show me the greeting" }));
+      expect(chosen).toContain(`"id":"${ReadFile.id}"`);
+      expect(chosen).toContain('"why":"read it"');
+      expect(chosen).not.toContain("invented");
+      expect(helped.at(-1)).toContain(WriteFile.id);
+
+      // the policy is the found command's: a write asked about waits, naming it, and is not made;
+      // an unknown command and wrong arguments ask nobody
+      const policy = "org.statewalker.assistant/policy-write";
+      await run(SetSetting, { key: policy, value: "ask", scope: "user" });
+      expect(await said(runs("system.files/none", {}))).toMatch(/failed: .*no command/);
+      expect(await said(runs(WriteFile.id, { text: "no address" }))).toMatch(/failed: .*Invalid/);
+      expect((await run(Approvals)).approvals).toEqual([]);
+      await run(Send, { text: runs(WriteFile.id, { uri: GREET, text: "never" }) });
+      expect(JSON.stringify((await run(Approvals)).approvals)).toContain(WriteFile.id);
+      expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
     });
   },
   600_000,

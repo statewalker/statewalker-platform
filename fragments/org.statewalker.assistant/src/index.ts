@@ -27,6 +27,7 @@ import { ID, Suggested, suggested, Transcripts, TurnStreams, turnStreams } from 
 import { commands } from "./commands.js";
 import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
 import { gate, type Settings } from "./session.js";
+import { TOOLS } from "./tools.js";
 import { views } from "./views.js";
 
 const policy = (level: keyof typeof LEVELS) =>
@@ -43,7 +44,12 @@ export default defineFragment({
   id: ID,
   title: "Assistant",
   // the policy's defaults (the gate falls back to the same, src/session.ts)
-  settings: { "policy-read": "allow", "policy-write": "ask", "policy-admin": "block" },
+  settings: {
+    "policy-read": "allow",
+    "policy-write": "ask",
+    "policy-admin": "block",
+    [TOOLS]: "find",
+  },
   requires: [L10n, Views, Workbench, Agents],
   contributes: [
     // the Chat views' transcripts, as the caller
@@ -65,6 +71,19 @@ export default defineFragment({
     policy("read"),
     policy("write"),
     policy("admin"),
+    setting<Settings>({
+      key: TOOLS,
+      group: GROUP,
+      title: "Commands given to the assistant",
+      description:
+        "It finds the commands it needs for each request, or gets all of them every time, which makes each request larger. With few commands it always gets all.",
+      type: "choice",
+      choices: [
+        { value: "find", label: "Those it finds" },
+        { value: "all", label: "All of them" },
+      ],
+      order: 1,
+    }),
     // … and one per command, once the runtime knows them
     provide(MoreSettings, { level: "workspace", create: commandPolicies }),
     // every MCP tool call passes the user's policy (approvals asked in band, as input requests)

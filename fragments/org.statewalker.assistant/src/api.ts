@@ -1,8 +1,8 @@
 // The assistant fragment's public contract (statewalker/statewalker-root#847, A3): an agent session
 // per member of the runtime (statewalker-platform#324) on statewalker-ai's harness, through
 // system.agents (statewalker/statewalker-root#940-#945), its tools the commands exposed to agents,
-// its calls under the user's policy. Only ask-user and get-context are exposed to agents: no agent
-// drives a session. In the fragment declaration API (ADR fragment-declaration-api,
+// its calls under the user's policy. Only ask-user, get-context and choose-commands are exposed to
+// agents: no agent drives a session. In the fragment declaration API (ADR fragment-declaration-api,
 // statewalker/statewalker-root#1012): its commands with their title, input, output and errors
 // (written in core.sdk's schema API, plain JSON Schema as they are), its adapters, its typed
 // change and its view. Every key is `<id>/<local>`, built by `declare(ID)` from the id written
@@ -10,6 +10,7 @@
 
 import type { AdapterToken } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { FoundCommandSchema } from "@statewalker/fragment.search/api";
 
 export const ID = "org.statewalker.assistant";
 const { command, adapter, change, key } = declare(ID);
@@ -314,6 +315,33 @@ export const AskUser = command("ask-user", {
   errors: {
     unavailable: s.object({}, { description: "No page to ask the user" }),
   },
+});
+
+/** Has a helper choose the commands for a task: one request of the owner's model, apart from the
+ * session, that reads what every command does. Only among those the caller may ask for; it runs none.
+ * Fails `unavailable`, with why, where there is no model. */
+export const ChooseCommands = command("choose-commands", {
+  title: "Choose Commands for a Task",
+  description:
+    "Has a helper read what every command of this application does, and name those a task needs, in order, with their arguments. Use it when a request is broad or takes several steps.",
+  categories: ["Commands"],
+  tags: ["commands.find"],
+  keywords: ["tools", "plan", "steps", "select"],
+  access: "read",
+  expose: ["agent"],
+  input: {
+    task: s.string({
+      pattern: /\S/,
+      maxLength: 8000,
+      description: "What is to be done, in full: the user's request and what is known already",
+    }),
+  },
+  output: s.object({
+    commands: s.array(s.object({ command: FoundCommandSchema, why: s.optional(s.string()) }), {
+      description: "Those that fit, in the order to run them; none when nothing fits",
+    }),
+  }),
+  errors: { unavailable: Unavailable },
 });
 
 /** What an agent context's `describe` runs with: the get-context call's context (core.sdk's

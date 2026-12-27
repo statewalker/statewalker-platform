@@ -162,9 +162,16 @@ test.each(HOSTS)(
       );
       const step = model.requests.slice(from).find((r) => !r.summary && !r.classifier);
       expect(step?.system).toContain("org.statewalker.wiki/search");
+      // the commands the wiki's instructions name are tools; the others are found, and run by id
       expect(step?.tools).toEqual(
-        expect.arrayContaining(["org_statewalker_wiki_search", "org_statewalker_wiki_ask"]),
+        expect.arrayContaining([
+          "org_statewalker_wiki_search",
+          "org_statewalker_wiki_wikis",
+          "org_statewalker_search_find-commands",
+          "run_command",
+        ]),
       );
+      expect(step?.tools).not.toContain("org_statewalker_wiki_ask");
       expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
 
       // the call and its answer are kept as data, so the session's view shows what was found, drawn
