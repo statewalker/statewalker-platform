@@ -211,10 +211,11 @@ export async function measure(
       }
   };
   await search("words", "text");
-  await turn(`${SEARCH}/${MEANING}`, true);
+  // turned on once the host has started: it would make the index as it wakes, before the clock runs
   await step(
     "Make the vector index",
     async () => {
+      await turn(`${SEARCH}/${MEANING}`, true);
       await heed();
       await settled();
     },
@@ -222,10 +223,10 @@ export async function measure(
   );
   await search("words + meaning", "text", "similarity");
   await turn(`${SEARCH}/${MEANING}`, false);
-  await turn(`${SEARCH}/${PARTS}`, true);
   await step(
     "Make the n-gram index",
     async () => {
+      await turn(`${SEARCH}/${PARTS}`, true);
       await heed();
       await settled();
     },
