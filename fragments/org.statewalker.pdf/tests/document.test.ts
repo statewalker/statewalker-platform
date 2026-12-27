@@ -15,6 +15,7 @@ import workbench from "@statewalker/system.workbench";
 import { expect, test, vi } from "vitest";
 import { pdfDocument } from "../src/document.js";
 import pdfRuntime from "../src/index.js";
+import { KEPT } from "../src/kept.js";
 import { LIMITS } from "../src/pages.js";
 import { pagesOf } from "../src/read.js";
 import { server } from "../src/server.js";
@@ -298,8 +299,45 @@ test("an application's agent reads a PDF as Markdown, in a Worker that is then e
   // scanned pages hold a picture and no text
   await write(pdfOf(["0 0 100 100 re f", ""]));
   await expect(run(ReadDocument, { uri })).rejects.toThrow("no-text");
-  await vi.waitFor(() => expect(running.size).toBe(0));
+  await vi.waitFor(() => expect(running.size).toBe(0), KEPT.rest + 5000);
 }, 60_000);
+
+test("a Worker reads one PDF after the other, of one app runtime, until it refused one", async () => {
+  const { loader, running } = threads();
+  /** Reads a PDF; the Workers that are there then. */
+  const read = async (bytes: Uint8Array, appRuntime = "alice/test") => {
+    const [context, file] = lent(loader, bytes);
+    const answer = await server.read({ ...(context as object), appRuntime } as never, file);
+    return { answer, workers: [...running] };
+  };
+  const { workers: first } = await read(report());
+  expect(first).toHaveLength(1);
+  const again = await read(report());
+  expect(again.answer).toHaveProperty("pages");
+  expect(again.workers).toEqual(first);
+  // another's file is read by another Worker
+  const others = await read(report(), "bob/test");
+  expect(others.answer).toHaveProperty("pages");
+  await vi.waitFor(() => expect([...running]).toHaveLength(1));
+  expect([...running]).not.toEqual(first);
+  expect((await read(Buffer.from("text"), "bob/test")).answer).toEqual({ reason: "damaged" });
+  await vi.waitFor(() => expect(running.size).toBe(0));
+}, 30_000);
+
+test("a Worker that ends at a later PDF is not that PDF's fault: it is read by another", async () => {
+  const { loader, running } = threads();
+  await server.read(...lent(loader, report()));
+  const [context, file] = lent(loader, report());
+  const { ask } = context as { ask: (op: string, args: unknown[]) => Promise<Uint8Array> };
+  let ended = 0;
+  const ending = async (op: string, args: unknown[]) => {
+    if (!ended++) for (const worker of running) await worker.terminate();
+    return ask(op, args);
+  };
+  const read = await server.read({ ...(context as object), ask: ending } as never, file);
+  expect(read).toHaveProperty("pages");
+  expect(ended).toBe(2);
+}, 30_000);
 
 test("a host without a Worker Loader says that it reads no PDF", async () => {
   const { run, uri, write } = await application();
