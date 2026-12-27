@@ -8,8 +8,10 @@
 
 import {
   type AdapterToken,
+  type Command,
   type CommandScope,
   commandToken,
+  jsonSchemaOf,
   Settings as SettingsApi,
   validate,
   withCaller,
@@ -24,11 +26,14 @@ import {
   type AgentPluginApi,
   type AgentRunHook,
   AgentRunHooks,
+  argsOf,
   type Decision,
   ID,
   type SessionEvent,
   TurnStreams,
 } from "./api.js";
+import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
+
 /** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
  * `AgentGate` and a turn's host get a plain scope, not a `Ctx`. */
 export function use<T>(scope: CommandScope, token: AdapterToken<T>): T {
@@ -37,18 +42,18 @@ export function use<T>(scope: CommandScope, token: AdapterToken<T>): T {
   return value;
 }
 
-/** The fragment's settings: the policy for each access level. */
-export type Settings = {
-  "policy-read": Decision;
-  "policy-write": Decision;
-  "policy-admin": Decision;
+/** The fragment's settings: the policy for each access level, and the tools. */
+export type Settings = Record<`policy-${"read" | "write" | "admin"}`, Decision> & {
+  /** Which tools a turn starts with (tools.ts). */
+  [TOOLS]: ToolsChoice;
 };
 
-/** The policy's defaults, as the fragment declares them (`settings` in src/index.ts). */
+/** The settings' defaults, as the fragment declares them (`settings` in src/index.ts). */
 const DEFAULTS: Settings = {
   "policy-read": "allow",
   "policy-write": "ask",
   "policy-admin": "block",
+  [TOOLS]: "find",
 };
 
 /** The commands exposed to agents: the session's tools. */
@@ -79,7 +84,7 @@ export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/
  * an editor of the runtime writes it (gate of #302). */
 async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
   const settings = use(scope, SettingsApi);
-  const key = `policy-${level}` as keyof Settings;
+  const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS>;
   const byLevel = await settings.inspect(`${ID}/${key}`);
   const byCommand = id ? await settings.inspect(`${ID}/${commandSetting(id)}`) : undefined;
   const own = asDecision(byCommand?.user) ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
@@ -163,11 +168,30 @@ export function toolName(id: string): string {
   return `${name.slice(0, 55)}_${(h >>> 0).toString(36)}`;
 }
 
-/** A turn's events, each tool's call with the command it runs. */
+/** What a call of `RUN` asks for: the command, as its id or its tool's name, and its arguments. */
+const asked = (commands: ReadonlyMap<string, Command>, call: unknown) => {
+  const { command, args } = (call ?? {}) as { command?: unknown; args?: unknown };
+  const c = typeof command === "string" ? commands.get(toolName(command)) : undefined;
+  return { c, id: String(command), args: (args ?? {}) as Record<string, unknown> };
+};
+
+const noCommand = (id: string) =>
+  `There is no command ${id} for agents here. Find the commands first, and use an id you were given.`;
+
+/** A turn's events, each tool's call with the command it runs: a call of `RUN` as a call of that
+ * command. */
 export function withCommands(scope: Pick<CommandScope, "workspace">) {
   const commands = new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   return (events: readonly AgentEvent[]): SessionEvent[] =>
-    events.map((event) => {
+    events.map((given) => {
+      const run = given.tool?.name === RUN ? asked(commands, argsOf(given)) : undefined;
+      const event = run?.c
+        ? {
+            ...given,
+            text: `${toolName(run.c.id)} ${JSON.stringify(run.args)}`,
+            tool: { ...given.tool, name: toolName(run.c.id) },
+          }
+        : given;
       const c = event.tool?.name === undefined ? undefined : commands.get(event.tool.name);
       if (!c) return event;
       return {
@@ -210,46 +234,96 @@ async function ask(scope: CommandScope, title: string, message: string) {
  * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
 export function turnHost(scope: CommandScope, text: string, thread?: string): AgentTurnHost {
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
+  const plugins = async () => {
+    const { caller } = scope;
+    const turn = {
+      user: caller ? (scope.runtime.principal().user ?? "") : "",
+      ...(caller ? { caller } : {}),
+      ...(thread === undefined ? {} : { thread }),
+    };
+    const all = await Promise.all(
+      pluginsOf(scope).map(async ({ name, instructions }) => {
+        const own = typeof instructions === "function" ? await instructions(turn) : instructions;
+        return own ? [`${name}: ${own}`] : [];
+      }),
+    );
+    return all.flat();
+  };
+  const offered = async () => {
+    const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
+    return turnTools(
+      scope,
+      [...commands().values()],
+      choice === "all" ? "all" : "find",
+      pluginsOf(scope).flatMap((p) => p.tools ?? []),
+    );
+  };
+  const wrong = (c: Command, args: unknown) => {
+    const errors = c.input ? validate(c.input, args) : [];
+    return errors.length
+      ? `Invalid arguments: ${errors.map((e) => `${e.at}: ${e.message}`).join("; ")}`
+      : undefined;
+  };
+  const run = async (c: Command, args: Record<string, unknown>) => {
+    const invalid = wrong(c, args);
+    if (invalid) return { output: invalid, isError: true };
+    try {
+      const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
+      const result = await agent.runtime.run(
+        commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
+        args,
+      );
+      return { output: JSON.stringify(result ?? null) };
+    } catch (e) {
+      return { output: String((e as Error).message ?? e), isError: true };
+    }
+  };
+  /** The tool that runs the commands to find. */
+  const runner: AgentTool = {
+    name: RUN,
+    description: "Runs a command of this application that you found, by its id",
+    parameters: jsonSchemaOf(RUN_INPUT, "input") as Record<string, unknown>,
+    parallel: false,
+    async run(call) {
+      const { c, id, args } = asked(commands(), call);
+      return c ? run(c, args) : { output: noCommand(id), isError: true };
+    },
+  };
   return {
     async tools() {
-      return [...commands()].map(
-        ([name, c]): AgentTool => ({
-          name,
-          description: `${c.title ?? c.id} (the command ${c.id}, a ${c.access ?? "write"})`,
+      const { given, others } = await offered();
+      const tools = given.map(
+        (c): AgentTool => ({
+          name: toolName(c.id),
+          description: `${c.title ?? c.id}${c.description ? `. ${c.description}` : ""} (the command ${c.id}, a ${c.access ?? "write"})`,
           parameters: (c.input as Record<string, unknown> | undefined) ?? EMPTY,
           parallel: c.access === "read",
-          async run(args) {
-            const errors = c.input ? validate(c.input, args) : [];
-            if (errors.length)
-              return {
-                output: `Invalid arguments: ${errors.map((e) => `${e.at}: ${e.message}`).join("; ")}`,
-                isError: true,
-              };
-            try {
-              const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
-              const result = await agent.runtime.run(
-                commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
-                args,
-              );
-              return { output: JSON.stringify(result ?? null) };
-            } catch (e) {
-              return { output: String((e as Error).message ?? e), isError: true };
-            }
-          },
+          run: (args) => run(c, args),
         }),
       );
+      return others.length ? [...tools, runner] : tools;
     },
     async gate(call) {
       if (call.kind === "host") {
-        const c = commands().get(call.tool);
-        if (!c) return { decision: "deny", reason: `${call.tool} is no longer a tool here.` };
+        // a call of `RUN` is decided as a call of the command it runs, and nobody is asked to allow
+        // one that would fail on its arguments
+        const inner = call.tool === RUN ? asked(commands(), call.args) : undefined;
+        const c = inner ? inner.c : commands().get(call.tool);
+        if (!c)
+          return {
+            decision: "deny",
+            reason: inner ? noCommand(inner.id) : `${call.tool} is no longer a tool here.`,
+          };
+        const args = inner ? inner.args : call.args;
+        const invalid = inner && wrong(c, args);
+        if (invalid) return { decision: "deny", reason: invalid };
         const decision = await decide(scope, c.access ?? "write", c.id);
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
         if (decision === "ask")
           return {
             decision: "ask",
-            reason: `An agent asks to run ${c.id} with ${JSON.stringify(call.args)}.`,
+            reason: `An agent asks to run ${c.id} with ${JSON.stringify(args)}.`,
           };
         return { decision: "allow" };
       }
@@ -274,24 +348,17 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     },
     beforeTools: () => beforeRun(scope, text),
     async instructions() {
-      const { caller } = scope;
-      const turn = {
-        user: caller ? (scope.runtime.principal().user ?? "") : "",
-        ...(caller ? { caller } : {}),
-        ...(thread === undefined ? {} : { thread }),
-      };
-      const all = await Promise.all(
-        pluginsOf(scope).map(async ({ name, instructions }) => {
-          const own = typeof instructions === "function" ? await instructions(turn) : instructions;
-          return own ? [`${name}: ${own}`] : [];
-        }),
-      );
-      return all.flat().join("\n\n") || undefined;
+      const finding = toolsInstructions((await offered()).others, toolName);
+      const all = [...(finding ? [finding] : []), ...(await plugins())];
+      return all.length ? all.join("\n\n") : undefined;
     },
     approve: (approval) =>
       ask(
         scope,
-        approval.action ? `Allow ${approval.action.method}?` : "Allow the agent's call?",
+        // the reason names the command that `RUN` runs
+        approval.action && approval.action.method !== RUN
+          ? `Allow ${approval.action.method}?`
+          : "Allow the agent's call?",
         approval.reason || "An agent asks to go on.",
       ),
   };

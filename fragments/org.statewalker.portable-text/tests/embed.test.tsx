@@ -98,8 +98,11 @@ test("a note and a part of one are shown, and follow their file", async () => {
     "a.md",
   );
   await screen.findByText("Slates.");
-  const [whole, part] = await screen.findAllByRole("region", { name: "roof" });
-  if (!whole || !part) throw new Error("two are shown");
+  const [whole, part] = await waitFor(() => {
+    const [first, second] = screen.getAllByRole("region", { name: "roof" });
+    if (!first || !second) throw new Error("two are shown");
+    return [first, second];
+  });
   await within(part).findByText("roof › Costs");
   within(whole).getByText("Paint.");
   expect(within(part).queryByText("Paint.")).toBeNull();

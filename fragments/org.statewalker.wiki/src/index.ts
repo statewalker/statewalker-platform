@@ -10,7 +10,7 @@ import { Search } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { adapters } from "./adapters.js";
-import { ID, WIKI_ANSWER, WIKI_VIEWER } from "./api.js";
+import { ID, ListWikis, SearchWiki, WIKI_ANSWER, WIKI_VIEWER } from "./api.js";
 import { start } from "./background.js";
 import { commands } from "./commands.js";
 import { suggest } from "./questions.js";
@@ -38,7 +38,12 @@ export default defineFragment({
     ...commands(),
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "wiki", instructions: INSTRUCTIONS, skills: ["wiki-search"] }),
+      create: () => ({
+        name: "wiki",
+        instructions: INSTRUCTIONS,
+        tools: [ListWikis.id, SearchWiki.id],
+        skills: ["wiki-search"],
+      }),
     }),
     // what a new session can ask about the wikis, from their documents' names
     provide(Questions, {
