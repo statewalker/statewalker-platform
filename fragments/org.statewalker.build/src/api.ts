@@ -169,6 +169,10 @@ const tools = { expose: ["agent", "mcp"] as const };
  * runs every task again. From now on, its changes build it again by themselves. */
 export const Build = command("build", {
   title: "Build: Build a Project",
+  description: "Builds a project now and waits for the result.",
+  categories: ["Build"],
+  tags: ["build.run"],
+  keywords: ["compile", "bundle", "make", "publish"],
   ...tools,
   input: {
     project,
@@ -181,6 +185,10 @@ export const Build = command("build", {
 /** Where the builds of the projects the caller sees stand (one project's, with `project`). */
 export const BuildStatus = command("status", {
   title: "Build: Status",
+  description: "Tells where the builds of the projects stand.",
+  categories: ["Build"],
+  tags: ["build.inspect"],
+  keywords: ["compile", "progress"],
   access: "read",
   ...tools,
   input: { project: s.optional(project) },
@@ -191,6 +199,10 @@ export const BuildStatus = command("status", {
  * they may not read left out. */
 export const ListProblems = command("problems", {
   title: "Build: Problems",
+  description: "Lists the errors and warnings that the builds found, with their files and lines.",
+  categories: ["Build"],
+  tags: ["build.inspect"],
+  keywords: ["errors", "warnings", "compile"],
   access: "read",
   ...tools,
   input: { project: s.optional(project) },
@@ -200,6 +212,10 @@ export const ListProblems = command("problems", {
 /** Forgets a project's build state and empties its output folder; the next build is full. */
 export const CleanBuild = command("clean", {
   title: "Build: Clean",
+  description: "Empties a project's build output, so that the next build starts from nothing.",
+  categories: ["Build"],
+  tags: ["build.run"],
+  keywords: ["reset", "output"],
   ...tools,
   input: { project, builder: s.optional(builder) },
   output: s.object({

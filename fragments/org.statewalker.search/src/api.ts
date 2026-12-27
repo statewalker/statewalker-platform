@@ -170,6 +170,11 @@ const NothingThere = s.object({}, { description: "Nothing to search there" });
  * Only what the caller may read is answered; each index is brought up to date first. */
 export const Search = command("search", {
   title: "Search",
+  description:
+    "Searches the text of the files of all projects, or of one folder, by words and by meaning. It tells the file and the place of each result.",
+  categories: ["Search"],
+  tags: ["search.files"],
+  keywords: ["find", "look", "documents", "content", "full-text"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {
@@ -200,6 +205,10 @@ export const Search = command("search", {
  * the folder only. */
 export const Status = command("status", {
   title: "Search Indexes",
+  description: "Tells how many files the search has read in each project.",
+  categories: ["Search"],
+  tags: ["search.files"],
+  keywords: ["index", "documents", "count"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {
@@ -254,6 +263,83 @@ export const GetBlock = command("block", {
     key: s.optional(s.string({ description: "The block's key; its first when absent" })),
   },
   output: s.object({ block: s.optional(BlockTextSchema) }),
+});
+
+/** The default and the largest number of commands a search for them answers. */
+export const COMMANDS_LIMIT = 10;
+export const MAX_COMMANDS = 50;
+
+/** A command as whoever is to call it gets it. */
+export const FoundCommandSchema = s.object({
+  id: s.string(),
+  title: s.optional(s.string()),
+  description: s.optional(s.string()),
+  categories: s.optional(s.array(s.string())),
+  tags: s.optional(s.array(s.string())),
+  access: s.enum(["read", "write", "admin"], {
+    description: "What it does: reads, writes, or administers",
+  }),
+  input: s.optional(s.unknown({ description: "The JSON Schema of its arguments" })),
+  by: s.optional(
+    s.array(s.enum(["words", "parts", "meaning", "pattern"]), { description: "What found it" }),
+  ),
+});
+/** A command as a search for commands answers it: what it takes to call it. */
+export type CommandFound = Infer<typeof FoundCommandSchema>;
+
+/** Finds the runtime's commands by their titles, ids, descriptions, categories, tags and keywords: by words,
+ * by parts of words and by meaning, in one order, and by a regular expression. Only those the caller
+ * may ask for: an agent, those exposed to agents. With nothing asked for, the categories alone. */
+export const FindCommands = command("find-commands", {
+  title: "Find Commands",
+  description:
+    "Finds the commands of this application that can do something, by words, by meaning, by category or by tag. It gives each one's arguments. With nothing asked for, it lists the categories.",
+  categories: ["Commands"],
+  tags: ["commands.find"],
+  keywords: ["tools", "actions", "help"],
+  access: "read",
+  expose: ["agent"],
+  input: {
+    query: s.optional(
+      s.string({ pattern: /\S/, maxLength: 1000, description: "What it should do, in some words" }),
+    ),
+    pattern: s.optional(
+      s.string({
+        pattern: /\S/,
+        description:
+          "A regular expression its id, title, labels or description matches, whatever the case: no groups, one repetition (rename|move, git.*branch)",
+      }),
+    ),
+    category: s.optional(s.string({ description: "Only of this category" })),
+    tags: s.optional(
+      s.array(s.string(), {
+        description: 'Only of one of these groups ("files.organize", or "files" for all under it)',
+      }),
+    ),
+    limit: s.optional(
+      s.integer({
+        minimum: 1,
+        maximum: MAX_COMMANDS,
+        description: `At most this many (1 to ${MAX_COMMANDS}, default ${COMMANDS_LIMIT})`,
+      }),
+    ),
+  },
+  output: s.object({
+    commands: s.array(FoundCommandSchema, { description: "The best first" }),
+    more: s.optional(s.integer({ description: "How many others match" })),
+    categories: s.optional(
+      s.array(s.object({ name: s.string(), commands: s.integer(), tags: s.array(s.string()) }), {
+        description:
+          "The categories, with their tags and how many commands each has, when nothing is asked for",
+      }),
+    ),
+  }),
+  errors: {
+    "bad-pattern": s.object(
+      { reason: s.string() },
+      { description: "This pattern is not taken: {reason}" },
+    ),
+  },
 });
 
 /** Opens the search view. */

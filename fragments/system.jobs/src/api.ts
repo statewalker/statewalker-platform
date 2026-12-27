@@ -58,6 +58,10 @@ const Shown = s.object({ surfaceId: s.string({ description: "The view's id" }) }
 /** The jobs the caller sees, newest first. */
 export const ListJobs = command("list", {
   title: "Jobs",
+  description: "Lists the background jobs, running and finished, the newest first.",
+  categories: ["Jobs"],
+  tags: ["jobs.inspect"],
+  keywords: ["tasks", "background", "progress", "running"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -68,6 +72,10 @@ export const ListJobs = command("list", {
  * without), and its result once complete. */
 export const GetJob = command("get", {
   title: "Job",
+  description: "Tells where a background job stands: its progress, its log and its result.",
+  categories: ["Jobs"],
+  tags: ["jobs.inspect"],
+  keywords: ["task", "background", "progress", "status", "log"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {
@@ -83,6 +91,10 @@ export const GetJob = command("get", {
  * returns (`cancelling` until then). */
 export const CancelJob = command("cancel", {
   title: "Cancel job",
+  description: "Cancels a background job.",
+  categories: ["Jobs"],
+  tags: ["jobs.control"],
+  keywords: ["task", "stop", "abort", "background"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { job: Job },

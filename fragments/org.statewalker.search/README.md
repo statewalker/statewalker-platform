@@ -14,6 +14,7 @@ Search by words, by parts of words and by meaning over the files of every Projec
 | `unread` | Files Not Read | read |  | `nothing-there` |
 | `reindex` | Index Again | read |  | `nothing-there` |
 | `block` | Block | read |  |  |
+| `find-commands` | Find Commands | read | agent | `bad-pattern` |
 | `show` | Search | read |  |  |
 
 **View types**
@@ -30,6 +31,7 @@ Search by words, by parts of words and by meaning over the files of every Projec
 | --- | --- | --- | --- |
 | `org.statewalker.search/store` | workspace | any |  |
 | `org.statewalker.search/index` | workspace | any |  |
+| `org.statewalker.search/command-index` | workspace | any |  |
 | `org.statewalker.build/step` | workspace | any |  |
 | `org.statewalker.build/step` | workspace | any |  |
 | `org.statewalker.build/step` | workspace | any |  |
@@ -44,7 +46,7 @@ Search by words, by parts of words and by meaning over the files of every Projec
 
 **Halves**
 
-- Server part (its fragment instance): `put`, `remove`, `cut`, `embed`, `model`, `follow`, `drops`, `scanned`, `late`, `compare`, `keep`, `status`, `visible`, `search`.
+- Server part (its fragment instance): `putCommands`, `findCommands`, `put`, `remove`, `cut`, `embed`, `model`, `follow`, `drops`, `scanned`, `late`, `compare`, `keep`, `status`, `visible`, `search`.
 - Client half (`../client/client.tsx`): the components `SearchPanel`, `SearchHits`.
 - Host bindings (its server part's context): `ctx.shipped`.
 
@@ -54,6 +56,7 @@ Search by words, by parts of words and by meaning over the files of every Projec
 <!-- provides:end -->
 
 - `search` (`{ query, under?, folders?, limit?, extensions?, text? }`) returns the blocks that match best, everywhere the caller sees, under a folder, or under several folders in one order (scores of two searches do not compare), each with its document (`uri`, its `project`, its `path` in it), its `key`, `title`, place in the file (lines, a page, a slide, or a sheet and its rows), score, snippet and what found it (`by`: `words`, `meaning` or both, or `parts` where the words are only parts of others), and its text with `text: true`. `status` (`{ under? }`) lists the indexes with what they hold that the caller may read. Both are exposed to agents and MCP as reads. `reindex` (`{ under?, force? }`) brings the indexes (or the files under a folder) up to date and reports what it added, updated and removed, counting only what the caller may read; it is refused to agents (403), not only left unexposed, so it is never a way to read anything. `block` (`{ uri, key? }`) is a block with its text as the caller may read it. `reindex` and `block` are not exposed. There is no symbol index: an editor gets symbols from its language service.
+- `find-commands` (`{ query?, pattern?, category?, tags?, limit? }`) finds the application's commands an agent may ask for, each with what it takes to call it: its title, description, categories, tags, access and the schema of its arguments. By `query` it looks in their words, parts of words and, with a model, meaning, in one order (reciprocal rank fusion); by `pattern`, a simple regular expression (no groups, one repetition; `bad-pattern` otherwise); `category` and `tags` narrow it, a tag with those under it; with none of these it lists the categories. It is exposed to agents alone, and names only commands the caller's level and token allow. The index (`commands-index.ts`, the `CommandIndex` adapter) holds the commands' own words and is brought up to date at the start of the runtime and before a search whenever the registry changed, so a fragment installed while the runtime runs is found at once.
 - The indexes. One per Project, a folder with `.project/manifest.json` or a declared one (core.sdk's `Projects`), and one per Mount for its files outside its Projects. They are filled by the chain of `org.statewalker.build` (`steps.ts`): it reads each file through its `MarkdownAdapter`, whatever its type, and cuts its sections into pieces, and this fragment's three steps put the pieces into the index of words, the one of parts of words and the one of vectors. A section keeps its `key` (a heading's slug, `p<n>` for a paragraph chunk, `page-<n>`…), and is found once however many pieces it has. What a scan covers, its limits and when a project is scanned are the chain's. A search waits for the index of words, at most a second for the one of parts, and never for the vectors. The indexes hold each file under a number, another one each time it is put, so that a step that comes late adds nothing; after a scan the index is compared with the chain's files, and what differs is put again.
 - A server part (`server.ts`) on `@statewalker/indexer-sqlite` (FTS5, BM25) in the instance's own SQLite storage (`ServerContext.storage`, its Durable Object's on every host: workerd and Cloudflare natively, CellB on sqlite-wasm, the Node host on node:sqlite), with each document's hash and sections in its kv; the texts stay in the chain. Its tables are the instance's own (no other instance reaches them): indexer-sqlite's `__indexer_manifest` and one `idx_i<n>_*` set per index, never the instance's `kv`. It survives the runtime's sleep with nothing to load, and the instance's purge drops it. An index stored in the form of an earlier version is dropped and made anew. Why SQLite: the one backend of statewalker-search that runs on the three hosts in the storage they already give an instance; DuckDB downloads extensions at start (refused in workerd and offline), PGlite is a large WASM with no Durable Object storage, and the in-memory backends reload a whole index on every wake.
 - Search by meaning, where the application ships a model ([below](#search-by-meaning)). Beside a project's index of words there is one of vectors (`@statewalker/indexer-sqlite`'s vector provider) with the same blocks. Its step takes two files at a time and 32 pieces a call, so that a change of the files waits for no more, and goes on after a restart as the chain does. A search never waits for them: a block without its vector is found by its words. The best blocks of both ways make one order (reciprocal rank fusion), and a similarity under 0.25 does not count as found. `status` says how many documents are ready (`meaning`). The index of vectors remembers its model and revision: another one makes the vectors again and leaves the index of words as it is. The setting "Search by meaning" turns it off, and then no vectors are made or searched.
@@ -135,5 +138,5 @@ It downloads `minishlab/blink-multilingual-64M` (MIT license) at a fixed revisio
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/notes`](../../apps/notes).
+- Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

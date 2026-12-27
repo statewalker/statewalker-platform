@@ -51,6 +51,10 @@ export const PageInfo = s.object({
 /** Asks for a name and the sources, proposes the contents and writes the contents page. */
 export const NewSite = command("new", {
   title: "Write a Site from Files…",
+  description: "Makes a new site: proposes its contents from the files it is to be written from.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "create", "generate", "documentation"],
   expose: ["agent", "mcp"],
   input: s.strict({
     from: s.optional(
@@ -97,6 +101,10 @@ export const NewSite = command("new", {
 /** Writes what is not current: every page, or one. */
 export const WriteSite = command("write", {
   title: "Write the Site",
+  description: "Writes the pages of a site that are not up to date, from its files.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "generate", "update", "regenerate"],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Site,
@@ -150,6 +158,10 @@ export const AddFacts = command("add-facts", {
 /** A site's pages, and where each stands. */
 export const SiteStatus = command("status", {
   title: "Site Status",
+  description: "Lists the pages of a site and tells which are written, out of date or failed.",
+  categories: ["Sites"],
+  tags: ["sites.inspect"],
+  keywords: ["website", "wiki", "progress"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: Site }),
@@ -200,6 +212,11 @@ export type EditInput = Infer<typeof EditSchema>;
 /** One change of a site's contents page. What it needs and is not given is asked for in a dialog. */
 export const EditContents = command("edit", {
   title: "Edit the Contents of a Site",
+  description:
+    "Makes one change to the contents of a site: adds, renames, moves or removes a topic, or changes the files it reads.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "topic", "outline", "table of contents"],
   expose: ["agent", "mcp"],
   input: EditSchema,
   output: s.object({
@@ -301,6 +318,10 @@ export type SiteInfo = Infer<typeof SiteInfoSchema>;
 /** The sites the caller may read, by title. */
 export const ListSites = command("list", {
   title: "List Sites",
+  description: "Lists the sites (wikis written from files).",
+  categories: ["Sites"],
+  tags: ["sites.inspect"],
+  keywords: ["website", "wiki"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},

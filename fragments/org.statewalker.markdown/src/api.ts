@@ -67,6 +67,10 @@ export const OutlineOf = command("outline", {
  * workspace and checks it for the caller (`access/check`) before answering. */
 export const RecentOf = command("recent", {
   title: "Recent notes",
+  description: "Lists the notes opened last.",
+  categories: ["Notes"],
+  tags: ["notes.inspect"],
+  keywords: ["recent", "history", "documents"],
   access: "read",
   expose: ["agent"],
   input: {},

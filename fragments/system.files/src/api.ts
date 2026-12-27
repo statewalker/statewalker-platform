@@ -241,6 +241,11 @@ const EntrySchema = s.object(EntryFields) satisfies Schema<Entry>;
 
 export const ReadFile = command("read", {
   title: "Read a file",
+  description:
+    "Reads a file of a project as text, or its bytes. Use it for text files and code; read-document reads PDF, Word, Excel and other documents.",
+  categories: ["Files"],
+  tags: ["files.read"],
+  keywords: ["open", "content", "text", "show", "cat"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -280,6 +285,11 @@ export const MAX_SECTIONS = 1000;
 /** Reads a file of any type a fragment knows as Markdown, whole or one section of it. */
 export const ReadDocument = command("read-document", {
   title: "Read a document",
+  description:
+    "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, Markdown) as Markdown, whole or one section of it.",
+  categories: ["Files"],
+  tags: ["files.read"],
+  keywords: ["pdf", "word", "excel", "powerpoint", "open", "content", "convert"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -329,6 +339,11 @@ export const ReadDocument = command("read-document", {
 /** Writes a file (creating its folders): `text`, or bytes as `base64`. */
 export const WriteFile = command("write", {
   title: "Write a file",
+  description:
+    "Writes a file with the given text or bytes, creating its folders. It replaces what the file holds.",
+  categories: ["Files"],
+  tags: ["files.write"],
+  keywords: ["save", "create", "edit", "change", "content"],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Uri,
@@ -346,6 +361,10 @@ export const WriteFile = command("write", {
 });
 export const StatFile = command("stat", {
   title: "What is at a URI",
+  description: "Says whether a file or a folder is at an address, with its size, type and date.",
+  categories: ["Files"],
+  tags: ["files.inspect"],
+  keywords: ["exists", "size", "date", "metadata"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: Uri }),
@@ -358,6 +377,10 @@ export const StatFile = command("stat", {
 /** A folder's entries; with no `uri`, the projects (each a root folder). */
 export const ListFiles = command("list", {
   title: "List a folder",
+  description: "Lists the files and folders in a folder, or the projects when no folder is given.",
+  categories: ["Files"],
+  tags: ["files.inspect"],
+  keywords: ["browse", "directory", "ls", "folder"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: optional(s.string(), "A folder; the projects when absent") }),
@@ -384,6 +407,10 @@ export const FindFiles = command("find-files", {
 });
 export const MimeType = command("mime-type", {
   title: "MIME type",
+  description: "Says the media type of a file, from its name.",
+  categories: ["Files"],
+  tags: ["files.inspect"],
+  keywords: ["type", "format", "extension"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: Uri }),
@@ -479,6 +506,11 @@ export const EditorsFor = command("editors-for", {
 /** The views a file offers (`resource+<view>://…`), for "Open as…": each opens by its URI. */
 export const ViewsOf = command("views-of", {
   title: "Views of a file",
+  description:
+    "Lists the forms a file can be read in besides its own, such as a page made from Markdown, each with its address.",
+  categories: ["Files"],
+  tags: ["files.read"],
+  keywords: ["convert", "format", "open as"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: Uri }),
@@ -533,6 +565,11 @@ const creating = {
 /** In the folder `uri` (or the selection's), named `name` (asked when absent); a file opens. */
 export const NewFile = command("new-file", {
   title: "New File…",
+  description:
+    "Makes a new empty file in a folder and opens it. The name is asked for when it is not given.",
+  categories: ["Files"],
+  tags: ["files.organize"],
+  keywords: ["create", "add"],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: optional(s.string(), "The folder (resource://<project>/<path>)"),
@@ -543,6 +580,10 @@ export const NewFile = command("new-file", {
 });
 export const NewFolder = command("new-folder", {
   title: "New Folder…",
+  description: "Makes a new folder. The name is asked for when it is not given.",
+  categories: ["Files"],
+  tags: ["files.organize"],
+  keywords: ["create", "add", "directory"],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: optional(s.string(), "The parent folder (resource://<project>/<path>)"),
@@ -553,6 +594,11 @@ export const NewFolder = command("new-folder", {
 });
 export const Rename = command("rename", {
   title: "Rename…",
+  description:
+    "Gives a file or a folder another name in the same folder. The name is asked for when it is not given.",
+  categories: ["Files"],
+  tags: ["files.organize"],
+  keywords: ["name", "change", "title"],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Target("The entry; the selection's when absent"),
@@ -572,6 +618,11 @@ export const Rename = command("rename", {
 /** Moves `from` to `to` (into it when `to` is a folder); open editors follow. */
 export const Move = command("move", {
   title: "Move",
+  description:
+    "Moves one file or folder to another address, or into a folder. Open editors follow it.",
+  categories: ["Files"],
+  tags: ["files.organize"],
+  keywords: ["relocate", "reorganize", "rename"],
   expose: ["agent", "mcp"],
   input: s.strict({ from: Uri, to: described(s.string(), "The target folder, or the new URI") }),
   output: AtUri,
@@ -585,6 +636,10 @@ export const Move = command("move", {
  * setting "Confirm delete" is off; its open editors close. */
 export const Delete = command("delete", {
   title: "Delete",
+  description: "Deletes files or folders, after asking the person.",
+  categories: ["Files"],
+  tags: ["files.organize"],
+  keywords: ["remove", "erase", "trash"],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Target("The entry; the selection's when absent"),
@@ -603,6 +658,10 @@ export const Delete = command("delete", {
 /** A copy beside it, under a free name ("a copy.md"). */
 export const Duplicate = command("duplicate", {
   title: "Duplicate",
+  description: "Makes a copy of a file or a folder beside it, under a free name.",
+  categories: ["Files"],
+  tags: ["files.organize"],
+  keywords: ["copy", "clone"],
   expose: ["agent", "mcp"],
   input: s.strict({ uri: Target("The entry; the selection's when absent") }),
   output: AtUri,
@@ -648,6 +707,10 @@ export const Paste = command("paste", {
 /** Entries into the folder `to`, across projects too; a folder never goes inside itself. */
 export const CopyTo = command("copy-to", {
   title: "Copy to a folder",
+  description: "Copies files and folders into a folder, across projects too.",
+  categories: ["Files"],
+  tags: ["files.organize"],
+  keywords: ["duplicate", "many"],
   expose: ["agent", "mcp"],
   input: Transfer,
   output: Done,
@@ -655,6 +718,10 @@ export const CopyTo = command("copy-to", {
 });
 export const MoveTo = command("move-to", {
   title: "Move to a folder",
+  description: "Moves several files and folders into a folder, across projects too.",
+  categories: ["Files"],
+  tags: ["files.organize"],
+  keywords: ["relocate", "reorganize", "many"],
   expose: ["agent", "mcp"],
   input: Transfer,
   output: Done,
@@ -762,6 +829,10 @@ export const ProjectChanges = adapter<ProjectChangesApi>("changes");
  * them. */
 export const Changes = command("changes", {
   title: "Changes",
+  description: "Lists the latest changes of files: which were added, changed or removed.",
+  categories: ["Files"],
+  tags: ["files.inspect"],
+  keywords: ["history", "recent", "modified", "watch"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -800,6 +871,10 @@ const ProjectSchema = s.object({
 export const Projects = resultOf<{ projects: ProjectData[] }>()(
   command("projects", {
     title: "Projects",
+    description: "Lists the projects, with their names and folders.",
+    categories: ["Projects"],
+    tags: ["projects.inspect"],
+    keywords: ["workspace", "folders"],
     access: "read",
     expose: ["agent", "mcp"],
     input: s.strict({ under: optional(s.string(), "Only projects under this folder") }),
@@ -810,6 +885,10 @@ export const Projects = resultOf<{ projects: ProjectData[] }>()(
 export const ProjectOf = resultOf<{ project?: ProjectData }>()(
   command("project-of", {
     title: "Project of a resource",
+    description: "Finds the project that a file or a folder belongs to.",
+    categories: ["Projects"],
+    tags: ["projects.inspect"],
+    keywords: ["workspace", "owner"],
     access: "read",
     expose: ["agent", "mcp"],
     input: s.strict({ uri: Uri }),
@@ -823,6 +902,10 @@ export const ProjectOf = resultOf<{ project?: ProjectData }>()(
 export const OpenAsProject = resultOf<{ project: ProjectData } | { cancelled: true }>()(
   command("open-as-project", {
     title: "Open as Project…",
+    description: "Makes a folder a project: gives it a name and says what kind of project it is.",
+    categories: ["Projects"],
+    tags: ["projects.organize"],
+    keywords: ["create", "workspace", "manifest"],
     expose: ["agent", "mcp"],
     input: s.strict({
       uri: Target("The folder; the selection's when absent"),
@@ -878,6 +961,10 @@ export const Nature = adapter<NatureSpec>("nature");
 /** The natures contributed here, and (given a folder `uri`) those its files show. */
 export const Natures = command("natures", {
   title: "Natures",
+  description: "Lists the kinds of project known here, and those a folder looks like.",
+  categories: ["Projects"],
+  tags: ["projects.inspect"],
+  keywords: ["kind", "type", "detect"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: optional(s.string(), "A folder: the natures its files show") }),
@@ -1017,6 +1104,11 @@ const InfoUris = s.array(s.string(), {
 /** What the installed fragments know about files (their previews only when `detailed`); one nobody knows anything about is left out. */
 export const FilesInfo = command("info", {
   title: "What is known about files",
+  description:
+    "Tells what is known about files: their state, their progress, their properties and what they are about.",
+  categories: ["Files"],
+  tags: ["files.inspect"],
+  keywords: ["metadata", "properties", "status", "details"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({

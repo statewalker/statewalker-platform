@@ -65,6 +65,10 @@ export const NOTES_TYPE = NotesView.type;
 /** The notes, in the order they were added. */
 export const ListNotes = command("list", {
   title: "List Notes",
+  description: "Lists the quick notes, in the order they were added.",
+  categories: ["Notes"],
+  tags: ["notes.inspect"],
+  keywords: ["memo", "show"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -73,6 +77,10 @@ export const ListNotes = command("list", {
 /** Adds a note (its text not empty). */
 export const AddNote = command("add", {
   title: "Add Note",
+  description: "Adds a quick note.",
+  categories: ["Notes"],
+  tags: ["notes.write"],
+  keywords: ["write", "remember", "create", "memo"],
   expose: ["agent", "mcp"],
   input: { text: Text },
   output: NoteSchema,
@@ -93,6 +101,10 @@ export const NewNote = command("new-note", {
 /** Removes a note. */
 export const RemoveNote = command("remove", {
   title: "Remove Note",
+  description: "Removes a quick note.",
+  categories: ["Notes"],
+  tags: ["notes.write"],
+  keywords: ["delete", "erase", "memo"],
   expose: ["agent", "mcp"],
   input: { id: Id },
   output: s.object({ id: s.string({ description: "The removed note's id" }) }),
@@ -138,6 +150,10 @@ const NoIndex = s.object({}, { description: "This application keeps no index of 
 /** The links to a note, and those in it: only of files the caller may read. */
 export const ListLinks = command("links", {
   title: "Links of a Note",
+  description: "Lists the notes that link to a note (its backlinks), and those it links to.",
+  categories: ["Notes"],
+  tags: ["notes.links"],
+  keywords: ["backlinks", "references"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
@@ -151,6 +167,10 @@ export const ListLinks = command("links", {
 /** Where other notes name a note without linking to it. */
 export const ListMentions = command("mentions", {
   title: "Mentions of a Note",
+  description: "Lists the places where other notes name a note without linking to it.",
+  categories: ["Notes"],
+  tags: ["notes.links"],
+  keywords: ["backlinks", "references", "unlinked"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
@@ -181,6 +201,10 @@ export type NoteTag = Infer<typeof NoteTagSchema>;
 /** The tags of a project's notes: only of files the caller may read. */
 export const ListTags = command("tags", {
   title: "Tags of the Notes",
+  description: "Lists the tags used in a project's notes, with how often.",
+  categories: ["Notes"],
+  tags: ["notes.inspect"],
+  keywords: ["labels", "topics", "hashtags"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { uri: Project },
@@ -193,6 +217,10 @@ export const ListTags = command("tags", {
 /** The notes with a tag. */
 export const ListTagged = command("tagged", {
   title: "Notes with a Tag",
+  description: "Lists the notes that have a tag.",
+  categories: ["Notes"],
+  tags: ["notes.inspect"],
+  keywords: ["labels", "topics", "hashtags", "find"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {
@@ -234,6 +262,10 @@ export type NoteMap = Infer<typeof NoteMapSchema>;
 /** The notes linked with a note, and those linked with them. */
 export const MapLinks = command("map", {
   title: "Map of a Note's Links",
+  description: "Gives the notes around a note: those linked with it, and those linked with them.",
+  categories: ["Notes"],
+  tags: ["notes.links"],
+  keywords: ["graph", "links", "related"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
@@ -255,6 +287,10 @@ export const MAP_PANEL = "NoteMap";
 /** Opens the note of a day, made when it isn't there: the page gives its own day. */
 export const DailyNote = command("daily-note", {
   title: "Today's Note",
+  description: "Opens the note of a day, today's by default, and makes it when there is none.",
+  categories: ["Notes"],
+  tags: ["notes.write"],
+  keywords: ["journal", "diary", "today", "date", "calendar"],
   expose: ["agent", "mcp"],
   input: {
     date: s.optional(s.string({ description: "The day, as 2026-12-25; today (UTC) when absent" })),

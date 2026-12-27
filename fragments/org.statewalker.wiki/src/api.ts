@@ -167,6 +167,10 @@ const Unavailable = s.object({ reason: s.string() }, { description: "{reason}" }
 /** The wikis: every top-level folder of every project. */
 export const ListWikis = command("wikis", {
   title: "Wikis",
+  description: "Lists the wikis: the folders of documents that can be asked and searched.",
+  categories: ["Wikis"],
+  tags: ["wikis.inspect"],
+  keywords: ["documents", "knowledge base"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -175,6 +179,11 @@ export const ListWikis = command("wikis", {
 /** The sections that match a query best, in one wiki or all; each wiki indexes itself first. */
 export const SearchWiki = command("search", {
   title: "Search the Wikis",
+  description:
+    "Finds the sections of the wikis that match some words best, each with its citation.",
+  categories: ["Wikis"],
+  tags: ["wikis.ask"],
+  keywords: ["find", "documents", "knowledge", "cite", "source"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {
@@ -203,6 +212,10 @@ export const Reindex = command("reindex", {
 /** Answers a question from the wikis' sections (one wiki, or all). */
 export const Ask = command("ask", {
   title: "Ask the Wikis",
+  description: "Answers a question from the documents of the wikis, with citations.",
+  categories: ["Wikis"],
+  tags: ["wikis.ask"],
+  keywords: ["question", "documents", "knowledge", "answer", "source"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {

@@ -41,6 +41,10 @@ export type GreetingJobStatus = Infer<typeof Status>;
 /** Greets `name` with the greeting setting ("Hello" by default) and counts it. */
 export const Greet = command("greet", {
   title: "Greet",
+  description: "Greets someone by name.",
+  categories: ["Demo"],
+  tags: ["demo.greetings"],
+  keywords: ["example"],
   expose: ["agent", "mcp"],
   input: { name: Name },
   output: Greeting,
@@ -49,6 +53,10 @@ export const Greet = command("greet", {
 /** The count of greetings and the last name, kept by the server part. */
 export const CountGreetings = command("greetings", {
   title: "Greetings",
+  description: "Tells how many greetings there were, and who was greeted last.",
+  categories: ["Demo"],
+  tags: ["demo.greetings"],
+  keywords: ["example", "count"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -60,6 +68,10 @@ export const CountGreetings = command("greetings", {
  * id at once; system.jobs lists, follows and cancels it. */
 export const GreetLater = command("greet-later", {
   title: "Greet later",
+  description: "Greets someone after some seconds, as a background job.",
+  categories: ["Demo"],
+  tags: ["demo.greetings"],
+  keywords: ["example", "job"],
   expose: ["agent", "mcp"],
   input: {
     name: Name,
@@ -75,6 +87,10 @@ export const GreetLater = command("greet-later", {
 /** A greeting job's status: its Workflow instance's, and its greeting once complete. */
 export const GreetingJob = command("greeting-job", {
   title: "Greeting job",
+  description: "Tells where a greeting made as a background job stands.",
+  categories: ["Demo"],
+  tags: ["demo.greetings"],
+  keywords: ["example", "job"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { job: s.string({ description: "The job's id, as greet-later gave it" }) },

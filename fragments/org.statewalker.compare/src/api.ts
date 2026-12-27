@@ -76,6 +76,10 @@ export type SideText = Infer<typeof SideTextSchema>;
  * there is none to compare, and `kind` says why. */
 export const ReadSide = command("read", {
   title: "Compare: Read a Version",
+  description: "Reads one version of a document as text, to compare it with another.",
+  categories: ["Versions"],
+  tags: ["versions.compare"],
+  keywords: ["diff", "document", "text"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { side: SideSchema },
