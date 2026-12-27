@@ -56,6 +56,27 @@ A shown note can show others in turn, three deep and 20 in all, and a long one o
       views: [EDITOR],
     },
     {
+      id: "views",
+      group: "notes",
+      order: 0,
+      title: "Search results and files inside a note",
+      text: `A note can show other files, and what a command finds. Both follow what they show, and you see what you may read yourself.
+
+- **A file**: write it as a picture, on a line of its own, for example \`![The plan](plan.pdf)\`. PDF and Office files are shown to read.
+- **What a command finds**: add a code block, type **view** as its language, and name the command and its arguments in it:
+
+\`\`\`
+command: org.statewalker.search/search
+args: { query: "roof insulation", limit: 5 }
+\`\`\`
+
+The button beside it shows the code again, and **Refresh** runs the command again. A command that takes a language model's time, such as a question to the wikis, waits until you choose **Show**. One that changes something is never run from a note.
+
+What would show itself is shown once, and a link stands for the rest. A note shows 20 views at the most, three deep.`,
+      keywords: ["embed", "search", "pdf", "view", "live", "query"],
+      views: [EDITOR],
+    },
+    {
       id: "cells",
       group: "notes",
       order: 0,

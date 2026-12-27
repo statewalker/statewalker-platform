@@ -183,7 +183,13 @@ function RichText({
     [context, uri, fromTop],
   );
   const embeds = useMemo(
-    () => ({ links, watch: context.watch, inside: [uri], room: { left: MAX_EMBEDS } }),
+    () => ({
+      links,
+      watch: context.watch,
+      embed: context.embed,
+      inside: [uri],
+      room: { left: MAX_EMBEDS },
+    }),
     [links, context, uri],
   );
   const [edited, setEdited] = useState<Edited>();

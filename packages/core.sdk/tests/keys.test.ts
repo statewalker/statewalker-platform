@@ -23,7 +23,7 @@ test("a setting's local key is [a-z0-9-] parts", () => {
 });
 
 test("a view is well-known or named under the fragment's id", () => {
-  expect(WELL_KNOWN_VIEWS).toEqual(["text", "html", "thumb", "meta", "ast", "editor"]);
+  expect(WELL_KNOWN_VIEWS).toEqual(["text", "html", "thumb", "meta", "ast", "editor", "inline"]);
   expect(isViewName("org.example.js", "ast")).toBe(true);
   expect(isViewName("org.example.js", "org.example.js.minified")).toBe(true);
   expect(isViewName("org.example.js", "minified")).toBe(false);

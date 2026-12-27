@@ -87,7 +87,7 @@ let documents = 0;
 /** An open document of the file `original`; `prepared` answers the check before a save. */
 async function open(
   original: Uint8Array,
-  o: { editable?: boolean; uri?: string; refuses?: boolean } = {},
+  o: { editable?: boolean; uri?: string; refuses?: boolean; readOnly?: boolean } = {},
 ) {
   const uri = o.uri ?? `resource://notes/${++documents}.docx`;
   let disk = original;
@@ -111,7 +111,7 @@ async function open(
     }) as unknown as DocxEditorController;
   const props = (bytes: Uint8Array) => ({
     editor: editor(),
-    file: { uri, name: "report.docx", bytes: buffer(bytes) } as never,
+    file: { uri, name: "report.docx", bytes: buffer(bytes), readOnly: o.readOnly } as never,
   });
   const files = { now: props(original) };
   const hook = renderHook((p: typeof files.now) => useEditing(p.editor, p.file, t), {
@@ -133,7 +133,8 @@ async function open(
     draw();
   };
   await load();
-  if (o.editable !== false) await waitFor(() => expect(hook.result.current.editable).toBe(true));
+  if (o.editable !== false && !o.readOnly)
+    await waitFor(() => expect(hook.result.current.editable).toBe(true));
   return {
     uri,
     run,
@@ -157,6 +158,20 @@ async function open(
     save: () => act(() => hook.result.current.save()),
   };
 }
+
+test("shown inside another view a document is only read, and leaves unsaved edits to the editor", async () => {
+  const original = word("Hello");
+  const d = await open(original);
+  d.edit("Hello there");
+  d.hook.unmount();
+  const shownIn = await open(original, { uri: d.uri, readOnly: true });
+  expect(shownIn.run).not.toHaveBeenCalled();
+  expect(shownIn.now.editable).toBe(false);
+  expect(textOf(new Uint8Array(shownIn.now.opened?.bytes as ArrayBuffer))).toBe("Hello");
+  shownIn.hook.unmount();
+  const again = await open(original, { uri: d.uri });
+  expect(textOf(new Uint8Array(again.now.opened?.bytes as ArrayBuffer))).toBe("Hello there");
+});
 
 test("a save checks the file, then writes the edits with what the engine leaves out", async () => {
   const original = word("Hello", NOTE);

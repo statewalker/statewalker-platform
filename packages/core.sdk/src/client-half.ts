@@ -50,6 +50,10 @@ export interface InstanceContext extends ClientContext {
   /** Hears each change of the file at `uri`, whoever made it, until the returned function is called;
    * also when a change may have been missed. Optional: a page without it tells of none. */
   watch?(uri: string, changed: () => void): () => void;
+  /** Draws in `element` what the slot `name` of the component's view shows, and has the slot's own
+   * call run (`ViewSlot.call`), its text there while nothing is shown, until the returned function is called. Optional: a page without
+   * slots has none. */
+  embed?(element: HTMLElement, name: string): () => void;
   /** Tells the page the outline of what this instance shows now (a document's headings, a
    * module's declarations), or undefined when it has none; called again as it changes, unsaved
    * typing included. The page's Outline view shows it while the instance's view is the one worked

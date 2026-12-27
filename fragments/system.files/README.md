@@ -24,6 +24,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `find-files` | Files of the projects | read |  |  |
 | `mime-type` | MIME type | read | agent, mcp | `bad-uri` |
 | `open` | Open | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-found`, `not-a-view`, `no-editor`, `not-its-editor` |
+| `show-file` | Show a file | read |  | `bad-uri`, `storage-unavailable`, `not-found`, `not-a-file` |
 | `open-with` | Open With… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-found`, `not-a-view`, `no-editor`, `not-its-editor` |
 | `open-file` | Open File… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-found`, `not-a-view`, `no-editor`, `not-its-editor` |
 | `views-of` | Views of a file | read | agent, mcp | `bad-uri` |
@@ -51,7 +52,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 **View types**
 
-`system.files/rendition-viewer`, `system.files/text-editor`
+`system.files/rendition-viewer`, `system.files/file-link`, `system.files/text-editor`
 
 **Menu items and keys**
 

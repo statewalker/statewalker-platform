@@ -6,7 +6,7 @@ import { defineFragment, setting, settingsGroup } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { adapters } from "./adapters.js";
-import { ID as MARKDOWN, MARKDOWN_EDITOR } from "./api.js";
+import { ID as MARKDOWN, MARKDOWN_EDITOR, MARKDOWN_NOTE } from "./api.js";
 import { commands } from "./commands.js";
 import { views } from "./views.js";
 
@@ -15,7 +15,7 @@ export default defineFragment({
   title: "Markdown",
   settings: { theme: "plain" },
   requires: [FileContent, L10n],
-  client: { source: "client.ts", components: [MARKDOWN_EDITOR] },
+  client: { source: "client.ts", components: [MARKDOWN_EDITOR, MARKDOWN_NOTE] },
   contributes: [
     ...adapters(),
     ...views(),

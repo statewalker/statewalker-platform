@@ -6,13 +6,13 @@
 
 import type { Ctx, Provider, Resource, Workspace } from "@statewalker/core.sdk";
 import { ResourceView, Settings, Views } from "@statewalker/core.sdk";
-import { Editor } from "@statewalker/core.sdk/a2ui";
+import { Editor, fileRef, Inline } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID as FILES } from "./api.js";
 import { Refusal, resourceAt } from "./failures.js";
-import { RENDITION_VIEWER } from "./views.js";
+import { FILE_LINK, RENDITION_VIEWER } from "./views.js";
 
 /** "*.md=system.files/text-editor, image/*=org.statewalker.image/viewer": the editor of each pattern. */
 export const ASSOCIATIONS = `${FILES}/associations`;
@@ -99,6 +99,23 @@ export async function openEditor(ctx: Ctx, uri: string, editor?: string, focus =
   return id;
 }
 
+/** The view that shows a file inside another view, only to read: what a fragment provides for it
+ * (`Inline`), else its best editor with nothing to type in (a viewer: images, PDF, Office; one whose
+ * client half can edit is told not to by the param `reading`), else its name, which opens it. */
+export async function inlineRef(workspace: Workspace, uri: string): Promise<ViewRef> {
+  const resource = resourceAt(workspace, uri);
+  const { registry } = resource;
+  if (registry.match(resource).some((p) => p.view === Inline.id))
+    return resource.view<ViewRef>(Inline).open();
+  for (const { id } of editorsOf(resource)) {
+    const ref = await resource.view<ViewRef>(Editor).openWith(id);
+    const type = registry.viewType(ref.type);
+    if (type && !type.fields?.length)
+      return fileRef(ref.type, resource.uri, { ...ref.params, reading: "yes" });
+  }
+  return fileRef(FILE_LINK, resource.uri);
+}
+
 /** Opens a view URI (`resource+<view>://…`) in the read-only rendition viewer, which reloads
  * when the view's file changes; its surface id, `editor:<view uri>`. */
 export async function openRendition(ctx: Ctx, uri: string, focus = true) {
@@ -128,16 +145,28 @@ async function openEditorsOf(workspace: Workspace, uri: string) {
   );
 }
 
-/** Closes the editors of `uri` and of everything under it. */
+/** Closes the views that only show `uri` or what is under it (`fileRef`), in other views too: a page
+ * that still names it asks again, and is told that it is not there. */
+async function closeShown(workspace: Workspace, uri: string) {
+  const views = workspace.require(Views);
+  for (const id of await views.list()) {
+    const shown = /^(?:slot:[0-9a-z]+:)?file:([^#]*)/.exec(id)?.[1];
+    if (shown === uri || shown?.startsWith(`${uri}/`)) views.close(id);
+  }
+}
+
+/** Closes the editors of `uri` and of everything under it, and the views that only show them. */
 export async function closeEditors(workspace: Workspace, uri: string) {
   const views = workspace.require(Views);
   for (const id of await openEditorsOf(workspace, uri)) views.close(id);
+  await closeShown(workspace, uri);
 }
 
 /** The editors of a moved entry follow it: each opens again at the new URI, in the editor it was
  * open in, the tabs that showed it show that one, and the old one closes. */
 export async function followEditors(workspace: Workspace, from: string, to: string) {
   const views = workspace.require(Views);
+  await closeShown(workspace, from);
   for (const id of await openEditorsOf(workspace, from)) {
     const [old = "", kept] = id.slice("editor:".length).split("#");
     const resource = workspace.resource(old.replace(from, to));
