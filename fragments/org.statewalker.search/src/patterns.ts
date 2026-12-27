@@ -61,18 +61,32 @@ export function wordsIn(pattern: string): string[] | undefined {
 const LINE_READ = 4000;
 const LINE_SHOWN = 300;
 
-/** The lines of a section that `pattern` matches, with their numbers in the file when it has any. */
+/** How much is looked at without a pause: about 0.1 s for the slowest pattern. The time a pattern
+ * takes on a line grows with the square of its length. */
+const WITHOUT_PAUSE = LINE_READ ** 2;
+
+/** The lines of a file's sections that `pattern` matches, with their numbers in the file when it
+ * has any; `undefined` where the caller should let others work, and may stop. */
 export function* linesOf(
-  { key, markdown, place }: StoredSection,
+  sections: StoredSection[],
   pattern: RegExp,
-): Generator<{ line?: number; text: string }> {
-  const lines = unfenced(key, markdown).split("\n");
-  for (const [i, whole] of lines.entries()) {
-    const line = whole.slice(0, LINE_READ);
-    const at = line.search(pattern);
-    if (at < 0) continue;
-    const from = whole.length > LINE_SHOWN ? Math.max(0, at - LINE_SHOWN / 3) : 0;
-    const text = whole.slice(from, from + LINE_SHOWN).trimEnd();
-    yield { ...(place.startLine === undefined ? {} : { line: place.startLine + i }), text };
+): Generator<{ section: StoredSection; line?: number; text: string } | undefined> {
+  let looked = 0;
+  for (const section of sections) {
+    const { key, markdown, place } = section;
+    for (const [i, whole] of unfenced(key, markdown).split("\n").entries()) {
+      const line = whole.slice(0, LINE_READ);
+      looked += line.length ** 2;
+      if (looked >= WITHOUT_PAUSE) {
+        looked = 0;
+        yield undefined;
+      }
+      const at = line.search(pattern);
+      if (at < 0) continue;
+      const from = whole.length > LINE_SHOWN ? Math.max(0, at - LINE_SHOWN / 3) : 0;
+      const text = whole.slice(from, from + LINE_SHOWN).trimEnd();
+      const { startLine } = place;
+      yield { section, ...(startLine === undefined ? {} : { line: startLine + i }), text };
+    }
   }
 }

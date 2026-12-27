@@ -175,6 +175,43 @@ test("the index of parts of words leaves out the files that can't match, and cha
   expect(lines.map((l: Json) => l.path)).toEqual(["late.md"]);
 }, 30_000);
 
+test("no line is missed while the index of parts of words is being filled", async () => {
+  const words = Array.from({ length: 1500 }, (_, i) => (i * 7919 + 1e6).toString(36)).join(" ");
+  const files = Array.from({ length: 120 }, (_, i) => [`site/${i}.md`, `# D${i}\nTODO ${words}`]);
+  const { ok, alice } = await seeded(Object.fromEntries(files));
+  const pattern = "TODO|zzzz|yyyy|wwww|vvvv";
+  const count = async () => {
+    const { lines, partial } = await ok(alice, SearchPattern, { pattern, limit: 200 });
+    return [lines.length, partial];
+  };
+  expect(await count()).toEqual([120, false]);
+  await ok(alice, CreateIndex, { project: "Site", kinds: ["parts"] });
+  const filled = async () =>
+    (await ok(alice, Status, { under: SITE })).indexes[0].parts === files.length;
+  // asked all the time the index is being filled, and once after it
+  for (let done = false; !done; ) {
+    done = await filled();
+    const counts = await Promise.all(Array.from({ length: 6 }, count));
+    expect(counts).toEqual(counts.map(() => [120, false]));
+  }
+}, 60_000);
+
+test("a slow pattern stops after its 5 seconds, and lets others work meanwhile", async () => {
+  const { ok, alice } = await seeded({ "site/a.log": `${"x".repeat(3990)}\n`.repeat(500) });
+  let last = Date.now();
+  let longest = 0;
+  const timer = setInterval(() => {
+    longest = Math.max(longest, Date.now() - last);
+    last = Date.now();
+  }, 10);
+  const from = Date.now();
+  const found = await ok(alice, SearchPattern, { pattern: "x?x?x?.*y" });
+  clearInterval(timer);
+  expect(found).toEqual({ lines: [], partial: true });
+  expect(Date.now() - from).toBeLessThan(10_000);
+  expect(longest).toBeLessThan(2000);
+}, 60_000);
+
 test("the words a pattern can't do without", () => {
   const cases: [string, string[] | undefined][] = [
     ["TODO|FIXME", ["TODO", "FIXME"]],

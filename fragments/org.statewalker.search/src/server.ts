@@ -1010,11 +1010,13 @@ export const server = defineServer(
       for (const scope of scopes) {
         const { project } = scope;
         const parts = words && (scope.ways ?? ways).parts;
+        // read before the index is asked: one put there meanwhile is not in its answer
+        const cut = parts ? new Map(ctx.state.map("cut").list(filePrefix(project))) : undefined;
         const held = parts ? await holding(ctx, project, words) : undefined;
         for (const { path, rev } of filesOf(ctx, scope)) {
           if (kinds && !kinds.has(extensionOf(path))) continue;
           // one that is not in that index yet may hold them
-          const told = held && ctx.state.map("cut").get(fileKey(project, path)) === rev;
+          const told = held && cut?.get(fileKey(project, path)) === rev;
           if (!told || held.has(path)) found.set(uriOf(project, path), { project, path });
         }
       }

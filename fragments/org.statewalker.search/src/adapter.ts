@@ -242,13 +242,19 @@ export const searchIndex = () =>
         for (const { project, path } of files) {
           if (Date.now() >= end || read >= LINES_READ) return { lines, partial: true };
           const uri = addressOf(`${project}/${path}`);
-          for (const section of (await products().sections(project, path)) ?? []) {
-            const { key, title, place, markdown } = section;
-            read += markdown.length;
-            for (const found of linesOf(section, regexp)) {
-              if (lines.length >= limit) return { lines, partial: true };
-              lines.push({ ...place, key, title, uri, project, path, ...found });
+          const sections = (await products().sections(project, path)) ?? [];
+          for (const { markdown } of sections) read += markdown.length;
+          for (const found of linesOf(sections, regexp)) {
+            if (!found) {
+              // the clock of some hosts goes on only then
+              await new Promise((resolve) => setTimeout(resolve, 0));
+              if (Date.now() >= end) return { lines, partial: true };
+              continue;
             }
+            if (lines.length >= limit) return { lines, partial: true };
+            const { section, ...shown } = found;
+            const { key, title, place } = section;
+            lines.push({ ...place, key, title, uri, project, path, ...shown });
           }
         }
         return { lines, partial: false };
