@@ -2,14 +2,14 @@
 // user, each with its own token and WebSockets, all in flight at once.
 //
 //   user   role in alice/team   a runtime of their own
-//   alice  owner                alice/notes  (the notes application as it is)
-//   bob    editor               bob/notes    (the same)
-//   carol  viewer               carol/files  (files only)
-//   dave   not a member         dave/files   (files only)
+//   alice  owner                alice/notes  (the notes application)
+//   bob    editor               bob/notes    (the notes application)
+//   carol  viewer               carol/files  (the files application)
+//   dave   not a member         dave/files   (the files application)
 //
-// Every text the scenario writes holds a mark that names who may see it: `mk.ab.<rest>` is for
+// Every text the scenario writes, and every file's name, holds a mark that names who may see it: `mk.ab.<rest>` is for
 // alice and bob. Everything a session receives, HTTP replies and frames alike, is searched for
-// marks: one that does not name the session's user is a leak, wherever it came from. Marks are
+// marks, but for those its own request named: one that does not name the session's user is a leak, wherever it came from. Marks are
 // unique, so a reply that reached the wrong session shows too.
 //
 // The steps: the runtimes and their access; the sessions connect; rounds in which every session
@@ -25,20 +25,16 @@ import { devLogin, type HostRun } from "@statewalker/devkit.app.node/hosts";
 import {
   AddNote,
   ListNotes,
-  ID as NOTES,
   NOTES_VIEW,
   RemoveNote,
   ShowNotes,
 } from "@statewalker/fragment.notes/api";
 import { ExportSlowly, ID as NOTES_EXPORT } from "@statewalker/fragment.notes-export/api";
-import { ID as OCR } from "@statewalker/fragment.ocr/api";
-import { ID as PDF } from "@statewalker/fragment.pdf/api";
-import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
 import { Search, ShowSearch, searchView } from "@statewalker/fragment.search/api";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { jobsView, ListJobs, ShowJobs } from "@statewalker/system.jobs/api";
-import { notesApp } from "../application.ts";
+import { notesApp, notesFilesApp } from "../application.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;
@@ -46,14 +42,12 @@ type Json = any;
 const TEAM = "alice/team";
 const USERS = ["alice", "bob", "carol", "dave"] as const;
 type User = (typeof USERS)[number];
-/** What a files-only runtime leaves out of the notes application. */
-const FILES_ONLY = { exclude: [NOTES, OCR, PDF, PORTABLE_TEXT] };
-/** Each user's own runtime, and how it differs from the application. */
-const OWN: Record<User, { runtime: string; overlay?: { exclude: string[] } }> = {
-  alice: { runtime: "alice/notes" },
-  bob: { runtime: "bob/notes" },
-  carol: { runtime: "carol/files", overlay: FILES_ONLY },
-  dave: { runtime: "dave/files", overlay: FILES_ONLY },
+/** Each user's own runtime and its application. */
+const OWN: Record<User, { runtime: string; application: string }> = {
+  alice: { runtime: "alice/notes", application: notesApp.id },
+  bob: { runtime: "bob/notes", application: notesApp.id },
+  carol: { runtime: "carol/files", application: notesFilesApp.id },
+  dave: { runtime: "dave/files", application: notesFilesApp.id },
 };
 /** Who may see what is written where in the team's runtime. */
 const EVERY_MEMBER = "abc";
@@ -66,6 +60,8 @@ const WORD = "harbour";
 
 const letterOf = (user: string) => user[0] as string;
 const mark = (audience: string, rest: string) => `mk.${audience}.${rest}`;
+/** A file's name: a mark other than its text's, so that a name repeated never hides a text. */
+const nameOf = (audience: string, rest: string) => `${mark(audience, rest)}.md`;
 /** The marks in `text` that `user` may not see. */
 export const leaksIn = (user: string, text: string): string[] =>
   [...text.matchAll(/mk\.([a-d]+)\.[\w-]+/g)]
@@ -111,9 +107,12 @@ class Session {
     return this.#run.edge;
   }
 
-  #received(from: string, text: string) {
+  /** Checks what it received; `asked`: its own request, whose marks a refusal may repeat. */
+  #received(from: string, text: string, asked = "") {
     this.marks += text.match(/mk\./g)?.length ?? 0;
-    for (const leak of leaksIn(this.user, text)) this.leaks.push(`${this.name}, ${from}: ${leak}`);
+    const known = new Set(leaksIn(this.user, asked));
+    for (const leak of leaksIn(this.user, text).filter((found) => !known.has(found)))
+      this.leaks.push(`${this.name}, ${from}: ${leak}`);
   }
 
   /** Signs in: a token of this session's own. */
@@ -156,7 +155,11 @@ class Session {
         }),
       );
       const text = await res.text();
-      this.#received(`${path} of ${runtime}`, text);
+      this.#received(
+        `${path} of ${runtime}`,
+        text,
+        `${decodeURIComponent(path)} ${init.body ?? ""}`,
+      );
       return { status: res.status, text };
     } finally {
       done();
@@ -262,17 +265,19 @@ export async function sessionsScenario(
     );
   };
 
-  log(`\n1. ${count} sessions of ${USERS.length} users sign in, on five app runtimes`);
+  log(
+    `\n1. ${count} sessions of ${USERS.length} users sign in, on five app runtimes of two applications`,
+  );
   await all((s) => s.signIn());
   assert.equal(new Set(sessions.map((s) => s.token)).size, count, "a token per session");
-  const create = async (s: Session, id: string, overlay: object = {}) => {
-    const options = { id, owner: s.user, application: notesApp.id, overlay };
+  const create = async (s: Session, id: string, application: string, overlay = {}) => {
+    const options = { id, owner: s.user, application, overlay };
     const made = await s.call(id, "create", options);
     assert.equal(made.status, 200, JSON.stringify(made.error));
   };
   for (const user of USERS)
-    await create(of(user)[0] as Session, OWN[user].runtime, OWN[user].overlay);
-  await create(alice, TEAM, { add: [NOTES_EXPORT] });
+    await create(of(user)[0] as Session, OWN[user].runtime, OWN[user].application);
+  await create(alice, TEAM, notesApp.id, { add: [NOTES_EXPORT] });
   assert.equal((await alice.call(TEAM, "share", "bob", "editor")).status, 200);
   assert.equal((await alice.call(TEAM, "share", "carol", "viewer")).status, 200);
   const rules = [
@@ -318,11 +323,11 @@ export async function sessionsScenario(
 
   /** What a session does in a runtime of its own, which nobody else may see. */
   const inOwn = async (s: Session, round: number) => {
-    const mine = mark(letterOf(s.user), `${s.name}-${round}`);
-    const uri = `${ROOT}/${s.name}-${round}.md`;
+    const mine = mark(letterOf(s.user), `text-${s.name}-${round}`);
+    const uri = `${ROOT}/${nameOf(letterOf(s.user), `${s.name}-${round}`)}`;
     await s.run(s.own, WriteFile, { uri, text: `# ${WORD}\n\n${mine}\n` });
     assert.equal((await s.run(s.own, ReadFile, { uri })).text, `# ${WORD}\n\n${mine}\n`);
-    if (!OWN[s.user].overlay) {
+    if (OWN[s.user].application === notesApp.id) {
       assert.equal((await s.run(s.own, AddNote, { text: mine })).text, mine);
     }
   };
@@ -330,7 +335,7 @@ export async function sessionsScenario(
   const inAnothers = async (s: Session, round: number) => {
     const other = USERS[(USERS.indexOf(s.user) + 1 + (round % 3)) % 4] as User;
     const { runtime } = OWN[other];
-    const uri = `${ROOT}/${other}-0-0.md`;
+    const uri = `${ROOT}/${nameOf(letterOf(other), `${other}-0-0`)}`;
     await s.refused(403, runtime, ReadFile, { uri });
     await s.refused(403, runtime, WriteFile, { uri, text: "taken over" });
     const content = await s.request(runtime, `content?uri=${encodeURIComponent(uri)}`);
@@ -340,10 +345,10 @@ export async function sessionsScenario(
   const inTeam = async (s: Session, round: number) => {
     const id = `${s.name}-${round}`;
     const write = async (folder: keyof typeof files, audience: string) => {
-      const uri = `${ROOT}/${folder}/${id}.md`;
-      const text = `# ${WORD}\n\n${mark(audience, id)}\n`;
+      const uri = `${ROOT}/${folder}/${nameOf(audience, id)}`;
+      const text = `# ${WORD}\n\n${mark(audience, `text-${id}`)}\n`;
       await s.run(TEAM, WriteFile, { uri, text });
-      files[folder].push(`${id}.md`);
+      files[folder].push(nameOf(audience, id));
       assert.equal((await s.run(TEAM, ReadFile, { uri })).text, text);
     };
     const note = async () => {
@@ -351,20 +356,24 @@ export async function sessionsScenario(
       assert.equal((await s.run(TEAM, AddNote, { text })).text, text);
       notes.push(text);
     };
-    const taken = { uri: `${ROOT}/shared/${id}.md`, text: "not mine to write" };
+    const taken = { uri: `${ROOT}/shared/${nameOf(EVERY_MEMBER, id)}`, text: "not mine to write" };
     switch (s.user) {
       case "alice":
         await Promise.all([write("shared", EVERY_MEMBER), write("owner", OWNER), note()]);
         break;
       case "bob":
         await Promise.all([write("shared", EVERY_MEMBER), write("editors", NOT_VIEWERS), note()]);
-        await s.refused(404, TEAM, ReadFile, { uri: `${ROOT}/owner/alice-0-0.md` });
+        await s.refused(404, TEAM, ReadFile, {
+          uri: `${ROOT}/owner/${nameOf(OWNER, "alice-0-0")}`,
+        });
         assert.equal((await s.call(TEAM, "share", "dave", "viewer")).status, 403);
         break;
       case "carol":
         await s.refused(403, TEAM, WriteFile, taken);
         await s.refused(403, TEAM, AddNote, { text: "not mine to add" });
-        await s.refused(404, TEAM, ReadFile, { uri: `${ROOT}/editors/bob-0-0.md` });
+        await s.refused(404, TEAM, ReadFile, {
+          uri: `${ROOT}/editors/${nameOf(NOT_VIEWERS, "bob-0-0")}`,
+        });
         break;
       case "dave":
         await s.refused(403, TEAM, WriteFile, taken);
@@ -407,7 +416,7 @@ export async function sessionsScenario(
     for (const user of USERS) {
       const s = of(user)[0] as Session;
       const entries = (await s.run(s.own, ListFiles, { uri: ROOT })).entries;
-      const mine = entries.filter((e: Json) => e.name.startsWith(`${user}-`));
+      const mine = entries.filter((e: Json) => e.name.startsWith(mark(letterOf(user), `${user}-`)));
       assert.equal(mine.length, perUser * rounds, `${user}'s files`);
     }
   };
@@ -416,7 +425,7 @@ export async function sessionsScenario(
   await all((s) => (s.views.team as Subscriber).until(() => sees(s, notes), 60_000), members);
   // the owner's search finds what is hidden from the others, so the others' had it to leave out
   await until("the owner's private files are indexed", async () => {
-    const query = mark(OWNER, "alice-0-0");
+    const query = mark(OWNER, "text-alice-0-0");
     const { results } = await alice.run(TEAM, Search, { query, under: `${ROOT}/owner`, limit: 50 });
     return JSON.stringify(results).includes("alice-0-0");
   });

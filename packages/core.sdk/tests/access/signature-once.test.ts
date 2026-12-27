@@ -62,3 +62,14 @@ test("a token holds for the key it was checked with only; a refused one is not r
   for (let i = 0; i < 2; i++) expect(() => verifyToken(forged, pub)).toThrow("Not a token");
   expect(verify).toHaveBeenCalledTimes(2);
 });
+
+test("what a caller gets of a remembered token is its own: changing it changes nothing for others", () => {
+  const token = issueToken(secret, "carol", { teams: ["staff"] });
+  const got = verifyToken(token, pub);
+  expect(got).not.toHaveProperty("verified");
+  got.user = "alice";
+  got.teams.push("alice");
+  expect(verifyToken(token, pub)).toMatchObject({ user: "carol", teams: ["staff"] });
+  expect(() => authorized(token, pub, facts)).toThrow("may not");
+  expect(verifyToken(token, pub).isRevoked(new Set([revocationId(token, pub)]))).toBe(true);
+});

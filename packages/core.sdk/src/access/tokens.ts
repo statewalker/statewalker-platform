@@ -112,14 +112,14 @@ export interface Revocation {
 
 /** The id that revokes this token and every token narrowed from it: its last block's. */
 export function revocationId(token: string, publicKey: string): string {
-  const ids = verifyToken(token, publicKey).verified.revocationIds;
+  const ids = checked(token, publicKey).verified.revocationIds;
   return ids[ids.length - 1] as string;
 }
 
 /** `revocationId`, with the time (ms since the epoch) the token expires: its first block's
  * expiry, which no token narrowed from it outlives. Once past it, the id revokes nothing. */
 export function revocationOf(token: string, publicKey: string): Revocation {
-  const { verified } = verifyToken(token, publicKey);
+  const { verified } = checked(token, publicKey);
   const ids = verified.revocationIds;
   const expires = saidIn(verified, "expires")[0]?.[0];
   return { id: ids[ids.length - 1] as string, expires: Number(expires) * 1000 };
@@ -193,9 +193,9 @@ function signedBy(publicKey: string, token: string): VerifiedBiscuit {
   return verified;
 }
 
-/** The token's user and teams, once its signature holds and it has not expired; throws a 401
- * otherwise. A team named in a narrowing block counts for nothing. */
-export function verifyToken(
+/** What a token says, once its signature holds and it has not expired (`verifyToken`). `verified` is
+ * the one remembered for every caller: it never leaves this module, where nothing changes it. */
+function checked(
   token: string | undefined,
   publicKey: string,
   now = Date.now(),
@@ -219,6 +219,23 @@ export function verifyToken(
     .filter((t): t is string => typeof t === "string");
   const agent = agentOf(verified);
   return { user, teams, ...(agent !== undefined ? { agent } : {}), verified };
+}
+
+/** The token's user and teams, once its signature holds and it has not expired; throws a 401
+ * otherwise. A team named in a narrowing block counts for nothing. */
+export function verifyToken(
+  token: string | undefined,
+  publicKey: string,
+  now = Date.now(),
+): {
+  user: string;
+  teams: string[];
+  agent?: string;
+  /** Whether it, or a token it was narrowed from, is among the `revoked` ids (`revocationId`). */
+  isRevoked(revoked: ReadonlySet<string>): boolean;
+} {
+  const { verified, ...said } = checked(token, publicKey, now);
+  return { ...said, isRevoked: (revoked) => verified.isRevoked(revoked) };
 }
 
 /** The token of a request: `Authorization: Bearer …`. Never one in its address: a link would then
@@ -275,7 +292,7 @@ export function authorizeProfileWrite(
   }: { revoked?: readonly string[]; runtime?: string; now?: number } = {},
 ): string {
   if (!token) throw new AuthError(401, `No caller to write ${owner}'s profile`);
-  const { user, verified } = verifyToken(token, publicKey, now);
+  const { user, verified } = checked(token, publicKey, now);
   if (revoked?.length && verified.isRevoked(new Set(revoked)))
     throw new AuthError(401, "The token was revoked");
   const code = new Datalog().add`operation(${"profile-write"}); profile(${owner});`
@@ -294,7 +311,7 @@ export function authorizeInvite(
   publicKey: string,
   now = Date.now(),
 ): string {
-  const { user, agent, verified } = verifyToken(token, publicKey, now);
+  const { user, agent, verified } = checked(token, publicKey, now);
   const code = new Datalog().add`operation(${"invite"}); time(${new Date(now)});`.raw(
     "allow if user($u);",
   );
@@ -318,7 +335,7 @@ export function authorized(
   facts: Facts,
   now = Date.now(),
 ): { user: string; teams: string[]; agent?: string } {
-  const { user, teams, agent, verified } = verifyToken(token, publicKey, now);
+  const { user, teams, agent, verified } = checked(token, publicKey, now);
   if (facts.revoked?.length && verified.isRevoked(new Set(facts.revoked)))
     throw new AuthError(401, "The token was revoked");
   const c = facts.command;

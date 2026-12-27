@@ -16,6 +16,14 @@ on notes runtimes, on every host the platform supports.
 **Setting defaults:** `system.workbench/menu-bar` `false`, `org.statewalker.markdown/theme` `"notes-light"`, `system.files/markdown-editor` `"org.statewalker.portable-text/editor"`.
 
 **Hosts:** `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser`.
+
+**Application** `org.statewalker.app.notes-files`, "Files of notes", version 1.0.0.
+
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`system.explorer`](../../fragments/system.explorer).
+
+**Opens on:** `system.explorer/show-explorer`.
+
+**Setting defaults:** `system.workbench/menu-bar` `false`.
 <!-- provides:end -->
 
 Quick notes come from [`org.statewalker.notes`](../../fragments/org.statewalker.notes): its
@@ -186,10 +194,10 @@ Its `tests/` run on Node in the `ci` job:
 **Many sessions at once** ([scripts/sessions.ts](scripts/sessions.ts), `pnpm sessions workerd`; the
 CI jobs `many sessions (workerd)`, `(cellb)`, `(bun)` and `(cloudflare)`): 100 sessions of four users, each with its
 own token and WebSockets, all with requests in flight at once on one server. Each user has an app
-runtime of their own, two of them with files only, and in a shared one Alice is the owner, Bob an
+runtime of their own, two of them of a second application with files only, and in a shared one Alice is the owner, Bob an
 editor, Carol a viewer, and Dave is not a member.
 
-- Every text written names who may see it, and every reply and every frame of every session is
+- Every text and every file name written says who may see it, and every reply and every frame of every session is
   searched for texts its user may not see.
 - What a role forbids is refused; hidden folders stay hidden, in searches too; each member's
   search and jobs views reach that member only; no write is lost.
